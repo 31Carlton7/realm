@@ -46,7 +46,7 @@ struct TeammateAvatar: View {
             TeammateMenu(teammate: teammate, archiving: $archiving, head: teammate.name)
         } label: {
             VStack(spacing: 6) {
-                TeammateMark(icon: teammate.icon, size: mark, lead: teammate.lead)
+                TeammateSpaceMark(teammate: teammate, size: mark)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     if TeammateWords.state(teammate.state) != nil {
                         StateDot(state: teammate.state)
@@ -95,7 +95,7 @@ struct TeamSection: View {
         } header: {
             // The button over the head rather than beside it, so the head's ground runs edge to edge.
             SectionHead(title: "Team") {
-                Image(systemName: "person.2").foregroundStyle(Palette.ink2)
+                Hugeicon("team").foregroundStyle(Palette.ink2)
             }
             .overlay(alignment: .trailing) {
                 NewTeammateButton(spaceId: spaceId)
@@ -109,11 +109,14 @@ struct TeamSection: View {
 /// away folded at the end. Edit drags a space's teammates into a new order, as the Mac's sidebar does;
 /// the Lead keeps the top.
 struct TeamView: View {
+    var spaceId: String? = nil
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let home = model.store.home
-        let spaces = (home?.spaces ?? []).filter(model.profileChoice.includes)
+        let spaces = (home?.spaces ?? []).filter { space in
+            model.profileChoice.includes(space) && (spaceId == nil || space.id == spaceId)
+        }
         let teammates = model.work.teammates ?? []
         let shown = Set(spaces.map(\.id))
         let archived = model.work.archivedTeammates.filter { shown.contains($0.spaceId) }
@@ -175,7 +178,7 @@ struct NewTeammateButton: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button("New teammate", systemImage: "plus") { model.newTeammateSpace = spaceId }
+        Button("New teammate", hugeicon: "add") { model.newTeammateSpace = spaceId }
             .labelStyle(.iconOnly)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Palette.ink2)
@@ -206,8 +209,7 @@ struct ArchivedTeam: View {
                     .monospacedDigit()
                     .foregroundStyle(Palette.ink3)
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon("chevronRight", .footnote)
                     .foregroundStyle(Palette.ink3)
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
@@ -224,11 +226,11 @@ struct ArchivedTeam: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .contextMenu {
-                        Button("Unarchive", systemImage: "arrow.uturn.backward") { Task { await model.archive(teammate, false) } }
+                        Button("Unarchive", hugeicon: "undo") { Task { await model.archive(teammate, false) } }
                             .disabled(!model.isConnected)
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button("Unarchive", systemImage: "arrow.uturn.backward") { Task { await model.archive(teammate, false) } }
+                        Button("Unarchive", hugeicon: "undo") { Task { await model.archive(teammate, false) } }
                             .tint(Palette.accentFill)
                             .disabled(!model.isConnected)
                     }
@@ -256,15 +258,15 @@ struct TeammateLink: View {
         .listRowSeparator(.hidden)
         .contextMenu { TeammateMenu(teammate: teammate, archiving: $archiving) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("Archive", systemImage: "archivebox") { archiving = true }
+            Button("Archive", hugeicon: "archive") { archiving = true }
                 .tint(Palette.accentFill)
                 .disabled(!model.isConnected)
-            Button("Edit", systemImage: "pencil") { model.teammateEditing = teammate.id }
+            Button("Edit", hugeicon: "edit") { model.teammateEditing = teammate.id }
                 .tint(Palette.ink2)
                 .disabled(!model.isConnected)
         }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            Button(teammate.lead ? "Not the Lead" : "Make Lead", systemImage: teammate.lead ? "star.slash" : "star") {
+            Button(teammate.lead ? "Not the Lead" : "Make Lead", hugeicon: teammate.lead ? "star" : "star") {
                 Task { await model.toggleLead(teammate) }
             }
             .tint(Palette.accentFill)
@@ -291,18 +293,18 @@ private struct TeammateMenu: View {
             Section { actions }
         }
         Section {
-            Button("Archive", systemImage: "archivebox", role: .destructive) { archiving = true }
+            Button("Archive", hugeicon: "archive", role: .destructive) { archiving = true }
                 .disabled(!model.isConnected)
         }
     }
 
     @ViewBuilder private var actions: some View {
-        Button("Open chat", systemImage: "bubble.left.and.text.bubble.right") {
+        Button("Open chat", hugeicon: "chat") {
             Task { await model.openTeammate(teammate) }
         }
-        Button("Edit…", systemImage: "pencil") { model.teammateEditing = teammate.id }
+        Button("Edit…", hugeicon: "edit") { model.teammateEditing = teammate.id }
             .disabled(!model.isConnected)
-        Button(teammate.lead ? "Not the Lead" : "Make Lead", systemImage: teammate.lead ? "star.slash" : "star") {
+        Button(teammate.lead ? "Not the Lead" : "Make Lead", hugeicon: teammate.lead ? "star" : "star") {
             Task { await model.toggleLead(teammate) }
         }
         .disabled(!model.isConnected)
@@ -334,14 +336,16 @@ struct TeammateRowView: View {
     let teammate: Teammate
     /// Put away: drawn quieter, with no state or time, and nothing to open.
     var archived = false
+    @Environment(AppModel.self) private var model: AppModel?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 40
 
     var body: some View {
         let unread = !archived && teammate.unread == true
+        let space = model?.store.home?.spaces.first { $0.id == teammate.spaceId }
         HStack(alignment: .center, spacing: 12) {
-            TeammateMark(icon: teammate.icon, size: side, lead: teammate.lead)
-            VStack(alignment: .leading, spacing: 3) {
+            TeammateSpaceMark(teammate: teammate, size: side, space: space)
+            VStack(alignment: .leading, spacing: Spacing.four) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(teammate.name)
                         .font(.body.weight(unread ? .semibold : .medium))
@@ -363,13 +367,14 @@ struct TeammateRowView: View {
                         .fixedSize()
                     }
                 }
-                TeammateDoing(teammate: teammate, archived: archived)
+                TeammateDoing(teammate: teammate, archived: archived, space: space)
             }
         }
         .padding(.vertical, 4)
         .opacity(archived ? 0.6 : 1)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(archived ? "\(teammate.name), archived" : TeammateWords.spoken(teammate))
+        .accessibilityLabel([archived ? "\(teammate.name), archived" : TeammateWords.spoken(teammate), space?.name]
+            .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(archived ? "" : "Opens its chat")
     }
 }
@@ -379,12 +384,18 @@ private struct TeammateDoing: View {
     let teammate: Teammate
     /// Put away: what it does, and nothing of what it was doing.
     var archived = false
+    var space: Space? = nil
 
     var body: some View {
         let doing = archived ? TeammateWords.role(teammate.brief) : teammate.activity ?? TeammateWords.role(teammate.brief)
         HStack(spacing: 6) {
+            if let space {
+                SpaceGlyph(space: space, size: 15, relativeTo: .footnote, tiled: true)
+                Text(space.name).foregroundStyle(Palette.ink2).lineLimit(1).layoutPriority(1)
+                if !doing.isEmpty { Text("·") }
+            }
             if !archived, let word = TeammateWords.state(teammate.state) {
-                HStack(spacing: 5) {
+                HStack(spacing: Spacing.four) {
                     StateDot(state: teammate.state)
                     Text(word)
                         .fontWeight(.semibold)
@@ -428,10 +439,10 @@ struct TeammateTitle: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TeammateMark(icon: teammate.icon, size: 24, lead: teammate.lead)
-            VStack(alignment: .leading, spacing: 1) {
+            TeammateSpaceMark(teammate: teammate, size: 24)
+            VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(teammate.name)
-                    .font(.headline)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Text(line)
                     .font(.caption)
@@ -456,9 +467,9 @@ struct TeammateSpeaker: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TeammateMark(icon: teammate.icon, size: 20, lead: teammate.lead)
+            TeammateSpaceMark(teammate: teammate, size: 20)
             Text(teammate.name)
-                .font(.headline)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
         }
         .accessibilityElement(children: .combine)
@@ -482,7 +493,7 @@ struct TeammateCallLine: View {
         Button {
             if let teammate { Task { await model.openTeammate(teammate) } }
         } label: {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: Spacing.eight) {
                 TeammateMark(icon: teammate?.icon, size: 28, lead: teammate?.lead ?? false)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -508,7 +519,7 @@ struct TeammateCallLine: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.vertical, Spacing.eight)
             .background(Fill.bubble.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
@@ -533,7 +544,7 @@ private struct CallStanding: View {
             case .needsYou:
                 Circle().fill(standing.tone.agentColor).frame(width: 7, height: 7)
             case .done:
-                Image(systemName: "checkmark").font(.caption2.weight(.bold))
+                Hugeicon("check", .caption)
             }
             Text(standing.word)
         }

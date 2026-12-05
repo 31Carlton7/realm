@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, createEvent, waitFor, act, within, cleanup } from "@testing-library/react";
 import { AGENT_CLI_COMMANDS, AGENT_NOTES, BACKGROUND_SETTING, DIRECTORY_MIME, MODEL_DEFAULTS_KEY, MODEL_NOTES, canonicalModelKey, sessionEvent, type CliStatus, type DiffFileStatus, type DiffSummary, type Environment } from "@realm/contracts";
-import { spaceColor } from "@realm/ui";
 import { StoreContext, createAppStore, type AgentProbe } from "../../state/store";
 import { fakeApi, item, mcpServer, session, skillRow, externalSkillRow, space } from "../../state/store.test-fakes";
 import { PanelBar } from "../../components/PanelBar";
@@ -107,7 +106,7 @@ describe("SessionPane", () => {
     fireEvent.click(tool);
     // Plan 24 W1: a Bash card's input is DRAWN as the command it will run, not dumped as its JSON.
     const card = tool.closest(".tool-card") as HTMLElement;
-    expect(card.querySelector(".cmd-line code")).toHaveTextContent("ls -la");
+    expect(card.querySelector(".tool-command-input code")).toHaveTextContent("ls -la");
     expect(screen.getAllByText(/"command": "ls -la"/).length).toBeGreaterThanOrEqual(1); // the permission card still shows the raw details
     // No result yet, and the agent is blocked on THIS call's permission: the row says so rather than
     // spinning like work in progress, and the decision stays in the card at the foot.
@@ -134,7 +133,7 @@ describe("SessionPane", () => {
     expect(document.querySelector(".suggestions")).toBeNull();
     expect(document.querySelectorAll(".suggestion-chip")).toHaveLength(0);
     // And the placeholder no longer names the engine — what you can ask does not depend on it.
-    expect(screen.getByRole("textbox", { name: /message/i })).toHaveAttribute("placeholder", "Ask anything");
+    expect(screen.getByRole("textbox", { name: /message/i })).toHaveAttribute("placeholder", "Ask anything, @ for files, / for skills");
     expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("data-state", "send"); // idle = send face up
   });
 
@@ -231,14 +230,15 @@ describe("SessionPane", () => {
   it("the permission control is a glyph and a word — each rung its own shield, worn by its menu row too, and no chevron", async () => {
     const { store } = await mount("idle", reduceAll([]));
     const chip = screen.getByRole("button", { name: "Permission mode" });
-    const glyph = () => chip.querySelector("svg")?.innerHTML;
+    const glyphPaths = (element: Element) => [...element.querySelectorAll("svg path")].map((path) => path.getAttribute("d")).join(" ");
+    const glyph = () => glyphPaths(chip);
     // Codex's grammar: the mark and the label, nothing after them (the fill is styles.test.ts's half).
     expect(chip.querySelector(".chip-caret")).toBeNull();
     expect(chip.querySelectorAll("svg")).toHaveLength(1);
     fireEvent.click(chip);
     const rows = within(screen.getByRole("menu", { name: "Permission mode" })).getAllByRole("menuitemcheckbox");
     expect(rows.map((r) => r.textContent)).toEqual(["Ask each time", "Accept edits", "Full access"]);
-    const marks = rows.map((r) => r.querySelector(".menu-icon svg")?.innerHTML);
+    const marks = rows.map((row) => glyphPaths(row.querySelector(".menu-icon")!));
     // THE mutant: one shared shield for every rung. Three rungs read as three marks or not at all.
     expect(marks.every(Boolean)).toBe(true);
     expect(new Set(marks).size).toBe(3);
@@ -373,13 +373,11 @@ describe("SessionPane", () => {
     expect(resumed!.querySelector(".msg-user")!.textContent).toBe(`${goal}\n\nThe person supervising this run replied:\n\nUse the backlog.`);
   });
 
-  it("the Thinking… strip hides while the agent is blocked on the user (waiting_permission is not streaming)", async () => {
-    // §4 scopes the strip to streaming. waiting_permission is the opposite state — the agent is idle,
-    // waiting on a decision — so "Thinking…" there is a wrong-state message, not a slow one.
+  it("the working pill hides while the agent is blocked on the user (waiting_permission is not streaming)", async () => {
     const { store } = await mount("waiting_permission");
-    expect(document.querySelector(".composer-thinking")).toBeNull();
+    expect(document.querySelector(".composer-status")).toBeNull();
     act(() => store.getState().applySessionStatus("se1", "running"));
-    expect(document.querySelector(".composer-thinking")).toHaveTextContent("Thinking…");
+    expect(document.querySelector(".composer-status")).toHaveTextContent("Working");
   });
 
   it("Ctrl+Enter sends too — it is the only send gesture on Linux/Windows", async () => {
@@ -869,12 +867,11 @@ describe("what changed (the pill over the prompter)", () => {
     return { store, api, ...r };
   }
   const pill = () => document.querySelector(".composer-overstrip .what-changed");
-  const kinds = () => [...document.querySelectorAll(".what-changed-kind")].map((k) => k.getAttribute("data-kind"));
 
-  it("says what changed in plain words, with a mark per kind, and nothing about the branch or the lines", async () => {
+  it("says what changed in plain words, with a review action and nothing about the branch or the lines", async () => {
     await mountWithChanges(changed([["src/app.ts", "modified"], ["notes/plan.md", "untracked"], ["shots/hero.png", "modified"]]));
     expect(pill()).toHaveTextContent("Changed 3 files");
-    expect(kinds()).toEqual(["document", "image", "code"]);
+    expect(pill()).toHaveTextContent("Review");
     expect(pill()).toHaveAttribute("title", "Review what changed: 1 document, 1 image and 1 code file");
     // The strip held the branch and the +/− counts; both live inside the review now.
     const strip = document.querySelector(".composer-overstrip")!;
@@ -888,7 +885,6 @@ describe("what changed (the pill over the prompter)", () => {
   it("names the kind when there is only one, and the verb when every file had the same done to it", async () => {
     await mountWithChanges(changed([["a.png", "untracked"], ["b.jpg", "untracked"]]));
     expect(pill()).toHaveTextContent("Added 2 images");
-    expect(kinds()).toEqual(["image"]);
   });
 
   it("draws no strip at all when nothing changed, whatever branch the checkout is on", async () => {
@@ -905,7 +901,7 @@ describe("what changed (the pill over the prompter)", () => {
 
   it("opens the review of this session's checkout", async () => {
     const { api, store } = await mountWithChanges(changed([["notes.md", "modified"]]));
-    fireEvent.click(screen.getByRole("button", { name: "Changed 1 document" }));
+    fireEvent.click(screen.getByRole("button", { name: "Changed 1 document Review" }));
     await waitFor(() => expect(api.calls).toContain("createItem:s1|diff|env1"));
     expect(store.getState().items.find((i) => i.kind === "diff")).toMatchObject({ refId: "env1", title: "Changes" });
   });
@@ -940,22 +936,23 @@ describe("control-row rework (prompter rework atop Ara refresh §3)", () => {
     expect(actions.lastElementChild).toBe(screen.getByRole("button", { name: "Send" }));
   });
 
-  it("the model chip wears the SESSION's vendor mark in brand colour; picker rows are coloured too", async () => {
+  it("the model chip wears the SESSION's vendor mark in brand colour; picker rows keep the mockup's quiet ink", async () => {
     await mountFresh(); // claude
     const chip = screen.getByRole("button", { name: "Model" });
     const mark = chip.querySelector("[data-brand]")!;
     expect(mark).toHaveAttribute("data-brand", "claude"); // the session's agent, not a fixed vendor
-    expect(mark.querySelector("path")).toHaveAttribute("fill", "#D97757"); // the coral spark, IN colour
+    expect(mark.querySelector("path")).toHaveAttribute("stroke", "#d97757");
     expect(chip.querySelector(".chip-caret")).not.toBeNull(); // `⟡ Fable 5 ⌄`
     openPicker();
-    expect(document.querySelector(".mp-row [data-brand='claude'] path")).toHaveAttribute("fill", "#D97757");
+    expect(document.querySelector(".mp-row .mp-row-mark")).toHaveAttribute("data-brand", "claude");
+    expect(document.querySelector(".mp-row .mp-row-mark svg")).not.toHaveAttribute("data-brand"); // Hugeicons' stroke glyph, not the coloured mark
   });
 
-  it("a vendor with no brand colour keeps its mark in ink — no colour is invented", async () => {
+  it("uses the Codex teal token for its model chip", async () => {
     await mountKindFresh("codex");
     const mark = screen.getByRole("button", { name: "Model" }).querySelector("[data-brand]")!;
     expect(mark).toHaveAttribute("data-brand", "openai");
-    expect(mark.querySelector("path")).toHaveAttribute("fill", "currentColor");
+    expect(mark.querySelector("path")).toHaveAttribute("fill", "var(--codex, #10a37f)");
   });
 
   it("wears no effort on the chip of a model its harness lists no levels for", async () => {
@@ -1119,7 +1116,7 @@ describe("markdown + summaries", () => {
   });
   it("wraps tables in an .md-scroll container so a wide table scrolls itself, not the transcript (A-M1)", () => {
     const html = renderMarkdown("| a | b |\n| --- | --- |\n| 1 | 2 |");
-    expect(html).toContain('<div class="md-table"><div class="md-scroll"><table>');
+    expect(html).toMatch(/<div class="md-table"><div class="md-table-tools"[^>]*>.*<\/div><div class="md-scroll"><table>/);
     expect(html.match(/<table>/g)).toHaveLength(1); // wrapped in place, not duplicated
     expect(renderMarkdown("no tables here")).not.toContain("md-scroll");
   });
@@ -1151,7 +1148,10 @@ describe("fenced code (Plan 9 W2 — BUI CodeBlock)", () => {
   it("wraps a fence in an editor panel: a header naming the language beside a copy control, the <pre> as the body", () => {
     const html = renderMarkdown("```ts\nconst a = 1;\n```");
     expect(html).toContain('<div class="md-code">');
-    expect(html).toContain('<span class="md-code-lang">ts</span>');
+    const code = new DOMParser().parseFromString(html, "text/html");
+    const language = code.querySelector(".md-code-lang");
+    expect(language?.textContent).toBe("ts");
+    expect(language?.querySelector(".md-code-mark")).not.toBeNull();
     expect(html).toMatch(/<button[^>]*aria-label="Copy code"/);
     expect(html.match(/<pre>/g)).toHaveLength(1); // wrapped in place, not duplicated
     expect(renderMarkdown("no code here")).not.toContain("md-code");
@@ -1288,12 +1288,10 @@ describe("prompter mode, in the \"+\" menu (Build / Plan)", () => {
     // Cursor: ACP mode ids are agent-defined and Realm's are never transmitted, so a Plan chip there
     // would be a button that changes nothing.
     /* The section is always there — it is where the mode is READ, and a session always has one.
-       What the agent's capability decides is whether there is anything to PICK: a Cursor session
-       pre-handshake has nothing to switch to, so the section is its one mode as a static value. */
+       What the agent's capability decides is whether Plan is among what there is to PICK: a fresh
+       Cursor session has named no modes, so it has Build and Realm's own Goal. */
     const cursor = await mountKindFresh("acp:cursor");
-    const fixed = within(await openModes()).getAllByRole("menuitemcheckbox");
-    expect(fixed).toHaveLength(1);
-    expect(fixed[0]).toBeDisabled();
+    expect(modeNames(await openModes())).toEqual(["Build", "Goal"]);
     cursor.unmount();
     // Codex: codexPolicyFor("plan") really does start the thread read-only under untrusted approvals.
     await mountKindFresh("codex");
@@ -1385,7 +1383,7 @@ describe("ACP mode chip — per-session modes (Plan 14 W3)", () => {
   it("enables the chip once the init event carries a plan-equivalent, described in the agent's own words", async () => {
     await mountCursor([sessionEvent("user_message", { text: "go", attachments: [] }), initEvent(CURSOR_MODES)]);
     const group = await openModes();
-    expect(modeNames(group)).toEqual(["Build", "Plan", "Ask"]);
+    expect(modeNames(group)).toEqual(["Build", "Plan", "Ask", "Goal"]);
     const plan = within(group).getByRole("menuitemcheckbox", { name: "Plan" });
     expect(plan).not.toBeDisabled();
     expect(plan.title).toContain("Cursor's own Plan mode");
@@ -1403,7 +1401,7 @@ describe("ACP mode chip — per-session modes (Plan 14 W3)", () => {
     // The mutant: gating the section's choices on `canPlan`. An agent that offers only Ask would be
     // left with a static value, and its one read-only mode would be unreachable.
     // …and the section offers exactly Build and Ask: Plan has nothing to map onto here.
-    expect(modeNames(group)).toEqual(["Build", "Ask"]);
+    expect(modeNames(group)).toEqual(["Build", "Ask", "Goal"]);
     const ask = within(group).getByRole("menuitemcheckbox", { name: "Ask" });
     expect(ask).not.toBeDisabled();
     expect(ask.title).toContain("Cursor's own Ask mode");
@@ -1468,12 +1466,12 @@ describe("prompter model picker", () => {
       // DeepSeek's ACP server is booted with one model and enumerates nothing, so its two are curated
       // and keep their group. Every agent with nothing but its own default is one row, by name.
       "DeepSeek V4 Pro", "DeepSeek V4 Flash",
-      "Cursor", "Gemini", "OpenCode", "GitHub Copilot", "goose", "Qwen Code", "Grok", "fx", "OpenHands", "Hermes"]);
+      "Cursor", "Antigravity", "Gemini", "OpenCode", "GitHub Copilot", "goose", "Qwen Code", "Grok", "fx", "OpenHands", "Hermes"]);
     const marks = screen.getAllByRole("option").map((n) => n.querySelector("[data-brand]")?.getAttribute("data-brand"));
     // Hermes' row is the one with no `data-brand`: Nous Research publishes no vector mark, so it
     // wears Realm's own caduceus from the Hugeicons set instead of a vendored brand path.
     expect(marks).toEqual(["openai", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "deepseek", "deepseek",
-      "cursor", "gemini", "opencode", "githubCopilot", "goose", "qwen", "grok", "fx", "openhands", undefined]);
+      "cursor", "antigravity", "gemini", "opencode", "githubCopilot", "goose", "qwen", "grok", "fx", "openhands", undefined]);
     expect(document.querySelector("[data-brand='qwen']")).toHaveAttribute("viewBox", "0 0 141.38 140");
     expect(document.querySelector("[data-brand='githubCopilot']")?.querySelectorAll("path")).toHaveLength(3);
   });
@@ -1497,7 +1495,7 @@ describe("prompter model picker", () => {
     openPicker();
     expect(rowNames()).toEqual(["Fake", "Fable 5.2", "Fable 5.1", "Fable 5", "Opus 5.5", "Opus 5", "Sonnet 5.5", "Sonnet 5", "Haiku 5.5", "Haiku 4.5",
       "DeepSeek V4 Pro", "DeepSeek V4 Flash",
-      "Codex", "Cursor", "Gemini", "OpenCode", "GitHub Copilot", "goose", "Qwen Code", "Grok", "fx", "OpenHands", "Hermes"]);
+      "Codex", "Cursor", "Antigravity", "Gemini", "OpenCode", "GitHub Copilot", "goose", "Qwen Code", "Grok", "fx", "OpenHands", "Hermes"]);
     // Pinned to nothing: what runs is the agent's own default, and its row says so.
     expect(screen.getByRole("option", { name: "Fake" })).toHaveAttribute("aria-selected", "true");
   });
@@ -1854,13 +1852,12 @@ describe("prompter model picker", () => {
           priceIn: 10, priceOut: 50, context: 1_000_000, efforts: ["max", "low"], blurb: "Vendor prose." } } });
       });
       openPicker();
-      fireEvent.mouseEnter(screen.getByRole("option", { name: /Claude Fable 5\.1/ }));
-      const specs = picker().querySelector(".mp-about-specs")!;
-      expect(specs).toHaveTextContent("1M context · $10 in · $50 out per Mtok");
-      expect(specs.getAttribute("title")).toBe(AGENT_NOTES.claude.billing.replace(/`/g, ""));
+      const tip = screen.getByRole("option", { name: /Claude Fable 5\.1/ }).getAttribute("title")!;
+      expect(tip).toContain("1M context · $10 in · $50 out per Mtok");
+      expect(tip).toContain(AGENT_NOTES.claude.billing.replace(/`/g, ""));
       // Realm's own sentence beats the catalog's marketing first line.
-      expect(picker()).toHaveTextContent(MODEL_NOTES.get(canonicalModelKey("Claude Fable 5.1"))!);
-      expect(picker()).not.toHaveTextContent("Vendor prose.");
+      expect(tip).toContain(MODEL_NOTES.get(canonicalModelKey("Claude Fable 5.1"))!);
+      expect(tip).not.toContain("Vendor prose.");
     });
 
     it("renders a model the catalog has never heard of without inventing a price", async () => {
@@ -1868,9 +1865,9 @@ describe("prompter model picker", () => {
       // guessed, would be worse than one that says who bills and stops.
       await mountFresh();
       openPicker();
-      fireEvent.mouseEnter(screen.getByRole("option", { name: /Composer/ }));
-      expect(picker()).not.toHaveTextContent("per Mtok");
-      expect(picker().querySelector(".mp-about-specs")).toHaveTextContent(AGENT_NOTES["acp:cursor"].billing);
+      const tip = screen.getByRole("option", { name: /Composer/ }).getAttribute("title")!;
+      expect(tip).not.toContain("per Mtok");
+      expect(tip).toContain(AGENT_NOTES["acp:cursor"].billing.replace(/`/g, ""));
     });
 
     it("warns about a harness that cannot do what its neighbours can", async () => {
@@ -1878,9 +1875,9 @@ describe("prompter model picker", () => {
       // half of shipping it; this line is the other half.
       await mountFresh();
       openPicker();
-      fireEvent.mouseEnter(screen.getByRole("option", { name: /DeepSeek V4 Pro/ }));
-      expect(picker()).toHaveTextContent(AGENT_NOTES["acp:deepseek"].limits!);
-      expect(picker()).toHaveTextContent(AGENT_NOTES["acp:deepseek"].billing);
+      const tip = screen.getByRole("option", { name: /DeepSeek V4 Pro/ }).getAttribute("title")!;
+      expect(tip).toContain(AGENT_NOTES["acp:deepseek"].limits!.replace(/`/g, ""));
+      expect(tip).toContain(AGENT_NOTES["acp:deepseek"].billing.replace(/`/g, ""));
     });
 
     it("offers a model's other harness once the session has run, and asks before taking it", async () => {
@@ -2290,7 +2287,7 @@ describe("prompter attachments", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /^Files…/ })); // kbd hint ⌘U rides the accessible name
   };
-  const chips = () => Array.from(document.querySelectorAll(".attach-tile")).map((c) => c.textContent ?? "");
+  const chips = () => Array.from(document.querySelectorAll(".composer-attach-item > .attachment-chip")).map((c) => c.textContent ?? "");
   const notes = () => Array.from(document.querySelectorAll(".composer-attach-note")).map((n) => n.textContent ?? "");
   const composer = () => document.querySelector(".composer") as HTMLElement;
   const dt = (files: File[]) => ({ dataTransfer: { files, items: files.map(() => ({ kind: "file" })), types: ["Files"] } });
@@ -2312,7 +2309,7 @@ describe("prompter attachments", () => {
     // kills is the old `other: "ignored"` in DISPOSITIONS, which brings the warning back — along
     // with the dropped file behind it.
     expect(notes()).toHaveLength(0);
-    expect(document.querySelectorAll(".attach-tile[data-disposition='ignored']")).toHaveLength(0);
+    expect(document.querySelectorAll(".attachment-chip[data-disposition='ignored']")).toHaveLength(0);
   });
 
   it("still warns for an agent that really does drop the file, and the sentence leads INTO the names", async () => {
@@ -2332,9 +2329,9 @@ describe("prompter attachments", () => {
     // The named mutant: a note row for the "path" disposition. Every Codex message with a file then
     // carries a sentence of narration about a handoff Codex completes on its own.
     expect(notes()).toEqual([]);
-    expect(document.querySelectorAll(".attach-tile[data-disposition='ignored']")).toHaveLength(0);
+    expect(document.querySelectorAll(".attachment-chip[data-disposition='ignored']")).toHaveLength(0);
     // The fate is still one hover away, on the tile.
-    expect(document.querySelector(".attach-tip")!.textContent).toContain("Codex gets the file path");
+    expect(document.querySelector(".attachment-chip-file")!.getAttribute("title")).toContain("Codex gets the file path");
   });
 
   it("and nothing for Cursor either — a link is the same kind of ordinary handoff", async () => {
@@ -2342,14 +2339,14 @@ describe("prompter attachments", () => {
     attach();
     await waitFor(() => expect(chips()).toHaveLength(1));
     expect(notes()).toEqual([]);
-    expect(document.querySelector(".attach-tip")!.textContent).toContain("Cursor gets a link");
+    expect(document.querySelector(".attachment-chip-file")!.getAttribute("title")).toContain("Cursor gets a link");
   });
 
   it("never names an agent other than the session's own", async () => {
     await mountFor("codex", [picked("/x/report.pdf", "application/pdf")]);
     attach();
     await waitFor(() => expect(chips()).toHaveLength(1));
-    const text = notes().join(" ") + (document.querySelector(".attach-tile")!.textContent ?? "");
+    const text = notes().join(" ") + (document.querySelector(".attachment-chip")!.textContent ?? "");
     for (const other of ["Claude", "Cursor", "Gemini"]) expect(text, other).not.toContain(other);
   });
 
@@ -2357,41 +2354,29 @@ describe("prompter attachments", () => {
     await mountFor("claude", [picked("/very/long/path/report.pdf", "application/pdf", 2048)]);
     attach();
     await waitFor(() => expect(chips()).toHaveLength(1));
-    const tip = document.querySelector(".attach-tip")!.textContent!;
+    const tip = document.querySelector(".attachment-chip-file")!.getAttribute("title")!;
     expect(tip).toContain("report.pdf");
     expect(tip).toContain("2.0 KB");
     expect(tip).toContain("Claude gets the file path in your message and opens it itself.");
-    // No directory. The path used to be here because the chip TRUNCATED its label and a bare
-    // basename could be ambiguous; nothing truncates now, and for the common case — a pasted
-    // screenshot under Realm's own tmp — the folder was three lines of noise over the answer.
     expect(tip).not.toContain("/very/long/path");
   });
 
-  it("a picture's tile shows no name at rest, but is still named to a screen reader", async () => {
+  it("names picture attachments on screen and exposes separate open and remove actions", async () => {
     await mountFor("codex", [picked("/x/shot.png", "image/png")]);
     attach();
-    await waitFor(() => expect(chips()).toHaveLength(1));
-    const tile = document.querySelector(".attach-tile")!;
-    // Everything naming the picture is either visually hidden or inside the hover tip — the picture
-    // is what says it is the right file. Read off a clone with those two stripped, at any depth: the
-    // hidden name rides inside the open button.
-    const bare = tile.cloneNode(true) as HTMLElement;
-    for (const hidden of bare.querySelectorAll(".visually-hidden, .attach-tip")) hidden.remove();
-    expect(bare.textContent).not.toContain("shot");
-    expect(tile.querySelector(".visually-hidden")!.textContent).toContain("shot.png");
+    expect(await screen.findByText("shot.png", { selector: ".attachment-chip-name" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open shot.png" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Remove shot.png" })).toBeVisible();
+    expect(document.querySelector(".attach-ext")).toBeNull();
   });
 
-  it("a file that is not a picture is a card naming it, heard once by a screen reader", async () => {
-    // Changed on purpose (the owner, 10-13: "redesign what file and folder uploads look like"): a
-    // PDF or a page of source as a 44px square was a glyph and four letters, every file alike.
+  it("names a non-picture attachment beside its file glyph", async () => {
     await mountFor("codex", [picked("/x/report.pdf", "application/pdf")]);
     attach();
-    await waitFor(() => expect(chips()).toHaveLength(1));
-    const tile = document.querySelector(".attach-tile")!;
-    expect(tile.getAttribute("data-layout")).toBe("card");
-    expect(tile.querySelector(".attach-card-name")!.textContent).toBe("report.pdf");
-    expect(tile.querySelector(".attach-card-text")!.getAttribute("aria-hidden")).toBe("true");
-    expect(tile.querySelector(".visually-hidden")!.textContent).toContain("report.pdf");
+    const name = await screen.findByText("report.pdf", { selector: ".attachment-chip-name" });
+    expect(name).toBeVisible();
+    expect(name.previousElementSibling).toHaveAttribute("data-kind", "pdf");
+    expect(document.querySelector(".attach-card-text")).toBeNull();
   });
 
   it("a removed chip is gone from the row AND never reaches the wire", async () => {
@@ -2619,28 +2604,20 @@ describe("under-strip (Plan 12 W1)", () => {
     expect(label.closest(".ghost-chip")).toHaveAttribute("data-static");
   });
 
-  it("wears the space's colour on the workspace chip's glyph, as the face can carry it (Plan 27)", async () => {
-    // THE MUTANT: leave the glyph in the chip's own ink — the composer would no longer say which
-    // space the next message runs in, now that the space is not a room on screen.
+  it("fills the workspace tile with the space's colour", async () => {
     await mountStrip();
-    const tint = screen.getByRole("button", { name: "Workspace" }).querySelector<HTMLElement>(".chip-tint")!;
-    // jsdom has no media queries, so the face is light; the default fixture's Versed is #7c6cff.
-    const hex = spaceColor("#7c6cff", "light");
-    const n = Number.parseInt(hex.slice(1), 16);
-    expect(tint.style.color).toBe(`rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`);
-    expect(tint.querySelector("svg")).not.toBeNull();
+    const tile = screen.getByRole("button", { name: "Workspace" }).querySelector<HTMLElement>(".composer-space-mark")!;
+    expect(tile.style.backgroundColor).toBe("rgb(124, 108, 255)");
+    expect(tile.querySelector("svg")).not.toBeNull();
   });
 
-  it("wears the space's own icon on the workspace chip, not a folder (an emoji here)", async () => {
-    // THE MUTANT: the hard-coded folder glyph — every space's chip looked the same.
+  it("uses the space's icon for its workspace and a branch mark for a worktree", async () => {
     const { store } = await mountStrip({ spaces: [space("s1", "p1", "Versed", { icon: "emoji:🧪" }), space("s2", "p1", "Homework")] });
     const chip = screen.getByRole("button", { name: "Workspace" });
-    expect(chip.querySelector(".chip-tint")).toHaveTextContent("🧪");
-    expect(chip.querySelector(".chip-tint svg")).toBeNull();
-    // A worktree is named by its branch, and wears the branch.
+    expect(chip.querySelector(".composer-space-mark")).toHaveTextContent("🧪");
     act(() => store.setState({ sessions: { se1: { ...store.getState().sessions.se1!, environmentId: "envB", cwd: "/tmp/wt" } } }));
-    expect(chip.querySelector(".chip-tint")).not.toHaveTextContent("🧪");
-    expect(chip.querySelector(".chip-tint svg")).not.toBeNull();
+    expect(chip.querySelector(".composer-space-mark")).toBeNull();
+    expect(chip.querySelector("svg.chip-brand")).not.toBeNull();
   });
 
   it("says the branch the space's folder is on in the workspace chip's tooltip", async () => {
@@ -2657,7 +2634,12 @@ describe("under-strip (Plan 12 W1)", () => {
 
   it("selecting an environment sends EXACTLY that id and the chip re-labels from the server's answer", async () => {
     const { api } = await mountStrip();
-    fireEvent.click(screen.getByRole("button", { name: "Workspace" }));
+    const chip = screen.getByRole("button", { name: "Workspace" });
+    const caret = chip.querySelector("svg.chip-caret");
+    expect(caret).toHaveAttribute("width", "12");
+    expect(caret).toHaveAttribute("height", "12");
+    expect(caret?.querySelector("use")).toHaveAttribute("href", expect.stringMatching(/#ArrowDown01$/));
+    fireEvent.click(chip);
     const menu = screen.getByRole("menu", { name: "Workspace" });
     // Both environments listed, the current one checked.
     expect(within(menu).getByRole("menuitemcheckbox", { name: "Versed" })).toHaveAttribute("aria-checked", "true");
@@ -2771,7 +2753,9 @@ describe("under-strip (Plan 12 W1)", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Workspace" })).toBeNull());
     const strip = document.querySelector(".composer-understrip")!;
     expect(strip).toHaveTextContent("Versed"); // still names where the session runs
-    expect(within(strip as HTMLElement).getByTitle(/can only change before its first message/)).toHaveAttribute("data-static");
+    const chip = within(strip as HTMLElement).getByTitle(/can only change before its first message/);
+    expect(chip).toHaveAttribute("data-static");
+    expect(chip.querySelector(".chip-caret")).toBeNull();
   });
 
   it("the strip lives INSIDE the dock, so the hero→docked transform moves it with the card", async () => {
@@ -2779,15 +2763,13 @@ describe("under-strip (Plan 12 W1)", () => {
     expect(document.querySelector(".composer-dock .composer-understrip")).not.toBeNull();
   });
 
-  it("streaming does not take the strip away — Thinking… rides INSIDE it, machine and workspace stay", async () => {
-    // Where a session runs is standing context: the strip must survive the status flip, and the
-    // answer must not move under the cursor as "Thinking…" comes and goes.
+  it("keeps machine and workspace in place when the working pill appears above the editor", async () => {
     const { store } = await mountStrip();
     const strip = document.querySelector(".composer-understrip")!;
-    expect(strip.querySelector(".composer-thinking")).toBeNull();
     act(() => store.getState().applySessionStatus("se1", "running"));
-    expect(document.querySelector(".composer-understrip")).toBe(strip); // same node, not a re-mount
-    expect(strip.querySelector(".composer-thinking")).toHaveTextContent("Thinking…");
+    expect(document.querySelector(".composer-understrip")).toBe(strip);
+    expect(document.querySelector(".composer-overstrip .composer-status")).toHaveTextContent("Working");
+    expect(strip).not.toHaveTextContent("Working");
     expect(strip).toHaveTextContent("Carlton's M4 MacBook Pro");
     expect(screen.getByRole("button", { name: "Workspace" }).closest(".composer-understrip")).toBe(strip);
   });
@@ -2830,8 +2812,8 @@ describe("the '+' menu (Plan 12 W1)", () => {
     expect(within(menu).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Add", "Mode", "Connectors"]);
     const names = (group: string) => [...within(menu).getByRole("group", { name: group }).querySelectorAll('[role^="menuitem"]')]
       .map((b) => b.querySelector(".menu-label")!.textContent);
-    expect(names("Add")).toEqual(["Files…", "Folder…", "Select in Realm", "Skills", "Goal…", "Add sub-agent…"]);
-    expect(names("Mode")).toEqual(["Build", "Plan", "Ask"]);
+    expect(names("Add")).toEqual(["Files…", "Folder…", "Select in Realm", "Skills", "Add sub-agent…"]);
+    expect(names("Mode")).toEqual(["Build", "Plan", "Ask", "Goal"]);
     expect(names("Connectors")).toEqual(["Manage connections…"]);
     // The shortcut rides the name; the line is the row's DESCRIPTION, so a row is still found by
     // what it is called. THE mutant: the detail inside the label, which renames every row.
@@ -2874,7 +2856,7 @@ describe("the '+' menu (Plan 12 W1)", () => {
     const menu = screen.getByRole("menu", { name: "Add" });
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: /^Files…/ }));
     // From the last row of Add straight into Mode — the heads are not stops.
-    for (let i = 0; i < 6; i++) fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(within(menu).getByRole("menuitemcheckbox", { name: "Build" }));
     fireEvent.keyDown(document.activeElement!, { key: "End" });
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Manage connections…" }));
@@ -2896,33 +2878,6 @@ describe("the '+' menu (Plan 12 W1)", () => {
     expect(store.getState().appPick).toEqual({ sessionId: "se1" });
   });
 
-  /* The goal row ARMS the box rather than opening anything: the objective is the argument, and
-     `/goal` with nothing after it has nothing to pursue. Anything already typed becomes that
-     objective instead of being thrown away, which is the one way this differs from picking the
-     command out of the `/` list. */
-  it("Goal… puts the draft behind /goal rather than starting an empty one", async () => {
-    const { api, store } = await mountPlus();
-    /* The menu holds an exit for §6's length, and it stays `open` through it — so a second press
-       inside that window reads as a CLOSE. Waiting for it to go is what makes "open it again" mean
-       that, here and in every other test that visits this menu twice. */
-    const armGoal = async () => {
-      await waitFor(() => expect(screen.queryByRole("menu", { name: "Add" })).toBeNull());
-      openPlus();
-      const menu = await screen.findByRole("menu", { name: "Add" });
-      fireEvent.click(within(menu).getByRole("menuitem", { name: "Goal…" }));
-    };
-    await armGoal();
-    await waitFor(() => expect(store.getState().drafts["se1"]).toBe("/goal "));
-    expect(api.calls.filter((c) => c.startsWith("goalStart:"))).toHaveLength(0);
-
-    store.getState().setDraft("se1", "ship the release notes");
-    await armGoal();
-    await waitFor(() => expect(store.getState().drafts["se1"]).toBe("/goal ship the release notes"));
-    // Twice does not nest: the draft is already the call it would build.
-    await armGoal();
-    await waitFor(() => expect(store.getState().drafts["se1"]).toBe("/goal ship the release notes"));
-  });
-
   /* The bug: Folder… linked the folder to the space as a project, which nothing in the prompter draws,
      so a chosen folder appeared nowhere. It is an attachment, the same chip a folder dragged in from
      Finder already becomes, and it reaches the agent as its path. THE mutant: the row going back to
@@ -2935,16 +2890,16 @@ describe("the '+' menu (Plan 12 W1)", () => {
     const row = screen.getByRole("menuitem", { name: "Folder…" });
     expect(row).toHaveAccessibleDescription("Attach to this message");
     fireEvent.click(row);
-    await waitFor(() => expect(document.querySelectorAll(".attach-tile")).toHaveLength(2));
+    await waitFor(() => expect(document.querySelectorAll(".composer-attach-item > .attachment-chip")).toHaveLength(2));
     expect(api.calls).toContain("pickFolders");
     expect(api.data.projects.s1 ?? []).toEqual([]);
     // A folder's chip wears the folder glyph and is named and removable like any other.
-    const tile = document.querySelector(".attach-tile")!;
-    expect(tile.querySelector(".attach-glyph")).not.toBeNull();
+    const tile = document.querySelector(".attachment-chip")!;
+    expect(tile.querySelector(".attachment-chip-glyph")).not.toBeNull();
     // Its tip says what it is, not the "0 B" a folder's stat size would read as.
-    expect(tile.querySelector(".visually-hidden")!.textContent).toBe("src — Folder · Claude gets the folder path in your message and opens it itself.");
+    expect(tile.querySelector(".attachment-chip-file")!.getAttribute("title")).toBe("src — Folder · Claude gets the folder path in your message and opens it itself.");
     fireEvent.click(screen.getByRole("button", { name: "Remove elsewhere" }));
-    await waitFor(() => expect(document.querySelectorAll(".attach-tile")).toHaveLength(1));
+    await waitFor(() => expect(document.querySelectorAll(".composer-attach-item > .attachment-chip")).toHaveLength(1));
     const box = screen.getByRole("textbox", { name: /message/i });
     fireEvent.change(box, { target: { value: "look here" } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
@@ -2959,11 +2914,11 @@ describe("the '+' menu (Plan 12 W1)", () => {
     });
     openPlus();
     fireEvent.click(screen.getByRole("menuitem", { name: /^Files…/ }));
-    await waitFor(() => expect(document.querySelectorAll(".attach-tile")).toHaveLength(1));
+    await waitFor(() => expect(document.querySelectorAll(".composer-attach-item > .attachment-chip")).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("menu", { name: "Add" })).toBeNull());
     openPlus();
     fireEvent.click(screen.getByRole("menuitem", { name: "Folder…" }));
-    await waitFor(() => expect(document.querySelectorAll(".attach-tile")).toHaveLength(2));
+    await waitFor(() => expect(document.querySelectorAll(".composer-attach-item > .attachment-chip")).toHaveLength(2));
     const box = screen.getByRole("textbox", { name: /message/i });
     fireEvent.change(box, { target: { value: "both" } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });

@@ -10,16 +10,24 @@
 //   vendor vector (Hermes' caduceus, the scripted agent's bot).
 // - Every glyph a space can wear: SPACE_ICONS, through the name map in packages/ui/src/Icon.tsx, from
 //   the Hugeicons pack the desktop draws them with.
+// - Every glyph the app's own views draw (APP_ICONS below), taken from Icon.tsx's own map, so a chevron or
+//   a clock is the one the Mac draws.
 //
 // Each is an SVG the catalog keeps as a vector, so it is sharp at every Dynamic Type size. The agent and
 // space glyphs are templates: they take the colour of the text beside them, as `currentColor` does on
-// the Mac. A stroke glyph is drawn at the weight the desktop's `iconStroke` gives the size it is shown
+// the Mac. A vendor mark drawn in more than one colour (brand-icons.ts `art`) is a picture instead: its
+// blurs and masks are ones the catalog's SVG renderer drops, so it is rasterized by headless Chrome (the
+// engine the Mac draws it with) into a PNG whose alpha is still the silhouette, so it serves as a template too.
+// The PNG carries the SVG it was drawn from, which is what --check compares. A stroke glyph is drawn at the weight the desktop's `iconStroke` gives the size it is shown
 // at here, so it holds the weight of the text beside it rather than thinning as it shrinks.
 // marks.test.ts holds the files on disk to this.
-import { readFileSync, readdirSync, rmSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, rmSync, mkdirSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { crc32 } from "node:zlib";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = join(here, "../../..");
@@ -27,18 +35,128 @@ export const CATALOG = join(repoRoot, "apps/ios/Realm/Assets.xcassets/Marks");
 export const SWIFT = join(repoRoot, "apps/ios/Realm/Theme/Marks.swift");
 const ICON_TSX = join(repoRoot, "packages/ui/src/Icon.tsx");
 
+/** The glyphs the app's views draw, by their names in Icon.tsx. */
+export const APP_ICONS = [
+  "add",
+  "agents",
+  "alarm",
+  "alert",
+  "alertCircle",
+  "archive",
+  "arrowDown",
+  "arrowRight",
+  "arrowUp",
+  "arrowUpDown",
+  "attach",
+  "bell",
+  "bold",
+  "branch",
+  "browser",
+  "bug",
+  "calendar",
+  "camera",
+  "chat",
+  "check",
+  "checkCircle",
+  "chevronDown",
+  "chevronLeft",
+  "chevronRight",
+  "chevronUp",
+  "clipboard",
+  "clock",
+  "close",
+  "code",
+  "context",
+  "copy",
+  "cube",
+  "diff",
+  "documents",
+  "edit",
+  "errorCircle",
+  "external",
+  "fileCode",
+  "filePdf",
+  "fileZip",
+  "filter",
+  "folder",
+  "gauge",
+  "grid",
+  "hide",
+  "image",
+  "info",
+  "key",
+  "laptop",
+  "layout",
+  "libraryBook",
+  "link",
+  "list",
+  "machine",
+  "merged",
+  "minus",
+  "moon",
+  "more",
+  "padlock",
+  "pause",
+  "pending",
+  "pin",
+  "plan",
+  "play",
+  "plug",
+  "prDraft",
+  "pullRequest",
+  "quote",
+  "reload",
+  "report",
+  "review",
+  "saved",
+  "search",
+  "settings",
+  "shieldAlert",
+  "shieldCheck",
+  "shieldQuestion",
+  "simulator",
+  "sparkles",
+  "squareRoundCorner",
+  "star",
+  "stop",
+  "table",
+  "target",
+  "team",
+  "terminal",
+  "timer",
+  "tool",
+  "toolLayers",
+  "trash",
+  "undo",
+  "unpin",
+  "user",
+  "userCircle",
+  "video",
+];
+
+/** The ones the Mac draws solid, as the transport buttons and a saved turn's ribbon: a second image of the
+ *  same glyph with its shape filled, named `<name>Filled`. */
+export const FILLED_ICONS = ["play", "pause", "stop", "saved"];
+
 /** The size a space's or an agent's glyph is shown at, in points: the 20 pt of a row's leading glyph.
  *  The desktop's `iconStroke` for that size is its 1.5 px ceiling. */
 export const GLYPH_POINTS = 20;
+/** The size the app's own glyphs are mostly drawn at, in points: a row's or a control's 14 to 18 pt, where
+ *  the desktop's `iconStroke` holds 1.167 to 1.5 px, or 2 units of the 24-unit grid. */
+export const APP_GLYPH_POINTS = 16;
 const iconStroke = (size) => Math.min(1.5, Math.max(1.125, size / 12));
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const folder = (namespace) => json({ info: { author: "xcode", version: 1 }, ...(namespace ? { properties: { "provides-namespace": true } } : {}) });
-const imageSet = (file, template) => json({
+const imageSet = (file, template, vector = true) => json({
   images: [{ filename: file, idiom: "universal" }],
   info: { author: "xcode", version: 1 },
-  properties: { "preserves-vector-representation": true, "template-rendering-intent": template ? "template" : "original" },
+  properties: { "preserves-vector-representation": vector, "template-rendering-intent": template ? "template" : "original" },
 });
+
+/** The pixel size a multicolour mark is rasterized at: the glyph's 20 pt at 3x, twice over, so it
+ *  stays sharp when Dynamic Type scales it up. */
+export const ART_PIXELS = GLYPH_POINTS * 3 * 2;
 
 const num = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/, ""));
 
@@ -56,9 +174,76 @@ export function brandSvg(mark) {
   ].join("\n");
 }
 
+/** A multicolour vendor mark as the SVG the Mac draws (packages/ui/src/BrandArt.tsx), for rasterizing. */
+export function artSvg(mark) {
+  const [x, y, w, h] = mark.viewBox.split(/[\s,]+/).map(Number);
+  const paths = typeof mark.d === "string" ? [mark.d] : mark.d;
+  const rule = mark.evenOdd ? ` fill-rule="evenodd"` : "";
+  const attrs = (layer) => (layer.transform ? ` transform="${layer.transform}"` : "") + ` fill="${layer.fill}"`;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${num((ART_PIXELS * w) / h)}" height="${ART_PIXELS}" viewBox="${mark.viewBox}">`,
+    "<defs>",
+    `<mask id="m" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}" style="mask-type:alpha">`,
+    ...paths.map((d) => `<path fill="#000000"${rule} d="${d}"/>`),
+    "</mask>",
+    ...mark.art.map(({ region: [fx, fy, fw, fh], blur }, i) =>
+      `<filter id="f${i}" x="${fx}" y="${fy}" width="${fw}" height="${fh}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${blur}"/></filter>`),
+    "</defs>",
+    ...paths.map((d) => `<path fill="${mark.color}"${rule} d="${d}"/>`),
+    `<g mask="url(#m)">`,
+    ...mark.art.map((layer, i) => `<g filter="url(#f${i})">` + ("d" in layer
+      ? `<path d="${layer.d}"${attrs(layer)}/>`
+      : `<ellipse cx="${layer.cx}" cy="${layer.cy}" rx="${layer.rx}" ry="${layer.ry}"${attrs(layer)}/>`) + "</g>"),
+    "</g>",
+    "</svg>",
+    "",
+  ].join("\n");
+}
+
+/** A picture to draw rather than text to write: the SVG a PNG in the catalog is rasterized from. */
+class Raster {
+  constructor(svg) { this.svg = svg; }
+}
+
+/** The SVG a PNG this script drew records in its `Source` text chunk, or null. */
+export function rasterSource(png) {
+  for (let at = 8; at + 8 <= png.length;) {
+    const length = png.readUInt32BE(at);
+    const type = png.toString("latin1", at + 4, at + 8);
+    const data = png.subarray(at + 8, at + 8 + length);
+    if (type === "tEXt" && data.toString("latin1").startsWith("Source\0")) return data.toString("latin1").slice(7);
+    at += 12 + length;
+  }
+  return null;
+}
+
+/** Rasterize an SVG to a PNG on a transparent page with headless Chrome, and record the SVG in it. */
+function rasterize(svg) {
+  const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  const dir = mkdtempSync(join(tmpdir(), "realm-marks-"));
+  try {
+    const [, width, height] = svg.match(/width="([\d.]+)" height="([\d.]+)"/);
+    writeFileSync(join(dir, "mark.html"), `<!doctype html><style>html,body{margin:0}svg{display:block}</style>${svg}`);
+    execFileSync(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${join(dir, "profile")}`,
+      "--hide-scrollbars", "--default-background-color=00000000", "--virtual-time-budget=2000",
+      `--window-size=${Math.ceil(Number(width))},${height}`, `--screenshot=${join(dir, "mark.png")}`,
+      pathToFileURL(join(dir, "mark.html")).href], { stdio: "ignore", timeout: 60_000 });
+    const png = readFileSync(join(dir, "mark.png"));
+    const body = Buffer.concat([Buffer.from("tEXt", "latin1"), Buffer.from(`Source\0${svg}`, "latin1")]);
+    const chunk = Buffer.alloc(body.length + 8);
+    chunk.writeUInt32BE(body.length - 4, 0);
+    body.copy(chunk, 4);
+    chunk.writeUInt32BE(crc32(body), body.length + 4);
+    const iend = png.length - 12;
+    return Buffer.concat([png.subarray(0, iend), chunk, png.subarray(iend)]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** A Hugeicons glyph as a stroked SVG, at the stroke the desktop gives a glyph of this size. */
-export function strokeSvg(icon) {
-  const scale = (iconStroke(GLYPH_POINTS) * 24) / GLYPH_POINTS / 1.5;
+export function strokeSvg(icon, points = GLYPH_POINTS, filled = false) {
+  const scale = (iconStroke(points) * 24) / points / 1.5;
   const kebab = (k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
   const parts = icon.map(([tag, attrs]) => {
     const list = Object.entries(attrs).filter(([k]) => k !== "key").map(([k, v]) => {
@@ -67,11 +252,11 @@ export function strokeSvg(icon) {
       return `${kebab(k)}="${v}"`;
     });
     // A part that names no fill is a line, not a shape: SVG would otherwise fill it black.
-    if (!("fill" in attrs)) list.push(`fill="none"`);
+    if (!("fill" in attrs)) list.push(`fill="${filled ? "#000000" : "none"}"`);
     return `<${tag} ${list.join(" ")}/>`;
   });
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${GLYPH_POINTS}" height="${GLYPH_POINTS}" viewBox="0 0 24 24" fill="none">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${points}" height="${points}" viewBox="0 0 24 24" fill="none">`,
     ...parts,
     "</svg>",
     "",
@@ -96,7 +281,8 @@ export async function sources() {
   const { brandMarks } = await import(pathToFileURL(join(repoRoot, "packages/ui/src/brand-icons.ts")).href);
   const { AGENT_META, SPACE_ICONS } = await import(pathToFileURL(join(repoRoot, "packages/contracts/src/presets.ts")).href);
   const pack = await import(pathToFileURL(packIndex()).href);
-  return { flatMarkSvg, markSvg, brandMarks, AGENT_META, SPACE_ICONS, pack, iconTsx: readFileSync(ICON_TSX, "utf8") };
+  const { icons } = await import(pathToFileURL(ICON_TSX).href);
+  return { flatMarkSvg, markSvg, brandMarks, AGENT_META, SPACE_ICONS, pack, icons, iconTsx: readFileSync(ICON_TSX, "utf8") };
 }
 
 /** The pack the desktop draws from: the Hugeicons Pro pack where it is installed, and otherwise the free
@@ -128,6 +314,11 @@ export function build(s) {
   const agentStrokes = hugeiconExports(strokeAgents, s.iconTsx);
   put("Agents/Contents.json", folder(true));
   for (const icon of agentIcons) {
+    if (s.brandMarks[icon]?.art) {
+      put(`Agents/${icon}.imageset/Contents.json`, imageSet(`${icon}.png`, false, false));
+      put(`Agents/${icon}.imageset/${icon}.png`, new Raster(artSvg(s.brandMarks[icon])));
+      continue;
+    }
     const svg = icon in s.brandMarks ? brandSvg(s.brandMarks[icon]) : strokeSvg(s.pack[agentStrokes.get(icon)]);
     put(`Agents/${icon}.imageset/Contents.json`, imageSet(`${icon}.svg`, true));
     put(`Agents/${icon}.imageset/${icon}.svg`, svg);
@@ -143,14 +334,32 @@ export function build(s) {
     put(`Spaces/${name}.imageset/${name}.svg`, strokeSvg(icon));
   }
 
+  // The app's own glyphs, at the weight of the 14 to 18 pt rows and controls they sit in.
+  put("Icons/Contents.json", folder(true));
+  for (const name of APP_ICONS) {
+    // From Icon.tsx's own map, so a glyph it composes from the pack's parts (the permission shields) is the same drawing.
+    const icon = s.icons[name];
+    if (!icon) throw new Error(`Icon.tsx draws no glyph called ${name}`);
+    put(`Icons/${name}.imageset/Contents.json`, imageSet(`${name}.svg`, true));
+    put(`Icons/${name}.imageset/${name}.svg`, strokeSvg(icon, APP_GLYPH_POINTS));
+    if (FILLED_ICONS.includes(name)) {
+      put(`Icons/${name}Filled.imageset/Contents.json`, imageSet(`${name}Filled.svg`, true));
+      put(`Icons/${name}Filled.imageset/${name}Filled.svg`, strokeSvg(icon, APP_GLYPH_POINTS, true));
+    }
+  }
+
   files.set(SWIFT, swift(s, agentIcons));
   return files;
 }
+
+/** Every image `Icons/` holds, by name. */
+export const appIconNames = () => [...APP_ICONS, ...FILLED_ICONS.map((name) => `${name}Filled`)].sort();
 
 function swift(s, agentIcons) {
   const quote = (v) => JSON.stringify(v);
   const kinds = Object.entries(s.AGENT_META).sort(([a], [b]) => a.localeCompare(b));
   const colours = agentIcons.filter((icon) => s.brandMarks[icon]?.color).map((icon) => [icon, s.brandMarks[icon].color]);
+  const art = agentIcons.filter((icon) => s.brandMarks[icon]?.art);
   return [
     "// Generated by apps/ios/scripts/marks.mjs from presets.ts, brand-icons.ts and Icon.tsx. Do not edit;",
     "// run the script. marks.test.ts fails when this or the image sets drift from those files.",
@@ -172,9 +381,20 @@ function swift(s, agentIcons) {
     ...colours.map(([icon, colour]) => `        ${quote(icon)}: ${quote(colour)},`),
     "    ]",
     "",
+    "    /// Agent marks drawn in more than one colour: where colour is the point, drawn as they are, untinted.",
+    "    static let agentArt: Set<String> = [",
+    ...art.map((icon) => `        ${quote(icon)},`),
+    "    ]",
+    "",
     "    /// Every glyph a space's icon picker offers (SPACE_ICONS), drawn from `Spaces/<name>`.",
     "    static let spaces: Set<String> = [",
     ...s.SPACE_ICONS.map((name) => `        ${quote(name)},`),
+    "    ]",
+    "",
+    "    /// Every glyph the app's own views draw (APP_ICONS, and a `Filled` image of each FILLED_ICONS), by its",
+    "    /// name in Icon.tsx, drawn from `Icons/<name>`.",
+    "    static let icons: Set<String> = [",
+    ...appIconNames().map((name) => `        ${quote(name)},`),
     "    ]",
     "}",
     "",
@@ -187,7 +407,9 @@ export function drift(files) {
   for (const [path, contents] of files) {
     const rel = relative(repoRoot, path);
     if (!existsSync(path)) problems.push(`${rel} is missing`);
-    else if (readFileSync(path, "utf8") !== contents) problems.push(`${rel} differs from its source`);
+    else if (contents instanceof Raster ? rasterSource(readFileSync(path)) !== contents.svg : readFileSync(path, "utf8") !== contents) {
+      problems.push(`${rel} differs from its source`);
+    }
   }
   for (const path of walk(CATALOG)) {
     if (!files.has(path)) problems.push(`${relative(repoRoot, path)} is not written by marks.mjs`);
@@ -211,7 +433,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   rmSync(CATALOG, { recursive: true, force: true });
   for (const [path, contents] of files) {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, contents);
+    writeFileSync(path, contents instanceof Raster ? rasterize(contents.svg) : contents);
   }
   console.log(`wrote ${files.size} files under ${relative(repoRoot, CATALOG)} and ${relative(repoRoot, SWIFT)}`);
 }

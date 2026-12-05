@@ -1,0 +1,194 @@
+
+
+/* ── The session summary panel (SessionSummary.tsx) ──────────────────────
+   Anchored under the pane bar's info button, right-aligned, on the same surface and the same layered
+   shadow as every other floating list here. Sections are headed rather than tabbed: three short
+   lists read faster stacked than they do behind two clicks, and any section with nothing in it is
+   simply not drawn. */
+/* A side panel docked to the session pane's right edge, not a popover hanging off its button. It
+   stays open until the button is pressed again — which is the whole point: the thing people do with
+   this list is read it WHILE scrolling the transcript for the message that produced a file, and a
+   dismiss-on-any-click popover cannot survive that. */
+/* Keyed on `.pane-dock` — the class every docked panel already wears — rather than enumerated by
+   panel name. The enumeration is how the terminal dock shipped with no surface, no inset, no corner
+   and no shadow: it carried `.pane-dock` and nothing styled that, so it read as a bare rectangle
+   hovering over the transcript. A fourth panel would have hit the same wall. */
+.pane-dock {
+  z-index: var(--z-popover); display: flex; flex-direction: column;
+  background: var(--canvas); color: var(--ink);
+  /* Inset from the pane on all four sides and rounded all the way round: this one IS a card over a
+     page, so the gap around it is what says so. It is where the sidebar's inset belonged. */
+  margin: var(--sidebar-inset); border-radius: var(--r-float); corner-shape: var(--corner-xl);
+  box-shadow: var(--shadow-float);
+  /* --dur-base: the panel arrives by changing where a box is, which is the rung that names. */
+  animation: rl-summary-in var(--dur-base) var(--ease-out-strong);
+}
+/* Pinned: the pane makes room instead of the panel covering it. The panel's own box does not change
+   — it is the same fixed card in the same place — so this is a padding on the SESSION, which is the
+   honest way to say "something else is using that strip now".
+   The width is a ROOT token, not a property on the panel: the pane is the panel's sibling, not its
+   ancestor, and a custom property set on the panel would never reach it. */
+.session-summary { width: var(--summary-w); }
+/* One attribute for the whole strip, whichever panel is using it — `data-summary-pinned` would have
+   been a lie on a pane making room for a sub-agent. */
+/* `--dock-w` is written onto the pane by `useDockPinned` for whichever panel has the strip, because
+   the pane cannot read a property set on its own sibling. The fallback keeps the rule honest if the
+   attribute is ever set without the width. */
+.session-pane[data-dock-pinned] { padding-right: calc(var(--dock-w) + var(--sidebar-inset) * 2); }
+/* The same, along the foot: the pane gives up the dock's height, so the transcript ends and the
+   prompter sits above the shell rather than under its card. */
+.session-pane[data-dock-bottom] { padding-bottom: calc(var(--dock-h) + var(--sidebar-inset) * 2); }
+/* A floating panel is over the pane, so it wants the overlay's lift; a pinned one sits beside it in
+   space the pane gave up, and a drop shadow there would draw a seam between two things that are not
+   overlapping. */
+.pane-dock[data-pinned] { box-shadow: var(--shadow-card); }
+
+/* The terminal docked to the pane's foot (Settings ▸ General ▸ Terminals). The pane's width — the
+   fixed box runs from its left edge to its right, inset by the card's margin — and the shell's own
+   height, arriving from the edge it docks to. A fixed height rather than its content's: a shell's
+   height is not a function of what it has printed, and a dock that grew as output scrolled would move
+   the window being typed into. The bar is the panel's own, not the pane bar's — this is a dialog,
+   and it says which session's shell it is.
+   `overflow: hidden` is what keeps anything the terminal draws inside the card's corners — without
+   it the pty could paint a square straight over them. */
+.terminal-dock { height: var(--terminal-dock-h); overflow: hidden; animation-name: rl-dock-up; }
+.terminal-dock-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; }
+.terminal-dock-mark { flex: none; color: var(--ink-3); }
+.terminal-dock-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-meta); font-family: var(--font-mono); color: var(--ink-2); }
+/* The terminal fills what the bar leaves. `min-height: 0` because xterm measures its own viewport
+   and a flex child that refuses to shrink would report a height the dock does not have. */
+.terminal-dock .terminal-pane { flex: 1; min-height: 0; }
+/* From the edge it docks to, so it reads as arriving from beside the pane rather than fading in
+   over it. Enter only: the panel is removed on toggle, and an exit that had to be awaited would
+   make the button feel unresponsive on the way out.
+   It travels the gap it rests at and no further, so its first frame is flush with that edge. From
+   12px out to rest 8px in, the summary's first frames hung 4px past the window's edge — and a window
+   that could not run the animation (occluded, throttled) left it there: measured at 1404 in a 1400px
+   window. */
+@keyframes rl-summary-in { from { translate: var(--sidebar-inset) 0; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+@keyframes rl-dock-up { from { translate: 0 var(--sidebar-inset); opacity: 0; } to { translate: 0 0; opacity: 1; } }
+.summary-panel-head {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 14px;
+}
+.summary-panel-head h3 { flex: 1; margin: 0; font-size: var(--t-small); font-weight: var(--t-weight-semibold); color: var(--ink); }
+/* Summary | Files takes the title's place (SessionSummary.tsx, DockViews), on the left edge the
+   Files panel's own folder switch keeps under it. */
+.summary-panel-head:has(.dock-views) { padding-left: 8px; }
+.summary-panel-head .dock-views { margin-right: auto; }
+.session-summary { padding: 0 6px; }
+/* As tall as its content, and no taller than the pane it docks to.
+   `--summary-pane-h` is the measured pane height, written by SessionSummary.tsx; the inset it has to
+   leave at BOTH ends is the panel's own margin, so the arithmetic belongs here rather than in the
+   component. The panel used to take the pane's height outright, which drew a column of empty surface
+   the height of the window behind a summary of three rows. */
+.session-summary { max-height: calc(var(--dock-pane-h, 100vh) - var(--sidebar-inset) * 2); }
+/* The sections scroll; the head does not.
+   `flex: 0 1 auto` on the WRAPPER, never `flex: 1`: a basis of zero would make the scroller claim
+   whatever height the panel has, which is the full-height panel again by another route. At auto it
+   is as tall as its rows, shrinks only once the panel has reached the cap above, and so scrolls only
+   when the content genuinely does not fit.
+   The wrapper carries the depths and the SCROLLER inside it carries the dissolve, which is the same
+   shape as `.page-scroll` and for the same reason: the panel's head is not in the scroller, so
+   nothing can dissolve a title. */
+.summary-scroll-wrap { position: relative; display: flex; flex: 0 1 auto; min-height: 0;
+  --fade-h: 28px; --fade-top-h: 24px; }
+.summary-scroll { flex: 1; min-width: 0; overflow-y: auto; }
+/* The panel's foot is the scroller's own end, not a band of panel under its clip: a list scrolled to
+   the bottom ran its last row into that edge and stopped, with the card's ground below it reading as
+   a strip of another fill (the owner, 12-04). The end pads instead, so the last row clears whole. */
+.pane-dock .summary-scroll { padding-bottom: var(--sp-2); }
+/* What the session was about — the last thing asked, and the first line of the answer. The ask is
+   quoted rather than styled as a heading: it is the user's own words, and the panel is reporting
+   them back rather than titling a section with them. */
+.summary-recap { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px 10px;
+  animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
+.summary-recap-asked {
+  margin: 0; padding-left: 8px; border-left: var(--hairline-w) solid var(--line-strong);
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3);
+}
+.summary-recap-answered { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+/* Spend, the first row of Usage. The one fact that is true from the first turn, which is what keeps
+   the panel from opening onto nothing while the three lists are still empty — so it keeps the figure
+   scale it had when it stood on its own, above the plan rows that qualify it. */
+.summary-spend {
+  display: flex; align-items: baseline; gap: 8px; padding: 2px 8px 6px;
+  font-size: var(--t-read); font-weight: var(--t-weight-semibold); color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.summary-spend-turns { font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-3); }
+/* The working tree's two numbers. Mono and tabular like every other fact's value, and tinted on top
+   of the signs — a reader who cannot tell the hues apart still has the + and the −. */
+.summary-diff { display: flex; gap: 8px; font-family: var(--font-mono); font-size: var(--t-meta); font-variant-numeric: tabular-nums; }
+.summary-diff [data-tone="add"] { color: var(--green); }
+.summary-diff [data-tone="del"] { color: var(--red); }
+/* The provider's verdict on a window, where it gave one. It colours the VALUE, not the row: a tinted
+   row would read as a warning about the whole session, and what is near a limit is the account. */
+.summary-row[data-tone="warning"] .summary-row-name { color: var(--orange); }
+.summary-row[data-tone="danger"] .summary-row-name { color: var(--red); }
+/* Spacing separates the sections, not a rule. Each one already announces itself with a heading, and
+   a hairline over the top of that says the same thing twice — which is the app-wide divider rule
+   styles.test.ts pins. */
+.summary-section + .summary-section { margin-top: 10px; }
+/* A context fact is a row that is read, not pressed: same grid as the rows around it, no hover. */
+.summary-fact { cursor: default; }
+.summary-fact:hover { background: none; }
+.summary-fact .summary-row-name[data-code] { font-family: var(--font-mono); font-size: var(--t-meta); }
+/* A section's name is read, so it is the caption rung in the secondary ink, never the hint tier. */
+.summary-head { display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 8px 5px;
+  font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-2); }
+.summary-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.summary-rows { display: flex; flex-direction: column; }
+.summary-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px;
+  text-align: left; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--ink-2); font-size: var(--t-small);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
+.summary-row:hover { background: var(--fill-2); color: var(--ink); }
+.summary-row-glyph { flex: none; color: var(--ink-3); }
+.summary-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.summary-row-meta { flex: none; font-size: var(--t-micro); color: var(--ink-2); }
+/* The path is machine state, so it reads in mono and wraps at any character — a long path must not
+   push the sheet wider than the column it was centered over. */
+.summary-file-path { margin: 0 0 4px; font-family: var(--font-mono); font-size: var(--t-meta); line-height: var(--t-meta-line);
+  color: var(--ink-2); overflow-wrap: anywhere; }
+.summary-file-note { margin: 8px 0 0; font-size: var(--t-meta); color: var(--orange); }
+/* One slot for the whole menu, sized to the glyph so every label starts on the same left edge. */
+.menu-icon { flex: none; display: grid; place-items: center; width: 16px; height: 16px; }
+.menu-icon-img { width: 16px; height: 16px; object-fit: contain; }
+/* A page's own icon in the slot a kind's glyph takes (PageIcon.tsx): the glyph's square box, the
+   picture fitted inside it, and never a column a row can squeeze. Its colours are the page's — it is
+   not tinted with the row's ink the way a glyph is. */
+.page-icon { flex: none; aspect-ratio: 1; object-fit: contain; }
+/* A terminal's program in the same slot (ProgramMark.tsx). The slot is the glyph's square whatever
+   fills it, so a program starting or stopping never moves the title beside it; a change turns over on
+   `.icon-swap`, the one rule every swapped glyph shares. */
+.program-mark { flex: none; }
+.program-mark > span { display: grid; place-items: center; }
+/* An agent's mark on its tile: the vendor's one colour where its mark declares one (set inline), the
+   near-black of fx's and Codex's own tiles where it does not, and the mark in white either way. The
+   rim is the one-device-pixel outline every picture here wears — light on the dark face, dark on the
+   light one — and is what keeps a near-black tile from being a hole in a dark bar. */
+.program-tile { position: relative; flex: none; display: inline-grid; place-items: center;
+  --program-tile: oklch(0.17 0.004 265); --program-tile-rim: oklch(1 0 0 / 0.16); }
+:root[data-mode="light"] .program-tile { --program-tile-rim: oklch(0 0 0 / 0.1); }
+.program-tile-ground { position: absolute; inset: 0; }
+.program-tile-fill { fill: var(--program-tile); }
+.program-tile-rim { fill: none; stroke: var(--program-tile-rim); stroke-width: 1px; }
+.program-tile-glyph { position: relative; color: oklch(1 0 0); }
+.summary-plan-prose { font-size: var(--t-body); }
+.summary-plan-steps { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.summary-plan-steps li { display: flex; align-items: baseline; gap: 8px; font-size: var(--t-small); color: var(--ink-2); }
+.summary-step-mark { flex: none; color: var(--ink-3); font-size: var(--t-micro); }
+.summary-plan-steps li[data-status="completed"] { color: var(--ink-3); }
+.summary-plan-steps li[data-status="completed"] .summary-step-mark { color: var(--green); }
+.summary-plan-steps li[data-status="in_progress"] { color: var(--ink); }
+.summary-plan-steps li[data-status="in_progress"] .summary-step-mark { color: var(--accent); }
+.mention-row-id { flex: none; font-family: var(--font-mono); font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink); }
+.mention-row-desc { flex: 1; min-width: 0; font-size: var(--t-meta); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The `/` command picker shares the mention picker's surface and rows outright — to the person
+   typing, `@` and `/` are one gesture with two sigils, and giving them two looks would say they are
+   two mechanisms. It differs by exactly one thing: a leading glyph, because a command is an ACTION
+   and its verb is worth a mark where a skill's name is not. The same width as well: at 320px five of
+   the nine built-in hints ended in an ellipsis. */
+/* The mark sits in the `@` row's 16px box at 14px, the size a glyph takes beside the row's text. */
+.slash-row .mention-row-mark { color: var(--ink-3); }
+.slash-row[data-active] .mention-row-mark { color: var(--ink-2); }

@@ -1,5 +1,6 @@
+import { planProgressOf } from "@realm/view";
 import type { Db } from "../db/database";
-import { HARNESS_AGENT_TOOLS, newId, SessionEventSchema, type AgentKind, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
+import { HARNESS_AGENT_TOOLS, newId, SessionEventSchema, type AgentKind, type DelegatedProgress, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
 import { NotFoundError, RpcError, now } from "./rows";
 import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./event-payload";
 
@@ -124,9 +125,21 @@ export class SessionsStore {
    *  column is small enough that reading it whole is cheaper than the round trips. Sessions with no
    *  provider id yet (created, never started) contribute nothing, which is right: they are not a
    *  record of any CLI conversation. */
-  providerSessionIds(): Set<string> {
-    const rows = this.db.prepare("SELECT provider_session_id AS id FROM sessions WHERE provider_session_id IS NOT NULL").all() as { id: string }[];
-    return new Set(rows.map((r) => r.id));
+  providerSessionIds(): Map<string, Set<string>> {
+    const rows = this.db.prepare("SELECT agent_kind, provider_session_id AS id FROM sessions WHERE provider_session_id IS NOT NULL")
+      .all() as { agent_kind: string; id: string }[];
+    const ids = new Map<string, Set<string>>();
+    for (const { agent_kind, id } of rows) {
+      const agentIds = ids.get(agent_kind) ?? new Set<string>();
+      agentIds.add(id);
+      ids.set(agent_kind, agentIds);
+    }
+    return ids;
+  }
+
+  hasProviderSession(agentKind: AgentKind, id: string): boolean {
+    return this.db.prepare("SELECT 1 FROM sessions WHERE agent_kind = ? AND provider_session_id = ? LIMIT 1")
+      .get(agentKind, id) !== undefined;
   }
   /**
    * `teammate` tags a teammate's home session, or a session a teammate's agent started. A child any
@@ -405,6 +418,18 @@ export class SessionEventsStore {
     }
     return [...open.values()];
   }
+  /** toolUseIds of every background task that started and never stopped, oldest first. */
+  openBackgroundTasks(sessionId: string): string[] {
+    const rows = this.db.prepare("SELECT payload_json FROM session_events WHERE session_id = ? AND type = 'background_task' ORDER BY seq").all(sessionId) as Pick<EventRow, "payload_json">[];
+    const open = new Set<string>();
+    for (const r of rows) {
+      const payload = parsePayload(r.payload_json) as { toolUseId?: unknown; status?: unknown } | undefined;
+      if (typeof payload?.toolUseId !== "string") continue;
+      if (payload.status === "running") open.add(payload.toolUseId);
+      else open.delete(payload.toolUseId);
+    }
+    return [...open];
+  }
   /** The newest persisted event's timestamp, or null when the session has none. The last moment the
    *  log has evidence for — which is where a run interrupted by a crash is dated. */
   lastTs(sessionId: string): number | null {
@@ -466,6 +491,26 @@ export class SessionEventsStore {
       else entry.activity = parsed(r) ?? this.lastOfTypes(r.sid, activity);
     }
     return out;
+  }
+  latestPlanProgress(sessionIds: readonly string[]): Map<string, DelegatedProgress> {
+    const progress = new Map<string, DelegatedProgress>();
+    if (sessionIds.length === 0) return progress;
+    const payload = payloadSql("call.payload_json");
+    const rows = this.db.prepare(`WITH ids(id) AS (SELECT value FROM json_each(?))
+      SELECT ev.* FROM ids JOIN session_events ev ON ev.seq = max(
+        COALESCE((SELECT seq FROM session_events WHERE session_id = ids.id AND type = 'plan' ORDER BY seq DESC LIMIT 1), 0),
+        COALESCE((SELECT call.seq FROM session_events call LEFT JOIN event_tool_names tn ON tn.seq = call.seq
+          WHERE call.session_id = ids.id AND call.type = 'tool_call'
+            AND COALESCE(tn.tool, json_extract(${payload}, '$.name')) = 'TodoWrite'
+            AND json_extract(${payload}, '$.parentToolUseId') IS NULL
+          ORDER BY call.seq DESC LIMIT 1), 0)
+      )`).all(JSON.stringify(sessionIds)) as EventRow[];
+    for (const row of rows) {
+      const event = SessionEventSchema.safeParse({ type: row.type, ts: row.ts, payload: parsePayload(row.payload_json) });
+      const plan = event.success ? planProgressOf(event.data, row.seq) : undefined;
+      if (plan) progress.set(row.session_id, plan);
+    }
+    return progress;
   }
   /** The newest persisted event of one type, or null. Skips rows that fail schema validation. */
   lastOfType(sessionId: string, type: SessionEvent["type"]): SessionEvent | null {

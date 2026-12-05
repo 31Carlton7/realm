@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { CARET_DEFAULT, platformCapabilities, type Item } from "@realm/contracts";
 
 /** The pane subscribes to `documents.fileChanged` through the rpc singleton, which needs a real
@@ -60,6 +60,13 @@ describe("DocumentsPane", () => {
     expect(screen.getByRole("tab", { name: /^a\b/ })).toHaveAttribute("aria-selected", "false");
     expect(screen.getByRole("tab", { name: /^b\b/ })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByLabelText("Edit b.md")).toHaveValue("# B");
+  });
+
+  it("marks each open file's tab with its kind, not one page glyph for all", async () => {
+    renderPane({ "notes.md": "# N", "server.ts": "export {}", "budget.csv": "a,b" }, ["notes.md", "server.ts", "budget.csv"], "notes.md");
+    await screen.findByRole("tab", { name: /^notes\b/ });
+    const marks = [...document.querySelectorAll(".documents-tab:not(.documents-home-tab) .file-mark")].map((m) => m.getAttribute("data-mark"));
+    expect(marks).toEqual(["markdown", "typescript", "table"]);
   });
 
   it("switches tabs and shows the other document's text", async () => {
@@ -178,12 +185,13 @@ describe("DocumentsPane", () => {
     // THE MUTANT this replaced: "Nothing open yet" over an empty pane, with one button and no word
     // about what the pane is for.
     renderPane({});
-    expect(await screen.findByText("No files yet")).toBeTruthy();
+    expect(await screen.findByText("Nothing in this library yet")).toBeTruthy();
     expect(screen.getByRole("button", { name: "New document" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Code file…" })).toBeTruthy();
-    expect(screen.getByRole("searchbox", { name: "Search files" })).toBeTruthy();
-    // No strip: there is nothing open for it to hold.
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Add files" }).length).toBeGreaterThan(0);
+    // The mockup's empty library has nothing to search, and says so rather than drawing a field.
+    expect(screen.queryByRole("searchbox", { name: "Search files" })).toBeNull();
+    // The strip holds only the Library: there is no file open for it to hold.
+    expect(within(screen.getByRole("tablist", { name: "Open documents" })).getAllByRole("tab")).toHaveLength(1);
   });
 });
 
@@ -200,8 +208,17 @@ describe("DocumentsPane — making a document", () => {
   const addMenu = async () => {
     await exited();
     const strip = screen.queryByRole("button", { name: "Add a document" });
-    fireEvent.click(strip ?? await screen.findByRole("button", { name: "New" }));
+    fireEvent.click(strip ?? await screen.findByRole("button", { name: "More" }));
   };
+
+  it("marks each row of the folder picker with its file's kind", async () => {
+    renderPane({ "shot.png": "", "server.ts": "export {}" });
+    await addMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /A file in this folder/ }));
+    await screen.findByRole("button", { name: "server.ts" });
+    const marks = [...document.querySelectorAll(".documents-picker-list .file-mark")].map((m) => m.getAttribute("data-mark"));
+    expect(marks).toEqual(["image", "typescript"]);
+  });
 
   it("creates and opens a document from one menu pick — no name asked for", async () => {
     const { api } = renderPane({});
@@ -412,7 +429,8 @@ describe("Show in Finder", () => {
   it("reveals the space's folder when no document is open", async () => {
     const { store } = renderPane({});
     withRoot(store);
-    fireEvent.click(await screen.findByRole("button", { name: "Show notes in Finder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show in Finder" }));
     expect(reveal).toHaveBeenCalledWith(ROOT);
   });
 

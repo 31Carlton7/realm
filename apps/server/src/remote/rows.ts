@@ -156,6 +156,7 @@ export class SessionProjector {
         this.hinted = null;
         // A turn the goal sent itself is the desktop's one attributed line, never a bubble the person
         // would believe they typed; the prompt behind it waits under a tap, as it does there.
+        if (ev.payload.delegation?.kind === "reports") return [];
         if (ev.payload.goal) {
           return put({ key: `u:${seq}`, seq, kind: "notice", text: goalTurnLabel(ev.payload.goal), detail: ev.payload.text, goal: ev.payload.goal });
         }
@@ -220,9 +221,16 @@ export class SessionProjector {
         if (prev?.kind !== "request") return [];
         return put({ ...prev, seq, state: ev.payload.decision === "deny" ? "denied" : "allowed", ...(ev.payload.answers ? { answers: ev.payload.answers } : {}) });
       }
+      case "delegation_completed": {
+        const count = ev.payload.members.length;
+        return put({ key: `dg:${ev.payload.id}`, seq, kind: "notice",
+          text: `${count} sub-agent${count === 1 ? "" : "s"} finished`,
+          detail: ev.payload.members.map((m) => `${m.title} (${m.outcome})${m.summary ? `\n${m.summary}` : ""}`).join("\n\n") });
+      }
       case "error": return put({ key: `e:${seq}`, seq, kind: "error", text: ev.payload.message, hint: ev.payload.fix?.hint ?? ev.payload.fix?.title ?? null });
       case "handoff": return put({ key: `e:${seq}`, seq, kind: "notice", text: `Handed over from ${ev.payload.from} to ${ev.payload.to}` });
       case "compacted": return put({ key: `e:${seq}`, seq, kind: "notice", text: "Context compacted" });
+      case "design_edit": return put({ key: `e:${seq}`, seq, kind: "notice", text: `Applied design edit · ${ev.payload.label}` });
       case "context_reset": return put({ key: `e:${seq}`, seq, kind: "notice", text: ev.payload.note || "The agent started a fresh context" });
       // The phone tells the line; its Undo is the desktop's, where the person can see what it undoes.
       case "access_changed": return put({ key: `e:${seq}`, seq, kind: "notice", text: ev.payload.note });
@@ -272,7 +280,7 @@ export class SessionProjector {
         return [];
       // Carried elsewhere, or not drawn on the phone: status travels as `session.status`; usage, init,
       // feedback and the account's rate limits are desktop detail, and so is the summary.
-      case "status": case "usage": case "init": case "feedback": case "summary": case "retrying": case "rate_limit":
+      case "status": case "usage": case "init": case "feedback": case "summary": case "retrying": case "rate_limit": case "turn_deliverables":
         return [];
       default: {
         const unhandled: never = ev;

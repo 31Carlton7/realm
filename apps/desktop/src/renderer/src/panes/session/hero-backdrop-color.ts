@@ -75,18 +75,22 @@ export type GuardSample = { pixels: Uint8ClampedArray; color: [number, number, n
  *  held at 3.1 measured 2.96 on a capture. */
 export const GUARD_SPARE = 0.3;
 
+const over = (c: GuardSample["color"], bg: Rgb): Rgb => [0, 1, 2].map((k) => c[k]! * c[3] + bg[k]! * (1 - c[3])) as Rgb;
+
+/** A sample's ratio against the worst pixel behind it, the picture at `opacity` over `ground`. */
+function worstContrast(s: GuardSample, ground: Rgb, opacity: number): number {
+  let min = Infinity;
+  const p = s.pixels;
+  for (let i = 0; i < p.length; i += 4) {
+    const a = (p[i + 3]! / 255) * opacity;
+    const bg: Rgb = [0, 1, 2].map((k) => ground[k]! * (1 - a) + (p[i + k]! / 255) * a) as Rgb;
+    min = Math.min(min, contrast(over(s.color, bg), bg));
+  }
+  return min;
+}
+
 export function safeOpacity(samples: GuardSample[], ground: Rgb): number {
-  const over = (c: GuardSample["color"], bg: Rgb): Rgb => [0, 1, 2].map((k) => c[k]! * c[3] + bg[k]! * (1 - c[3])) as Rgb;
-  const worst = (s: GuardSample, opacity: number) => {
-    let min = Infinity;
-    const p = s.pixels;
-    for (let i = 0; i < p.length; i += 4) {
-      const a = (p[i + 3]! / 255) * opacity;
-      const bg: Rgb = [0, 1, 2].map((k) => ground[k]! * (1 - a) + (p[i + k]! / 255) * a) as Rgb;
-      min = Math.min(min, contrast(over(s.color, bg), bg));
-    }
-    return min;
-  };
+  const worst = (s: GuardSample, opacity: number) => worstContrast(s, ground, opacity);
   const floors = samples.map((s) => Math.min(s.need + GUARD_SPARE, contrast(over(s.color, ground), ground)) - 0.005);
   const reads = (opacity: number) => samples.every((s, i) => worst(s, opacity) >= floors[i]!);
   if (reads(1)) return 1;
@@ -104,15 +108,15 @@ const cache = new Map<string, Screened>();
 
 /** Where an image `iw`×`ih` lands to cover a `w`×`h` box, top to bottom edge: centred across, and
  *  from the top, so the sky's upper edge stays in the window as it narrows. */
-export function coverFit(w: number, h: number, iw: number, ih: number): Rect {
+export function coverFit(w: number, h: number, iw: number, ih: number, centered = false): Rect {
   const scale = Math.max(w / iw, h / ih);
-  return { x: (w - iw * scale) / 2, y: 0, w: iw * scale, h: ih * scale };
+  return { x: (w - iw * scale) / 2, y: centered ? (h - ih * scale) / 2 : 0, w: iw * scale, h: ih * scale };
 }
 
 /** The image screened at `w`×`h` device px, cover-fit: worked out the first time and kept after. */
-export async function screened(pic: Picture, look: ColorLook, w: number, h: number): Promise<Screened & { cached: boolean }> {
+export async function screened(pic: Picture, look: ColorLook, w: number, h: number, centered = false): Promise<Screened & { cached: boolean }> {
   const cols = Math.ceil(w / look.cell), rows = Math.ceil(h / look.cell);
-  const key = `${pic.key}|${look.cell}|${look.depth}|${cols}x${rows}`;
+  const key = `${pic.key}|${look.cell}|${look.depth}|${cols}x${rows}|${centered}`;
   const hit = cache.get(key);
   if (hit) return { ...hit, cached: true };
   const img = new Image();
@@ -123,7 +127,7 @@ export async function screened(pic: Picture, look: ColorLook, w: number, h: numb
   bitmap.width = cols;
   bitmap.height = rows;
   const g = bitmap.getContext("2d", { willReadFrequently: true })!;
-  const fit = coverFit(cols, rows, img.naturalWidth, img.naturalHeight);
+  const fit = coverFit(cols, rows, img.naturalWidth, img.naturalHeight, centered);
   g.imageSmoothingQuality = "high";
   g.drawImage(img, fit.x, fit.y, fit.w, fit.h);
   const data = g.getImageData(0, 0, cols, rows);
@@ -183,10 +187,12 @@ function mask(hushes: Hush[], w: number, h: number) {
 }
 
 /** A run of text the picture could sit behind. Runs that share a `group` (the greeting's words) are
- *  lowered together, under one box, so the picture thins evenly behind the whole line. */
-export type TextRun = { rect: Rect; color: GuardSample["color"]; need: number; group: string };
+ *  lowered together, under one box, so the picture thins evenly behind the whole line. `flip` is the
+ *  ink the run may take instead (the greeting's: the theme's other pole), when the picture would
+ *  otherwise have to come down under it. */
+export type TextRun = { rect: Rect; color: GuardSample["color"]; need: number; group: string; flip?: GuardSample["color"] };
 
-export type ColorRender = { screenMs: number; composeMs: number; cached: boolean; opacity: number; hushes: Hush[] };
+export type ColorRender = { screenMs: number; composeMs: number; cached: boolean; opacity: number; hushes: Hush[]; flipped: string[] };
 
 const union = (rects: Rect[]): Rect => {
   const x0 = Math.min(...rects.map((r) => r.x)), y0 = Math.min(...rects.map((r) => r.y));
@@ -204,7 +210,7 @@ export const HUSH_REACH = 160;
  * misses with those in. `under` is the picture as it will land under a rect with the given hushes,
  * one RGBA entry per cell, its alpha the mask's.
  */
-export function guard(runs: TextRun[], under: (rect: Rect, hushes: Hush[]) => Uint8ClampedArray | null, ground: Rgb): { hushes: Hush[]; opacity: number } {
+export function guard(runs: TextRun[], under: (rect: Rect, hushes: Hush[]) => Uint8ClampedArray | null, ground: Rgb): { hushes: Hush[]; opacity: number; flipped: string[] } {
   const sample = (members: TextRun[], hushes: Hush[]) => members.flatMap((r) => {
     const pixels = under(r.rect, hushes);
     return pixels ? [{ pixels, color: r.color, need: r.need }] : [];
@@ -212,11 +218,23 @@ export function guard(runs: TextRun[], under: (rect: Rect, hushes: Hush[]) => Ui
   const groups = new Map<string, TextRun[]>();
   for (const r of runs) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
   const hushes: Hush[] = [];
-  for (const members of groups.values()) {
+  const flipped: string[] = [];
+  const chosen: TextRun[] = [];
+  for (const [group, members] of groups) {
     const level = safeOpacity(sample(members, []), ground);
-    if (level < 1) hushes.push({ rect: union(members.map((m) => m.rect)), level, reach: HUSH_REACH });
+    if (level >= 1) { chosen.push(...members); continue; }
+    // Over a picture its own ink cannot read on, the other pole is tried before the picture comes
+    // down: held to the run's full ratio, since on the plain ground it would not read at all.
+    const other = members.every((m) => m.flip) ? members.map((m) => ({ ...m, color: m.flip! })) : null;
+    if (other && sample(other, []).every((s) => worstContrast(s, ground, 1) >= s.need + GUARD_SPARE)) {
+      flipped.push(group);
+      chosen.push(...other);
+      continue;
+    }
+    chosen.push(...members);
+    hushes.push({ rect: union(members.map((m) => m.rect)), level, reach: HUSH_REACH });
   }
-  return { hushes, opacity: hushes.length ? safeOpacity(sample(runs, hushes), ground) : 1 };
+  return { hushes, opacity: hushes.length ? safeOpacity(sample(chosen, hushes), ground) : 1, flipped };
 }
 
 /**
@@ -231,7 +249,7 @@ export function guard(runs: TextRun[], under: (rect: Rect, hushes: Hush[]) => Ui
 export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h: number, look: ColorLook, pic: Picture,
   dpr: number, ground: Rgb, texts: () => TextRun[], stale: () => boolean): Promise<ColorRender | null> {
   if (!w || !h) return null;
-  const art = await screened(pic, look, w, h);
+  const art = await screened(pic, look, w, h, true);
   if (stale()) return null;
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const start = performance.now();
@@ -250,7 +268,7 @@ export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h
     }
     return px;
   };
-  const { hushes, opacity } = guard(texts(), under, ground);
+  const { hushes, opacity, flipped } = guard(texts(), under, ground);
   const g = canvas.getContext("2d")!;
   g.save();
   g.clearRect(0, 0, w, h);
@@ -261,5 +279,5 @@ export async function paintColorBackdrop(canvas: HTMLCanvasElement, w: number, h
   g.drawImage(mask(hushes, w / dpr, h / dpr), 0, 0, w, h);
   g.restore();
   canvas.style.opacity = String(opacity);
-  return { screenMs: art.ms, composeMs: performance.now() - start, cached: art.cached, opacity, hushes };
+  return { screenMs: art.ms, composeMs: performance.now() - start, cached: art.cached, opacity, hushes, flipped };
 }

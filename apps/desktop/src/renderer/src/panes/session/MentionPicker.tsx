@@ -1,16 +1,14 @@
 import { AGENT_META } from "@realm/contracts";
 import { Icon, TeammateIcon } from "@realm/ui";
 import { Fragment, useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
-import { createPortal } from "react-dom";
 import type { RefObject } from "react";
 import { useDissolve } from "../../components/ScrollFades";
-import { useAnchoredPopover } from "../../components/use-anchored-popover";
+import { ListRow } from "../../components/ListRow";
+import { Popover, usePopover } from "../../components/Popover";
 import { useAutoHideScrollbar } from "../../components/use-auto-hide-scrollbar";
 import { listCap } from "../../state/no-overlay";
 import { PageIcon } from "../../components/PageIcon";
 import { fileMark, type MentionRow } from "./mention-sources";
-import { useFittedLens } from "../../glass/fitted-lens";
-import { useGlassDrawn } from "../../glass/use-look";
 
 /**
  * The scroller inside a typed-into popover (this one and the `/` list), and what it owes the keyboard.
@@ -124,26 +122,23 @@ export function MentionPicker({ rows, activeIndex, anchorRef, appIcons, onPick, 
   onClose: () => void;
   onPlace?: (above: boolean) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  // No exit, because this one is driven by typing: it opens and closes between keystrokes, and a
-  // ghost of it trailing the caret while the sentence carries on is noise rather than motion.
-  const { pos, room } = useAnchoredPopover({ ref, anchorRef, placement: "up", onClose, onPlace, withinPane: true });
-  useFittedLens(ref, useGlassDrawn());
+  // No entrance and no exit, because this one is driven by typing: it opens and closes between
+  // keystrokes, and a ghost of it trailing the caret while the sentence carries on is noise.
+  const popover = usePopover({ anchorRef, placement: "up", onClose, onPlace, withinPane: true });
   const active = Math.min(activeIndex, rows.length - 1);
   const { list, hoverRow } = usePickerScroller(active, onHover);
-  return createPortal(
-    <div ref={ref} id="mention-list" className="mention-picker" role="listbox" aria-label="Mentions"
-      style={{ position: "fixed", left: pos?.left ?? -9999, top: pos?.top ?? -9999, maxHeight: pickerMaxHeight(room),
-        visibility: pos ? "visible" : "hidden", transformOrigin: pos?.origin ?? "bottom left" }}>
+  return (
+    <Popover state={popover} enter={false} id="mention-list" className="mention-picker" role="listbox" aria-label="Mentions"
+      style={{ maxHeight: pickerMaxHeight(popover.room) }}>
       {/* `presentation`, so the options stay the listbox's own children to assistive tech. */}
       <div ref={list} className="mention-list" role="presentation">
         {rows.map((r, i) => (
           <Fragment key={r.key}>
-            {r.head && <div className="mention-head" aria-hidden="true">{r.head}</div>}
+            {r.head && <div className="list-head mention-head" aria-hidden="true">{r.head}</div>}
             {/* An app row grants computer use when it is sent, so an agent driving Realm's own
                 window may not click it: the user's pick is the consent, and only theirs counts. */}
-            <div id={mentionOptionId(r.key)} role="option" tabIndex={-1}
-              className="mention-row" data-kind={r.kind} aria-selected={i === active} data-active={i === active || undefined}
+            <ListRow id={mentionOptionId(r.key)} role="option" tabIndex={-1}
+              className="mention-row" data-kind={r.kind} aria-selected={i === active} active={i === active}
               data-no-agent={r.kind === "app" ? "computer use grant" : undefined}
               onMouseMove={hoverRow(i)}
               onMouseDown={(e) => e.preventDefault() /* the textarea keeps focus; the caret must not move */}
@@ -151,11 +146,10 @@ export function MentionPicker({ rows, activeIndex, anchorRef, appIcons, onPick, 
               <RowMark row={r} appIcons={appIcons} />
               <span className="mention-row-name">{r.name}</span>
               {r.detail && <span className="mention-row-desc">{r.detail}</span>}
-            </div>
+            </ListRow>
           </Fragment>
         ))}
       </div>
-    </div>,
-    document.body,
+    </Popover>
   );
 }

@@ -67,7 +67,7 @@ export function Prose({ blocks }: { blocks: Block[] }) {
               </div>
             )
           case "figure":
-            return <Figure key={key} image={block.image} alt={block.alt} caption={inline(block.caption)} />
+            return <Figure key={key} image={block.image} phone={block.phone} alt={block.alt} caption={inline(block.caption)} />
         }
       })}
     </div>

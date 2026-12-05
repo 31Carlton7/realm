@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from "vitest";
+import { describe, expect, it, afterEach, vi } from "vitest";
 import WebSocket from "ws";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
@@ -10,6 +10,7 @@ import { ProfilesStore } from "../store/profiles";
 import { SpacesStore } from "../store/spaces";
 import { EnvironmentsStore } from "../store/environments";
 import { GoalsStore } from "../store/goals";
+import { CheckpointService } from "../checkpoints/service";
 import { waitFor } from "../test-utils";
 
 /**
@@ -28,7 +29,7 @@ import { waitFor } from "../test-utils";
  */
 
 let app: App;
-afterEach(async () => { await app?.close(); });
+afterEach(async () => { vi.restoreAllMocks(); await app?.close(); });
 
 /** Every message a session's agent is handed, by session — the wire, after Realm has added to it. */
 class WireFake extends FakeAdapter {
@@ -44,6 +45,10 @@ const SCRIPT: FakeScript = [
   { on: "Plan the release", emit: [{ kind: "text", text: "We ship on Friday once the migration lands." }] },
   { on: "You are a delegated agent.", emit: [{ kind: "text", text: "partial: reading" }, { kind: "text", text: "FINAL: tests written" }] },
 ];
+
+const WORKING_TEAMMATE: FakeScript = [{ on: "You are a delegated agent.", emit: [
+  { kind: "tool", name: "Bash", input: { command: "check" }, needsPermission: true, result: "ok" },
+] }];
 
 async function boot(opts: { leadMode?: string; script?: FakeScript; delayMs?: number; claudeModels?: AgentModel[] } = {}) {
   const home = tempDir("realm-tm-");
@@ -80,7 +85,9 @@ const settled = (childId: string) => () => app.agentRuns.record(childId)?.outcom
 
 describe("adding a teammate", () => {
   it("adds the teammate through agent_start's path: the lead's sub-agent, its run in the lead's registry, in the lead's mode", async () => {
-    const b = await boot({ leadMode: "acceptEdits" });
+    // Held at a permission card, so it is still running when the lead's live runs are read: a teammate
+    // that finishes first is rightly off that list.
+    const b = await boot({ leadMode: "acceptEdits", script: WORKING_TEAMMATE });
     const { childId } = await b.call<{ childId: string }>("delegation.addTeammate", { sessionId: b.leadId, agentKind: "fake", brief: "Write the tests" });
     const child = app.sessions.get(childId);
     expect(child.dispatchedBy).toEqual({ sessionId: b.leadId, kind: "agent_run" });
@@ -89,7 +96,20 @@ describe("adding a teammate", () => {
     expect(app.agentRuns.record(childId)).toMatchObject({ parentSessionId: b.leadId, mode: { granted: "acceptEdits", inherited: true } });
     const { running } = await b.call<{ running: { sessionId: string; owned: boolean; detached: boolean }[] }>("delegation.running", { sessionId: b.leadId });
     expect(running).toEqual([expect.objectContaining({ sessionId: childId, owned: true, detached: true })]);
+    await waitFor(() => app.sessions.get(childId).status === "waiting_permission");
+    await b.call("sessions.interrupt", { id: childId });
     await waitFor(settled(childId));
+    b.close();
+  });
+
+  it("stops a teammate whose Stop came before its first step: it settles as stopped, never at its card", async () => {
+    // Its first step is held a whole second, so the Stop always lands before the card is raised.
+    const b = await boot({ script: WORKING_TEAMMATE, delayMs: 1_000 });
+    const { childId } = await b.call<{ childId: string }>("delegation.addTeammate", { sessionId: b.leadId, agentKind: "fake", brief: "Write the tests" });
+    await b.call("sessions.interrupt", { id: childId });
+    await waitFor(settled(childId));
+    expect(app.agentRuns.record(childId)?.outcome).toBe("stopped");
+    expect(app.sessions.events(childId, 0, 500).some((e) => e.event.type === "permission_request")).toBe(false);
     b.close();
   });
 
@@ -132,6 +152,15 @@ describe("adding a teammate", () => {
     await waitFor(() => app.sessions.get(b.leadId).status === "idle" && app.sessions.events(b.leadId, 0, 500).some((e) => e.event.type === "assistant_text"));
     const recap = (text: string) => sessionEvent("summary", { text, throughSeq: app.sessions.get(b.leadId).lastEventSeq });
     app.sessions.publishServerEvent(b.leadId, recap("You planned the release for Friday."));
+    // The first teammate's report reaches the lead as a turn of its own. Hold that turn at its
+    // checkpoint so the person's next message always arrives while it is on its way.
+    const original = CheckpointService.prototype.captureTurn;
+    let releaseReport!: () => void;
+    const reportHeld = new Promise<void>((resolve) => { releaseReport = resolve; });
+    const checkpoint = vi.spyOn(CheckpointService.prototype, "captureTurn").mockImplementation(async function (this: CheckpointService, sessionId, text, onLog) {
+      if (sessionId === b.leadId) await reportHeld;
+      return original.call(this, sessionId, text, onLog);
+    });
     const handed = async () => {
       const { childId } = await b.call<{ childId: string }>("delegation.addTeammate", { sessionId: b.leadId });
       await waitFor(() => b.fake.wire.some((w) => w.text.startsWith("You are a delegated agent.")));
@@ -141,8 +170,13 @@ describe("adding a teammate", () => {
     };
     expect(await handed()).toContain("Where the session stands: You planned the release for Friday.");
     // The person carries on before the next quiet spell: that recap no longer covers the session.
+    await waitFor(() => checkpoint.mock.calls.some(([sessionId]) => sessionId === b.leadId));
+    // Queued behind the report, the message is not said yet, and the lead still reads idle: wait for
+    // it to reach the transcript, not for the status.
     await app.sessions.send(b.leadId, { text: "Plan the release notes too", attachments: [] });
-    await waitFor(() => app.sessions.get(b.leadId).status === "idle");
+    releaseReport();
+    await waitFor(() => app.sessions.get(b.leadId).status === "idle"
+      && app.sessions.events(b.leadId, 0, 500).some((e) => e.event.type === "user_message" && e.event.payload.text === "Plan the release notes too"));
     b.fake.wire.length = 0;
     expect(await handed()).not.toContain("Where the session stands");
     b.close();
@@ -162,35 +196,34 @@ describe("adding a teammate", () => {
 
 describe("the lead's agent is told on its next message", () => {
   it("says the handle and how to coordinate once, on the wire only — the transcript keeps what the user typed", async () => {
-    const b = await boot();
+    const b = await boot({ script: WORKING_TEAMMATE });
     const { childId } = await b.call<{ childId: string }>("delegation.addTeammate", { sessionId: b.leadId, agentKind: "fake", brief: "Write the tests" });
-    await waitFor(settled(childId));
+    await waitFor(() => app.sessions.get(childId).status === "waiting_permission");
     await b.call("sessions.send", { id: b.leadId, text: "Plan the release" });
     await waitFor(() => b.fake.wire.some((w) => w.text.startsWith("Plan the release")));
     const told = b.fake.wire.filter((w) => w.text.startsWith("Plan the release"))[0]!.text;
     expect(told).toContain(`"Write the tests" (handle ${childId})`);
     expect(told).toContain("asked to: Write the tests");
-    expect(told).toContain("It has already finished: collect its report with agent_wait.");
-    expect(told).toMatch(/agent_status lists it and agent_wait collects its report/);
+    expect(told).toContain("It is working now.");
+    expect(told).toMatch(/agent_status lists it and Realm delivers its report when it finishes/);
     const said = app.sessions.events(b.leadId, 0, 500).find((e) => e.event.type === "user_message")!.event;
     expect(said.type === "user_message" && said.payload.text).toBe("Plan the release");
     // Spent: the next message says nothing more about it.
     await waitFor(() => app.sessions.get(b.leadId).status === "idle");
     await b.call("sessions.send", { id: b.leadId, text: "Plan the release again" });
     await waitFor(() => b.fake.wire.some((w) => w.text.startsWith("Plan the release again")));
-    // Its report is still uncollected, so the handle rides on the uncollected-agents line instead.
     const again = b.fake.wire.find((w) => w.text.startsWith("Plan the release again"))!.text;
     expect(again).not.toContain("asked to: Write the tests");
-    expect(again).toContain(`Your agents not yet collected: ${childId} (`);
+    expect(again).not.toContain(childId);
     b.close();
   });
 
   it("names the model a teammate with none pinned runs as its CLI's default", async () => {
-    const b = await boot({ claudeModels: [{ id: "claude-fable-5-1", label: "Claude Fable 5.1" }, { id: "claude-opus-5-5", label: "Claude Opus 5.5", isDefault: true }] });
+    const b = await boot({ script: WORKING_TEAMMATE, claudeModels: [{ id: "claude-fable-5-1", label: "Claude Fable 5.1" }, { id: "claude-opus-5-5", label: "Claude Opus 5.5", isDefault: true }] });
     await app.sessions.probe();
     const { childId } = await b.call<{ childId: string }>("delegation.addTeammate", { sessionId: b.leadId, agentKind: "claude", brief: "Write the tests" });
     expect(app.sessions.get(childId).model).toBeNull();
-    await waitFor(settled(childId));
+    await waitFor(() => app.sessions.get(childId).status === "waiting_permission");
     await b.call("sessions.send", { id: b.leadId, text: "Plan the release" });
     await waitFor(() => b.fake.wire.some((w) => w.text.startsWith("Plan the release")));
     const told = b.fake.wire.filter((w) => w.text.startsWith("Plan the release"))[0]!.text;

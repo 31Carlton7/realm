@@ -1,0 +1,291 @@
+/* Settings pages 24 (Memory) and 25 (Usage), ported from redesigns/settings-pages.css and the two
+   pages' own <style> blocks. Every rule is the mockup's, in the same order; only the class names
+   carry an `sp-` prefix so they cannot meet the app's own .card, .page, .seg, .btn and .chip. */
+
+.sp-lede { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.sp-info { color: var(--ink-3); display: block; }
+
+.sp-glyph, .sp-info svg, .sp-tile32 svg, .sp-set .go { flex: none; display: block; }
+button.sp-set { border: 0; background: none; color: inherit; font: inherit; }
+
+.sp-sec { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 24px 0 8px; }
+.sp-sec .t { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.sp-sec .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.sp-sec .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.sp-sec .sp-field.sm { width: 220px; }
+
+.sp-card { background: var(--fill-1); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.sp-card.group { padding: 6px; }
+.sp-card.group > .sp-row { position: relative; }
+.sp-card.group > .sp-row + .sp-row::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: var(--line); }
+.sp-set { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 10px; width: 100%; text-align: left; }
+.sp-set .txt { flex: 1; min-width: 0; }
+.sp-set .lbl { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); display: flex; align-items: center; gap: 6px; }
+.sp-set .lbl b { font-weight: var(--t-weight-medium); }
+.sp-set .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-set .val { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); }
+.sp-set .go { color: var(--ink-3); }
+button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-card.group > button.sp-set:hover::before, .sp-card.group > button.sp-set:hover + .sp-set::before { opacity: 0; }
+
+.sp-btn { --btn-r: var(--r-sm); text-align: start; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-3);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); border: 0; background: none; color: inherit; white-space: nowrap;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-btn.sm { height: var(--h-sm); padding: 0 var(--sp-2); }
+.sp-btn.secondary { background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
+.sp-btn.secondary.drop { font-weight: var(--t-weight-regular); }
+.sp-btn.secondary.drop .sp-glyph { color: var(--ink-3); }
+.sp-btn.ghost { color: var(--ink-2); }
+.sp-btn.ghost .sp-glyph { color: var(--ink-3); }
+.sp-btn.ghost:hover:not(:disabled) { background: var(--fill-2); }
+.sp-btn:disabled { color: var(--ink-3); opacity: 1; }
+.sp-btn.secondary:disabled { background: var(--fill-1); box-shadow: var(--shadow-button-edge); }
+
+.sp-tile32 { width: 32px; height: 32px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+
+.sp-seg { display: inline-flex; gap: var(--sp-1); padding: 2px; height: var(--h-md); margin: 0; border: 0;
+  background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-seg > label { display: inline-flex; align-items: center; padding: 0 var(--sp-3); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-seg > label input { position: absolute; opacity: 0; pointer-events: none; }
+.sp-seg > label:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: -2px; }
+
+.sp-chips { display: flex; gap: 6px; margin: 0 0 10px; }
+.sp-chip { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 10px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); background: none; border: 0;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-chip.on { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
+.sp-chip .n { color: var(--ink-3); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
+
+.sp-field { display: flex; align-items: center; gap: var(--sp-2); height: var(--h-lg); padding: 0 14px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
+  background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-field.sm { height: var(--h-md); padding: 0 10px; gap: var(--sp-1-5); border-radius: var(--sq-sm); }
+.sp-field .sp-glyph { color: var(--ink-3); }
+.sp-field input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; color: inherit; }
+.sp-field input::placeholder { color: var(--ink-3); }
+
+.sp-hash { letter-spacing: normal; }
+.sp-mem .age { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); min-width: 26px; text-align: right; }
+.sp-hash { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-family: var(--font-mono); color: var(--ink-2); }
+
+.sp-meter { height: 6px; border-radius: var(--r-pill); background: var(--fill-2); overflow: hidden; }
+.sp-meter > span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--accent); }
+.sp-budget { position: relative; }
+.sp-meter[data-state="warn"] > span { background: var(--orange); }
+.sp-meter[data-state="over"] > span { background: var(--red); }
+.sp-projection { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; border-radius: var(--r-xs); background: var(--ink-2); }
+.sp-num { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+
+.sp-stats { display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px; }
+.sp-stat { padding: 10px 14px 12px; position: relative; }
+.sp-stat + .sp-stat::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 1px; background: var(--line); }
+.sp-stat .k { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
+.sp-stat .v { font: var(--t-weight-semibold) var(--t-title)/var(--t-title-line) var(--font-ui); letter-spacing: -0.01em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.sp-stat .v small { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); margin-left: 2px; }
+
+/* Keys (04) and Passwords (22): keycaps, the empty row, and the drop button that is a real <select>. */
+.sp-kbd { display: inline-flex; align-items: center; justify-content: center; min-width: var(--h-xs); height: var(--h-xs); padding: 0 var(--sp-1-5);
+  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); letter-spacing: 0.01em; text-align: start; color: var(--ink-2); background: var(--fill-2); border-radius: var(--r-xs); }
+.sp-kbds { display: inline-flex; gap: var(--sp-1); }
+button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; color: inherit; font: inherit; }
+.sp-empty { display: flex; align-items: center; gap: 12px; padding: 12px 10px; }
+.sp-empty .t { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.sp-empty .c { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.sp-set .cap.with-info { display: flex; align-items: center; gap: 6px; }
+.sp-btn.secondary.drop { position: relative; }
+.sp-btn.secondary.drop select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; }
+.sp-set .sp-seg { flex: none; }
+.sp-set .sp-btn { flex: none; }
+.sp-note { margin: 0 0 8px; padding: 10px 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-note.alert { color: var(--orange); }
+.sp-keys, .sp-passwords { gap: 0; }
+/* The page head leaves 18 px under the title; the design sets the lede 4 px under it. */
+.sp-passwords > .sp-lede[data-setting="signins-profile"]:first-child { margin-top: -14px; }
+.sp-passwords .sp-sec .sp-field.sm { width: 200px; }
+.sp-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.sp-set .state { flex: none; }
+.sp-set .state { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+
+/* Usage (25) */
+/* The app's own adaptations, not in the mockup: the panel stacks its cards by margin, as the mockup does, and
+   a button-made row or heavy-session line sheds the button skin. */
+.sp-usage, .sp-memory { gap: 0; }
+.sp-seg > label, .sp-btn { white-space: nowrap; flex-direction: row; }
+.sp-usage .sp-chead .t { white-space: nowrap; }
+.sp-usage .heavy .hb { border: 0; background: none; padding: 0; color: inherit; }
+.sp-twin { margin-top: 12px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.sp-twin summary { padding: 4px 0; }
+.sp-usage { --s1: var(--claude); --s1b: var(--claude-2); --s2: var(--codex); --s2b: var(--codex-2); }
+.sp-usage .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
+.sp-usage .filters .end { margin-left: auto; }
+.sp-usage .pad { padding: 16px; }
+.sp-usage .sp-chead { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.sp-usage .sp-chead .t { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.sp-usage .legend { margin-left: auto; display: flex; gap: 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.sp-usage .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sp-usage .legend b { width: 8px; height: 8px; border-radius: var(--sp-0-5); }
+.sp-usage svg text { font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-ui); fill: var(--ink-3); font-variant-numeric: tabular-nums; }
+.sp-usage .grid line { stroke: var(--line); }
+.sp-usage .plot { position: relative; }
+.sp-usage .tipc { position: absolute; padding: 8px 10px; width: 148px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); background: var(--canvas); box-shadow: var(--shadow-float);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); pointer-events: none; }
+.sp-usage .tipc .d { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); margin-bottom: 4px; }
+.sp-usage .tipc .r { display: flex; align-items: center; gap: 6px; }
+.sp-usage .tipc .r b { width: 8px; height: 8px; border-radius: var(--sp-0-5); }
+.sp-usage .tipc .r span:last-child { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sp-usage .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.sp-usage .lim { margin-top: 12px; }
+.sp-usage .lim .l { display: flex; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); margin-bottom: 6px; }
+.sp-usage .lim .l span:last-child { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sp-usage .lim .who { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); margin-top: 14px; display: flex; align-items: center; gap: 6px; }
+.sp-usage .lim .who:first-child { margin-top: 0; }
+.sp-usage .lim .who .dot { width: 8px; height: 8px; border-radius: var(--sp-0-5); }
+.sp-usage .lim .sp-meter > span { background: var(--s1); }
+.sp-usage .lim .sp-meter.c2 > span { background: var(--s2); }
+.sp-usage .split { display: flex; height: 12px; gap: 2px; margin: 6px 0 14px; }
+.sp-usage .split span { border-radius: calc(var(--sp-0-5) + var(--hairline-w) + var(--hairline-w)); }
+.sp-usage .keyrow { display: flex; align-items: center; gap: 8px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); padding: 5px 0; }
+.sp-usage .keyrow b { width: 8px; height: 8px; border-radius: var(--sp-0-5); flex: none; }
+.sp-usage .keyrow span:last-child { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sp-usage .sp-chead .sp-seg { height: var(--h-sm); margin-left: auto; }
+.sp-usage .sp-chead .sp-seg > label { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); padding: 0 8px; }
+.sp-usage .heavy .hb { display: grid; grid-template-columns: 220px 1fr 56px; align-items: center; gap: 12px; height: 30px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); width: 100%; text-align: left; }
+.sp-usage .heavy .hb .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-usage .heavy .hb .v { text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sp-usage .heavy .bar { height: 8px; display: flex; gap: 2px; }
+.sp-usage .heavy .bar span { border-radius: var(--sp-0-5); }
+/* A narrow pane (the page under ~640px): each card's head wraps, the four figures stand two by two,
+   and Plan limits and Where it went stack, so nothing runs past its card. Wide, the heads stay one
+   line: a head that could wrap no longer holds Where it went's card open, and the pair goes to halves. */
+@container (max-width: 640px) {
+  .sp-usage .sp-chead { flex-wrap: wrap; row-gap: 8px; }
+  .sp-usage .sp-stats { grid-template-columns: repeat(2, 1fr); }
+  .sp-usage .sp-stat:nth-child(odd)::before { content: none; }
+  .sp-usage .two { grid-template-columns: 1fr; }
+}
+
+/* Appearance (23), ported from redesigns/23-appearance.html's own <style> block. */
+.sp-appearance { gap: 0;
+  --sp-a-shadow-1: inset 0 0 0 1px var(--line);
+  --sp-a-shadow-2: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 4px 14px rgb(0 0 0 / 0.10);
+  --sp-a-shadow-3: inset 0.5px 0.5px 0 rgb(0 0 0 / 0.06);
+  --sp-a-shadow-4: inset 0 0 0 0.5px rgb(0 0 0 / 0.10);
+  --sp-a-shadow-5: 0 0 0 0.5px rgb(255 255 255 / 0.10), 0 4px 14px rgb(0 0 0 / 0.5);
+  --sp-a-shadow-6: inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  --sp-a-shadow-8: inset 0 0 0 1px var(--line), 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
+  --sp-a-shadow-9: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
+  --sp-a-shadow-10: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.25);
+  --sp-a-radius-12: 8px 0 0 0;
+  --sp-a-radius-13: 50%;
+  --sp-a-radius-14: 6px 0 0 0;
+  --sp-a-radius-15: 2px;
+  --sp-a-radius-16: 5px; }
+.sp-pad { padding: 16px; }
+.sp-sub { display: flex; align-items: center; gap: 8px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink-2); margin-bottom: 10px; }
+.sp-sub .end { margin-left: auto; }
+.sp-sub .sp-btn.end { margin-top: 0; text-align: start; }
+.sp-sub .sp-seg { height: var(--h-sm); }
+.sp-sub .sp-seg > label { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); padding: 0 10px; }
+.sp-sub .sp-info { display: block; }
+.sp-divide { height: 1px; background: var(--line); margin: 16px 0; }
+.sp-face[data-off] { display: none; }
+.sp-modes, .sp-treat, .sp-appearance .fold-group { margin: 0; padding: 0; border: 0; min-width: 0; }
+
+/* Mode choice: three option cards, clear until chosen. The chosen card fills with --accent-tint and
+   its radio fills; no ring. Each thumbnail is a small Realm window peeking in
+   from the bottom right over the desktop. System is one window split down the middle, light | dark. */
+.sp-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.sp-mode { position: relative; display: block; padding: 6px 6px 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-mode[data-selected] { background: var(--accent-tint); }
+.sp-mode input, .sp-th input, .sp-pic input, .sp-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.sp-mode .mini { position: relative; display: block; height: 92px; overflow: hidden; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-mode .mini::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: var(--sp-a-shadow-1); pointer-events: none; }
+.sp-mode .w { position: absolute; inset: 0; display: block; padding: 14px 0 0 18px; }
+.sp-mode .sp-win { height: 100%; display: flex; border-radius: var(--sp-a-radius-12); overflow: hidden; }
+.sp-mode .sb { width: 30%; padding: 8px 7px; display: flex; flex-direction: column; gap: 5px; }
+.sp-mode .tl { display: flex; gap: 3px; margin-bottom: 3px; }
+.sp-mode .tl u { width: 5px; height: 5px; border-radius: var(--sp-a-radius-13); }
+.sp-mode .pn { flex: 1; position: relative; margin: 5px 0 0; padding: 10px; display: flex; flex-direction: column; gap: 5px; border-radius: var(--sp-a-radius-14); }
+.sp-mode i { display: block; height: 4px; border-radius: var(--sp-a-radius-15); }
+.sp-mode .pr { position: absolute; left: 10px; right: 12px; bottom: 8px; height: 14px; border-radius: var(--sp-a-radius-16); }
+.sp-mode .w.l { background: #dfe3e8; } .sp-mode .w.l .sp-win { background: #f3f3f4; box-shadow: var(--sp-a-shadow-2); }
+.sp-mode .w.l .pn { background: #fff; box-shadow: var(--sp-a-shadow-3); } .sp-mode .w.l i { background: #dcdde0; } .sp-mode .w.l i.a { background: #3a83f7; }
+.sp-mode .w.l .pr { background: #f3f3f4; box-shadow: var(--sp-a-shadow-4); } .sp-mode .w.l .tl u { background: #c9cbcf; }
+.sp-mode .w.d { background: #0b0c0d; } .sp-mode .w.d .sp-win { background: #17181a; box-shadow: var(--sp-a-shadow-5); }
+.sp-mode .w.d .pn { background: #222326; } .sp-mode .w.d i { background: #3a3c40; } .sp-mode .w.d i.a { background: #3d9aff; }
+.sp-mode .w.d .pr { background: #2b2c30; box-shadow: var(--sp-a-shadow-6); } .sp-mode .w.d .tl u { background: #3a3c40; }
+.sp-mode .mini[data-split] .w.l { clip-path: inset(0 50% 0 0); } .sp-mode .mini[data-split] .w.d { clip-path: inset(0 0 0 50%); }
+.sp-mode .lab { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.sp-mode .lab .radio { margin-left: auto; }
+.sp-mode[data-selected] .lab { font-weight: var(--t-weight-medium); }
+.sp-mode:has(input:focus-visible), .sp-th:has(input:focus-visible), .sp-pic:has(input:focus-visible), .sp-opt:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
+
+
+/* Theme previews */
+.sp-themes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.sp-th { position: relative; display: block; }
+.sp-th .sw { width: auto; height: 52px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: var(--sp-a-shadow-1);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-th .dots { display: flex; gap: 4px; }
+.sp-th .dots b { width: 8px; height: 8px; border-radius: var(--r-pill); }
+.sp-th .ln { display: block; height: 4px; width: 60%; border-radius: var(--sp-a-radius-15); opacity: 0.35; }
+.sp-th .nm { display: block; margin-top: 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.sp-th[data-selected] .nm { color: var(--ink); font-weight: var(--t-weight-medium); }
+.sp-th[data-selected] .sw { box-shadow: var(--sp-a-shadow-8); }
+
+/* Background pictures */
+.sp-pics { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.sp-pic { position: relative; display: block; min-width: 0; }
+.sp-pic .im { position: relative; overflow: hidden; height: 58px; background: var(--fill-1);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); display: grid; place-items: center; color: var(--ink-3); }
+.sp-pic .im::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: var(--sp-a-shadow-1); pointer-events: none; }
+.sp-pic .im img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sp-pic .im .backdrop-mosaic { position: absolute; inset: 0; }
+.sp-pic .nm { display: block; margin-top: 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-pic[data-selected] .im { box-shadow: var(--sp-a-shadow-9); }
+.sp-pic[data-selected] .im::after { display: none; }
+.sp-pic[data-selected] .nm { color: var(--ink); font-weight: var(--t-weight-medium); }
+
+/* Treatment: two option cards, radio in the corner, chosen card on accent-tint */
+.sp-treat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sp-opt { position: relative; display: block; padding: 8px; background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-opt[data-selected] { background: var(--accent-tint); }
+.sp-opt .radio { position: absolute; top: 16px; right: 16px; z-index: var(--z-local-control); }
+.sp-opt .pv { position: relative; display: block; height: 96px; overflow: hidden; background: center / cover; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-opt .pv[data-tint] { filter: grayscale(1) contrast(1.15); }
+.sp-opt .pv .wash { position: absolute; inset: 0; background: var(--page); opacity: 0.55; }
+.sp-opt .pv .dither { position: absolute; inset: 0; background-image: radial-gradient(rgb(var(--ink-rgb) / 0.22) 0.6px, transparent 0.9px); background-size: 3px 3px; mix-blend-mode: overlay; }
+.sp-opt .pv .ui { position: absolute; left: 12px; right: 40px; bottom: 12px; height: 22px; background: color-mix(in oklab, var(--canvas) 70%, transparent); backdrop-filter: blur(8px); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-opt .t { display: block; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); margin: 8px 4px 0; }
+.sp-opt .c { display: block; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); margin: 0 4px 2px; }
+
+/* The Window card's sliders, at the mockup's size: 160 x 20 on a 4 track. */
+.sp-appearance .sp-set .slider-row { gap: 12px; }
+.sp-appearance .sp-set .slider-row input[type="range"] { flex: none; width: 160px; max-width: none; }
+.sp-appearance .sp-set .slider-row input[type="range"]::-webkit-slider-runnable-track { height: 4px; box-shadow: none; background: linear-gradient(to right, var(--accent) 0 var(--fill, 0%), var(--fill-3) var(--fill, 0%) 100%); }
+.sp-appearance .sp-set .slider-row input[type="range"]::-webkit-slider-thumb { margin-top: -6px; box-shadow: var(--sp-a-shadow-10); }
+.sp-appearance .sp-set .slider-value { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); min-width: 44px; text-align: right; }
+
+/* More: each row opens what it names in place. */
+.sp-more > summary { list-style: none; }
+.sp-more > summary::-webkit-details-marker { display: none; }
+.sp-more > summary:hover { background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-more[open] > summary .sp-go { rotate: 90deg; }
+.sp-more-body { padding: 4px 10px 10px; }
+.sp-tile28 { width: 28px; height: 28px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-space-tile { position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg,#2b2d33,#0e0f11);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+
+/* The settings sweep (S7): the pages still on `.settings-row` take the new pages' row height, hold their
+   captions to two lines and draw their fields the way the new pages do, so no page reads as a different app.
+   Scoped to the Settings pane, which is where `.settings-row` and the `.field` text box are one design. */
+.settings-page-pane .settings-row { min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
+.settings-page-pane .settings-row-desc:not([role="alert"]), .settings-page-pane .settings-row-detail:not([role="alert"]) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.settings-page-pane .field input:not(.switch):not(.checkbox):not(.search-field, [type="radio"], [type="checkbox"]) {
+  height: var(--h-lg); padding: 0 14px; border: 0; background: var(--fill-2);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.settings-page-pane .settings-row > .settings-text { height: var(--h-md); padding: 0 10px; border: 0;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }

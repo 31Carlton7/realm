@@ -1,0 +1,46 @@
+:root {
+  /* Field heights: compact for sidebars, toolbars and the URL bar; tall for forms, sheets and popover heads. */
+  --field-height-compact: 32px;
+  --field-height-tall: 44px;
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+  --r-circle: 50%;
+  --r-frame: 16px;
+
+  --sq-k: 1.78;
+  --sq-sm: calc(var(--r-sm) * 1.6);
+  --sq-md: calc(var(--r-md) * 1.6);
+  --sq-lg: calc(var(--r-lg) * 1.6);
+  --sq-xl: calc(var(--r-xl) * 1.6);
+  --sq-frame: calc(var(--r-frame) * 1.6);
+
+  /* Fits for Chromium borders and backdrop clips. The painter uses the radius itself. */
+  --corner-sm: superellipse(0.94);
+  --corner-md: superellipse(0.95);
+  --corner-lg: superellipse(0.94);
+  --corner-xl: superellipse(0.94);
+
+  /* Compatibility aliases for one release. */
+  --r-ctl: var(--r-sm);
+  --r-chip: var(--r-sm);
+  --r-row: var(--r-md);
+  --r-panel: var(--r-lg);
+  --r-float: var(--r-xl);
+  --r-squircle: var(--r-xl);
+  --r-squircle-msg: var(--r-xl);
+  --r-squircle-screen: var(--r-xl);
+  --r-squircle-card: var(--r-lg);
+}
+
+@theme inline {
+  --radius-sm: var(--r-xs);
+  --radius-chip: var(--r-sm);
+  --radius-control: var(--r-sm);
+  --radius-card: var(--r-lg);
+  --radius-window: var(--r-xl);
+  --radius-pill: var(--r-pill);
+}

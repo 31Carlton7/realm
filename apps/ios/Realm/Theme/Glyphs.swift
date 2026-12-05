@@ -23,18 +23,17 @@ private struct RestingPulse: ViewModifier {
     }
 }
 
-/// How the link to the Mac looks beside its words: a shape for each state, and a tone that is only
-/// ever a state's — amber where something failed, the quiet ink otherwise, connected included.
+/// The link to the Mac has a glyph for each state. Failures use red and other states use quiet ink.
 extension LinkStatus.Kind {
     var glyph: String {
         switch self {
         case .connected: "circle.fill"
-        case .connecting: "circle.dotted"
-        case .asleep: "moon.fill"
-        case .notAnswering: "laptopcomputer.trianglebadge.exclamationmark"
-        case .relayUnreachable: "wifi.exclamationmark"
-        case .refused: "xmark.octagon.fill"
-        case .notConnected: "pause.circle.fill"
+        case .connecting: "pending"
+        case .asleep: "moon"
+        case .notAnswering: "laptop"
+        case .relayUnreachable: "alert"
+        case .refused: "errorCircle"
+        case .notConnected: "pause"
         }
     }
 
@@ -44,6 +43,31 @@ extension LinkStatus.Kind {
         case .notAnswering, .relayUnreachable, .refused: .failed
         case .connecting, .asleep, .notConnected: .quiet
         }
+    }
+}
+
+/// The link's live dot, before the Mac's name under Home's title: green in a soft halo while the Mac is
+/// there, the halo breathing a few times as it connects, and grey with no halo while it is not.
+struct LinkDot: View {
+    let connected: Bool
+    @ScaledMetric(relativeTo: .footnote) private var side: CGFloat = 7
+    /// A footnote line's height, so the dot sits on the first line when the words wrap.
+    @ScaledMetric(relativeTo: .footnote) private var line: CGFloat = 18
+
+    var body: some View {
+        Circle()
+            .fill(connected ? LinkInk.live : LinkInk.away)
+            .frame(width: side, height: side)
+            .background {
+                if connected {
+                    Circle()
+                        .fill(LinkInk.halo)
+                        .frame(width: side + 6, height: side + 6)
+                        .breathing(when: true)
+                }
+            }
+            .frame(width: side + 6, height: line)
+            .accessibilityHidden(true)
     }
 }
 
@@ -69,6 +93,17 @@ struct AgentMark: View {
         return Marks.agents[kind]
     }
 
+    /// The colour a mark is drawn in where the agent's identity is the point: the two engines in their
+    /// own tokens, Claude's orange and ChatGPT's teal, as the desktop's tiles draw them; any other
+    /// vendor in its brand colour, where it has one.
+    static func color(icon: String) -> Color? {
+        switch icon {
+        case "claude": Palette.claude
+        case "openai": Palette.codex
+        default: Marks.agentColors[icon].flatMap { Color(hex: $0) }
+        }
+    }
+
     /// The asset that draws an agent's mark, if one is on file.
     static func asset(kind: String, mark: String? = nil) -> String? {
         icon(kind: kind, mark: mark).map { "Agents/\($0)" }
@@ -76,13 +111,15 @@ struct AgentMark: View {
 
     var body: some View {
         if let icon {
+            // A multicolour mark is its own colours where colour is the point; elsewhere its silhouette.
+            let art = colored && Marks.agentArt.contains(icon)
             let image = Image("Agents/\(icon)")
-                .renderingMode(.template)
+                .renderingMode(art ? .original : .template)
                 .resizable()
                 .scaledToFit()
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
-            if colored, let hex = Marks.agentColors[icon], let vendor = Color(hex: hex) {
+            if !art, colored, let vendor = Self.color(icon: icon) {
                 image.foregroundStyle(vendor)
             } else {
                 image
@@ -152,13 +189,15 @@ struct SpaceGlyph: View {
     let spaceId: String
     let icon: SpaceIcon
     let color: Color?
+    let tiled: Bool
     @ScaledMetric private var size: CGFloat
     @Environment(AppModel.self) private var model
 
-    init(space: Space, size: CGFloat = 18, relativeTo style: Font.TextStyle = .subheadline) {
+    init(space: Space, size: CGFloat = 18, relativeTo style: Font.TextStyle = .subheadline, tiled: Bool = false) {
         spaceId = space.id
         icon = SpaceIcon(space: space)
         color = space.color?.stringValue.flatMap(SpaceTint.color)
+        self.tiled = tiled
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
     }
 
@@ -167,7 +206,9 @@ struct SpaceGlyph: View {
             switch icon {
             case .emoji(let emoji):
                 Text(emoji)
-                    .font(.system(size: size * 0.9))
+                    .font(.title3)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
             case .picture:
                 if let picture = model.spacePictures[spaceId] {
                     Image(uiImage: picture)
@@ -183,6 +224,7 @@ struct SpaceGlyph: View {
             }
         }
         .frame(width: size, height: size)
+        .background(tiled ? (color ?? Palette.ink2) : .clear, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
         .accessibilityHidden(true)
     }
 
@@ -191,6 +233,7 @@ struct SpaceGlyph: View {
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
-            .foregroundStyle(color ?? Palette.ink2)
+            .foregroundStyle(tiled ? .white : (color ?? Palette.ink2))
+            .padding(tiled ? size * 0.20 : 0)
     }
 }

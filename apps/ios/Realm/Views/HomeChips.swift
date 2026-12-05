@@ -66,12 +66,12 @@ struct HomeChips: View {
             } label: {
                 Text(chip.words(count: counts[chip]))
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(chosen ? Fill.onPrimary : Palette.ink2)
+                    .foregroundStyle(chosen ? Palette.canvas : Palette.ink2)
                     .multilineTextAlignment(.leading)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
+                    .padding(.horizontal, Spacing.sixteen)
+                    .padding(.vertical, Spacing.eight)
                     .frame(minHeight: 34)
-                    .background(chosen ? Fill.primary : Fill.pill, in: shape)
+                    .background(chosen ? Palette.ink : Fill.pill, in: shape)
                     .contentShape(shape)
             }
             .buttonStyle(.plain)
@@ -80,22 +80,41 @@ struct HomeChips: View {
     }
 }
 
-/// Manus's new-task button: a round button of ink at the list's foot, with the new session's glyph.
+/// New session, labelled, at the dock's trailing end: the one tinted glass control on Home. While work runs
+/// on the Mac it glows in the accent, the app's heartbeat; the glow breathes a few times as work starts,
+/// then holds.
 struct NewSessionButton: View {
+    var running = false
     let action: () -> Void
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 60
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "square.and.pencil")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Fill.onPrimary)
-                .frame(width: 56, height: 56)
-                .background(Fill.primary, in: Circle())
-                .floatingLift()
+            HStack(spacing: Spacing.four) {
+                Hugeicon("add", size: 19, relativeTo: .caption)
+                Text("New session")
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .foregroundStyle(Fill.onPrimary)
+            .padding(.horizontal, Spacing.twelve)
+            .frame(minWidth: 102, minHeight: height)
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .glassEffect(.regular.tint(Palette.accentFill).interactive(), in: Capsule())
+        .background {
+            if running {
+                Capsule()
+                    .fill(Palette.accent)
+                    .blur(radius: 12)
+                    .opacity(0.6)
+                    .breathing(when: true)
+            }
+        }
         .accessibilityLabel("New session")
+        .accessibilityValue(running ? "Work is running" : "")
         .accessibilityIdentifier("new-session")
-        .accessibilityShowsLargeContentViewer { Label("New session", systemImage: "square.and.pencil") }
     }
 }

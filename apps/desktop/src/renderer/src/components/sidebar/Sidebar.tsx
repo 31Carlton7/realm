@@ -40,7 +40,7 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
   // A page over the panes whose own rail has this column (components/page-nav.tsx). Its spaces stay
   // mounted underneath, hidden, so coming Back finds them as they were left.
   const pageNav = usePageNavHost();
-  const page = collapsed ? null : pageNav?.claimed ?? null;
+  const page = pageNav?.claimed ?? null;
   const hydrateSidebarPrefs = useApp((s) => s.hydrateSidebarPrefs);
   const run = useApp((s) => s.run);
   useEffect(() => { run(() => hydrateSidebarPrefs()); }, [hydrateSidebarPrefs, run]);
@@ -73,9 +73,6 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
           a collapsed sidebar is off-screen, and a handle for a column nobody can see would still
           answer the keyboard. On the column, not the slide: it is the column's edge that it moves. */}
       <SidebarResizer />
-      {/* The column's shade on the rail (styles.css): the column's own, so it is the column's width
-          on every frame of the fold and leaves with it. */}
-      <span className="sidebar-shade" aria-hidden="true" />
     </aside>
   );
 }

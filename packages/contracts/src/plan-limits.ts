@@ -126,6 +126,7 @@ export const PLAN_LIMIT_REPORTING: Record<AgentKind, PlanLimitReporting> = {
   "acp:deepseek": { source: "none", plan: false, warns: false },
   "acp:openhands": { source: "none", plan: false, warns: false },
   "acp:hermes": { source: "none", plan: false, warns: false },
+  "acp:antigravity": { source: "none", plan: false, warns: false },
   // The scripted adapter reports, because it is the only kind that can drive this whole path in a
   // test — the same keep-its-keep argument `USAGE_REPORTING` makes for `fake` being `per-turn`.
   fake: { source: "claude-sdk", plan: true, warns: true },

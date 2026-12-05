@@ -1,7 +1,8 @@
 import { Icon } from "@realm/ui";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Item } from "@realm/contracts";
 import { paneActions, paneMeta, usePaneHead, usePaneMenuItems } from "../panes/registry";
+import { setStripSlot } from "../panes/documents/strip-slot";
 import { useApp } from "../state/store";
 import { Menu } from "./Menu";
 import { DELETES_ON_CLOSE, PAGE_KINDS } from "./pane-close";
@@ -9,7 +10,9 @@ import { PaneTabs } from "./PaneTabs";
 import { useActionBudget } from "./pane-bar-fit";
 import { RenameInput } from "./RenameInput";
 import { ItemIcon } from "./PageIcon";
+import { useNewTabItems } from "./new-tab-items";
 import { useItemTitle } from "./ProgramMark";
+import { ShellGlyph } from "./ShellGlyph";
 import { SpaceIcon } from "./SpaceIcon";
 import { useOpenSpacePage, useSpaceTint } from "./sidebar/use-sidebar-model";
 
@@ -40,6 +43,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
   onZoom?: () => void; onUnzoom?: () => void;
 }) {
   const deleteItem = useApp((s) => s.deleteItem);
+  const toggleSidePanes = useApp((s) => s.toggleSidePanes);
   const run = useApp((s) => s.run);
   /* A terminal's title says what it is running first ("claude · realm"); the rename below still edits
      the item's own title, which is the part that is the person's. */
@@ -57,6 +61,14 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
   const menuBtn = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const isBrowser = item.kind === "browser";
+  const isSubagents = !!tabs && item.kind === "agents";
+  /* A documents pane's open files are tabs of this bar (strip-slot.ts). In a panel that holds only
+     it, they ARE the strip, as the item tab would only name the thing they fill. */
+  const filesInBar = item.kind === "documents";
+  const soleTab = filesInBar && (!tabs || tabs.length === 1);
+  const itemId = item.id;
+  const { items: newTabItems } = useNewTabItems();
+  const slotRef = useCallback((el: HTMLElement | null) => setStripSlot(itemId, el), [itemId]);
   /* How many of the kind's own actions still fit as buttons; the rest are rows in the ⋯ menu below.
      The browser's bar has no menu to overflow INTO — W2.3 forbids it a dropdown — so it is told it
      has room for everything and keeps the inline cluster it has always had. */
@@ -116,34 +128,46 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
    * reader learns the pane IS focused.
    */
   const focusToggle = (zoomed ? onUnzoom : onZoom) ? (
-    <button className="icon-btn" data-on={zoomed || undefined}
+    <button ref={isSubagents ? menuBtn : undefined} className="icon-btn" data-on={zoomed || undefined}
       aria-label={zoomed ? `Unfocus ${item.title}` : `Focus ${item.title}`}
       title={zoomed ? "Unfocus (⌘⇧F)" : "Focus — fill the space (⌘⇧F)"}
-      onClick={zoomed ? onUnzoom : onZoom}><Icon name="focusPane" size={14} /></button>
+      onClick={zoomed ? onUnzoom : onZoom}><Icon name="focusPane" size={isSubagents ? 16 : 14} /></button>
   ) : null;
   return (
-    <div className="panel-bar" ref={bar}>
+    <div className="panel-bar" ref={bar} data-subagents={isSubagents || undefined} data-files={filesInBar || undefined}
+      onContextMenu={isSubagents ? (event) => {
+        event.preventDefault();
+        setConfirmingDelete(false);
+        setMenuOpen(true);
+      } : undefined}>
       {/* No arrows of its own: the window's one pair is in the sidebar's head row (WindowNav), and the
           pane's own trail is walked from the keyboard, ⌘[ and ⌘]. */}
       {head && !tabs ? head : (
         <>
-          {!tabs && (space ? (
+          {!tabs && !filesInBar && (space ? (
             <>
               <button type="button" className="panel-crumb" aria-label={`Open ${space.name}`} title="Open the space's page"
                 onClick={() => openSpacePage(space.id)}>
-                <span className="panel-crumb-icon" style={tint ? { color: tint } : undefined}><SpaceIcon icon={space.icon} size={14} /></span>
+                <span className="panel-crumb-icon" style={{ color: tint, backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell /></span>
                 <span className="panel-crumb-name">{space.name}</span>
               </button>
-              <span className="panel-crumb-sep" aria-hidden="true">›</span>
+              <span className="panel-crumb-sep">
+                <span aria-hidden="true"><Icon name="chevronRight" size={14} /></span>
+                <span className="visually-hidden">›</span>
+              </span>
             </>
-          ) : <span className="panel-icon"><ItemIcon item={item} size={14} /></span>)}
+          ) : <span className="panel-icon"><ItemIcon item={item} size={isBrowser ? 16 : 14} fallback={isBrowser ? "globe2" : undefined} /></span>)}
           {(renaming || renameArmed)
             ? <span className="panel-rename"><RenameInput item={item} onDone={() => { setRenaming(false); if (renameArmed) requestRename(null); }} /></span>
-            : tabs ? <PaneTabs leafId={leafId} tabs={tabs} activeId={item.id} owners={owners} onRename={() => setRenaming(true)} />
-            : (
+            : tabs && !soleTab ? <PaneTabs leafId={leafId} tabs={tabs} activeId={item.id} owners={owners} onRename={() => setRenaming(true)}
+              after={filesInBar ? <span className="panel-strip-slot" ref={slotRef} /> : undefined} />
+            : filesInBar ? null : (
               <button className="panel-title" title="Click to rename" aria-label={`Rename ${item.title}`}
                 onClick={() => setRenaming(true)}>{shownTitle}</button>
             )}
+          {/* The open files are tabs of the one strip, after the panel's own and before its "+";
+              with no other tab, or while a tab is renamed, they stand on their own. */}
+          {filesInBar && (!tabs || soleTab || renaming || renameArmed) && <span className="panel-strip-slot" ref={slotRef} />}
         </>
       )}
       <span className="panel-meta">{Meta ? <Meta item={item} /> : null}</span>
@@ -159,17 +183,23 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
             {onSplit && (
               <>
                 <button className="icon-btn" aria-label={`Split ${item.title} right`} title={whyRow ?? "Split right (⌘\\)"}
-                  disabled={!!whyRow} onClick={() => onSplit("row")}><Icon name="splitRight" size={14} /></button>
+                  disabled={!!whyRow} onClick={() => onSplit("row")}><ShellGlyph name="splitRight" size={16} /></button>
                 <button className="icon-btn" aria-label={`Split ${item.title} down`} title={whyCol ?? "Split down (⌘⇧\\)"}
-                  disabled={!!whyCol} onClick={() => onSplit("col")}><Icon name="splitDown" size={14} /></button>
+                  disabled={!!whyCol} onClick={() => onSplit("col")}><ShellGlyph name="splitDown" size={16} /></button>
               </>
             )}
+          </>
+        ) : isSubagents && focusToggle && toggleSidePanes ? (
+          <>
+            {focusToggle}
+            <button type="button" className="icon-btn" aria-label="Close side panel" title="Hide side panel"
+              onClick={() => run(() => toggleSidePanes())}><Icon name="close" size={16} /></button>
           </>
         ) : (
           <>
           <button ref={menuBtn} className="icon-btn" aria-label={`Pane menu for ${item.title}`} aria-haspopup="menu"
             aria-expanded={menuOpen} title="Pane menu" onClick={() => { setConfirmingDelete(false); setMenuOpen((v) => !v); }}>
-            <Icon name="more" size={14} />
+            {item.kind === "session" ? <Icon name="more" size={16} /> : <ShellGlyph name="more" size={16} />}
           </button>
           </>
         )}
@@ -185,7 +215,9 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
         ) : (
           <button className="icon-btn danger" aria-label={`Delete ${item.title}`}
             title="Delete — removes it from the space, not just this pane"
-            onClick={() => (confirmFirst ? setConfirmingDelete(true) : deleteNow())}><Icon name="trash" size={14} /></button>
+            onClick={() => (confirmFirst ? setConfirmingDelete(true) : deleteNow())}>
+            {isBrowser ? <ShellGlyph name="trash" size={16} /> : <Icon name="trash" size={14} />}
+          </button>
         )}
       </span>
       {!isBrowser && menuOpen && (
@@ -200,6 +232,9 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
             /* The pane kind's own rows, above the layout ones every pane shares — a machine's Send key
                and Clipboard belong with the thing they act on rather than under Split right. */
             ...kindItems,
+            /* The panel's "+" is the strip's own when the files fill it, so the way to a new tab, a
+               browser or a terminal beside the documents is this row instead of a second "+". */
+            ...(tabs && soleTab ? [{ kind: "separator" as const }, ...newTabItems] : []),
             { kind: "separator" as const },
           ]),
           /* Unavailable rather than gone when there is no room: the sentence says what would make

@@ -89,14 +89,14 @@ struct TeammateSheet: View {
                     }
                     .disabled(saving)
                 } else {
-                    EmptyState("This teammate is not on your Mac any more", systemImage: "person.crop.circle.badge.questionmark")
+                    EmptyState("This teammate is not on your Mac any more", icon: "userCircle")
                 }
             }
             .navigationTitle(teammate.map { "Edit \($0.name)" } ?? "Edit teammate")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
@@ -182,7 +182,7 @@ struct NewTeammateSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
@@ -385,7 +385,7 @@ private struct ShapeChoices: View {
                 } label: {
                     TeammateMark(icon: TeammateIcon(shape: shape.rawValue, color: draft.color), size: 34)
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(chosen ? Fill.bubble : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(chosen ? Fill.bubble : Color.clear, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -402,7 +402,7 @@ private struct ColorChoices: View {
     @Binding var draft: TeammateDraft
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: Spacing.eight) {
             ForEach(TeammatePalette.colors, id: \.name) { color in
                 let chosen = color.name == draft.color
                 Button {
@@ -411,7 +411,7 @@ private struct ColorChoices: View {
                     Circle()
                         .fill(TeammatePalette.body(color.name))
                         .frame(width: 30, height: 30)
-                        .padding(3)
+                        .padding(Spacing.four)
                         .overlay {
                             if chosen { Circle().strokeBorder(Palette.ink, lineWidth: 2) }
                         }

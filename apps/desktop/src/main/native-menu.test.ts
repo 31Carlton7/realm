@@ -170,6 +170,11 @@ describe("the app's menus, drawn by the OS", () => {
     expect(picked).toEqual(["2"]);
   });
 
+  it("leaves an icon that keeps its own colours as a picture", () => {
+    menuTemplate([{ id: "0", label: "Reveal in Finder", icon: "data:image/png;base64,AAAA", iconColor: true }], () => {});
+    expect(images).toEqual([{ scaleFactor: 2, template: false }]);
+  });
+
   it("takes an icon only as a PNG data URL", () => {
     // THE MUTANT: decode whatever arrives. A renderer could hand main a path or a remote URL to load.
     const [row] = menuTemplate([{ id: "0", label: "A", icon: "file:///etc/passwd" }], () => {});

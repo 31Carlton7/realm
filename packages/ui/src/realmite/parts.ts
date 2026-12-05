@@ -100,9 +100,9 @@ export type Colours = {
 export function bodyOklch(id: PaletteId, face: Face): Oklch {
   const p: PaletteDef = PALETTES[id];
   /* The light face's lightness is the brightest that still clears 3 : 1 on the darkest light ground
-     a Realmite stands on (a lit row, `--hover-2`), and it
+     a Realmite stands on (a lit row, `--fill-3`), and it
      carries a tenth more chroma: a mid-tone on near-white paper otherwise reads as muddy. */
-  return face === "dark" ? { l: p.dark, c: p.chroma, h: p.hue } : { l: p.light, c: p.chroma * 1.1, h: p.hue };
+  return face === "dark" ? { l: p.dark, c: p.chroma, h: p.hue } : { l: p.light - 0.014, c: p.chroma * 1.1, h: p.hue };
 }
 
 /** The face ink: a near-black of the body's own hue, so a face never looks pasted on. */

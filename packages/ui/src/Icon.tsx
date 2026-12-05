@@ -1,28 +1,26 @@
+import { BrandArt } from "./BrandArt";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  Add01Icon, Cancel01Icon, Folder01Icon, Briefcase01Icon, MortarboardIcon, Home01Icon, UserIcon,
-  ComputerTerminal01Icon, GlobeIcon, SmartPhone01Icon, File01Icon, BrainIcon, LayoutGridIcon,
-  Settings01Icon, MoreHorizontalIcon, ChatIcon, Search01Icon, PinIcon, PinOffIcon, ArrowLeft01Icon, ArrowRight01Icon,
-  Tick01Icon, Delete02Icon, PencilEdit02Icon, Sun03Icon, Moon02Icon, RefreshIcon,
+  CubeIcon, Briefcase01Icon, MortarboardIcon, Home01Icon, ChatIcon, GlobeIcon,
+  File01Icon, BrainIcon, LayoutGridIcon,
+  Search01Icon, PinIcon, PinOffIcon, ArrowLeft01Icon, ArrowRight01Icon,
+  Tick01Icon, PencilEdit02Icon, Sun03Icon, Moon02Icon, RefreshIcon,
   SentIcon, StopIcon, SparklesIcon, ArrowDown01Icon, ArrowUp01Icon, ArrowDown02Icon, ArrowUp02Icon, ArrowRight02Icon, CheckmarkCircle02Icon, CancelCircleIcon,
-  Alert02Icon, BotIcon, Wrench01Icon, CodeIcon, IdeaIcon, Copy01Icon, Attachment01Icon, Image01Icon,
-  Task01Icon, GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, QuoteUpIcon,
-  Layout2ColumnIcon, Layout2RowIcon, BookOpen01Icon, Download04Icon, ComputerActivityIcon,
+  Alert02Icon, BotIcon, Wrench01Icon, Bug01Icon, CodeIcon, IdeaIcon, Attachment01Icon, Image01Icon,
+  GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, Plug01Icon, QuoteUpIcon,
+  Book02Icon, Download04Icon, ComputerActivityIcon,
+  HtmlFile01Icon, Xls01Icon, Mortarboard01Icon, Sorting05Icon,
   // Space icon picker's "Default" section (SPACE_ICONS, packages/contracts/src/presets.ts) — every
   // name there must have a matching key below.
-  Rocket01Icon, StarIcon, Book01Icon, Camera01Icon, MusicNote01Icon, Shield01Icon, Flag01Icon, Coffee01Icon, RadioButtonIcon, Target01Icon, Compass01Icon,
-  CrownIcon, Calendar01Icon, Clock01Icon, GameController01Icon, PaintBrush01Icon, MagicWand01Icon, Tree01Icon, Building01Icon, ZapIcon, DiamondIcon,
+  Rocket01Icon, Book01Icon, Camera01Icon, MusicNote01Icon, Shield01Icon, Flag01Icon, Coffee01Icon, RadioButtonIcon, Target01Icon, Compass01Icon,
+  CrownIcon, Calendar01Icon, Clock01Icon, GameController01Icon, PaintBrush01Icon, MagicWand01Icon, Tree01Icon, Building01Icon, ZapIcon, DiamondIcon, FlashIcon, Tick02Icon,
   FireIcon, Leaf01Icon, MountainIcon, FlowerIcon, RainbowIcon, UmbrellaIcon, CloudIcon, AnchorIcon, PuzzleIcon, GiftIcon,
-  Award01Icon, BulbIcon, Key01Icon, LockIcon, Notification01Icon, Mic01Icon, HeadphonesIcon, Video01Icon, DiceIcon, Store01Icon,
+  Award01Icon, BulbIcon, Key01Icon, LockIcon, Notification01Icon, HeadphonesIcon, Video01Icon, DiceIcon, Store01Icon,
   House01Icon, PlaneIcon, Train01Icon, BicycleIcon, Globe02Icon, PaintBucketIcon, Pen01Icon, RulerIcon, PenTool01Icon, StartUp01Icon,
   Bookmark01Icon, BookOpen02Icon, FavouriteIcon, HeartbreakIcon, CameraAiIcon, FireworksIcon, DiceFaces01Icon, GameboyIcon, PentagonIcon, MicroscopeIcon,
-  ArrowExpand01Icon, Minimize01Icon, LayoutTable01Icon, SidebarLeft01Icon, Archive02Icon, ArchiveArrowUpIcon,
+  Minimize01Icon, LayoutTable01Icon, SidebarLeft01Icon, Archive02Icon, ArchiveArrowUpIcon,
   // Inline media playback (MediaView.tsx), and the rest of the video player's transport (VideoPlayer.tsx).
   PlayIcon, PauseIcon, VolumeHighIcon, VolumeOffIcon, RepeatIcon, PictureInPictureOnIcon, PictureInPictureExitIcon, FullScreenIcon,
-  // The reader's verdict on an assistant message (MessageActions.tsx).
-  ThumbsUpIcon, ThumbsDownIcon,
-  // The session's summary panel (SessionSummary.tsx).
-  InformationCircleIcon,
   ComputerIcon,
   // The sidebar's switch to its activity reading (SidebarLens.tsx), and a session summary's Usage.
   Pulse01Icon,
@@ -34,15 +32,13 @@ import {
   GridViewIcon,
   // A peek: a session looked at, not opened (the side pane's transient tab, a notification row's eye).
   ViewIcon,
-  // The page about you (YouPage.tsx).
-  UserCircleIcon,
   // Settings' pages, each beside its glyph in the column (settings-index.ts), and the Library's toolbar.
   CpuIcon, DashboardSpeed02Icon, Cursor01Icon, CommandIcon, InboxDownloadIcon, FilterHorizontalIcon, LeftToRightListBulletIcon,
   SquareLockPasswordIcon,
   // The Markdown editor's toolbar.
   TextBoldIcon, TextItalicIcon,
   // The permission ladder's marks (Composer's permission control).
-  SecurityCheckIcon,
+  SecurityCheckIcon, SecurityValidationIcon,
   // A session's Agents tab: one box handing down to two (AgentsTab.tsx).
   HierarchySquare02Icon,
   // The window's two panel toggles: the sidebar on the left, the side pane on the right.
@@ -55,17 +51,17 @@ import {
   // The rest of the kinds of file the transcript names (the renderer's `file-icon.ts`).
   ReactIcon, ThirdBracketSquareIcon, Html5Icon, Css3Icon, SqlIcon, Pdf01Icon, Xml01Icon, Svg01Icon, FileZipIcon, FileScriptIcon,
   // A turn's edits, put back (EditSummary.tsx).
-  Undo02Icon,
+  Undo02Icon, Redo02Icon,
   // A view an MCP server drew (AppView.tsx), as a tab and under its tool call.
   WebDesign01Icon,
   // The media viewer's zoom out, beside `add` for zoom in (components/viewer/ViewerStage.tsx).
-  MinusSignIcon,
+  MinusSignIcon, PlusSignIcon, QuoteDownIcon,
   // Teams: the team, its records, a message draft, a run's clock, a report, the social accounts a
   // record names (TeamPages.tsx, ReviewPane.tsx).
-  UserGroupIcon, UserAccountIcon, Mail01Icon, Timer01Icon, AlarmClockIcon, Note01Icon, Analytics01Icon,
+  UserAccountIcon, Mail01Icon, Timer01Icon, AlarmClockIcon, Note01Icon, Analytics01Icon,
   TiktokIcon, InstagramIcon, YoutubeIcon,
   // Code review: a request's state, a fold of unchanged lines, a link to copy, a check still running.
-  GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, UnfoldMoreIcon, Link01Icon, Comment01Icon, ViewOffIcon, DashedLineCircleIcon,
+  GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, UnfoldMoreIcon, Link01Icon, Unlink01Icon, Comment01Icon, ViewOffIcon, DashedLineCircleIcon,
   // A row that leaves the app for a page in the browser (Settings ▸ General ▸ About).
   ArrowUpRight01Icon,
   // A turn saved from the scroll track's card (ScrollTrack.tsx), and the Library's list of them: the
@@ -76,6 +72,22 @@ import {
   // The App pane: a window with a pointer in it, an app Realm runs hidden and you can drive.
   CursorInWindowIcon,
 } from "#hugeicons";
+import {
+  Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
+  Cancel01Icon, ChatGptIcon, ClaudeIcon, ComputerTerminal01Icon, Copy01Icon, CursorMagicSelection02Icon, DashboardSpeed01Icon, Database01Icon,
+  Delete02Icon, Download01Icon, FileCodeIcon, SquareRoundCornerIcon, Folder01Icon, GitForkIcon, Home09Icon,
+  InformationCircleIcon, Layers01Icon, LayoutTwoColumnIcon, LayoutTwoRowIcon, ListViewIcon, Mic01Icon,
+  MoreHorizontalIcon, RamMemoryIcon, Settings01Icon, ShieldCheckIcon, SmartPhone01Icon,
+  SourceCodeIcon, StarIcon, Target02Icon, Task01Icon, TestTube01Icon,
+  ThumbsDownIcon, ThumbsUpIcon, UserCircleIcon, UserAdd01Icon, UserGroupIcon, UserIcon, FolderAddIcon, CloudUploadIcon, Calendar03Icon,
+  // Settings ▸ Memory's note and closed folder, the 4.x drawings the mockup uses.
+  Note02Icon, Folder02Icon,
+  // Settings ▸ Passwords' empty passkeys row.
+  FingerPrintIcon,
+} from "@hugeicons/core-free-icons-v4";
+import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
+import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
+import { HighlighterIcon, ArrowMoveUpRightIcon, SquareIcon, TextIcon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
 
@@ -97,8 +109,8 @@ const ShieldAlertIcon: IconSvgElement = [
 ];
 
 export const icons = {
-  add: Add01Icon, close: Cancel01Icon, folder: Folder01Icon, briefcase: Briefcase01Icon, cap: MortarboardIcon,
-  home: Home01Icon, user: UserIcon, terminal: ComputerTerminal01Icon, browser: GlobeIcon, simulator: SmartPhone01Icon,
+  add: Add01Icon, close: Cancel01Icon, folder: Folder01Icon, cube: CubeIcon, briefcase: Briefcase01Icon, cap: MortarboardIcon,
+  home: Home01Icon, "home-09": Home09Icon, user: UserIcon, terminal: ComputerTerminal01Icon, browser: GlobeIcon, simulator: SmartPhone01Icon,
   artifact: File01Icon, documents: File01Icon, context: BrainIcon, layout: LayoutGridIcon, settings: Settings01Icon, more: MoreHorizontalIcon,
   sidebar: SidebarLeft01Icon,
   session: ChatIcon, search: Search01Icon, pin: PinIcon, unpin: PinOffIcon, chevronLeft: ArrowLeft01Icon, chevronRight: ArrowRight01Icon,
@@ -106,7 +118,7 @@ export const icons = {
   send: SentIcon, stop: StopIcon, sparkles: SparklesIcon, chevronDown: ArrowDown01Icon, chevronUp: ArrowUp01Icon, arrowDown: ArrowDown02Icon, arrowUp: ArrowUp02Icon,
   // A branch merging into another (Code review's head → base), the pair's own shaft and head.
   arrowRight: ArrowRight02Icon,
-  checkCircle: CheckmarkCircle02Icon, errorCircle: CancelCircleIcon, alert: Alert02Icon, bot: BotIcon, tool: Wrench01Icon, code: CodeIcon, idea: IdeaIcon,
+  checkCircle: CheckmarkCircle02Icon, errorCircle: CancelCircleIcon, alert: Alert02Icon, bot: BotIcon, tool: Wrench01Icon, bug: Bug01Icon, testTube: TestTube01Icon, code: CodeIcon, idea: IdeaIcon,
   /* Hermes Agent's glyph (AGENT_META), and the one agent here whose mark is NOT vendored into
      brand-icons.ts. Nous Research publishes no vector for it: the docs site's favicon is the
      Unicode ⚕ set as text and the README titles it with ☤, so there is no path data to lift and
@@ -121,7 +133,7 @@ export const icons = {
   quote: QuoteUpIcon,
   thumbsUp: ThumbsUpIcon, thumbsDown: ThumbsDownIcon, info: InformationCircleIcon,
   branch: GitBranchIcon, diff: GitCompareIcon, commit: GitCommitIcon, pullRequest: GitPullRequestIcon,
-  splitRight: Layout2ColumnIcon, splitDown: Layout2RowIcon,
+  splitRight: LayoutTwoColumnIcon, splitDown: LayoutTwoRowIcon,
   /* Pane focus (zoom one pane to the whole host) and its inverse; `group` is a pane group's tab.
      Focus is the two-arrow diagonal — the corner-to-corner expand every window control in every OS
      draws. The pack's `Maximize01` is a PINCH GESTURE: a hand with a thumb and finger and two small
@@ -130,6 +142,7 @@ export const icons = {
   // The same glyph under the name a document is looking for. A plan card opening its full text is
   // not focusing a pane, and a call site should not have to borrow the pane system's word for it.
   expand: ArrowExpand01Icon,
+  back10: GoBackward10SecIcon, forward10: GoForward10SecIcon,
   play: PlayIcon, pause: PauseIcon, volumeOn: VolumeHighIcon, volumeOff: VolumeOffIcon,
   // The video player's loop, picture in picture and full screen; leaving full screen is the pane
   // focus's own inward mark, the gesture every window control draws for it.
@@ -143,6 +156,10 @@ export const icons = {
      square quartered by two rules — at 12px that reads as a single box, and it already stands for
      "All spaces…" and the simulator's element overlay. */
   grid: GridViewIcon,
+  libraryBook: Book02Icon, libraryDocument: File01Icon, libraryPdf: Pdf01Icon, libraryHtml: HtmlFile01Icon,
+  librarySheet: Xls01Icon, libraryGuide: Mortarboard01Icon,
+  librarySort: Sorting05Icon,
+  folderAdd: FolderAddIcon, cloudUpload: CloudUploadIcon, calendarDay: Calendar03Icon, userCircle: UserCircleIcon,
   /* An eye: a session LOOKED AT rather than opened. On the peek's tab it stands where the kind's
      glyph does, which is what marks the tab as one that will not stay. */
   peek: ViewIcon,
@@ -159,7 +176,7 @@ export const icons = {
   rocket: Rocket01Icon, star: StarIcon, book: Book01Icon, camera: Camera01Icon, musicNote: MusicNote01Icon,
   shield: Shield01Icon, flag: Flag01Icon, coffee: Coffee01Icon, target: Target01Icon, compass: Compass01Icon,
   crown: CrownIcon, calendar: Calendar01Icon, clock: Clock01Icon, gameController: GameController01Icon, paintBrush: PaintBrush01Icon,
-  magicWand: MagicWand01Icon, tree: Tree01Icon, building: Building01Icon, zap: ZapIcon, diamond: DiamondIcon,
+  magicWand: MagicWand01Icon, tree: Tree01Icon, building: Building01Icon, zap: ZapIcon, flash: FlashIcon, check02: Tick02Icon, diamond: DiamondIcon,
   fire: FireIcon, leaf: Leaf01Icon, mountain: MountainIcon, flower: FlowerIcon, rainbow: RainbowIcon,
   umbrella: UmbrellaIcon, cloud: CloudIcon, anchor: AnchorIcon, puzzle: PuzzleIcon, gift: GiftIcon,
   trophy: Award01Icon, lightbulb: BulbIcon, key: Key01Icon, lock: LockIcon, bell: Notification01Icon,
@@ -171,8 +188,10 @@ export const icons = {
   // Item-kind keyed (ItemList/PanelBar render `Icon name={item.kind}`): the space page (Plan 12 W3)
   // and the sidebar destinations (W4).
   "space-page": Home01Icon,
-  "library-page": BookOpen01Icon,
-  "connections-page": PlugSocketIcon,
+  "library-page": BookOpen01Icon, "book-02": Book02Icon,
+  /* A session's Outputs tab is the Library narrowed to that session, so it wears the Library's book. */
+  outputs: Book02Icon,
+  "connections-page": PlugSocketIcon, "plug-01": Plug01Icon,
   /* Code review: the pull-request mark Codex and GitHub both draw — two commits on a line and the
      arrow bringing a third across — in this set's own stroke, so it sits in the rail at its weight. */
   "code-review-page": GitPullRequestIcon,
@@ -218,7 +237,7 @@ export const icons = {
   /* How freely a session's agent may act, as the prompter's permission control draws it: a shield
      that asks (Ask each time), one that has already said yes (Accept edits), and one that warns
      (Full access) — the rung that takes the gate away is the one whose mark says so. */
-  shieldQuestion: ShieldQuestionIcon, shieldCheck: SecurityCheckIcon, shieldAlert: ShieldAlertIcon,
+  shieldQuestion: ShieldQuestionIcon, shieldCheck: SecurityCheckIcon, shieldValidated: SecurityValidationIcon, shieldAlert: ShieldAlertIcon,
   /* The window's panel toggles, as Codex and every Mac editor draw them: a window with the panel
      ruled off at its side. `sidebar` is the older glyph with list rows drawn in the panel — at 14px
      beside the traffic lights the rows were a smudge, and the bare rule is the cleaner mark. */
@@ -242,17 +261,20 @@ export const icons = {
   filePdf: Pdf01Icon, fileXml: Xml01Icon, fileSvg: Svg01Icon, fileZip: FileZipIcon, fileCode: FileScriptIcon,
   /* The open arc turning back — the mark Codex sets beside its own Undo, and what every editor draws
      for it. Not `reload`, whose closed circle means "again", which is the opposite. */
-  undo: Undo02Icon,
+  undo: Undo02Icon, redo: Redo02Icon,
   /* A picture's zoom out, the plain bar beside the plain plus — the pair every image viewer's −/+
      is, which a magnifier holding either sign only restates at a size where the sign is a speck. */
-  minus: MinusSignIcon,
+  minus: MinusSignIcon, plus: PlusSignIcon,
+  /* The formatting bar's quote: the mockup draws the closing pair, unlike the transcript's `quote`. */
+  quoteDown: QuoteDownIcon,
   /* A pull request's other states beside `pullRequest` (open): merged, closed unmerged, and a draft —
      the marks GitHub draws for each, so the state reads by shape before its word. */
   merged: GitMergeIcon, prClosed: GitPullRequestClosedIcon, prDraft: GitPullRequestDraftIcon,
   /* Lines a diff folded away, opened in place: the two chevrons pulling apart. */
   unfold: UnfoldMoreIcon,
-  link: Link01Icon, comment: Comment01Icon, hide: ViewOffIcon,
-  external: ArrowUpRight01Icon,
+  link: Link01Icon, unlink: Unlink01Icon, comment: Comment01Icon, hide: ViewOffIcon,
+  external: ArrowUpRight01Icon, markup: PencilEdit01Icon, tick2: Tick02Icon,
+  highlighter: HighlighterIcon, markArrow: ArrowMoveUpRightIcon, markBox: SquareIcon, markText: TextIcon,
   /* A check still running: the circle not yet drawn closed. */
   pending: DashedLineCircleIcon,
   /* The plain ribbon, outlined until the turn is saved and filled once it is (the model picker's star
@@ -262,9 +284,15 @@ export const icons = {
   /* Teams. Review is the tray work arrives in for a yes — the import tray, since that is what it is;
      a team is its people, and its records are each a person's card. A role itself never wears a glyph:
      it is its Realmite. */
-  review: InboxDownloadIcon, team: UserGroupIcon, records: UserAccountIcon, mail: Mail01Icon, timer: Timer01Icon,
-  alarm: AlarmClockIcon, note: Note01Icon, report: Analytics01Icon,
+  review: InboxDownloadIcon, team: UserGroupIcon, userAdd: UserAdd01Icon, records: UserAccountIcon, mail: Mail01Icon, timer: Timer01Icon,
+  alarm: AlarmClockIcon, note: Note01Icon, note02: Note02Icon, folder02: Folder02Icon, report: Analytics01Icon,
   tiktok: TiktokIcon, instagram: InstagramIcon, youtube: YoutubeIcon,
+  targetOutline: Target02Icon, designPick: CursorMagicSelection02Icon, squareRoundCorner: SquareRoundCornerIcon,
+  browserWindow: BrowserIcon, chat: BubbleChatIcon, fork: GitForkIcon, sourceCode: SourceCodeIcon,
+  listView: ListViewIcon,
+  settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
+  settingsImport: Download01Icon, fingerprint: FingerPrintIcon, settingsArchived: ArchiveIcon,
+  arrowUpDown: ArrowUpDownIcon, chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
 } as const;
 /** Hugeicons names plus the vendored provider marks — one namespace, so callers (and `AGENT_META`)
  *  never have to know which pack a glyph came from. */
@@ -297,7 +325,9 @@ export function Icon({ name, size = 16, className, colored = false }: { name: Ic
   // glyph; everything else is still the Hugeicons stroke-standard set).
   if (isBrandName(name)) {
     const mark = brandMarks[name];
-    const fill = colored && "color" in mark ? mark.color : "currentColor";
+    const brandColor = name === "claude" ? "var(--claude, #d97757)"
+      : name === "openai" ? "var(--codex, #10a37f)" : "color" in mark ? mark.color : undefined;
+    const fill = colored ? brandColor ?? "currentColor" : "currentColor";
     const paths: readonly string[] = typeof mark.d === "string" ? [mark.d] : mark.d;
     const viewBox = ("viewBox" in mark && mark.viewBox) || "0 0 24 24";
     /* `size` is the glyph's HEIGHT, and the width follows the mark's own aspect.
@@ -307,6 +337,7 @@ export function Icon({ name, size = 16, className, colored = false }: { name: Ic
        this row"; only the square marks let the two readings look identical. */
     const [, , vbW = 24, vbH = 24] = viewBox.split(/[\s,]+/).map(Number);
     const width = vbH > 0 ? Math.round(size * (vbW / vbH)) : size;
+    if (colored && "art" in mark) return <BrandArt name={name} mark={mark} art={mark.art} width={width} height={size} viewBox={viewBox} className={className} />;
     return (
       // Decorative like the rest of the set: every mark sits beside text that already names the
       // agent, so announcing "Anthropic" again would only add noise. `data-brand` is the test and
@@ -318,38 +349,23 @@ export function Icon({ name, size = 16, className, colored = false }: { name: Ic
     );
   }
   const icon = Object.prototype.hasOwnProperty.call(icons, name) ? icons[name as keyof typeof icons] : icons.folder;
-  return <HugeiconsIcon icon={icon} size={size} className={className} strokeWidth={iconStroke(size)} absoluteStrokeWidth />;
+  return <HugeiconsIcon icon={icon} size={size} className={className} aria-hidden="true" />;
 }
 
 /**
  * The glyph `Icon` draws, as markup — for the one renderer that writes HTML rather than React:
  * assistant markdown, where a file the agent names is drawn as a link wearing its file type's mark.
- * The same data and the same stroke rule, so the string and the component cannot draw two glyphs.
+ * Both renderers use the stroke data in the glyph's 24-unit viewBox.
  * Stroke glyphs only; a brand mark has its own string form beside it (`brandMarks`).
  */
 export function iconSvg(name: IconName | (string & {}), size: number, className = ""): string {
-  const stroke = (iconStroke(size) * 24) / size;
   const kebab = (k: string) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
   // The same fallback `Icon` takes for a name it does not hold.
   const icon = Object.prototype.hasOwnProperty.call(icons, name) ? icons[name as keyof typeof icons] : icons.folder;
   const parts = icon.map(([tag, attrs]) => {
     const list = Object.entries(attrs).filter(([k]) => k !== "key")
-      .map(([k, v]) => `${kebab(k)}="${k === "strokeWidth" ? stroke : String(v)}"`);
+      .map(([k, v]) => `${kebab(k)}="${String(v)}"`);
     return `<${tag} ${list.join(" ")}/>`;
   });
   return `<svg class="${className}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">${parts.join("")}</svg>`;
-}
-
-/**
- * The stroke a glyph is drawn with, in CSS px, for the rung it sits on.
- *
- * The pack's 1.5 is in its own 24-unit grid, so left alone it SCALES with the glyph: 0.75px at the
- * 12 rung, 0.875 at 14 — a hairline that greys out beside 13px text, which is most of why Realm's
- * icons read fainter than the label next to them. A Mac's symbols do the opposite: a small symbol is
- * drawn relatively HEAVIER so it holds the same weight as the text it sits in. So the stroke has a
- * floor at the small rungs and a ceiling at the large ones, and rises between: 1.125 at 12, 1.17 at 14,
- * 1.33 at 16, 1.5 from 18 up.
- */
-export function iconStroke(size: number): number {
-  return Math.min(1.5, Math.max(1.125, size / 12));
 }

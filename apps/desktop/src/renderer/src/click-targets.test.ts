@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readStyles } from "./test-utils/read-styles";
 
 /**
  * Everything a click acts on is something the pointer rule points at.
@@ -24,7 +25,7 @@ function repoFile(rel: string): string {
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
 const root = repoFile("apps/desktop/src/renderer/src");
-const css = readFileSync(join(root, "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** The pointer rule's own list, as the stylesheet writes it. */
 const pointerList = (() => {
@@ -48,6 +49,7 @@ const NOT_A_CONTROL: Record<string, string> = {
   "quick-chat-bar": "a drag handle, which takes the grab cursor of its own",
   "sb-resize": "the sidebar's edge, which takes the resize cursor of its own",
   "resize-handle": "the side panel's edge, which takes the resize cursor of its own, as the sidebar's does",
+  "browser-devtools-split": "the edge between a page and its DevTools, which takes the resize cursor of its own",
   "hero-greeting": "the greeting's hidden nod, which nothing announces and nothing depends on",
   "selection-bar": "a toolbar whose press only keeps the text selection it acts on; its buttons point",
   "mp-switch-actions": "the switch question's button row, whose press only keeps the keyboard in the picker's search; its buttons point",
@@ -57,6 +59,7 @@ const NOT_A_CONTROL: Record<string, string> = {
   "media-el": "a video's picture, which its play control sits over",
   "media-viewer-stage": "the viewer's ground round a file: a press there puts the viewer away, as a scrim's does",
   "media-viewer-canvas": "a zoomed picture's canvas, which takes the grab cursor of its own while it pans",
+  "transcript": "a transcript scroller, where a press stops the prompt landing scroll so the reader can take over",
   "pdf-view": "a PDF's scroller, where a press on its own scroll bar only ends an arrow's page jump; its pages are content and its arrows point",
   "panes/session/Markdown.tsx:div": "a message's prose, which takes its links' clicks for them; each link wears its own role",
 };

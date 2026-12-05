@@ -1,0 +1,6 @@
+
+.session-pane:has(> .hero-backdrop) { --prompter-alpha: 0%; }
+
+:root {
+  --row-tint: var(--fill-3);
+}

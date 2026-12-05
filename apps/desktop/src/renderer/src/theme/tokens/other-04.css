@@ -1,0 +1,15 @@
+
+
+@media (prefers-reduced-transparency: reduce) {
+  /* Every ground goes solid whatever the slider says — the preference is about the window being
+   * see-through, and it outranks a setting the user may have left on months ago. Both of them, not
+   * just the column: a pane still showing the desktop through itself beside an opaque sidebar
+   * answers the preference by half. */
+  :root, :root[data-mode="light"] { --sidebar-ground: var(--page); --pane-ground: var(--canvas); }
+  /* The prompter with them, or it would be the one thing left showing through. */
+  :root, :root[data-mode="light"], .session-pane:has(> .hero-backdrop) { --prompter-alpha: 100%; }
+  /* The themed rule above outranks a bare :root, so it is named here too, or the preference would
+   * leave a themed sidebar see-through. */
+  :root[data-mode="dark"][data-theme]:not([data-theme="realm"]) { --sidebar-ground: var(--page); }
+  :root[data-theme]:not([data-theme="realm"]):not([data-theme="codex"]) { --chrome-ground: var(--page); }
+}

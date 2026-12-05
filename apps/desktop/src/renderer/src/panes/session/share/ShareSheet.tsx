@@ -6,6 +6,7 @@ import { useApp } from "../../../state/store";
 import { exportFileName } from "../export-session";
 import { DEFAULT_SHARE_OPTIONS, type ShareOptions } from "./options";
 import type * as Page from "./page";
+import { FileManagerMark } from "../../../components/FileManagerMark";
 
 /** What the sheet has once the session is read: the page's inputs and the builder, which is loaded
  *  with them rather than with the app. */
@@ -72,18 +73,18 @@ export function ShareSheet({ sessionId }: { sessionId: string }) {
     <Sheet title="Share as web page" onClose={closeSheet} width={480}
       footer={saved ? <>
         <p className="share-sheet-status" title={saved}>Saved {name}</p>
-        <button type="button" className="btn" onClick={() => { void window.realm?.files?.reveal?.(saved); }}>Show in Finder</button>
+        <button type="button" className="btn" onClick={() => { void window.realm?.files?.reveal?.(saved); }}><FileManagerMark fallback={null} />Show in Finder</button>
         <button type="button" className="btn" onClick={() => { void window.realm?.openAttachment?.(saved); }}>Open</button>
         <button type="button" className="btn primary" onClick={closeSheet}>Done</button>
       </> : <>
         {page && <p className="share-sheet-status">{formatAttachmentSize(bytes)}</p>}
         <button type="button" className="btn" onClick={closeSheet}>Cancel</button>
         <button type="button" className="btn primary" disabled={!page || saving} aria-busy={saving || undefined} onClick={() => void save()}>
-          {saving ? <><Spinner size={14} /> Saving…</> : "Save…"}
+          {saving ? <><Spinner size={16} /> Saving…</> : "Save…"}
         </button>
       </>}>
       <p className="sheet-lede">One HTML file that opens in any browser, with everything it shows inside it. Nothing leaves this Mac until you send it.</p>
-      {!ready && !failure && <p className="share-sheet-reading"><Spinner size={14} /> Reading the session…</p>}
+      {!ready && !failure && <p className="share-sheet-reading"><Spinner size={16} /> Reading the session…</p>}
       {ready && (
         <div className="settings-group share-sheet-options">
           {rows.map((r) => (

@@ -129,13 +129,41 @@ describe("start — discovery, registration, PKCE", () => {
     // `startAuthorization` — AFTER `POST /register` has already created a real record on the AS. Losing
     // track of it here would leave a dead client behind on the server on every retry.
     const h = await setup({ responseTypes: ["token"] });
-    expect((await rejection(() => h.oauth.start(h.row.id))).code).toBe("MCP_OAUTH_FAILED");
+    const err = await rejection(() => h.oauth.start(h.row.id));
+    expect(err.code).toBe("MCP_OAUTH_FAILED");
+    expect(err.message).toMatch(/^could not start the OAuth flow for "remote": /);
     const clientId = h.state().client?.client_id;
     expect(clientId).toBeTruthy();
     expect(oauthStatusOf(h.reload())).toBe("unconfigured");
     await rejection(() => h.oauth.start(h.row.id));
     expect(h.as.registrations).toHaveLength(1);
     expect(h.state().client!.client_id).toBe(clientId);
+  });
+
+  it("says in words when registration refuses Realm with a plain-text body, not the SDK's JSON parse error", async () => {
+    // Figma's registration endpoint answers a client name its catalog does not list with
+    // `403 text/plain "Forbidden"`, which the SDK reads as a malformed OAuth error.
+    const h = await setup({ refuseRegistration: { status: 403, contentType: "text/plain", body: "Forbidden" } });
+    const err = await rejection(() => h.oauth.start(h.row.id));
+    expect(err.code).toBe("MCP_OAUTH_REGISTRATION_REFUSED");
+    expect(err.message).toBe("remote only accepts listed apps for sign-in, so Realm can't sign in to it this way yet (HTTP 403).");
+    expect(err.message).not.toMatch(/SyntaxError|not valid JSON|Raw body/);
+    expect(h.state().client).toBeUndefined();
+  });
+
+  it("names a connector's row by its app, not its row name", async () => {
+    const h = await setup({ refuseRegistration: { status: 403, contentType: "text/plain", body: "Forbidden" } });
+    const row = h.servers.create({ name: "realm-figma", transport: "http", command: "", args: [], url: `${h.as.url}/mcp`, secrets: {} });
+    const err = await rejection(() => h.oauth.start(row.id));
+    expect(err.message).toMatch(/^Figma only accepts listed apps/);
+  });
+
+  it("treats an OAuth JSON error from registration as the same refusal", async () => {
+    const h = await setup({ refuseRegistration: { status: 400, contentType: "application/json",
+      body: JSON.stringify({ error: "invalid_client_metadata", error_description: "client_name not allowed" }) } });
+    const err = await rejection(() => h.oauth.start(h.row.id));
+    expect(err.code).toBe("MCP_OAUTH_REGISTRATION_REFUSED");
+    expect(err.message).toBe("remote only accepts listed apps for sign-in, so Realm can't sign in to it this way yet (HTTP 400).");
   });
 
   it("refuses a server that offers no dynamic client registration instead of starting a doomed flow", async () => {

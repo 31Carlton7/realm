@@ -6,7 +6,9 @@ import { PAGE_REF_IDS, type DestinationPageKind, type Item } from "@realm/contra
 import "../panes";
 import { Main } from "../App";
 import { PageOverlay } from "./PageOverlay";
+import { PageNavProvider } from "./page-nav";
 import { Rail } from "./sidebar/Rail";
+import { Sidebar } from "./sidebar/Sidebar";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, type FakeData } from "../state/store.test-fakes";
 
@@ -16,8 +18,11 @@ async function mount(overrides: FakeData = {}) {
   await store.getState().boot();
   const r = render(
     <StoreContext.Provider value={store}>
-      <Rail />
-      <PageOverlay />
+      <PageNavProvider>
+        <Rail />
+        <Sidebar collapsed={store.getState().sidebarCollapsed} />
+        <PageOverlay />
+      </PageNavProvider>
     </StoreContext.Provider>,
   );
   return { api, store, ...r };
@@ -93,17 +98,23 @@ describe("app-level pages over the workspace", () => {
   });
 
   it("hands the page a stable item id, so its tabs do not reset on every render", async () => {
-    /* The pages key radio groups off `item.id` (`name={`library-tab-${item.id}`}`). An id minted per
-       render would uncheck the selected tab on each one. */
     const { store } = await mount();
+    const side = within(screen.getByRole("complementary"));
     fireEvent.click(screen.getByRole("button", { name: "Library" }));
-    const dialog = await screen.findByRole("dialog", { name: "Library" });
-    const radio = within(dialog).getByRole("radio", { name: "Skills" });
-    fireEvent.click(radio);
-    await waitFor(() => expect(within(dialog).getByRole("radio", { name: "Skills" })).toBeChecked());
-    // A re-render from unrelated state must not disturb it.
-    store.setState({ notificationsUnread: 3 });
-    await waitFor(() => expect(within(dialog).getByRole("radio", { name: "Skills" })).toBeChecked());
+    await screen.findByRole("dialog", { name: "Library" });
+    fireEvent.click(await side.findByRole("radio", { name: "Skills" }));
+    const skills = await side.findByRole<HTMLInputElement>("radio", { name: "Skills" });
+    expect(skills).toBeChecked();
+    const groupName = skills.name;
+    expect(groupName).toMatch(/^library-tab-.+/);
+    // A fresh target for the same page makes the overlay rebuild its item.
+    act(() => store.setState(({ pageOverlay }) => ({
+      notificationsUnread: 3,
+      pageOverlay: pageOverlay && { ...pageOverlay },
+    })));
+    const selected = await side.findByRole("radio", { name: "Skills" });
+    expect(selected).toBeChecked();
+    expect(selected).toHaveAttribute("name", groupName);
   });
 });
 

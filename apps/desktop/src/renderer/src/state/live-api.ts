@@ -35,6 +35,9 @@ export const liveApi = (): Api => ({
   listAllItems: () => rpc().call("items.listAll", {}),
   search: (profileId, query) => rpc().call("search.query", { profileId, query }),
   libraryArtifacts: (q) => rpc().call("library.artifacts", q),
+  openLibrary: (profileId) => rpc().call("library.open", { profileId }),
+  browseLibrary: (query) => rpc().call("library.browse", query),
+  starLibraryFile: (input) => rpc().call("library.star", input),
   addLibraryFiles: (input) => rpc().call("library.add", input),
   removeLibraryFiles: (input) => rpc().call("library.remove", input),
   restoreLibraryFiles: (input) => rpc().call("library.restore", input),
@@ -68,6 +71,7 @@ export const liveApi = (): Api => ({
   readDocument: (documentsId, path) => rpc().call("documents.read", { documentsId, path }),
   writeDocument: (documentsId, path, text, baseHash) => rpc().call("documents.write", { documentsId, path, text, baseHash }),
   createDocumentFile: (documentsId, path, kind, title) => rpc().call("documents.createFile", { documentsId, path, kind, title }),
+  createDocumentFolder: (documentsId, path) => rpc().call("documents.createFolder", { documentsId, path }),
   renameDocumentFile: (documentsId, from, to) => rpc().call("documents.renameFile", { documentsId, from, to }),
   previewInfo: () => rpc().call("documents.previewInfo", {}),
   openDocumentPath: (spaceId, path, environmentId, base) => rpc().call("documents.openPath", { spaceId, path, ...(environmentId ? { environmentId } : {}), ...(base ? { base } : {}) }),
@@ -152,14 +156,13 @@ export const liveApi = (): Api => ({
   memorySources: (sessionId) => rpc().call("memory.sources", { sessionId }),
   // `elements` is omitted rather than sent empty: a message with no element chips must put exactly
   // the bytes on this wire that it did before chips existed.
-  sendMessage: async (id, text, attachments, mentions, elements, delivery, sessionRefs, mentionRefs, tabs) => {
-    await rpc().call("sessions.send", { id, text, attachments, mentions, ...(elements?.length ? { elements } : {}), ...(sessionRefs?.length ? { sessionRefs } : {}), ...(mentionRefs?.length ? { mentionRefs } : {}), ...(tabs?.length ? { tabs } : {}), ...(delivery && delivery !== "auto" ? { delivery } : {}) });
+  sendMessage: async (id, text, attachments, mentions, elements, delivery, sessionRefs, mentionRefs, tabs, afterGroupId) => {
+    await rpc().call("sessions.send", { id, text, attachments, mentions, ...(elements?.length ? { elements } : {}), ...(sessionRefs?.length ? { sessionRefs } : {}), ...(mentionRefs?.length ? { mentionRefs } : {}), ...(tabs?.length ? { tabs } : {}), ...(delivery && delivery !== "auto" ? { delivery } : {}), ...(afterGroupId ? { afterGroupId } : {}) });
   },
   listTabs: (sessionId) => rpc().call("tabs.list", { sessionId }),
   previewTab: (sessionId, tab) => rpc().call("tabs.preview", { sessionId, tab }),
   mentionFiles: (sessionId, query, limit) => rpc().call("mentions.files", { sessionId, query, ...(limit ? { limit } : {}) }),
   interruptSession: async (id) => { await rpc().call("sessions.interrupt", { id }); },
-  cleanDictation: (text) => rpc().call("dictation.clean", { text }),
   dequeuePrompt: async (id, queuedId) => { await rpc().call("sessions.dequeue", { id, queuedId }); },
   releaseQueuedPrompt: async (id, queuedId) => { await rpc().call("sessions.releaseQueued", { id, queuedId }); },
   holdQueuedPrompt: async (id, queuedId, held) => (await rpc().call("sessions.holdQueued", { id, queuedId, held })).held,
@@ -174,7 +177,7 @@ export const liveApi = (): Api => ({
   savedTurns: async (id) => (await rpc().call("sessions.saved", { id })).seqs,
   setTurnSaved: async (id, seq, saved) => (await rpc().call("sessions.setSaved", { id, seq, saved })).seqs,
   librarySaved: (profileId) => rpc().call("library.saved", { profileId }),
-  respondPermission: async (id, requestId, decision, answers) => { await rpc().call("sessions.respondPermission", { id, requestId, decision, ...(answers ? { answers } : {}) }); },
+  respondPermission: async (id, requestId, decision, answers, scope) => { await rpc().call("sessions.respondPermission", { id, requestId, decision, ...(answers ? { answers } : {}), ...(scope ? { scope } : {}) }); },
   setSessionOptions: (id, o) => rpc().call("sessions.setOptions", { id, ...o }),
   setSessionAgent: (id, agentKind) => rpc().call("sessions.setAgent", { id, agentKind }),
   switchSessionAgent: (sessionId, agentKind, model) => rpc().call("sessions.switchAgent", { sessionId, agentKind, model }),
@@ -364,7 +367,8 @@ export const liveApi = (): Api => ({
   requestReview: (environmentId) => rpc().call("review.request", { environmentId }),
   getReview: (environmentId) => rpc().call("review.get", { environmentId }),
   dismissReview: async (environmentId) => { await rpc().call("review.dismiss", { environmentId }); },
-  listDelegatedRuns: async (sessionId) => (await rpc().call("delegation.running", { sessionId })).running,
+  listDelegatedRuns: (sessionId) => rpc().call("delegation.running", { sessionId }),
+  retryDelegationReports: async (sessionId, groupId) => { await rpc().call("delegation.retry", { sessionId, groupId }); },
   // The server's default page, newest first, turned oldest first, which is how the store holds them.
   listDelegatedChildren: async (sessionId, before) => {
     const { children, dismissed, nextBefore, total } = await rpc().call("delegation.children", { sessionId, ...(before ? { before } : {}) });

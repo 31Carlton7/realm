@@ -71,7 +71,8 @@ describe("the Settings page (Plan 12 W6)", () => {
     expect(api.calls.some((c) => c.startsWith("usageSummary:"))).toBe(false);
     fireEvent.click(screen.getByRole("radio", { name: "Usage" }));
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("usageSummary:"))).toBe(true));
-    expect(await screen.findByText("Spend in range")).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Usage filters" })).toBeInTheDocument();
+    expect(await screen.findByText("Sessions")).toBeInTheDocument();
   });
 
   it("opens on the tab an opener asked for — a browser pane's Browser settings lands on Sign-ins", async () => {
@@ -335,21 +336,17 @@ describe("General, Appearance and Notifications (what the App tab held)", () => 
     // claiming to be a choice between three things.
     await openPage("Appearance");
     const frames = (name: string) =>
-      [...within(screen.getByRole("group", { name: "Theme" })).getByRole("radio", { name }).closest(".mode-card")!.querySelectorAll(".mini-window")];
-    expect(frames("Light")).toHaveLength(1);
-    expect(frames("Dark")).toHaveLength(1);
+      [...within(screen.getByRole("group", { name: "Theme" })).getByRole("radio", { name }).closest(".sp-mode")!.querySelectorAll(".w")];
+    expect(frames("Light").map((w) => w.className)).toEqual(["w l"]);
+    expect(frames("Dark").map((w) => w.className)).toEqual(["w d"]);
     // "System" cannot promise which face you will get, so its card does not pretend to either.
-    expect(frames("System")).toHaveLength(2);
-    const page = (el: Element) => (el as HTMLElement).style.getPropertyValue("--page");
-    expect(page(frames("Light")[0]!)).not.toBe(page(frames("Dark")[0]!));
-    expect([page(frames("System")[0]!), page(frames("System")[1]!)])
-      .toEqual([page(frames("Light")[0]!), page(frames("Dark")[0]!)]);
+    expect(frames("System").map((w) => w.className)).toEqual(["w l", "w d"]);
   });
 
   it("the code preview is the palette on the row, as edited, in the app's own syntax roles", async () => {
     const { store } = await openPage("Appearance");
     const preview = (face: "Light" | "Dark") =>
-      screen.getByRole("group", { name: `${face} theme` }).closest(".settings-row")!.querySelector(".code-preview") as HTMLElement;
+      screen.getByRole("group", { name: `${face} theme` }).closest(".sp-face")!.querySelector(".code-preview") as HTMLElement;
     // THE private-table mutant: give the preview its own colours instead of the --syn-* roles the
     // stylesheet maps highlight.js onto. It would look plausible and would stop being a preview of
     // anything the transcript does.
@@ -469,7 +466,7 @@ describe("General, Appearance and Notifications (what the App tab held)", () => 
     const slider = screen.getByRole("slider", { name: "Sidebar transparency" });
     expect(slider).not.toBeDisabled();
     // The stored value is an OPACITY and the label reads as transparency, so they are complements.
-    expect(within(slider.closest(".settings-row") as HTMLElement).getByText(`${100 - DEFAULT_GROUND_ALPHA}%`)).toBeInTheDocument();
+    expect(within(slider.closest(".sp-row") as HTMLElement).getByText(`${100 - DEFAULT_GROUND_ALPHA}%`)).toBeInTheDocument();
     /* Dragged to the slider's LOW end, which the flip makes the opaque end of the stored range.
        Away from the default rather than toward it: the default is the transparent end now, so
        dragging that way would leave the value where it started and assert nothing.
@@ -479,7 +476,7 @@ describe("General, Appearance and Notifications (what the App tab held)", () => 
        beside it counted down toward 0%. */
     fireEvent.change(slider, { target: { value: String(GROUND_ALPHA_RANGE.min) } });
     await waitFor(() => expect(store.getState().groundAlpha).toBe(GROUND_ALPHA_RANGE.max));
-    expect(within(slider.closest(".settings-row") as HTMLElement).getByText(`${100 - GROUND_ALPHA_RANGE.max}%`)).toBeInTheDocument();
+    expect(within(slider.closest(".sp-row") as HTMLElement).getByText(`${100 - GROUND_ALPHA_RANGE.max}%`)).toBeInTheDocument();
     await waitFor(() => expect(api.calls).toContain(`setSetting:ui.groundAlpha=${GROUND_ALPHA_RANGE.max}`));
   });
 
@@ -1056,6 +1053,11 @@ describe("Permissions tab (macOS TCC)", () => {
  * generated row arrives from a fill instead, and must be legible as one: the user never knew that
  * value, so the row has to say where their way back in actually is.
  */
+const unlockMenu = () => screen.getByRole("combobox", { name: "Unlock sign-ins with" }) as HTMLSelectElement;
+const sessionMenu = () => screen.getByRole("combobox", { name: "Session length" }) as HTMLSelectElement;
+const chooseUnlock = (label: string) =>
+  fireEvent.change(unlockMenu(), { target: { value: within(unlockMenu()).getByRole("option", { name: label }).getAttribute("value") } });
+
 describe("Sign-ins tab", () => {
   const cred: BrowserCredential = { id: "cred-1", origin: "https://example.com", username: "ada", label: "Work", createdAt: 1, generated: false };
 
@@ -1070,7 +1072,7 @@ describe("Sign-ins tab", () => {
    *  not anyone is adding anything. */
   async function addForm(overrides: FakeData = {}) {
     const r = await signIns(overrides);
-    fireEvent.click(screen.getByRole("button", { name: "Add a password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
     return r;
   }
 
@@ -1185,8 +1187,8 @@ describe("Sign-ins tab", () => {
 
   it("saves a sign-in through a native password field, and clears it on success", async () => {
     const { api } = await signIns();
-    await screen.findByText("No saved passwords yet.");
-    fireEvent.click(screen.getByRole("button", { name: "Add a password" }));
+    await screen.findByText("No saved passwords yet");
+    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
 
     const password = screen.getByLabelText("Password");
     expect(password).toHaveAttribute("type", "password");
@@ -1200,7 +1202,7 @@ describe("Sign-ins tab", () => {
     // the fields were CLEARED rather than merely unmounted — a form that comes back holding the
     // password you just saved is the mutant this guards.
     await waitFor(() => expect(screen.queryByLabelText("Password")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Add a password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
     expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Site address") as HTMLInputElement).value).toBe("");
     // The list re-reads from main rather than being patched locally with what was typed.
@@ -1219,7 +1221,7 @@ describe("Sign-ins tab", () => {
 
   it("a rejected save shows main's reason and KEEPS what was typed (mutant: the password cleared on failure)", async () => {
     const { api } = await signIns();
-    fireEvent.click(screen.getByRole("button", { name: "Add a password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
     api.credentialAdd = async () => { throw new Error('"nope" is not an http(s) address Realm can pin a sign-in to.'); };
 
     fireEvent.change(screen.getByLabelText("Site address"), { target: { value: "nope" } });
@@ -1245,7 +1247,7 @@ describe("Sign-ins tab", () => {
       credentialStatus: { available: true, canPromptTouchID: false, canPromptDeviceOwner: true, presenceTtlMs: 0 },
       unlockPolicies: { p1: { kind: "device-password" } },
     });
-    await waitFor(() => expect(screen.getByRole("radio", { name: "Touch ID or password" })).toBeChecked());
+    await waitFor(() => expect(unlockMenu()).toHaveDisplayValue("Touch ID or password"));
     expect(screen.queryByText(/no Touch ID sensor/)).toBeNull();
   });
 
@@ -1257,23 +1259,23 @@ describe("Sign-ins tab", () => {
   describe("Unlock sign-ins with", () => {
     it("defaults to Touch ID", async () => {
       await signIns();
-      await waitFor(() => expect(screen.getByRole("radio", { name: "Touch ID" })).toBeChecked());
-      expect(screen.getByText(/Touch ID for each fill/)).toBeInTheDocument();
+      await waitFor(() => expect(unlockMenu()).toHaveDisplayValue("Touch ID"));
+      expect(document.querySelector('[data-setting="unlock-policy"]')).toHaveAttribute("title", expect.stringMatching(/Touch ID for each fill/));
     });
 
     it("sends a password or session rung straight to main, which asks macOS", async () => {
       const { api } = await signIns();
-      await waitFor(() => expect(screen.getByRole("radio", { name: "Touch ID" })).toBeChecked());
-      fireEvent.click(screen.getByRole("radio", { name: "Once per session" }));
+      await waitFor(() => expect(unlockMenu()).toHaveDisplayValue("Touch ID"));
+      chooseUnlock("Once per session");
       await waitFor(() => expect(api.calls).toContain("credentialSetUnlockPolicy:p1:session"));
-      await waitFor(() => expect(screen.getByRole("radio", { name: "8 hours" })).toBeChecked());
+      await waitFor(() => expect(sessionMenu()).toHaveDisplayValue("8 hours"));
     });
 
     it("never turns on Without asking from one click: it opens the warning first", async () => {
       // THE MUTANT: "Without asking" applied from the radio like the other rungs.
       const { api } = await signIns();
-      await waitFor(() => expect(screen.getByRole("radio", { name: "Touch ID" })).toBeChecked());
-      fireEvent.click(screen.getByRole("radio", { name: "Without asking" }));
+      await waitFor(() => expect(unlockMenu()).toHaveDisplayValue("Touch ID"));
+      chooseUnlock("Without asking");
       const sheet = await screen.findByRole("dialog", { name: "Fill without asking on this Mac?" });
       expect(api.calls.some((c) => c.startsWith("credentialSetUnlockPolicy"))).toBe(false);
       expect(sheet).toHaveTextContent(/never receives a password/);
@@ -1283,30 +1285,30 @@ describe("Sign-ins tab", () => {
       expect(sheet).toHaveTextContent(/While Let agents finish sign-ins is off, each fill still needs your approval in the session\./);
       fireEvent.click(screen.getByRole("button", { name: /Turn on for/ }));
       await waitFor(() => expect(api.calls).toContain("credentialSetUnlockPolicy:p1:unattended"));
-      await waitFor(() => expect(screen.getByRole("radio", { name: "Without asking" })).toBeChecked());
+      await waitFor(() => expect(unlockMenu()).toHaveDisplayValue("Without asking"));
     });
 
     it("shows main's refusal in the sheet when macOS does not confirm the user, and changes nothing", async () => {
       await signIns({ refuseUnlock: true });
-      await waitFor(() => expect(screen.getByRole("radio", { name: "Touch ID" })).toBeChecked());
-      fireEvent.click(screen.getByRole("radio", { name: "Without asking" }));
+      await waitFor(() => expect(unlockMenu()).toHaveDisplayValue("Touch ID"));
+      chooseUnlock("Without asking");
       fireEvent.click(await screen.findByRole("button", { name: /Turn on for/ }));
       expect(await screen.findByText(/did not confirm it was you/)).toBeInTheDocument();
-      expect(screen.getByRole("radio", { name: "Touch ID" })).toBeChecked();
+      expect(unlockMenu()).toHaveDisplayValue("Touch ID");
     });
 
     it("turns Without asking off in one click", async () => {
       const { api } = await signIns({ unlockPolicies: { p1: { kind: "unattended" } } });
       fireEvent.click(await screen.findByRole("button", { name: "Ask for Touch ID again" }));
       await waitFor(() => expect(api.calls).toContain("credentialSetUnlockPolicy:p1:touch-id"));
-      await waitFor(() => expect(screen.getByRole("radio", { name: "Touch ID" })).toBeChecked());
+      await waitFor(() => expect(unlockMenu()).toHaveDisplayValue("Touch ID"));
     });
 
     it("marks the whole setting, and its confirmation, as no place for an agent", async () => {
       const { container } = await signIns();
-      await waitFor(() => expect(screen.getByRole("radio", { name: "Touch ID" })).toBeChecked());
+      await waitFor(() => expect(unlockMenu()).toHaveDisplayValue("Touch ID"));
       expect(container.querySelector('[data-setting="unlock-policy"]')!.closest("[data-no-agent]")).not.toBeNull();
-      fireEvent.click(screen.getByRole("radio", { name: "Without asking" }));
+      chooseUnlock("Without asking");
       const sheet = await screen.findByRole("dialog", { name: "Fill without asking on this Mac?" });
       expect(sheet.querySelector("[data-no-agent]")).not.toBeNull();
     });
@@ -1324,7 +1326,7 @@ describe("Sign-ins tab", () => {
     expect(await screen.findByText(/Two-factor steps are not automated/)).toBeInTheDocument();
     // The origin rule lives beside the address field it constrains — a person needs it BEFORE
     // typing an address, not under the button that commits one.
-    fireEvent.click(screen.getByRole("button", { name: "Add a password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
     expect(screen.getByText(/never on a lookalike/)).toBeInTheDocument();
   });
 
@@ -1332,7 +1334,7 @@ describe("Sign-ins tab", () => {
     const { api } = await signIns({ credentials: [cred] });
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() => expect(api.calls).toContain("credentialRemove:cred-1"));
-    await screen.findByText("No saved passwords yet.");
+    await screen.findByText("No saved passwords yet");
   });
 
   /** The passkey half. What must die here: an Add button (a passkey is created by a site asking for
@@ -1360,14 +1362,13 @@ describe("Sign-ins tab", () => {
     const row = await screen.findByRole("listitem", { name: "github.com: ada@example.com" });
     fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(api.calls).toContain("passkeyRemove:pk-1"));
-    await screen.findByText("No passkeys yet.");
+    await screen.findByText("No passkeys yet");
   });
 
   it("states plainly that the passkeys in iCloud Keychain are out of reach, rather than letting a user wonder", async () => {
     await signIns();
-    // Named in the folded row's line, and said in full under it.
+    // Said in full under the folded "What Realm can't do" row.
     expect(await screen.findByText(/Realm cannot reach the passkeys in your iCloud Keychain/)).toBeInTheDocument();
-    expect(screen.getByText(/iCloud Keychain passkeys\./)).toBeInTheDocument();
   });
 
   /* Plan 27 Phase 2: sign-ins and passkeys are a profile's own. The window is on s1, a Work (p1)
@@ -1381,13 +1382,13 @@ describe("Sign-ins tab", () => {
     expect(await screen.findByRole("listitem", { name: "https://example.com: ada" })).toBeInTheDocument();
     expect(screen.queryByRole("listitem", { name: /school\.example/ })).toBeNull();
     expect(screen.getByRole("listitem", { name: "github.com: ada@example.com" })).toBeInTheDocument();
-    expect(screen.getByText(/Only Work's agents and browser panes can use these\. Each profile keeps its own\./)).toBeInTheDocument();
+    expect(screen.getByText(/Only Work's agents and browser panes can use these\./)).toBeInTheDocument();
   });
 
   it("a sign-in saved here is saved into the window's profile, and nobody else's", async () => {
     const { api } = await signIns();
-    await screen.findByText("No saved passwords yet.");
-    fireEvent.click(screen.getByRole("button", { name: "Add a password" }));
+    await screen.findByText("No saved passwords yet");
+    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
     fireEvent.change(screen.getByLabelText("Site address"), { target: { value: "https://example.com" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "hunter2" } });
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));

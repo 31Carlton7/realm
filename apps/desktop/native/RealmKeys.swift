@@ -1,5 +1,6 @@
 // RealmKeys — macOS helper that reports two gestures from any app, as JSON lines on stdout: a
-// double-tap of Command, and a key pressed while one chosen modifier is held alone (Fn by default).
+// double-tap of one chosen modifier (Left Command by default), and a key pressed while another chosen
+// modifier is held alone (Fn by default).
 //
 // Why: Electron's globalShortcut sits on the public hot-key API, which cannot see a bare modifier or
 // Fn. A session event tap can. Main (main/realm-keys.ts) starts this only while something needs it.
@@ -34,8 +35,9 @@
 // under a lock and appends to a buffer; a writer thread prints.
 //
 // From main on stdin, one JSON object per line, each replacing the last:
-//   {"doubleTap":true,"command":"left","maxHold":0.25,"maxGap":0.3,"hold":"fn","chords":[49,37],"reportHold":false}
-// `command` is left, right or either: the Command key the double-tap is read on, left when absent.
+//   {"doubleTap":true,"doubleTapKey":"left","maxHold":0.25,"maxGap":0.3,"hold":"fn","chords":[49,37],"reportHold":false}
+// `doubleTapKey` is the key the double-tap is read on, left when absent: left, right or either (Command),
+// leftOption, rightOption, leftControl or rightControl.
 // `hold` is fn, rightOption, rightCommand or rightControl. Until the first line arrives nothing is reported.
 //
 //   realmkeys            the tap. Exits when stdin closes (parent gone).
@@ -70,22 +72,42 @@ let leftOptionBit: UInt64 = 0x20
 let rightOptionBit: UInt64 = 0x40
 let rightControlBit: UInt64 = 0x2000
 
-enum CommandSide: String {
-  case left, right, either
+/// The key a double-tap is read on. `left`, `right` and `either` are Command's, named from before
+/// Option and Control could be chosen.
+enum DoubleTapModifier: String {
+  case left, right, either, leftOption, rightOption, leftControl, rightControl
 
   func matches(_ keycode: Int64) -> Bool {
-    switch self { case .left: return keycode == 55; case .right: return keycode == 54; case .either: return keycode == 55 || keycode == 54 }
+    switch self {
+    case .left: return keycode == 55
+    case .right: return keycode == 54
+    case .either: return keycode == 55 || keycode == 54
+    case .leftOption: return keycode == 58
+    case .rightOption: return keycode == 61
+    case .leftControl: return keycode == 59
+    case .rightControl: return keycode == 62
+    }
+  }
+
+  /// The side-less mask that is all that is held while this key is down alone.
+  var held: CGEventFlags {
+    switch self {
+    case .left, .right, .either: return .maskCommand
+    case .leftOption, .rightOption: return .maskAlternate
+    case .leftControl, .rightControl: return .maskControl
+    }
   }
 }
 
-/// Two taps of Command with nothing between.
-/// A tap is: the chosen Command key goes down with no other modifier held, and comes up within
-/// `maxHold` with no key, no click, no scroll, no other modifier and no second Command in between.
+/// Two taps of the chosen modifier with nothing between.
+/// A tap is: the chosen key goes down with no other modifier held, and comes up within `maxHold`
+/// with no key, no click, no scroll, no other modifier and no second press of its kind in between.
 /// Two taps whose gap (first release to second press) is within `maxGap` fire, on the second
-/// RELEASE, so a second press that turns into Command-C never fires. The other Command key, while
-/// only one is chosen, is another modifier: a tap of it between two taps of the chosen one ends the pair.
+/// RELEASE, so a second press that turns into Command-C never fires. The same modifier on the other
+/// side, while only one is chosen, is another modifier: a tap of it between two taps of the chosen
+/// one ends the pair.
 struct DoubleTap {
-  var side = CommandSide.left
+  var key = DoubleTapModifier.left
   var maxHold = 0.25
   var maxGap = 0.30
   private var downAt: Double?
@@ -96,15 +118,15 @@ struct DoubleTap {
   /// A flagsChanged event. `flags` is what is held after it. Returns true when the double-tap fires.
   mutating func flags(_ flags: CGEventFlags, keycode: Int64, at t: Double) -> Bool {
     let held = flags.intersection(modifierBits)
-    let isCommandKey = side.matches(keycode)
+    let isChosenKey = key.matches(keycode)
     if held.isEmpty {
       defer { downAt = nil; poisoned = false }
-      guard let d = downAt, !poisoned, isCommandKey, t - d <= maxHold else { lastTapUp = nil; return false }
+      guard let d = downAt, !poisoned, isChosenKey, t - d <= maxHold else { lastTapUp = nil; return false }
       if firstOfPair { lastTapUp = nil; return true }
       lastTapUp = t
       return false
     }
-    if held == .maskCommand, isCommandKey, downAt == nil, !poisoned {
+    if held == key.held, isChosenKey, downAt == nil, !poisoned {
       downAt = t
       firstOfPair = lastTapUp.map { t - $0 <= maxGap } ?? false
       return false
@@ -229,7 +251,7 @@ struct Decider {
     reportHold = config["reportHold"] as? Bool ?? false
     if let maxHold = config["maxHold"] as? Double { rule.maxHold = maxHold }
     if let maxGap = config["maxGap"] as? Double { rule.maxGap = maxGap }
-    rule.side = CommandSide(rawValue: config["command"] as? String ?? "") ?? .left
+    rule.key = DoubleTapModifier(rawValue: config["doubleTapKey"] as? String ?? "") ?? .left
     chords.hold = hold
     chords.registered = Set(codes.map(Int64.init))
     return true

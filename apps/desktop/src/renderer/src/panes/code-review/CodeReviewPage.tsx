@@ -17,8 +17,7 @@ const INSTALL_COMMAND = `brew install gh && ${GH_LOGIN_COMMAND}`;
  * Code review: pull requests on GitHub, read and reviewed here (the rail's place where Notifications
  * was). Codex's layout — the page's own column of requests, and beside it the one being read — over
  * the person's own `gh`, so Realm holds no GitHub token and sees what `gh` sees. The column is the
- * sidebar's while the page is up (`PageRail`), as every page's sections are; folded away, it is the
- * page's.
+ * sidebar's while the page is up (`PageRail`), as every page's sections are.
  *
  * Until `gh` is installed and signed in, the page is the way to get it there: what is missing, said
  * plainly, and Set up GitHub, which opens a terminal with the command typed in for the person to run.
@@ -147,8 +146,8 @@ function Setup({ status, vantage, checking, onCheck }: { status: GhStatus; vanta
       {status.state === "unreachable"
         ? <>GitHub did not answer{status.reason ? `: ${status.reason}` : "."}</>
         : missing
-          ? "Read pull requests from GitHub, review them with any agent, and post your review — through GitHub's own command-line tool, gh, which is not on this Mac yet."
-          : "Read pull requests from GitHub, review them with any agent, and post your review — through gh, signed in as you."}
+          ? "Read, review and post pull requests through GitHub's gh, which isn't on this Mac yet."
+          : "Read, review and post pull requests through gh, signed in as you."}
     </EmptyState>
   );
 }

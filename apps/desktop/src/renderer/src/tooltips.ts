@@ -202,6 +202,8 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
     const { label: text, shortcut } = splitShortcut(title);
     const chord = el.dataset.shortcut ?? shortcut;
     label.textContent = text;
+    // A control can wear the tip the designs draw for it (`data-tip-skin`), the way the session toggle does.
+    if (el.dataset.tipSkin) tip.dataset.skin = el.dataset.tipSkin; else tip.removeAttribute("data-skin");
     key.textContent = chord ?? "";
     key.hidden = !chord;
     const size = tip.getBoundingClientRect();
@@ -216,8 +218,14 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
         : via === "pointer" && r.width > LARGE.width
           ? { x: pointer.x - 1, y: band.y, width: 2, height: band.height }
           : { x: r.x, y: band.y, width: r.width, height: band.height };
-    return placeTooltip({ anchor, size: { width: size.width, height: size.height }, win: { width: win.innerWidth, height: win.innerHeight },
+    const spot = placeTooltip({ anchor, size: { width: size.width, height: size.height }, win: { width: win.innerWidth, height: win.innerHeight },
       gap: GAP, margin: MARGIN, avoid: opts.avoid?.() ?? [], sides: clips(el) ? (el.getAttribute("role") === "tab" ? UNDER_STRIP : BESIDE) : twoLineRow ? BESIDE_ROW : undefined });
+    // A tip the design hangs from its control's end edge (`data-tip-end`, 2px past it) rather than centring it.
+    if (spot && el.dataset.tipEnd !== undefined) spot.left = Math.max(MARGIN, r.right + 2 - size.width);
+    // A control at the edge of its column hangs its tip from its own start edge (`data-tip-start`), so a
+    // tip wider than it stays in the column rather than reaching over the rail and out of the window.
+    if (spot && el.dataset.tipStart !== undefined) spot.left = Math.max(MARGIN, Math.min(r.left, win.innerWidth - size.width - MARGIN));
+    return spot;
   };
   /** Nowhere beside it can be seen: the system's tooltip can, so it keeps its title until the pointer
    *  leaves. */

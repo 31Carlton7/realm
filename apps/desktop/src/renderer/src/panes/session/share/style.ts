@@ -11,7 +11,7 @@ import { REALM_SEED, deriveVars } from "@realm/ui/src/themes";
 /** The palette roles the page uses. Everything else `deriveVars` writes (fills, tooltips, charts) is
  *  app chrome the page does not have. */
 const ROLES = [
-  "--page", "--canvas", "--surface", "--hover", "--hover-2",
+  "--page", "--canvas", "--fill-2", "--fill-3", "--line",
   "--ink", "--ink-2", "--ink-3", "--accent", "--accent-ink", "--accent-tint",
   "--green", "--green-tint", "--orange", "--red", "--red-tint",
   "--syn-fg", "--syn-comment", "--syn-keyword", "--syn-string", "--syn-number", "--syn-title", "--syn-type", "--syn-attr", "--syn-meta", "--syn-deleted",
@@ -28,9 +28,9 @@ function palette(mode: "light" | "dark"): string {
 function faces(): string {
   const light = palette("light"), dark = palette("dark");
   return [
-    `:root{color-scheme:light;${light};--bubble:var(--hover-2);--panel:var(--page);--line:color-mix(in oklab,var(--ink) 11%,transparent)}`,
-    `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;${dark};--bubble:var(--hover);--panel:var(--surface);--line:color-mix(in oklab,var(--ink) 12%,transparent)}}`,
-    `:root[data-theme=dark]{color-scheme:dark;${dark};--bubble:var(--hover);--panel:var(--surface);--line:color-mix(in oklab,var(--ink) 12%,transparent)}`,
+    `:root{color-scheme:light;${light};--bubble:var(--fill-3);--panel:var(--page);}`,
+    `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;${dark};--bubble:var(--fill-2);--panel:var(--canvas);}}`,
+    `:root[data-theme=dark]{color-scheme:dark;${dark};--bubble:var(--fill-2);--panel:var(--canvas);}`,
   ].join("\n");
 }
 
@@ -58,7 +58,7 @@ h1{margin:0;font-size:28px;line-height:1.2;font-weight:560;letter-spacing:-0.015
 .facts dt{font-size:12px;line-height:16px;color:var(--ink-3)}
 .facts dd{margin:2px 0 0;font-size:14px;line-height:20px;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .theme{position:absolute;top:20px;right:20px;font:inherit;font-size:13px;line-height:16px;padding:8px 12px;border-radius:8px;border:0;background:transparent;color:var(--ink-2);cursor:pointer}
-.theme:hover{background:var(--hover)}
+.theme:hover{background:var(--fill-2)}
 .theme[hidden]{display:none}
 
 .outline{grid-column:1;grid-row:2;justify-self:end;width:200px;display:none}
@@ -109,7 +109,7 @@ h1{margin:0;font-size:28px;line-height:1.2;font-weight:560;letter-spacing:-0.015
 .code pre{margin:0;padding:2px 18px 16px;overflow-x:auto;font-size:13px;line-height:1.65;color:var(--syn-fg);tab-size:2}
 .code figcaption:empty{min-height:14px}
 .copy{font:inherit;font-family:"Inter",ui-sans-serif,system-ui,sans-serif;font-size:12px;padding:4px 8px;border:0;border-radius:6px;background:transparent;color:var(--ink-2);cursor:pointer}
-.copy:hover{background:var(--hover);color:var(--ink)}
+.copy:hover{background:var(--fill-2);color:var(--ink)}
 .hljs{color:var(--syn-fg)}
 .hljs-comment,.hljs-quote{color:var(--syn-comment);font-style:italic}
 .hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-doctag,.hljs-name{color:var(--syn-keyword)}
@@ -196,7 +196,7 @@ details[open]>summary .chev{transform:rotate(90deg)}
 .pic{margin:0;max-width:100%}
 .files .pic img{max-height:320px;width:auto}
 .left{display:inline-flex;padding:6px 12px;border-radius:10px;background:var(--panel);font-size:13px;line-height:18px;color:var(--ink-3)}
-.secret{font:.85em "JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;padding:.05em .35em;border-radius:5px;background:var(--hover-2);color:var(--ink-2);white-space:nowrap}
+.secret{font:.85em "JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;padding:.05em .35em;border-radius:5px;background:var(--fill-3);color:var(--ink-2);white-space:nowrap}
 
 .foot{margin-top:72px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:13px;line-height:18px;color:var(--ink-3)}
 .made{display:inline-flex;align-items:center;gap:8px;color:var(--ink-2);font-weight:500}

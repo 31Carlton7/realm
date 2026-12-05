@@ -30,20 +30,21 @@
  *   reload    a reload of the panel's page while it listens stops the stand-in helper and takes the
  *             menu bar's mark down
  *   consent   the acceptance is kept as the setting M3c reads
- *   picture   the panel in dark and light, Plain and Glass, in each of the three states. Every capture
+ *   picture   the panel in dark and light, in each of the three states. Every capture
  *             is laid over an opaque ground, and a row fails when its ground is not
  *
  * The assistant's keys (M3b), through a key helper stand-in (`REALM_KEYS_BIN`) that taps nothing: it
  * logs how main started it and what main told it, and says the chord lines this script writes.
  *
- *   register  no chord is registered, and no helper started able to swallow, before the sheet is
- *             accepted; after the accept every chord is, with no relaunch
- *   settings  Settings ▸ Keys: the switch says the keys wait on the first Start until then, and the
- *             rows in dark and light, Plain and Glass, before and after; after, the whole From anywhere
- *             group in each look too
+ *   register  every chord is registered, and the helper started able to swallow, before the sheet is
+ *             accepted, and they stay registered after the accept
+ *   settings  Settings ▸ Keys: the switch says nothing of waiting on a first Start, and the
+ *             rows in dark and light, before and after; after, the whole From anywhere
+ *             group in each face too
  *   order     the From anywhere rows in the order settings-keybindings.test.tsx pins
- *   bar       the bar's title, mark, Auto-answer switch and mic button side by side at 380 pt, in
- *             dark and light, Plain and Glass
+ *   bar       the card's title, mark and Auto-answer switch side by side, and the mic button in the
+ *             capsule, at the panel's 472 pt, in
+ *             dark and light
  *   keys      each chord does what it names: R shows the assistant and puts it away, G answers, T
  *             types, J and K scroll, , and . move the panel, L starts and stops; R, L and G leave the
  *             keyboard where it was and T takes it
@@ -58,9 +59,7 @@
  *             starting opens the panel without the keyboard and listens, with the mark up; after a
  *             Stop, the microphone let go and taken back starts nothing
  *   meetings  Settings ▸ General ▸ Meetings: the row's switch, its title saying a Stop holds, and the
- *             row in dark and light, Plain and Glass
- *   glass-held in place of a Glass picture, why the app draws chosen glass plain on this machine
- *             (Reduce Transparency, Low Power Mode, or no backdrop-filter url())
+ *             row in dark and light
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -264,7 +263,7 @@ const closePanel = async (app, page) => {
 const onAssistant = (page) => page.eval(`!!document.querySelector(".meeting-strip")`);
 /** The quick chat keys open on the chat; the mic button turns it back to the assistant. */
 const showAssistant = async (page) => {
-  if (!(await onAssistant(page))) await page.eval(`document.querySelector('.quick-chat-bar button[aria-label="Meeting assistant"]').click(); true`);
+  if (!(await onAssistant(page))) await page.eval(`document.querySelector('.quick-chat-mic').click(); true`);
   await until(() => onAssistant(page), 10_000, "the assistant view");
 };
 /** Counts main's calls that give the panel the keyboard, on the panel's own window and page. */
@@ -330,68 +329,49 @@ async function picture(page, file) {
     return cv; }` });
 }
 
-/** Why the page draws chosen glass plain: the conditions `plainReason` reads, in its order, read as
- *  use-look.ts reads them. */
-const PLAIN_REASON = `(() => {
-  if (window.matchMedia?.("(prefers-reduced-transparency: reduce)").matches) return "reduce-transparency";
-  if (document.documentElement.hasAttribute("data-low-power-mode")) return "low-power-mode";
-  if (!(typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("backdrop-filter", "url(#a)"))) return "no-backdrop-url";
-  return null; })()`;
-
-/** Waits for the page to draw `look` in `mode`. When it draws chosen glass plain, writes a glass-held
- *  row naming why and returns true, so the caller skips that look's picture. */
-async function lookHeld(page, mode, look, what, waiting) {
-  const shown = await until(() => page.eval(`(() => {
-    if (document.documentElement.dataset.mode !== ${js(mode)}) return null;
-    if (document.documentElement.hasAttribute("data-glass") === ${look === "glass"}) return { held: null };
-    const held = ${look === "glass" ? PLAIN_REASON : "null"};
-    return held ? { held } : null; })()`), 15_000, waiting).catch(async (err) => {
-    const had = await page.eval(`({ mode: document.documentElement.dataset.mode ?? null, glass: document.documentElement.hasAttribute("data-glass"),
-      visibility: document.visibilityState, plainReason: ${PLAIN_REASON} })`).catch((e) => ({ unread: e.message }));
-    throw new Error(`${err.message}; the root had ${js(had)}`);
-  });
-  if (shown.held) row("glass-held", `${what} glass drawn plain, so no picture`, shown.held);
-  return !!shown.held;
+/** Waits for the page to draw `mode`. */
+async function faceShown(page, mode, waiting) {
+  await until(() => page.eval(`document.documentElement.dataset.mode === ${js(mode)}`), 15_000, waiting);
 }
 
-async function everyLook({ app, api }, page, state) {
-  for (const mode of ["dark", "light"]) for (const look of ["plain", "glass"]) {
+async function everyFace({ app, api }, page, state) {
+  for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
-    await api.call("settings.set", { key: "ui.look", value: look });
     await closePanel(app, page); await openPanel(app); await showAssistant(page);
-    if (await lookHeld(page, mode, look, `${state}, ${mode}`, `the panel in ${mode} ${look}`)) continue;
-    const file = `m3a-${state}-${mode}-${look}.png`;
+    await faceShown(page, mode, `the panel in ${mode}`);
+    const file = `m3a-${state}-${mode}.png`;
     const flat = await picture(page, path.join(OUT_DIR, file));
-    row("picture", `${state}, ${mode} ${look}`, file, flat);
+    row("picture", `${state}, ${mode}`, file, flat);
   }
 }
 
 /** The bar at the panel's width: the title, the mark, the Auto-answer switch and the mic button each
  *  whole, side by side and inside it, and a capture of the bar alone. */
-async function barLooks({ app, api }, page) {
-  for (const mode of ["dark", "light"]) for (const look of ["plain", "glass"]) {
+async function barFaces({ app, api }, page) {
+  for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
-    await api.call("settings.set", { key: "ui.look", value: look });
     await closePanel(app, page); await openPanel(app); await showAssistant(page);
-    if (await lookHeld(page, mode, look, `the bar, ${mode}`, `the bar in ${mode} ${look}`)) continue;
+    await faceShown(page, mode, `the bar in ${mode}`);
     await sleep(400);
     const fit = await page.eval(`(() => {
       const bar = document.querySelector(".quick-chat-bar"), b = bar.getBoundingClientRect();
-      const parts = { title: ".quick-chat-title", mark: ".meeting-mark", auto: ".meeting-auto", mic: 'button[aria-label="Meeting assistant"]' };
+      const parts = { title: ".quick-chat-title", mark: ".meeting-mark", auto: ".meeting-auto" };
       // An icon button's scroll box takes in its ::after hit area (styles.css), so it is measured by its icon.
       const clipped = (el, r) => { const icon = el.matches(".icon-btn") ? el.querySelector("svg")?.getBoundingClientRect() : null;
         return icon ? icon.left < r.left || icon.right > r.right || icon.top < r.top || icon.bottom > r.bottom : el.scrollWidth > el.clientWidth; };
       const rects = Object.fromEntries(Object.entries(parts).map(([k, sel]) => { const el = bar.querySelector(sel); const r = el?.getBoundingClientRect();
         return [k, r ? { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), clipped: clipped(el, r) } : null]; }));
-      const order = ["title", "mark", "auto", "mic"].map((k) => rects[k]);
+      const mic = document.querySelector(".quick-chat-mic"), m = mic?.getBoundingClientRect();
+      rects.mic = m ? { left: Math.round(m.left), right: Math.round(m.right), top: Math.round(m.top), bottom: Math.round(m.bottom), clipped: m.right > window.innerWidth } : null;
+      const order = ["title", "mark", "auto"].map((k) => rects[k]);
       const inside = order.every((r) => r && r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom);
       const apart = order.every((r, i) => i === 0 || (r && order[i - 1] && order[i - 1].right <= r.left));
       return { width: Math.round(window.innerWidth), bar: { x: b.left, y: b.top, width: b.width, height: b.height }, rects, inside, apart };
     })()`);
-    const file = `m3b-bar-${mode}-${look}.png`;
+    const file = `m3b-bar-${mode}.png`;
     const flat = await shot(page, path.join(OUT_DIR, file), { clip: { ...fit.bar, scale: 2 } });
-    row("bar", `title, mark, Auto-answer and mic at ${fit.width} pt, ${mode} ${look}`, { ...fit, file },
-      flat && fit.width === 380 && fit.inside && fit.apart && Object.values(fit.rects).every((r) => r && !r.clipped));
+    row("bar", `title, mark and Auto-answer in the card, the mic in the capsule, at ${fit.width} pt, ${mode}`, { ...fit, file },
+      flat && fit.width === 472 && fit.inside && fit.apart && Object.values(fit.rects).every((r) => r && !r.clipped));
   }
 }
 
@@ -412,8 +392,8 @@ async function reloadWindow(app) {
     });
 }
 
-/** Settings ▸ Keys in the Realm window: the assistant's rows, read and captured in each look. */
-async function settingsLooks({ app, api }, state, waiting) {
+/** Settings ▸ Keys in the Realm window: the assistant's rows, read and captured in each face. */
+async function settingsFaces({ app, api }, state, waiting) {
   const openKeys = async () => {
     await app.main.eval(`require("electron").BrowserWindow.getAllWindows().find((w) => w.isResizable()).webContents.send("app:command", "settings.open"); true`);
     await until(() => app.page.eval(`!!document.querySelector('input[name="settings-page-tab"][value="keys"]')`), 10_000, "Settings");
@@ -433,19 +413,18 @@ async function settingsLooks({ app, api }, state, waiting) {
     row("order", "Settings ▸ Keys ▸ From anywhere: the rows in the order settings-keybindings.test.tsx pins", { ...shown, pinned: PINNED_ORDER },
       shown.heading === "From anywhere" && js(settings) === js(PINNED_ORDER));
   }
-  for (const mode of ["dark", "light"]) for (const look of ["plain", "glass"]) {
+  for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
-    await api.call("settings.set", { key: "ui.look", value: look });
     await reloadWindow(app);
     await openKeys();
-    if (await lookHeld(app.page, mode, look, `Settings ▸ Keys, ${state}, ${mode}`, `Settings in ${mode} ${look}`)) continue;
+    await faceShown(app.page, mode, `Settings in ${mode}`);
     await sleep(400);
     const clip = await app.page.eval(`(() => { const first = document.querySelector('[data-setting="assistant-chords"]'); first.scrollIntoView({ block: "start" });
       const a = first.getBoundingClientRect(), z = document.querySelector('[data-setting="assistant-chord:."]').getBoundingClientRect();
       return { x: a.left, y: a.top, width: a.width, height: z.bottom - a.top }; })()`);
     await pointerAway(app.page);
-    const file = `m3b-settings-${state}-${mode}-${look}.png`;
-    row("picture", `Settings ▸ Keys, ${state}, ${mode} ${look}`, file, await shot(app.page, path.join(OUT_DIR, file), { clip: { ...clip, scale: 2 } }));
+    const file = `m3b-settings-${state}-${mode}.png`;
+    row("picture", `Settings ▸ Keys, ${state}, ${mode}`, file, await shot(app.page, path.join(OUT_DIR, file), { clip: { ...clip, scale: 2 } }));
     if (state !== "after-consent") continue;
     const measureGroup = () => app.page.eval(`(() => { const field = document.querySelector('[data-setting="quick-chat-shortcut"]').closest(".field"); field.scrollIntoView({ block: "start" });
       const r = field.getBoundingClientRect();
@@ -459,10 +438,10 @@ async function settingsLooks({ app, api }, state, waiting) {
       group = await measureGroup();
     }
     await pointerAway(app.page);
-    const groupFile = `m3b-keys-from-anywhere-${mode}-${look}.png`;
+    const groupFile = `m3b-keys-from-anywhere-${mode}.png`;
     const groupFlat = await shot(app.page, path.join(OUT_DIR, groupFile), { clip: { x: group.x, y: group.y, width: group.width, height: group.height, scale: 2 } });
     if (tall) await app.page.send("Emulation.clearDeviceMetricsOverride");
-    row("picture", `Settings ▸ Keys ▸ From anywhere, ${mode} ${look}`, { file: groupFile, cut: group.cut, tall }, groupFlat && !group.cut);
+    row("picture", `Settings ▸ Keys ▸ From anywhere, ${mode}`, { file: groupFile, cut: group.cut, tall }, groupFlat && !group.cut);
   }
   await app.page.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); true`);
   await until(() => app.page.eval(`!document.querySelector('input[name="settings-page-tab"]')`), 10_000, "Settings to close").catch(() => {});
@@ -470,8 +449,8 @@ async function settingsLooks({ app, api }, state, waiting) {
 }
 
 /** Settings ▸ General ▸ Meetings in the Realm window: "Start the assistant when a call starts" turned
- *  on by its own switch, its title read, and the row captured in each look. */
-async function meetingsLooks({ app, api }) {
+ *  on by its own switch, its title read, and the row captured in each face. */
+async function meetingsFaces({ app, api }) {
   const ROW = '[data-setting="start-assistant"]';
   const openGeneral = async () => {
     await app.main.eval(`require("electron").BrowserWindow.getAllWindows().find((w) => w.isResizable()).webContents.send("app:command", "settings.open"); true`);
@@ -484,18 +463,17 @@ async function meetingsLooks({ app, api }) {
   if (!before) await app.page.eval(`document.querySelector(${js(ROW + " input")}).click(); true`);
   const on = await until(async () => (await api.call("settings.get", { key: "meetings.startAssistantWithCall" })).value === true || null, 10_000, "the switch to be kept").catch(() => false);
   const title = await app.page.eval(`document.querySelector(${js(ROW)}).title`);
-  for (const mode of ["dark", "light"]) for (const look of ["plain", "glass"]) {
+  for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
-    await api.call("settings.set", { key: "ui.look", value: look });
     await reloadWindow(app);
     await openGeneral();
-    if (await lookHeld(app.page, mode, look, `Settings ▸ General ▸ Meetings, ${mode}`, `Settings in ${mode} ${look}`)) continue;
+    await faceShown(app.page, mode, `Settings in ${mode}`);
     await sleep(400);
     const clip = await app.page.eval(`(() => { const r = document.querySelector(${js(ROW)}); r.scrollIntoView({ block: "center" });
       const b = r.closest(".settings-list").getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; })()`);
     await pointerAway(app.page);
-    const file = `m3c-settings-${mode}-${look}.png`;
-    row("picture", `Settings ▸ General ▸ Meetings, ${mode} ${look}`, file, await shot(app.page, path.join(OUT_DIR, file), { clip: { ...clip, scale: 2 } }));
+    const file = `m3c-settings-${mode}.png`;
+    row("picture", `Settings ▸ General ▸ Meetings, ${mode}`, file, await shot(app.page, path.join(OUT_DIR, file), { clip: { ...clip, scale: 2 } }));
   }
   await app.page.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); true`);
   await until(() => app.page.eval(`!document.querySelector('input[name="settings-page-tab"]')`), 10_000, "Settings to close").catch(() => {});
@@ -555,14 +533,15 @@ try {
 
   /* ── register, settings: before the sheet is accepted ─────────────────────────────────────── */
   const WAITING = "They start working after your first Start in the meeting assistant.";
-  const saidBefore = await settingsLooks(current, "before-consent", WAITING);
-  row("settings", "before the first Start, the switch says the keys wait on it", saidBefore, saidBefore.includes(WAITING));
-  const unregistered = keysLogged();
-  row("register", "before the sheet is accepted: no chord registered, no helper able to swallow", unregistered,
-    unregistered.length > 0 && unregistered.every((e) => (e.argv ? !e.argv.includes("--swallow") : e.config.chords.length === 0)));
+  const saidBefore = await settingsFaces(current, "before-consent", null);
+  row("settings", "before the first Start, the switch says nothing of waiting on it", saidBefore, !saidBefore.includes(WAITING));
+  const early = keysLogged();
+  const earlyChords = early.filter((e) => e.config).at(-1)?.config.chords ?? [];
+  row("register", "before the sheet is accepted: every chord registered, with a helper able to swallow", early,
+    early.some((e) => e.argv?.includes("--swallow")) && Object.values(CODES).every((c) => earlyChords.includes(c)));
 
   /* ── meetings, auto: before the sheet is accepted ───────────────────────────────────────────── */
-  const meetingsRow = await meetingsLooks(current);
+  const meetingsRow = await meetingsFaces(current);
   const watching = await until(async () => watchModes().includes("calls") || null, 10_000, "the calls helper").catch(() => false);
   row("meetings", "the switch turns it on, and the microphone is watched only then", { ...meetingsRow, watching, modes: watchModes() },
     meetingsRow.before === false && meetingsRow.on === true && watching === true);
@@ -584,7 +563,7 @@ try {
   await openPanel(app);
 
   /* ── sheet ─────────────────────────────────────────────────────────────────────────────────── */
-  await click(page, '.quick-chat-bar button[aria-label="Meeting assistant"]');
+  await click(page, '.quick-chat-mic');
   await until(() => page.eval(`!!document.querySelector(".meeting-strip")`), 10_000, "the assistant view");
   const consentBefore = (await api.call("settings.get", { key: CONSENT_KEY })).value ?? null;
   await standInStill(page, "microphone");
@@ -599,7 +578,7 @@ try {
   row("sheet", "Start before acceptance: the sheet, and nothing listening", sheetState,
     consentBefore === null && !sheetState.mark && sheetState.tray === null && /your job/.test(sheetState.text) && /California/.test(sheetState.text)
     && /any question you typed/.test(sheetState.text) && /Nothing else leaves the Mac\./.test(sheetState.text));
-  await everyLook(current, page, "sheet");
+  await everyFace(current, page, "sheet");
 
   /* ── listen ────────────────────────────────────────────────────────────────────────────────── */
   await standInStill(page, "microphone");
@@ -635,9 +614,9 @@ try {
     const chords = log.filter((e) => e.config).at(-1)?.config.chords ?? [];
     return swallows && chords.length === Object.keys(CODES).length ? { swallows, chords } : null;
   }, 10_000, "the chords registered after the accept").catch(() => null);
-  row("register", "after the accept, every chord registered, with no relaunch", registered,
+  row("register", "after the accept, every chord still registered", registered,
     !!registered && Object.values(CODES).every((c) => registered.chords.includes(c)));
-  await barLooks(current, page);
+  await barFaces(current, page);
 
   /* ── keys: R, the quick chat keys, G and T ──────────────────────────────────────────────────── */
   await closePanel(app, page);
@@ -700,7 +679,7 @@ try {
   const hidden = { contentProtected: await app.main.eval(`${panelOf}.isContentProtected?.() ?? null`),
     mark: await page.eval(`!!document.querySelector(".quick-chat-bar .meeting-mark")`) };
   row("hidden", "hidden from screen sharing while listening, and the mark still drawn", hidden, hidden.contentProtected === true && hidden.mark);
-  await everyLook(current, page, "listening");
+  await everyFace(current, page, "listening");
   // After the pictures: its toast would stand over the strip in them.
   await standInStill(page, "clipboard");
   await clickByText(page, ".meeting-strip", "Tell the room");
@@ -730,7 +709,7 @@ try {
   const consent = (await api.call("settings.get", { key: CONSENT_KEY })).value;
   row("consent", "the acceptance kept as the setting", consent, typeof consent === "number" && consent > 0);
   await until(() => page.eval(`!document.querySelector(".toast")`), 20_000, "the toast to leave").catch(() => {});
-  await everyLook(current, page, "stopped");
+  await everyFace(current, page, "stopped");
 
   /* ── open ──────────────────────────────────────────────────────────────────────────────────── */
   await click(page, ".meeting-notes-path");
@@ -780,7 +759,7 @@ try {
   chord(".");
   const afterDot = await until(async () => { const x = await panelX(app); return x !== afterComma ? { x } : null; }, 5000, ". to move the panel").then((v) => v.x, () => afterComma);
   row("keys", ", moves the panel left and . moves it right, along its display", { area, x0, afterComma, afterDot },
-    afterComma < x0 && afterComma >= area.x && afterDot > afterComma && afterDot + 380 <= area.x + area.width);
+    afterComma < x0 && afterComma >= area.x && afterDot > afterComma && afterDot + 472 <= area.x + area.width);
 
   /* ── reload ────────────────────────────────────────────────────────────────────────────────── */
   fs.rmSync(helperPidFile, { force: true });
@@ -827,7 +806,7 @@ try {
   row("keys", "L while listening stops the run and leaves the panel put away", { stopped: lStopped, visible: lVisible }, lStopped === true && !lVisible);
 
   /* ── settings: after the accept ─────────────────────────────────────────────────────────────── */
-  const saidAfter = await settingsLooks(current, "after-consent", null);
+  const saidAfter = await settingsFaces(current, "after-consent", null);
   row("settings", "after the first Start, the switch no longer says the keys wait", saidAfter, !saidAfter.includes(WAITING));
 
   /* ── auto: after the accept ─────────────────────────────────────────────────────────────────── */

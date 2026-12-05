@@ -15,8 +15,8 @@ import { SkillIdSchema } from "./skills";
  * feature produces lands under Realm's own home or in Realm's database.
  *
  * The second rule is that a scan is a pure read. `import.scan` opens files and answers; it creates no
- * space, no session and no environment. Only `import.apply` writes, and only for the keys it is
- * handed — so the preview the user approves is the work that happens.
+ * space, no session and no environment. `import.apply` writes only for the keys it is handed.
+ * The onboarding job discovers and imports sessions after the user starts it.
  */
 
 /** Which agent CLI's on-disk store a candidate was read out of. Distinct from `AgentKind` because
@@ -184,6 +184,37 @@ export const ImportScanSchema = z.object({
   sources: z.array(ImportSourceReportSchema),
 });
 export type ImportScan = z.infer<typeof ImportScanSchema>;
+
+const ImportSessionCount = z.number().int().nonnegative();
+
+export const SessionImportProgressSchema = z.object({
+  jobId: IdSchema,
+  phase: z.enum(["scanning", "importing", "completed", "cancelled", "failed"]),
+  sources: z.array(z.object({
+    source: ImportSourceSchema,
+    available: z.boolean(),
+    /** Unique, readable sessions that still needed importing when discovery finished. */
+    total: ImportSessionCount,
+    /** Candidates processed, including those that were skipped or failed during the write. */
+    done: ImportSessionCount,
+    imported: ImportSessionCount,
+    unreadable: ImportSessionCount,
+    skipped: ImportSessionCount,
+    failed: ImportSessionCount,
+  })),
+  imported: ImportSessionCount,
+  projectsImported: ImportSessionCount,
+  error: z.string().nullable(),
+});
+export type SessionImportProgress = z.infer<typeof SessionImportProgressSchema>;
+
+export const SessionImportStatusSchema = SessionImportProgressSchema.extend({
+  projects: z.array(z.object({
+    cwd: z.string().nullable(),
+    sessions: z.number().int().positive(),
+  })),
+});
+export type SessionImportStatus = z.infer<typeof SessionImportStatusSchema>;
 
 /** The name a profile's catch-all space takes when `apply` has to create one (the user's own words
  *  for it: "a general space … like work or home or school"). One per profile, reused on later runs. */

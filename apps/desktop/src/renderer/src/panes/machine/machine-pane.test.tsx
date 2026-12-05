@@ -67,8 +67,8 @@ describe("the machine pane is DOM, not a native view", () => {
     expect(download).toContain('role="progressbar"');
     expect(download).toContain("aria-valuenow");
     // …and the connecting body has the app's one spinner and no meter at all.
-    const screen = pane.slice(pane.indexOf("function Screen"));
-    expect(screen).toContain('className="spinner"');
+    const screen = pane.slice(pane.indexOf("function Connecting"), pane.indexOf("function Screen"));
+    expect(screen.match(/<Spinner size=\{12\} \/>/g)).toHaveLength(1);
     expect(screen).not.toMatch(/progressbar|aria-valuenow|<progress/);
   });
 
@@ -172,11 +172,11 @@ describe("what a machine's state is called", () => {
      QEMU's vocabulary for a thing the user thinks of as connected or not. */
   it("uses plain words, in sentence case", () => {
     for (const [status, word] of Object.entries(MACHINE_WORDS)) {
-      expect(word, status).toBe(word.toLowerCase());
+      expect(word, status).toBe(word[0]!.toUpperCase() + word.slice(1).toLowerCase());
       expect(word, status).not.toMatch(/powered|halted|runlevel/);
     }
-    expect(MACHINE_WORDS.booting).toBe("starting up");
-    expect(MACHINE_WORDS.failed).toBe("failed to connect");
+    expect(MACHINE_WORDS.booting).toBe("Connecting");
+    expect(MACHINE_WORDS.failed).toBe("Not connected");
   });
 
   /* Every status maps to a dot, and `off` is DECLARED rather than falling out of a default — a typo

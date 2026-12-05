@@ -17,6 +17,8 @@ import { markPaths } from "./file-paths";
 import { markFileRefs, useFileLinks, type FileLinkContext } from "./file-links";
 import { NO_ARRIVALS, arrivalLength, markArrivals, noteArrival, type Arrivals } from "./arrival-fade";
 import { blockFenceAttrs, parkUiBlock, useUiBlockPortals } from "./rich/ui-block-md";
+import { fileCardFence, useFileCardPortals } from "./rich/file-card-md";
+import { TABLE_TOOLS_HTML, keepTableWords, useTableTools } from "../../components/table-tools";
 
 marked.setOptions({ gfm: true, breaks: false });
 /* Fenced code is tokenised here rather than left as plain text (Plan 24 W1). It happens BEFORE
@@ -28,6 +30,8 @@ marked.use({
   renderer: {
     code({ text, lang, raw }) {
       const name = (lang ?? "").trim().split(/\s+/)[0] ?? "";
+      const cards = fileCardFence(name.toLowerCase(), raw, text);
+      if (cards) return cards;
       // A chart's or a comparison's body is JSON, and reads as JSON for as long as it is code.
       const grammar = grammarFor(/^realm-(?:chart|compare)$/i.test(name) ? "json" : name);
       const cls = ["hljs", name && `language-${name.toLowerCase().replace(/[^\w+-]/g, "")}`].filter(Boolean).join(" ");
@@ -57,12 +61,8 @@ const NO_CITATIONS: readonly string[] = [];
 /** How long the copy button holds its ✓ before cross-fading back (matches ToolCard's COPIED_MS). */
 const COPIED_MS = 1400;
 
-/* The copy button's two glyphs (BUI CodeBlock's copy/check pair). Static markup injected AFTER
- * sanitize — never derived from the markdown itself — and classed .tool-copy so the §6 icon swap
- * is the same rule ToolCard's copy buttons use. */
-const COPY_BUTTON_HTML =
-  '<svg class="copy-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>' +
-  '<svg class="copied-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
+const COPY_BUTTON_HTML = iconSvg("copy", 14, "copy-icon") + iconSvg("check", 14, "copied-icon");
+const SOURCE_CODE_HTML = iconSvg("sourceCode", 14, "md-code-mark");
 
 /** GitHub's admonition syntax: a blockquote whose first line is `[!NOTE]` (or TIP / IMPORTANT /
  *  WARNING / CAUTION). Agents write these constantly and a plain grey bar throws away the one thing
@@ -93,7 +93,7 @@ function markAppLinks(doc: Document): void {
     // The agent's own words for the link win when it wrote any that are not the URL itself.
     const said = (a.textContent ?? "").trim();
     const label = said && said !== href && !/^https?:\/\//.test(said) ? said : ref.label;
-    a.className = "msg-chip";
+    a.className = "chip-base msg-chip";
     a.setAttribute("data-kind", "link");
     a.setAttribute("data-service", ref.service);
     a.setAttribute("title", href);
@@ -111,7 +111,7 @@ function markSessionLinks(doc: Document): void {
     const id = sessionIdFromLink(a.getAttribute("href") ?? "");
     if (!id) continue;
     const said = (a.textContent ?? "").trim();
-    a.className = "msg-chip";
+    a.className = "chip-base msg-chip";
     a.setAttribute("data-kind", "session");
     a.setAttribute("data-session", id);
     a.setAttribute("title", "Open beside this one");
@@ -147,7 +147,7 @@ function markCitations(doc: Document, cite: readonly string[]): void {
  *  DOMPurify-clean, and everything added here is our own static markup):
  *  - A-M1: a wide table must scroll inside its own container instead of stretching the transcript.
  *    The card is a second box around that scroller, so the scroller's bars can sit clear of the
- *    card's rounded corners.
+ *    card's rounded corners, and it holds the table's toolbar, which stays put while the rows scroll.
  *  - Plan 9 W2 (BUI CodeBlock): each fenced block becomes an editor panel — a header naming the
  *    fence's language beside a copy control, the <pre> as the body. The button is inert HTML;
  *    the Markdown component below wires it up by delegation. */
@@ -176,11 +176,13 @@ function decorate(html: string, cite: readonly string[]): string {
   for (const table of Array.from(doc.body.querySelectorAll("table"))) {
     const card = doc.createElement("div");
     card.className = "md-table";
+    card.innerHTML = TABLE_TOOLS_HTML;
     const wrap = doc.createElement("div");
     wrap.className = "md-scroll";
     table.replaceWith(card);
     card.appendChild(wrap);
     wrap.appendChild(table);
+    keepTableWords(table);
   }
   for (const pre of Array.from(doc.body.querySelectorAll("pre"))) {
     const lang = /language-([\w+-]+)/.exec(pre.querySelector("code")?.className ?? "")?.[1] ?? "";
@@ -190,7 +192,8 @@ function decorate(html: string, cite: readonly string[]): string {
     head.className = "md-code-head";
     const label = doc.createElement("span");
     label.className = "md-code-lang";
-    label.textContent = lang;
+    label.innerHTML = SOURCE_CODE_HTML;
+    label.append(lang === "typescript" ? "TypeScript" : lang);
     const copy = doc.createElement("button");
     copy.type = "button";
     copy.className = "md-copy tool-copy";
@@ -255,6 +258,8 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
   const body = useRef<HTMLDivElement>(null);
   const media = useMediaPortals(body, html);
   const blocks = useUiBlockPortals(body, html);
+  const cards = useFileCardPortals(body, html, files);
+  const tableTools = useTableTools(body);
   // After `useMediaPortals`, whose layout effect writes the markup this one marks: a component's
   // layout effects run in the order its hooks were called.
   useArrivalFade(body, html, arrive);
@@ -327,6 +332,8 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
       }} />
       {media}
       {blocks}
+      {cards}
+      {tableTools}
     </div>
   );
 }

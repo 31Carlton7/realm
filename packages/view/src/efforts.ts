@@ -1,4 +1,4 @@
-import { AGENT_TAKES_EFFORT, EFFORT_LEVELS, fastSupportKey, type AgentKind, type MethodResult, type ModelInfo } from "@realm/contracts";
+import { AGENT_TAKES_EFFORT, CLAUDE_EFFORT_LEVELS, fastSupportKey, type AgentKind, type MethodResult, type ModelInfo } from "@realm/contracts";
 
 /**
  * The reasoning levels a model can be asked for, as the desktop's model picker offers them.
@@ -27,8 +27,9 @@ const choicesOf = (ids: readonly string[]): EffortChoice[] => ids.map((id) => ({
  * The reasoning levels worth offering for the model a session asks for, from whoever can say:
  *
  * - **Claude** — the levels Claude Code said this model takes (`MODEL_EFFORTS_KEY`, filed off a
- *   session's `supportedModels()`), and until one has, Realm's levels narrowed to the public catalog's
- *   list for the model. The SDK documents `high` as the default.
+ *   session's `supportedModels()`), and until one has, the levels Claude Code takes narrowed to the
+ *   public catalog's list for the model. The SDK documents `high` as the default. Ultra goes on the
+ *   end only while this session's own handshake says its model can run ultracode.
  * - **Codex** — the model's own `supportedReasoningEfforts` and `defaultReasoningEffort`, off the probe's
  *   catalog; the default row reads the model the catalog marks as default.
  * - **An ACP agent** — its `thought_level` option: this session's own (`init`) once it has booted, the
@@ -47,15 +48,15 @@ export function effortOptions({ kind, model, agentProbe, info, remembered, init 
   /** `MODEL_EFFORTS_KEY`, as `readEffortSupport` reads it. */
   remembered: Record<string, string[]>;
   /** This session's own handshake, where it has one. */
-  init?: { model?: string; efforts?: EffortChoice[]; defaultEffort?: string } | null;
+  init?: { model?: string; efforts?: EffortChoice[]; defaultEffort?: string; ultracodeAvailable?: boolean } | null;
 }): EffortOptions {
   if (!AGENT_TAKES_EFFORT[kind]) return NO_EFFORT;
   if (kind === "claude") {
     const said = remembered[fastSupportKey(kind, model)];
     const listed = new Set(info?.efforts ?? []);
-    const narrowed = EFFORT_LEVELS.filter((l) => listed.has(l));
-    const levels = said ?? (narrowed.length > 0 ? narrowed : [...EFFORT_LEVELS]);
-    return { levels: choicesOf(levels), defaultId: levels.includes("high") ? "high" : null };
+    const narrowed = CLAUDE_EFFORT_LEVELS.filter((l) => listed.has(l));
+    const levels = said ?? (narrowed.length > 0 ? narrowed : [...CLAUDE_EFFORT_LEVELS]);
+    return { levels: choicesOf(init?.ultracodeAvailable ? [...levels, "ultra"] : levels), defaultId: levels.includes("high") ? "high" : null };
   }
   const probe = agentProbe.find((p) => p.kind === kind);
   if (kind === "codex") {
@@ -74,4 +75,15 @@ export function effortOptions({ kind, model, agentProbe, info, remembered, init 
     levels: levels.map((l) => ({ id: l.id, label: l.label === l.id ? formatEffort(l.id) : l.label })),
     defaultId: init?.efforts ? init.defaultEffort ?? null : probe?.defaultEffort ?? null,
   };
+}
+
+/**
+ * The level a session runs, where that is not the one it asked for. A Claude session's Ultra is Max
+ * with ultracode on, and it is Ultra only while Claude Code says ultracode is applied: on a model that
+ * cannot run it the session keeps the request and runs Max. Every other level, and every other
+ * harness's Ultra, is the level asked for.
+ */
+export function effortInForce(kind: AgentKind, effort: string | null, init?: { ultracodeAvailable?: boolean; ultracodeApplied?: boolean } | null): string | null {
+  if (kind !== "claude" || effort !== "ultra") return effort;
+  return init?.ultracodeAvailable === true && init.ultracodeApplied === true ? "ultra" : "max";
 }

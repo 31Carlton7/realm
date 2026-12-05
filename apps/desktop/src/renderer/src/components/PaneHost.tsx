@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent, type JSX } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type JSX } from "react";
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle } from "react-resizable-panels";
 import { allItems, clampPanelShare, findLeaf, firstLeaf, minRoomOf, primaryLeaves, tabOwner, type Item, type Layout, type LayoutLeaf, type LayoutSplit, type Room } from "@realm/contracts";
 import type { DropEdge } from "../state/store";
@@ -13,6 +13,9 @@ import { useChord } from "./sidebar/use-sidebar-model";
 import { isRealmPaneDrag, REALM_ITEM_TYPE, REALM_NEW_SESSION_TYPE } from "./drag-types";
 import { nextWarmPanes, type WarmPanes } from "./warm-panes";
 
+/** The longest the session's content is held after it is shown again: the width transition's own length, with room to spare. */
+const SESSION_BACK_MS = 700;
+
 export type PaneHostProps = {
   layout: Layout; items: Item[]; focusedLeafId: string | null;
   /** The view's FOCUSED pane (⌘⇧F). When set — and still present in `layout` — that pane fills the
@@ -26,6 +29,10 @@ export type PaneHostProps = {
    *  MOUNTED — a browser's page, a terminal's scrollback and an agent's hold on them stay — and is not
    *  drawn, and the main panes take its width. */
   panelPlace?: PanelPlace;
+  /** The session put away (`sessionHidden`): with the panel beside, it takes the host's width and the
+   *  main panes slide out, their content held at the width it had. `sessionPill` rides at the panel's foot. */
+  sessionHidden?: boolean;
+  sessionPill?: JSX.Element;
   /** The panel put away (the toggle at the window's top right), for a host given no `panelPlace`. */
   sidePanesHidden?: boolean;
   /** The panel's share of the host, for the frame before the host has measured itself. */
@@ -255,20 +262,51 @@ export function PaneHost(p: PaneHostProps) {
 
   const roomWidth = room?.width ?? 0;
   const need = shownMain ? minRoomOf(shownMain).width : 0;
-  const panelStyle = place.kind === "beside"
+  const sessionAway = !!p.sessionHidden && place.kind === "beside";
+  // The main panes' width while they are in view, kept for the slide out: their content holds it, so
+  // the column narrows over a picture that does not reflow.
+  const mainBox = useRef<HTMLDivElement>(null);
+  const mainWidth = useRef(0);
+  // Coming back, the content holds that width as it does going out, until the column has finished
+  // widening (`sessionBack`, the panel's width transition ending), so it slides in rather than reflowing.
+  const [sessionBack, setSessionBack] = useState(false);
+  const wasAway = useRef(false);
+  useLayoutEffect(() => {
+    if (wasAway.current && !sessionAway) setSessionBack(true);
+    wasAway.current = sessionAway;
+  }, [sessionAway]);
+  useEffect(() => {
+    if (!sessionBack) return;
+    // The transition's end is the usual cue; with motion reduced there is none, so a timer backs it up.
+    const timer = setTimeout(() => setSessionBack(false), SESSION_BACK_MS);
+    return () => clearTimeout(timer);
+  }, [sessionBack]);
+  const sessionHeld = sessionAway || sessionBack;
+  useLayoutEffect(() => {
+    // Not on the render that brings the column back: its box has no width yet, and the hold needs the old one.
+    if (!sessionHeld && mainBox.current && mainBox.current.offsetWidth > 0) mainWidth.current = mainBox.current.offsetWidth;
+  });
+  const panelStyle = place.kind === "beside" && !sessionAway
     ? (place.width > 0 ? { width: place.width } : { width: `${clampPanelShare(p.panelShare) * 100}%` })
     : undefined;
   return (
     <OwnerCueContext.Provider value={cue}>
-      <div className="panehost" ref={host} data-zoomed={zoomed ? true : undefined} data-panel={panel ? place.kind : undefined} inert={p.covered || undefined}>
-        {shownMain && <div key="main" className="view-main">{renderNode(shownMain)}</div>}
-        {panel && place.kind === "beside" && (
+      <div className="panehost" ref={host} data-zoomed={zoomed ? true : undefined} data-panel={panel ? place.kind : undefined} data-session-away={sessionAway || undefined} data-session-back={sessionBack || undefined} inert={p.covered || undefined}>
+        {shownMain && (
+          <div key="main" ref={mainBox} className="view-main" inert={sessionAway || undefined}
+            style={sessionHeld && mainWidth.current > 0 ? { "--session-w": `${mainWidth.current}px` } as CSSProperties : undefined}>
+            {renderNode(shownMain)}
+          </div>
+        )}
+        {panel && place.kind === "beside" && !sessionAway && (
           <PanelEdge key="edge" width={place.width} roomWidth={roomWidth} need={need} column={column} onResize={p.onResizePanel ?? (() => {})} />
         )}
         {panel && (
           <div key="panel" id="side-panel" ref={column} className="view-panel" data-full={place.kind === "full" || undefined}
-            hidden={!panelDrawn || undefined} style={panelStyle}>
+            hidden={!panelDrawn || undefined} style={panelStyle}
+            onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === "width") setSessionBack(false); }}>
             {renderNode(panel)}
+            {sessionAway && p.sessionPill}
           </div>
         )}
       </div>
@@ -295,7 +333,7 @@ export function PaneHost(p: PaneHostProps) {
       const refusal = !n.tabs && p.splitRefusal ? (dir: "row" | "col") => p.splitRefusal!(n.id, dir) : undefined;
       return (
         <div className="panel" data-leaf-id={n.id} data-item={n.itemId ?? undefined} data-focused={n.id === p.focusedLeafId || undefined}
-          data-tabbed={tabs ? true : undefined}
+          data-tabbed={tabs ? true : undefined} data-window-top={top || undefined}
           data-first-leaf={n.id === firstLeafId || undefined} data-top-right={n.id === topRightId || undefined}
           data-owner-active={!n.tabs && n.itemId !== null && n.itemId === activeOwner ? true : undefined}
           data-empty={!item || undefined}

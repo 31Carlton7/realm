@@ -1,21 +1,25 @@
-import { Icon } from "@realm/ui";
+import { Icon, type IconName } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from "react";
 import type { DestinationPageKind, Space } from "@realm/contracts";
 import { useApp, useProfileSpaces } from "../../state/store";
 import { Avatar } from "../Avatar";
 import { useDissolve } from "../ScrollFades";
 import { Menu } from "../Menu";
-import { SpaceIcon } from "../SpaceIcon";
+import { SpaceIcon, SpacePicture, useSpacePicture } from "../SpaceIcon";
 import { needsYou, profileWaiting, reorderWithin } from "./model";
+import { ShellGlyph } from "../ShellGlyph";
 import { RailRecording } from "./RailRecording";
 import { useSpaceMenu } from "./space-menu";
-import { useChord, useOrderedSpaces, useSidebarState, useSpaceTint } from "./use-sidebar-model";
+import { useChord, useOrderedSpaces, useSidebarState } from "./use-sidebar-model";
 import { useWarmSpaces } from "./use-warm-spaces";
 
 /** What a space tile carries in a drag, told apart from an item's. */
 const SPACE_DRAG_TYPE = "application/x-realm-space";
 /** Every bare glyph on the rail is drawn at one size; a disc (the avatar, Laya, an update) holds its own. */
-const RAIL_GLYPH = 18;
+const RAIL_GLYPH = 20;
+
+/** The pages reached from the person at the rail's foot, which stays lit while one is up. */
+const isProfilePage = (kind: string | undefined) => kind === "profile-page" || kind === "you-page" || kind === "settings-page";
 
 /**
  * The rail: the app's destinations as a column of icons at the window's left edge (Plan 27), then the
@@ -40,8 +44,8 @@ export function Rail() {
         <RailHome />
         <RailPage kind="library-page" label="Library" />
         <RailPage kind="connections-page" label="Connections" />
-        <RailPage kind="schedules-page" label="Scheduled tasks" />
-        <RailPage kind="code-review-page" label="Code review" />
+        <RailPage kind="schedules-page" label="Schedules" />
+        <RailPage kind="code-review-page" label="Changes" />
       </div>
       <RailSpaces />
       <div className="rail-foot">
@@ -56,20 +60,22 @@ export function Rail() {
   );
 }
 
-/**
- * Home: the way back to the work from wherever the rail has taken you (`goHome`). Not a page, so not
- * a toggle — it is never lit, and it carries no count: a session that needs you says so on its own
- * row, and the Dock's badge keeps the count of what came in while you were away.
- */
 function RailHome() {
   const goHome = useApp((s) => s.goHome);
+  const active = useApp((s) => !s.pageOverlay && s.activeSpaceId !== null);
   const run = useApp((s) => s.run);
   return (
-    <button type="button" className="rail-btn" aria-label="Home" title="Back to your sessions" onClick={() => run(() => goHome())}>
-      <span className="rail-glyph"><Icon name="home" size={RAIL_GLYPH} /></span>
+    <button type="button" className="rail-btn rail-destination" aria-current={active ? "page" : undefined} aria-label="Home" title="Back to your sessions" onClick={() => run(() => goHome())}>
+      <span className="rail-glyph"><ShellGlyph name="home-09" size={RAIL_GLYPH} /></span>
     </button>
   );
 }
+
+const RAIL_DESTINATION_ICONS: Partial<Record<DestinationPageKind, IconName>> = {
+  "library-page": "book-02",
+  "connections-page": "plug-01",
+  "code-review-page": "diff",
+};
 
 /**
  * One destination. A click shows its page over the workspace; the button stays lit while the page is
@@ -85,10 +91,10 @@ function RailPage({ kind, label, count = 0, countLabel }: {
   const openDestinationPage = useApp((s) => s.openDestinationPage);
   const closePageOverlay = useApp((s) => s.closePageOverlay);
   return (
-    <button type="button" className="rail-btn" aria-pressed={open} aria-label={count > 0 ? `${label}, ${countLabel}` : label}
+    <button type="button" className="rail-btn rail-destination" aria-pressed={open} aria-label={count > 0 ? `${label}, ${countLabel}` : label}
       title={label} onClick={() => (open ? closePageOverlay() : openDestinationPage(kind))}>
       <span className="rail-glyph">
-        <Icon name={kind} size={RAIL_GLYPH} />
+        <Icon name={RAIL_DESTINATION_ICONS[kind] ?? kind} size={RAIL_GLYPH} />
         {/* Two digits is what a badge this size sets without going under the type floor; past that
             the exact number is on the page it opens. */}
         {count > 0 && <span className="sb-badge" aria-hidden="true">{count > 99 ? "99+" : count}</span>}
@@ -158,9 +164,9 @@ function RailSpaces() {
           }}
           onDrop={(e) => { e.preventDefault(); drop(sp.id); }} />
       ))}
-      <button type="button" className="rail-btn rail-new-space" aria-label="New space" title="New space"
+      <button type="button" className="rail-btn" aria-label="New space" title="New space"
         onClick={() => openSheet({ kind: "new-space" })}>
-        <span className="rail-glyph"><Icon name="add" size={RAIL_GLYPH} /></span>
+        <span className="rail-glyph"><ShellGlyph name="add" size={RAIL_GLYPH} /></span>
       </button>
     </div>
   );
@@ -170,12 +176,12 @@ function RailSpace({ space, waiting, draggable, over, onDragStart, onDragEnd, on
   space: Space; waiting: number; draggable: boolean; over: boolean;
   onDragStart: () => void; onDragEnd: () => void; onDragOver: (e: DragEvent) => void; onDrop: (e: DragEvent) => void;
 }) {
-  const current = useApp((s) => s.activeSpaceId === space.id);
+  const current = useApp((s) => s.activeSpaceId === space.id && !isProfilePage(s.pageOverlay?.kind));
   const selectSpace = useApp((s) => s.selectSpace);
   const readSpace = useApp((s) => s.readSpace);
   const run = useApp((s) => s.run);
-  const tint = useSpaceTint(space.color);
   const menu = useSpaceMenu(space);
+  const picture = useSpacePicture(space.icon);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const said = waiting > 0 ? `${space.name}, ${waiting} ${waiting === 1 ? "needs" : "need"} you` : space.name;
   const onContextMenu = (e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); };
@@ -188,10 +194,10 @@ function RailSpace({ space, waiting, draggable, over, onDragStart, onDragEnd, on
         onContextMenu={onContextMenu} onClick={() => run(() => selectSpace(space.id))}
         // Started on the way to a click, so a space the background pass has not reached is read sooner.
         onPointerEnter={() => void readSpace(space.id).catch(() => {})}>
-        <span className="rail-glyph">
-          <span className="rail-space-tile" style={tint ? { color: tint } : undefined}><SpaceIcon icon={space.icon} size={RAIL_GLYPH} /></span>
-          {waiting > 0 && <span className="sb-badge" aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span>}
-        </span>
+        {picture
+          ? <span className="rail-space-tile"><SpacePicture src={picture} /></span>
+          : <span className="rail-space-tile" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={16} shell /></span>}
+        {waiting > 0 && <span className="sb-badge" aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span>}
       </button>
       {menuAt && <Menu at={menuAt} label={space.name} onClose={() => setMenuAt(null)} items={menu} />}
     </>
@@ -209,6 +215,7 @@ function RailSpace({ space, waiting, draggable, over, onDragStart, onDragEnd, on
  */
 function RailProfile() {
   const userName = useApp((s) => s.userName);
+  const activePage = useApp((s) => isProfilePage(s.pageOverlay?.kind));
   const activeProfileId = useApp((s) => s.activeProfileId);
   const switchProfile = useApp((s) => s.switchProfile);
   const openNewProfileSheet = useApp((s) => s.openNewProfileSheet);
@@ -234,9 +241,9 @@ function RailProfile() {
   const said = [name, active ? `profile ${active.name}` : "", elsewhere > 0 ? `${elsewhere} waiting in another profile` : ""].filter(Boolean).join(", ");
   return (
     <>
-      <button ref={anchor} type="button" className="rail-btn" aria-label={said} aria-haspopup="menu" aria-expanded={open}
+      <button ref={anchor} type="button" className="rail-btn rail-profile" aria-current={activePage ? "page" : undefined} aria-label={said} aria-haspopup="menu" aria-expanded={open}
         title={elsewhere > 0 ? "Profiles and Settings. Another profile needs you." : "Profiles and Settings"} onClick={() => setOpen((o) => !o)}>
-        <Avatar size={24} />
+        <Avatar size={28} />
         {elsewhere > 0 && <span className="rail-you-dot" aria-hidden="true" />}
       </button>
       {open && (

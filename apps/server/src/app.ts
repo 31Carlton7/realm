@@ -1,4 +1,3 @@
-import { DictationCleaner, type DictationCleanup } from "./dictation/clean";
 import { agentBin } from "./cli/bins";
 import { CliService } from "./cli/service";
 import { CliInstaller } from "./cli/install";
@@ -13,6 +12,7 @@ import { IconGenerationService } from "./icons/service";
 import { ProjectsStore } from "./store/projects";
 import { ItemsStore } from "./store/items";
 import { SettingsStore } from "./store/settings";
+import { LibraryFileDetailsIndex } from "./store/library-file-details";
 import { ArtifactsStore } from "./store/artifacts";
 import { PayloadCompactor } from "./store/payload-compaction";
 import { EventRetention, agentsNeedTheServer } from "./store/event-retention";
@@ -54,7 +54,7 @@ import { homedir } from "node:os";
 import { MachinesStore } from "./store/machines";
 import { SimulatorsStore } from "./store/simulators";
 import { ImageStore } from "./machines/images";
-import { AGENT_LOGIN_HINTS, type BrowserActor, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, goalToolWireName, type GuestSpec } from "@realm/contracts";
+import { AGENT_LOGIN_HINTS, type BrowserActor, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, goalToolWireName, isReadOnlyMode, type GuestSpec } from "@realm/contracts";
 import { QemuManager } from "./machines/qemu-manager";
 import { createDocsAgentProvider } from "./documents/agent-tools";
 import { TextExtractor } from "./documents/text-extract";
@@ -100,6 +100,7 @@ import { ComputerSessionGrants } from "./computer/session-grants";
 import { BrowserAgentService, createRealmAgentProvider, REALM_AGENT_PROVIDER_NAME } from "./browsers/browser-agent";
 import { DelegationEngine } from "./delegation/engine";
 import { announceDelegation } from "./delegation/announce";
+import { DeferredDelegation } from "./delegation/deferred";
 import { AgentRunService } from "./delegation/agent-run";
 import { DelegatedChildren } from "./delegation/children";
 import { Teammates } from "./delegation/teammates";
@@ -131,7 +132,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import type { AgentKind, McpServerStatus, PressureIdleMinutes } from "@realm/contracts";
+import type { AgentKind, AgentModel, McpServerStatus, PressureIdleMinutes } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
 import { AgentMemoryFolders } from "./memory/claude-redirect";
@@ -164,6 +165,7 @@ import { openProject } from "./workspace/open-project";
 import { SchedulesStore } from "./store/schedules";
 import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, endProbes, fakeStandIn, type AdapterRegistry } from "@realm/adapters";
 import { FAKE_BLOCK_SCRIPT } from "./ui/fake-blocks";
+import { FAKE_FILE_SCRIPT } from "./ui/fake-files";
 import { GitInfoService } from "./workspace/git-info";
 import { GitDiffService } from "./workspace/git-diff";
 import { ProjectSearchService } from "./workspace/grep";
@@ -182,6 +184,7 @@ import { UsageService } from "./usage/service";
 import { ForkService } from "./sessions/fork";
 import { FailoverService } from "./sessions/failover";
 import { ImportService } from "./import/service";
+import { defaultRoots } from "./import/sources";
 import { RpcServer } from "./rpc/server";
 import type { ServerOwner } from "./rpc/cli-methods";
 import { registerMethods } from "./rpc/methods";
@@ -233,6 +236,18 @@ export function defaultAdapters(): AdapterRegistry {
       loginHint: "Run `cursor-agent login`.",
       // Cursor's session/new reports availableModels (verified live).
       modelCatalog: true,
+    }),
+    // Measured 2026-12-03 (agy 1.5.23): `session/new` answers a `model` option and a `thought_level`
+    // one (low, medium, high, xhigh), so the picker gets its model and the effort control its levels.
+    "acp:antigravity": new AcpAdapter({
+      kind: "acp:antigravity",
+      bin: agentBin("acp:antigravity"),
+      args: ["acp"],
+      label: "Antigravity",
+      loginHint: AGENT_LOGIN_HINTS["acp:antigravity"],
+      modelCatalog: true,
+      catalogNamesDefault: true,
+      promptSignInError: /Eligibility check failed/i,
     }),
     "acp:gemini": new AcpAdapter({
       kind: "acp:gemini",
@@ -681,7 +696,7 @@ export function defaultAdapters(): AdapterRegistry {
       + "Nothing else moves, and the transcript you already have reads exactly as it did." }],
   },
   // The chart, diagram and comparison blocks an agent writes, which nothing else here can draw.
-  ...FAKE_BLOCK_SCRIPT, {
+  ...FAKE_BLOCK_SCRIPT, ...FAKE_FILE_SCRIPT, {
     // A turn held mid-flight for well over a minute, a word every two seconds. Everything above
     // settles in a burst or a few seconds, and the surfaces that show a session WORKING — its row's
     // mark, here or in another room — have nothing else to pose for long enough to be measured.
@@ -764,12 +779,20 @@ export function defaultAdapters(): AdapterRegistry {
      harnesses — a sub-agent on the real Codex would be a billed turn. Named kinds only, and only with
      the fake on: each probes as that harness with a scripted catalog and runs the script above. */
   if (process.env.REALM_ENABLE_FAKE_AGENT === "1" && reg.fake) {
-    const catalogs: Partial<Record<AgentKind, { id: string; label: string }[] | null>> = {
+    // Codex's levels as its models_cache.json listed them on 2026-12-01: Luna stops at max, and the
+    // other two go on to ultra.
+    const upToMax = ["low", "medium", "high", "xhigh", "max"];
+    const catalogs: Partial<Record<AgentKind, AgentModel[] | null>> = {
       claude: null,
-      codex: [{ id: "gpt-6-luna", label: "GPT-6 Luna" }, { id: "gpt-6-astra", label: "GPT-6 Astra" }, { id: "gpt-5.6-sol", label: "GPT-5.6 Sol" }],
+      codex: [{ id: "gpt-6-luna", label: "GPT-6 Luna", efforts: upToMax, defaultEffort: "medium" },
+        { id: "gpt-6-astra", label: "GPT-6 Astra", efforts: [...upToMax, "ultra"], defaultEffort: "low" },
+        { id: "gpt-5.6-sol", label: "GPT-5.6 Sol", efforts: [...upToMax, "ultra"], defaultEffort: "medium" }],
     };
     for (const kind of (process.env.REALM_FAKE_STANDS_IN ?? "").split(",").map((k) => k.trim()) as AgentKind[]) {
-      if (kind in catalogs) reg[kind] = fakeStandIn(reg.fake as FakeAdapter, kind, catalogs[kind] ?? null);
+      // Claude's stand-in answers about Ultra as Claude Code 2.1.333 did on 2026-12-01: Haiku 4.5
+      // cannot run it, and the other models Realm lists can.
+      if (kind in catalogs) reg[kind] = fakeStandIn(reg.fake as FakeAdapter, kind, catalogs[kind] ?? null,
+        kind === "claude" ? (model) => model !== "claude-haiku-4-5" : undefined);
     }
   }
   return reg;
@@ -853,10 +876,6 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *  on purpose so tests and live-check scripts never make one; the real server process (`main.ts`)
    *  passes `generateSessionTitle`. */
   titleGenerator?: (text: string) => Promise<string>;
-  /** Tidies a dictated prompt when Settings ▸ Dictation ▸ Clean up dictation is on (`dictation/clean.ts`).
-   *  A billed call, but one the person asks for by turning the switch on and talking, so `main.ts`
-   *  passes it even with the scripted agent on; a test passes a fake, or none. */
-  dictationCleanup?: DictationCleanup;
   /** A meeting's live answers. Unset, `meetings.answer` says they are not available. */
   liveAnswers?: LiveAnswerModel;
   /** One call answering BOTH of a settle's model-written fields — the summary and the prompter's
@@ -1066,11 +1085,13 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   // Plan 22: the preview listener guides and PDFs are framed from. Its root lookup is late-bound to
   // the service below (a workspace id → its checkout), which is the only thing it needs to know.
-  const preview = new DocumentPreviewServer({ rootOf: (id) => documents.rootOfWorkspace(id), readsOutside: (id, abs) => documents.readsOutside(id, abs) });
+  const preview = new DocumentPreviewServer({ rootOf: (id) => documents.rootOfWorkspace(id), readsOutside: (id, abs) => documents.readsOutside(id, abs),
+    viewerReads: (abs) => documents.viewerReads(abs) });
   const documents: DocumentService = new DocumentService({
     db, rpc, spaces, items, environments, documents: new DocumentsStore(db), preview,
     // Late-bound like `preview`: the index is built further down, and is asked only once a pane reads.
     recorded: (abs) => artifacts.records(abs),
+    guideProgressChanged: (abs) => { if (artifacts.records(abs)) libraryDetails.enqueue(abs); },
   });
   // W2: the one slice of the spaces/profiles world the scoped services (skills, MCP, memory) may see.
   // A seam rather than the store so each service declares exactly the questions it asks.
@@ -1085,7 +1106,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     home: opts.home, userHome: opts.userHome, codexHome: opts.codexHome, settings, scopes: scopeSeam,
     // The space's own folder, for its project-level skill directories. A space whose folder is gone
     // reads as project-less rather than failing the scan — the rest of the roots are still valid.
-    spaces: { folderPathOf: (spaceId: string): string | null => spaces.get(spaceId)?.folderPath ?? null },
+    spaces: {
+      folderPathOf: (spaceId: string): string | null => spaces.get(spaceId)?.folderPath ?? null,
+      projectRootsOf: (spaceId: string): string[] => projects.list(spaceId).map((p) => p.rootPath),
+    },
   });
   // User-defined slash commands: `<space folder>/commands`, `<REALM_HOME>/commands`, and (read-only)
   // `~/.claude/commands`. Same `spaces` seam and same `claudeDir` override the skills and memory
@@ -1377,8 +1401,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     },
   });
   hubElicit = createHubElicitation({ broker: browserBroker, serverName: (id) => mcpServersStore.get(id)?.name ?? null });
-  const artifacts = new ArtifactsStore(db, settings);
-  const libraryFiles = new LibraryFilesStore(db, opts.home);
+  const libraryDetails = new LibraryFileDetailsIndex(db, () => rpc.broadcast("library.details.changed", {}), process.env.REALM_VIDEO_METADATA_BIN);
+  const artifacts = new ArtifactsStore(db, settings, libraryDetails);
+  const libraryFiles = new LibraryFilesStore(db, opts.home, (path) => libraryDetails.enqueue(path));
   const sessionEvents = new SessionEventsStore(db, artifacts);
   // Hoisted: `defaultAdapters()` builds live adapter instances, and failover must check membership
   // against the SAME registry the session service starts agents from — two registries would let a
@@ -1469,7 +1494,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const goals: GoalService = new GoalService({
     rpc, goals: new GoalsStore(db),
     deliver: (sessionId, text, tag) =>
-      sessions.send(sessionId, { text, attachments: [], ...(tag === "goal-start" ? {} : { goal: tag === "goal-budget" ? "budget" as const : "continuation" as const }) }),
+      sessions.send(sessionId, { text, attachments: [], ...(tag === "goal-start" ? {} : { goal: tag === "goal-budget" ? "budget" as const : "continuation" as const }) }, tag === "goal-start" ? "auto" : "queue"),
+    // Goal mode runs on the permission new sessions get, the way leaving Plan from a phone does.
+    leaveReadOnly: async (sessionId) => {
+      const s = sessionsStore.get(sessionId);
+      if (s && isReadOnlyMode(s.permissionMode)) {
+        await sessions.setOptions(sessionId, { permissionMode: resolveDefaultPermissionMode(s.agentKind, settings.get(DEFAULT_PERMISSION_MODE_KEY)) });
+      }
+    },
     queued: (sessionId) => sessions.queuedFor(sessionId).length > 0,
     dropQueued: (sessionId) => sessions.dropGoalTurns(sessionId),
     // A goal started or resumed on a session whose agent connected before it: say the list changed,
@@ -1491,6 +1523,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     items, browsers: browsersStore, bridge: browserBridge, terminals, simulators, home: opts.home,
     documents: { get: (id) => documents.get(id), rootOfWorkspace: (id) => documents.rootOfWorkspace(id), read: async (id, path) => (await documents.read(id, path)).text },
   });
+  const deferred = new DeferredDelegation(db);
   const sessions = new SessionService({ db, rpc, tabs: tabContext, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
     accounts: {
       envFor: (kind, accountId) => accounts.envFor(kind, accountId),
@@ -1522,6 +1555,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     backgroundShells: () => resourcesLate?.backgroundShells() ?? Promise.resolve(new Set<string>()),
     teammates: { joinedNote: (id) => teammates?.joinedNote(id) ?? "" },
     uncollectedNote: (id) => agentRuns?.uncollectedNote(id) ?? "",
+    deferred, liveDelegatedRuns: (id) => delegationEngine.liveRuns(id),
+    passMentions: async (id, text, refs) => {
+      const woken = team && refs.some((r) => r.kind === "role") ? await team.passMentioned(id, text, refs) : refs;
+      return woken.some((r) => r.kind === "agent") && teammates ? teammates.passMentioned(id, text, woken) : woken;
+    },
     teammateHome: {
       contextFor: (id) => team?.contextFor(id), seen: (session) => team?.seen(session),
       compactWindowFor: (id) => team?.compactWindowFor(id),
@@ -1571,7 +1609,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   browserAgents = new BrowserAgentService({ settings, sessions, rpc, engine: delegationEngine, skillsRoot: skills.root, fallbackKind: opts.browserAgent?.fallbackKind, timeouts: opts.browserAgent?.timeouts });
   agentRuns = new AgentRunService({ settings, sessions, rpc, engine: delegationEngine, environments: envService, skills, otherDelegation: browserAgents,
-    fallbackKind: opts.agentRun?.fallbackKind ?? opts.browserAgent?.fallbackKind, timeouts: opts.agentRun?.timeouts, maxDepth: opts.agentRun?.maxDepth,
+    deferred, fallbackKind: opts.agentRun?.fallbackKind ?? opts.browserAgent?.fallbackKind, timeouts: opts.agentRun?.timeouts, maxDepth: opts.agentRun?.maxDepth,
     // A model named by a delegating agent resolves against the same probe rows the model picker
     // draws, so "GPT-6 Luna" in a tool call and "GPT-6 Luna" in the picker are the same model.
     // `refresh` is only reached once the rows are too old to trust a "no such model", so it forces:
@@ -1582,6 +1620,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // Children named before they were named by their task wear "Agent: <first line>"; renamed once,
   // here, wherever that string is still exactly what both rows say.
   agentRuns.retitleLegacyChildren();
+  agentRuns.recoverDeferredReports();
   agentRuns.settleCutOffChildren();
   browserAgents.retitleLegacyChildren();
   // A teammate the person adds is `agent_start` with the person asking (`delegation/teammates.ts`).
@@ -1876,7 +1915,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   // Spend and activity for Settings → Usage, and the budget watcher behind it. Reads only; the one
   // thing it writes is the budget row, and the one thing it emits is a threshold notification.
-  usage = new UsageService({ db, settings, catalog: modelCatalog, notifications });
+  usage = new UsageService({ db, settings, catalog: modelCatalog, notifications,
+    codexHome: opts.codexHome ?? (opts.userHome ? join(opts.userHome, ".codex") : null) });
   // Session forks (Plan 16 W3). `createSession` is SessionService's own create — the fork's session
   // is a session like any other (item, broadcast, adapter check), just dispatched by "fork".
   forks = new ForkService({ adapters: adapterRegistry, checkpoints: new CheckpointsStore(db), environments, envService, worktrees,
@@ -1896,9 +1936,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   // Importing the agent CLIs' own history (transcripts, memory folders, skills). Reads ~/.claude,
   // ~/.codex and ~/.cursor and never writes them; everything it produces lands in this database or
-  // under Realm's home. `roots` is left at its default here and overridden only by tests.
+  // under Realm's home.
+  const importRoots = defaultRoots(opts.userHome ?? opts.home);
+  if (opts.claudeDir) importRoots.claude = opts.claudeDir;
+  if (opts.codexHome) importRoots.codex = opts.codexHome;
   const imports = new ImportService({ home: opts.home, db, rpc, spaces, profiles, projects, environments,
-    sessions: sessionsStore, events: sessionEvents, items, settings, memory });
+    sessions: sessionsStore, events: sessionEvents, items, settings, memory, roots: importRoots });
   const ships = new ShipsStore(db);
   const gitWrite = new GitWriteService({ shipLog: (entry) => {
     ships.record(entry);
@@ -1974,6 +2017,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     partitions: () => profiles.list().map((p) => ({ name: p.name, browserPartition: p.browserPartition })),
     laya,
     claudeDir: claudeConfigDir,
+    claudeFolders: () => [
+      ...spaces.listAll().map((sp) => sp.folderPath),
+      ...(db.prepare("SELECT DISTINCT e.path FROM sessions s JOIN environments e ON e.id = s.environment_id WHERE s.agent_kind = 'claude'").all() as { path: string }[]).map((r) => r.path),
+    ],
     pnpmStore: opts.userHome ? join(opts.userHome, "Library", "pnpm", "store") : null,
     measurer: opts.storage?.diskUsageBin ? extentMeasurer(opts.storage.diskUsageBin) : allocationMeasurer(),
   });
@@ -1998,6 +2045,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // One fixed folder for every summary turn: an agent CLI remembers each folder it is started in.
     cwd: join(opts.home, "meeting-summary"),
   }) });
+  let drainTimer: ReturnType<typeof setInterval> | undefined;
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user,
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
@@ -2008,7 +2056,6 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     owner,
     appViews: new AppViewService({ views: appViews, hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
     codeReview,
-    dictation: new DictationCleaner({ settings, cleanup: opts.dictationCleanup }),
     memoryLearning: memoryLearner,
     summaries,
     /* A drain was accepted: watch for quiescence and close once it holds. The watcher owns the clock
@@ -2019,11 +2066,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const drain = new Drain({
         counts: () => ({ working: sessions.statusCounts().working, activeRuns: runs.activeCount() }),
         now: () => Date.now(),
-        close: () => { clearInterval(timer); void closeApp(); },
+        close: () => { clearInterval(drainTimer); void closeApp(); },
         log: (line) => console.error(line),
       });
-      const timer = setInterval(() => drain.tick(), DRAIN_TICK_MS);
-      timer.unref?.();
+      drainTimer = setInterval(() => drain.tick(), DRAIN_TICK_MS);
+      drainTimer.unref?.();
       drain.tick();
     },
   });
@@ -2033,6 +2080,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // AFTER markStaleOnBoot, which is what turns a session that was mid-turn back into a resumable
   // row — recovery reconciles each live run against that reconciled world, not the pre-boot one.
   runs.recoverOnBoot();
+  sessions.recoverDeferredDeliveries();
   // …and only then does the clock start. A schedule that came due while the app was closed fires on
   // this first tick, and it must not race the recovery that decides which runs are still alive.
   schedules.start();
@@ -2138,6 +2186,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // dispose gives them, and would hold the quit for the probe's own timeout. No new one starts after.
     sessions.stopProbing();
     endProbes();
+    await imports.close();
     search.stop(); // before db.close: the backfill loop must not start a chunk on a closing handle
     claudeBackfill?.stop(); // likewise for Claude's memory: no run starts on a closing handle
     payloadCompactor.stop(); // likewise its batches
@@ -2145,6 +2194,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     schedules?.close(); // before runs: a tick must not create a run on a service that is stopping
     team?.close(); // and a teammate's clock turn must not stop a session on one
     runs?.close(); // likewise: an in-flight dispatch must not write to a closing handle
+    agentRuns?.close();
     codeReview?.close(); // and a reviewer settling now must not write its findings to one
     summaries?.close(); // a debounced recap must not fire onto a closing handle, or outlive the process
     memoryLearner?.close(); // likewise a session's quiet timer
@@ -2186,9 +2236,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     remote.close();
     await access?.close();
     await rpc.close();
+    // After the socket, so no late `daemon.drain` can start another, and before the database closes.
+    clearInterval(drainTimer);
     // Again, for a probe that was already past `stopProbing` and still resolving its CLI then, and
     // spawned while the steps above ran.
     endProbes();
+    await libraryDetails.close();
     db.close();
   };
 

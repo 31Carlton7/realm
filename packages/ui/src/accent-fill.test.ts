@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { contrast, hexToOklch, parseOklch as parse, type Oklch } from "@realm/contracts";
 import { accentFill, FILL_BUDGET, ON_ACCENT_TARGET, WHITE } from "./accent-fill";
-import { CODEX_LIGHT_SEED } from "./codex-theme";
 import { CONTRAST_FLOOR, THEMES, themeVars } from "./themes";
 import type { Mode } from "./theme";
 
-const FILLS = ["--accent-fill", "--accent-fill-hover", "--accent-fill-press"] as const;
+const DELTAS = ["--accent-hover-delta", "--accent-press-delta"] as const;
 
 const faces = (): [string, Mode][] =>
   THEMES.flatMap((t) => (["dark", "light"] as const).filter((m) => t[m]).map((m) => [t.name, m] as [string, Mode]));
@@ -13,30 +12,30 @@ const faces = (): [string, Mode][] =>
 describe("a word on a filled accent control reads at AA", () => {
   it.each(faces())("%s %s: the label clears 4.5 : 1 on the fill, its hover and its press", (name, mode) => {
     const v = themeVars(name, mode);
-    const label = parse(v["--rl-accent-contrast"]!);
-    for (const token of FILLS) {
-      expect(contrast(label, parse(v[token]!)), `${name}/${mode} ${token}`).toBeGreaterThanOrEqual(CONTRAST_FLOOR.onAccent);
+    const label = parse(v["--on-accent"]!);
+    const fill = parse(v["--accent-fill"]!);
+    for (const delta of [0, ...DELTAS.map((token) => Number(v[token]))]) {
+      expect(contrast(label, { ...fill, l: fill.l + delta }), `${name}/${mode}`).toBeGreaterThanOrEqual(CONTRAST_FLOOR.onAccent);
     }
   });
 
   it.each(faces())("%s %s: the label on a destructive button clears 4.5 : 1 at rest, hover and press", (name, mode) => {
     const v = themeVars(name, mode);
-    const label = parse(v["--rl-danger-contrast"]!);
+    const label = parse(v["--on-danger"]!);
     for (const token of ["--danger-fill", "--danger-fill-hover", "--danger-fill-press"]) {
       expect(contrast(label, parse(v[token]!)), `${name}/${mode} ${token}`).toBeGreaterThanOrEqual(CONTRAST_FLOOR.onAccent);
     }
   });
 
-  it("keeps Codex's own pairing: its exact blue, black on it, and a press that brightens instead of darkening", () => {
-    // Codex writes black on #3a83f7 (5.8 : 1). Darkening that for a press, as a white-label button
-    // does, takes it to 3.7. THE mutant: flip `away` in accentFill and this press goes dark.
-    const v = themeVars("codex", "light");
-    const accent = hexToOklch(CODEX_LIGHT_SEED.accent);
-    expect(parse(v["--accent"]!).l).toBeCloseTo(accent.l, 3);
-    expect(parse(v["--accent-fill"]!).l).toBeCloseTo(accent.l, 3);
-    expect(parse(v["--rl-accent-contrast"]!).l).toBe(0);
-    expect(parse(v["--accent-fill-press"]!).l).toBeGreaterThan(parse(v["--accent-fill-hover"]!).l);
-    expect(parse(v["--accent-fill-hover"]!).l).toBeGreaterThan(parse(v["--accent-fill"]!).l);
+  it("under a dark label keeps the exact accent, and a press brightens instead of darkening", () => {
+    // Black on #3a83f7 is 5.8 : 1. Darkening that for a press, as a white-label button does, takes
+    // it to 3.7. THE mutant: flip `away` in accentFill and this press goes dark.
+    const accent = hexToOklch("#3a83f7");
+    const f = accentFill(accent, { dark: { l: 0, c: 0, h: 0 }, prefer: "dark" });
+    expect(f.fill.l).toBeCloseTo(accent.l, 3);
+    expect(f.label.l).toBe(0);
+    expect(f.press.l).toBeGreaterThan(f.hover.l);
+    expect(f.hover.l).toBeGreaterThan(f.fill.l);
   });
 });
 

@@ -8,20 +8,20 @@
  * vendor's drawing, and Realm only offers the ground it stands on.
  */
 
-/** Spec variable → the Realm token it is read from. The backgrounds start at `--surface` because that
+/** Spec variable → the Realm token it is read from. The backgrounds start at `--canvas` because that
  *  is the ground Realm lays a view on; a view that paints `--color-background-primary` disappears
  *  into it rather than drawing a slab of another colour. */
 const COLOR_TOKENS: Record<string, string> = {
-  "--color-background-primary": "--surface",
-  "--color-background-secondary": "--inset",
-  "--color-background-tertiary": "--hover",
+  "--color-background-primary": "--canvas",
+  "--color-background-secondary": "--fill-1",
+  "--color-background-tertiary": "--fill-2",
   "--color-background-inverse": "--ink",
-  "--color-background-ghost": "--hover",
+  "--color-background-ghost": "--fill-2",
   "--color-background-info": "--accent-tint",
   "--color-background-danger": "--red-tint",
   "--color-background-success": "--green-tint",
   "--color-background-warning": "--orange-tint",
-  "--color-background-disabled": "--inset",
+  "--color-background-disabled": "--fill-1",
   "--color-text-primary": "--ink",
   "--color-text-secondary": "--ink-2",
   "--color-text-tertiary": "--ink-3",
@@ -34,9 +34,9 @@ const COLOR_TOKENS: Record<string, string> = {
   "--color-text-ghost": "--ink-3",
   "--color-border-primary": "--line-strong",
   "--color-border-secondary": "--line",
-  "--color-border-tertiary": "--line-soft",
+  "--color-border-tertiary": "--line",
   "--color-border-inverse": "--ink",
-  "--color-border-ghost": "--line-soft",
+  "--color-border-ghost": "--line",
   "--color-border-info": "--accent",
   "--color-border-danger": "--red",
   "--color-border-success": "--green",
@@ -52,9 +52,9 @@ const COLOR_TOKENS: Record<string, string> = {
   "--font-sans": "--font-sans",
   "--font-mono": "--font-mono",
   "--shadow-hairline": "--shadow-hairline",
-  "--shadow-sm": "--shadow-pill",
-  "--shadow-md": "--shadow-card",
-  "--shadow-lg": "--shadow-overlay",
+  "--shadow-sm": "--shadow-sm",
+  "--shadow-md": "--shadow-md",
+  "--shadow-lg": "--shadow-lg",
 };
 
 /** The type ladder and radii as values — Realm's rungs (design.md: nine sizes, the radius ladder),

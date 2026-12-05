@@ -8,7 +8,7 @@ interface PickedFile { path: string; mime: string; name: string; size: number }
 type NativeMenuItem =
   | { type: "separator" }
   | { separator: true }
-  | { id?: string; label: string; enabled?: boolean; checked?: boolean; accelerator?: string; toolTip?: string; icon?: string; submenu?: NativeMenuItem[] };
+  | { id?: string; label: string; enabled?: boolean; checked?: boolean; accelerator?: string; toolTip?: string; icon?: string; iconColor?: boolean; submenu?: NativeMenuItem[] };
 interface Window {
   realm: {
     port: number; home: string;
@@ -36,7 +36,10 @@ interface Window {
      *  every bridge: jsdom has none. */
     quickChatPanel?: {
       hide(): void;
+      fit(height: number): void;
+      shapes(payload: { shapes: { x: number; y: number; width: number; height: number; radius: number; squircle?: boolean; alpha?: number }[]; width: number; height: number }): void;
       opening(): Promise<boolean>;
+      blurDismisses?(): Promise<boolean>;
       onShown(cb: () => void): () => void;
       shortcut(): Promise<import("@realm/contracts").QuickChatShortcutState>;
       setShortcut(chord: string | null): Promise<import("@realm/contracts").QuickChatShortcutState>;
@@ -139,9 +142,10 @@ interface Window {
     keys?: {
       state(): Promise<import("@realm/contracts").GlobalKeysState>;
       setDoubleTap(on: boolean): Promise<void>;
-      setDoubleTapSide(side: import("@realm/contracts").CommandSide): Promise<void>;
+      setDoubleTapSide(side: import("@realm/contracts").DoubleTapModifier): Promise<void>;
       setHold(key: import("@realm/contracts").HoldKey): Promise<void>;
       setAssistant(on: boolean): Promise<void>;
+      setAssistantTyping(on: boolean): Promise<void>;
       watch(on: boolean): void;
       onEvent(cb: (event: import("@realm/contracts").GlobalKeysEvent) => void): () => void;
       onState(cb: (state: import("@realm/contracts").GlobalKeysState) => void): () => void;
@@ -253,10 +257,12 @@ interface Window {
       /** What is there, absolute, read as an agent writes a path (`~/…`, relative to `base`, a
        *  `file://` URL, `out.ts:42`); null when nothing is. Optional: a late bridge. */
       resolve?(path: string, base?: string): Promise<string | null>;
-      /** Finder's own icon as a data URL, read off this machine. Null when it cannot be read. */
-      finderIcon(): Promise<string | null>;
+      /** The file manager's own icon as a data URL; null where there is none. Optional: a late bridge. */
+      fileManagerIcon?(): Promise<string | null>;
       /** Copy it where the user points; the saved path, or null when they cancelled. */
       saveCopy(path: string): Promise<string | null>;
+      /** A PNG drawn here (the viewer's marked copy), saved where the user points. Optional. */
+      saveImage?(bytes: Uint8Array, name: string): Promise<string | null>;
       /** Typeset it as a PDF and save that where the user points (main/print-pdf.ts). Optional. */
       savePdf?(path: string): Promise<string | null>;
       /** Quick Look, Share and drag-out (main/file-actions.ts). Optional, like every bridge. */
@@ -399,8 +405,9 @@ interface Window {
       search(id: string, query: string): Promise<string | null>;
       historyMenu(id: string, dir: "back" | "forward", at: { x: number; y: number }): Promise<void>;
       /** Arms the element picker. See `BrowserHostBridge` for the promise's lifetime. */
-      pickElement(id: string): Promise<import("@realm/contracts").BrowserPickedElement | null>;
+      pickElement(id: string, accent?: string, design?: import("@realm/contracts").DesignTheme): Promise<import("@realm/contracts").BrowserPickedElement | null>;
       cancelPick(id: string): Promise<void>;
+      setDesignPending(id: string, pending: boolean): Promise<void>;
       /** Plan 26 W7d: annotate — pending until Send in the page's toolbar, or the session ends. */
       annotate(id: string, accent?: string, dir?: string | null): Promise<import("@realm/contracts").BrowserAnnotateResult>;
       cancelAnnotate(id: string): Promise<void>;
@@ -427,6 +434,9 @@ interface Window {
       onFound(cb: (m: import("@realm/contracts").BrowserFindResult) => void): () => void;
       /** ⌘F pressed inside a pane's page, which this window never hears directly. */
       onFindRequest(cb: (m: { browserId: string }) => void): () => void;
+      devtools(id: string, action: "open" | "close" | "toggle" | "state"): Promise<boolean>;
+      setDevToolsBounds(id: string, rect: { x: number; y: number; width: number; height: number }, dpr: number, visible: boolean): void;
+      onDevTools(cb: (m: { browserId: string; open: boolean }) => void): () => void;
       zoom(id: string, step: "in" | "out" | "reset" | null): Promise<number>;
       print(id: string): Promise<void>;
       setDevice(id: string, preset: "phone" | "tablet" | "desktop" | null): Promise<void>;
@@ -452,9 +462,11 @@ type UpdateState =
 interface UpdateStatus { version: string; state: UpdateState }
 /** Mirrors WhatsNew in main/whats-new.ts and ReleaseNotes in main/whats-new-notes.ts. */
 interface WhatsNewSpan { text: string; strong?: true; code?: true }
+interface WhatsNewRelease { version: string; date: string | null; groups: { title: string | null; items: WhatsNewSpan[][] }[]; tour?: string; image?: string; duration?: string; layout?: string }
 interface WhatsNew {
   version: string;
-  notes: { version: string; date: string | null; groups: { title: string | null; items: WhatsNewSpan[][] }[] } | null;
+  notes: WhatsNewRelease | null;
+  earlier: WhatsNewRelease[];
   url: string;
 }
 /** Mirrors TccRow in main/tcc.ts — the Permissions tab's row payload. */

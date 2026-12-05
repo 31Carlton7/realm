@@ -1,0 +1,160 @@
+/* First run uses the Realm palette even when the workspace uses another theme. */
+:where(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet),
+:root {
+  --page: #17181a;
+  --canvas: #1c1d1f;
+  --prompter-ground: oklch(0.26 0.006 271.191);
+  --ink: #f2f3f4;
+  --ink-2: #a5a8ad;
+  --ink-3: #6c6f75;
+  --accent: #3d9aff;
+  --accent-ink: #7ec0ff;
+  --accent-tint: rgb(61 154 255 / 0.16);
+  --accent-fill: #006fd0;
+  --accent-hover-step: 0.06;
+  --danger-fill: #ca3a44;
+  --danger-fill-hover: oklch(from var(--danger-fill) calc(l - 0.04) c h);
+  --danger-fill-press: oklch(from var(--danger-fill) calc(l - 0.09) c h);
+  --green: #3cbb72;
+  --green-tint: rgb(60 187 114 / 0.16);
+  --orange: #f68f3c;
+  --orange-tint: rgb(246 143 60 / 0.16);
+  --red: #ee5c61;
+  --red-tint: rgb(238 92 97 / 0.16);
+
+  --ink-2-base: var(--ink-2);
+  --ink-3-base: var(--ink-3);
+  --ink-rgb: 242 243 244;
+  --fill-1: rgb(var(--ink-rgb) / 0.05);
+  --fill-2: rgb(var(--ink-rgb) / 0.08);
+  --fill-3: rgb(var(--ink-rgb) / 0.12);
+  /* Each fill's alpha as a share of the ink, and the fill laid over the canvas as one solid colour.
+     A wallpaper's dither shows through an alpha, so a surface over a wall takes the solid (main.css,
+     "Over a wall"). A theme that writes the fills writes their shares (palette-colours.ts). */
+  --fill-1-mix: 5%;
+  --fill-2-mix: 8%;
+  --fill-3-mix: 12%;
+  --fill-1-solid: color-mix(in srgb, var(--ink) var(--fill-1-mix), var(--canvas));
+  --fill-2-solid: color-mix(in srgb, var(--ink) var(--fill-2-mix), var(--canvas));
+  --fill-3-solid: color-mix(in srgb, var(--ink) var(--fill-3-mix), var(--canvas));
+  --line: rgb(var(--ink-rgb) / 0.08);
+  --line-strong: rgb(var(--ink-rgb) / 0.16);
+  --accent-hover-delta: -0.04;
+  --accent-press-delta: -0.09;
+  --accent-fill-hover: oklch(from var(--accent-fill) calc(l + var(--accent-hover-delta)) c h);
+  --accent-fill-press: oklch(from var(--accent-fill) calc(l + var(--accent-press-delta)) c h);
+  --on-accent: var(--on-media);
+  --on-danger: var(--on-media);
+  --on-media: #ffffff;
+  --scrim: rgb(0 0 0 / 0.5);
+  --claude: #e0896b;
+  --claude-2: #a5604a;
+  --codex: #1fbf95;
+  --codex-2: #17705a;
+  --space-identity: #7c6cff;
+  --terminal-ground: var(--canvas);
+  --terminal-ink-dim: oklch(from var(--on-media) l c h / 0.32);
+  --tab-on: var(--fill-3);
+  --tabs-ground: transparent;
+  --prompter-fill: linear-gradient(var(--fill-1), var(--fill-1)), color-mix(in srgb, var(--canvas) 96%, transparent);
+}
+
+:root[data-mode="light"] :where(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet),
+:root[data-mode="light"] {
+  --page: #f6f6f6;
+  --canvas: #ffffff;
+  --prompter-ground: oklch(1 0 0);
+  --ink: #1a1c1f;
+  --ink-2: #606163;
+  --ink-3: #8e8f90;
+  --accent: #3a83f7;
+  --accent-ink: #2c67c5;
+  --accent-tint: #e8f3fe;
+  /* White on the accent, as the mockup's .btn.primary draws it; white on #3a83f7 is 3.6:1, so the
+     fill is the accent deepened until white clears 5:1 (`accentFill`). Hover and press deepen further. */
+  --accent-fill: #216adc;
+  --accent-hover-step: -0.06;
+  --danger-fill: #d82322;
+  --green: #00a240;
+  --green-tint: rgb(0 162 64 / 0.12);
+  --orange: #e25507;
+  --orange-tint: rgb(226 85 7 / 0.12);
+  --red: #e02e2a;
+  --red-tint: rgb(224 46 42 / 0.12);
+
+  --ink-rgb: 26 28 31;
+  --fill-1: rgb(var(--ink-rgb) / 0.04);
+  --fill-2: rgb(var(--ink-rgb) / 0.065);
+  --fill-3: rgb(var(--ink-rgb) / 0.10);
+  --fill-1-mix: 4%;
+  --fill-2-mix: 6.5%;
+  --fill-3-mix: 10%;
+  --line-strong: rgb(var(--ink-rgb) / 0.14);
+  --scrim: rgb(0 0 0 / 0.32);
+  --claude: #d97757;
+  --claude-2: #ecb39c;
+  --codex: #10a37f;
+  --codex-2: #8fd3bf;
+  --terminal-ground: #1c1d1f;
+  --tab-on: var(--canvas);
+  --tabs-ground: var(--fill-1);
+  --prompter-fill: color-mix(in srgb, var(--canvas) 96%, transparent);
+}
+
+/* Compatibility names for the 3.0 migration. */
+:root {
+  --rl-frame: var(--page);
+  --rl-panel: var(--canvas);
+  --rl-raised: var(--fill-1);
+  --rl-card: var(--fill-1);
+  --rl-tile: var(--fill-1);
+  --rl-hover: var(--fill-2);
+  --rl-card-hover: var(--fill-2);
+  --rl-frame-raised: var(--fill-2);
+  --rl-tile-hover: var(--fill-2);
+  --rl-active: var(--fill-3);
+  --rl-frame-raised-hover: var(--fill-3);
+  --rl-tile-press: var(--fill-3);
+  --rl-line: var(--line);
+  --rl-hairline: var(--line);
+  --rl-divider: var(--line);
+  --rl-line-strong: var(--line-strong);
+  --rl-divider-hover: var(--line-strong);
+  --rl-text-bright: var(--ink);
+  --rl-text-dim: var(--ink-2);
+  --rl-text-faint: var(--ink-3);
+  --rl-accent: var(--accent);
+  --rl-accent-contrast: var(--on-accent);
+  --rl-accent-fill: var(--accent-fill);
+  --rl-accent-fill-hover: var(--accent-fill-hover);
+  --rl-accent-press: var(--accent-fill-press);
+  --rl-danger: var(--red);
+  --rl-danger-contrast: var(--on-danger);
+  --rl-danger-fill: var(--danger-fill);
+  --rl-danger-fill-hover: var(--danger-fill-hover);
+  --rl-danger-press: var(--danger-fill-press);
+  --rl-warning: var(--orange);
+  --rl-success: var(--green);
+  --rl-space: var(--space-identity);
+  --rl-terminal-bg: var(--terminal-ground);
+  --rl-terminal-ink-dim: var(--terminal-ink-dim);
+  --rl-on-media: var(--on-media);
+  --rl-edge: var(--shadow-hairline);
+  --surface: var(--fill-1);
+  --inset: var(--fill-1);
+  --hover: var(--fill-2);
+  --hover-2: var(--fill-3);
+  --field: var(--fill-2);
+  --line-soft: var(--fill-2);
+  --mark: var(--fill-3);
+  --mark-strong: var(--line-strong);
+  --divider: var(--line);
+  --divider-hover: var(--line-strong);
+  --btn-ring: var(--line);
+  --card-ring: var(--line);
+  --stripe: var(--fill-1);
+  --stripe-bg: var(--fill-1);
+  --well-tint: var(--fill-2);
+  --chart-grid: var(--line);
+  --scrim-soft: var(--scrim);
+}

@@ -62,7 +62,7 @@ function holds(s: Open, target: Node): boolean {
  * still hit-testable is worse than no exit at all. Surfaces that enter instantly close instantly:
  * enter and exit are one decision per surface, not two.
  */
-export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placement = "down", onClose, returnFocusRef, exit = false, onPlace, withinPane = false }: {
+export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placement = "down", onClose, returnFocusRef, exit = false, exitMs = EXIT_MS, onPlace, withinPane = false }: {
   ref: RefObject<HTMLElement | null>;
   anchorRef?: RefObject<HTMLElement | null>;
   /** Place at a point instead of against an anchor (context menus). */
@@ -72,6 +72,8 @@ export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placeme
   onClose: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
   exit?: boolean;
+  /** How long the exit holds the surface, when it runs one: the length of the stylesheet's exit. */
+  exitMs?: number;
   /** Told which side of its anchor the surface landed on, each time it is placed. */
   onPlace?: (above: boolean) => void;
   /** Keep to the anchor's pane: never above the top of its `.panel-body`, so a picker opened upward
@@ -114,14 +116,9 @@ export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placeme
       const a = at ? { x: at.x, y: at.y, width: 0, height: 0 } : anchorRef?.current?.getBoundingClientRect();
       if (!a) { setPos({ left: MARGIN, top: MARGIN, origin: "top left" }); return; }
       const top = withinPane && !at ? anchorRef?.current?.closest(".panel-body")?.getBoundingClientRect().top ?? 0 : 0;
-      // Glass over a picture borrows the picture's colour and lays no fill of ours on it (styles.css,
-      // "Glass"). The surface is portalled to the body, so it cannot ask the stylesheet what its
-      // anchor stands on, nor take the dim its pane measured off the picture (glass/glass-dim.ts).
+      // The portalled picker needs to know whether its anchor is over a session picture.
       const pane = anchorRef?.current?.closest<HTMLElement>(".session-pane");
       el.toggleAttribute("data-over-picture", !!pane?.querySelector(":scope > .hero-backdrop"));
-      const dim = pane?.style.getPropertyValue("--glass-dim");
-      if (dim) el.style.setProperty("--glass-dim", dim);
-      else el.style.removeProperty("--glass-dim");
       const placed = placeAnchored({
         anchor: { x: a.x, y: a.y, width: a.width, height: a.height },
         size: { width, height },
@@ -202,8 +199,8 @@ export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placeme
     // Focus leaves with the gesture, not with the unmount: the surface goes inert this frame, and a
     // keystroke in the gap between the two would otherwise land on <body>.
     restoreFocus();
-    timer.current = setTimeout(() => onCloseRef.current(), EXIT_MS);
-  }, [exit, restoreFocus, leave]);
+    timer.current = setTimeout(() => onCloseRef.current(), exitMs);
+  }, [exit, exitMs, restoreFocus, leave]);
 
   useLayoutEffect(() => {
     restore.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;

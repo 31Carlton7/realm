@@ -309,7 +309,7 @@ async function pickRow(c, label) {
   return true;
 }
 const surfaces = (c) => evalIn(c, `({ menu: !!__live.dialog('Review instructions') && !__live.dialog('Review instructions').hasAttribute('data-closing'),
-  picker: !!__live.q('.model-picker') && !__live.q('.model-picker').hasAttribute('data-closing') })`);
+  picker: !!__live.q('.model-picker') && !__live.q('.model-picker').classList.contains('leave') })`);
 /** Puts away whatever is up, with real Escapes to whatever holds the keyboard. */
 async function closeAll(c) {
   for (let i = 0; i < 3 && Object.values(await surfaces(c)).some(Boolean); i++) { await key(c, "Escape"); await sleep(300); }

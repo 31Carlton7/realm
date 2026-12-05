@@ -26,7 +26,7 @@ beforeAll(() => {
 });
 afterAll(() => { if (saved === undefined) delete process.env.REALM_CLAUDE_BIN; else process.env.REALM_CLAUDE_BIN = saved; });
 
-const journal = (): { subtype: string; settings?: Record<string, unknown> }[] => {
+const journal = (): { type?: string; subtype?: string; settings?: Record<string, unknown> }[] => {
   try { return readFileSync(journalFile, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; }
 };
 const until = async (ok: () => boolean, ms = 10_000) => {
@@ -49,14 +49,14 @@ describe("a Claude session on the real SDK", () => {
     // hang the RPC behind the picker's knob.
     await h.setOptions({ effort: "max" });
     await h.setOptions({ fastMode: true });
-    expect(journal().filter((r) => r.subtype === "apply_flag_settings").map((r) => r.settings)).toEqual([{ effortLevel: "max" }, { fastMode: true }]);
+    expect(journal().filter((r) => r.subtype === "apply_flag_settings").map((r) => r.settings)).toEqual([{ effortLevel: "max", ultracode: false }, { fastMode: true }]);
     await h.send({ text: "second", attachments: [] });
     await until(() => texts(evs).length === 2);
     expect(texts(evs)[1]).toMatch(/effort max, fast on\./);
 
     // The real list's shape: Opus 5.5 only as `opus[1m]`, Haiku with no effort at all.
     await until(() => evs.some((e) => e.type === "init" && e.payload.effortModels !== undefined));
-    const init = evs.filter((e) => e.type === "init").at(-1);
+    const init = evs.filter((e) => e.type === "init" && e.payload.effortModels !== undefined).at(-1);
     expect(init?.type === "init" && init.payload.supportsFastMode).toBe(true);
     expect(init?.type === "init" && init.payload.effortModels?.["claude-opus-5-5"]).toEqual(["low", "medium", "high", "xhigh", "max"]);
     expect(init?.type === "init" && init.payload.effortModels?.["claude-haiku-4-5"]).toEqual([]);
@@ -74,5 +74,54 @@ describe("a Claude session on the real SDK", () => {
     await until(() => texts(evs).length === 1);
     expect(texts(evs)[0]).toMatch(/^Ran on claude-opus-5-5: effort max, fast on\./);
     await h.dispose(); await pump;
+  }, 30_000);
+
+  it("runs Ultra as max with ultracode on, and says what the CLI applied as the model changes", async () => {
+    // `getSettings` is on the SDK's query object and not in its published type: this is the check
+    // that it is really there, and that the request it sends is the one the CLI answers.
+    const a = new ClaudeAdapter();
+    const earlier = journal().length; // the journal is the file's, and the tests above wrote to it
+    const h = a.start({ cwd: dir, mcpServers: [], model: "claude-opus-5-5", effort: "ultra", env: { FAKE_CLAUDE_JOURNAL: journalFile } });
+    const evs: SessionEvent[] = [];
+    const pump = (async () => { for await (const e of h.events) evs.push(e); })();
+    const ultra = () => evs.flatMap((e) => (e.type === "init" && e.payload.ultracodeAvailable !== undefined ? [[e.payload.ultracodeAvailable, e.payload.ultracodeApplied]] : []));
+    await h.send({ text: "first", attachments: [] });
+    await until(() => ultra().length === 1);
+    expect(texts(evs)[0]).toMatch(/^Ran on claude-opus-5-5: effort max, fast off\./);
+    expect(ultra()).toEqual([[true, true]]);
+
+    await h.setOptions({ model: "claude-haiku-4-5" });
+    await until(() => ultra().length === 2);
+    await h.setOptions({ model: "claude-opus-5-5" });
+    await until(() => ultra().length === 3);
+    await h.setOptions({ effort: "high" });
+    await until(() => ultra().length === 4);
+    await h.setOptions({ effort: "ultra" });
+    await until(() => ultra().length === 5);
+    expect(ultra()).toEqual([[true, true], [false, false], [true, true], [true, false], [true, true]]);
+    const mine = journal().slice(earlier);
+    expect(mine.filter((r) => r.subtype === "apply_flag_settings").map((r) => r.settings))
+      .toEqual([{ effortLevel: "high", ultracode: false }, { effortLevel: "max", ultracode: true }]);
+    expect(mine.filter((r) => r.subtype === "get_settings")).toHaveLength(5);
+    await h.dispose(); await pump;
+  }, 30_000);
+
+  it("writes a Realm report as a native task notification on the SDK's stdio stream", async () => {
+    const earlier = journal().length;
+    const h = new ClaudeAdapter().start({ cwd: dir, mcpServers: [], env: { FAKE_CLAUDE_JOURNAL: journalFile } });
+    const seen: SessionEvent[] = [];
+    const pump = (async () => { for await (const e of h.events) seen.push(e); })();
+    try {
+      await h.sendDelegationReports!("Completed report with @files/summary.md");
+      await until(() => seen.some((e) => e.type === "status" && e.payload.status === "idle"));
+      const prompts = journal().slice(earlier).filter((entry) => entry.type === "user");
+      expect(prompts).toEqual([expect.objectContaining({
+        message: { role: "user", content: [{ type: "text", text: "Completed report with @files/summary.md" }] },
+        isSynthetic: true, origin: { kind: "task-notification" }, client_composed: true, priority: "later",
+      })]);
+    } finally {
+      await h.dispose();
+      await pump;
+    }
   }, 30_000);
 });

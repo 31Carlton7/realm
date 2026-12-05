@@ -1,3 +1,4 @@
+import { paletteContrast } from "./palette-colours";
 import { describe, expect, it } from "vitest";
 import { contrast, hexToOklch, parseOklch as parse } from "@realm/contracts";
 import { clampContrast, CONTRAST_FLOOR, CONTRAST_RANGE, INK_GROUNDS, REALM_SEED, THEMES, THEME_EXTRA_VARS, THEME_VARS, contrastMisses, deriveVars, paletteFor,
@@ -124,7 +125,7 @@ describe("what a theme states survives derivation", () => {
 it("keeps the reading tier at 4.5:1 on every ground in the default faces", () => {
   const defaults = [deriveVars(REALM_SEED.dark, "dark"), deriveVars(REALM_SEED.light, "light"), themeVars("codex", "light")];
   for (const v of defaults) {
-    const worst = Math.min(...INK_GROUNDS.ink2.map((g) => contrast(parse(v["--ink-2"]!), parse(v[g]!))));
+    const worst = Math.min(...INK_GROUNDS.ink2.map((g) => paletteContrast(parse(v["--ink-2"]!), v[g]!, v["--canvas"]!)));
     expect(worst).toBeGreaterThanOrEqual(4.5);
   }
 });
@@ -134,8 +135,8 @@ describe(`every theme clears the floor (ink ${CONTRAST_FLOOR.ink}:1, ink-2 ${CON
     "%s", (_label, name, mode) => {
       const v = themeVars(name, mode);
       const worst = (token: string, grounds: readonly string[]) =>
-        Math.min(...grounds.map((g) => contrast(parse(v[token]!), parse(v[g]!))));
-      const onSurface = (token: string) => contrast(parse(v[token]!), parse(v["--surface"]!));
+        Math.min(...grounds.map((g) => paletteContrast(parse(v[token]!), v[g]!, v["--canvas"]!)));
+      const onSurface = (token: string) => contrast(parse(v[token]!), parse(v["--prompter-ground"]!));
 
       // The one assertion here that no derivation can rescue: `--ink` is a seed, held to AA on every
       // ground the stylesheet puts it on. A theme whose foreground is too close to its background is
@@ -148,9 +149,9 @@ describe(`every theme clears the floor (ink ${CONTRAST_FLOOR.ink}:1, ink-2 ${CON
         expect(onSurface(token), token).toBeGreaterThanOrEqual(CONTRAST_FLOOR.chrome);
       }
       expect(onSurface("--accent-ink"), "--accent-ink").toBeGreaterThanOrEqual(CONTRAST_FLOOR.accentInk);
-      for (const fill of ["--accent-fill", "--accent-fill-hover", "--accent-fill-press"]) {
-        expect(contrast(parse(v["--rl-accent-contrast"]!), parse(v[fill]!)), `label on ${fill}`)
-          .toBeGreaterThanOrEqual(CONTRAST_FLOOR.onAccent);
+      const accent = parse(v["--accent-fill"]!);
+      for (const delta of [0, Number(v["--accent-hover-delta"]), Number(v["--accent-press-delta"])]) {
+        expect(contrast(parse(v["--on-accent"]!), { ...accent, l: accent.l + delta })).toBeGreaterThanOrEqual(CONTRAST_FLOOR.onAccent);
       }
 
       for (const token of THEME_VARS.filter((t) => t.startsWith("--syn-"))) {
@@ -177,7 +178,7 @@ describe(`every theme clears the floor (ink ${CONTRAST_FLOOR.ink}:1, ink-2 ${CON
     const nord = THEMES.find((t) => t.name === "nord")!.dark!;
     const spec = deriveVars({ ...nord, syntax: { ...nord.syntax, comment: "#4c566a" } }, "dark");
     const asShipped = deriveVars(nord, "dark");
-    const onSurface = (v: Record<string, string>) => contrast(parse(v["--syn-comment"]!), parse(v["--surface"]!));
+    const onSurface = (v: Record<string, string>) => contrast(parse(v["--syn-comment"]!), parse(v["--prompter-ground"]!));
     // THE runaway-lift mutant: drop the budget from `lift`'s loop bound. This flips green, nord3
     // "works", and the one seed in the set that upstream's own value cannot carry stops being
     // visible to anyone reading the file.
@@ -196,7 +197,7 @@ describe("the ramps derivation reproduces", () => {
     for (const { theme, mode } of faces()) {
       if (theme.name === "realm") continue;
       const v = themeVars(theme.name, mode);
-      const g = parse(v["--surface"]!);
+      const g = parse(v["--prompter-ground"]!);
       const [ink, ink2, ink3] = ["--ink", "--ink-2", "--ink-3"].map((k) => contrast(parse(v[k]!), g));
       expect(ink!, `${theme.name}/${mode}`).toBeGreaterThan(ink2! * 1.15);
       expect(ink2!, `${theme.name}/${mode}`).toBeGreaterThan(ink3! * 1.15);
@@ -211,7 +212,7 @@ describe("the ramps derivation reproduces", () => {
     for (const { theme, mode } of faces()) {
       if (theme.name === "realm") continue;
       const v = themeVars(theme.name, mode);
-      const [page, surface, canvas] = ["--page", "--surface", "--canvas"].map((k) => parse(v[k]!).l);
+      const [page, surface, canvas] = ["--page", "--prompter-ground", "--canvas"].map((k) => parse(v[k]!).l);
       expect(canvas!, `${theme.name}/${mode}`).toBeGreaterThan(page!);
       // Codex's composer is its surface lifted towards white, which on a white surface is the same
       // white — it never sinks below the canvas, but it may sit level with it.
@@ -221,7 +222,7 @@ describe("the ramps derivation reproduces", () => {
   });
 
   it("the chart ground is pulled back into the band the series were validated in", () => {
-    // THE unclamped-chart mutant: point --chart-surface at --surface. Every dark theme here has a
+    // THE unclamped-chart mutant: point --chart-surface at --prompter-ground. Every dark theme here has a
     // ground lighter than Realm's #232427, and slot 6 (#008300) drops under 3:1 on all of them —
     // silently, because nothing about a chart looks broken when two segments stop being telling
     // apart. At least one shipped theme must therefore have a chart ground strictly darker than its
@@ -229,7 +230,7 @@ describe("the ramps derivation reproduces", () => {
     const clamped = faces().filter(({ theme, mode }) => {
       if (theme.name === "realm" || mode !== "dark") return false;
       const v = themeVars(theme.name, mode);
-      return parse(v["--chart-surface"]!).l < parse(v["--surface"]!).l - 1e-6;
+      return parse(v["--chart-surface"]!).l < parse(v["--prompter-ground"]!).l - 1e-6;
     });
     expect(clamped.length).toBeGreaterThan(0);
   });
@@ -244,13 +245,13 @@ describe("the picker's swatches", () => {
 
   it("come from the same derivation the app applies, so a card cannot lie about its theme", () => {
     const v = themeVars("one", "dark");
-    expect(themeSwatches("one", "dark")).toEqual([v["--page"], v["--surface"], v["--accent"], v["--syn-string"], v["--ink-3"]]);
+    expect(themeSwatches("one", "dark")).toEqual([v["--page"], v["--prompter-ground"], v["--accent"], v["--syn-string"], v["--ink-3"]]);
   });
 
   it("carry a hairline the swatches stay visible against, on every face", () => {
     // THE fixed-hairline mutant: ring the swatches in a constant black or white. The card is painted
     // in the theme it names, so a constant ring is invisible on half of them — and the dot it was
-    // added for is the one that matches the card ground, which on every light palette is --surface.
+    // added for is the one that matches the card ground, which on every light palette is --prompter-ground.
     // 1.5:1 is the floor for "this is a shape" rather than for text.
     for (const { theme, mode } of faces()) {
       const [page, surface, , , line] = themeSwatches(theme.name, mode);
@@ -265,13 +266,13 @@ describe("provenance", () => {
   /** The palettes drawn here rather than ported from somewhere. Everything else in THEMES arrived
    *  from a project that has a name and a licence, and owes it a line. Adding to this list is how a
    *  palette says it has no upstream — which is a claim someone has to make on purpose. */
-  const OWN: ThemeName[] = ["realm", "phosphor"];
+  const OWN: ThemeName[] = ["realm", "quiet", "phosphor"];
 
   it("every vendored palette credits its upstream and its licence", () => {
     for (const theme of THEMES) {
       if (OWN.includes(theme.name)) { expect(theme.credit, theme.name).toBeNull(); continue; }
-      // Codex's palette is OpenAI's, read off its app rather than taken from a licensed package.
-      if (theme.name === "codex") { expect(theme.credit).toMatch(/© OpenAI/); continue; }
+      // The Codex app's two are OpenAI's, read off the app rather than taken from a licensed package.
+      if (theme.name === "codex" || theme.name === "absolutely") { expect(theme.credit).toMatch(/© OpenAI/); continue; }
       expect(theme.credit, theme.name).toMatch(/MIT ©/);
     }
   });
@@ -287,14 +288,13 @@ describe("a user's own colours go through the same machinery", () => {
     // a black page, with a tooltip and a chart ground that never heard about the change.
     const v = derived("one", "dark", { bg: "#101014" });
     const base = themeVars("one", "dark");
-    for (const token of ["--page", "--canvas", "--surface", "--inset", "--hover", "--hover-2",
-      "--field", "--stripe-bg", "--tooltip-bg", "--tooltip-border", "--chart-surface"]) {
+    for (const token of ["--page", "--canvas", "--prompter-ground", "--tooltip-bg", "--tooltip-border", "--chart-surface"]) {
       expect(v[token], token).not.toBe(base[token]);
     }
     expect(parse(v["--page"]!).l).toBeCloseTo(hexToOklch("#101014").l, 3);
     // ...and the ladder still climbs off the NEW ground by the ramp's own step.
-    expect(parse(v["--surface"]!).l - parse(v["--page"]!).l)
-      .toBeCloseTo(parse(base["--surface"]!).l - parse(base["--page"]!).l, 3);
+    expect(parse(v["--prompter-ground"]!).l - parse(v["--page"]!).l)
+      .toBeCloseTo(parse(base["--prompter-ground"]!).l - parse(base["--page"]!).l, 3);
   });
 
   it("an overridden hue is corrected exactly as a vendored one is — lightness only, inside the budget", () => {
@@ -305,7 +305,7 @@ describe("a user's own colours go through the same machinery", () => {
     expect(got.c).toBeCloseTo(want.c, 3);
     expect(Math.abs(got.h - want.h)).toBeLessThan(0.5);
     expect(Math.abs(got.l - want.l)).toBeLessThanOrEqual(0.121);
-    expect(contrast(got, parse(v["--surface"]!))).toBeGreaterThan(contrast(want, parse(v["--surface"]!)));
+    expect(contrast(got, parse(v["--prompter-ground"]!))).toBeGreaterThan(contrast(want, parse(v["--prompter-ground"]!)));
   });
 
   it("the ground and the ink are handed back exactly as asked, and the miss is REPORTED", () => {
@@ -369,7 +369,7 @@ describe("overrides read back off a user-editable settings row", () => {
   });
 });
 
-describe("the contrast control moves the ink ramp and nothing else", () => {
+describe("the contrast control moves the ink tiers and overlays", () => {
   const levels = [CONTRAST_RANGE.min, 20, 40, CONTRAST_RANGE.default, 80, CONTRAST_RANGE.max];
   const seeds = () => [...faces().filter((f) => f.theme.name !== "realm").map(({ theme, mode }) => ({ seed: seedFor(theme.name, mode)!, mode, label: `${theme.name}/${mode}` })),
     { seed: REALM_SEED.dark, mode: "dark" as Mode, label: "realm/dark" },
@@ -394,7 +394,7 @@ describe("the contrast control moves the ink ramp and nothing else", () => {
     for (const { seed, mode, label } of seeds()) {
       const gap = (level: number) => {
         const v = deriveVars(seed, mode, level);
-        const ground = parse(v["--surface"]!);
+        const ground = parse(v["--prompter-ground"]!);
         return contrast(parse(v["--ink"]!), ground) - contrast(parse(v["--ink-2"]!), ground);
       };
       for (let i = 1; i < levels.length; i++) {
@@ -413,7 +413,7 @@ describe("the contrast control moves the ink ramp and nothing else", () => {
       for (const level of levels) {
         const v = deriveVars(seed, mode, level);
         const worst = (token: string, grounds: readonly string[]) =>
-          Math.min(...grounds.map((g) => contrast(parse(v[token]!), parse(v[g]!))));
+          Math.min(...grounds.map((g) => paletteContrast(parse(v[token]!), v[g]!, v["--canvas"]!)));
         expect(worst("--ink", INK_GROUNDS.ink), `${label} @${level} --ink`).toBeGreaterThanOrEqual(CONTRAST_FLOOR.ink);
         expect(worst("--ink-2", INK_GROUNDS.ink2), `${label} @${level} --ink-2`).toBeGreaterThanOrEqual(CONTRAST_FLOOR.ink2);
         expect(worst("--ink-3", INK_GROUNDS.ink3), `${label} @${level} --ink-3`).toBeGreaterThanOrEqual(CONTRAST_FLOOR.ink3);
@@ -427,7 +427,7 @@ describe("the contrast control moves the ink ramp and nothing else", () => {
     // Raising contrast must not be a way to destroy the hierarchy contrast is for.
     for (const { seed, mode, label } of seeds()) {
       const v = deriveVars(seed, mode, CONTRAST_RANGE.max);
-      const g = parse(v["--surface"]!);
+      const g = parse(v["--prompter-ground"]!);
       const [ink, ink2, ink3] = ["--ink", "--ink-2", "--ink-3"].map((k) => contrast(parse(v[k]!), g));
       expect(ink!, label).toBeGreaterThan(ink2! * 1.15);
       expect(ink2!, label).toBeGreaterThan(ink3! * 1.15);
@@ -439,7 +439,19 @@ describe("the contrast control moves the ink ramp and nothing else", () => {
     // look like it was working, and Monokai at 20 would no longer be Monokai.
     const seed = seedFor("one", "dark")!;
     const [lo, hi] = [deriveVars(seed, "dark", CONTRAST_RANGE.min), deriveVars(seed, "dark", CONTRAST_RANGE.max)];
-    for (const token of THEME_VARS.filter((t) => t !== "--ink-2" && t !== "--ink-3" && t !== "--syn-fg" && t !== "--tooltip-muted")) {
+    const overlays = ["--fill-1", "--fill-2", "--fill-3", "--line", "--line-strong"];
+    for (const token of overlays) {
+      expect(parse(lo[token]!)).toEqual(parse(lo["--ink"]!));
+      expect(parse(hi[token]!)).toEqual(parse(hi["--ink"]!));
+      const alpha = (css: string) => Number(/\/ ([\d.]+)\)/.exec(css)?.[1]);
+      expect(alpha(hi[token]!)).toBeGreaterThan(alpha(lo[token]!));
+    }
+    // A fill's share is its alpha, so the solid fill over a wallpaper moves with it.
+    const shares = ["--fill-1-mix", "--fill-2-mix", "--fill-3-mix"];
+    for (const [i, token] of shares.entries()) {
+      for (const v of [lo, hi]) expect(parseFloat(v[token]!)).toBeCloseTo(Number(/\/ ([\d.]+)\)/.exec(v[overlays[i]!]!)?.[1]) * 100, 6);
+    }
+    for (const token of THEME_VARS.filter((t) => !["--ink-2", "--ink-3", "--syn-fg", "--tooltip-muted", ...overlays, ...shares].includes(t))) {
       expect(hi[token], token).toBe(lo[token]);
     }
   });

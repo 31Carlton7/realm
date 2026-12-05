@@ -120,9 +120,9 @@ private struct BlockView: View {
 
     static func headingStyle(_ level: Int) -> Font.TextStyle {
         switch level {
-        case 1: .title2
+        case 1: .title3
         case 2: .title3
-        case 3: .headline
+        case 3: .body
         default: .subheadline
         }
     }
@@ -139,7 +139,7 @@ private struct BlockView: View {
             let intent = run.inlinePresentationIntent ?? []
             if intent.contains(.code) {
                 // Mono reads a size larger than the face beside it, so it sits a step down.
-                let style: Font.TextStyle = base == .body ? .callout : base
+                let style: Font.TextStyle = base == .body ? .subheadline : base
                 text[run.range].font = RealmType.mono(style, medium: legibilityWeight == .bold)
                 text[run.range].backgroundColor = ground.panel
             } else {
@@ -178,8 +178,8 @@ struct CodeBlockView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.leading, 14)
-            .padding(.trailing, reason == nil ? 14 : 48)
+            .padding(.leading, Spacing.sixteen)
+            .padding(.trailing, reason == nil ? Spacing.sixteen : Spacing.fortyEight)
             .padding(.top, 12)
             ScrollView(.horizontal) {
                 Text(text)
@@ -188,8 +188,8 @@ struct CodeBlockView: View {
                     .lineSpacing(2)
                     .textSelection(.enabled)
                     .fixedSize()
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 14)
+                    .padding(.horizontal, Spacing.sixteen)
+                    .padding(.bottom, Spacing.sixteen)
             }
             .scrollIndicators(.hidden)
         }
@@ -200,14 +200,12 @@ struct CodeBlockView: View {
                 UIPasteboard.general.string = text
                 copied = true
             } label: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon(copied ? "check" : "copy", .footnote)
                     .foregroundStyle(Palette.ink2)
-                    .contentTransition(.symbolEffect(.replace))
                     .touchTarget()
             }
             .buttonStyle(.plain)
-            .padding(.top, 1)
+            .padding(.top, Spacing.two)
             .padding(.trailing, 2)
             .accessibilityLabel(copied ? "Copied" : "Copy code")
             .sensoryFeedback(.impact(weight: .light), trigger: copied) { _, new in new }
@@ -241,10 +239,12 @@ private struct ListBlockView: View {
     @ViewBuilder
     private func marker(index: Int, item: MarkdownListItem) -> some View {
         if let checked = item.checked {
-            Image(systemName: checked ? "checkmark.square.fill" : "square")
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(Palette.ink2)
-                .accessibilityLabel(checked ? "Done" : "Not done")
+            ZStack {
+                Hugeicon("squareRoundCorner")
+                if checked { Hugeicon("check", .caption) }
+            }
+            .foregroundStyle(Palette.ink2)
+            .accessibilityLabel(checked ? "Done" : "Not done")
         } else if list.ordered {
             Text("\(list.start + index).")
                 .font(.body)
@@ -290,7 +290,7 @@ private struct TableBlockView: View {
                     }
                 }
             }
-            .padding(14)
+            .padding(Spacing.sixteen)
         }
         .scrollIndicators(.hidden)
         .surface(ground.panel)

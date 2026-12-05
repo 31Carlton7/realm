@@ -239,7 +239,7 @@ private struct QueueSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -310,7 +310,7 @@ private struct QueuedRow: View {
                 // queue's sheet, which scrolls.
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 8 : 2)
             if message.held {
-                Label(QueueWords.held(editingHere: editingHere), systemImage: "pencil")
+                Label(QueueWords.held(editingHere: editingHere), hugeicon: "edit")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(Palette.ink2)
             }
@@ -322,13 +322,13 @@ private struct QueuedRow: View {
         .contentShape(Rectangle())
         .contextMenu {
             Button { Task { await model.sendQueuedNow(message, in: sessionId) } } label: {
-                Label("Send now", systemImage: "arrow.up")
+                Label("Send now", hugeicon: "arrowUp")
                 Text(sendNowLine)
             }
             .disabled(away || message.held)
-            Button("Edit", systemImage: "pencil", action: edit)
+            Button("Edit", hugeicon: "edit", action: edit)
                 .disabled(away || message.held)
-            Button("Remove", systemImage: "xmark", role: .destructive) { Task { await model.removeQueued(message, in: sessionId) } }
+            Button("Remove", hugeicon: "close", role: .destructive) { Task { await model.removeQueued(message, in: sessionId) } }
                 .disabled(away)
         }
     }
@@ -342,7 +342,7 @@ private struct QueuedRow: View {
                 .frame(height: QueueLayout.control)
         } else {
             HStack(spacing: 0) {
-                QueueButton(title: "Edit", symbol: "pencil", action: edit)
+                QueueButton(title: "Edit", symbol: "edit", action: edit)
                     .disabled(away || message.held)
                     .accessibilityIdentifier("queue-edit")
                 Button { Task { await model.sendQueuedNow(message, in: sessionId) } } label: {
@@ -360,7 +360,7 @@ private struct QueuedRow: View {
                 .opacity(away || message.held ? 0.45 : 1)
                 .accessibilityHint(sendNowLine)
                 .accessibilityIdentifier("queue-send-now")
-                QueueButton(title: "Remove", symbol: "xmark") { Task { await model.removeQueued(message, in: sessionId) } }
+                QueueButton(title: "Remove", symbol: "close") { Task { await model.removeQueued(message, in: sessionId) } }
                     .disabled(away)
                     .accessibilityIdentifier("queue-remove")
             }
@@ -393,8 +393,7 @@ private struct QueueButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: Self.glyph, weight: .semibold))
+            Hugeicon(symbol, .subheadline)
                 .foregroundStyle(Palette.ink2)
                 .frame(width: ComposerLayout.button, height: ComposerLayout.button)
                 .contentShape(Rectangle())
@@ -402,7 +401,7 @@ private struct QueueButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
+        .accessibilityShowsLargeContentViewer { Label(title, hugeicon: symbol) }
     }
 }
 
@@ -455,8 +454,7 @@ private struct QueuedPicture: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                Image(systemName: FileKind.symbol(file.name))
-                    .font(.caption)
+                Hugeicon(FileKind.symbol(file.name), .caption)
                     .foregroundStyle(Palette.ink3)
             }
         }
@@ -464,7 +462,7 @@ private struct QueuedPicture: View {
         .pictureTile(radius: Radius.well)
         // Made at the size the sent message's tile draws it: the same path is that tile's once it goes.
         .task(id: model.isConnected) {
-            if file.isImage { await model.loadThumbnail(file.path, in: sessionId, side: SentPicture.side * displayScale) }
+            if file.isImage { await model.loadThumbnail(file.path, in: sessionId, side: SentPicture.side * SentPicture.aspect * displayScale) }
         }
     }
 }
@@ -508,7 +506,7 @@ struct QueueEditSheet: View {
                 if !message.attachments.isEmpty {
                     Section {
                         ForEach(message.attachments) { file in
-                            Label(file.name, systemImage: FileKind.symbol(file.name))
+                            Label(file.name, hugeicon: FileKind.symbol(file.name))
                                 .foregroundStyle(Palette.ink)
                                 .listRowBackground(Fill.card)
                         }
@@ -526,7 +524,7 @@ struct QueueEditSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {

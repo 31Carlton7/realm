@@ -1,23 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useApp } from "../../state/store";
 import { BackdropRenderer, LOOKS, readPalette, resolveColor, type Palette, type Rect, type Rgb } from "./hero-backdrop";
 import { COLOR_LOOKS, paintColorBackdrop, type ColorRender, type Picture, type TextRun } from "./hero-backdrop-color";
 import { loopMayRun, resolveBackdrop, type Backdrop } from "./backdrop-gallery";
-import { useYourBackgrounds, yourBackgroundUrl } from "../../state/your-backgrounds";
+import { useYourBackgrounds } from "../../state/your-backgrounds";
+import { pictureFor } from "./backdrop-picture";
+import { WallBackdrop } from "./WallBackdrop";
 import { SCALE, hush, hushToward, hushTrack, printed, readableRange, soften, trackOf } from "./chat-backdrop";
 import { LoopRenderer, gpuHush, type LoopUniforms } from "./loop-gl";
-import { setGlassDim } from "../../glass/glass-dim";
 import { loopStats, refreshLoops, setWrapDissolve, sourceKey, watchLoop, type LoopSource, type Wrap } from "./loop-player";
-
-/** The picture for a face, as a URL: a shipped look's own file, or a kept picture asked of main. */
-async function pictureFor(b: Backdrop, dark: boolean): Promise<Picture | null> {
-  if ("mine" in b.image) {
-    const url = await yourBackgroundUrl(b.image.mine, "full");
-    return url ? { key: `mine:${b.image.mine}`, url } : null;
-  }
-  const url = dark ? b.image.dark : b.image.light;
-  return { key: url, url };
-}
 
 /** The box round the greeting and the prompter, in the pane's CSS px, with room to breathe. */
 function calmRect(pane: Element, box: DOMRect): Rect | null {
@@ -92,23 +83,53 @@ function onceQuiet(fn: () => void) {
 export function SessionBackdrop({ sessionId, hero, shown = true }: { sessionId: string; hero: boolean; shown?: boolean }) {
   const pref = useApp((s) => s.background);
   const motion = useApp((s) => s.backgroundMotion);
+  const original = useApp((s) => s.backgroundOriginal);
   const mine = useYourBackgrounds();
   const backdrop = useMemo(() => resolveBackdrop(pref, sessionId, motion, mine), [pref, sessionId, motion, mine]);
   const [under, setUnder] = useState(hero);
+  const settlePicture = useCallback(() => setUnder(false), []);
   // Which of the two phases' loops is on screen over its still, which is then hidden under it.
   const [looping, setLooping] = useState({ hero: false, chat: false });
   if (hero && !under) setUnder(true);
   if (!backdrop) return null;
   const loops = !!backdrop.loop;
+  const keepPicture = backdrop.effect === "as-is" && !loops;
+  // Once the chat has begun every look but a picture shown as it is is the Realm 3.0 wallpaper: black
+  // and white in the theme's own hue. Colour stays in the empty session, and in "as it is" or under Appearance's Original colours.
+  const wall = backdrop.effect !== "as-is" && !original;
   // One shape for both states, so the empty session's canvas is the same element through the settle.
   return <>
     {(hero || under) && <HeroBackdrop key="hero" backdrop={backdrop} held={!hero} underLoop={looping.hero} shown={shown} />}
     {loops && (hero || under) && <LoopBackdrop key="hero-loop" backdrop={backdrop} phase="hero" held={!hero} shown={shown}
       onShowing={(on) => setLooping((l) => ({ ...l, hero: on }))} />}
-    {!hero && <ChatBackdrop key="chat" backdrop={backdrop} settle={under} onSettled={() => setUnder(false)} underLoop={looping.chat} />}
-    {loops && !hero && <LoopBackdrop key="chat-loop" backdrop={backdrop} phase="chat" settle={under} shown={shown}
+    {(hero || under) && <div className="hero-wallpaper-gradient" data-settle={!hero || undefined} aria-hidden="true" />}
+    {!hero && (wall
+      ? <WallBackdrop key="wall" backdrop={backdrop} settle={under} onSettled={settlePicture} shown={shown} />
+      : keepPicture
+        ? <SessionPicture key={backdrop.key} backdrop={backdrop} onReady={settlePicture} />
+        : <ChatBackdrop key="chat" backdrop={backdrop} settle={under} onSettled={settlePicture} underLoop={looping.chat} />)}
+    {loops && !hero && !wall && <LoopBackdrop key="chat-loop" backdrop={backdrop} phase="chat" settle={under} shown={shown}
       onShowing={(on) => setLooping((l) => ({ ...l, chat: on }))} />}
   </>;
+}
+
+function SessionPicture({ backdrop, onReady }: { backdrop: Backdrop; onReady: () => void }) {
+  const [url, setUrl] = useState<string | null>();
+  useEffect(() => {
+    let active = true;
+    void pictureFor(backdrop, false).then(async (picture) => {
+      if (!active) return;
+      if (!picture) { setUrl(null); return; }
+      const image = new Image();
+      image.src = picture.url;
+      await image.decode();
+      if (active) setUrl(picture.url);
+    }).catch(() => { if (active) setUrl(null); });
+    return () => { active = false; };
+  }, [backdrop]);
+  useEffect(() => { if (url !== undefined) onReady(); }, [url, onReady]);
+  return url ? <div className="hero-backdrop session-picture" aria-hidden="true" data-look={backdrop.key}
+    data-phase="chat" data-drawn="" style={{ "--session-picture": `url(${JSON.stringify(url)})` } as CSSProperties} /> : null;
 }
 
 /** `held` stops the picture where it is: it no longer follows the greeting or the prompter, or moves.
@@ -200,7 +221,6 @@ function ShaderBackdrop({ backdrop, look: lookId, held, shown }: { backdrop: Bac
       kept.current = { key: pic.key, img };
       painted = "";
       refresh();
-      setGlassDim(pane, canvas, pal.ground, resolveColor);
     };
 
     const unwatch = watchLayout(pane, refresh);
@@ -226,16 +246,34 @@ function ShaderBackdrop({ backdrop, look: lookId, held, shown }: { backdrop: Bac
   return <canvas key={String(shown)} ref={ref} className="hero-backdrop" aria-hidden="true" data-look={backdrop.key} />;
 }
 
-/** Every run of text the picture could sit behind, with the ratio it needs: 3 for large text, 4.5
- *  otherwise. The prompter's own text stands on its surface, so only the greeting's is in the dock;
- *  its words are one group. Rects are in the pane's CSS px. */
+/** The greeting's two inks: the theme's own, and its other pole (the ground, solid) for a picture the
+ *  theme's ink cannot read on. Read through a probe, as `chatInks` reads its inks, so the line's own
+ *  colour (which may already be the flip) does not answer for the theme's. */
+function greetingInks(greeting: Element): { ink: TextRun["color"]; flip: TextRun["color"] } {
+  const probe = document.createElement("span");
+  probe.hidden = true;
+  greeting.appendChild(probe);
+  const read = (v: string): TextRun["color"] => { probe.style.color = `var(${v})`; return [...resolveColor(getComputedStyle(probe).color), 1]; };
+  const out = { ink: read("--ink"), flip: read("--canvas") };
+  probe.remove();
+  return out;
+}
+
+/** Text directly over the picture, measured in the pane's CSS pixels: every run outside the
+ *  composer, and the greeting, which stands on the picture with no surface of its own. The greeting's
+ *  words are one group and are measured at rest, at full ink, because they fade in after the dock
+ *  lifts and a draw taken mid-fade would hold them to nothing. */
 function textRuns(pane: Element): TextRun[] {
   const box = pane.getBoundingClientRect();
   const runs: TextRun[] = [];
+  const greeting = pane.querySelector(".hero-greeting");
+  const inks = greeting ? greetingInks(greeting) : null;
   const walker = document.createTreeWalker(pane, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const el = n.parentElement;
-    if (!n.textContent?.trim() || !el || (el.closest(".composer-dock") && !el.closest(".hero-greeting"))) continue;
+    if (!n.textContent?.trim() || !el) continue;
+    const words = !!greeting?.contains(el);
+    if (!words && el.closest(".composer-dock")) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === "hidden" || cs.display === "none") continue;
     const size = parseFloat(cs.fontSize), weight = Number(cs.fontWeight) || 400;
@@ -244,10 +282,12 @@ function textRuns(pane: Element): TextRun[] {
     range.selectNodeContents(n);
     const alpha = Number(/rgba?\([^)]*,\s*([\d.]+)\)/.exec(cs.color)?.[1] ?? 1) * Number(cs.opacity);
     const [r, g, b] = resolveColor(cs.color);
-    const group = el.closest(".hero-greeting") ? "greeting" : String(runs.length);
+    const color: TextRun["color"] = words && inks ? inks.ink : [r, g, b, alpha];
+    const group = words ? "greeting" : String(runs.length);
     for (const rect of range.getClientRects()) {
       if (rect.width < 1 || rect.height < 1) continue;
-      runs.push({ rect: { x: rect.left - box.left, y: rect.top - box.top, w: rect.width, h: rect.height }, color: [r, g, b, alpha], need, group });
+      runs.push({ rect: { x: rect.left - box.left, y: rect.top - box.top, w: rect.width, h: rect.height }, color, need, group,
+        ...(words && inks ? { flip: inks.flip } : {}) });
     }
   }
   return runs;
@@ -264,6 +304,16 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
   const ref = useRef<HTMLCanvasElement>(null);
   const heldRef = useRef(held);
   heldRef.current = held;
+  // Whether the last draw gave the greeting the other pole's ink. A loop playing over the still is
+  // hushed for the theme's ink, so the line takes the flip only while the still is what shows.
+  const flipRef = useRef(false);
+  const underLoopRef = useRef(underLoop);
+  underLoopRef.current = underLoop;
+  const markInk = () => {
+    const greeting = ref.current?.parentElement?.querySelector<HTMLElement>(".hero-greeting");
+    if (greeting) greeting.toggleAttribute("data-ink-flip", flipRef.current && !underLoopRef.current);
+  };
+  useEffect(markInk, [underLoop]);
   useEffect(() => {
     const canvas = ref.current;
     const pane = canvas?.parentElement;
@@ -294,13 +344,15 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
       // size or a new face draws again.
       const words = pane.querySelector(".hero-greeting")?.getBoundingClientRect();
       const key = JSON.stringify([w, h, pal, [words?.left, words?.top, words?.width, words?.height].map((v) => Math.round(v ?? 0))]);
-      if (key === drawn) return;
+      // Nothing to draw, but a greeting rendered again (same box, new element) still needs its ink.
+      if (key === drawn) { markInk(); return; }
       const pic = await pictureFor(backdrop, pal.dark);
       if (!pic || stale()) return;
       const done = await paintColorBackdrop(canvas, w, h, look, pic, dpr, pal.ground, () => textRuns(pane), stale);
       if (!done) return;
       drawn = key;
-      setGlassDim(pane, canvas, pal.ground, resolveColor, done.opacity);
+      flipRef.current = done.flipped.includes("greeting");
+      markInk();
       if (profile) renders.push(done);
     };
     // A picture that will not decode (a broken file of the person's own, or no decoder at all) leaves
@@ -325,6 +377,10 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
       later.cancel();
       unwatch();
       watch.disconnect();
+      // The ref is gone by now, so the pane read when the effect ran is asked: a background turned
+      // off must not leave the line in an ink chosen for a picture that is no longer there.
+      flipRef.current = false;
+      pane.querySelector(".hero-greeting")?.removeAttribute("data-ink-flip");
     };
   // The key names the picture and its treatment; a new object for the same backdrop is not a new one.
   }, [backdrop.key, backdrop.moves, lookId]);
@@ -339,8 +395,8 @@ function chatInks(pane: Element): { inks: Rgb[]; links: Rgb[] } {
   probe.hidden = true;
   pane.appendChild(probe);
   const ink = (v: string) => { probe.style.color = `var(${v})`; return resolveColor(getComputedStyle(probe).color); };
-  const link = getComputedStyle(pane).getPropertyValue("--chat-link").trim() ? "--chat-link" : "--rl-accent";
-  const out = { inks: ["--ink", "--rl-text-dim"].map(ink), links: [ink(link)] };
+  const link = getComputedStyle(pane).getPropertyValue("--chat-link").trim() ? "--chat-link" : "--accent";
+  const out = { inks: ["--ink", "--ink-2"].map(ink), links: [ink(link)] };
   probe.remove();
   return out;
 }
@@ -362,7 +418,7 @@ function keepHushed(key: string, pixels: ImageData) {
  * only to the pane's size and the face, never to the transcript, so scrolling and streaming cost it
  * nothing.
  *
- * `settle` fades it in over the empty session's picture (the dock's move, `--dur-move`); otherwise
+ * `settle` fades it in over the empty session's picture (the dock's move, `--dur-wallpaper`); otherwise
  * it is simply there once drawn. `onSettled` says the picture under it can go.
  */
 function ChatBackdrop({ backdrop, settle, onSettled, underLoop }: { backdrop: Backdrop; settle: boolean; onSettled: () => void; underLoop: boolean }) {
@@ -423,7 +479,6 @@ function ChatBackdrop({ backdrop, settle, onSettled, underLoop }: { backdrop: Ba
       if (canvas.width !== pixels.width || canvas.height !== pixels.height) { canvas.width = pixels.width; canvas.height = pixels.height; }
       canvas.getContext("2d")!.putImageData(pixels, 0, 0);
       drawn = key;
-      setGlassDim(pane, canvas, pal.ground, resolveColor);
       canvas.dataset.drawn = "";
       settled();
     };

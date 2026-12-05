@@ -8,7 +8,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { hasHugeiconsPro, hugeiconsAlias } from "../../packages/ui/src/hugeicons-pack";
 import { scaleTextSizes } from "./src/renderer/src/theme/text-scale";
-import { releaseNotes } from "./src/main/whats-new-notes";
+import { allReleaseNotes, releaseNotes } from "./src/main/whats-new-notes";
 
 /** KaTeX ships each of its 20 faces three times — woff2, woff and truetype — and Vite emits every
  *  file the stylesheet names, so importing it unchanged puts 60 font files and ~1.1MB in the bundle
@@ -26,14 +26,15 @@ const katexWoff2Only = (): Plugin => ({
     return out === code ? null : { code: out, map: null };
   },
 });
-/** The UI and code text-size preferences reach every size styles.css states by multiplying it at
- *  build time rather than restating five hundred declarations by hand — see `theme/text-scale.ts`.
- *  At the default sizes the multiplier is 1 and the stylesheet renders exactly as written. */
+/** The UI and code text-size preferences reach every size the stylesheet states by multiplying it at
+ *  build time — see `theme/text-scale.ts`.
+ *  At the default sizes the multiplier is 1 and the stylesheet renders exactly as written.
+ *
+ *  Vite inlines the area imports into styles/index.css before this transform runs. */
 const textScale = (): Plugin => ({
   name: "realm:text-scale",
-  enforce: "pre",
   transform(code: string, id: string) {
-    if (!/[\\/]src[\\/]renderer[\\/]src[\\/]styles\.css(?:\?.*)?$/.test(id)) return null;
+    if (!/[\\/]src[\\/]renderer[\\/]src[\\/]styles[\\/][^?]+\.css(?:\?.*)?$/.test(id)) return null;
     return { code: scaleTextSizes(code), map: null };
   },
 });
@@ -63,11 +64,14 @@ const pdfjsAssets = (): Plugin => ({
     for (const f of pdfjsFiles()) this.emitFile({ type: "asset", fileName: f.name, source: readFileSync(f.file) });
   },
 });
-/** The version this build is and its part of CHANGELOG.md, for the What's new sheet (main/whats-new.ts).
- *  Read here so the sheet is the build's own notes and needs no network. */
+/** The version this build is, its part of CHANGELOG.md and every release before it, for the What's new
+ *  sheet (main/whats-new.ts). Read here so the sheet is the build's own notes and needs no network. */
 const here = dirname(fileURLToPath(import.meta.url));
 const appVersion = (JSON.parse(readFileSync(join(here, "package.json"), "utf8")) as { version: string }).version;
-const whatsNew = { version: appVersion, notes: releaseNotes(readFileSync(join(here, "../../CHANGELOG.md"), "utf8"), appVersion) };
+const changelog = readFileSync(join(here, "../../CHANGELOG.md"), "utf8");
+const releases = allReleaseNotes(changelog);
+const earlier = releases.slice(releases.findIndex((r) => r.version === appVersion) + 1);
+const whatsNew = { version: appVersion, notes: releaseNotes(changelog, appVersion), earlier };
 /** The glyphs are the Hugeicons Pro pack's where the owner's registry token installed it, and the free
  *  pack's, under the same names, everywhere else (packages/ui/src/hugeicons.ts). The build says which,
  *  because a token that has lapsed fails nothing: pnpm skips a pack it can no longer fetch. */

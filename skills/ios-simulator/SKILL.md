@@ -21,7 +21,8 @@ opening it puts a window in front of the user's work.
    already open in a pane here is brought back rather than opened twice, and a stream somebody else
    started is adopted rather than duplicated.
 3. **Build it with your own tools**, as usual: `xcodebuild -scheme <App> -destination 'id=<udid>'
-   build`, or Gradle for Android.
+   build`, or Gradle for Android. To check Swift edits without rebuilding each time, the
+   `ios-hot-reload` skill reloads a saved file into the running app.
 4. **Install and launch.** `simulator_install` with the absolute path to the built `.app` (or `.ipa`,
    or `.apk`), then `simulator_launch` with its bundle id — `simulator_apps` lists them.
    `simulator_open_url` follows a link, or a deep link such as `myapp://settings`, into the app.
@@ -103,15 +104,15 @@ its values from its own table; hand it one it rejects and it prints the accepted
 ## When the realm-simulator tools are not there
 
 A space can switch them off. Then boot with `xcrun simctl boot <udid>`, start a stream scoped to it
-with `npx --yes serve-sim@latest --detach <udid>`, and drive it with serve-sim's CLI, which talks to
+with `npx --yes serve-sim@0.1.49 --detach <udid>`, and drive it with serve-sim's CLI, which talks to
 that stream and starts nothing (iOS only):
 
 ```bash
-npx --yes serve-sim@latest tap 0.50 0.37 -d <udid>   # normalized 0..1 of the SCREEN
-npx --yes serve-sim@latest type "hello" -d <udid>     # US keyboard only
-npx --yes serve-sim@latest button home -d <udid>
-npx --yes serve-sim@latest rotate landscape_left -d <udid>
-npx --yes serve-sim@latest gesture '<json>' -d <udid> # swipes, pinches
+npx --yes serve-sim@0.1.49 tap 0.50 0.37 -d <udid>   # normalized 0..1 of the SCREEN
+npx --yes serve-sim@0.1.49 type "hello" -d <udid>     # US keyboard only
+npx --yes serve-sim@0.1.49 button home -d <udid>
+npx --yes serve-sim@0.1.49 rotate landscape_left -d <udid>
+npx --yes serve-sim@0.1.49 gesture '<json>' -d <udid> # swipes, pinches
 ```
 
 A tap there is a point, not an element: take the element's frame from the accessibility tree and
@@ -128,7 +129,7 @@ Kill **scoped to its udid**, never unscoped — an unscoped `--kill` stops every
 including another session's:
 
 ```bash
-npx --yes serve-sim@latest --kill <udid>
+npx --yes serve-sim@0.1.49 --kill <udid>
 xcrun simctl shutdown <udid>   # only if you booted it
 ```
 

@@ -16,12 +16,12 @@ import { capabilities } from "../platform";
  * Documents leads: it is where a file is found as well as made, so it is the one row for both.
  */
 export const SIDE_TOOLS: readonly { tool: NewTabTool; label: string; icon: IconName; hint: string }[] = [
-  { tool: "documents", label: "Documents", icon: "documents", hint: "Find, open or make a file: the session's, the Library's and the checkout's" },
+  { tool: "documents", label: "Documents", icon: "note", hint: "Find, open or make a file: the session's, the Library's and the checkout's" },
   { tool: "terminal", label: "Terminal", icon: "terminal", hint: "A shell in the session's checkout" },
   { tool: "agents", label: "Agents", icon: "agents", hint: "This session's sub-agents, and work to hand them" },
   { tool: "simulator", label: "Simulator", icon: "simulator", hint: "A device on this Mac" },
   { tool: "machine", label: "Machine", icon: "machine", hint: "Connect to another computer" },
-  { tool: "viewer", label: "App", icon: "viewer", hint: "An app Realm runs hidden on this Mac" },
+  { tool: "viewer", label: "App", icon: "browserWindow", hint: "An app Realm runs hidden on this Mac" },
 ];
 
 /**

@@ -1,6 +1,6 @@
 import { SPACE_ICONS } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GeneratingMark } from "../panes/session/media/MediaView";
 import { useApp } from "../state/store";
@@ -48,10 +48,17 @@ const TABS: { id: Tab; label: string }[] = [
  * name of a space being made — the preview of how it will look and the control that changes it, as
  * one thing (`space-fields.tsx`).
  */
-export function IconPicker({ icon, profileId, onPick, variant = "button", tint, buttonClass }: {
+export function IconPicker({ icon, profileId, onPick, variant = "button", tint, buttonClass, iconOnly, tile, face, footer }: {
   icon: string; profileId: string; onPick: (icon: string) => void; variant?: "button" | "tile"; tint?: string;
   /** Another class for the button variant's trigger, for a page that draws it as one of its buttons. */
   buttonClass?: string;
+  /** The button variant as the icon alone, its words kept for assistive tech. */
+  iconOnly?: boolean;
+  tile?: ReactNode;
+  /** Drawn in the space tile in place of the icon's own glyph. */
+  face?: ReactNode;
+  /** Drawn under whichever tab is open: the space's colours, where a form has them. */
+  footer?: ReactNode;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -74,25 +81,25 @@ export function IconPicker({ icon, profileId, onPick, variant = "button", tint, 
   return (
     <>
       {variant === "tile" ? (
-        <button {...trigger} className="space-tile" aria-label="Change icon" title={drop.dropping ? "Drop to use as icon" : "Change icon"}
+        <button {...trigger} className={tile ? "tile-button sq-md" : "space-tile"} aria-label="Change icon" title={drop.dropping ? "Drop to use as icon" : "Change icon"}
           style={tint ? { color: tint } : undefined}>
-          <SpaceIcon icon={icon} size={20} />
+          {tile ?? face ?? <SpaceIcon icon={icon} size={20} />}
         </button>
       ) : (
         <button {...trigger} className={buttonClass ? `icon-picker-trigger ${buttonClass}` : "icon-picker-trigger"}>
-          <SpaceIcon icon={icon} size={20} />
-          <span>{drop.dropping ? "Drop to use as icon" : "Change icon…"}</span>
+          <SpaceIcon icon={icon} size={iconOnly ? 16 : 20} />
+          <span className={iconOnly ? "visually-hidden" : undefined}>{drop.dropping ? "Drop to use as icon" : "Change icon…"}</span>
         </button>
       )}
       {dropError && <p className="ip-error" role="alert">{dropError}</p>}
-      {open && <IconPickerPopover icon={icon} profileId={profileId} anchorRef={btn} onClose={() => setOpen(false)}
+      {open && <IconPickerPopover icon={icon} profileId={profileId} footer={footer} anchorRef={btn} onClose={() => setOpen(false)}
         onPick={(v) => { onPick(v); setOpen(false); }} />}
     </>
   );
 }
 
-function IconPickerPopover({ icon, profileId, anchorRef, onClose, onPick }: {
-  icon: string; profileId: string; anchorRef: React.RefObject<HTMLButtonElement | null>;
+function IconPickerPopover({ icon, profileId, anchorRef, onClose, onPick, footer }: {
+  icon: string; profileId: string; footer?: ReactNode; anchorRef: React.RefObject<HTMLButtonElement | null>;
   onClose: () => void; onPick: (icon: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -233,6 +240,7 @@ function IconPickerPopover({ icon, profileId, anchorRef, onClose, onPick }: {
           </div>
         </div>
       )}
+      {footer && <div className="ip-footer">{footer}</div>}
     </div>,
     document.body,
   );

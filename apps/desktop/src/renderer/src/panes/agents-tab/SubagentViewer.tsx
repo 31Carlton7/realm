@@ -1,22 +1,22 @@
-import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type Environment, type Session, type SessionStatus } from "@realm/contracts";
-import { Icon } from "@realm/ui";
+import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type Environment, type Session, type SessionStatus, type Teammate } from "@realm/contracts";
+import { Icon, TeammateIcon } from "@realm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { EmptyState } from "../../components/EmptyState";
 import { useDissolve } from "../../components/ScrollFades";
 import type { FileLinkContext } from "../session/file-links";
 import { useApp } from "../../state/store";
 import { harnessState, labelOf, useOpenChild } from "../session/DelegatedRuns";
 import { Markdown } from "../session/Markdown";
 import { PendingRequest } from "../session/PendingRequest";
-import type { SessionSubagent } from "../session/session-subagents";
-import { ToolCard } from "../session/ToolCard";
+import { SubagentToolLedger, ToolCard } from "../session/ToolCard";
 import { Transcript } from "../session/Transcript";
 import { findToolNode, flattenRun, formatDuration, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "../session/tool-group";
 import { emptyTranscript, waitingToolIds, type Block, type UserBlock } from "../session/transcript-model";
 import { useElapsed } from "../session/use-elapsed";
 import { ReportFold } from "./ReportFold";
 import { SubagentBrief } from "./SubagentBrief";
-import { StateMark } from "./StateMark";
-import { STATE_LABEL, childTitle, isLive, orchestratorOrder, sessionModelLabel, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
+import { SubagentModelMark, SubagentStatusPill } from "./StateMark";
+import { childTitle, isLive, sessionModelLabel, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
 
 /**
  * One sub-agent, opened in its lead's Agents tab: what it is, where it stands, what it is doing and
@@ -43,7 +43,7 @@ export function SubagentViewer({ leadId, shown }: { leadId: string; shown: Shown
   };
   return shown.kind === "harness"
     ? <HarnessView leadId={leadId} agentId={shown.id} onKeyDownCapture={onKeyDownCapture} />
-    : <ChildView leadId={shown.leadId} child={shown.child} onKeyDownCapture={onKeyDownCapture} />;
+    : <ChildView tabLeadId={leadId} leadId={shown.leadId} child={shown.child} onKeyDownCapture={onKeyDownCapture} />;
 }
 
 /** What the tab has been asked to show, resolved: a harness agent of the lead's, or a delegated
@@ -120,135 +120,63 @@ export function useAsSubagent(session: Session | undefined, blocks: readonly Blo
  * bubble. Its files open beside `beside`, in the sub-agent's own checkout.
  */
 export function useAskedFor(goal: string | null, blocks: readonly Block[] | undefined,
-  at: { beside: string; environmentId: string; cwd: string }): { text: string; node: ReactNode } | null {
+  at: { beside: string; environmentId: string; cwd: string }, from?: BriefSource): { text: string; node: ReactNode } | null {
   const files = useCheckoutFiles(at.beside, at.environmentId, at.cwd);
   const env = useApp((s) => s.environments[at.environmentId]);
   const first = useMemo(() => blocks?.find((b): b is UserBlock => b.kind === "user") ?? null, [blocks]);
   const want = goal?.trim() ?? "";
+  const kind = from?.kind;
+  const model = from?.model;
+  const title = from?.title;
+  const teammate = from?.teammate;
   return useMemo(() => (want && first?.text.includes(want)
-    ? { text: first.text, node: <AskedFor text={want} files={files} env={env ? { path: env.path, branch: env.branch } : null} /> }
-    : null), [want, first, files, env]);
+    ? { text: first.text, node: <AskedFor text={want} files={files} env={env ? { path: env.path, branch: env.branch } : null}
+      from={kind && model ? { kind, model, title, teammate } : undefined} /> }
+    : null), [want, first, files, env, kind, model, title, teammate]);
 }
 
-/**
- * The lead's sub-agents as a strip of tabs over the viewer, "All" first: one click between siblings,
- * each wearing its state's mark, and ←/→ along them as a tab strip takes them. The strip is the data
- * of unbounded length here, so it scrolls sideways and dissolves where it has more.
- *
- * The tabs stand in the cards' order: what waits on you, then what is working, then what has ended
- * (the owner, 11-17). That order is a function of each one's state and when it started, so it moves
- * only when a state does, never because another line streamed in. The ended ones fold behind one
- * "Show all" at the strip's end that opens them in place, except the one being looked at, which stays
- * where it is when it finishes rather than vanishing from under the reader.
- *
- * A tab chosen by key takes the keyboard with it; one chosen by Escape from the viewer gets it back,
- * since the viewer it was in has gone.
- */
-export function SubagentSwitch({ leadId, agents, shown }: { leadId: string; agents: readonly SessionSubagent[]; shown: string | null }) {
-  const showSubagent = useApp((s) => s.showSubagent);
-  const loadEveryOlderSubagent = useApp((s) => s.loadEveryOlderSubagent);
-  const run = useApp((s) => s.run);
-  // The ones no page holds yet have ended: a running one is read alone.
-  const unheld = useUnheldSubagents(leadId) ?? 0;
-  const strip = useRef<HTMLDivElement>(null);
-  const [unfolded, setUnfolded] = useState(false);
-  useDissolve(strip, "x");
-  const { tabs, folded, ended } = useMemo(() => {
-    const ordered = orchestratorOrder(agents, (a) => a.state);
-    const ended = ordered.filter((a) => !isLive(a.state)).length + unheld;
-    const tabs = unfolded ? ordered : ordered.filter((a) => isLive(a.state) || a.id === shown);
-    return { tabs, folded: ordered.length - tabs.length + unheld, ended };
-  }, [agents, shown, unfolded, unheld]);
-  const toggle = () => {
-    if (!unfolded && unheld > 0) run(() => loadEveryOlderSubagent(leadId));
-    setUnfolded((v) => !v);
-  };
-  const ids = useMemo(() => [null, ...tabs.map((a) => a.id)], [tabs]);
-  const at = ids.indexOf(shown);
-  useEffect(() => {
-    const tab = strip.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    const active = document.activeElement;
-    if (tab && (active === document.body || active === null || strip.current?.contains(active))) tab.focus();
-  }, [at]);
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!(e.target instanceof HTMLElement) || e.target.getAttribute("role") !== "tab") return;
-    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : null;
-    if (to === null) return;
-    e.preventDefault();
-    showSubagent(leadId, ids[(to + ids.length) % ids.length] ?? null);
-  };
-  return (
-    <div className="subagent-switch" ref={strip} role="tablist" aria-label="Sub-agents" onKeyDown={onKeyDown}>
-      <button type="button" role="tab" className="subagent-switch-tab" aria-selected={at === 0} tabIndex={at === 0 || at === -1 ? 0 : -1}
-        title="Every sub-agent, and work to hand them" onClick={() => showSubagent(leadId, null)}>
-        <Icon name="agents" size={14} />
-        <span className="subagent-switch-label">All</span>
-      </button>
-      {tabs.map((a, i) => (
-        <button key={a.id} type="button" role="tab" className="subagent-switch-tab" data-state={a.state}
-          aria-selected={at === i + 1} tabIndex={at === i + 1 ? 0 : -1} aria-label={`${a.title}, ${STATE_LABEL[a.state]}`}
-          title={`${a.title} — ${STATE_LABEL[a.state]}`} onClick={() => showSubagent(leadId, a.id)}>
-          <span className="subagent-switch-mark"><StateMark state={a.state} /></span>
-          <span className="subagent-switch-label">{a.title}</span>
-        </button>
-      ))}
-      {(folded > 0 || (unfolded && ended > 0)) && (
-        <button type="button" className="subagent-switch-tab subagent-switch-more" aria-expanded={unfolded}
-          aria-label={unfolded ? "Show fewer" : `Show all, ${folded} ended`} onClick={toggle}>
-          {unfolded ? "Show fewer" : <>Show all <span className="item-count">{folded}</span></>}
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** The viewer's frame: the head, the result once there is one, the body, and the foot if any. */
-function Frame({ title, facts, result, foot, children, onKeyDownCapture }: {
-  title: string; facts: ReactNode; result: ReactNode; foot?: ReactNode; children: ReactNode;
+function Frame({ leadId, title, state, elapsed, context, actions, foot, children, onKeyDownCapture }: {
+  leadId: string; title: string; state: SubagentState; elapsed: number; context: string; actions?: ReactNode; foot?: ReactNode; children: ReactNode;
   onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void;
 }) {
+  const showSubagent = useApp((s) => s.showSubagent);
   return (
     <section className="subagent-view" aria-label={`Sub-agent: ${title}`} onKeyDownCapture={onKeyDownCapture}>
       <header className="subagent-view-head">
-        <h2 className="subagent-view-title" title={title}>{title}</h2>
-        <div className="subagent-view-facts">{facts}</div>
+        <button type="button" className="subagent-ghost subagent-ghost-icon" aria-label="Back to sub-agents"
+          title="Back to sub-agents" onClick={() => showSubagent(leadId, null)}>
+          <Icon name="chevronLeft" size={16} />
+        </button>
+        <div className="subagent-view-crumbs">
+          <span className="subagent-view-parent">Sub-agents</span><Icon name="chevronRight" size={14} />
+          <h2 className="subagent-view-title" title={`${title} · ${context}`}>{title}</h2>
+        </div>
+        <SubagentStatusPill state={state} elapsed={elapsed} />
+        <span className="visually-hidden">{context}</span>
+        <span className="subagent-view-head-actions">{actions}</span>
       </header>
-      {result}
-      <div className="subagent-view-body">{children}</div>
+      <div className="subagent-view-body"><SubagentToolLedger.Provider value>{children}</SubagentToolLedger.Provider></div>
       {foot}
     </section>
   );
 }
 
-/** Where it stands in words and its mark, how long, on what, and in which checkout — the line under
- *  the title. The state is said, never only coloured. */
-function Facts({ state, elapsed, kind, model, where }: {
-  state: SubagentState; elapsed: number; kind: AgentKind; model: string; where?: { text: string; branch: boolean; path?: string } | null;
-}) {
+function BackToLead({ leadId }: { leadId: string }) {
+  const lead = useApp((s) => s.sessions[leadId] ?? s.allSessions[leadId]);
+  const showSubagent = useApp((s) => s.showSubagent);
   return (
-    <>
-      <span className="subagent-view-state" data-state={state}><StateMark state={state} />{STATE_LABEL[state]}</span>
-      <span className="subagent-view-time">{formatDuration(elapsed)}</span>
-      <span className="subagent-view-model"><Icon name={AGENT_META[kind].icon} size={14} colored />{model}</span>
-      {where && (
-        <span className="subagent-view-where" data-branch={where.branch || undefined} title={where.path}>
-          {where.branch && <Icon name="branch" size={12} />}{where.text}
-        </span>
-      )}
-    </>
+    <div className="subagent-view-return">
+      <button type="button" className="subagent-ghost" onClick={() => showSubagent(leadId, null)}>
+        <Icon name="chevronLeft" size={14} />Back to {lead?.title ?? "the parent session"}
+      </button>
+    </div>
   );
 }
 
-/** What it came back with, pinned under the head once it has ended: the report is the reason anyone
- *  delegated, and it should not be a scroll to the bottom of the agent's whole log away. Capped, and
- *  dissolving where it scrolls, so a long report cannot push the log off the panel. */
 function Result({ id, text, failed }: { id: string; text: string; failed: boolean }) {
-  const scroller = useRef<HTMLDivElement>(null);
-  useDissolve(scroller);
   return (
-    <ReportFold id={id} text={text} failed={failed}>
-      <div className="subagent-view-result-scroll" ref={scroller}><Markdown text={text} className="subagent-view-prose" /></div>
+    <ReportFold id={id} text={text} failed={failed} viewer>
+      <div className="subagent-view-report-body"><Markdown text={text} className="subagent-view-prose" /></div>
     </ReportFold>
   );
 }
@@ -266,11 +194,12 @@ const NO_BLOCKS: readonly Block[] = [];
 const NO_REQUESTS = emptyTranscript().pendingPermissions;
 
 /** A delegated child: its own session's transcript, live, with its requests and a foot to act on it. */
-function ChildView({ leadId, child, onKeyDownCapture }: { leadId: string; child: DelegatedChild; onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void }) {
+function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: string; leadId: string; child: DelegatedChild; onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void }) {
   const id = child.session.id;
   const live = useApp((s) => s.sessionStatus[id]);
   const inFlight = useApp((s) => s.delegatedRuns[leadId]?.some((r) => r.sessionId === id) ?? false);
   const transcript = useApp((s) => s.transcripts[id]?.t);
+  const lead = useApp((s) => s.sessions[leadId] ?? s.allSessions[leadId]);
   const env = useApp((s) => s.environments[child.session.environmentId]);
   const probe = useApp((s) => s.agentProbe);
   const openSession = useApp((s) => s.openSession);
@@ -287,18 +216,29 @@ function ChildView({ leadId, child, onKeyDownCapture }: { leadId: string; child:
   const kind = child.session.agentKind;
   const title = childTitle(child);
   const status = live ?? child.session.status;
-  const ended = !isLive(state);
-  const brief = useAskedFor(child.goal, transcript?.blocks, { beside: leadId, environmentId: child.session.environmentId, cwd: child.session.cwd });
+  const teammate = useTeammateOf(leadId);
+  const from = { kind, model: sessionModelLabel(kind, child.session.model, probe), title: lead?.title, teammate };
+  const brief = useAskedFor(child.goal, transcript?.blocks, { beside: leadId, environmentId: child.session.environmentId, cwd: child.session.cwd }, from);
+  const report = !ticking ? child.report : null;
+  const afterMessages = <>
+    {report && <Result id={id} text={report} failed={state === "failed" || state === "timeout"} />}
+    <BackToLead leadId={tabLeadId} />
+  </>;
+  const openChild = useOpenChild();
   return (
-    <Frame title={title} onKeyDownCapture={onKeyDownCapture}
-      facts={<Facts state={state} elapsed={elapsed} kind={kind} model={`${sessionModelLabel(kind, child.session.model, probe)} on ${AGENT_META[kind].label}`} where={whereLabel(env)} />}
-      result={ended && child.report ? <Result id={id} text={child.report} failed={state === "failed" || state === "timeout"} /> : null}
+    <Frame leadId={tabLeadId} title={title} state={state} elapsed={elapsed} onKeyDownCapture={onKeyDownCapture}
+      context={[`${from.model} on ${AGENT_META[kind].label}`, whereLabel(env)?.text].filter(Boolean).join(" · ")}
+      actions={<button type="button" className="subagent-ghost subagent-ghost-icon subagent-view-open"
+        aria-label="Open as session" title="Open as its own session" onClick={() => openChild(id)}>
+        <Icon name="external" size={16} />
+      </button>}
       foot={<ChildFoot leadId={leadId} child={child} title={title} state={state} />}>
-      {transcript && (
-        <Transcript transcript={transcript} sessionStatus={status} visible focused={false} cwd={child.session.cwd || null}
+      {transcript
+        ? <Transcript transcript={transcript} sessionStatus={status} visible focused={false} cwd={child.session.cwd || null}
           mode={sessionModeOf(child.session.permissionMode)} requestsOwnEscape={false} brief={brief}
+          afterMessages={afterMessages} collectedReport={report}
           onDecide={(requestId, d, answers) => run(() => respondPermission(id, requestId, d, answers))} />
-      )}
+        : afterMessages}
     </Frame>
   );
 }
@@ -314,7 +254,6 @@ function ChildFoot({ leadId, child, title, state }: { leadId: string; child: Del
   const interruptSession = useApp((s) => s.interruptSession);
   const lead = useApp((s) => s.sessions[leadId] ?? s.allSessions[leadId]);
   const run = useApp((s) => s.run);
-  const openChild = useOpenChild();
   const [text, setText] = useState("");
   const id = child.session.id;
   const consequence = child.outcome !== null ? ` If its run was already collected, ${lead?.title ?? "its lead"} will not see the reply.` : "";
@@ -325,16 +264,13 @@ function ChildFoot({ leadId, child, title, state }: { leadId: string; child: Del
   };
   return (
     <footer className="subagent-view-foot">
-      <div className="subagent-view-actions">
-        {(state === "working" || state === "waiting") && (
+      {(state === "working" || state === "waiting") && (
+        <div className="subagent-view-actions">
           <button type="button" className="btn-quiet" title={`Stop ${title}`} aria-label={`Stop ${title}`} onClick={() => run(() => interruptSession(id))}>
             <Icon name="stop" size={14} />Stop
           </button>
-        )}
-        <button type="button" className="btn-quiet subagent-view-open" title="Open it as a session, with its own prompter" onClick={() => openChild(id)}>
-          <Icon name="session" size={14} />Open as session
-        </button>
-      </div>
+        </div>
+      )}
       {/* data-no-agent: words sent in the user's name to an agent — an agent driving the window must
           not be able to instruct its sibling through here. */}
       <div className="subagent-view-compose" data-no-agent="message to a sub-agent">
@@ -368,20 +304,29 @@ function HarnessView({ leadId, agentId, onKeyDownCapture }: { leadId: string; ag
   // A background agent's call result is its launch receipt, not a report: only a blocking call's
   // result is what the agent came back with.
   const report = block && block.background === undefined && block.result ? block.result : null;
+  const showSubagent = useApp((s) => s.showSubagent);
+  const teammate = useTeammateOf(leadId);
   return (
-    <Frame title={title} onKeyDownCapture={onKeyDownCapture}
-      facts={<Facts state={state} elapsed={elapsed} kind={kind} model={`${type} inside ${AGENT_META[kind].label}`} />}
-      result={report && state !== "working" ? <Result id={agentId} text={report.content} failed={report.isError} /> : null}>
+    <Frame leadId={leadId} title={title} state={state} elapsed={elapsed} onKeyDownCapture={onKeyDownCapture}
+      context={`${type} inside ${AGENT_META[kind].label}`}>
       {node === null
         // The one honest failure: a call this transcript does not hold — the viewer outlived a
         // compaction that dropped the launching call.
-        ? <p className="subagent-view-empty">This agent's call is no longer in the transcript.</p>
-        : <HarnessLog leadId={leadId} node={node} working={state === "working"} />}
+        ? <EmptyState icon="team" title="Nothing left to show"
+          actions={<button type="button" className="btn" onClick={() => showSubagent(leadId, null)}>Back to sub-agents</button>}>
+          The lead's transcript no longer holds this agent's call.
+        </EmptyState>
+        : <HarnessLog leadId={leadId} node={node} working={ticking} from={{ kind, model: AGENT_META[kind].label, teammate }}>
+          {report && !ticking && <Result id={agentId} text={report.content} failed={report.isError} />}
+          <BackToLead leadId={leadId} />
+        </HarnessLog>}
     </Frame>
   );
 }
 
-function HarnessLog({ leadId, node, working }: { leadId: string; node: ToolNode; working: boolean }) {
+function HarnessLog({ leadId, node, working, from, children }: {
+  leadId: string; node: ToolNode; working: boolean; from: BriefSource; children: ReactNode;
+}) {
   const blocks = useApp((s) => s.transcripts[leadId]?.t.blocks ?? NO_BLOCKS);
   const pending = useApp((s) => (s.sessionStatus[leadId] === "waiting_permission" ? s.transcripts[leadId]?.t.pendingPermissions ?? NO_REQUESTS : NO_REQUESTS));
   const sessionStatus = useApp((s) => s.sessionStatus[leadId] ?? "idle");
@@ -406,7 +351,7 @@ function HarnessLog({ leadId, node, working }: { leadId: string; node: ToolNode;
   }, [pending, blocks, calls]);
   return (
     <div className="subagent-view-log" ref={scroller}>
-      {brief && <AskedFor text={brief} files={files} />}
+      {brief && <AskedFor text={brief} files={files} from={{ ...from, title: lead?.title }} />}
       <section className="subagent-view-work" aria-label="What it has done">
         <h3 className="subagent-view-section">
           What it has done
@@ -422,15 +367,35 @@ function HarnessLog({ leadId, node, working }: { leadId: string; node: ToolNode;
         <PendingRequest key={p.requestId} permission={p} ownsEscape={false}
           onDecide={(...decision) => run(() => respondPermission(leadId, p.requestId, ...decision))} />
       ))}
+      {children}
     </div>
   );
 }
 
+type BriefSource = { kind: AgentKind; model: string; title?: string | null; teammate?: Teammate | null };
+
+/** The teammate a session belongs to, when it is one of a teammate's: its brief says who sent it. */
+function useTeammateOf(sessionId: string): Teammate | null {
+  return useApp((s) => {
+    const session = s.sessions[sessionId] ?? s.allSessions[sessionId];
+    return session?.teammateId ? s.teammates[session.spaceId]?.find((t) => t.id === session.teammateId) ?? null : null;
+  });
+}
+
 /** What it was asked: its brief under the head every part of the viewer's log wears. */
-function AskedFor({ text, files, env }: { text: string; files?: FileLinkContext; env?: { path: string; branch: string | null } | null }) {
+function AskedFor({ text, files, env, from }: {
+  text: string; files?: FileLinkContext; env?: { path: string; branch: string | null } | null; from?: BriefSource;
+}) {
   return (
     <section className="subagent-view-brief" aria-label="What it was asked">
-      <h3 className="subagent-view-section">What it was asked</h3>
+      {from ? <h3 className="subagent-view-brief-head">
+        <Icon name="team" size={12} />Brief
+        <span className="subagent-view-brief-from"><SubagentModelMark kind={from.kind} />
+          {from.teammate
+            ? <>{`${from.model} · from`}<TeammateIcon icon={from.teammate.icon} size={16} lead={from.teammate.lead} />{from.teammate.name}</>
+            : <>{from.model}{from.title && ` · from ${from.title}`}</>}
+        </span>
+      </h3> : <h3 className="subagent-view-section">What it was asked</h3>}
       <SubagentBrief text={text} files={files} env={env} />
     </section>
   );

@@ -202,7 +202,7 @@ struct MemoryLine: View {
 
     var body: some View {
         let place = MemoryWords.place(row, under: under)
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Spacing.four) {
             Text(row.title)
                 .font(.body)
                 .foregroundStyle(Palette.ink)
@@ -276,7 +276,7 @@ struct MemoryView: View {
         .softEdges(ground: Ground.transcript)
         .overlay {
             if let problem, memories == nil {
-                EmptyState("Memory", systemImage: WorkPage.memory.symbol, description: problem)
+                EmptyState("Memory", icon: WorkPage.memory.symbol, description: problem)
             } else if !words.isEmpty {
                 if let found, found.isEmpty {
                     NoResults(query: words, why: "Search reads every memory's name, description and text. Try fewer words.")
@@ -284,7 +284,7 @@ struct MemoryView: View {
             } else if memories == nil {
                 Unreached(what: "Memory", working: model.isConnected)
             } else if places.isEmpty {
-                EmptyState("No memory here yet", systemImage: WorkPage.memory.symbol, description: "Agents save what they learn here as they work, or write one yourself.")
+                EmptyState("No memory here yet", icon: WorkPage.memory.symbol, description: "Agents save what they learn here as they work, or write one yourself.")
             }
         }
         .navigationTitle("Memory")
@@ -292,14 +292,14 @@ struct MemoryView: View {
         .toolbar {
             if memories != nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("New memory", systemImage: "plus") { writing = true }
+                    Button("New memory", hugeicon: "add") { writing = true }
                         .accessibilityIdentifier("memory-new")
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
         }
-        .safeAreaBar(edge: .bottom) {
-            SearchBar(prompt: "Search memory", query: $query) { query = "" }
+        .safeAreaBar(edge: .top, spacing: 0) {
+            GlassSearchBar(prompt: "Search memory", query: $query)
         }
         .sheet(isPresented: $writing) {
             NewMemorySheet(memories: memories ?? []) { made, profileId in
@@ -345,7 +345,7 @@ struct MemoryView: View {
         if let space = model.store.home?.spaces.first(where: { $0.id == place.spaceId }) {
             SpaceGlyph(space: space)
         } else {
-            Image(systemName: place.kind == .every ? "square.stack" : "person.crop.circle").foregroundStyle(Palette.ink2)
+            Hugeicon(place.kind == .every ? "layout" : "userCircle").foregroundStyle(Palette.ink2)
         }
     }
 
@@ -354,7 +354,7 @@ struct MemoryView: View {
         Section {
             ForEach(memories, id: \.profileId) { memory in
                 Toggle(isOn: Binding(get: { learning[memory.profileId] ?? memory.overview.learning }, set: { on in setLearning(on, profileId: memory.profileId) })) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: Spacing.four) {
                         Text(memories.count > 1 ? "Learn from sessions · \(names[memory.profileId] ?? "")" : "Learn from sessions")
                             .font(.body)
                             .foregroundStyle(Palette.ink)
@@ -452,11 +452,11 @@ struct MemoryPlaceView: View {
         .softEdges(ground: Ground.transcript)
         .overlay {
             if let problem, !pages.loaded {
-                EmptyState(place.title, systemImage: WorkPage.memory.symbol, description: problem)
+                EmptyState(place.title, icon: WorkPage.memory.symbol, description: problem)
             } else if !pages.loaded {
                 Unreached(what: place.title, working: model.isConnected)
             } else if pages.rows.isEmpty {
-                EmptyState("Nothing is kept here yet", systemImage: WorkPage.memory.symbol)
+                EmptyState("Nothing is kept here yet", icon: WorkPage.memory.symbol)
             }
         }
         .navigationTitle(place.title)

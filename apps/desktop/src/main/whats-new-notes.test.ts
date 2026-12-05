@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { releaseNotes, spans } from "./whats-new-notes";
+import { allReleaseNotes, releaseNotes, spans } from "./whats-new-notes";
 
 const CHANGELOG = `# Changelog
 
@@ -67,6 +67,12 @@ describe("release notes from CHANGELOG.md", () => {
     expect(releaseNotes(CHANGELOG, "2.1")).toBeNull();
   });
 
+  it("reads every release, newest first, each as its own section reads", () => {
+    const all = allReleaseNotes(CHANGELOG);
+    expect(all.map((r) => [r.version, r.date])).toEqual([["2.1.1", "2026-10-12"], ["2.1.0", "2026-10-12"], ["2.0.3", "2026-10-06"]]);
+    expect(all).toEqual(["2.1.1", "2.1.0", "2.0.3"].map((v) => releaseNotes(CHANGELOG, v)));
+  });
+
   it("reads bold, code and escapes as spans", () => {
     expect(spans("Run **`pnpm release`** now, or `x` \\*not bold\\*")).toEqual([
       { text: "Run " }, { text: "pnpm release", code: true, strong: true }, { text: " now, or " },
@@ -85,5 +91,23 @@ describe("release notes from CHANGELOG.md", () => {
     const notes = releaseNotes(real, "2.1.0")!;
     expect(notes.groups.map((g) => g.title)).toContain("Teams");
     expect(notes.groups.every((g) => g.items.length > 0)).toBe(true);
+    const all = allReleaseNotes(real);
+    expect(all.length).toBe(real.match(/^## /gm)!.length);
+    expect(all.at(-1)!.version).toBe("0.1.0");
+  });
+});
+
+describe("a release's tour and picture", () => {
+  const md = "## v3.0.0 — 2026-12-04\n\n<!-- tour: https://realm.computer/tour.mp4 -->\n<!-- image: https://realm.computer/art.png -->\n<!-- duration: 0:35 -->\n<!-- layout: film -->\n\nRealm 3.0.\n\n- **A thing.** Done.\n";
+  it("reads all three from their comment lines and keeps them out of the list", () => {
+    const notes = releaseNotes(md, "3.0.0")!;
+    expect(notes.tour).toBe("https://realm.computer/tour.mp4");
+    expect(notes.image).toBe("https://realm.computer/art.png");
+    expect(notes.duration).toBe("0:35");
+    expect(notes.layout).toBe("film");
+    expect(notes.groups.flatMap((g) => g.items)).toHaveLength(2);
+  });
+  it("leaves them off an entry that names none", () => {
+    expect(releaseNotes("## v1.0.0 — 2026-01-01\n\nHi.\n", "1.0.0")).toEqual({ version: "1.0.0", date: "2026-01-01", groups: [{ title: null, items: [[{ text: "Hi." }]] }] });
   });
 });

@@ -230,7 +230,7 @@ describe("the lead's own harness sub-agents", () => {
     const engine = await card(/^Teams rule engine, inside Claude\b.*\. Working, 1m \d+s\. Open it$/);
     expect(engine.closest("li")).toHaveAttribute("data-state", "working");
     expect(await card(/^Realmite runner game, inside Claude\b.*\. Done, 20s\. Open it$/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /^Sub-agents/ })).toHaveTextContent("2 working · 2 done");
+    expect(screen.getByRole("heading", { name: /^Sub-agents/ })).toHaveTextContent("2 running · 2 done");
   });
 
   it("are listed with no delegated children at all, instead of the empty state", async () => {
@@ -256,11 +256,10 @@ describe("the lead's own harness sub-agents", () => {
     const log = [...background("a1", "Teams rule engine", NOW - 90_000), ...replies];
     const longLead = { children: [], idle: true, log, transcripts: { se1: replies }, heldFrom: 4, status: { se1: "idle" as const } };
 
-    it("are listed and in the switch, read without reading the lead's earlier turns", async () => {
+    it("are listed, read without reading the lead's earlier turns", async () => {
       const { api } = await mount(longLead);
       // Mutant: list from the held tail alone — the agent the lead started first is missing from its tab.
       expect(await card(/^Teams rule engine, inside/)).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: "Teams rule engine, Working" })).toBeInTheDocument();
       expect(api.calls).toContain("sessionHarnessAgents:se1:4");
       // Mutant: read the whole log back instead — what a long lead's tab must not cost.
       expect(api.calls.filter((c) => c.startsWith("sessionEventsBefore:se1:4"))).toEqual([]);
@@ -268,7 +267,7 @@ describe("the lead's own harness sub-agents", () => {
 
     it("are asked for again when the held turns move back before the first read answers", async () => {
       const longer = [...background("a1", "Teams rule engine", NOW - 90_000), ...replies, ...replies];
-      const { api, store } = await mount({ ...longLead, log: longer, heldFrom: 7, delays: { "sessionHarnessAgents:se1": 30 } });
+      const { api, store } = await mount({ ...longLead, log: longer, heldFrom: 7, delays: { "sessionHarnessAgents:se1": 250 } });
       await waitFor(() => expect(api.calls).toContain("sessionHarnessAgents:se1:7"));
       // What an open does once its first page is drawn: reads the rest of the tail in front of it.
       const cur = store.getState().transcripts.se1!;
@@ -302,9 +301,15 @@ describe("the lead's own harness sub-agents", () => {
   });
 });
 
+async function mountBuild(options?: Parameters<typeof mount>[0]) {
+  const mounted = await mount(options);
+  await mounted.store.getState().openAgentsTab("se1", { compose: true });
+  return mounted;
+}
+
 describe("Build with", () => {
   it("sends the lead a brief naming the chosen model — and not the prompter's draft with it", async () => {
-    const { api, store } = await mount();
+    const { api, store } = await mountBuild();
     // A half-written message in the lead's own prompter, with a file on it.
     store.setState({ pendingAttachments: { se1: [{ path: "/tmp/shot.png", mime: "image/png", name: "shot.png", size: 1 }] } });
     fireEvent.click(await chip(/GPT-6 Luna/));
@@ -318,7 +323,7 @@ describe("Build with", () => {
   });
 
   it("suggests the vendors' own models, never the first entry of a proxy's long catalog", async () => {
-    await mount();
+    await mountBuild();
     await chip(/GPT-6 Luna/);
     const chips = [...document.querySelectorAll(".subagents-pick .subagents-pick-label")].map((n) => n.textContent);
     // Mutant: suggest the first ready model of every harness — fx's first of 165 becomes a chip.
@@ -328,14 +333,14 @@ describe("Build with", () => {
   it("never offers the session's own default model a second time under its full name", async () => {
     // A lead on Claude's default is "Fable 5.1"; the catalog calls the same model "Claude Fable 5.1".
     // Mutant: compare the two names as written — the strip offers Fable twice.
-    await mount({ catalog: { ...CATALOG, own: { kind: "claude", label: "Fable 5.1" } } });
+    await mountBuild({ catalog: { ...CATALOG, own: { kind: "claude", label: "Fable 5.1" } } });
     await chip(/GPT-6 Luna/);
     const chips = [...document.querySelectorAll(".subagents-pick .subagents-pick-label")].map((n) => n.textContent);
     expect(chips).toEqual(["Fable 5.1", "Claude Opus 5.5", "GPT-6 Luna", "More models"]);
   });
 
   it("the session's own model is offered first, and picking it names no model", async () => {
-    const { api } = await mount();
+    const { api } = await mountBuild();
     fireEvent.click(await chip(/Claude Opus 5\.5.*this session/));
     fireEvent.change(screen.getByRole("textbox", { name: "What to build" }), { target: { value: "Refactor it." } });
     fireEvent.click(send());
@@ -344,7 +349,7 @@ describe("Build with", () => {
   });
 
   it("split by model gives each model its own part", async () => {
-    const { api } = await mount();
+    const { api } = await mountBuild();
     fireEvent.click(await chip(/GPT-6 Luna/));
     fireEvent.click(await chip(/Claude Opus 5\.5.*this session/));
     fireEvent.click(screen.getByRole("button", { name: "Split by model" }));
@@ -359,7 +364,7 @@ describe("Build with", () => {
   });
 
   it("More models lists every model by harness; one picked there joins the chips, one not ready cannot be picked", async () => {
-    await mount();
+    await mountBuild();
     fireEvent.click(await screen.findByRole("button", { name: "More models" }));
     const list = await screen.findByRole("listbox", { name: "Models" });
     expect(within(list).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["This session", "Codex", "Claude", "Cursor", "fx"]);
@@ -374,7 +379,7 @@ describe("Build with", () => {
   });
 
   it("the chooser's search narrows by model or by harness", async () => {
-    await mount();
+    await mountBuild();
     fireEvent.click(await screen.findByRole("button", { name: "More models" }));
     const search = await screen.findByRole("textbox", { name: "Search models" });
     fireEvent.change(search, { target: { value: "luna" } });
@@ -385,7 +390,7 @@ describe("Build with", () => {
   });
 
   it("will not send without a model, or without anything to build", async () => {
-    await mount();
+    await mountBuild();
     fireEvent.change(await screen.findByRole("textbox", { name: "What to build" }), { target: { value: "Something" } });
     expect(send()).toBeDisabled();
     fireEvent.click(await chip(/GPT-6 Luna/));
@@ -407,7 +412,7 @@ describe("Build with", () => {
 
   it("a lead waiting on its plan: answered Keep planning, switched to Build, and only then sent the brief", async () => {
     const lead = session("se1", "s1", { title: "Parent", agentKind: "claude", model: "claude-opus-5-5", permissionMode: "plan", status: "waiting_permission" });
-    const { api, store } = await mount({ lead, status: { se1: "waiting_permission" } });
+    const { api, store } = await mountBuild({ lead, status: { se1: "waiting_permission" } });
     store.setState({ transcripts: { se1: { lastSeq: 1, t: reduceAll([sessionEvent("permission_request", {
       requestId: "r1", toolName: "ExitPlanMode", input: { plan: "x" }, title: "Exit plan mode?", suggestions: [] })]) } } });
     expect(await screen.findByText("Sending answers the open plan with Keep planning and switches to Build.")).toBeInTheDocument();
@@ -434,6 +439,7 @@ describe("Build with", () => {
     const store = createAppStore(api); await store.getState().boot();
     expect(store.getState().sessions.se9).toBeUndefined();
     render(<StoreContext.Provider value={store}><AgentsTab item={tab} visible /></StoreContext.Provider>);
+    await store.getState().openAgentsTab("se9", { compose: true });
     expect(await screen.findByText("Sending switches this session from Plan to Build.")).toBeInTheDocument();
     expect(api.calls).toContain("getSession:se9");
   });
@@ -471,32 +477,30 @@ describe("the orchestrator", () => {
     await card(/^Dark-mode toggle\./);
     const order = [...document.querySelectorAll(".subagents-list > li.subagent .subagent-task")].map((n) => n.textContent);
     expect(order).toEqual(["Dark-mode toggle", "Write the tests", "Write the migration"]);
-    expect(screen.getByRole("heading", { name: /Sub-agents/ })).toHaveTextContent("1 needs you · 1 working · 1 done");
+    expect(screen.getByRole("heading", { name: /Sub-agents/ })).toHaveTextContent("1 needs you · 1 running · 1 done");
   });
 
   it("Stop interrupts the child, and is not offered once it has ended", async () => {
     // THE MUTANT: offer Stop on a settled child — a button whose only effect is nothing.
-    const { api } = await mount();
+    const { api, store } = await mount();
     fireEvent.click(await card(/^Write the tests\./));
     fireEvent.click(await screen.findByRole("button", { name: "Stop Write the tests" }));
     await waitFor(() => expect(api.calls).toContain("interrupt:se2"));
-    fireEvent.click(screen.getByRole("button", { name: "Show all, 1 ended" }));
-    fireEvent.click(screen.getByRole("tab", { name: /^Write the migration/ }));
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
     await screen.findByRole("region", { name: "Sub-agent: Write the migration" });
     expect(screen.queryByRole("button", { name: "Stop Write the migration" })).toBeNull();
   });
 
   it("a message goes to the child; the field warns that the lead may not see it only once the run has ended", async () => {
     // THE MUTANTS: send to the lead; say the warning always, or never.
-    const { api } = await mount();
+    const { api, store } = await mount();
     fireEvent.click(await card(/^Write the tests\./));
     const field = await screen.findByRole("textbox", { name: "Message Write the tests" });
     expect(field.getAttribute("title")).toBe("Goes to this agent only.");
     fireEvent.change(field, { target: { value: "Use the existing toggle." } });
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(api.sent).toContainEqual(expect.objectContaining({ id: "se2", text: "Use the existing toggle." })));
-    fireEvent.click(screen.getByRole("button", { name: "Show all, 1 ended" }));
-    fireEvent.click(screen.getByRole("tab", { name: /^Write the migration/ }));
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
     expect((await screen.findByRole("textbox", { name: "Message Write the migration" })).getAttribute("title"))
       .toBe("Goes to this agent only. If its run was already collected, Parent will not see the reply.");
   });
@@ -615,19 +619,6 @@ describe("a lead with more sub-agents than a page", () => {
     } finally { Element.prototype.scrollIntoView = into; }
   });
 
-  it("counts the ones not held yet in the strip's Show all, and that press reads every older page", async () => {
-    const { api, store } = await mount({ children: MANY, idle: true, transcripts: { se1: [] } });
-    await card(/^Task 25\./);
-    store.getState().showSubagent("se1", "p25");
-    const strip = await screen.findByRole("tablist", { name: "Sub-agents" });
-    // 19 held and folded, and 5 no page holds yet. Mutant: count only the held, "Show all 19".
-    const all = within(strip).getByRole("button", { name: "Show all, 24 ended" });
-    fireEvent.click(all);
-    await waitFor(() => expect(within(strip).getByRole("tab", { name: "Task 01, Done" })).toBeInTheDocument());
-    expect(within(strip).getAllByRole("tab")).toHaveLength(26);
-    expect(api.calls).toContain("listDelegatedChildren:se1:before:p06");
-  });
-
   it("pages a lead it holds only as a list row, and the composer still waits for the whole row", async () => {
     const lead = session("se9", "s9", { title: "Thesis lead", agentKind: "claude", model: "claude-opus-5-5", permissionMode: "plan" });
     const kids = MANY.map((c) => ({ ...c, session: { ...c.session, spaceId: "s9", dispatchedBy: { sessionId: "se9", kind: "agent_run" as const } } }));
@@ -637,6 +628,7 @@ describe("a lead with more sub-agents than a page", () => {
     const store = createAppStore(api); await store.getState().boot();
     expect(store.getState().sessions.se9).toBeUndefined();
     render(<StoreContext.Provider value={store}><AgentsTab item={tab} visible /></StoreContext.Provider>);
+    await store.getState().openAgentsTab("se9", { compose: true });
     expect(await screen.findByText("Sending switches this session from Plan to Build.")).toBeInTheDocument();
     expect(api.calls).toContain("getSession:se9");
     const head = screen.getByRole("heading", { name: /^Sub-agents/ });

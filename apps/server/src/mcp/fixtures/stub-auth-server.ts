@@ -35,6 +35,9 @@ export type StubAuthServerOptions = {
   /** Advertised `response_types_supported`. Set to something without `"code"` to make the SDK's
    *  `startAuthorization` reject the server as incompatible AFTER registration has already happened. */
   responseTypes?: string[];
+  /** Answer every `POST /register` with this status and raw body instead of a client, as Figma does
+   *  with a plain-text 403 to a client name its catalog does not list. */
+  refuseRegistration?: { status: number; contentType: string; body: string };
 };
 
 export type StubAuthServer = {
@@ -158,6 +161,10 @@ export async function makeStubAuthServer(opts: StubAuthServerOptions = {}): Prom
       }
       if (url.pathname === "/register" && req.method === "POST") {
         if (!withDcr) return json(res, 404, { error: "not_found" });
+        if (opts.refuseRegistration) {
+          res.writeHead(opts.refuseRegistration.status, { "Content-Type": opts.refuseRegistration.contentType });
+          return res.end(opts.refuseRegistration.body);
+        }
         const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
         const clientId = `client_${randomBytes(8).toString("hex")}`;
         const redirectUris = Array.isArray(body.redirect_uris) ? (body.redirect_uris as string[]) : [];

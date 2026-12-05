@@ -15,7 +15,7 @@
  *   - a Laya install's shape (venv, model cache, marker) beside its log and a recording;
  *   - backups: a folder holding a clone of a file the home keeps, and a database copy;
  *   - Claude transcripts (CLAUDE_CONFIG_DIR is scratch) of two removed worktrees, a live one and a
- *     project elsewhere.
+ *     project elsewhere, which the row does not count.
  *
  * Then: every entry each confirm lists, and each row's total, is measured again by unique-bytes.py's
  * own code (the exact-bytes shim named as the argument) and must agree to the byte. The page is
@@ -147,7 +147,7 @@ const confirmRow = async (kind) => {
   await until(() => page.eval(`!!document.querySelector('.storage-confirm[data-kind="${kind}"]')`), 5_000, `${kind}'s confirm`);
 };
 const pressConfirm = async (kind) => {
-  await page.eval(`document.querySelector('.storage-confirm .btn.destructive').click()`);
+  await page.eval(`document.querySelector('.storage-confirm .btn.danger').click()`);
   await until(() => page.eval(`!document.querySelector('.storage-confirm')`), 120_000, `${kind}'s cleanup`);
   await until(() => page.eval(`!document.querySelector('[data-storage-clean] .spinner') && /${"(Compacted|Removed|Cleared|Uninstalled|Deleted|kept|Not done)"}/.test(document.querySelector('[data-storage-clean="${kind}"] .settings-row-detail').textContent)`), 120_000, `${kind}'s result`);
   // …and the page has measured again, so the next confirm lists the disk as it is now.
@@ -215,16 +215,17 @@ try {
   write(path.join(backups, "realm-before-2.1.0-rc.2.db"), 10 * MB);
 
   // Claude's transcripts: two of removed worktrees, one of a live worktree, one of a project elsewhere.
-  const transcript = (name, cwd, mb) => {
-    const dir = path.join(claudeDir, "projects", name);
+  // Each folder is named as Claude names it, for its cwd.
+  const transcript = (cwd, mb) => {
+    const dir = path.join(claudeDir, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "s.jsonl"), `${JSON.stringify({ type: "user", cwd, sessionId: name })}\n${randomBytes(mb * MB).toString("base64")}\n`);
+    fs.writeFileSync(path.join(dir, "s.jsonl"), `${JSON.stringify({ type: "user", cwd, sessionId: path.basename(dir) })}\n${randomBytes(mb * MB).toString("base64")}\n`);
     return dir;
   };
-  const goneA = transcript("-gone-a", path.join(home, "worktrees", space.id, "old-login"), 3);
-  const goneB = transcript("-gone-b", path.join(home, "worktrees", space.id, "old-docs"), 2);
-  const alive = transcript("-alive", trees.onboarding.path, 1);
-  const elsewhere = transcript("-elsewhere", "/Users/someone/project", 1);
+  const goneA = transcript(path.join(home, "worktrees", space.id, "old-login"), 3);
+  const goneB = transcript(path.join(home, "worktrees", space.id, "old-docs"), 2);
+  const alive = transcript(trees.onboarding.path, 1);
+  const elsewhere = transcript("/Users/someone/project", 4);
 
   // Service Worker storage in both profiles' partitions, made by the page above in hidden windows.
   const made = await main.eval(`(async () => {
@@ -260,7 +261,8 @@ try {
       const py = exact(taken.map((e) => e.path), item.keep);
       proof.push({ kind: item.kind, id: "(the button's total)", server: { freed: item.freedBytes }, uniqueBytes: { freed: py.freed } });
     }
-    const whole = exact([item.path], []);
+    // The transcripts row counts Realm's folders in Claude's projects, not the person's own projects.
+    const whole = exact(item.kind === "transcripts" ? [goneA, goneB, alive] : [item.path], []);
     proof.push({ kind: item.kind, id: "(the row's size)", path: item.path, server: { physical: item.bytes }, uniqueBytes: { physical: whole.physical } });
   }
   fs.writeFileSync(path.join(OUT, "proof.json"), JSON.stringify(proof, null, 2));

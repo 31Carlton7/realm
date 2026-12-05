@@ -131,22 +131,22 @@ struct AttachmentGallery: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if pages.files.count > 1 {
-                        Button(showsAll ? "Show one" : "Show all", systemImage: showsAll ? "rectangle" : "square.grid.2x2") {
+                        Button(showsAll ? "Show one" : "Show all", hugeicon: showsAll ? "image" : "grid") {
                             withAnimation(Motion.morph) { showsAll.toggle() }
                         }
                     }
                     if !showsAll {
                         if let url = fetched[file.path] {
                             ShareLink(item: url) {
-                                Label("Share", systemImage: "square.and.arrow.up")
+                                Label("Share", hugeicon: "square.and.arrow.up")
                             }
                         } else {
-                            Button("Share", systemImage: "square.and.arrow.up") {}
+                            Button("Share", hugeicon: "square.and.arrow.up") {}
                                 .disabled(true)
                         }
                     }
@@ -242,12 +242,10 @@ private struct GalleryPage: View {
     @ViewBuilder
     private var waiting: some View {
         if let problem {
-            EmptyState(file.name, systemImage: FileKind.symbol(file.name), description: problem)
+            EmptyState(file.name, icon: FileKind.symbol(file.name), description: problem)
         } else {
-            VStack(spacing: 14) {
-                Image(systemName: FileKind.symbol(file.name))
-                    .font(.largeTitle)
-                    .symbolRenderingMode(.hierarchical)
+            VStack(spacing: Spacing.sixteen) {
+                Hugeicon(FileKind.symbol(file.name), .title)
                     .foregroundStyle(Palette.ink2)
                 ProgressView(value: progress)
                     .frame(width: 160)
@@ -333,8 +331,7 @@ private struct GalleryTile: View {
                         }
                         .overlay(alignment: .bottomLeading) {
                             if GalleryKind(mime: file.mime) == .video {
-                                Image(systemName: "play.fill")
-                                    .font(.footnote)
+                                Hugeicon("playFilled", .footnote)
                                     .foregroundStyle(.white)
                                     .shadow(color: .black.opacity(0.5), radius: 2)
                                     .padding(8)
@@ -347,9 +344,7 @@ private struct GalleryTile: View {
                             .foregroundStyle(Palette.ink)
                             .lineLimit(2)
                             .multilineTextAlignment(.center)
-                        Image(systemName: FileKind.symbol(file.name))
-                            .font(.title2)
-                            .symbolRenderingMode(.hierarchical)
+                        Hugeicon(FileKind.symbol(file.name), .title3)
                             .foregroundStyle(Palette.ink2)
                     }
                     .padding(8)
@@ -481,9 +476,7 @@ struct DocumentPage: View {
                                 .strokeBorder(Palette.ink.opacity(0.1))
                         }
                 } else {
-                    Image(systemName: FileKind.symbol(name))
-                        .font(.largeTitle)
-                        .symbolRenderingMode(.hierarchical)
+                    Hugeicon(FileKind.symbol(name), .title)
                         .foregroundStyle(Palette.ink2)
                 }
             }

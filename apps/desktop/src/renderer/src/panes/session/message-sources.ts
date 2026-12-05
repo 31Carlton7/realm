@@ -51,8 +51,12 @@ export const toSource = (url: string): Source | null => {
  * left out rather than attributed to an answer that may not have used it.
  */
 export function turnBlocks(blocks: readonly Block[], index: number): readonly Block[] {
-  let start = 0;
-  for (let i = index - 1; i >= 0; i--) if (blocks[i]!.kind === "user") { start = i + 1; break; }
+  let start = index;
+  while (start > 0) {
+    const previous = blocks[start - 1]!;
+    if (previous.kind === "user" || previous.kind === "delegation_report") break;
+    start--;
+  }
   return blocks.slice(start, index);
 }
 

@@ -42,7 +42,9 @@ async function mount(p: (typeof PAGES)[number]) {
   await store.getState().boot();
   const refId = p.refId ?? PAGE_REF_IDS[p.kind as keyof typeof PAGE_REF_IDS];
   render(<StoreContext.Provider value={store}><p.Page item={item("pg", "s1", { kind: p.kind, title: p.name, refId })} visible focused /></StoreContext.Provider>);
-  if (p.tab) fireEvent.click(screen.getByRole("radio", { name: p.tab }));
+  if (p.tab) {
+    fireEvent.click(await screen.findByRole("radio", { name: p.tab }));
+  }
   return screen.findByRole("heading", { level: 1 });
 }
 

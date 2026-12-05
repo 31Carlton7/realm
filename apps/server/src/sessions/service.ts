@@ -1,10 +1,11 @@
+import { designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { ENGINE_IDLE_MINUTES_DEFAULT, ENGINE_IDLE_MINUTES_KEY, AGENT_MEMORY_CHANNEL, AGENT_SESSION_RESUME, AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_PERMISSION_MODE_KEY, DIRECTORY_MIME, MAC_SKILL_ID, MAX_ATTACHMENT_BYTES, MID_TURN_MODE_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, defaultModelKey, readModelDefaults, PERMISSION_MODES, PERSISTED_EVENT_TYPES, TURN_MEDIA_MAX, artifactsFromEvent, SkillIdSchema, elementChipToken, elementContext, fastSupportKey, handoffContextKey, isImageMime, isSecretPath, macSkillContext, mentionRefContext, moveFailedSentence, mimeForPath, newId, readEffortSupport, readFastSupport, sessionRefContext, keepLiveChips, keepLiveRefs, resolveMidTurnMode, scanMentions, sessionEvent, steerInterrupts, stripMentionAts, type AgentKind, type Attachment, type ElementChip, type Environment, type MentionRef, type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove, type SessionRef, type TabRef, type QueuedPrompt, type QueueTurn, type Session, type SessionEvent, type SessionEventPayload, type StoredSessionEvent, type StreamedMessage, type AskAnswers, type AskCard } from "@realm/contracts";
+import { ENGINE_IDLE_MINUTES_DEFAULT, ENGINE_IDLE_MINUTES_KEY, AGENT_MEMORY_CHANNEL, AGENT_SESSION_RESUME, AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_PERMISSION_MODE_KEY, DIRECTORY_MIME, MAC_SKILL_ID, MAX_ATTACHMENT_BYTES, MID_TURN_MODE_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, defaultModelKey, readModelDefaults, PERMISSION_MODES, PERSISTED_EVENT_TYPES, TURN_CHANGES_MAX_FILES, TURN_MEDIA_MAX, artifactsFromEvent, SkillIdSchema, elementChipToken, elementContext, fastSupportKey, handoffContextKey, isImageMime, isSecretPath, macSkillContext, mentionRefContext, moveFailedSentence, mimeForPath, newId, readEffortSupport, readFastSupport, sessionRefContext, keepLiveChips, keepLiveRefs, resolveMidTurnMode, scanMentions, sessionEvent, steerInterrupts, stripMentionAts, type AgentKind, type Attachment, type ElementChip, type Environment, type MentionRef, type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove, type SessionRef, type TabRef, type QueuedPrompt, type QueueTurn, type Session, type SessionEvent, type SessionEventPayload, type StoredSessionEvent, type StreamedMessage, type AskAnswers, type AskCard } from "@realm/contracts";
 import { CODEX_SANDBOX_REFUSAL, RestartRequiredError, runsInFullAccess, type AdapterRegistry, type AgentAdapter, type AgentHandle, type PermissionDecision, type ProbeResult, type SkillMention, type UserMessage } from "@realm/adapters";
 import type { Db } from "../db/database";
-import { ASKS_IN_FULL_ACCESS, fullAccessAllows, fullAccessLogLine } from "@realm/contracts";
+import { ASKS_IN_FULL_ACCESS, RUN_LABEL_POOL_VERSION, fullAccessAllows, fullAccessLogLine, isReadOnlyMode } from "@realm/contracts";
 import type { RpcServer } from "../rpc/server";
 import type { ItemsStore } from "../store/items";
 import type { ProjectsStore } from "../store/projects";
@@ -28,16 +29,18 @@ import { decodeArmedRewind, isRewindRefusal, type ArmedRewind } from "../checkpo
 import { ProbeCache } from "./probe-cache";
 import type { SkillsService } from "../skills/service";
 import type { McpGateway } from "../mcp/gateway";
-import { capabilitiesContext } from "../mcp/capabilities";
+import { capabilitiesContext, DELIVERABLE_GUIDANCE } from "../mcp/capabilities";
 import type { MemoryService } from "../memory/service";
 import { indexQuery } from "../memory/context-budget";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import { sandboxWrapFor, type SpawnWrap } from "../sandbox/spawn-wrap";
-import type { AppViewRef, MemorySources } from "@realm/contracts";
+import type { AlwaysScope, AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
-import { MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots } from "./turn-media";
+import { MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, type MadeFile } from "./turn-media";
+import { turnDeliverables } from "./turn-deliverables";
 import type { SettledTurn } from "../goals/service";
 import type { GatheredTabs } from "./tab-context";
+import type { DeferredDelegation, DeferredDelivery } from "../delegation/deferred";
 
 /**
  * One message as the prompter hands it over. `elements` are the browser-pane elements the user picked
@@ -66,6 +69,7 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
    *  was given. On the wire after the user's text, and never on the transcript, which keeps what the
    *  user typed. */
   note?: string;
+  designEdit?: true;
   /** The panes the user handed over as cards, as the prompter named them; read once, at `send`, into
    *  `tabs` — so a message that waits in the queue sends what the user saw as they pressed send. */
   tabRefs?: TabRef[];
@@ -84,6 +88,7 @@ export const isFromSomeone = (msg: Pick<SendMessage, "byPerson" | "from">): bool
 
 /** What a queued message runs on — see `SendMessage.runsWith`. */
 export type QueuedRun = { agentKind: AgentKind; model: string | null; effort: string | null; fastMode: boolean };
+type QueuedMessage = { prompt: Omit<QueuedPrompt, "held">; msg: SendMessage };
 
 /* The placeholder a session wears until its first message names it. Not "<Agent> session": the
  * agent is already shown on the row, and repeating it there says nothing about WHICH session this
@@ -191,10 +196,21 @@ export class SessionService {
   /** Sessions whose turn in flight the person started, and that nothing but the person has written
    *  into since. Cleared when the turn settles, so a turn the engine starts on its own is nobody's. */
   private personTurns = new Set<string>();
+  private designLocks = new Set<string>();
+  private designWakes = new Map<string, boolean>();
+  private designEdits = new Map<string, {
+    checkpoint: Checkpoint; startedAt: number; targetFile: string | null; model: string | null; finishing: boolean;
+    element: { name: string; selector: string };
+  }>();
+
   /** Sessions a message has been written into since their last settle. Recorded as the message goes
    *  out, because the engine's `running` comes back through the pump a few ticks later, and a second
    *  message landing in between would otherwise read the session as idle and claim the turn as its own. */
   private written = new Set<string>();
+  private preparing = new Map<string, Promise<unknown>>();
+  private wakeAfterPrepare = new Map<string, boolean>();
+  private deferredTurns = new Map<string, { work: DeferredDelivery; failed: boolean }>();
+  private preparingFollowUps = new Map<string, Promise<void>>();
   private reapTimer: ReturnType<typeof setInterval> | null = null;
   /**
    * Messages waiting for the current turn to end, oldest first, per session.
@@ -214,7 +230,7 @@ export class SessionService {
    * the user can look at and send — never as a queue that sends itself. Unsent text is already not
    * durable anywhere: `drafts` is renderer memory.
    */
-  private queued = new Map<string, { prompt: Omit<QueuedPrompt, "held">; msg: SendMessage }[]>();
+  private queued = new Map<string, QueuedMessage[]>();
   /** The queued message someone is editing, per session (`sessions.holdQueued`). The drain stops at
    *  it, and its timer lets go if nobody comes back. */
   private queueHolds = new Map<string, { queuedId: string; timer: NodeJS.Timeout }>();
@@ -382,6 +398,8 @@ export class SessionService {
       onUsage(sessionId: string, reading: SessionEventPayload<"usage">): void;
       onError(sessionId: string): void;
       onSettled(sessionId: string, opts: { interrupted: boolean; queuedNext?: boolean; turn?: SettledTurn }): Promise<unknown>;
+      /** The session went into Plan or Ask, which ends Goal mode. */
+      leaveGoalMode?(sessionId: string): void;
     };
     /** The views MCP servers draw for tool calls (`apps/views.ts`): told every call the agent
      *  reports, and asked, when its result arrives, for the view that call drew. Optional — without
@@ -408,6 +426,9 @@ export class SessionService {
     /** The `agent_start` agents this session has not collected, as a line for a message from someone
      *  (`AgentRunService.uncollectedNote`). Empty, or absent, when there are none. */
     uncollectedNote?: (sessionId: string) => string;
+    deferred?: DeferredDelegation;
+    liveDelegatedRuns?: (id: string) => import("@realm/contracts").DelegatedRun[];
+    passMentions?: (id: string, text: string, refs: MentionRef[]) => Promise<MentionRef[]>;
     /** A teammate's home session is told who it is and who its team is on every start
      *  (`teammates/service.ts`). Undefined for every other session. `seen` hears a teammate
      *  session's read mark move. */
@@ -581,23 +602,227 @@ export class SessionService {
    * send-now, `"queue"` is a queue asked for explicitly. `"auto"` — every internal caller, since the
    * delegation and run services send into children they have just created — reads the setting.
    */
-  async send(id: string, msg: SendMessage, delivery: "auto" | "queue" | "steer" = "auto"): Promise<void> {
-    await this.switching.get(id)?.catch(() => {});
-    if (msg.tabRefs?.length && this.d.tabs) msg = { ...msg, tabs: await this.d.tabs.gather(this.get(id).spaceId, msg.tabRefs) };
-    // `waiting_permission` counts: the turn has not ended, it is blocked on a card the user has not
-    // answered. The prompter draws both states the same way for the same reason, and a message typed
-    // against an open permission card is the one most likely to be a correction.
-    const status = this.d.sessions.get(id)?.status;
-    const turnInFlight = status === "running" || status === "waiting_permission";
-    if (turnInFlight) {
-      const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
-      if (mode === "queue") { this.enqueue(id, msg); this.tellMessage(id, msg, true); return; }
-      this.tellMessage(id, msg, false);
-      await this.steer(id, msg);
-      return;
+  async send(id: string, msg: SendMessage, delivery: "auto" | "queue" | "steer" = "auto", opts: { forwardMentions?: boolean } = {}): Promise<void> {
+    if (!msg.designEdit) this.refuseDuringDesign(id);
+    const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
+    let prepared = false;
+    if (mode === "queue" && this.preparing.has(id)) {
+      msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
+      prepared = true;
+      if (this.preparing.has(id) || this.turnActive(id)) {
+        this.enqueue(id, msg);
+        this.tellMessage(id, msg, true);
+        this.wakeScheduler(id);
+        return;
+      }
     }
-    this.tellMessage(id, msg, false);
-    await this.deliver(id, msg);
+    await this.reserveTurn(id, async () => {
+      await this.switching.get(id)?.catch(() => {});
+      if (!prepared) msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
+      // A durable delivery is a turn of its own. Also queue during the gap before the adapter
+      // reports running, when it is too soon to tell the adapter to steer the turn it just received.
+      if (this.turnActive(id)) {
+        if (mode === "queue" || msg.goal || this.deferredTurns.has(id) || this.nativeTaskTurnActive(id) || !this.statusActive(id)) {
+          this.enqueue(id, msg);
+          this.tellMessage(id, msg, true);
+          return;
+        }
+        this.tellMessage(id, msg, false);
+        await this.steer(id, msg);
+        return;
+      }
+      this.tellMessage(id, msg, false);
+      await this.deliver(id, msg);
+    });
+  }
+
+  async sendDesign(id: string, spaceId: string, element: DesignElement, prompt: string): Promise<void> {
+    const session = this.get(id);
+    if (session.spaceId !== spaceId) throw new RpcError("INVALID_PARAMS", "The browser and session must be in the same space.");
+    const checkpoints = this.designCheckpoints();
+    this.lockDesign(session);
+    try {
+      const checkpoint = await checkpoints.startDesign(session, prompt);
+      const init = this.d.events.lastOfType(id, "init");
+      this.designEdits.set(id, {
+        checkpoint, targetFile: element.source?.file ?? null, element: { name: designElementName(element.selector), selector: element.selector }, startedAt: Date.now(),
+        model: session.model ?? (init?.type === "init" ? init.payload.model : null), finishing: false,
+      });
+      await this.send(id, { text: prompt, attachments: [], byPerson: true, designEdit: true, note: designContext(element) }, "queue");
+    } catch (error) {
+      if (!this.designEdits.has(id)) this.unlockDesign(session.environmentId);
+      else if (!this.turnActive(id)) await this.finishDesign(id);
+      throw error;
+    }
+  }
+
+  designRuns(): DesignRun[] {
+    const now = Date.now();
+    return [...this.designEdits].filter(([, edit]) => !edit.finishing)
+      .map(([sessionId, edit]) => ({
+        sessionId, model: edit.model, targetFile: edit.targetFile, elapsedMs: Math.max(0, now - edit.startedAt),
+      }));
+  }
+
+  async restoreDesign(id: string, direction: "undo" | "redo"): Promise<boolean> {
+    const session = this.get(id);
+    const checkpoints = this.designCheckpoints();
+    this.lockDesign(session);
+    try {
+      const restored = await checkpoints.restoreDesign(session, direction);
+      if (restored) this.d.rpc.broadcast("checkpoints.changed", { environmentId: session.environmentId });
+      return restored;
+    } finally {
+      this.unlockDesign(session.environmentId);
+    }
+  }
+
+  private designCheckpoints(): CheckpointService {
+    if (!this.d.checkpoints) throw new RpcError("CHECKPOINT_FAILED", "Design checkpoints are unavailable.");
+    return this.d.checkpoints;
+  }
+
+  private refuseDuringDesign(id: string): void {
+    const session = this.d.sessions.get(id);
+    if (session && this.designLocks.has(session.environmentId)) {
+      throw new RpcError("CHECKPOINT_ENVIRONMENT_BUSY", "A design edit is using this checkout.");
+    }
+  }
+
+  private lockDesign(session: Session): void {
+    const busy = this.d.sessions.list(session.spaceId).some((s) => s.environmentId === session.environmentId
+      && (this.preparing.has(s.id) || this.turnActive(s.id) || this.moveAborts.has(s.id) || this.switching.has(s.id)));
+    if (busy || this.designLocks.has(session.environmentId)) {
+      throw new RpcError("CHECKPOINT_ENVIRONMENT_BUSY", "Wait for the current turn to finish in this checkout.");
+    }
+    this.designLocks.add(session.environmentId);
+  }
+
+  private unlockDesign(environmentId: string): void {
+    this.designLocks.delete(environmentId);
+    for (const [id, drain] of this.designWakes) {
+      const session = this.d.sessions.get(id);
+      if (session && session.environmentId !== environmentId) continue;
+      this.designWakes.delete(id);
+      if (session) this.wakeScheduler(id, drain);
+    }
+  }
+
+  private async finishDesign(id: string): Promise<void> {
+    const edit = this.designEdits.get(id);
+    if (!edit || edit.finishing) return;
+    edit.finishing = true;
+    try {
+      if (await this.designCheckpoints().finishDesign(edit.checkpoint.id)) {
+        this.onEvent(id, sessionEvent("design_edit", {
+          checkpointId: edit.checkpoint.id, label: edit.checkpoint.label, element: edit.element,
+          ...(edit.targetFile ? { file: edit.targetFile } : {}),
+        }));
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.onEvent(id, sessionEvent("error", { message: `Could not save the design version: ${message}` }));
+    } finally {
+      this.designEdits.delete(id);
+      this.unlockDesign(edit.checkpoint.environmentId);
+      this.d.rpc.broadcast("checkpoints.changed", { environmentId: edit.checkpoint.environmentId });
+    }
+  }
+
+  private async preparePrompt(id: string, msg: SendMessage, forwardMentions: boolean): Promise<SendMessage> {
+    return this.gatherTabs(id, forwardMentions ? await this.passMentions(id, msg) : msg);
+  }
+
+  private async passMentions(id: string, msg: SendMessage): Promise<SendMessage> {
+    if (msg.byPerson && msg.mentionRefs?.length && this.d.passMentions) {
+      return { ...msg, mentionRefs: await this.d.passMentions(id, msg.text, msg.mentionRefs) };
+    }
+    return msg;
+  }
+
+  private async gatherTabs(id: string, msg: SendMessage): Promise<SendMessage> {
+    if (!msg.tabs && msg.tabRefs?.length && this.d.tabs) {
+      return { ...msg, tabs: await this.d.tabs.gather(this.get(id).spaceId, msg.tabRefs) };
+    }
+    return msg;
+  }
+
+  private statusActive(id: string): boolean {
+    const status = this.d.sessions.get(id)?.status;
+    return status === "running" || status === "waiting_permission";
+  }
+
+  private nativeTaskTurnActive(id: string): boolean {
+    return this.live.get(id)?.handle.nativeTaskTurnActive?.() === true;
+  }
+
+  private turnActive(id: string): boolean {
+    return this.written.has(id) || this.statusActive(id) || this.nativeTaskTurnActive(id);
+  }
+
+  private async reserveTurn<T>(id: string, deliver: () => Promise<T>): Promise<T> {
+    for (let pending = this.preparing.get(id); pending; pending = this.preparing.get(id)) {
+      await pending.catch(() => {});
+    }
+    // Publish the reservation before preparation invokes anything that can re-enter the session.
+    const pending = Promise.resolve().then(deliver);
+    this.preparing.set(id, pending);
+    try { return await pending; }
+    finally {
+      this.preparing.delete(id);
+      const drainOrdinary = this.wakeAfterPrepare.get(id);
+      this.wakeAfterPrepare.delete(id);
+      if (drainOrdinary !== undefined) this.wakeScheduler(id, drainOrdinary);
+    }
+  }
+
+  deferredGroups(id: string) { return this.d.deferred?.groups(id) ?? []; }
+
+  publishDelegationGroup(id: string, groupId: string): void {
+    const group = this.d.deferred?.get(id, groupId);
+    if (group) this.d.rpc.broadcast("delegation.changed", {
+      sessionId: id, running: this.d.liveDelegatedRuns?.(id) ?? [], group,
+    });
+  }
+
+  completeDeferredGroup(id: string, groupId: string, opts: { wake?: boolean } = {}): boolean {
+    if (this.closing || !this.d.deferred) return false;
+    const group = this.d.deferred.completed(id, groupId);
+    if (!group) return false;
+    const stored = this.persist(id, sessionEvent("delegation_completed", group), () => this.d.deferred!.markReady(group));
+    this.d.rpc.broadcast("session.event", { ...stored, ephemeral: false });
+    this.publishDelegationGroup(id, groupId);
+    if (opts.wake !== false) this.wakeScheduler(id);
+    return true;
+  }
+
+  recoverDeferredDeliveries(): void {
+    for (const id of this.d.deferred?.recoverDeliveries() ?? []) this.wakeScheduler(id);
+  }
+
+  retryDeferredReports(id: string, groupId: string): void {
+    if (!this.d.deferred?.retryReports(id, groupId)) return;
+    this.publishDelegationGroup(id, groupId);
+    this.wakeScheduler(id);
+  }
+
+  async sendAfterGroup(id: string, groupId: string, msg: SendMessage, deliveryId = newId()): Promise<void> {
+    const deferred = this.d.deferred;
+    if (!deferred) throw new RpcError("UNAVAILABLE", "Deferred delegation is unavailable.");
+    deferred.requireGroup(id, groupId);
+    msg = this.withQueuedOptions(id, msg);
+    const previous = this.preparingFollowUps.get(groupId) ?? Promise.resolve();
+    const pending = previous.catch(() => {}).then(async () => {
+      const prepared = await this.gatherTabs(id, msg);
+      deferred.enqueue(id, groupId, deliveryId, prepared);
+      this.broadcastQueue(id);
+      this.wakeScheduler(id);
+    });
+    this.preparingFollowUps.set(groupId, pending);
+    try { await pending; }
+    finally {
+      if (this.preparingFollowUps.get(groupId) === pending) this.preparingFollowUps.delete(groupId);
+    }
   }
 
   /**
@@ -629,10 +854,16 @@ export class SessionService {
    * would turn an `@skill` typed during a turn into plain text for no reason the user could see.
    */
   private enqueue(id: string, msg: SendMessage): void {
-    const { agentKind, model, effort, fastMode } = this.get(id);
+    const queued = this.withQueuedOptions(id, msg);
+    const { model, effort, fastMode } = queued.runsWith;
     const prompt = { id: newId(), text: msg.text, attachments: msg.attachments, ts: Date.now(), model, effort, fastMode };
-    this.queued.set(id, [...(this.queued.get(id) ?? []), { prompt, msg: { ...msg, runsWith: { agentKind, model, effort, fastMode } } }]);
+    this.queued.set(id, [...(this.queued.get(id) ?? []), { prompt, msg: queued }]);
     this.broadcastQueue(id);
+  }
+
+  private withQueuedOptions(id: string, msg: SendMessage): SendMessage & { runsWith: QueuedRun } {
+    const { agentKind, model, effort, fastMode } = this.get(id);
+    return { ...msg, runsWith: { agentKind, model, effort, fastMode } };
   }
 
   /**
@@ -693,15 +924,59 @@ export class SessionService {
    * settle takes the next one, which is also what keeps the queue draining if the user queues more
    * while a drained message is running.
    */
-  private async drainQueue(id: string): Promise<void> {
-    const [next, ...rest] = this.queued.get(id) ?? [];
-    if (!next) return;
-    // Being edited: it waits where it is, and so does everything behind it — sending the next one
-    // first would answer the user's messages out of the order they asked them in.
-    if (this.queueHolds.get(id)?.queuedId === next.prompt.id) { this.drainOwed.add(id); return; }
-    if (rest.length === 0) this.queued.delete(id); else this.queued.set(id, rest);
+  private wakeScheduler(id: string, drainOrdinary = true): boolean {
+    if (this.closing || !this.d.sessions.get(id) || this.moveAborts.has(id)) return false;
+    const heldId = this.queueHolds.get(id)?.queuedId;
+    const deferred = this.draining ? undefined : this.d.deferred?.next(id, heldId);
+    const [next, ...rest] = drainOrdinary ? this.queued.get(id) ?? [] : [];
+    if (!deferred && !next) return false;
+    if (this.turnActive(id)) return true;
+    const session = this.d.sessions.get(id);
+    if (session && this.designLocks.has(session.environmentId)) {
+      this.designWakes.set(id, drainOrdinary || this.designWakes.get(id) === true);
+      return true;
+    }
+    if (this.preparing.has(id)) {
+      this.wakeAfterPrepare.set(id, drainOrdinary || this.wakeAfterPrepare.get(id) === true);
+      return true;
+    }
+    if (deferred) {
+      void this.reserveTurn(id, () => this.deliverDeferred(id)).catch((error) => {
+        if (!this.closing && this.d.sessions.get(id)) console.error("[delegation] Could not deliver a deferred turn", error);
+      });
+    } else if (next) {
+      // A held ordinary message keeps its place at the front of that queue.
+      if (next.prompt.id === heldId) { this.drainOwed.add(id); return true; }
+      void this.reserveTurn(id, () => this.deliver(id, next.msg, { queued: next })).catch(() => {});
+      if (rest.length === 0) this.queued.delete(id); else this.queued.set(id, rest);
+      this.broadcastQueue(id);
+    }
+    return true;
+  }
+
+  private async deliverDeferred(id: string): Promise<void> {
+    const deferred = this.d.deferred!;
+    await this.switching.get(id)?.catch(() => {});
+    if (this.closing || this.draining || this.turnActive(id) || !this.d.sessions.get(id)) return;
+    const work = deferred.next(id, this.queueHolds.get(id)?.queuedId);
+    if (!work || !deferred.start(work)) return;
+    this.publishDelegationGroup(id, work.groupId);
     this.broadcastQueue(id);
-    await this.deliver(id, next.msg);
+    try {
+      const msg = work.kind === "reports" ? { text: work.text, attachments: [] } : await this.passMentions(id, work.message);
+      await this.deliver(id, msg, { deferred: work });
+    } catch (error) {
+      if (this.closing) return;
+      if (this.deferredTurns.get(id)?.work === work) {
+        this.deferredTurns.delete(id);
+        this.written.delete(id);
+      }
+      deferred.settle(work, false);
+      this.publishDelegationGroup(id, work.groupId);
+      this.broadcastQueue(id);
+      this.wakeAfterPrepare.set(id, true);
+      throw error;
+    }
   }
 
   /** What this session still has waiting to go out. Read by goal mode, which stands down when the
@@ -715,7 +990,7 @@ export class SessionService {
   holdQueued(id: string, queuedId: string, held: boolean): boolean {
     this.get(id);
     if (!held) { this.letGoQueued(id, queuedId); return false; }
-    if (!this.queuedFor(id).some((w) => w.prompt.id === queuedId)) return false;
+    if (!this.wireQueue(id).some((w) => w.id === queuedId)) return false;
     const prev = this.queueHolds.get(id);
     if (prev) clearTimeout(prev.timer);
     const timer = setTimeout(() => this.letGoQueued(id, queuedId), this.queueHoldTtlMs);
@@ -723,7 +998,7 @@ export class SessionService {
     this.queueHolds.set(id, { queuedId, timer });
     this.broadcastQueue(id);
     // The last hold wins: one moved off a head that had stopped a drain lets that drain go.
-    if (prev && prev.queuedId !== queuedId) this.payOwedDrain(id);
+    if (prev && prev.queuedId !== queuedId) this.resumeQueue(id, prev.queuedId);
     return true;
   }
 
@@ -738,13 +1013,20 @@ export class SessionService {
   editQueued(id: string, queuedId: string, text: string, attachments?: { path: string; mime: string }[]): boolean {
     this.get(id);
     const w = this.queuedFor(id).find((x) => x.prompt.id === queuedId);
-    if (!w) { this.letGoQueued(id, queuedId); return false; }
-    const files = attachments ?? w.msg.attachments;
-    if (text.length === 0 && files.length === 0) throw new Error("a message needs text or at least one attachment");
-    w.msg = { ...w.msg, text, attachments: files,
-      ...(w.msg.elements ? { elements: keepLiveChips(text, w.msg.elements) } : {}),
-      ...(w.msg.mentionRefs ? { mentionRefs: keepLiveRefs(text, w.msg.mentionRefs) } : {}) };
-    w.prompt = { ...w.prompt, text, attachments: files };
+    const deferred = this.d.deferred?.queued(id).find((x) => x.id === queuedId);
+    const old = w?.msg ?? deferred?.message;
+    if (!old) { this.letGoQueued(id, queuedId); return false; }
+    const files = attachments ?? old.attachments;
+    if (text.length === 0 && files.length === 0 && !old.tabs?.cards.length) throw new Error("a message needs text or at least one attachment");
+    const msg = { ...old, text, attachments: files,
+      ...(old.elements ? { elements: keepLiveChips(text, old.elements) } : {}),
+      ...(old.mentionRefs ? { mentionRefs: keepLiveRefs(text, old.mentionRefs) } : {}) };
+    if (w) {
+      w.msg = msg;
+      w.prompt = { ...w.prompt, text, attachments: files };
+    } else {
+      this.d.deferred!.edit(id, queuedId, msg);
+    }
     if (this.queueHolds.get(id)?.queuedId === queuedId) this.letGoQueued(id, queuedId);
     else this.broadcastQueue(id);
     return true;
@@ -757,7 +1039,13 @@ export class SessionService {
     clearTimeout(hold.timer);
     this.queueHolds.delete(id);
     this.broadcastQueue(id);
-    if (opts.payDrain === false) this.drainOwed.delete(id); else this.payOwedDrain(id);
+    if (opts.payDrain === false) this.drainOwed.delete(id);
+    else this.resumeQueue(id, queuedId);
+  }
+
+  private resumeQueue(id: string, releasedId: string): void {
+    this.payOwedDrain(id);
+    if (this.d.deferred?.isPromptReady(id, releasedId)) this.wakeScheduler(id);
   }
 
   /** The drain a held head stopped, run now if the session is still sitting idle. A turn in flight
@@ -765,7 +1053,7 @@ export class SessionService {
   private payOwedDrain(id: string): void {
     if (!this.drainOwed.delete(id)) return;
     if (this.d.sessions.get(id)?.status !== "idle") return;
-    void this.drainQueue(id).catch(() => {});
+    this.wakeScheduler(id);
   }
 
   /** Throw away the goal's own turns still waiting in this session's queue — continuations and the
@@ -788,6 +1076,12 @@ export class SessionService {
    *  drain got there first, which is a race the prompter cannot win and should not have to. */
   dequeue(id: string, queuedId: string): void {
     this.get(id);
+    if (this.d.deferred?.cancel(id, queuedId)) {
+      this.letGoQueued(id, queuedId);
+      this.broadcastQueue(id);
+      this.wakeScheduler(id);
+      return;
+    }
     const waiting = this.queued.get(id);
     if (!waiting) return;
     const left = waiting.filter((w) => w.prompt.id !== queuedId);
@@ -831,6 +1125,12 @@ export class SessionService {
    */
   async releaseQueued(id: string, queuedId: string): Promise<void> {
     this.get(id);
+    if (this.d.deferred?.sendNow(id, queuedId)) {
+      this.letGoQueued(id, queuedId, { payDrain: false });
+      this.broadcastQueue(id);
+      this.wakeScheduler(id);
+      return;
+    }
     const waiting = this.queued.get(id) ?? [];
     const held = waiting.find((w) => w.prompt.id === queuedId);
     if (!held) return; // the drain got there first
@@ -863,7 +1163,13 @@ export class SessionService {
 
   private wireQueue(id: string): QueuedPrompt[] {
     const held = this.queueHolds.get(id)?.queuedId;
-    return (this.queued.get(id) ?? []).map((w) => ({ ...w.prompt, held: w.prompt.id === held }));
+    const ordinary = (this.queued.get(id) ?? []).map((w) => ({ ...w.prompt, held: w.prompt.id === held }));
+    const deferred: QueuedPrompt[] = (this.d.deferred?.queued(id) ?? []).map((w) => ({
+      id: w.id, text: w.message.text, attachments: w.message.attachments, ts: w.ts, held: w.id === held,
+      afterGroupId: w.groupId, deferredStatus: w.status, model: w.message.runsWith?.model,
+      effort: w.message.runsWith?.effort, fastMode: w.message.runsWith?.fastMode,
+    }));
+    return [...ordinary, ...deferred];
   }
 
   private broadcastQueue(id: string): void {
@@ -917,7 +1223,7 @@ export class SessionService {
 
   /** Everything a typed message earns on its way to the adapter. Reached only from `send` and from
    *  the two paths that have already chosen — a caller that came here has passed the queue gate. */
-  private async deliver(id: string, msg: SendMessage, opts: { checkpoint?: boolean } = {}): Promise<void> {
+  private async deliver(id: string, msg: SendMessage, opts: { checkpoint?: boolean; deferred?: DeferredDelivery; queued?: QueuedMessage } = {}): Promise<void> {
     await this.measuring.get(id);
     // A message on its way is activity: the sweep must not stop this engine while the awaits below run.
     if (this.live.has(id)) this.lastActive.set(id, Date.now());
@@ -928,23 +1234,40 @@ export class SessionService {
     // than fired off: a capture racing the agent's first write would record a tree that never existed.
     // It reports its own failures and returns null — a checkpoint is a safety net, and a safety net
     // that can refuse a message is a worse failure than not having one.
-    if (opts.checkpoint !== false) await this.checkpointTurn(id, msg.text);
+    if (!msg.designEdit && opts.checkpoint !== false) await this.checkpointTurn(id, msg.text);
     // An app the message mentions is granted BEFORE the handle starts, so a session that starts on
     // this message lists the computer tools from its first read of them.
     await this.grantMentionedApps(id, msg);
     if (msg.permissionMode !== undefined && msg.permissionMode !== this.get(id).permissionMode) await this.setOptions(id, { permissionMode: msg.permissionMode });
     if (msg.runsWith) await this.runQueuedWith(id, msg.runsWith);
-    this.noteTurnOn(id);
     // Stopped the way the idle sweep stops an engine, so this message starts a fresh one that resumes
     // the conversation in the mode the old one could not switch to.
     if (this.restartOwed.delete(id)) void this.reap(id);
     await this.reaping.get(id);
+    if (opts.deferred && (this.turnActive(id) || this.moveAborts.has(id))) {
+      this.d.deferred!.requeue(opts.deferred);
+      this.publishDelegationGroup(id, opts.deferred.groupId);
+      this.broadcastQueue(id);
+      return;
+    }
+    if (this.nativeTaskTurnActive(id)) {
+      if (msg.designEdit) throw new RpcError("CHECKPOINT_ENVIRONMENT_BUSY", "Wait for the current turn to finish in this checkout.");
+      if (opts.queued) {
+        this.queued.set(id, [opts.queued, ...(this.queued.get(id) ?? [])]);
+        this.broadcastQueue(id);
+      } else {
+        this.enqueue(id, msg);
+      }
+      return;
+    }
+    if (this.closing) throw new RpcError("DAEMON_CLOSING", "Realm is shutting down");
+    this.noteTurnOn(id);
     const handle = this.ensureLive(id, undefined, msg.text);
     // A start that carried a restore's fork can be refused at fork time, before the model sees a word
     // of this message — so the message is held until that boot proves itself, and re-sent plainly if it
     // does not. Only on this path: `deliverInterjection` and `resendTurn` do their own bookkeeping, and
     // a peer's question re-sent behind the user's back is not a recovery anyone asked for.
-    if (this.forkInFlight.has(id)) this.rewindTurns.set(id, msg);
+    if (!opts.deferred && this.forkInFlight.has(id)) this.rewindTurns.set(id, msg);
     // The teammates this session was given since its last message, told on this one — before the
     // failover keeps the message, so a retry of the turn says it again.
     const joined = this.d.teammates?.joinedNote(id);
@@ -960,17 +1283,28 @@ export class SessionService {
     // Recorded BEFORE the message goes out, because the failure this enables recovery from can
     // arrive on the very first event back. A new turn also clears the previous one's retry budget
     // and chain position — those are per-turn, not per-session.
-    this.d.failover?.turnStarted(id, msg);
-    this.maybeTitleFrom(id, msg.text);
+    if (opts.deferred || msg.designEdit) this.d.failover?.cancel(id);
+    else this.d.failover?.turnStarted(id, msg);
+    if (opts.deferred?.kind !== "reports") this.maybeTitleFrom(id, msg.text);
     // The transcript records what the USER wrote — `@mac` and all. Only the wire below is rewritten.
     // Named things ride beside the text, as the chips they were; their files are not `attachments`,
     // which stay the files the user attached — the chip already shows a mentioned file.
     const refs = this.mentionedRefs(msg);
     this.notePersonTurn(id, msg.byPerson === true);
+    const work = opts.deferred;
+    if (work) this.deferredTurns.set(id, { work, failed: false });
     this.onEvent(id, sessionEvent("user_message", { text: msg.text, attachments: msg.attachments, ...(msg.goal ? { goal: msg.goal } : {}),
+      ...(work ? { delegation: { groupId: work.groupId, deliveryId: work.deliveryId, kind: work.kind } } : {}),
       ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(refs.length ? { refs } : {}),
       ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}) }));
-    await handle.send(this.resolveMentions(id, msg));
+    try {
+      const prompt = this.resolveMentions(id, msg);
+      if (work?.kind === "reports" && handle.sendDelegationReports) await handle.sendDelegationReports(prompt.text);
+      else await handle.send(prompt);
+    } catch (error) {
+      if (!this.statusActive(id)) this.written.delete(id);
+      throw error;
+    }
   }
 
   /** The refs the message really carries: a declared ref whose `@[label]` is not in the text is a
@@ -1012,6 +1346,7 @@ export class SessionService {
     if (!this.d.sessions.get(id)) return; // deleted while a backoff was pending
     await this.ensurePorts(id);
     await this.reaping.get(id);
+    if (!msg.designEdit) this.refuseDuringDesign(id);
     const handle = this.ensureLive(id, undefined, msg.text);
     this.noteRealmTurn(id);
     this.written.add(id);
@@ -1133,12 +1468,14 @@ export class SessionService {
     const wasLive = this.live.has(id);
     await this.ensurePorts(id);
     await this.reaping.get(id);
+    this.refuseDuringDesign(id);
     const handle = this.ensureLive(id, undefined, msg.text);
     const interrupted = wasLive && opts.interruptFirst;
     if (interrupted) await this.interruptAndSettle(id, handle);
     // After the interrupt, not before: the turn it stopped is measured from that settle, and this
     // message's turn must not write until git has finished looking (`deliver` waits in its own place).
     await this.measuring.get(id);
+    this.refuseDuringDesign(id);
     // This turn is the peer's, so failover has nothing of the user's to replay if it fails.
     this.d.failover?.cancel(id);
     this.notePersonTurn(id, false);
@@ -1162,7 +1499,7 @@ export class SessionService {
     this.d.failover?.cancel(id);
     await this.live.get(id)?.handle.interrupt();
   }
-  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process"): void {
+  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void {
     this.get(id);
     // A masked answer is remembered BEFORE it goes anywhere, so the first event to quote it back — the
     // agent's tool result, often the very next thing on the wire — already finds it scrubbed.
@@ -1179,7 +1516,7 @@ export class SessionService {
     }
     const l = this.live.get(id);
     if (!l) throw new RpcError("SESSION_NOT_LIVE", "the agent is not running; the request is stale (send a message to resume)");
-    l.handle.respondPermission(requestId, decision, answers);
+    l.handle.respondPermission(requestId, decision, answers, scope);
   }
 
   /**
@@ -1267,6 +1604,7 @@ export class SessionService {
     }
     // A lead's children run in its mode; lowering it lowers them, before this returns.
     if (o.permissionMode !== undefined) await this.d.browserAgents?.modeSet?.(id, o.permissionMode);
+    if (o.permissionMode !== undefined && isReadOnlyMode(o.permissionMode)) this.d.goals?.leaveGoalMode?.(id);
     return s;
   }
 
@@ -1364,6 +1702,7 @@ export class SessionService {
   }
 
   private async switchOver(s: Session, o: { agentKind: AgentKind; model: string | null; effort: string | null; accountId: string | null }, sides: { from: string; to: string }): Promise<void> {
+    this.refuseDuringDesign(s.id);
     const written = (await this.d.handoffNotes?.write(s, sides)) ?? null;
     // Torn down the way an idle engine is (`reap`): the session is as idle as it was, and an engine
     // leaving is not news a reader needs beside the line that says why.
@@ -1429,9 +1768,11 @@ export class SessionService {
       updated = this.d.sessions.moveToSpace(id, spaceId, env.id, null);
       const item = this.d.items.findByRefId(id);
       if (item) this.d.items.moveToSpace(item.id, spaceId);
-      // Its Agents tab is a view of this session and goes where the session goes.
-      const tab = this.d.items.findTab(id);
-      if (tab) this.d.items.moveToSpace(tab.id, spaceId);
+      // Its Agents and Outputs tabs are views of this session and go where the session goes.
+      for (const kind of ["agents", "outputs"] as const) {
+        const tab = this.d.items.findTab(id, kind);
+        if (tab) this.d.items.moveToSpace(tab.id, spaceId);
+      }
       // The hidden terminal item and its row follow the session, or the destination would own a
       // session whose terminal the ORIGIN space's deletion would kill.
       if (term && keepTerminal) { this.d.items.moveToSpace(term.id, spaceId); this.d.terminals.moveToSpace(term.refId, spaceId); }
@@ -1496,6 +1837,7 @@ export class SessionService {
     // Asked before the refusals, so nothing awaits between them and the claim below.
     const work = req.when === "stop" ? [] : await this.engineWork(id);
     const s = this.get(id);
+    this.refuseDuringDesign(id);
     this.refuseMove(s, req);
     const plan = { moveId: newId(), to: req.to, keepSourceChanges: req.keepSourceChanges, stopping: req.when === "stop" };
     const midTurn = s.status === "running" || s.status === "waiting_permission";
@@ -1672,7 +2014,7 @@ export class SessionService {
       this.moveAborts.delete(id);
       this.movesUnderWay.delete(id);
       this.broadcastQueue(id);
-      if (!interrupted) void this.drainQueue(id).catch(() => {});
+      if (!interrupted) this.wakeScheduler(id);
     }
   }
 
@@ -1785,9 +2127,11 @@ export class SessionService {
     if (term) this.closeTerminalItem(term.refId);
     const item = this.d.items.findByRefId(id);
     if (item) this.d.items.delete(item.id);
-    // …and its Agents tab, which is a view of nothing once the session is gone.
-    const tab = this.d.items.findTab(id);
-    if (tab) this.d.items.delete(tab.id);
+    // …and its Agents and Outputs tabs, which are views of nothing once the session is gone.
+    for (const kind of ["agents", "outputs"] as const) {
+      const tab = this.d.items.findTab(id, kind);
+      if (tab) this.d.items.delete(tab.id);
+    }
     this.d.sessions.delete(id);
     this.d.rpc.broadcast("items.changed", { spaceId: s.spaceId });
   }
@@ -1903,7 +2247,7 @@ export class SessionService {
 
   private engineIdle(id: string): boolean {
     const row = this.d.sessions.get(id);
-    if (!row || row.status === "running" || row.status === "waiting_permission") return false;
+    if (!row || this.turnActive(id) || this.preparing.has(id)) return false;
     if ((this.queued.get(id)?.length ?? 0) > 0 || this.queueHolds.has(id) || this.drainOwed.has(id)) return false;
     if (this.turnStarted.has(id) || this.measuring.has(id) || this.forkInFlight.has(id) || this.rewindTurns.has(id)) return false;
     for (const a of this.asked.values()) if (a.sessionId === id) return false;
@@ -1948,8 +2292,11 @@ export class SessionService {
   /** Realm sent this turn without a `user_message` of its own: a retry or a handoff's re-send. */
   private noteRealmTurn(id: string): void { this.realmTurn.add(id); }
 
-  /** The engine is gone, and everything it was holding went with it. */
+  /** The engine is gone, and everything it was holding went with it. A background agent lives in the
+   *  engine's process, so it will never report its own stop: it is recorded here instead. At shutdown
+   *  the next boot records it (`markStaleOnBoot`). */
   private forgetHeld(id: string): void {
+    if (!this.closing) for (const toolUseId of this.background.get(id) ?? []) this.publishServerEvent(id, sessionEvent("background_task", { toolUseId, status: "stopped", outcome: "stopped" }));
     this.background.delete(id);
     this.crons.delete(id);
     this.wakeups.delete(id);
@@ -1985,6 +2332,8 @@ export class SessionService {
   /** Shutdown: dispose live handles; rows/items stay so sessions resume next boot. */
   async closeAll(): Promise<void> {
     this.closing = true;
+    for (const { timer } of this.queueHolds.values()) clearTimeout(timer);
+    this.queueHolds.clear();
     if (this.reapTimer) { clearInterval(this.reapTimer); this.reapTimer = null; }
     this.d.failover?.close();
     for (const id of [...this.live.keys()]) { await this.stop(id); this.d.gateway.release(id); this.d.browserPermissions?.release(id); this.d.computerGrants?.release(id); }
@@ -2013,6 +2362,10 @@ export class SessionService {
       // agent was working — not now, which would count the hours the app was shut down.
       if (s.status === "running" || s.status === "waiting_permission") {
         this.persist(s.id, sessionEvent("status", { status: "idle" }, lastRealTs ?? Date.now()));
+      }
+      // A background agent the log still has running died with the app that ran it.
+      for (const toolUseId of this.d.events.openBackgroundTasks(s.id)) {
+        this.persist(s.id, sessionEvent("background_task", { toolUseId, status: "stopped", outcome: "stopped" }, lastRealTs ?? Date.now()));
       }
       const resumable = s.status === "running" || s.status === "waiting_permission" || (s.status === "ended" && s.providerSessionId !== null);
       if (resumable) this.d.sessions.update({ id: s.id, status: "idle" });
@@ -2075,10 +2428,14 @@ export class SessionService {
   /** Append + bump last_event_seq atomically — and, for a prompt or a reply, the session's activity:
    *  those are the conversation moving, where an init, a status or a summary is Realm keeping its
    *  books and must not move the session's row. */
-  private persist(id: string, ev: SessionEvent): StoredSessionEvent {
+  private persist(id: string, ev: SessionEvent, update?: () => void): StoredSessionEvent {
+    if (ev.type === "status" && ev.payload.status === "running") {
+      ev = { ...ev, payload: { ...ev.payload, runLabelPool: RUN_LABEL_POOL_VERSION } };
+    }
     this.d.db.exec("BEGIN");
     try {
       const stored = this.d.events.append(id, ev);
+      update?.();
       this.d.sessions.setLastEventSeq(id, stored.seq);
       if (ev.type === "user_message" || ev.type === "assistant_text") this.d.sessions.touchActivity(id, ev.ts);
       this.d.db.exec("COMMIT");
@@ -2194,13 +2551,17 @@ export class SessionService {
    * path — a checkout that has gone, a snapshot that fails, a daemon on its way down — writes nothing,
    * and the card falls back to what the tool calls themselves said.
    */
-  private async recordTurnChanges(id: string, checkpointId: string, settledAt: number): Promise<void> {
+  private async recordTurnChanges(id: string, checkpointId: string, settledAt: number) {
     try {
       const changes = await this.d.checkpoints?.turnChanges(checkpointId);
-      if (!changes || this.closing) return;
-      this.publishServerEvent(id, sessionEvent("turn_changes", { checkpointId, settledAt, ...changes }));
+      if (!changes || this.closing) return null;
+      this.publishServerEvent(id, sessionEvent("turn_changes", {
+        checkpointId, settledAt, ...changes, files: changes.files.slice(0, TURN_CHANGES_MAX_FILES),
+      }));
+      return changes;
     } catch (e) {
       console.error(`[sessions] could not measure the turn for ${id}: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
     }
   }
 
@@ -2212,29 +2573,60 @@ export class SessionService {
    * session has indexed since this turn began is that session's: two sessions working in one folder
    * must not both claim the same render. A nicety like `recordTurnChanges`, and fails the same way.
    */
-  private async recordTurnMedia(id: string, started: { ts: number; seq: number }, settledAt: number): Promise<void> {
+  private async recordTurnMedia(s: Session, events: SessionEvent[], own: ReadonlySet<string>, startedAt: number, settledAt: number): Promise<MadeFile[]> {
+    const id = s.id;
     try {
-      const s = this.d.sessions.get(id);
-      if (!s) return;
-      const stored = this.d.events.listAfter(id, started.seq, 5000);
       const roots = await turnSearchRoots({
         cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null,
-        events: stored.map((e) => e.event), home: this.d.userHome ?? homedir(),
+        events, home: this.d.userHome ?? homedir(),
       });
-      const found = await sweepTurnMedia(roots, { from: started.ts, to: settledAt, max: TURN_MEDIA_MAX });
-      if (found.total === 0 || this.closing) return;
-      const own = new Set(stored.flatMap((e) =>
-        artifactsFromEvent({ sessionId: id, spaceId: s.spaceId, seq: e.seq, ts: e.event.ts, type: e.event.type, payload: e.event.payload }).map((a) => a.path)));
+      const found = await sweepTurnMedia(roots, { from: startedAt, to: settledAt, max: TURN_MEDIA_MAX });
+      if (found.total === 0 || this.closing) return [];
       // What every other session has indexed since the turn began: a range on `artifacts_recent`, a
       // handful of rows, rather than one lookup per picture on a column with no index.
       const elsewhere = new Set((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND session_id <> ?")
-        .all(started.ts - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => r.path));
-      const files = found.files.filter((f) => !own.has(f.path) && !elsewhere.has(f.path));
-      if (files.length === 0) return;
-      const totalFiles = found.total - (found.files.length - files.length);
-      this.publishServerEvent(id, sessionEvent("files_made", { settledAt, files, totalFiles }));
+        .all(startedAt - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => r.path));
+      const media = await Promise.all(found.files.map(async (file) => {
+        if (elsewhere.has(file.path)) return null;
+        if (elsewhere.size && elsewhere.has(await realpath(file.path).catch(() => file.path))) return null;
+        return file;
+      })).then((files) => files.filter((file) => file !== null));
+      const files = media.filter((f) => !own.has(f.path));
+      if (files.length > 0) {
+        const totalFiles = found.total - (found.files.length - files.length);
+        this.publishServerEvent(id, sessionEvent("files_made", { settledAt, files, totalFiles }));
+      }
+      return media;
     } catch (e) {
       console.error(`[sessions] could not look for the turn's media for ${id}: ${e instanceof Error ? e.message : String(e)}`);
+      return [];
+    }
+  }
+
+  private async recordTurnDeliverables(s: Session, checkpointId: string | null, started: { ts: number; seq: number } | undefined, settledAt: number): Promise<void> {
+    try {
+      const stored = started ? this.d.events.listAfter(s.id, started.seq, 5000) : [];
+      const events = stored.map((e) => e.event);
+      const own = stored.flatMap(({ seq, event }) =>
+        artifactsFromEvent({ sessionId: s.id, spaceId: s.spaceId, seq, ts: event.ts, type: event.type, payload: event.payload }));
+      const [changes, media] = await Promise.all([
+        checkpointId ? this.recordTurnChanges(s.id, checkpointId, settledAt) : null,
+        started ? this.recordTurnMedia(s, events, new Set(own.map((a) => a.path)), started.ts, settledAt) : [],
+      ]);
+      if (this.closing) return;
+      const deliverables = await turnDeliverables({
+        cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null,
+        home: this.d.userHome ?? homedir(), events, changes, media,
+        from: started?.ts ?? settledAt, to: settledAt,
+      });
+      const hasProvisionalOutput = media.length > 0 || own.some((a) => a.kind === "output");
+      if ((deliverables.files.length > 0 || hasProvisionalOutput) && !this.closing) {
+        this.publishServerEvent(s.id, sessionEvent("turn_deliverables", {
+          settledAt, startedAfterSeq: started?.seq ?? null, ...deliverables,
+        }), { keepsRead: true });
+      }
+    } catch (e) {
+      console.error(`[sessions] could not record turn deliverables for ${s.id}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
@@ -2340,6 +2732,7 @@ export class SessionService {
    *  under a running tool call. A handle alone is not that: a session keeps its adapter between turns,
    *  and one idle there is writing nothing. */
   isEnvironmentBusy(environmentId: string): boolean {
+    if (this.designLocks.has(environmentId)) return true;
     for (const id of this.live.keys()) {
       const s = this.d.sessions.get(id);
       if (s?.environmentId === environmentId && (s.status === "running" || s.status === "waiting_permission")) return true;
@@ -2458,7 +2851,7 @@ export class SessionService {
     // server's `instructions` reach the model only if the client chooses to pass them on. Only an agent
     // with no channel at all is told through the gateway's own `initialize` answer instead. Never both,
     // so no agent reads it twice.
-    const preamble = agentContext ? undefined : capabilitiesContext(this.d.gateway.realmProvidersFor(id, s.spaceId));
+    const preamble = agentContext ? DELIVERABLE_GUIDANCE : capabilitiesContext(this.d.gateway.realmProvidersFor(id, s.spaceId));
     const noChannel = AGENT_MEMORY_CHANNEL[s.agentKind] === "none";
     const capabilities = noChannel ? undefined : preamble;
     // The ONLY MCP config any agent ever receives (W3): one `realm` gateway entry, minted fresh per
@@ -2530,7 +2923,15 @@ export class SessionService {
         }
       }
       catch (e) { console.error(`[sessions] pump failed for ${id}: ${e instanceof Error ? e.message : String(e)}`); }
-      finally { if (this.live.get(id)?.handle === handle) { this.live.delete(id); this.forgetHeld(id); this.d.gateway.release(id); } }
+      finally {
+        if (this.live.get(id)?.handle === handle) {
+          this.live.delete(id);
+          this.forgetHeld(id);
+          if (!this.closing) void this.finishDesign(id);
+          this.d.gateway.release(id);
+          if (this.deferredTurns.has(id) && !this.closing) this.onEvent(id, sessionEvent("status", { status: "error" }));
+        }
+      }
     })();
     this.live.set(id, { handle, pump, skillsInjected: skills !== undefined, startedAt: Date.now() });
     this.lastActive.set(id, Date.now());
@@ -2724,12 +3125,29 @@ export class SessionService {
     else if (ev.type === "permission_response") this.asked.delete(ev.payload.requestId);
     else if (ev.type === "background_task") this.noteBackground(id, ev.payload.toolUseId, ev.payload.status);
     this.noteScheduling(id, ev);
-    if (ev.type === "status" && (before.status === "running" || before.status === "waiting_permission")
-      && ev.payload.status !== "running" && ev.payload.status !== "waiting_permission") { this.personTurns.delete(id); this.written.delete(id); }
+    const delivery = this.deferredTurns.get(id);
+    if (delivery && ev.type === "error") delivery.failed = true;
+    const wasActive = before.status === "running" || before.status === "waiting_permission";
+    const seenReply = this.turnSeen.get(id);
+    // An idle after output can close a turn without a running status. The boot idle has no output.
+    const settledWithoutStatus = ev.type === "status" && ev.payload.status === "idle" && this.written.has(id)
+      && ((seenReply?.finalText ?? null) !== null || (seenReply?.toolCalls ?? 0) > 0 || delivery?.failed === true);
+    const turnClosed = ev.type === "status" && ev.payload.status !== "running" && ev.payload.status !== "waiting_permission"
+      && (wasActive || settledWithoutStatus || ev.payload.status === "ended" || ev.payload.status === "error");
+    if (turnClosed) { this.personTurns.delete(id); this.written.delete(id); }
+    const work = turnClosed ? delivery?.work : undefined;
+    let storedSettle: StoredSessionEvent | undefined;
+    if (work && ev.type === "status") {
+      storedSettle = this.persist(id, ev, () => this.d.deferred!.settle(work,
+        ev.payload.status === "idle" && ev.payload.interrupted !== true && !delivery?.failed));
+      this.deferredTurns.delete(id);
+    }
     // BEFORE the status update below, so the hook sees the row's PREVIOUS status — a settle is a
     // transition, and only this side of the update still knows both ends of it.
     this.d.notifications?.handleSessionEvent(before, ev);
     if (ev.type === "init") {
+      const design = this.designEdits.get(id);
+      if (design && ev.payload.model) design.model = ev.payload.model;
       this.noteContextReset(before, ev.payload);
       if (ev.payload.resumeOutcome === "continued") this.dropMoveFallback(id);
       // A move's boot reports to the move, which writes the id only if it commits.
@@ -2747,7 +3165,7 @@ export class SessionService {
     // genuinely happened, and a transcript that hid it would leave the following `retrying` or
     // `handoff` line with nothing to explain. `before` is the row as it was when the turn failed —
     // the handoff rewrites `agentKind`, so reading it afterwards would name the wrong agent.
-    if (ev.type === "error" && !rewindRefused) this.d.failover?.onError(before, ev.payload.message);
+    if (ev.type === "error" && !rewindRefused && !this.deferredTurns.has(id)) this.d.failover?.onError(before, ev.payload.message);
     if (ev.type === "error") this.bootWaiters.get(id)?.reject(new Error(ev.payload.message));
     // …and goal mode hears about it too: three errored turns in a row is what stops a goal from
     // continuing into a wall it cannot see (a missing CLI errors and settles in milliseconds).
@@ -2765,7 +3183,12 @@ export class SessionService {
      * edit across twenty files must not open twenty tabs, and a `.ts` does not belong behind a
      * rich-text editor. */
     if (ev.type === "tool_call") this.surfaceWrittenDocument(id, ev.payload.name, ev.payload.input);
-    if (ev.type === "tool_call") this.toolTurns.add(id);
+    if (ev.type === "tool_call") {
+      this.toolTurns.add(id);
+      if (seenReply && !this.turnStarted.has(id)) {
+        this.turnStarted.set(id, { ts: seenReply.startedAt, seq: before.lastEventSeq });
+      }
+    }
     this.noteTurnSeen(id, ev);
     // Not persisted and not this session's: the reading describes the ACCOUNT behind every session on
     // this agent, so it is folded into per-kind state and never into the transcript.
@@ -2779,14 +3202,14 @@ export class SessionService {
       this.d.rpc.broadcast("session.status", { sessionId: id, status: ev.payload.status });
       // The end of a turn, from any live status — the same moment the transcript banks its run line.
       // Read here, ahead of `noteTurnCursor` below, which claims the checkpoint for its own purposes.
-      const settled = (before.status === "running" || before.status === "waiting_permission")
-        && ev.payload.status !== "running" && ev.payload.status !== "waiting_permission";
+      const settled = turnClosed && (wasActive || settledWithoutStatus);
+      if (turnClosed) void this.finishDesign(id);
       const fronting = settled ? this.d.checkpoints?.frontingCheckpoint(id) ?? null : null;
-      if (ev.payload.status === "running" && before.status !== "running" && before.status !== "waiting_permission") {
+      if (ev.payload.status === "running" && before.status !== "running" && before.status !== "waiting_permission" && !this.turnStarted.has(id)) {
         this.turnStarted.set(id, { ts: ev.ts, seq: before.lastEventSeq });
       }
       const started = settled ? this.turnStarted.get(id) : undefined;
-      if (settled) this.turnStarted.delete(id);
+      if (turnClosed) this.turnStarted.delete(id);
       // A turn ending is the conversation moving even when it said nothing (a tool-only turn, an
       // error): the row comes up to say it is done.
       if (settled) this.d.sessions.touchActivity(id, ev.ts);
@@ -2799,7 +3222,7 @@ export class SessionService {
       // until the log is the log. `void`, because a turn is never held up for a nicety.
       // Not from `ended`: that idle is a fresh engine reporting it has booted (Codex and the ACP agents
       // do), with the turn it is about to run not yet started.
-      if (ev.payload.status === "idle" && before.status !== "idle" && before.status !== "ended") {
+      if (ev.payload.status === "idle" && (settledWithoutStatus || (before.status !== "idle" && before.status !== "ended"))) {
         // Where the provider's chain now stands, taken on the settle and nowhere else: this is the one
         // moment the answer is complete (the turn's `result` has been mapped) and not yet overwritten
         // (the next turn has not begun). Synchronous and first, ahead of every `void` below — one of
@@ -2820,9 +3243,7 @@ export class SessionService {
          *
          * `void` for the same reason the summary is: this runs inside the adapter pump, and awaiting
          * a send here would hold the pump open across the next turn's first events. */
-        // Read BEFORE the drain, which takes the message off the queue synchronously: the goal below
-        // must still learn that a queued message is about to be the next turn.
-        const queuedNext = !ev.payload.interrupted && (this.queued.get(id)?.length ?? 0) > 0;
+        let queuedNext = false;
         // A drain an earlier held settle was owed is this settle's to decide now: paid below if the
         // turn ended on its own, and forgotten if the user stopped it.
         this.drainOwed.delete(id);
@@ -2831,7 +3252,7 @@ export class SessionService {
         const move = this.moveAborts.has(id) ? undefined : this.pendingMoves.get(id);
         this.pendingMoves.delete(id);
         if (move) void this.moveNow(id, move, new AbortController(), ev.payload.interrupted === true).catch(() => {});
-        else if (!ev.payload.interrupted) void this.drainQueue(id).catch(() => {});
+        else queuedNext = this.wakeScheduler(id, !ev.payload.interrupted);
         /* …and then the goal, if this session is pursuing one. AFTER the drain and never instead of
            it: a message the user typed during the turn is the next turn, and the goal picks up
            behind it (`GoalService.onSettled` sees the queue and stands down). `void` for the
@@ -2843,18 +3264,16 @@ export class SessionService {
         void this.d.goals?.onSettled(id, { interrupted: ev.payload.interrupted === true, queuedNext, ...(turn ? { turn } : {}) }).catch(() => {});
       }
       if (ev.payload.status === "idle" || ev.payload.status === "ended" || ev.payload.status === "error") {
+        if (turnClosed && ev.payload.status !== "idle") this.wakeScheduler(id, false);
         for (const settle of this.settleWaiters.get(id) ?? []) settle();
       }
       // The engine stopped: whatever the session said since its last recap is all it will say.
       if (ev.payload.status === "ended" && before.status !== "ended") void this.d.summaries?.onEnded(id);
       // Consumed on every settle, whatever follows: a checkout git cannot measure (`fronting` null —
       // a plain folder) is exactly where a turn's pictures land, and must not leave the flag set.
-      const hadTools = settled && this.toolTurns.delete(id);
-      if (hadTools) {
-        const measured: Promise<void> = Promise.all([
-          fronting ? this.recordTurnChanges(id, fronting, ev.ts) : null,
-          started ? this.recordTurnMedia(id, started, ev.ts) : null,
-        ]).then(() => {})
+      const hadTools = turnClosed && this.toolTurns.delete(id);
+      if (settled && hadTools) {
+        const measured = this.recordTurnDeliverables(before, fronting, started, ev.ts)
           .finally(() => { if (this.measuring.get(id) === measured) this.measuring.delete(id); });
         this.measuring.set(id, measured);
       }
@@ -2862,8 +3281,13 @@ export class SessionService {
     if (PERSISTED_EVENT_TYPES.includes(ev.type)) {
       if (ev.type === "assistant_text" && this.streamed.get(id)?.messageId === ev.payload.messageId) this.streamed.delete(id);
       if (ev.type === "status" && (ev.payload.status === "idle" || ev.payload.status === "ended" || ev.payload.status === "error")) this.streamed.delete(id);
-      const stored = this.persist(id, ev);
+      const stored = storedSettle ?? this.persist(id, ev, delivery && ev.type === "user_message" && ev.payload.delegation
+        ? () => this.d.deferred!.markSending(delivery.work) : undefined);
       this.d.rpc.broadcast("session.event", { ...stored, ephemeral: false });
+      if (work) {
+        this.publishDelegationGroup(id, work.groupId);
+        this.broadcastQueue(id);
+      }
     } else if (ev.type === "assistant_delta") {
       let m = this.streamed.get(id);
       if (m?.messageId !== ev.payload.messageId) this.streamed.set(id, (m = { messageId: ev.payload.messageId, text: "", ts: ev.ts }));

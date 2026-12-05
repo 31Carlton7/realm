@@ -89,7 +89,7 @@ export function ActivityCard({ row, space, usual, now, onChanged }: {
                   <span className="item-tally" title={agents}><span className="item-count">{row.agentsWaiting}</span><span className="status-dot item-status" data-status="waiting_permission" /></span>
                 )}
                 {signal.needsYou && <span className="status-dot item-status" data-status="waiting_permission" />}
-                {signal.working && <Spinner size={14} className="item-spinner" />}
+                {signal.working && <Spinner size={12} className="item-spinner" />}
                 {layout && <ItemGlyph layout={layout} itemId={row.item.id} />}
               </span>
             </span>

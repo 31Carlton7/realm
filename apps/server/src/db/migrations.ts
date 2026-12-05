@@ -1,3 +1,21 @@
+// Goal became a mode beside Build, Plan and Ask, one at a time. A session saved in Plan or Ask with
+// a goal not yet finished reopens in Goal, on the permission that asks each time. Idempotent: the
+// second run finds no session left in a read-only mode with such a goal.
+const goalModeMigration = `
+  UPDATE sessions SET permission_mode = 'default'
+  WHERE permission_mode IN ('plan', 'ask')
+    AND id IN (SELECT session_id FROM session_goals WHERE status IN ('active', 'paused', 'blocked', 'budget_limited'));
+`;
+
+/** Settings ▸ Dictation ▸ Clean up dictation is gone: dictation is always tidied, on the Mac, by
+ *  `cleanDictation`. Its switch comes out of the dictation row, which keeps the microphone. Guarded by
+ *  `json_valid`, so a row that is not JSON is left as it is, and a no-op once the key is gone. */
+const dropDictationCleanUpMigration = `
+  UPDATE settings SET value_json = json_remove(value_json, '$.cleanUp')
+  WHERE key = 'ui.voice'
+    AND CASE WHEN json_valid(value_json) THEN json_type(value_json, '$.cleanUp') IS NOT NULL ELSE 0 END;
+`;
+
 export const migrations: string[] = [
   // v1
   `
@@ -1349,4 +1367,66 @@ export const migrations: string[] = [
   // nothing to backfill, every query it serves returns the same rows without it, and it is built in
   // under two seconds on an 800k-event home. `IF NOT EXISTS`: safe to meet twice.
   `CREATE INDEX IF NOT EXISTS session_events_type ON session_events(session_id, type, seq);`,
+  `
+  CREATE TABLE IF NOT EXISTS delegation_groups (
+    id TEXT PRIMARY KEY,
+    lead_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    member_key TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    completed_at INTEGER,
+    full_report INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'waiting',
+    UNIQUE(lead_id, member_key));
+  CREATE TABLE IF NOT EXISTS delegation_group_members (
+    group_id TEXT NOT NULL REFERENCES delegation_groups(id) ON DELETE CASCADE,
+    child_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    outcome TEXT,
+    settled_at INTEGER,
+    summary TEXT,
+    report TEXT,
+    PRIMARY KEY(group_id, child_id));
+  CREATE INDEX IF NOT EXISTS delegation_group_members_child ON delegation_group_members(child_id);
+  CREATE TABLE IF NOT EXISTS delegation_follow_ups (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES delegation_groups(id) ON DELETE CASCADE,
+    message_json TEXT,
+    created_at INTEGER NOT NULL,
+    send_now INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending');
+  CREATE INDEX IF NOT EXISTS delegation_follow_ups_group ON delegation_follow_ups(group_id);
+  `,
+  `
+  ALTER TABLE checkpoints ADD COLUMN design_after TEXT;
+  ALTER TABLE checkpoints ADD COLUMN design_applied INTEGER;
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS library_stars (
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    PRIMARY KEY(profile_id, path));
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS library_file_details (
+    path TEXT PRIMARY KEY,
+    size INTEGER NOT NULL,
+    mtime REAL NOT NULL,
+    detail TEXT,
+    progress REAL,
+    progress_mtime REAL,
+    progress_size INTEGER);
+  CREATE TABLE IF NOT EXISTS library_visits (
+    profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+    seen_at INTEGER NOT NULL);
+  `,
+  goalModeMigration,
+  dropDictationCleanUpMigration,
 ];
+
+/** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
+ *  database that lacks one. `openDatabase` records it as applied without running it: SQL alone cannot
+ *  skip a statement that names a missing column. */
+export const migrationReads = new Map<string, [string, string][]>([
+  [goalModeMigration, [["sessions", "permission_mode"], ["session_goals", "status"]]],
+  [dropDictationCleanUpMigration, [["settings", "value_json"]]],
+]);

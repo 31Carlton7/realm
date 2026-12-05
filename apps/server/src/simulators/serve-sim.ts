@@ -16,12 +16,18 @@ import type { SimulatorAxElement, SimulatorAxTree, SimulatorCameraSource, Simula
  * two panes on one simulator share it, and closing a pane must not take the other one's pixels away.
  */
 
+/** The serve-sim release Realm runs. Pinned because 0.1.49 added a WebSocket Origin check that broke
+ *  the simulator pane's input (#776) with no change on Realm's side — so a bump is deliberate, and
+ *  needs the simulator pane proven again against the new release. */
+const SERVE_SIM_VERSION = "0.1.49";
+const SERVE_SIM_PACKAGE = `serve-sim@${SERVE_SIM_VERSION}`;
+
 /** How Realm runs the CLI. An installed `serve-sim` is preferred over `npx`, which needs the network
  *  the first time and takes seconds every time; the env var is the escape hatch and the test seam. */
 export function serveSimCommand(env: NodeJS.ProcessEnv = process.env): { bin: string; prefix: string[] } {
   const override = env.REALM_SERVE_SIM_BIN?.trim();
   if (override) return { bin: override, prefix: [] };
-  return { bin: "npx", prefix: ["--yes", "serve-sim@latest"] };
+  return { bin: "npx", prefix: ["--yes", SERVE_SIM_PACKAGE] };
 }
 
 /** How long a tree read waits for the daemon. */
@@ -33,18 +39,19 @@ export class AxReadTimedOut extends Error {
   constructor() { super(`serve-sim did not answer the accessibility tree read within ${AX_READ_TIMEOUT_MS / 1000} s`); }
 }
 
-/** How long the binary npx resolved is used before npx is asked again for the latest. */
+/** How long the binary npx resolved is used before npx is asked again. */
 const RESOLVED_FOR_MS = 24 * 60 * 60 * 1000;
 /** After npx could not name a binary, how long every call goes through npx before asking again. */
 const UNRESOLVED_FOR_MS = 60 * 1000;
 
 /**
- * The path of the `serve-sim` binary in npx's cache, installing the latest first if it has to — or
- * null when npx could not say. `npx serve-sim@latest` asks the registry on every call (0.9 s on an
- * idle Mac, 2.5–3.3 s on a busy one); the binary itself answers `--list` in under 0.1 s.
+ * The path of the `serve-sim` binary in npx's cache, installing the pinned release first if it has
+ * to — or null when npx could not say. Every `npx` call starts npm first (about 0.5 s with the
+ * release already cached, near 3 s when it has to fetch it); the binary itself answers `--list` in
+ * under 0.1 s.
  */
 async function resolveServeSimBin(exec: ServeSimExec): Promise<string | null> {
-  const r = await exec("npx", ["--yes", "--package", "serve-sim@latest", "--call", "command -v serve-sim"], 180_000);
+  const r = await exec("npx", ["--yes", "--package", SERVE_SIM_PACKAGE, "--call", "command -v serve-sim"], 180_000);
   const path = r.stdout.trim().split("\n").pop()?.trim() ?? "";
   return r.code === 0 && isAbsolute(path) ? path : null;
 }

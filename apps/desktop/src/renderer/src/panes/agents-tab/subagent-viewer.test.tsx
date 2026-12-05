@@ -2,11 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { sessionEvent, type DelegatedChild, type SessionEvent } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
-import { fakeApi, item, session } from "../../state/store.test-fakes";
+import { fakeApi, item, session, teammate } from "../../state/store.test-fakes";
 import { forgetLookedFiles } from "../session/file-links";
 import { reduceAll } from "../session/transcript-model";
 import { SessionPane } from "../session/SessionPane";
 import { AgentsTab } from "./AgentsTab";
+import { SubagentViewer } from "./SubagentViewer";
 
 const NOW = Date.now();
 const LEAD = session("se1", "s1", { title: "Parent", agentKind: "claude", model: "claude-opus-5-5" });
@@ -47,32 +48,7 @@ const viewer = (name: string) => screen.findByRole("region", { name: `Sub-agent:
 
 afterEach(() => cleanup());
 
-describe("switching between a lead's sub-agents", () => {
-  it("lists All and every sub-agent as tabs, each saying where it stands in words", async () => {
-    await mount({ transcripts: { se1: [launch("t1", "Audit the mapper")] }, status: { se1: "running" } });
-    const strip = await screen.findByRole("tablist", { name: "Sub-agents" });
-    await waitFor(() => expect(within(strip).getAllByRole("tab").map((t) => t.getAttribute("aria-label") ?? t.textContent))
-      .toEqual(["All", "Write the tests, Working", "Audit the mapper, Working"]));
-    expect(within(strip).getByRole("button", { name: "Show all, 1 ended" })).toBeInTheDocument();
-    expect(within(strip).getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
-  });
-
-  it("← moves to the sibling before and takes the keyboard with it; Escape in the viewer goes back to All", async () => {
-    const { store } = await mount({ shown: "se3" });
-    await viewer("Write the migration");
-    const strip = screen.getByRole("tablist", { name: "Sub-agents" });
-    const on = within(strip).getByRole("tab", { name: "Write the migration, Done" });
-    on.focus();
-    fireEvent.keyDown(on, { key: "ArrowLeft" });
-    // Mutant: change the selection and leave focus behind — the next ← would step from the old tab.
-    await viewer("Write the tests");
-    await waitFor(() => expect(within(strip).getByRole("tab", { name: "Write the tests, Working" })).toHaveFocus());
-    fireEvent.keyDown(screen.getByRole("heading", { name: "Write the tests" }), { key: "Escape" });
-    await waitFor(() => expect(store.getState().agentsShown.se1).toBeUndefined());
-    expect(screen.queryByRole("region", { name: /^Sub-agent:/ })).toBeNull();
-    await waitFor(() => expect(within(strip).getByRole("tab", { name: "All" })).toHaveFocus());
-  });
-
+describe("which sub-agent is showing", () => {
   it("remembers which one was showing, across a relaunch", async () => {
     const first = await mount({ shown: "se3" });
     await viewer("Write the migration");
@@ -93,72 +69,11 @@ describe("switching between a lead's sub-agents", () => {
   });
 });
 
-describe("the order of the sub-agents' tabs", () => {
-  const ASK = session("se4", "s1", { title: "Ask about the schema", agentKind: "claude", model: "claude-opus-5-5", status: "waiting_permission",
-    dispatchedBy: { sessionId: "se1", kind: "agent_run" } });
-  const OLD = session("se5", "s1", { title: "Read the logs", agentKind: "claude", model: "claude-opus-5-5", dispatchedBy: { sessionId: "se1", kind: "agent_run" } });
-  const MIXED: DelegatedChild[] = [
-    ...CHILDREN,
-    { session: ASK, goal: "Ask about the schema", startedAt: NOW - 30_000, settledAt: null, outcome: null, report: null, activity: null },
-    { session: OLD, goal: "Read the logs", startedAt: NOW - 400_000, settledAt: NOW - 350_000, outcome: "failed", report: null, activity: null },
-  ];
-  const tabs = () => within(screen.getByRole("tablist", { name: "Sub-agents" })).getAllByRole("tab").map((t) => t.getAttribute("aria-label") ?? t.textContent);
-  const mixed = (over: Parameters<typeof mount>[0] = {}) => mount({
-    children: MIXED, transcripts: { se1: [launch("t1", "Audit the mapper")] },
-    status: { se1: "running", se4: "waiting_permission", se5: "idle" }, ...over,
-  });
-
-  it("puts what waits on you first, then what is working, and folds what has ended behind Show all", async () => {
-    // THE MUTANTS: the tabs in start order (the old strip); the ended ones left in the row; the count
-    // missing from the fold.
-    await mixed();
-    await waitFor(() => expect(tabs()).toEqual(["All", "Ask about the schema, Needs you", "Write the tests, Working", "Audit the mapper, Working"]));
-    expect(screen.getByRole("button", { name: "Show all, 2 ended" })).toHaveTextContent("Show all 2");
-  });
-
-  it("opens the ended ones in place at the row's end, and folds them again", async () => {
-    // THE MUTANTS: Show all opening the overview instead of the tabs; the ended ones put before the live.
-    await mixed();
-    fireEvent.click(await screen.findByRole("button", { name: "Show all, 2 ended" }));
-    expect(tabs()).toEqual(["All", "Ask about the schema, Needs you", "Write the tests, Working", "Audit the mapper, Working",
-      "Read the logs, Failed", "Write the migration, Done"]);
-    const fewer = screen.getByRole("button", { name: "Show fewer" });
-    expect(fewer).toHaveAttribute("aria-expanded", "true");
-    expect(fewer.previousElementSibling).toHaveAccessibleName("Write the migration, Done");
-    fireEvent.click(fewer);
-    expect(tabs()).toHaveLength(4);
-  });
-
-  it("keeps the tab being read when it has ended, and when it ends under the reader", async () => {
-    // THE MUTANTS: the shown tab folded with the rest; the fold counting the one still on screen.
-    const { store } = await mixed({ shown: "se2" });
-    await viewer("Write the tests");
-    await waitFor(() => expect(tabs()).toContain("Write the tests, Working"));
-    act(() => store.setState({ sessionStatus: { ...store.getState().sessionStatus, se2: "idle" }, delegatedRuns: { se1: [] } }));
-    await waitFor(() => expect(tabs()).toEqual(["All", "Ask about the schema, Needs you", "Audit the mapper, Working", "Write the tests, Stopped"]));
-    expect(screen.getByRole("tab", { name: "Write the tests, Stopped" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("button", { name: "Show all, 2 ended" })).toBeInTheDocument();
-  });
-
-  it("holds its order while events stream in, and moves only when a state changes", async () => {
-    // THE MUTANTS: the row re-sorted by latest activity, so a busy agent jumps ahead of a quiet one; the
-    // row frozen, so a sub-agent that starts waiting on you is not brought to the front.
-    const { store } = await mixed({ status: { se1: "running", se4: "running", se5: "idle" } });
-    const before = ["All", "Write the tests, Working", "Audit the mapper, Working", "Ask about the schema, Working"];
-    await waitFor(() => expect(tabs()).toEqual(before));
-    const events = [launch("t1", "Audit the mapper"), under("t1", "c1", "Read", { file_path: "/r/a.ts" }), under("t1", "c2", "Grep", { pattern: "x" })];
-    act(() => store.setState({ transcripts: { ...store.getState().transcripts, se1: { lastSeq: events.length, t: reduceAll(events) } } }));
-    expect(tabs()).toEqual(before);
-    act(() => store.setState({ sessionStatus: { ...store.getState().sessionStatus, se4: "waiting_permission" } }));
-    await waitFor(() => expect(tabs()).toEqual(["All", "Ask about the schema, Needs you", "Write the tests, Working", "Audit the mapper, Working"]));
-  });
-});
-
 describe("a delegated sub-agent's viewer", () => {
   it("heads it with its state in words, its clock, its model and harness, and its branch", async () => {
     await mount({ shown: "se2" });
     const head = (await viewer("Write the tests")).querySelector(".subagent-view-head");
-    expect(head).toHaveTextContent(/Write the tests.*Working.*1m \d+s.*(GPT-6 Luna|gpt-6-luna) on Codex.*realm\/settings-tests/);
+    expect(head).toHaveTextContent(/Write the tests.*Running.*1m \d+s.*(GPT-6 Luna|gpt-6-luna) on Codex.*realm\/settings-tests/);
   });
 
   it("draws its own transcript, live — what it says lands as it says it", async () => {
@@ -184,13 +99,36 @@ describe("a delegated sub-agent's viewer", () => {
     await waitFor(() => expect(api.calls).toContain("respondPermission:se2:r9:allow"));
   });
 
-  it("pins its report under the head once it has ended — and draws none while it works", async () => {
-    await mount({ shown: "se3" });
+  it("groups reads and searches while the command and following read stay available in the ledger", async () => {
+    const call = (id: string, name: string, input: Record<string, unknown>) =>
+      sessionEvent("tool_call", { toolUseId: id, name, input, parentToolUseId: null });
+    await mount({ shown: "se3", transcripts: { se3: [
+      call("r1", "Read", { file_path: "schema.ts" }), result("r1", "schema"),
+      call("r2", "Grep", { pattern: "column" }), result("r2", "found"),
+      call("r3", "Bash", { command: "pnpm test" }), result("r3", "\x1b[32mTests  12 passed\x1b[0m \x1b[90m(12)\x1b[0m\n\x1b[31m71.4\x1b[0m\n[exit 0]"),
+      call("r4", "Read", { file_path: "migration.ts" }), result("r4", "migration"),
+    ] } });
+    const ledger = within(await viewer("Write the migration"));
+    expect(ledger.getByRole("button", { name: "2 tool calls" })).toHaveTextContent("Read 1 file, searched 1 time");
+    expect(ledger.getByRole("button", { name: "Read tool call" })).toHaveTextContent("migration.ts");
+    const command = ledger.getByRole("button", { name: "Bash tool call" });
+    expect(command).toHaveTextContent("12 passed");
+    fireEvent.click(command);
+    expect(ledger.getByRole("button", { name: "Copy command" })).toBeInTheDocument();
+    expect(ledger.getByText(/^Tests\s+12 passed$/)).toHaveClass("ok");
+    expect(ledger.getByText("(12)")).toHaveClass("dim");
+    expect(ledger.getByText("71.4")).toHaveClass("bad");
+    expect(ledger.getByText("Exit 0")).toBeInTheDocument();
+  });
+
+  it("shows the report after the transcript once it has ended and draws none while it works", async () => {
+    const { store } = await mount({ shown: "se3" });
     const done = await viewer("Write the migration");
     expect(within(done).getByRole("region", { name: "What it reported" })).toHaveTextContent("Added the column. All 12 pass.");
-    // Outside the log's scroller: the report stays put while the transcript under it scrolls.
-    expect(within(done).getByRole("region", { name: "What it reported" }).closest(".subagent-view-body")).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: "Write the tests, Working" }));
+    const report = within(done).getByRole("region", { name: "What it reported" });
+    expect(within(done).getByRole("log")).toContainElement(report);
+    expect(report.nextElementSibling).toHaveClass("subagent-view-return");
+    await store.getState().openAgentsTab("se1", { childId: "se2" });
     const working = await viewer("Write the tests");
     expect(within(working).queryByRole("region", { name: "What it reported" })).toBeNull();
   });
@@ -211,7 +149,7 @@ describe("a harness sub-agent's viewer", () => {
     expect(within(view).getByText("1 call")).toBeInTheDocument();
     // The brief in full, which the line in the transcript could only name.
     expect(within(view).getByText(/drops a field/)).toBeInTheDocument();
-    expect(view.querySelector(".subagent-view-head")).toHaveTextContent(/Working.*Explore inside Claude/);
+    expect(view.querySelector(".subagent-view-head")).toHaveTextContent(/Running.*Explore inside Claude/);
   });
 
   it("pins a blocking call's result as its report, and a background agent's launch receipt as nothing", async () => {
@@ -236,6 +174,34 @@ describe("a harness sub-agent's viewer", () => {
   });
 });
 
+describe("where the viewer has nothing to draw", () => {
+  it("says so as an empty state whose Back goes to all of them", async () => {
+    // A launching call this transcript no longer holds: the viewer outlived the compaction that dropped it.
+    const { store } = await mount({ shown: "t1", transcripts: { se1: [launch("t1", "Audit the mapper")] } });
+    cleanup();
+    render(<StoreContext.Provider value={store}><SubagentViewer leadId="se1" shown={{ kind: "harness", id: "gone" }} /></StoreContext.Provider>);
+    const view = await viewer("Sub-agent");
+    expect(within(view).getByRole("heading", { name: "Nothing left to show" })).toBeInTheDocument();
+    // Mutant: the bare line with no way out but the head's chevron.
+    fireEvent.click(within(view).getByText("Back to sub-agents", { selector: ".empty-state button" }));
+    await waitFor(() => expect(store.getState().agentsShown.se1).toBeUndefined());
+  });
+});
+
+describe("who a brief is from", () => {
+  it("leads a teammate's name with its mark, starred when it is the Lead", async () => {
+    const captain = teammate("tm1", "s1", { name: "Release Captain", lead: true });
+    const { store } = await mount({ shown: "t1", transcripts: { se1: [launch("t1", "Audit the mapper", "Audit every mapper.")] } });
+    act(() => store.setState({ teammates: { s1: [captain] }, sessions: { ...store.getState().sessions, se1: { ...LEAD, title: "Ship 3.0", teammateId: "tm1" } } }));
+    const from = (await viewer("Audit the mapper")).querySelector(".subagent-view-brief-from")!;
+    // Mutant: the lead session's title in words alone, which names a chat rather than who sent it.
+    expect(from).toHaveTextContent(/from\s*Release Captain$/);
+    const mark = from.querySelector('svg[data-shape]');
+    expect(mark).not.toBeNull();
+    expect(mark!.querySelector("mask")).not.toBeNull();
+  });
+});
+
 describe("the report's disclosure", () => {
   const toggle = (view: HTMLElement, name = "What it reported") => within(view).getByRole("button", { name });
 
@@ -251,7 +217,7 @@ describe("the report's disclosure", () => {
     expect(head).toHaveAttribute("aria-expanded", "false");
     // Closed, its words leave the reading order and the keyboard, and the head keeps their first line.
     expect(body.querySelector(".subagent-view-result-clip")).toHaveAttribute("inert");
-    expect(head).toHaveTextContent("What it reported" + "Added the column. All 12 pass.");
+    expect(head).toHaveTextContent("Report" + "Added the column. All 12 pass.");
     fireEvent.click(head);
     expect(head).toHaveAttribute("aria-expanded", "true");
     expect(body.querySelector("[inert]")).toBeNull();
@@ -265,7 +231,7 @@ describe("the report's disclosure", () => {
     expect(head.tagName).toBe("BUTTON");
     expect(head).toHaveAttribute("type", "button");
     expect(head.tabIndex).toBe(0);
-    expect(head.closest("h3")).toHaveTextContent("What it reported");
+    expect(head.closest("h3")).toHaveTextContent("Report");
     head.focus();
     expect(head).toHaveFocus();
   });
@@ -273,10 +239,9 @@ describe("the report's disclosure", () => {
   it("is remembered per sub-agent, past the tab: closed, it is closed when the tab comes back", async () => {
     const { store, unmount } = await mount({ shown: "se3" });
     fireEvent.click(toggle(await viewer("Write the migration")));
-    fireEvent.click(screen.getByRole("tab", { name: "Write the tests, Working" }));
+    await store.getState().openAgentsTab("se1", { childId: "se2" });
     await viewer("Write the tests");
-    fireEvent.click(screen.getByRole("button", { name: "Show all, 1 ended" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Write the migration, Done" }));
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
     // THE MUTANT: keep the choice in the viewer, which remounts for each sub-agent — it comes back open.
     expect(toggle(await viewer("Write the migration"))).toHaveAttribute("aria-expanded", "false");
     // …and in the tab, which a closed tab takes with it.
@@ -292,7 +257,7 @@ describe("the report's disclosure", () => {
     await mount({ shown: "se3", children: [CHILDREN[0]!, { ...CHILDREN[1]!, report: long }] });
     const head = toggle(await viewer("Write the migration"));
     expect(head).toHaveAttribute("aria-expanded", "false");
-    expect(head).toHaveTextContent("What it reported" + "Every surface that shows a report");
+    expect(head).toHaveTextContent("Report" + "Every surface that shows a report");
     cleanup();
     await mount({ shown: "se3" });
     expect(toggle(await viewer("Write the migration"))).toHaveAttribute("aria-expanded", "true");

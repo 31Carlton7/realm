@@ -1,0 +1,932 @@
+
+
+/* A dropped folder's question: a card in the settings grammar, where the drop was, until it is
+   answered — a decision stays (design.md). The sentence is read, so it is the body's second rung in
+   the secondary ink. */
+.library-offer { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; padding: 12px 12px 12px 16px;
+  background: var(--fill-1); box-shadow: var(--card-lift); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
+.library-offer-text { flex: 1; min-width: 0; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: pretty; }
+.library-offer-actions { flex: none; display: flex; gap: 8px; }
+/* Files held over the page: a pane's own glow, inset from the page's edge as a session pane's is from
+   its own, naming the gesture in its middle as the media viewer's and the quick chat's do. On the page
+   and not in the column of files, whose content runs to its edges — a ring drawn there went through
+   the title and the first tile. Above the page's scroller, so it holds still while the files move. */
+.library-page-pane { position: relative; }
+.library-page-pane > .library-drop { z-index: var(--z-local-floating); display: grid; place-items: center; }
+/* The Library's Saved section (LibrarySaved.tsx). Each turn says three things — what was asked, how it
+   was answered, whose session — so it is a card with air round it rather than a row under a rule, on
+   the settings card's fill, standing on the page as every Library item does. The card is the control
+   that goes there; the ribbon in its corner unsaves, filled in the accent as the track card's is. */
+.saved-turns { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.saved-turn { position: relative; display: flex; }
+.saved-turn-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 12px 48px 12px 16px; text-align: left;
+  background: var(--fill-1); box-shadow: var(--rl-object-shadow); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
+  transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
+.saved-turn-open:hover { background: var(--fill-2); }
+.saved-turn-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.saved-turn-reply { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.saved-turn-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.saved-turn-save { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px;
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--accent-ink); transition: background-color var(--dur-hover) var(--ease-out); }
+.saved-turn-save:hover { background: var(--fill-2); }
+.saved-turn-save[aria-pressed="true"] svg * { fill: currentColor; }
+.saved-turns-cut { padding: 0 0 8px; }
+
+/* ── The Library's Memory section (MemoryLibrary.tsx) ─────────────────────
+   Mail's three columns: where memory is kept takes the sidebar's column under the Library's sections,
+   the memories stand in the page as a list, and the one being read is a sheet beside it — as tall as
+   the file, capped at the page, the editor taking the whole height. The page uses its full width: a
+   document is read at a measure, and the list beside it is what the rest of the width is for. */
+.page-body.memory-lib { max-width: none; padding: 0; gap: 0; }
+/* The sources, in the Library column's own rows under their group labels. */
+.memory-sources, .memory-source-group, .memory-source-list { display: flex; flex-direction: column; gap: 4px; }
+.memory-source-list { list-style: none; margin: 0; padding: 0; }
+.memory-source { width: 100%; }
+.memory-source > :is(svg, img, .space-icon) { flex: none; }
+/* The list: its name at the column's first-row depth, the search, and the memories under it. */
+.memory-lib-list { flex: none; width: 324px; min-height: 0; display: flex; flex-direction: column; }
+.memory-lib-head { flex: none; display: flex; align-items: center; gap: 10px; padding: var(--col-head-top) 12px 6px 24px; }
+.memory-lib-title { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-title-s); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.memory-lib-new { flex: none; margin-left: auto; }
+/* Inside the column: the field's own width is 100%, and with its margins it ran under the reader. */
+.memory-lib-list > .memory-lib-search { flex: none; width: auto; margin: 4px 12px 10px 16px; }
+.memory-source-note { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 0 12px 10px 24px; }
+.memory-source-note > p { flex: 1; min-width: 0; margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); text-wrap: pretty; }
+.memory-lib-note { margin: 0; padding: 4px 24px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-3); }
+.memory-rows { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 2px 12px 24px 16px;
+  display: flex; flex-direction: column; --fade-top-h: 12px; --fade-h: 34px; }
+/* The memories are one card of rows, as 24-memory groups them: the card's fill on the items (the
+   scroller itself paints nothing, so its dissolve fades rows, not a box), its curve on the first and
+   last, rows on the rung inside it with a hairline between them inset from both ends. */
+.memory-rows > li { position: relative; flex: none; padding: 0 6px; background: var(--fill-1); }
+.memory-rows > li:first-child { padding-top: 6px; border-start-start-radius: var(--r-lg); border-start-end-radius: var(--r-lg); corner-shape: var(--corner-lg); }
+.memory-rows > li:last-child { padding-bottom: 6px; border-end-start-radius: var(--r-lg); border-end-end-radius: var(--r-lg); corner-shape: var(--corner-lg); }
+.memory-rows > li + li::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: var(--hairline-w); background: var(--line); }
+.memory-rows > li:is(:has(> .memory-row:is([data-selected], :hover)), :has(> .memory-row:is([data-selected], :hover)) + li)::before { opacity: 0; }
+/* A memory: its type's glyph on a tile, its name, the one line that says what it is (or where a search
+   found it), and where it is kept with how long ago it changed. Chosen, it takes the active fill. */
+.memory-row { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 10px; text-align: left;
+  border-radius: var(--r-md); corner-shape: var(--corner-md); transition: background-color var(--dur-hover) var(--ease-out); }
+.memory-row:hover { background: var(--fill-2); transition-duration: 0s; }
+.memory-row[data-selected] { background: var(--fill-3); }
+.memory-row-tile { width: 32px; height: 32px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
+.memory-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.memory-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
+.memory-row-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.memory-row-line[data-empty] { color: var(--ink-3); }
+.memory-row-where { display: flex; gap: 8px; min-width: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.memory-row-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memory-row-cut { flex: none; color: var(--ink-2); }
+.memory-row-where > time { flex: none; margin-left: auto; }
+/* The reader's column, and the sheet in it. */
+/* The sheet keeps one gap to every edge round it: the list, the window's frame above, beside and under it. */
+.memory-lib-reader { flex: 1; min-width: 0; min-height: 0; display: flex; padding: 16px; }
+.memory-reader { flex: 1; align-self: flex-start; min-width: 0; min-height: 0; max-height: 100%; display: flex; flex-direction: column;
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); box-shadow: var(--card-lift); }
+.memory-reader:is(.memory-editor, .memory-new) { align-self: stretch; }
+.memory-reader-head { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 18px 16px 12px 28px; }
+.memory-reader-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.memory-reader-title { margin: 0; font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title);
+  color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
+.memory-reader-where { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.memory-reader-actions { flex: none; display: flex; align-items: center; gap: 4px; }
+.memory-reader-actions > .btn { margin-left: 4px; }
+/* A question about the change, in the sheet where it was asked, until it is answered. */
+.memory-confirm { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 16px 12px 20px; padding: 8px 8px 8px 12px;
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-2); }
+.memory-confirm > p { flex: 1; min-width: 0; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
+.memory-reader-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 0 28px 28px; --fade-top-h: 12px; --fade-h: 34px; }
+.memory-reader-scroll > * { max-width: 720px; }
+.memory-reader-desc { margin: 0 0 14px; font-size: var(--t-read); line-height: var(--t-read-line); color: var(--ink-2); text-wrap: pretty; }
+/* The frontmatter, and who reads the file: a quiet list of what the file says about itself. */
+.memory-props { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 20px; margin: 0 0 20px; font-size: var(--t-small); line-height: var(--t-small-line); }
+.memory-props > dt { color: var(--ink-3); }
+.memory-props > dd { min-width: 0; margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.memory-readers { display: flex; flex-direction: column; }
+.memory-prop-quiet { color: var(--ink-3); }
+/* One line, cut in the middle: the folders shrink to an ellipsis before the file's own name does. */
+.memory-path { display: flex; min-width: 0; font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-2); white-space: nowrap; }
+.memory-path-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.memory-path-name { flex-shrink: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.memory-reader-note { margin: 0 0 16px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+/* The body, rendered by the documents pane's own editor, read-only and as tall as it is: the sheet's
+   scroller is the one that scrolls. */
+.memory-reader-body .documents-rich { height: auto; }
+.memory-reader-body .documents-rich-scroll { overflow: visible; }
+.memory-reader-body .documents-rich .documents-rich-surface { padding: 0; font-size: var(--t-read); }
+/* Editing, and a new memory: the source editor takes what the head leaves. */
+.memory-editor-body { flex: 1; min-height: 0; display: flex; padding: 0 8px 8px; }
+/* Concentric with the sheet: its 20px corner less the 8px between them. */
+.memory-editor-body > .documents-code { flex: 1; height: auto; overflow: hidden; border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
+.memory-new-text { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; }
+.memory-new-label { padding: 0 28px; font-size: var(--t-meta); color: var(--ink-2); }
+.memory-new-fields { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; padding: 0 28px 16px; }
+.memory-new-fields > :is(.memory-new-name, .memory-new-desc) { grid-column: 1 / -1; }
+.library-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 16px;
+}
+/* The tile: ONE square for every file, so the grid's shape never changes from file to file. A file
+   with no picture is its name at the top, its glyph in the middle and what the list knows at the
+   foot; a file whose picture IS the file is that picture, edge to edge. */
+/* It stands on the page as an object does, under a light border and a very slight shadow (the owner,
+   10-05: "instead of being just a flat square"), rather than a rim traced inside a flat square. The
+   border is OUTSIDE the box, so a picture filling the tile keeps the tile's corner and the border runs
+   round it — never a second ring laid over the picture's edge. */
+.library-tile {
+  position: relative; display: flex; flex-direction: column; gap: 6px;
+  width: 100%; aspect-ratio: 1; padding: 14px 14px 12px; text-align: left; font: inherit; border: none; overflow: hidden;
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1);
+  box-shadow: var(--rl-object-shadow);
+  transition: background var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
+}
+/* Every card opens, so every card answers the mouse — the preview is where "what can Realm do with
+   this" gets answered, and it exists for every file. */
+.library-tile:hover { background: var(--fill-2); }
+.library-tile:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
+/* Wraps between the name's words (`breakableName`), never inside one, and stops at three lines —
+   room for any name a person would type, without letting one push the glyph out of the square. */
+.library-tile-name {
+  flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  overflow-wrap: break-word; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium); color: var(--ink);
+}
+.library-tile-art { flex: 1; min-height: 0; display: grid; place-items: center; }
+/* The glyph alone, tinted by type at the weight the engine pills use — enough to sort a screenful
+   of tiles by eye, nowhere near enough to compete with the names. No well: the tile is the well. */
+.library-tile-mark { display: grid; place-items: center; color: var(--ink-2); }
+.library-tile-mark[data-type="document"] { color: var(--accent); }
+.library-tile-mark[data-type="image"] { color: var(--green); }
+.library-tile-mark[data-type="video"], .library-tile-mark[data-type="audio"] { color: var(--accent); }
+.library-tile-mark[data-type="data"] { color: var(--orange); }
+.library-tile-mark[data-type="code"] { color: var(--ink); }
+.library-tile-meta { flex: none; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--t-meta); color: var(--ink-2); }
+/* A picture tile. The picture fills the square — anchored to the TOP, because the top of a page is
+   the part that names it — clipped to the tile's corner, with the tile's own border round it as the
+   one-device-pixel outline every image in the app wears. (It had its own outline traced inside; with
+   the border outside, that was a second ring half a pixel from the first.) Its name and provenance
+   come up over a scrim under the pointer or the focus ring, at once, and fade on the way out
+   (design.md: hover arrives instantly). The scrim is a picture's, so its ink is white on both faces. */
+.library-tile[data-thumb] { padding: 0; }
+.library-tile-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.library-tile-caption {
+  position: absolute; inset: auto 0 0 0; display: flex; flex-direction: column; gap: 3px; padding: 32px 12px 10px;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.8), rgb(0 0 0 / 0.55) 55%, transparent);
+  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
+}
+.library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption { opacity: 1; transition-duration: 0s; }
+.library-tile-caption .library-tile-name { -webkit-line-clamp: 2; color: var(--on-media); }
+.library-tile-caption .library-tile-meta { color: color-mix(in srgb, var(--on-media) 80%, transparent); }
+/* A file's own logo (`file-icon.tsx`): an image in its own colours, so it takes no ink from the row it
+   sits in. A mark with a drawing for light grounds swaps to it on the light face. */
+.file-mark { flex: none; display: inline-grid; place-items: center; }
+.file-mark-img { display: block; -webkit-user-drag: none; }
+.file-mark-light { display: none; }
+:root[data-mode="light"] .file-mark[data-has-light] > .file-mark-img { display: none; }
+:root[data-mode="light"] .file-mark[data-has-light] > .file-mark-light { display: block; }
+/* The pager's sentinel. It has to have height, or an IntersectionObserver on a zero-height box at
+   the end of a grid never fires. */
+.library-more { min-height: 40px; display: grid; place-items: center; font-size: var(--t-meta); color: var(--ink-2); }
+/* A break inside one chip row, between two filters that narrow different things. */
+.filter-sep { align-self: center; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line); }
+
+/* ── Filter bar: one search field and a row of counted chips ───────────────
+   Used by the pages that hold a LIST of one thing (schedules today, and whatever follows). The
+   search sits first and full width because it is the coarser instrument — a user with forty
+   schedules types before they click — and the chips read as a segmented set below it. */
+.page-filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+/* The search field. Compact on `--r-sm` for sidebars, toolbars and list heads; tall on `--r-md`
+   for forms, sheets and popover heads. Fill at rest, the accent ring on focus, no edge. */
+.search-field {
+  --search-h: var(--field-height-compact);
+  display: flex; align-items: center; gap: var(--sp-1-5); box-sizing: border-box;
+  width: 100%; min-width: 0; height: var(--search-h); padding: 0 10px;
+  border: none; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
+  background: var(--fill-2); color: var(--ink); outline: none; cursor: text;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
+}
+.search-field[data-size="tall"] { --search-h: var(--field-height-tall); gap: var(--sp-2); padding: 0 14px;
+  border-radius: var(--r-md); corner-shape: var(--corner-md); }
+.search-field:focus-within { box-shadow: var(--ring-focus-field); }
+.search-field-glyph { flex: none; color: var(--ink-3); }
+.search-field-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: none; background: none;
+  color: inherit; font: inherit; outline: none; }
+.search-field-input::-webkit-search-cancel-button { display: none; }
+.search-field ::placeholder, .search-field::placeholder { color: var(--ink-3); opacity: 1; }
+.search-field-key { flex: none; margin-left: 0; }
+
+
+.task-lens-list { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.task-lens-new { display: flex; flex-direction: column; gap: 6px; }
+/* The collapsed trigger sizes to its own words; only the OPEN composer takes the column's width. */
+.task-lens-new > .btn { align-self: flex-start; }
+.task-lens-new-open { padding: 10px; border: var(--hairline-w) solid var(--line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
+.task-lens-new-open .task-detail-note { margin: 0; }
+/* Prose keeps a readable measure whatever the column does. */
+.task-lens-list .env-empty { max-width: 62ch; }
+.task-lens-heading { margin: 0 0 4px; padding: 0 10px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-3); }
+.task-lens .page-row[data-selected] { background: var(--fill-2); }
+/* The state chip. Colour is the only thing that separates "needs you" from the rest at a glance, so
+   `blocked` gets the accent and the failures get the warning tone; everything else stays quiet. */
+.run-state { flex: none; padding: 1px 7px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-micro); font-weight: var(--t-weight-semibold);
+  letter-spacing: var(--t-tracking-micro); border: var(--hairline-w) solid var(--line-strong); color: var(--ink-3); }
+.run-state[data-state="blocked"] { border-color: var(--accent); color: var(--accent); }
+.run-state[data-state="running"] { color: var(--ink-2); }
+.run-state[data-state="succeeded"] { color: var(--ink-2); }
+.run-state[data-state="failed"], .run-state[data-state="expired"] { border-color: var(--red); color: var(--red); }
+
+.task-detail { flex: 1 1 340px; min-width: 0; max-width: 420px; display: flex; flex-direction: column; gap: 14px;
+  padding: 12px 14px; border: var(--hairline-w) solid var(--line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--canvas); }
+.task-detail-head { display: flex; align-items: center; gap: 8px; }
+.task-detail-head h3 { flex: 1; min-width: 0; margin: 0; font-size: var(--t-body); font-weight: var(--t-weight-semibold); color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-detail-block h4 { margin: 0 0 5px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-3); }
+.task-detail-goal, .task-detail-result, .task-detail-error {
+  margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-detail-goal { color: var(--ink-2); }
+/* The result is the run's whole deliverable, so it scrolls rather than truncating — a report the
+   user is waiting for must never be cut off by its container. */
+.task-detail-result { max-height: 260px; overflow-y: auto; color: var(--ink); --fade-h: 24px; --fade-top-h: 16px; }
+.task-detail-error { color: var(--red); }
+.task-detail-ask { padding: 10px; border: 1px solid var(--accent); border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+  background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.task-detail-note { width: 100%; margin: 6px 0 8px; padding: 6px 8px; font: inherit; font-size: var(--t-small);
+  resize: vertical; border: var(--hairline-w) solid var(--line-strong); border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+  background: var(--fill-2); color: var(--ink); }
+.task-detail-note:focus { border-color: var(--accent); outline: none; }
+.task-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.task-detail-foot { padding-top: 10px; border-top: var(--hairline-w) solid var(--line); }
+.task-attempts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.task-attempts li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: var(--t-meta); }
+.task-attempt-n { flex: none; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.task-attempt-outcome { color: var(--ink-2); }
+.task-attempt-outcome[data-outcome="succeeded"] { color: var(--ink); }
+.task-attempt-outcome[data-outcome="failed"], .task-attempt-outcome[data-outcome="expired"] { color: var(--red); }
+
+/* ——— Plan 12 W6: the Settings page. Engines rows carry the vendor mark + a status readout; the
+   Permissions tab's state chip only ever wears green on a probe basis (main/tcc.ts's rule). ——— */
+.engines-head { display: flex; align-items: center; gap: 12px; }
+.engines-head .page-lede { flex: 1; min-width: 0; }
+/* Narrow: the check buttons drop below the lede rather than squeezing it into a six-word gutter.
+   Placed after the `flex: 1` above on purpose — a container query carries no extra specificity. */
+@container (max-width: 640px) { .engines-head .page-lede { flex-basis: 100%; } }
+/* ── Engines: one card per agent ─────────────────────────────────────────────────────────────── */
+/* Twelve engines, meshed into one list rather than stacked as twelve cards — same reasoning as
+   `.settings-row` above, and the same mechanics, on the list where the count makes it matter most. */
+.engines-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+/* A card, not a row. Twelve engines each carrying a status, a version, a sign-in and sometimes a
+   command block is more than a hairline-separated list can hold legibly. The run is one card drawn as
+   a settings run is: the card's fill (a group of settings is not a well) and its curve at both ends. */
+.engine-card {
+  position: relative;
+  display: flex; flex-direction: column; gap: 8px; padding: 14px 16px;
+  background: var(--fill-1); border-radius: 0; corner-shape: var(--corner-lg);
+}
+.engine-card:first-child { border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
+.engine-card:last-child { border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
+.engine-card + .engine-card::before {
+  content: ""; position: absolute; inset: 0 0 auto 16px; height: var(--hairline-w); background: var(--line);
+}
+.engine-head { display: flex; align-items: center; gap: 12px; }
+.engine-mark { flex: none; display: inline-flex; }
+.engine-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* 15px, up from 13. It is the card's title and the only thing on the page you scan for. */
+.engine-name { font-size: var(--t-read); font-weight: var(--t-weight-semibold); color: var(--ink); }
+/* The facts, as words on one line under the name. They were a pill and two chips, which is the
+   "pills for ordinary metadata" design.md rejects: the state is a dot and its word, and the version
+   and the sign-in are secondary text after it. */
+.engine-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: var(--t-small); line-height: var(--t-small-line);
+  color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.engine-fact::before { content: "·"; margin-right: 6px; }
+/* The state is its word. Only what needs you — signed out, or a probe that failed — adds the one amber
+   dot the sidebar uses; Ready and Not installed are ordinary states and read as words alone. */
+.engine-state { display: inline-flex; align-items: center; gap: 6px; }
+.engine-state:is([data-state="logged_out"], [data-state="unchecked"])::before { content: ""; width: 6px; height: 6px;
+  border-radius: var(--r-pill); corner-shape: round; background: var(--orange); }
+.engine-run { flex: none; }
+/* The prose, folded. Open by default only when the engine wants something from you — which is the
+   whole of how this page stopped being a wall: a ready engine is a title and some chips. */
+.engine-details > summary {
+  list-style: none; font-size: var(--t-small); color: var(--ink-2);
+  padding: 2px 0; width: fit-content;
+}
+.engine-details > summary::-webkit-details-marker { display: none; }
+.engine-details > summary:hover { color: var(--ink-2); }
+.engine-details-body { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+/* An engine's accounts, one line each under its chips: the name, who it is, whether it is signed in,
+   and the row's own actions at its end. Lines rather than cards — they are rows of one card. */
+.engine-accounts { display: flex; flex-direction: column; gap: 2px; }
+.engine-accounts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.engine-account { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.engine-account + .engine-account { border-top: var(--hairline-w) solid var(--line); }
+.engine-account-row { display: flex; align-items: center; gap: 10px; min-height: 28px; min-width: 0; }
+.engine-account-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink); }
+.engine-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); color: var(--ink-2); }
+.engine-account-state { flex: none; font-size: var(--t-meta); color: var(--ink-2); }
+.engine-account-state[data-tone="warning"] { color: var(--orange); }
+.engine-account-actions { margin-left: auto; flex: none; display: flex; gap: 2px; }
+.engine-account-rename { flex: 0 1 220px; min-width: 0; height: 28px; padding: 0 8px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+  background: var(--fill-2); color: var(--ink); font: inherit; font-size: var(--t-body); outline: none; }
+.engine-account-rename:focus { box-shadow: var(--ring-focus); }
+.engine-account-confirm { display: flex; align-items: center; gap: 10px; }
+.engine-account-confirm p { flex: 1; min-width: 0; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: pretty; }
+.engine-accounts-add { align-self: flex-start; margin-left: -7px; }
+
+/* ── Failover: what happens to a turn the agent could not finish ─────────────────────────────── */
+/* A section heading inside a settings tab. 13px rather than the 11px of a hint: this names a group
+   of controls, and a group label set smaller than the copy inside it stops being a label. */
+.settings-head { margin: 20px 0 6px; font-size: var(--t-read); line-height: var(--t-read-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.settings-row-title { margin: 0; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink); }
+.failover { display: flex; flex-direction: column; gap: 4px; }
+.failover .settings-row { align-items: center; }
+.failover-list { gap: 2px; margin-top: 6px; }
+.failover-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
+.failover-row[data-on] { background: var(--page); }
+/* Reserved whether or not it is filled, so switching a row on does not shove the whole list right.
+   Tabular because it is a rank, and a rank that shifts width jitters as you reorder. */
+.failover-pos {
+  flex: none; width: 14px; text-align: center;
+  font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3);
+}
+.failover-name { flex: 1; min-width: 0; font-size: var(--t-body); color: var(--ink); }
+.failover-note { flex: none; font-size: var(--t-small); color: var(--ink-2); }
+/* Drawn only on a row that is IN the chain, because reordering something that is not in it means
+   nothing — but the buttons keep their box so the switches stay in one column down the list. */
+.failover-order { flex: none; display: inline-flex; gap: 2px; }
+.failover-order .icon-btn:disabled { opacity: 0.3; pointer-events: none; }
+/* A running or finished install. Monospace, scrollable, capped: a package manager's output is read
+   at the tail, and an unbounded block would push every row below it off the page. */
+.cli-job { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
+  background: var(--page); border: var(--hairline-w) solid var(--line); }
+.cli-job-head { display: flex; align-items: center; gap: 8px; }
+.cli-job-state { flex: 1; min-width: 0; font-size: var(--t-meta); color: var(--ink-2); }
+.cli-job[data-state="failed"] .cli-job-state { color: var(--orange); }
+.cli-job-output { margin: 0; max-height: 180px; overflow: auto; font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono);
+  color: var(--ink-2); white-space: pre-wrap; word-break: break-word; user-select: text; --fade-h: 24px; --fade-top-h: 16px; }
+.tcc-row { align-items: flex-start; }
+.tcc-row .btn-quiet { flex: none; margin-top: 1px; }
+.tcc-state { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--r-pill); corner-shape: round;
+  font-size: var(--t-meta); background: var(--fill-2); color: var(--ink-2); }
+.tcc-state[data-state="denied"] { color: var(--orange); }
+/* "Apps on this Mac" (the grantable half of the Permissions tab). A row can carry two or three
+   actions — ask, open Settings, reveal the app — so they stack rather than fight for one line. */
+.mac-access-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 2px; }
+.mac-access-group { margin-top: 12px; }
+.mac-group-hint { margin-top: 2px; }
+.mac-row-actions { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin-top: 1px; }
+.mac-row-actions .btn-quiet { white-space: nowrap; }
+/* The command Realm is about to run, shown before it runs. */
+.mac-grant-cmd code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink); }
+/* Settings ▸ Computer use: one card per space — its mark, its name and its switch — and under it the
+   apps it lets agents drive. Those are bundle ids, which are identifiers and read as code. */
+.computer-space { align-items: center; }
+.computer-space-mark { flex: none; display: inline-flex; color: var(--ink-2); }
+.computer-app-id { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); overflow-wrap: anywhere; }
+.computer-app { align-items: center; }
+/* Settings ▸ Archived: a session's title takes the slack, and its two actions keep their width at the
+   end of the row rather than squeezing the name to make room. */
+.archived-row { align-items: center; }
+.archived-actions { flex: none; display: flex; gap: 4px; }
+/* Settings ▸ Devices: the page's one action at its head, as Engines' checks stand at theirs, then a
+   card of phones — each its glyph, its name, what it is and when it was last heard from. */
+.devices-head { display: flex; align-items: center; gap: 12px; }
+.device-mark { flex: none; display: inline-flex; color: var(--ink-2); }
+.device-actions { flex: none; display: flex; gap: 8px; }
+/* The empty card's label is a sentence about nothing yet, so it takes the secondary ink (`.creds-empty`). */
+.device-empty .settings-row-name { color: var(--ink-2); font-weight: var(--t-weight-medium); }
+/* A link inside a page's note: the link ink at the label weight, underlined only under the pointer. */
+.settings-link { padding: 0; border: none; background: none; font: inherit; color: var(--accent-ink);
+  font-weight: var(--t-weight-medium); text-underline-offset: 2px; }
+.settings-link:hover { text-decoration: underline; }
+.settings-link:focus-visible { outline: var(--outline-focus); outline-offset: 2px; border-radius: var(--r-xs); }
+/* The pairing sheet: the code, centred, over what to do with it. The code is a picture and wears the
+   edge every picture does (`.md img`); its own white quiet zone is what a scanner reads it by, so it
+   stays white on both faces. */
+.pair-scan { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 4px; text-align: center; }
+.pairing-code { display: block; margin-bottom: 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
+  outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+/* The code's place once it has run out. `--field`, not `--inset`: on the light face the inset tone is a
+   step off white nobody can see, and the box has to read as the code's place on both. */
+.pair-code-gone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  margin-bottom: 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-2); }
+.pair-code-gone p { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); }
+.pair-instruction { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); }
+.pair-expiry { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pair-scan[data-gone] > :is(.pair-instruction, .pair-expiry) { visibility: hidden; }
+/* The two questions the page asks — pair this phone, remove that one — each name what is asked
+   about, then the one sentence the answer rests on, in the reading ink rather than a lede's. */
+.pair-device { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.pair-device > svg { flex: none; }
+.device-consequence { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-wrap: balance; }
+/* Every Settings tab is a stack of titled groups now, and `.form`'s 12px gap already separates
+   them — so the heads drop the top margin they carry where they punctuate free-standing controls. */
+/* Codex's rhythm: a group's heading stands well clear of the card above it and close over its own,
+   so the air says which card a heading belongs to without a rule. The first sits under the title. */
+.settings-page-pane .settings-head { margin: 24px 0 2px; }
+.settings-page-pane .form > .settings-head:first-child { margin-top: 0; }
+/* A group's heading with the group's one action at its end — Codex's "Saved sign-ins … Add". */
+.settings-head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; }
+.settings-page-pane .settings-head-row > .settings-head { margin: 0; }
+.settings-page-pane .form > .settings-head-row:first-child { margin-top: 0; }
+/* A row that folds what it names under itself — the full sentences one click below the line that
+   lists them. The summary IS the row (label, line, caret), so the card's rhythm holds whether it is
+   open or shut, and the body indents to the label's own edge. */
+.settings-disclosure { display: block; padding: 0; }
+.settings-disclosure > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; list-style: none; border-radius: inherit; corner-shape: inherit; }
+.settings-disclosure > summary::-webkit-details-marker { display: none; }
+.settings-disclosure > summary:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
+.settings-disclosure-caret { flex: none; color: var(--ink-3); transition: rotate var(--dur-hover) var(--ease-out); }
+.settings-disclosure[open] .settings-disclosure-caret { rotate: 90deg; }
+.settings-disclosure-body { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 16px; }
+.settings-disclosure-body p { margin: 0; max-width: 72ch; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+/* A condition that changes what the page can do — no encryption key, no Touch ID sensor — said once,
+   above everything it affects, in the state colour it is. */
+.settings-alert { padding: 10px 14px; border-radius: var(--r-panel); corner-shape: var(--corner-lg);
+  background: color-mix(in srgb, var(--orange) 12%, transparent); color: var(--ink); }
+/* The Permissions tab's three sections. They were `.field`s — a dim label over a column of controls
+   — which is the shape this pass replaced everywhere: a head names the section, the rows carry
+   themselves, and only the lines that say something a row cannot survive between them. */
+.computer-access-field, .mac-access-field, .realm-access-field { display: flex; flex-direction: column; gap: 6px; }
+.settings-page-pane .bypass-confirm { align-self: flex-start; margin-top: 6px; text-align: left; }
+
+.scope-group { display: flex; flex-direction: column; gap: 0; }
+.scope-group + .scope-group { margin-top: 28px; }
+/* Sentence case, at a heading's size: "This space" and "From Personal" name the groups under them,
+   and the tracked capitals they wore are the eyebrow design.md refuses. */
+.scope-group-label { margin: 0 0 10px; font-size: var(--t-read); line-height: var(--t-read-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.scope-move { flex: none; font-size: var(--t-meta); }
+.scope-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); font-size: var(--t-meta); }
+.scope-confirm-copy { flex: 1; min-width: min(200px, 100%); color: var(--ink-2); } /* a floor wider than the pane is a floor that overflows it */
+
+/* Settings → Import (the agent-CLI import preview). Rows are dense on purpose: the panel routinely
+   lists several hundred candidates, and a comfortable row height would make the list unreviewable. */
+.import-panel { gap: 16px; }
+.import-sources { gap: 4px; }
+.import-source-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 4px 0; font-size: var(--t-meta); }
+.import-source-row strong { font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink); text-transform: capitalize; }
+.import-source-row .env-path { flex: 1; min-width: 120px; color: var(--ink-3); }
+.import-source-note { flex-basis: 100%; padding-left: 22px; }
+
+.import-group { border: var(--hairline-w) solid var(--line); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); }
+.import-group + .import-group { margin-top: 6px; }
+.import-group > summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; font-size: var(--t-meta); }
+.import-group > summary::-webkit-details-marker { display: none; }
+.import-group > summary strong { flex: none; font-weight: var(--t-weight-medium); color: var(--ink); }
+.import-group > summary .muted { flex: 1; min-width: 0; }
+.import-group > summary:hover { background: var(--fill-2); }
+.import-group .import-rows { padding: 0 10px 8px 10px; }
+
+.import-rows { gap: 1px; }
+.import-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: var(--t-meta); min-width: 0; }
+.import-row[data-off] { opacity: .45; }
+.import-row-check { display: flex; flex: none; align-items: center; }
+.import-row-title { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.import-row-meta { flex: none; font-size: var(--t-micro); white-space: nowrap; }
+.import-row-desc { flex: 1 1 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-micro); }
+/* The match rule that fired. Quiet, but present on every row: a wrong destination should be
+   traceable to the rule that chose it, not just noticed. */
+.import-row-why { flex: none; width: 88px; text-align: right; font-size: var(--t-meta); }
+.import-target { flex: none; max-width: 190px; height: 24px; padding: 0 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+  border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); font-size: var(--t-meta); }
+.import-actions { align-items: flex-start; }
+.import-result { padding: 8px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); }
+.import-problems { margin-top: 6px; color: var(--orange); }
+/* The Library's card and toolbar styles follow the approved Library mockup. */
+:is(.library-sidebar, .library-items, .library-search-menu) {
+  --library-sq-sm: 16px;
+  --library-sq-md: 22.4px;
+  --library-sq-lg: 32px;
+  --library-corner: superellipse(1.78);
+  --library-ring-focus: 0 0 0 var(--focus-width) var(--library-accent);
+  --library-outline-focus: var(--focus-width) solid var(--library-accent);
+  --library-segment-radius: calc(var(--library-sq-sm) - 3px);
+  --library-space-radius: 6.4px;
+  --library-preview-space-radius: 8px;
+  --library-preview-dot-radius: 50%;
+  --library-preview-line-radius: 2px;
+  --library-preview-detail-radius: 3px;
+  --library-preview-site-radius: 4px;
+  --library-preview-answer-radius: 5px;
+  --library-media-ink: #fff;
+  --library-paper: #fff;
+  --library-thumb-ground: #222;
+  --library-video-play-ground: rgb(0 0 0 / 0.32);
+  --library-video-tile-ground: rgb(0 0 0 / 0.45);
+  --library-video-duration-ground: rgb(0 0 0 / 0.5);
+  --library-site-title-ink: rgb(255 255 255 / 0.9);
+  --library-site-subtitle-ink: rgb(255 255 255 / 0.6);
+  --shadow-library-thumbnail: inset 0 0 0 0.5px rgb(0 0 0 / 0.14);
+  --shadow-library-thumbnail-dark: inset 0 0 0 0.5px rgb(255 255 255 / 0.12);
+  --shadow-library-preview: inset 0 0 0 0.5px var(--library-line);
+  --shadow-library-new-dot: 0 0 0 2px var(--library-canvas);
+  --shadow-library-preview-space: 0 0 0 1.5px rgb(255 255 255 / 0.5);
+  --shadow-library-preview-paper: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-library-preview-play: inset 0 0 0 0.5px rgb(255 255 255 / 0.25);
+  --shadow-library-preview-outline: 0 0 0 0.5px var(--library-line-strong);
+  --shadow-library-preview-answer: 0 0 0 0.5px var(--library-line);
+  --shadow-library-preview-answer-dot: inset 0 0 0 1px var(--library-line-strong);
+  --shadow-library-preview-answer-correct: 0 0 0 1px var(--library-green);
+  --library-canvas: var(--canvas);
+  --library-ink: var(--ink);
+  --library-ink-2: var(--ink-2);
+  --library-ink-3: var(--ink-3);
+  --library-fill-1: var(--fill-1);
+  --library-fill-2: var(--fill-2);
+  --library-fill-3: var(--fill-3);
+  --library-line: var(--line);
+  --library-line-strong: var(--line-strong);
+  --library-accent: var(--accent);
+  --library-accent-ink: var(--accent-ink);
+  --library-accent-tint: var(--accent-tint);
+  --library-accent-fill: var(--accent-fill);
+  --library-red: var(--red);
+  --library-red-tint: var(--red-tint);
+  --library-green: var(--green);
+  --library-green-tint: var(--green-tint);
+  --library-claude: var(--claude);
+  --library-codex: var(--codex);
+  --library-shadow-control: var(--shadow-control);
+  --library-shadow-float: var(--shadow-float);
+  color: var(--library-ink);
+  font-feature-settings: "cv11", "ss01";
+}
+:root[data-mode="light"]:is(:not([data-theme]), [data-theme="realm"], [data-theme="codex"]) :is(.library-sidebar, .library-items, .library-search-menu) {
+  --library-canvas: #ffffff;
+  --library-ink-rgb: 26 28 31;
+  --library-ink: #1a1c1f;
+  --library-ink-2: #606163;
+  --library-ink-3: #8e8f90;
+  --library-fill-1: rgb(var(--library-ink-rgb) / 0.04);
+  --library-fill-2: rgb(var(--library-ink-rgb) / 0.065);
+  --library-fill-3: rgb(var(--library-ink-rgb) / 0.10);
+  --library-line: rgb(var(--library-ink-rgb) / 0.08);
+  --library-line-strong: rgb(var(--library-ink-rgb) / 0.14);
+  --library-accent: #3a83f7;
+  --library-accent-ink: #2c67c5;
+  --library-accent-tint: #e8f3fe;
+  --library-accent-fill: #3a83f7;
+  --library-red: #e02e2a;
+  --library-red-tint: rgb(224 46 42 / 0.12);
+  --library-green: #00a240;
+  --library-green-tint: rgb(0 162 64 / 0.12);
+  --library-claude: #d97757;
+  --library-codex: #10a37f;
+  --library-shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 10px 30px -12px rgb(0 0 0 / 0.14);
+  --library-shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.7), inset 0 0 0 0.5px rgb(0 0 0 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 1.5px rgb(0 0 0 / 0.05);
+}
+:root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu) {
+  --library-canvas: #1c1d1f;
+  --library-ink-rgb: 242 243 244;
+  --library-ink: #f2f3f4;
+  --library-ink-2: #a5a8ad;
+  --library-ink-3: #6c6f75;
+  --library-fill-1: rgb(var(--library-ink-rgb) / 0.05);
+  --library-fill-2: rgb(var(--library-ink-rgb) / 0.08);
+  --library-fill-3: rgb(var(--library-ink-rgb) / 0.12);
+  --library-line: rgb(var(--library-ink-rgb) / 0.08);
+  --library-line-strong: rgb(var(--library-ink-rgb) / 0.16);
+  --library-accent: #3d9aff;
+  --library-accent-ink: #7ec0ff;
+  --library-accent-tint: rgb(61 154 255 / 0.16);
+  --library-accent-fill: #006fd0;
+  --library-red: #ee5c61;
+  --library-red-tint: rgb(238 92 97 / 0.16);
+  --library-green: #3cbb72;
+  --library-green-tint: rgb(60 187 114 / 0.16);
+  --library-claude: #e0896b;
+  --library-codex: #1fbf95;
+  --library-shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -12px rgb(0 0 0 / 0.3);
+  --library-shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.09), inset 0 0 0 0.5px rgb(255 255 255 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.32), 0 1px 1.5px rgb(0 0 0 / 0.22);
+}
+/* Over a page's wall the Library's fills are the solid ones (main.css, "Over a wall"): the mockup's
+   own values above are alphas, and the wall's dither showed through a preview. */
+:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) :is(.library-sidebar, .library-items, .library-search-menu) {
+  --library-fill-1: var(--fill-1-solid); --library-fill-2: var(--fill-2-solid); --library-fill-3: var(--fill-3-solid); }
+
+.library-sidebar .sb-row {
+  display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 10px; flex: none;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--library-ink);
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+}
+.library-sidebar .sb-row > svg { color: var(--library-ink-2); }
+.library-sidebar .sb-row .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.library-sidebar .sb-row.on { background: var(--library-fill-3); }
+.library-sidebar .library-sidebar-head { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 8px; margin-bottom: 4px; font: var(--t-weight-semibold) var(--t-read)/var(--t-body-line) var(--font-ui); flex: none; }
+/* The sections, pinned under the column's name on every section of the page. Each is a radio drawn
+   as the column's row. */
+.library-sections { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; flex: none; }
+.library-sidebar .sb-row input { position: absolute; opacity: 0; pointer-events: none; }
+.library-sidebar .sb-row:has(input:focus-visible) { outline: var(--library-outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
+.library-file-filters { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.library-sidebar .sb-label { height: 28px; display: flex; align-items: flex-end; gap: 4px; padding: 0 10px 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink-3); flex: none; }
+.library-sidebar .sb-row .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; }
+.library-sidebar .sb-row .space-tile { width: 16px; height: 16px; border-radius: var(--library-space-radius); }
+.library-sidebar .library-sidebar-head .lib-glyph { width: 24px; height: 24px; display: grid; place-items: center; color: var(--library-ink); background: var(--library-fill-2); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); }
+:is(.library-sidebar, .library-items) .space-tile {
+  position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: var(--library-media-ink);
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+}
+
+.library-body { flex: 1; min-height: 0; min-width: 0; display: flex; }
+.library-page-pane :is(.library-body, .page-body) > .library-sidebar { width: 280px; flex: none; border-right: 1px solid var(--library-line); }
+.sb-page-nav:has(> .library-sidebar) { padding: 0; overflow: hidden; }
+.library-sidebar, .library-sidebar-filters { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 4px; }
+.library-sidebar { padding: 12px; }
+.library-sidebar-filters { overflow: auto; }
+.library-sidebar .sb-row { text-align: left; }
+.library-sidebar .library-sidebar-head h2 { margin: 0; font: inherit; }
+
+.libpage.page-content { flex: 1; min-height: 0; min-width: 0; padding: 0; margin: 0; overflow-x: hidden; }
+/* The first screen keeps the Library mockup's hard edge. Scrolling brings the dissolve back. */
+.libpage[data-dissolve="end"] { --fade-h: 0px; }
+/* The scrollbar sits in the page's right inset. Its track must not squeeze the cards. */
+:root:not([data-overlay-scrollbars]) .libpage[data-dissolve]:not([data-dissolve=""]) > :is(.lp-head, .lp-tools, .lib-scroll) {
+  width: calc(100% + var(--dissolve-scrollbar-size));
+}
+:root[data-mode="dark"][data-theme="realm"] .main:has(.page-overlay .libpage)::before {
+  background: color-mix(in srgb, #1c1d1f var(--pane-alpha), transparent);
+}
+.sidebar .library-sidebar { padding-block-start: 13px; padding-inline-end: 13px; }
+.libpage .lp-head h1 { margin: 0; }
+.libpage { display: flex; flex-direction: column; }
+.libpage .lp-head { flex: none; display: flex; align-items: flex-end; gap: 16px; padding: 28px 32px 0 40px; }
+.libpage .lp-head h1 { font: var(--t-weight-semibold) var(--t-title)/var(--t-title-line) var(--font-ui); letter-spacing: -0.01em; }
+.libpage .lp-head .lede { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-2); margin-top: 2px; }
+.libpage .lp-head .end { margin-left: auto; display: flex; gap: 8px; }
+.libpage .lp-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 18px 32px 6px 40px; }
+.libpage .lp-tools .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+:is(.libpage, .docs-lib) .desktop-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:is(.libpage, .docs-lib) .search-glass, :is(.libpage, .docs-lib) .search-action {
+  display: flex;
+  align-items: center;
+  height: var(--h-md);
+  border: 0;
+  border-radius: var(--library-sq-sm);
+  corner-shape: var(--library-corner);
+  color: var(--library-ink);
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+/* A compact field on the field's own fill, with no ring at rest; the buttons beside it are flat until
+   the pointer is on them (design.md, Heights; Elevation). They were glass, and glass is not drawn
+   over the app's own surfaces (the owner, 12-04: "why is this search bar and other buttons here glass"). */
+:is(.libpage, .docs-lib) .search-glass { background: var(--library-fill-2); }
+:is(.libpage, .docs-lib) .search-glass {
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  padding-inline: 12px;
+  color: var(--library-ink-2);
+}
+:is(.libpage, .docs-lib) .search-glass input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--library-ink);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
+  outline: 0;
+}
+:is(.libpage, .docs-lib) .search-glass input::placeholder { color: var(--library-ink-2); opacity: 1; }
+:is(.libpage, .docs-lib) .search-glass:focus-within, :is(.libpage, .docs-lib) .search-action:focus-visible { outline: var(--library-outline-focus); outline-offset: 2px; }
+:is(.libpage, .docs-lib) .search-action {
+  position: relative;
+  flex: none;
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+:is(.libpage, .docs-lib) .search-action:hover, :is(.libpage, .docs-lib) .search-action[aria-expanded="true"] { background-color: var(--library-fill-2); transition-duration: 0s; }
+:is(.libpage, .docs-lib) .search-action:is([data-pressed], :active:focus-visible) { background-color: var(--library-fill-3); }
+:is(.libpage, .docs-lib) .search-action.on { color: var(--library-accent-ink); }
+.libpage .desktop-search { width: min(420px, 100%); }
+
+.libpage .library-add {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 28px; padding: 0 8px;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium);
+  border: 0; background: var(--library-fill-2); color: var(--library-ink); white-space: nowrap;
+  box-shadow: var(--library-shadow-control);
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+}
+:is(.libpage, .docs-lib) .library-view {
+  display: inline-flex; gap: 2px; padding: 2px; height: 28px;
+  background: var(--library-fill-2); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+}
+:is(.libpage, .docs-lib) .library-view > button {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; padding: 0;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--library-ink-2);
+  border-radius: var(--library-segment-radius); corner-shape: var(--library-corner);
+}
+:is(.libpage, .docs-lib) .library-view > button.on { background: var(--library-canvas); color: var(--library-ink); font-weight: var(--t-weight-medium); box-shadow: var(--library-shadow-control); }
+:root[data-mode="dark"] :is(.libpage, .docs-lib) .library-view > button.on { background: var(--library-fill-3); }
+:is(.libpage, .docs-lib) .library-view > button svg { color: var(--library-ink-3); }
+:is(.libpage, .docs-lib) .library-view > button.on svg { color: var(--library-ink); }
+:is(.libpage, .docs-lib) .library-kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 20px; height: 20px; padding: 0 6px;
+  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); letter-spacing: 0.01em; color: var(--library-ink-2);
+  background: var(--library-fill-2); border-radius: var(--r-xs);
+}
+
+.menu.library-search-menu {
+  position: fixed; width: 200px; min-width: 0; border: 0; padding: 6px;
+  color: var(--library-ink); background: var(--library-canvas); box-shadow: var(--library-shadow-float);
+  border-radius: var(--library-sq-lg); corner-shape: var(--library-corner);
+}
+.library-search-menu .menu-list { padding: 0; }
+.library-search-menu .menu-head {
+  padding: 6px 10px 4px;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui);
+  color: var(--library-ink-3);
+}
+.library-search-menu [role="menuitemcheckbox"] {
+  display: flex; align-items: center; width: 100%; height: 32px; padding: 0 10px; border: 0; text-align: left;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
+  gap: 10px; color: var(--library-ink); background: none; text-decoration: none;
+  border-radius: var(--library-sq-md); corner-shape: var(--library-corner);
+}
+.library-search-menu:not([data-resting]) [role="menuitemcheckbox"]:focus { background: var(--library-fill-2); }
+.library-search-menu .menu-check { margin-left: auto; color: var(--library-accent); }
+
+.libpage .library-offer { margin: 8px 32px 8px 40px; }
+/* Five across at a laptop's width (and --cols below it, by the container rules at the end). Wider, as
+   many tiles of at least --tile-min as fit, up to --cols-max; past that the tiles grow instead. Eight,
+   so a 3440 px ultrawide's tiles stay under 400 px. */
+.libpage .lib-grid { --cols: 5; --cols-max: 8; --tile-min: 200px; --tile-gap: 8px; }
+.libpage.library-items .lib-grid {
+  column-gap: var(--tile-gap);
+  grid-template-columns: repeat(auto-fill, minmax(clamp(
+    (100% - (var(--cols-max) - 1) * var(--tile-gap)) / var(--cols-max),
+    var(--tile-min),
+    (100% - (var(--cols) - 1) * var(--tile-gap)) / var(--cols)), 1fr));
+}
+.library-items { --library-wide-columns: 40px minmax(0, 1fr) 168px 136px 72px; }
+.library-items .lib-h.cols, .library-items .li.wide { grid-template-columns: var(--library-wide-columns); }
+.library-items .lib-scroll { flex: 1 0 auto; min-height: 0; position: relative; padding: 0 24px 24px 26px; }
+.library-items .lib-h { display: flex; align-items: flex-end; gap: 6px; height: 32px; padding: 0 12px 6px 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink-3); }
+.library-items .lib-h .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-variant-numeric: tabular-nums; }
+.library-items .lib-h.cols { display: grid; gap: 12px; align-items: end; }
+.library-items .lib-h.cols .lbl { grid-column: 1 / 3; display: flex; align-items: flex-end; gap: 6px; }
+.library-items .lib-h.cols .c { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-weight: var(--t-weight-regular); color: var(--library-ink-3); white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+.library-items .lib-h.cols .c.r { justify-content: flex-end; }
+.library-items .lib-h.cols .c.on { color: var(--library-ink-2); }
+.library-items .lib-h.cols .c.on svg { color: var(--library-ink-3); margin-right: -2px; }
+.library-items .ft {
+  width: 40px; height: 40px; flex: none; display: grid; place-items: center; position: relative;
+  color: var(--library-ink-2); background: var(--library-fill-2);
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+}
+.library-items .ft[data-kind="pdf"] { color: var(--library-red); background: var(--library-red-tint); }
+.library-items .ft[data-kind="sheet"] { color: var(--library-green); background: var(--library-green-tint); }
+.library-items .ft[data-kind="web"] { color: var(--library-accent-ink); background: var(--library-accent-tint); }
+.library-items .ft[data-kind="guide"] { color: var(--library-media-ink); background: var(--library-accent-fill); }
+.library-items .ft[data-kind="folder"] { color: var(--library-ink-2); background: var(--library-fill-2); }
+.library-items .ft.thumb { background: var(--library-thumb-ground) center / cover; box-shadow: var(--shadow-library-thumbnail); }
+:root[data-mode="dark"] .library-items .ft.thumb { box-shadow: var(--shadow-library-thumbnail-dark); }
+.library-items .ft.thumb .play { width: 18px; height: 18px; border-radius: var(--r-pill); display: grid; place-items: center; color: var(--library-media-ink); background: var(--library-video-tile-ground); backdrop-filter: blur(8px); }
+.library-items .ft.thumb .play svg path, .library-items .pv .play svg path { fill: currentColor; }
+.library-items .nd { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--library-accent); flex: none; }
+.library-items .who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-2); white-space: nowrap; }
+.library-items .who .t { overflow: hidden; text-overflow: ellipsis; }
+.library-items .who .mk { width: 16px; height: 16px; flex: none; border-radius: var(--r-pill); display: grid; place-items: center; color: var(--library-media-ink); font: 600 9px/1 var(--font-ui); }
+.library-items .who .mk.person { background: var(--library-fill-3); color: var(--library-ink); }
+.library-items .when { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.library-items .spc { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-2); white-space: nowrap; }
+.library-items .spc .space-tile { width: 16px; height: 16px; border-radius: var(--library-space-radius); }
+.library-items .spc .t { overflow: hidden; text-overflow: ellipsis; }
+.library-items .li {
+  position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) 116px 52px;
+  align-items: center; gap: 12px; min-height: 60px; padding: 10px 12px 10px 14px; margin: 0 0 2px;
+  border-radius: var(--library-sq-md); corner-shape: var(--library-corner);
+}
+.library-items .li > .nd { position: absolute; left: 3px; top: 50%; margin-top: -4px; width: 6px; height: 6px; }
+.library-items .li .txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.library-items .gi .nm {
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+}
+.library-items .li .nm { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.library-items .li .meta, .library-items .gi .meta { display: flex; align-items: center; gap: 5px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
+.library-items .li .meta { display: block; text-overflow: ellipsis; }
+.library-items .li .meta .from, .library-items .gi .meta .detail-text { overflow: hidden; text-overflow: ellipsis; color: var(--library-ink-3); }
+.library-items .li .meta svg, .library-items .gi .meta svg { color: var(--library-ink-3); flex: none; }
+/* A tile's kind and size stand on the page's wallpaper with no card under them, where the quiet ink
+   measured 3.4:1 on the canvas and 1.8:1 over the starfield's glow; they are read to tell two files
+   apart, so they take the secondary ink, a rung under the name. */
+.library-items .gi .meta, .library-items .gi .meta .detail-text, .library-items .gi .meta svg { color: var(--library-ink-2); }
+.library-items .li .acts { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: none; gap: 2px; z-index: var(--z-local-control); }
+/* Under the pointer an item lifts on a tint of the ink, translucent in both views and over a page's
+   wall too, where the resting fills go solid (the owner, 12-04: "the background should not be solid…
+   a little transparent"). The tint arrives at once and fades on the way out. */
+.library-items :is(.li, .gi) { transition: background-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out); }
+.library-items :is(.li, .gi):is(.hover, :hover) {
+  background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), transparent); box-shadow: var(--library-shadow-control); transition-duration: 0s; }
+.library-items .li.hover .when, .library-items .li:hover .when { visibility: hidden; }
+.library-items .li.sel { background: var(--library-fill-3); }
+.library-items .li.focus, .library-items .gi.focus { box-shadow: var(--library-ring-focus); }
+.library-items .li.folder .nm { font-weight: var(--t-weight-medium); }
+.library-items .lib-grid { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 4px 8px; padding: 0 2px; }
+.library-items .gi { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 6px 6px 10px; border-radius: var(--library-sq-lg); corner-shape: var(--library-corner); }
+.library-items .gi.sel { background: var(--library-fill-3); }
+.library-items .gi .th {
+  position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: var(--library-fill-1);
+  box-shadow: var(--shadow-library-preview);
+  border-radius: var(--library-sq-md); corner-shape: var(--library-corner);
+}
+/* The kind and size sit right under the name, at the list row's gap, and the maker's line keeps to the
+   tile's foot, so a one-line name beside a two-line one leaves its air under the meta, not above it. */
+.library-items .gi .tx { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }
+.library-items .gi .ft-line { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px; }
+.library-items .gi .ft-line .when { margin-left: auto; }
+.library-items .gi .th > .nd { position: absolute; left: 8px; top: 8px; z-index: var(--z-local-control); box-shadow: var(--shadow-library-new-dot); }
+.library-items .gi .th > .sp { position: absolute; right: 8px; top: 8px; z-index: var(--z-local-control); width: 20px; height: 20px; border-radius: var(--library-preview-space-radius); box-shadow: var(--shadow-library-preview-space); }
+.library-items .gi .glass-more {
+  position: absolute; right: 6px; top: 6px; z-index: var(--z-local-floating); width: 28px; height: 28px; display: none; place-items: center; color: var(--library-ink);
+  background: color-mix(in srgb, var(--library-canvas) 70%, transparent); backdrop-filter: blur(16px) saturate(1.6);
+  box-shadow: var(--library-shadow-control); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+}
+
+.library-items .gi.hover .th > .sp, .library-items .gi:hover .th > .sp { display: none; }
+.library-items .pv { position: absolute; inset: 0; background: center / cover no-repeat; }
+.library-items .pv .sheet { position: absolute; left: 16%; right: 16%; top: 12%; bottom: -6px; padding: 12% 10% 0; background: var(--library-canvas); box-shadow: var(--shadow-library-preview-outline); border-radius: var(--library-preview-detail-radius) var(--library-preview-detail-radius) 0 0; display: flex; flex-direction: column; gap: 5px; }
+.library-items .pv .sheet b { display: block; height: 7px; width: 62%; border-radius: var(--library-preview-line-radius); background: var(--library-ink); opacity: .78; margin-bottom: 4px; }
+.library-items .pv .sheet i { display: block; height: 4px; border-radius: var(--library-preview-line-radius); background: var(--library-fill-3); }
+.library-items .pv .sheet i.s { width: 70%; }
+.library-items .pv .sheet u { display: block; height: 5px; width: 40%; border-radius: var(--library-preview-line-radius); background: var(--library-ink); opacity: .5; margin-top: 4px; }
+.library-items .pv-pdf .sheet { background: var(--library-paper); box-shadow: var(--shadow-library-preview-paper); }
+.library-items .pv-pdf .sheet b { background: #1a1c1f; }
+.library-items .pv-pdf .sheet u { background: #1a1c1f; }
+.library-items .pv-pdf .sheet i { background: #e3e4e6; }
+.library-items .pv-pdf .sheet .fig { height: 26%; border-radius: var(--library-preview-detail-radius); background: linear-gradient(135deg, #e9e5ff, #dfeefe); margin: 3px 0; }
+.library-items .pv-pdf .sheet .fig.warm { background: linear-gradient(135deg, #ffe9d6, #ffd9e2); }
+.library-items .pv .play { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: var(--r-pill); display: grid; place-items: center; color: var(--library-media-ink); background: var(--library-video-play-ground); backdrop-filter: blur(12px) saturate(1.4); box-shadow: var(--shadow-library-preview-play); }
+.library-items .pv .dur { position: absolute; right: 8px; bottom: 8px; height: 18px; padding: 0 6px; display: grid; place-items: center; font: 500 11px/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--library-media-ink); background: var(--library-video-duration-ground); backdrop-filter: blur(8px); border-radius: var(--r-pill); }
+.library-items .pv-guide { background: linear-gradient(160deg, color-mix(in srgb, var(--library-accent) 22%, transparent), color-mix(in srgb, var(--library-accent) 6%, transparent)); }
+.library-items .pv-guide .q { position: absolute; left: 12%; right: 12%; top: 14%; display: flex; flex-direction: column; gap: 5px; }
+.library-items .pv-guide .q b { font: 600 10px/13px var(--font-ui); color: var(--library-ink); margin-bottom: 2px; }
+.library-items .pv-guide .q span { display: flex; align-items: center; gap: 6px; height: 16px; padding: 0 6px; border-radius: var(--library-preview-answer-radius); background: var(--library-canvas); box-shadow: var(--shadow-library-preview-answer); font: 500 8px/1 var(--font-ui); color: var(--library-ink-2); }
+.library-items .pv-guide .q span::before { content: ""; width: 6px; height: 6px; border-radius: var(--library-preview-dot-radius); box-shadow: var(--shadow-library-preview-answer-dot); flex: none; }
+.library-items .pv-guide .q span.ok { box-shadow: var(--shadow-library-preview-answer-correct); color: var(--library-ink); }
+.library-items .pv-guide .q span.ok::before { background: var(--library-green); box-shadow: none; }
+.library-items .pv-guide .bar { --library-guide-progress: 40%; position: absolute; left: 12%; right: 12%; bottom: 12%; height: 4px; border-radius: var(--library-preview-line-radius); background: var(--library-fill-3); }
+.library-items .pv-guide .bar::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--library-guide-progress); border-radius: var(--library-preview-line-radius); background: var(--library-accent); }
+.library-items .pv-html .site { position: absolute; left: 10%; right: 10%; top: 12%; bottom: -6px; background: var(--library-canvas); box-shadow: var(--shadow-library-preview-outline); border-radius: var(--library-preview-site-radius) var(--library-preview-site-radius) 0 0; overflow: hidden; }
+.library-items .pv-html .site .top { height: 10px; display: flex; gap: 3px; align-items: center; padding: 0 5px; background: var(--library-fill-2); }
+.library-items .pv-html .site .top i { width: 4px; height: 4px; border-radius: var(--library-preview-dot-radius); background: var(--library-fill-3); }
+.library-items .pv-html { --hero: linear-gradient(120deg, #e9a23b, #e5488f); }
+.library-items .pv-html .site .hero { height: 46%; margin: 6px; border-radius: var(--library-preview-detail-radius); background: var(--hero, linear-gradient(120deg, #7c5cf5, #3a83f7)); display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 10%; }
+.library-items .pv-html .site .hero b { height: 5px; width: 60%; border-radius: var(--library-preview-line-radius); background: var(--library-site-title-ink); }
+.library-items .pv-html .site .hero i { height: 3px; width: 40%; border-radius: var(--library-preview-line-radius); background: var(--library-site-subtitle-ink); }
+.library-items .pv-html .site .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0 6px; }
+.library-items .pv-html .site .row i { height: 18px; border-radius: var(--library-preview-detail-radius); background: var(--library-fill-2); }
+.library-items .pv-sheet { background: var(--library-canvas); background-image: linear-gradient(var(--library-line) 1px, transparent 1px), linear-gradient(90deg, var(--library-line) 1px, transparent 1px); background-size: 100% 14px, 25% 100%; }
+.library-items .pv-sheet::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 14px; background: var(--library-green-tint); }
+
+.library-items .library-open { position: absolute; inset: 0; z-index: var(--z-local-overlay); border-radius: inherit; corner-shape: inherit; }
+.library-items :is(.li, .gi):has(> .library-open:focus-visible) { box-shadow: var(--library-ring-focus); }
+.library-items .library-open:focus-visible { outline: var(--library-outline-focus); outline-offset: -2px; }
+.library-items :is(.li, .gi):has(> .library-open:is([data-pressed], :active:focus-visible)) { background: var(--library-fill-3); }
+.library-items .pv-mark { display: grid; place-items: center; color: var(--library-accent-ink); }
+.library-items .gi.hover .glass-more, .library-items .gi:hover .glass-more,
+.library-items .gi:focus-within .glass-more, .library-items .gi .glass-more[aria-expanded="true"] { display: grid; }
+.library-items .gi:focus-within .th > .sp { visibility: hidden; }
+.library-items .li.hover .acts, .library-items .li:hover .acts,
+.library-items .li:focus-within .acts, .library-items .li:has(.acts [aria-expanded="true"]) .acts { display: flex; }
+.library-items .li:focus-within .when { visibility: hidden; }
+.library-items .library-row-more {
+  display: grid; place-items: center; width: 28px; height: 28px; color: var(--library-ink-2);
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+}
+.library-items .library-row-more:hover { background: var(--library-fill-2); box-shadow: var(--library-shadow-control); }
+.library-items .library-star { position: absolute; z-index: var(--z-local-overlay); left: 9px; top: 9px; color: var(--library-accent-ink); pointer-events: none; }
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-mode="dark"][data-theme="realm"] .main:has(.page-overlay .libpage)::before { background: #1c1d1f; }
+}
+@container (max-width: 820px) {
+  .libpage .lib-grid { --cols: 4; }
+  .libpage.library-items { --library-wide-columns: 40px minmax(0, 1fr) 102px 84px 64px; }
+}
+@container (max-width: 600px) {
+  .libpage .lib-grid { --cols: 3; }
+  .library-page-pane :is(.library-body, .page-body) > .library-sidebar { width: 32%; }
+  .library-sidebar .sb-row { gap: 6px; padding: 0 6px; }
+  .libpage .lp-head, .libpage .lp-tools { padding-inline: 16px; }
+  .libpage .lib-scroll { padding-inline: 8px; }
+  .libpage.library-items { --library-wide-columns: 40px minmax(0, 1fr) 68px 60px 52px; }
+}
+@container (max-width: 460px) {
+  .library-page-pane :is(.library-body, .page-body) > .library-sidebar { padding-inline: 4px; }
+  .libpage .lib-grid { --cols: 2; }
+  .libpage.library-items { --library-wide-columns: 40px minmax(0, 1fr) 52px; }
+  .libpage .li.wide :is(.spc, .who), .libpage .lib-h.cols .c:not(.r) { display: none; }
+}

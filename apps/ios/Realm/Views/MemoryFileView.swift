@@ -20,7 +20,7 @@ struct MemoryFileView: View {
     var body: some View {
         Group {
             if let problem {
-                EmptyState(memory.title, systemImage: refused ? "lock" : WorkPage.memory.symbol, description: problem)
+                EmptyState(memory.title, icon: refused ? "padlock" : WorkPage.memory.symbol, description: problem)
             } else if let file {
                 reading(file)
             } else {
@@ -36,14 +36,14 @@ struct MemoryFileView: View {
             if let file, problem == nil {
                 if file.deletable {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Delete…", systemImage: "trash") { confirmingDelete.toggle() }
+                        Button("Delete…", hugeicon: "trash") { confirmingDelete.toggle() }
                             .accessibilityIdentifier("memory-delete")
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
                 if file.writable {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Edit", systemImage: "pencil") { editing = true }
+                        Button("Edit", hugeicon: "edit") { editing = true }
                             .accessibilityIdentifier("memory-edit")
                     }
                     .sharedBackgroundVisibility(.hidden)
@@ -74,7 +74,7 @@ struct MemoryFileView: View {
 
     private func reading(_ file: MemoryFile) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Spacing.twenty) {
                 head(file)
                 properties(file)
                 if let note = file.note {
@@ -100,7 +100,7 @@ struct MemoryFileView: View {
     private func head(_ file: MemoryFile) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(file.title)
-                .font(.title2.weight(.semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             Text("\(MemoryWords.place(source: file.source, folder: file.folder, index: file.index)) · Edited \(Ago.text(file.updatedAt, now: .now))")
@@ -248,8 +248,8 @@ private struct MemoryConfirm: View {
                     .accessibilityIdentifier("memory-confirm-go")
             }
         }
-        .padding(14)
-        .background(Fill.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(Spacing.sixteen)
+        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.menu, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .accessibilityElement(children: .contain)
@@ -303,13 +303,13 @@ struct MemoryEditor: View {
                     .padding(.horizontal, 16)
                     .accessibilityIdentifier("memory-editor-status")
                 TextEditor(text: $draft)
-                    .font(RealmType.mono(.callout))
+                    .font(RealmType.mono(.body))
                     .foregroundStyle(Palette.ink)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .scrollContentBackground(.hidden)
                     .focused($focused)
-                    .padding(.horizontal, 11)
+                    .padding(.horizontal, Spacing.twelve)
                     .disabled(saving)
                     .accessibilityIdentifier("memory-editor")
             }
@@ -319,7 +319,7 @@ struct MemoryEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
@@ -404,7 +404,7 @@ struct NewMemorySheet: View {
         NavigationStack {
             Group {
                 if homes.isEmpty {
-                    EmptyState("No memory repo to write in", systemImage: WorkPage.memory.symbol, description: "New memories go in a Realm memory repo. Make one in Profile settings ▸ Memory on your Mac.")
+                    EmptyState("No memory repo to write in", icon: WorkPage.memory.symbol, description: "New memories go in a Realm memory repo. Make one in Profile settings ▸ Memory on your Mac.")
                 } else {
                     form
                 }
@@ -413,7 +413,7 @@ struct NewMemorySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
@@ -465,7 +465,7 @@ struct NewMemorySheet: View {
             }
             Section(head: "Text") {
                 TextEditor(text: $text)
-                    .font(RealmType.mono(.callout))
+                    .font(RealmType.mono(.body))
                     .frame(minHeight: 180)
                     .scrollContentBackground(.hidden)
                     .listRowBackground(Fill.card)

@@ -57,6 +57,16 @@ const FAST_STATES = new Set(["off", "cooldown", "on"]);
  */
 export type ChainCursor = { promptUuid: string | null; endUuid: string | null };
 
+/** Claude Code's own account of a file edit (`structuredPatch` on an Edit or Write's result) as a
+ *  unified diff. The call's input holds only the two fragments; this knows which lines they are. */
+function editPatch(result: unknown): string | null {
+  const { filePath, structuredPatch } = (result ?? {}) as { filePath?: unknown; structuredPatch?: unknown };
+  if (typeof filePath !== "string" || !Array.isArray(structuredPatch) || structuredPatch.length === 0) return null;
+  const hunks = structuredPatch as { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] }[];
+  return [`--- ${filePath}`, `+++ ${filePath}`,
+    ...hunks.flatMap((h) => [`@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`, ...h.lines])].join("\n");
+}
+
 /** Whether a top-level `user` frame is the turn's PROMPT rather than a tool-result carrier.
  *
  *  A tool_result carrier is a user-role chain entry too, and confusing one for the prompt would declare
@@ -183,7 +193,8 @@ export function createSdkMapper(opts: { resumed?: boolean } = {}) {
           if (Array.isArray(m.content)) for (const b of m.content) if (b.type === "tool_result") {
             const c = b.content as string | Block[] | undefined;
             const text = typeof c === "string" ? c : Array.isArray(c) ? c.map((x) => (x.type === "text" ? String(x.text) : `[${x.type}]`)).join("\n") : "";
-            out.push(sessionEvent("tool_result", { toolUseId: String(b.tool_use_id), content: text, isError: Boolean(b.is_error) }));
+            const patch = editPatch((msg as { tool_use_result?: unknown }).tool_use_result);
+            out.push(sessionEvent("tool_result", { toolUseId: String(b.tool_use_id), content: text, isError: Boolean(b.is_error), ...(patch && !b.is_error ? { patch } : {}) }));
           }
           break;
         }

@@ -1,9 +1,9 @@
 import type { SessionEvent } from "@realm/contracts";
 import type { IconName } from "@realm/ui";
-import { clip, toolIcon, toolSummary } from "../panes/session/tool-summary";
+import { clip, toolIcon, toolSummary, toolVerb } from "../panes/session/tool-summary";
 
 /** The last thing a session was seen doing: one line, and the glyph that says what kind of doing. */
-export type SessionActivity = { text: string; icon: IconName; ts: number };
+export type SessionActivity = { text: string; icon: IconName; ts: number; fileAction?: "Reading" | "Editing" | "Writing" };
 
 /**
  * What one session event says the agent is DOING, or null when it says nothing about that.
@@ -31,7 +31,17 @@ export function activityOf(event: SessionEvent): SessionActivity | null {
     // The tool's own summary, which is the same string the transcript's row shows: a command, a
     // path, a query. Falls back to the tool's name, because a call with nothing quotable still
     // happened and "Bash" beats a blank line.
-    case "tool_call": return line(toolIcon(event.payload.name), toolSummary(event.payload.name, event.payload.input) || event.payload.name);
+    case "tool_call": {
+      const { name, input, kind } = event.payload;
+      const summary = toolSummary(name, input);
+      const activity = line(toolIcon(name), summary || name);
+      if (!activity || !summary || activity.icon !== "artifact") return activity;
+      const verb = toolVerb(name, kind);
+      if (verb === "Read") return { ...activity, fileAction: "Reading" };
+      if (verb === "Edit") return { ...activity, fileAction: "Editing" };
+      if (verb === "Write") return { ...activity, fileAction: "Writing" };
+      return activity;
+    }
     // What it is blocked ON, which is the most actionable fact a line can carry.
     case "permission_request": return line("lock", event.payload.title || event.payload.toolName);
     case "assistant_text": return line("bot", event.payload.text);
@@ -40,4 +50,14 @@ export function activityOf(event: SessionEvent): SessionActivity | null {
     case "error": return line("errorCircle", event.payload.message);
     default: return null;
   }
+}
+
+/** What the session was last seen doing — the live line when it is newer than the one the list was
+ *  fetched with. A user message is the task itself, already the card's title, so it never stands
+ *  in for activity. */
+export function latestDoing(live: SessionActivity | undefined, fetched: SessionEvent | null): SessionActivity | null {
+  const seed = fetched ? activityOf(fetched) : null;
+  const fresh = live && live.icon !== "send" ? live : null;
+  if (!fresh) return seed;
+  return !seed || fresh.ts >= seed.ts ? fresh : seed;
 }

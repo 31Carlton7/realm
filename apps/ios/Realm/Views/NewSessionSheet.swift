@@ -91,6 +91,7 @@ enum StartState: Equatable {
 /// waits in the outbox: while the Mac is away Start is off, and the words and files stay for when it is
 /// back.
 struct NewSessionSheet: View {
+    let preferredSpaceId: String?
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -103,12 +104,18 @@ struct NewSessionSheet: View {
     @State private var picking: AttachmentPick?
     @State private var previewing: URL?
     @State private var starting = false
+    @State private var choosingSpace: Bool
+
+    init(preferredSpaceId: String? = nil, choosesSpaceFirst: Bool = false) {
+        self.preferredSpaceId = preferredSpaceId
+        _choosingSpace = State(initialValue: choosesSpaceFirst)
+    }
 
     var body: some View {
         let key = NewSessionDefaults.draft
         let list = model.agentList
         let spaces = model.store.home.map { NewSessionDefaults.spaces($0, choice: model.profileChoice) } ?? []
-        let space = spaces.first { $0.id == spaceId } ?? NewSessionDefaults.space(lastUsed: model.lastSpace, in: spaces)
+        let space = NewSessionDefaults.space(lastUsed: spaceId ?? preferredSpaceId ?? model.lastSpace, in: spaces)
         let agents = list.map(NewSessionDefaults.agents) ?? []
         let agent = agents.first { $0.kind == agentKind && $0.available } ?? list.flatMap(NewSessionDefaults.agent)
         let options = chosen.flatMap { $0.agent.kind == agent?.kind ? $0 : nil }
@@ -120,93 +127,109 @@ struct NewSessionSheet: View {
                                hasContent: ComposerAction.hasContent(text: text, attachments: attachments) && preparing == 0,
                                starting: starting)
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    // Where the two do not fit a line, the agent goes under the space.
-                    ChipRows {
-                        SpaceChip(spaces: spaces, space: space) { spaceId = $0 }
-                        AgentChip(agents: agents, agent: agent) { kind in
-                            agentKind = kind
-                            chosen = nil
+            if choosingSpace {
+                spacePicker(spaces, space: space)
+                    .navigationTitle("New session")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { cancelButton }
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if text.isEmpty, attachments.isEmpty {
+                            VStack(spacing: Spacing.eight) {
+                                Image("RealmMarkShaded")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 56, height: 56)
+                                    .accessibilityHidden(true)
+                                Text("What would you like to work on?")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Palette.ink2)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.bottom, Spacing.twentyFour)
                         }
-                    }
-                    ComposerLayout(card: true, chipsRow: dynamicTypeSize.isAccessibilitySize) {
-                        if !attachments.isEmpty || preparing > 0 {
-                            AttachmentStrip(attachments: attachments, preparing: preparing, exports: model.videoExports[key] ?? [], files: model.store.files,
-                                            open: { previewing = AttachmentStrip.previewLink($0, files: model.store.files) },
-                                            remove: { model.removeAttachment($0, from: key) },
-                                            cancelExport: { model.cancelExport($0) })
-                                .layoutValue(key: ComposerPart.self, value: .strip)
+                        // Where the two do not fit a line, the agent goes under the space.
+                        ChipRows {
+                            SpaceChip(spaces: spaces, space: space) { spaceId = $0 }
+                            AgentChip(agents: agents, agent: agent) { kind in
+                                agentKind = kind
+                                chosen = nil
+                            }
                         }
-                        TextField(agent.map { "Message \($0.name)" } ?? "Message", text: draft,
-                                  prompt: Text(agent.map { "Message \($0.name)" } ?? "Message").foregroundStyle(Palette.ink3), axis: .vertical)
-                            .tint(Palette.accent)
-                            .font(.body)
-                            .foregroundStyle(Palette.ink)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2...6 : 4...12)
-                            .focused($focused)
-                            .padding(.vertical, 11)
-                            .accessibilityLabel("Message")
-                            .layoutValue(key: ComposerPart.self, value: .field)
-                        if let list {
-                            AddMenu(limits: list.attachments, count: attachments.count + preparing) { picking = $0 }
-                                .layoutValue(key: ComposerPart.self, value: .add)
-                        }
-                        if let agent, let options {
-                            SettingChips(label: options.modelLabel, kind: agent.kind, mark: agent.mark, options: options, busy: false,
-                                         openSettings: { settingsShown = true }) { changes, _ in chosen = options.applying(changes) }
-                                .layoutValue(key: ComposerPart.self, value: .chips)
-                        }
-                        Button {
-                            guard let space, let agent, let options else { return }
-                            Task {
-                                starting = true
-                                let resting = list.flatMap { NewSessionDefaults.restingPermission(agent, in: $0) }
-                                if await model.startSession(in: space, agent: agent.kind, settings: NewSessionDefaults.settings(options, resting: resting)) {
-                                    dismiss()
+                        ComposerLayout(card: true, chipsRow: dynamicTypeSize.isAccessibilitySize) {
+                            if !attachments.isEmpty || preparing > 0 {
+                                AttachmentStrip(attachments: attachments, preparing: preparing, exports: model.videoExports[key] ?? [], files: model.store.files,
+                                                open: { previewing = AttachmentStrip.previewLink($0, files: model.store.files) },
+                                                remove: { model.removeAttachment($0, from: key) },
+                                                cancelExport: { model.cancelExport($0) })
+                                    .layoutValue(key: ComposerPart.self, value: .strip)
+                            }
+                            TextField(agent.map { "Message \($0.name)" } ?? "Message", text: draft,
+                                      prompt: Text(agent.map { "Message \($0.name)" } ?? "Message").foregroundStyle(Palette.ink3), axis: .vertical)
+                                .tint(Palette.accent)
+                                .font(.body)
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2...6 : 4...12)
+                                .focused($focused)
+                                .padding(.vertical, Spacing.twelve)
+                                .accessibilityLabel("Message")
+                                .layoutValue(key: ComposerPart.self, value: .field)
+                            if let list {
+                                AddMenu(limits: list.attachments, count: attachments.count + preparing) { picking = $0 }
+                                    .layoutValue(key: ComposerPart.self, value: .add)
+                            }
+                            if let agent, let options {
+                                SettingChips(label: options.modelLabel, kind: agent.kind, mark: agent.mark, options: options, busy: false,
+                                             openSettings: { settingsShown = true }) { changes, _ in chosen = options.applying(changes) }
+                                    .layoutValue(key: ComposerPart.self, value: .chips)
+                            }
+                            Button {
+                                guard let space, let agent, let options else { return }
+                                Task {
+                                    starting = true
+                                    let resting = list.flatMap { NewSessionDefaults.restingPermission(agent, in: $0) }
+                                    if await model.startSession(in: space, agent: agent.kind, settings: NewSessionDefaults.settings(options, resting: resting)) {
+                                        dismiss()
+                                    }
+                                    starting = false
                                 }
-                                starting = false
+                            } label: {
+                                if starting {
+                                    ProgressView()
+                                        .frame(width: ComposerLayout.button, height: ComposerLayout.button)
+                                } else {
+                                    PrimaryGlyph(kind: .send, enabled: state == .ready)
+                                }
                             }
-                        } label: {
-                            if starting {
-                                ProgressView()
-                                    .frame(width: ComposerLayout.button, height: ComposerLayout.button)
-                            } else {
-                                PrimaryGlyph(kind: .send, enabled: state == .ready)
-                            }
+                            .buttonStyle(.plain)
+                            .disabled(state != .ready)
+                            .accessibilityLabel("Start")
+                            .accessibilityHint("Starts the session on your Mac with this message, and opens it")
+                            .accessibilityShowsLargeContentViewer { Label("Start", hugeicon: "arrowUp") }
+                            .layoutValue(key: ComposerPart.self, value: .primary)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(state != .ready)
-                        .accessibilityLabel("Start")
-                        .accessibilityHint("Starts the session on your Mac with this message, and opens it")
-                        .accessibilityShowsLargeContentViewer { Label("Start", systemImage: "arrow.up") }
-                        .layoutValue(key: ComposerPart.self, value: .primary)
+                        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
+                        if let note = state.note {
+                            Label(note, hugeicon: state == .away ? "laptop" : "info")
+                                .font(.footnote)
+                                .foregroundStyle(Palette.ink2)
+                                .padding(.horizontal, 4)
+                                .padding(.top, 4)
+                        }
                     }
-                    .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
-                    if let note = state.note {
-                        Label(note, systemImage: state == .away ? "laptopcomputer" : "info.circle")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.ink2)
-                            .padding(.horizontal, 4)
-                            .padding(.top, 4)
-                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-            }
-            // Under the thumb on a tall phone, not across its top.
-            .defaultScrollAnchor(.bottom, for: .alignment)
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .scrollDismissesKeyboard(.interactively)
-            .background(Ground.grouped)
-            .softEdges(ground: Ground.grouped)
-            .navigationTitle("New session")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
-                }
-                .sharedBackgroundVisibility(.hidden)
+                // Under the thumb on a tall phone, not across its top.
+                .defaultScrollAnchor(.bottom, for: .alignment)
+                .defaultScrollAnchor(.bottom, for: .initialOffset)
+                .scrollDismissesKeyboard(.interactively)
+                .background(Ground.grouped)
+                .softEdges(ground: Ground.grouped)
+                .navigationTitle("New session")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { cancelButton }
             }
         }
         .presentationBackground(Ground.grouped)
@@ -219,11 +242,13 @@ struct NewSessionSheet: View {
         }
         .sheet(isPresented: $settingsShown) {
             if let agent, let options {
-                SettingsSheetFrame(title: agent.name, kind: agent.kind, mark: agent.mark) {
+                SettingsSheetFrame(title: agent.name, kind: agent.kind, mark: agent.mark, content: {
                     SettingsForm(options: options, busy: nil, footer: "Applies to the session you start.") { changes, _ in
                         chosen = options.applying(changes)
                     }
-                }
+                }, foot: {
+                    EffortFoot(options: options) { changes, _ in chosen = options.applying(changes) }
+                })
             }
         }
         .task { await model.loadAgents() }
@@ -234,7 +259,45 @@ struct NewSessionSheet: View {
             model.sharedNewSession = nil
         }
         // Once the sheet is up rather than as it comes: a field still on its way in cannot take the keyboard.
-        .task { focused = true }
+        .task(id: choosingSpace) { if !choosingSpace { focused = true } }
+    }
+
+    private var cancelButton: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Cancel", hugeicon: "close") { dismiss() }
+        }
+        .sharedBackgroundVisibility(.hidden)
+    }
+
+    private func spacePicker(_ spaces: [Space], space: Space?) -> some View {
+        List {
+            Label(model.macLine, hugeicon: "laptop")
+                .foregroundStyle(Palette.ink2)
+            Section(head: "Space") {
+                ForEach(spaces) { option in
+                    Button { spaceId = option.id } label: {
+                        HStack(spacing: Spacing.twelve) {
+                            SpaceGlyph(space: option, tiled: true)
+                            Text(option.name)
+                            Spacer()
+                            if option.id == space?.id {
+                                Hugeicon("check").foregroundStyle(Palette.accentInk).accessibilityHidden(true)
+                            }
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(option.id == space?.id ? .isSelected : [])
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button("Continue") { choosingSpace = false }
+                .buttonStyle(InkButtonStyle())
+                .disabled(space == nil)
+                .padding(Spacing.sixteen)
+        }
     }
 
     private var draft: Binding<String> {

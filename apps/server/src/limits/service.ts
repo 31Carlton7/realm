@@ -35,7 +35,7 @@ export class PlanLimitsService {
   /**
    * Fold one adapter reading into the kind's state.
    *
-   * Windows are MERGED rather than replaced (`mergeWindows`): the two things an adapter can report
+   * Claude's windows are MERGED rather than replaced (`mergeWindows`): the two things it can report
    * carry different amounts — a full control-request answer lists every window, a stream event names
    * only the one that moved — and replacing wholesale would blank four windows every time the fifth
    * changed.
@@ -46,11 +46,15 @@ export class PlanLimitsService {
    */
   apply(kind: AgentKind, reading: SessionEventPayload<"rate_limit">, now = Date.now()): void {
     const prior = this.byKind.get(kind);
+    // A Codex snapshot is always the account's whole picture, and Codex runs on whichever account the
+    // session signed in with. Merged, a free account's monthly allowance landed in the paid account's
+    // `primary` slot, and its "free" plan stayed on the card after the paid account came back.
+    const whole = PLAN_LIMIT_REPORTING[kind].source === "codex-app-server";
     this.byKind.set(kind, {
       agentKind: kind,
-      subscriptionType: reading.subscriptionType ?? prior?.subscriptionType ?? null,
+      subscriptionType: whole ? reading.subscriptionType : reading.subscriptionType ?? prior?.subscriptionType ?? null,
       organization: reading.organization ?? prior?.organization ?? null,
-      windows: mergeWindows(prior?.windows ?? [], reading.windows),
+      windows: whole ? reading.windows : mergeWindows(prior?.windows ?? [], reading.windows),
       alert: reading.alert,
       alertWindow: reading.alertWindow,
       unavailable: reading.unavailable,

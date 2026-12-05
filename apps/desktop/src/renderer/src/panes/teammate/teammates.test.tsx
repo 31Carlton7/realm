@@ -562,6 +562,11 @@ describe("the New teammate sheet", () => {
     return { api, store, ...r };
   }
 
+  it("stacks its fields as a Sheet's shared form body", async () => {
+    await mountSheet();
+    expect(screen.getByRole("dialog", { name: "New teammate" }).querySelector(":scope > .sheet-body > form.form.tm-sheet")).not.toBeNull();
+  });
+
   it("fills a name, a brief and an icon from a quick start, and makes the teammate with them", async () => {
     const { api, store } = await mountSheet();
     fireEvent.click(screen.getByRole("button", { name: "CTO" }));

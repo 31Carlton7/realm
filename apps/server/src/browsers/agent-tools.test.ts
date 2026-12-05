@@ -21,6 +21,8 @@ import { summarize } from "../remote/rows";
  * list: a mutating act that slips through without a gate; a batch running a mutating action
  * unprompted; an OAuth navigation reaching the bridge; a password refusal not surfacing as a refusal.
  */
+const CRED_1 = { id: "cred-1", origin: "https://example.com", username: "ada", label: "Work", createdAt: 1, generated: false };
+
 function setup(opts: {
   gate?: GateResult;
   enabled?: boolean;
@@ -61,7 +63,10 @@ function setup(opts: {
     act: { ok: true, detail: "clicked" },
     navigate: { url: "https://example.com/next" },
     screenshot: { data: "aW1n", mimeType: "image/png" },
-    credentials: { credentials: [{ id: "cred-1", origin: "https://example.com", username: "ada", label: "Work", createdAt: 1, generated: false }] },
+    // Named a pane, main answers for the site that pane is on (example.com, where cred-1 is saved).
+    credentials: (p: Record<string, unknown>) => (p.browserId
+      ? { origin: "https://example.com", credentials: [{ ...CRED_1, match: "exact", agentAllowed: false }] }
+      : { credentials: [CRED_1] }),
     fillCredential: { ok: true, detail: "filled saved credential for https://example.com" },
     codesEnabled: { enabled: true },
     signinsEnabled: { enabled: false },
@@ -683,22 +688,21 @@ describe("browser_credentials / browser_fill_credential", () => {
     expect(gate.title).toContain("Work");
     expect(gate.input).toMatchObject({ origin: "https://example.com", username: "ada", label: "Work" });
     // Nothing resembling a value field is echoed onto the permission event.
-    expect(Object.keys(gate.input)).toEqual(["browserId", "ref", "origin", "username", "label", "always"]);
+    expect(Object.keys(gate.input)).toEqual(["browserId", "ref", "origin", "username", "label", "page", "offersSignins"]);
     expect(calls.bridge.some((b) => b.op === "fillCredential")).toBe(true);
   });
 
-  it("is an ALWAYS-PROMPT gate: one card per fill, in every mode, with allow_always licensing nothing", async () => {
-    const { call, calls } = setup();
-    await call("browser_fill_credential", { browserId: "b1", ref: 7, credentialId: "cred-1" });
-    expect(calls.gates[0]!.alwaysPrompt).toBe(true);
-  });
-
-  it("cards a fill on a page of another site every time, even with agent sign-ins on", async () => {
-    // THE MUTANT: the switch lifting the anti-phishing card along with the own-site one.
-    const { call, calls } = setup({ bridgeResults: { signinsEnabled: { enabled: true }, credentials: (p: Record<string, unknown>) => (p.browserId ? { origin: "https://evil.example.net", credentials: [] } : { credentials: [{ id: "cred-1", origin: "https://example.com", username: "ada", label: "Work", createdAt: 1, generated: false }] }) } });
-    await call("browser_fill_credential", { browserId: "b1", ref: 7, credentialId: "cred-1" });
-    expect(calls.gates[0]).toMatchObject({ toolKey: "browser_fill_credential", alwaysPrompt: true });
-    expect(calls.gates[0]!.preapproved).toBeUndefined();
+  it("refuses a fill on a page of another site before any card, even with agent sign-ins on", async () => {
+    // THE MUTANT: a card the person approves, and then main refuses the fill anyway (#778).
+    const { call, calls } = setup({ bridgeResults: { signinsEnabled: { enabled: true }, credentials: (p: Record<string, unknown>) => (p.browserId ? { origin: "https://evil.example.net", credentials: [] } : { credentials: [CRED_1] }) } });
+    const r = await call("browser_fill_credential", { browserId: "b1", ref: 7, credentialId: "cred-1" });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain("that saved sign-in is for https://example.com");
+    expect(text(r)).toContain("nothing was asked or filled");
+    expect(text(r)).toContain("browser_fill_credential with `generate`");
+    expect(calls.gates).toEqual([]);
+    expect(calls.invites).toEqual([]);
+    expect(calls.bridge.some((b) => b.op === "fillCredential")).toBe(false);
   });
 
   it("a denied card means NO bridge call (mutant: the fill running before the answer)", async () => {
@@ -785,11 +789,73 @@ describe("browser_credentials / browser_fill_credential", () => {
     });
   });
 
+  describe("on a sign-in provider the password's own site sent the pane to (#778)", () => {
+    const school = { id: "cred-1", origin: "https://www.example.edu", username: "ada", label: "School", createdAt: 1, generated: false };
+    const provider = (agentAllowed = false) => ({
+      describe: { open: true, url: "https://login.microsoftonline.com/common/oauth2/authorize", title: "Sign in" },
+      credentials: (p: Record<string, unknown>) => (p.browserId
+        ? { origin: "https://login.microsoftonline.com", credentials: [], handoff: { from: "https://sso.example.edu", credentials: [{ ...school, match: "same-site", agentAllowed }] } }
+        : { credentials: [school] }),
+    });
+
+    it("lists the sending site's passwords for the pane, saying which site sent it there", async () => {
+      const { call } = setup({ bridgeResults: provider() });
+      const r = await call("browser_credentials", { browserId: "b1" });
+      expect(text(r)).toContain("credentialId: cred-1");
+      expect(text(r)).toContain("sso.example.edu sent this pane here to sign in");
+    });
+
+    it("asks with a card naming both sites, then fills on the provider's page", async () => {
+      const { call, calls } = setup({ bridgeResults: provider() });
+      const r = await call("browser_fill_credential", { browserId: "b1", ref: 7, credentialId: "cred-1" });
+      expect(r.isError).toBeFalsy();
+      expect(calls.gates).toHaveLength(1);
+      const gate = calls.gates[0]!;
+      expect(gate.title).toBe("Use your www.example.edu sign-in (ada) on login.microsoftonline.com? sso.example.edu sent you there.");
+      expect(gate.toolKey).toBe("browser_fill_credential:cred-1@https://login.microsoftonline.com");
+      expect(gate).toMatchObject({ promptUnderBypass: true, alwaysPrompt: false, input: { page: "https://login.microsoftonline.com", sentFrom: "https://sso.example.edu" } });
+      // "Let agents finish sign-ins" is not on offer here: the page is another site's.
+      expect(gate.personOnly).toBeUndefined();
+      expect(gate.input.offersSignins).toBeUndefined();
+      expect(calls.bridge.find((b) => b.op === "fillCredential")!.params).toMatchObject({ credentialId: "cred-1", pageOrigin: "https://login.microsoftonline.com" });
+    });
+
+    it("keeps Always allow for this password on this provider, and the next fill there has no card", async () => {
+      const first = setup({ bridgeResults: provider() });
+      await first.call("browser_fill_credential", { browserId: "b1", ref: 7, credentialId: "cred-1" });
+      expect(first.calls.gates[0]!.preapproved).toBeUndefined();
+      first.calls.gates[0]!.onAlwaysAllow!();
+      expect(first.calls.bridge.find((b) => b.op === "credentialAllow")!.params).toEqual({ profileId: "profile-work", credentialId: "cred-1", origin: "https://login.microsoftonline.com" });
+
+      const next = setup({ bridgeResults: provider(true) });
+      const r = await next.call("browser_fill_credential", { browserId: "b1", ref: 7, credentialId: "cred-1" });
+      expect(r.isError).toBeFalsy();
+      expect(next.calls.gates[0]!.preapproved).toBe(true);
+      expect(next.calls.bridge.some((b) => b.op === "fillCredential")).toBe(true);
+    });
+
+    it("agent sign-ins on do not lift the card", async () => {
+      const { call, calls } = setup({ bridgeResults: { ...provider(), signinsEnabled: { enabled: true } } });
+      await call("browser_fill_credential", { browserId: "b1", ref: 7, credentialId: "cred-1" });
+      expect(calls.gates[0]!.preapproved).toBeUndefined();
+    });
+
+    it("refuses another site's password on the provider before any card", async () => {
+      const other = { id: "cred-2", origin: "https://bank.example.com", username: "ada", label: "", createdAt: 1, generated: false };
+      const results = provider();
+      const { call, calls } = setup({ bridgeResults: { ...results, credentials: (p: Record<string, unknown>) => (p.browserId ? results.credentials(p) : { credentials: [school, other] }) } });
+      const r = await call("browser_fill_credential", { browserId: "b1", ref: 7, credentialId: "cred-2" });
+      expect(r.isError).toBe(true);
+      expect(text(r)).toContain("nothing was asked or filled");
+      expect(calls.gates).toEqual([]);
+    });
+  });
+
   it("only the credentialId crosses the bridge — never a value, in either direction", async () => {
     const { call, calls } = setup();
     await call("browser_fill_credential", { browserId: "b1", ref: 7, credentialId: "cred-1" });
     const sent = calls.bridge.find((b) => b.op === "fillCredential")!;
-    expect(Object.keys(sent.params).sort()).toEqual(["browserId", "credentialId", "profileId", "ref", "sessionId", "spaceId"]);
+    expect(Object.keys(sent.params).sort()).toEqual(["browserId", "credentialId", "pageOrigin", "profileId", "ref", "sessionId", "spaceId"]);
   });
 
   it("names the session's space to main, so a team's sign-ins are offered in that team alone", async () => {

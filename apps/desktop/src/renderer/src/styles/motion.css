@@ -1,0 +1,222 @@
+
+
+/* ── Motion (§6): the whole easing/duration table, applied app-wide ───────── */
+/* A leaf's item changing IS content entering, not the "pane focus switching" §6 keeps instant — the
+   animation is keyed to item.id in PaneHost, so moving focus between panes never replays it. */
+.panel-body .pane-slot { animation: rl-settle var(--dur-fast) var(--ease-drawer); }
+@keyframes rl-settle { from { opacity: 0; transform: translateY(calc(4px * var(--travel))); } to { opacity: 1; transform: none; } }
+
+/* Menus open the way a Mac menu does: at once, whole, under the pointer. NSMenu has no entrance —
+   it is a list of choices the person already asked for, and the 140ms scale-in it used to wear was
+   the one place a click waited on a picture of the answer. It leaves on a short fade with no travel,
+   which is what NSMenu does after a pick, so the eye sees where the choice went without the menu
+   shrinking back into its trigger. `use-anchored-popover.ts` holds the surface in the DOM for
+   exactly the press rung and marks it `inert`; `pointer-events: none` is the second lock, for the
+   frame between the paint and the attribute. `forwards` matters: without it a timer that lands a
+   frame late flashes the surface back to full opacity on its way out. */
+.menu[data-closing] { animation: rl-fade-out var(--dur-press) var(--ease-fade) forwards; pointer-events: none; }
+/* Positioning supplies the origin on the trigger's edge. */
+.popover.enter { animation: rl-popover-in var(--dur-menu) var(--ease-out) both; }
+.popover.leave { animation: rl-fade-out var(--dur-menu-exit) var(--ease-fade) forwards; }
+@keyframes rl-popover-in {
+  from { opacity: 0; transform: translateY(calc(-4px * var(--travel))) scale(calc(1 - 0.02 * var(--travel))); }
+}
+
+@keyframes rl-fade-out { to { opacity: 0; } }
+
+/* Popovers are not menus. The model and icon pickers are panels with their own controls inside, and
+   an NSPopover arrives as an object: it grows out of its anchor on a spring that starts from rest,
+   and returns into it. Origin-aware — the component sets transform-origin to the corner the surface
+   grew from. The exit plays the enter backwards on the press rung, so a popover never takes longer
+   to leave than it took to arrive; enter and exit are one decision, which is why these two lists
+   are the same list. */
+.model-picker, .icon-picker { animation: rl-menu-in var(--dur-picker-legacy) var(--spring-smooth); }
+@keyframes rl-menu-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+.model-picker[data-closing], .icon-picker[data-closing] {
+  animation: rl-menu-out var(--dur-press) var(--ease-out-strong) forwards; pointer-events: none; }
+@keyframes rl-menu-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.97); } }
+
+/* Sheets (§6): enter 240ms, scale .96 + fade, origin center; the scrim fades on its own at 160ms.
+   One rule for every sheet — W4b's `.sheet.onboarding` carve-out is gone. On the spring, for the
+   reason the popovers are: a surface arriving over the window should gather and settle, not launch. */
+.sheet { animation: rl-sheet-in var(--dur-slow) var(--spring-smooth); }
+@keyframes rl-sheet-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+.sheet-backdrop { animation: rl-fade-in var(--dur-swap) var(--ease-out-strong); }
+@keyframes rl-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Transcript items (§6): 180ms, translateY 6px + fade, NEW items only. Transcript.tsx marks a block
+   with data-enter the first time it is seen after mount and never takes the mark away — so a
+   re-render, a scroll, or coming back to the session cannot replay (or abort) an entrance, and a
+   restored history animates nothing at all. */
+.transcript-col > [data-enter], .tool-group-steps > [data-enter] { animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
+@keyframes rl-msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* …except for the lines that are the SYSTEM talking: the run receipt, the two seams, an error, the
+   closing summary, the live label while a turn is out. The rule above is tuned for a message the
+   reader is waiting on — a 6px rise on a strong ease-out, which is most of the way through in its
+   first three frames. That curve is honest about arrival for something with weight to land; under a
+   quiet grey line it reads as the text being stamped onto the column, a hard cut with a twitch
+   under it, which is exactly the complaint. These fade instead: no travel at all, over the slow rung
+   and on the one even curve in the table, so a notice nobody asked for appears rather than snaps.
+   Travel is the part to give up rather than the part to slow down — a 240ms rise on a line the eye
+   is not following is a distraction held twice as long, and these lines arrive mid-scroll while the
+   transcript is pinning itself to the bottom, where any movement of their own fights that. */
+.transcript-col > .msg-run[data-enter],
+.transcript-col > .msg-handoff[data-enter],
+.transcript-col > .msg-error[data-enter] { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+
+/* Streamed prose, arriving (`arrival-fade.ts`): each run of new text fades in where it lands rather
+   than stamping onto the column a chunk at a time. The system lines' curve and rung, for their
+   reason — this is text appearing, not an object landing, so nothing travels. A one-shot, and kept
+   OUT of the `data-quiet` pause list on purpose: a fade frozen at its first frame is prose left
+   invisible in an unfocused window while the agent talks into it. The span's resting state is fully
+   opaque, so with reduced motion — which removes the animation — what is left is the text. */
+.md-arrival { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
+
+.spinner {
+  --orbit-size: 16px;
+  --orbit-cell-radius: 1px;
+  --orbit-step: calc(var(--loop-work) / 8);
+  display: inline-grid;
+  flex: none;
+  width: var(--orbit-size);
+  height: var(--orbit-size);
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  gap: calc(var(--orbit-size) / 8);
+  vertical-align: middle;
+  animation: rl-fade-in var(--dur-pop) var(--ease-fade) var(--wait-show) both;
+}
+.spinner[data-size="10"] { --orbit-size: 10px; }
+.spinner[data-size="14"] { --orbit-size: 14px; }
+.spinner[data-size="12"] { --orbit-size: 12px; }
+.spinner[data-size="24"] { --orbit-size: 24px; --orbit-cell-radius: 2px; }
+
+.spinner-cell {
+  background: currentColor;
+  border-radius: var(--orbit-cell-radius);
+  opacity: .18;
+  animation: px-orbit var(--loop-work) linear infinite;
+}
+.spinner-cell:nth-child(2) { animation-delay: calc(-7 * var(--orbit-step)); }
+.spinner-cell:nth-child(3) { animation-delay: calc(-6 * var(--orbit-step)); }
+.spinner-cell:nth-child(6) { animation-delay: calc(-5 * var(--orbit-step)); }
+.spinner-cell:nth-child(9) { animation-delay: calc(-4 * var(--orbit-step)); }
+.spinner-cell:nth-child(8) { animation-delay: calc(-3 * var(--orbit-step)); }
+.spinner-cell:nth-child(7) { animation-delay: calc(-2 * var(--orbit-step)); }
+.spinner-cell:nth-child(4) { animation-delay: calc(-1 * var(--orbit-step)); }
+.spinner-cell:nth-child(5) { animation: px-core calc(2 * var(--loop-work)) var(--ease-orbit-core) infinite; }
+
+@keyframes px-orbit {
+  0% { opacity: 1; }
+  12.5% { opacity: .62; }
+  25% { opacity: .36; }
+  37.5%, 100% { opacity: .18; }
+}
+
+@keyframes px-core {
+  0%, 100% { opacity: .18; }
+  50% { opacity: .5; }
+}
+
+/* The spaces overview uses the sheet entrance over the whole window. */
+.spaces-overview { animation: rl-sheet-in var(--dur-slow) var(--ease-out-strong); }
+.spaces-backdrop { animation: rl-fade-in var(--dur-swap) var(--ease-out-strong); }
+
+/* Icon swap (§6): a control whose GLYPH carries its state keeps both glyphs in the DOM, stacked in
+   one grid cell, and turns them over with opacity + scale .25 + a 4px blur on the swap rung. Written
+   once, because it was written twice and skipped twice: the copy tick and the send↔stop morph each
+   carried a copy, while Settings' and the install card's copy buttons — which match `.tool-copy` and
+   were therefore already paying for the rule — swapped their glyph with a bare ternary and got no
+   transition at all, there being nothing named to reach for. The scale-into-the-centre is what makes
+   it read as one glyph turning over rather than two crossing past each other, and the control keeps
+   ONE glyph box and ONE accessible name throughout: a swap is a change of state, not of control. */
+.icon-swap { display: grid; place-items: center; }
+.icon-swap > *, .tool-copy .copy-icon, .tool-copy .copied-icon, .msg-action .copy-icon, .msg-action .copied-icon, .composer-send svg, .chip-sigil > .chip-mark, .composer-dictate > * { grid-area: 1 / 1;
+  transition: opacity var(--dur-swap) var(--ease-out-strong), transform var(--dur-swap) var(--ease-out-strong), filter var(--dur-swap) var(--ease-out-strong); }
+.icon-swap:not([data-on]) .swap-on, .icon-swap[data-on] .swap-off,
+.tool-copy:not([data-copied]) .copied-icon, .tool-copy[data-copied] .copy-icon,
+.msg-action:not([data-copied]) .copied-icon, .msg-action[data-copied] .copy-icon,
+.composer-send[data-state="send"] .stop-icon, .composer-send[data-state="stop"] .send-icon,
+.composer-dictate[aria-pressed="true"] .dictate-mic, .composer-dictate[aria-pressed="false"] .dictate-live {
+  opacity: 0; transform: scale(.25); filter: blur(4px); }
+
+/* Hover fills (§6): animate the background and text colour. Every hover is one translucent step up
+   the fill ladder on this timing (design.md, Controls and interaction), so a control written tomorrow
+   joins this list rather than writing a curve of its own.
+   `--sq-fill` is the same declaration for the controls the worklet draws. Under `data-squircle` a
+   painted control's `background` is `paint(rl-squircle)` — a value that does not interpolate — so
+   `background-color` had nothing to animate and every one of those fills SNAPPED while its
+   unpainted neighbours faded. The property is registered `<color>` (theme/squircle.ts), which is
+   what makes it animatable at all: an unregistered custom property computes to a token stream and
+   token streams do not interpolate. It rides these two rules rather than a third of its own so a
+   control's fill has ONE timing however the fill is drawn; on the rows that never paint it names a
+   property that never changes, which costs nothing. */
+.item-row, .item-close, .item-shelf, .item-disclose, .item-act, .icon-btn, .btn, .sp-btn, .btn-quiet, .fc-more, .ghost-chip, .tool-row, .tool-group-row, .tool-copy, .msg-action,
+.delegation-row, .delegation-item, .rail-btn, .panel-crumb,
+.space-card, .palette-opt, .permission-option, .menu [role^="menuitem"],
+.question-option, .question-skip {
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
+}
+/* Press (§6): the fill goes down the instant the button does, and nothing changes size.
+   And it TRACKS the pointer, the way an NSButton does: drag off a held button and it lets go of the
+   highlight, drag back on and it takes it again, which is how a person sees that releasing out there
+   will not click. Chromium cannot say that — it drops `:active` when a held pointer leaves and never
+   gives it back — so press-tracking.ts marks `data-pressed` while the pointer is down and over the
+   control. `:active:focus-visible` is the keyboard's press, Space on a focused button, which has no
+   pointer to track.
+   An AppKit button has no scale on press — that is a touch idiom, where a finger hides the control
+   and the shrink is the only feedback left to see. Under a pointer the control is in full view, so
+   the press is a FILL one rung past hover, painted on the mouse-down frame, with the release fading
+   back on the hover rung. An accent fill darkens instead of stepping the ladder. */
+.btn, .icon-btn, .ghost-chip, .composer-send, .permission-option, .tool-copy, .msg-action {
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
+}
+.btn:is([data-pressed], :active:focus-visible):not(:disabled), .ghost-chip:is([data-pressed], :active:focus-visible):not([data-static]) { --fill: var(--fill-3); }
+.btn.primary:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--accent-fill-press); }
+.icon-btn:is([data-pressed], :active:focus-visible):not(:disabled), .permission-option:is([data-pressed], :active:focus-visible):not(:disabled), .tool-copy:is([data-pressed], :active:focus-visible):not(:disabled),
+.msg-action:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); color: var(--ink); }
+.composer-send:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--accent-fill-press); }
+/* Arriving is instant; leaving fades — except during a tracked press, where leaving is instant too:
+   a button the pointer was dragged off lets go of its highlight at once, as an NSButton does. A hover or a press that eases IN is the pointer waiting on the
+   window, which is the latency a Mac control never shows — the highlight is on the frame the pointer
+   got there. The fade belongs to the way OUT, where it is what keeps a sweep across a list from
+   strobing. A transition runs on the timing of the state it is ENTERING, so stating the zero on the
+   hovered and pressed states and nowhere else is the whole mechanism; every base rule above keeps
+   its own duration for the release. */
+:is(button, [role="button"], [role="tab"], [role="option"], [role^="menuitem"], [role="switch"], summary,
+  .item-row, .tool-row, .tool-group-row, .delegation-row, .delegation-item,
+  .space-card, .question-option, .question-skip):is(:hover, :active, [data-press-tracking]) { transition-duration: var(--dur-instant); }
+/* …and a ROW that is chosen from a list changes instantly both ways. An NSMenu's highlight, a
+   segmented control's selection, Spotlight's result row: none of them fade, in or out, because the
+   highlight IS the current choice and a choice is never half-made. The fade-out above is for a
+   button the pointer happens to pass; here the highlight follows the arrow keys as much as the
+   pointer, and a trail behind it reads as a lag in the selection itself. */
+.palette-opt, .menu [role^="menuitem"], .mp-row, .seg-opt, .mention-row, .skill-picker-row { transition-duration: var(--dur-instant); }
+
+.drop-zone { transition: opacity var(--dur-drag) var(--ease-linear); }
+
+/* §6 "do NOT animate: theme/mode switching". useTheme sets this for a beat around a palette rewrite;
+   without it the surfaces carrying a hover transition would tween to the new theme while the rest of
+   the window snapped. */
+:root[data-theme-switching] *, :root[data-theme-switching] *::before, :root[data-theme-switching] *::after { transition: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* `*` does not match a pseudo-element, so for as long as this rule has existed it has been
+     stopping motion on elements and silently letting every `::before`/`::after` keep its own. Eight
+     rules were transitioning through it — the switch knob, the checkbox tick, both slider thumbs,
+     the space strip's marker, and the two divider highlights — which is to say a reader on this
+     preference still got the throw, the tick and the slide. */
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .popover.enter { animation: rl-fade-in var(--dur-menu) var(--ease-fade) both !important; }
+  .popover.leave { animation: rl-fade-out var(--dur-menu-exit) var(--ease-fade) forwards !important; }
+  .panel-body .pane-slot { animation: rl-fade-in var(--dur-fast) var(--ease-fade) !important; }
+  .toast:not([data-leaving]) { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }
+  .toast[data-leaving] { transition: opacity var(--dur-exit) var(--ease-fade) !important; }
+  .spinner { animation: rl-fade-in var(--dur-pop) var(--ease-fade) var(--wait-show) both !important; }
+  .spinner-cell:nth-child(1) { opacity: 1; }
+  .spinner-cell:nth-child(4) { opacity: .62; }
+  .spinner-cell:nth-child(7) { opacity: .36; }
+}
+
+/* Session slots keep their wallpaper visible from the first frame. */
+.panel-body .pane-slot:has(> .session-pane) { animation: none !important; }

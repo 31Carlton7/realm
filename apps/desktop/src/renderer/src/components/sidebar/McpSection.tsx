@@ -4,6 +4,7 @@ import { Icon } from "@realm/ui";
 import { McpSignInSheet } from "./McpSignInSheet";
 import { useApp, type McpTestResult } from "../../state/store";
 import { Sheet } from "../Sheet";
+import { Radio } from "../Radio";
 import { MoveScopeConfirm, ScopeGroups } from "../scoped/ScopeGroups";
 
 /** The hub's PUSHED state, worded honestly: `idle` means the hub has never dialed this server — it
@@ -146,13 +147,10 @@ function RealmProviders({ spaceId }: { spaceId: string }) {
             </div>
             <div className="env-actions">
               {p.offered === true ? (
-                <label className="mcp-enable">
-                  <input type="checkbox" role="switch" className="switch" aria-label={`Provider ${p.name} in this space`} checked={p.enabled}
-                    onChange={(e) => run(() => setMcpProviderEnabled(spaceId, p.name, e.target.checked))} />
-                  Enabled
-                </label>
+                <input type="checkbox" role="switch" className="switch" aria-label={`Provider ${p.name} in this space`} checked={p.enabled}
+                  onChange={(e) => run(() => setMcpProviderEnabled(spaceId, p.name, e.target.checked))} />
               ) : (
-                /* What actually happened, where the switch would be. A switch here reads "Enabled" over
+                /* What actually happened, where the switch would be. A switch here reads as on over
                    tools that do nothing on this Mac, so the row says why instead — and tells the two
                    reasons apart, because one resolves itself in a moment and the other waits on an
                    install. The space's choice is kept either way; the switch comes back as it was.
@@ -171,7 +169,7 @@ function RealmProviders({ spaceId }: { spaceId: string }) {
   );
 }
 
-function McpServerRow({ spaceId, server }: { spaceId: string; server: McpServer }) {
+export function McpServerRow({ spaceId, server }: { spaceId: string; server: McpServer }) {
   const run = useApp((s) => s.run);
   const setMcpEnabled = useApp((s) => s.setMcpEnabled);
   const setMcpShowViews = useApp((s) => s.setMcpShowViews);
@@ -244,14 +242,6 @@ function McpServerRow({ spaceId, server }: { spaceId: string; server: McpServer 
         </span>}
       </div>
       <div className="env-actions">
-        <label className="mcp-enable">
-          {/* Always the per-space wire, whatever the scope: for an inherited server the server side
-              flips this space's override, never the defining scope's state (the named W4 mutant). */}
-          <input type="checkbox" role="switch" className="switch" checked={server.enabled}
-            title={inherited ? `Defined in ${profileName} — this switch is this space's override.` : undefined}
-            onChange={(e) => run(() => setMcpEnabled(spaceId, server.id, e.target.checked))} />
-          Enabled
-        </label>
         {waiting
           ? <button type="button" className="btn-quiet" onClick={() => run(() => cancelMcpTest(server.id))}>Cancel</button>
           : <button type="button" className="btn-quiet" onClick={runTest}>Test</button>}
@@ -278,6 +268,11 @@ function McpServerRow({ spaceId, server }: { spaceId: string; server: McpServer 
               <button type="button" className="btn-quiet danger" onClick={() => run(() => removeMcpServer(server.id))}>Remove</button>
             </>
           : <button type="button" className="btn-quiet" onClick={() => setConfirmDelete(true)}>Remove…</button>}
+        {/* Always the per-space wire, whatever the scope: for an inherited server the server side
+            flips this space's override, never the defining scope's state (the named W4 mutant). */}
+        <input type="checkbox" role="switch" className="switch" aria-label={`${server.name} in this space`} checked={server.enabled}
+          title={inherited ? `Defined in ${profileName} — this switch is this space's override.` : undefined}
+          onChange={(e) => run(() => setMcpEnabled(spaceId, server.id, e.target.checked))} />
       </div>
       {confirmMove && (
         <MoveScopeConfirm direction={inherited ? "demote" : "promote"} name={server.name} profileName={profileName}
@@ -286,21 +281,21 @@ function McpServerRow({ spaceId, server }: { spaceId: string; server: McpServer 
       )}
       {/* The server's own switches, not this space's — a view is the vendor's drawing, and whether to
           see it is a choice about the vendor; whether its process may stop is a choice about the
-          process — so they sit on a line of their own, apart from Enabled, whose scope is the space. */}
+          process — so they sit on a line of their own, apart from the row's switch, whose scope is the space. */}
       {(hasViews || server.stopWhenIdle !== undefined) && (
         <div className="mcp-views">
           {hasViews && (
-            <label className="mcp-enable" title={`Whether Realm shows ${server.name}'s views, in every space. Off, its tools answer in text only.`}>
+            <label className="mcp-switch-row" title={`Whether Realm shows ${server.name}'s views, in every space. Off, its tools answer in text only.`}>
+              Show views
               <input type="checkbox" role="switch" className="switch" aria-label={`Show ${server.name}'s views`} checked={server.showViews}
                 onChange={(e) => run(() => setMcpShowViews(server.id, e.target.checked))} />
-              Show views
             </label>
           )}
           {server.stopWhenIdle !== undefined && (
-            <label className="mcp-enable" title={`Whether Realm stops ${server.name} after Settings ▸ RAM's idle window without a call, and starts it again on the next. Off by default for a server that holds a browser or a device, which stopping would lose.`}>
+            <label className="mcp-switch-row" title={`Whether Realm stops ${server.name} after Settings ▸ RAM's idle window without a call, and starts it again on the next. Off by default for a server that holds a browser or a device, which stopping would lose.`}>
+              Stop when idle
               <input type="checkbox" role="switch" className="switch" aria-label={`Stop ${server.name} when idle`} checked={server.stopWhenIdle}
                 onChange={(e) => run(() => setMcpStopWhenIdle(server.id, e.target.checked))} />
-              Stop when idle
             </label>
           )}
         </div>
@@ -371,7 +366,9 @@ const emptyRows: SecretRow[] = [];
 /** Add/edit form: the W2 fields (name, transport, endpoint, secrets) plus auth. `server` present = edit;
  *  absent = a fresh add. Self-contained on purpose — everything the form needs to reason about (dirty
  *  URL, oauth vs key, existing key names) lives in this one component. */
-export function McpServerForm({ spaceId, server, onDone, scopeNote }: { spaceId: string; server?: McpServer; onDone: () => void;
+export function McpServerForm({ spaceId, server, onDone, scopeNote, initial }: { spaceId: string; server?: McpServer; onDone: (added?: McpServer) => void;
+  /** A fresh add that starts from an address someone pasted: a remote server at that URL. */
+  initial?: { url: string };
   /** Set when this form is the DEFINING scope's editor opened from an inheriting space ("Edit in
    *  profile"): one sentence naming the scope and the reach of a save. Rendered first — the user must
    *  read it before any field. */
@@ -381,10 +378,10 @@ export function McpServerForm({ spaceId, server, onDone, scopeNote }: { spaceId:
   const updateMcpServer = useApp((s) => s.updateMcpServer);
 
   const [name, setName] = useState(server?.name ?? "");
-  const [transport, setTransport] = useState<McpTransport>(server?.transport ?? "stdio");
+  const [transport, setTransport] = useState<McpTransport>(server?.transport ?? (initial ? "http" : "stdio"));
   const [command, setCommand] = useState(server?.command ?? "");
   const [argsText, setArgsText] = useState((server?.args ?? []).join(" "));
-  const [url, setUrl] = useState(server?.url ?? "");
+  const [url, setUrl] = useState(server?.url ?? initial?.url ?? "");
   const [authChoice, setAuthChoice] = useState<"key" | "oauth">("key");
   const [secretRows, setSecretRows] = useState<SecretRow[]>(emptyRows);
 
@@ -419,7 +416,8 @@ export function McpServerForm({ spaceId, server, onDone, scopeNote }: { spaceId:
         const patch: Parameters<typeof addMcpServer>[0] = { spaceId, name: trimmed, transport };
         if (transport === "stdio") { patch.command = command.trim(); patch.args = argsText.split(/\s+/).filter(Boolean); patch.env = secrets; }
         else { patch.url = url.trim(); if (authChoice === "key") patch.headers = secrets; }
-        await addMcpServer(patch);
+        onDone(await addMcpServer(patch));
+        return;
       }
       onDone();
     });
@@ -474,8 +472,8 @@ export function McpServerForm({ spaceId, server, onDone, scopeNote }: { spaceId:
             {!server && (
               <div className="field"><span>Authentication</span>
                 <div className="mcp-auth-choice" role="radiogroup" aria-label="Authentication">
-                  <label><input type="radio" name="mcp-auth" checked={authChoice === "key"} onChange={() => setAuthChoice("key")} /> API key headers</label>
-                  <label><input type="radio" name="mcp-auth" checked={authChoice === "oauth"} onChange={() => setAuthChoice("oauth")} /> OAuth</label>
+                  <label><Radio name="mcp-auth" checked={authChoice === "key"} onChange={() => setAuthChoice("key")} /> API key headers</label>
+                  <label><Radio name="mcp-auth" checked={authChoice === "oauth"} onChange={() => setAuthChoice("oauth")} /> OAuth</label>
                 </div>
               </div>
             )}
@@ -490,7 +488,7 @@ export function McpServerForm({ spaceId, server, onDone, scopeNote }: { spaceId:
             {server && !isOauthRow && <McpOauthControls server={server} />}
           </>}
       <div className="form-actions">
-        <button type="button" className="btn-quiet" onClick={onDone}>Cancel</button>
+        <button type="button" className="btn-quiet" onClick={() => onDone()}>Cancel</button>
         {/* "Add", not "Add server": the sheet is titled "Add an MCP server", and a submit that repeats
             its own dialog's title is the second half of a sentence nobody is reading twice. */}
         <button type="submit" className="btn primary" disabled={!nameOk}>{server ? "Save" : "Add"}</button>
@@ -550,16 +548,25 @@ function McpOauthControls({ server }: { server: McpServer }) {
   const disconnectMcpOauth = useApp((s) => s.disconnectMcpOauth);
   // Open = the sheet of other ways in; `reason` set when Connect could not start a browser sign-in.
   const [signIn, setSignIn] = useState<{ reason?: string } | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const connect = () => run(async () => {
+    setRefused(null);
     const started = await beginMcpSignIn(server.id);
     // The renderer opens it; main's window-open handler routes it to the system browser
     // (apps/desktop/src/main/index.ts's setWindowOpenHandler), by name, whatever Settings says links
     // open in: a sign-in wants the cookies the person's own browser keeps.
     if (started.kind === "browser") window.open(started.authUrl, SYSTEM_BROWSER_FRAME);
     else if (started.kind === "choose") setSignIn({ reason: started.reason });
+    else if (started.kind === "refused") setRefused(started.reason);
   });
-  const sheet = signIn && <McpSignInSheet server={server} reason={signIn.reason} onClose={() => setSignIn(null)} />;
+  // The sheet behind "Use a token instead" takes a client ID of the person's own, and only a row
+  // that is not on OAuth yet offers it.
+  const followUp = <>
+    {refused && <p className="mcp-error" role="status">{refused}</p>}
+    {refused && server.authKind !== "oauth" && <p className="mcp-hint">If you have a client ID of your own for it, add it under Use a token instead.</p>}
+    {signIn && <McpSignInSheet server={server} reason={signIn.reason} onClose={() => setSignIn(null)} />}
+  </>;
 
   if (server.authKind !== "oauth") {
     return (
@@ -569,7 +576,7 @@ function McpOauthControls({ server }: { server: McpServer }) {
           {/* Any remote server that takes a bearer can be given one, sealed, instead of a header. */}
           <button type="button" className="btn-quiet" onClick={() => setSignIn({})}>Use a token instead</button>
         </div>
-        {sheet}
+        {followUp}
       </div>
     );
   }
@@ -580,7 +587,7 @@ function McpOauthControls({ server }: { server: McpServer }) {
         <div className="form-actions" style={{ justifyContent: "flex-start" }}>
           <button type="button" className="btn-quiet" onClick={connect}>Reconnect</button>
         </div>
-        {sheet}
+        {followUp}
       </div>
     );
   }
@@ -600,7 +607,7 @@ function McpOauthControls({ server }: { server: McpServer }) {
       <div className="form-actions" style={{ justifyContent: "flex-start" }}>
         <button type="button" className="btn-quiet" onClick={connect}>Connect</button>
       </div>
-      {sheet}
+      {followUp}
     </div>
   );
 }
@@ -650,7 +657,8 @@ function SignInSwitch({ spaceId }: { spaceId: string }) {
         will also press Approve — but only on the page it opened, from a login it started itself, for
         a few minutes.
       </p>
-      <label className="mcp-enable">
+      <label className="mcp-switch-row">
+        Approve logins Realm started
         <input type="checkbox" role="switch" className="switch" aria-label="Approve agent CLI logins in this space"
           checked={enabled}
           onChange={(e) => {
@@ -661,7 +669,6 @@ function SignInSwitch({ spaceId }: { spaceId: string }) {
               catch (err) { setEnabled(!next); throw err; } // put the switch back rather than lie
             });
           }} />
-        Approve logins Realm started
       </label>
     </div>
   );

@@ -1,0 +1,208 @@
+/* Realm 3.0 tokens, built from plan/design-system-3.0.md. One token per job.
+   Mode: html[data-mode="light" | "dark"]. mode.js sets it from ?mode=, else from the OS setting. */
+
+@font-face { font-family: "Inter"; src: url("vendor/fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono"; src: url("vendor/fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "JetBrains Mono"; src: url("vendor/fonts/JetBrainsMono-Medium.woff2") format("woff2"); font-weight: 500; }
+
+:root {
+  /* 1. Radii: five rungs and a pill */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  /* Squircle at 60 % smoothing. Figma's 60 % corner starts its curve 1.6 r from the corner and
+     keeps the 45° point of a circle of radius r. A CSS superellipse of radius 1.6 r with
+     exponent 3.43 (k = log2 3.43 = 1.78) passes through the same three points. */
+  --sq-k: 1.78;
+  --sq-sm: calc(var(--r-sm) * 1.6);
+  --sq-md: calc(var(--r-md) * 1.6);
+  --sq-lg: calc(var(--r-lg) * 1.6);
+  --sq-xl: calc(var(--r-xl) * 1.6);
+  /* The window frame's two top corners. Off the ladder on purpose: 20 read as too round over the
+     sidebar (Round 3), 14 too tight for a window-sized box. 16 is 20 % under the 20 rung. */
+  --r-frame: 16px;
+  --sq-frame: calc(var(--r-frame) * 1.6);
+
+  /* 3. Type: eight sizes, three weights */
+  --font-ui: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+  --t-micro: 500 11px/14px var(--font-ui);
+  --t-meta: 400 12px/16px var(--font-ui);
+  --t-small: 400 13px/18px var(--font-ui);
+  --t-body: 400 14px/20px var(--font-ui);
+  --t-read: 400 15px/24px var(--font-ui);
+  --t-title-s: 600 18px/24px var(--font-ui);
+  --t-title: 600 22px/28px var(--font-ui);
+  --t-display: 600 28px/34px var(--font-ui);
+  --w-body: 400;
+  --w-label: 500;
+  --w-title: 600;
+
+  /* 4. Spacing and heights */
+  --sp-0-5: 2px; --sp-1: 4px; --sp-1-5: 6px; --sp-2: 8px; --sp-3: 12px;
+  --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-12: 48px;
+  --h-xs: 20px;
+  --h-sm: 28px;
+  --h-md: 32px;
+  --h-lg: 44px;
+
+  /* 7. Motion, see plan/motion-3.0.md. Eight durations, four curves, two springs. */
+  --dur-instant: 0ms;   /* keyboard actions, menus opening, the press fill going down */
+  --dur-press: 120ms;   /* a control resolving: the press fill coming back up, a switch throw */
+  --dur-hover: 160ms;   /* a fill or ink step answering the pointer */
+  --dur-exit: 140ms;    /* anything leaving: always shorter than it arrived */
+  --dur-pop: 180ms;     /* a tooltip, chip, switch thumb or icon swap arriving */
+  /* Round 6: menus and in-app popovers (pickers, the model menu) open instantly or in 100 ms at
+     most. 90 in, 70 out, on --ease-out: a 90 ms spring is only an ease-out anyway. */
+  --dur-menu: 90ms;
+  --dur-menu-exit: 70ms;
+  --dur-enter: 220ms;   /* an item joining a list, a toast, a block entering the pane */
+  --dur-move: 320ms;    /* a pane or sheet travelling, a box changing size */
+  --dur-land: 360ms;    /* the sent prompt travelling to the top of the transcript (Capy) */
+  --stagger: 40ms;      /* the step between staggered parts, not a duration */
+  --loop-work: 960ms;   /* the 3x3 Orbit loader's lap; a tempo, not a transition */
+  --wait-show: 400ms;   /* how long work runs before a loader is shown, so fast work never flashes */
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);       /* things arriving, and hover */
+  --ease-land: cubic-bezier(0.22, 1, 0.36, 1);      /* the send landing: lands early, long settle */
+  --ease-fade: cubic-bezier(0.4, 0, 0.2, 1);        /* opacity with no travel, so the fade registers */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);    /* panes and sheets: a long flat tail */
+  /* Critically damped spring (damping 1), sampled; starts from rest and settles. Surfaces arrive on it. */
+  --spring-smooth: linear(0, 0.01 2%, 0.036 4%, 0.074 6%, 0.12 8%, 0.171 10%, 0.252 13%, 0.333 16%,
+    0.437 20%, 0.532 24%, 0.615 28%, 0.703 33%, 0.773 38%, 0.838 44%, 0.885 50%, 0.924 57%, 0.953 65%,
+    0.973 74%, 0.987 85%, 1);
+  /* Damping 0.72, about 4 % overshoot. Only after a gesture that carried momentum (a flick, a drop). */
+  --spring-flick: linear(0, 0.071 4%, 0.229 8%, 0.415 13%, 0.593 17%, 0.742 21%, 0.858 25%, 0.939 29%,
+    0.992 33%, 1.022 38%, 1.035 42%, 1.038 46%, 1.035 50%, 1.029 54%, 1.021 58%, 1.015 63%, 1.009 67%,
+    1.005 71%, 1.002 75%, 1 79%, 0.999 83%, 0.999 88%, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Reduce Motion keeps fades and drops travel: pages read --travel before any translate. */
+  :root { --travel: 0; --dur-land: 0ms; --dur-move: var(--dur-pop); }
+}
+html[data-motion="reduce"] { --travel: 0; --dur-land: 0ms; --dur-move: var(--dur-pop); }
+
+/* 2. Colour: ten neutrals, one accent, three states. Fills and lines are alphas of the ink. */
+:root, html[data-mode="light"], .scope-light {
+  --page: #f6f6f6;
+  --canvas: #ffffff;
+  --ink-rgb: 26 28 31;
+  --fill-1: rgb(var(--ink-rgb) / 0.04);
+  --fill-2: rgb(var(--ink-rgb) / 0.065);
+  --fill-3: rgb(var(--ink-rgb) / 0.10);
+  --line: rgb(var(--ink-rgb) / 0.08);
+  --line-strong: rgb(var(--ink-rgb) / 0.14);
+  --ink: #1a1c1f;
+  --ink-2: #606163;
+  --ink-3: #8e8f90;
+
+  --accent: #3a83f7;
+  --accent-ink: #2c67c5;
+  --accent-tint: #e8f3fe;
+  --accent-fill: #3a83f7;
+
+  --green: #00a240;   --green-tint: rgb(0 162 64 / 0.12);
+  --orange: #e25507;  --orange-tint: rgb(226 85 7 / 0.12);
+  --red: #e02e2a;     --red-tint: rgb(224 46 42 / 0.12);
+  --danger-fill: #d82322;
+
+  /* Engine colours (Round 6). One pair per engine: the mark and its lines (-1), and a quieter
+     second tone for fills, stacked bars and the far end of a gradient (-2). Codex is the ChatGPT
+     teal, not blue, so it never reads as the UI accent. */
+  --claude: #d97757;  --claude-2: #ecb39c;
+  --codex: #10a37f;   --codex-2: #8fd3bf;
+
+  --scrim: rgb(0 0 0 / 0.32);
+  --on-media: #ffffff;
+  --shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 10px 30px -12px rgb(0 0 0 / 0.14);
+  --shadow-sheet: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 24px 60px -20px rgb(0 0 0 / 0.18);
+  --ring-focus: 0 0 0 2px var(--accent);
+  /* Raised: the slight lift Round 3 asked for. Not a card shadow (cards stay flat); only the frame,
+     the prompter and the selected pane tab. Each is a contact edge plus a short soft fall. */
+  /* Round 4: the fall is centred (no y offset) so it reads on the top edge as well as the left,
+     and a touch darker, so the frame looks raised all the way round. */
+  --shadow-frame: 0 0 0 0.5px rgb(0 0 0 / 0.05), 0 0 2px rgb(0 0 0 / 0.05), 0 0 8px rgb(0 0 0 / 0.12);
+  --shadow-raised: 0 0 0 0.5px rgb(0 0 0 / 0.07), 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 16px -8px rgb(0 0 0 / 0.10);
+  --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 0 rgb(0 0 0 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
+  /* Round 4: buttons get the tab's feel, one step quieter. A faint inner rim and top highlight, a
+     very faint outer edge and a 1 px drop. Anything with a fill at rest (secondary, chips, the chosen
+     segment, a ghost while hovered or on). Filled buttons (primary, danger) take only the highlight. */
+  --shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.7), inset 0 0 0 0.5px rgb(0 0 0 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 1.5px rgb(0 0 0 / 0.05);
+  --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.22), inset 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 1.5px rgb(0 0 0 / 0.08);
+  /* Round 4: transcript material. Rich parts of a turn (table, code, changed files) over a picture:
+     a slightly more opaque face, a real blur with saturation, a hairline rim and a lit top edge.
+     Over a plain pane the same recipe reads as a quiet fill-1 card. */
+  --tx-face: linear-gradient(rgb(26 28 31 / 0.02), rgb(26 28 31 / 0.02)), rgb(255 255 255 / 0.96);
+  --tx-blur: blur(28px) saturate(1.8);
+  --tx-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.9), inset 0 0 0 0.5px rgb(0 0 0 / 0.07);
+  --tx-rule: rgb(26 28 31 / 0.06);
+  --tx-code: rgb(26 28 31 / 0.06);
+  --tx-code-edge: inset 0 0 0 0.5px rgb(26 28 31 / 0.07);
+  --tab-on: var(--canvas);
+  --tabs-ground: var(--fill-1);
+  --prompter-fill: color-mix(in srgb, var(--canvas) 96%, transparent);
+  color-scheme: light;
+}
+
+html[data-mode="dark"], .scope-dark {
+  --page: #17181a;
+  --canvas: #1c1d1f;
+  --ink-rgb: 242 243 244;
+  --fill-1: rgb(var(--ink-rgb) / 0.05);
+  --fill-2: rgb(var(--ink-rgb) / 0.08);
+  --fill-3: rgb(var(--ink-rgb) / 0.12);
+  --line: rgb(var(--ink-rgb) / 0.08);
+  --line-strong: rgb(var(--ink-rgb) / 0.16);
+  --ink: #f2f3f4;
+  --ink-2: #a5a8ad;
+  --ink-3: #6c6f75;
+
+  --accent: #3d9aff;
+  --accent-ink: #7ec0ff;
+  --accent-tint: rgb(61 154 255 / 0.16);
+  --accent-fill: #006fd0;
+
+  --green: #3cbb72;   --green-tint: rgb(60 187 114 / 0.16);
+  --orange: #f68f3c;  --orange-tint: rgb(246 143 60 / 0.16);
+  --red: #ee5c61;     --red-tint: rgb(238 92 97 / 0.16);
+  --danger-fill: #ca3a44;
+
+  /* Dark lifts the engine colours a step so they hold on the dark canvas. */
+  --claude: #e0896b;  --claude-2: #a5604a;
+  --codex: #1fbf95;   --codex-2: #17705a;
+
+  --scrim: rgb(0 0 0 / 0.5);
+  --shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -12px rgb(0 0 0 / 0.3);
+  --shadow-sheet: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 24px 60px -20px rgb(0 0 0 / 0.4);
+  /* Dark lifts with a lit top edge (light from above) and a deeper, still short, fall. */
+  --shadow-frame: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 0.5px rgb(0 0 0 / 0.45), 0 0 3px rgb(0 0 0 / 0.18), 0 0 8px rgb(0 0 0 / 0.5);
+  --shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.45), 0 6px 18px -8px rgb(0 0 0 / 0.5);
+  --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 0.08), inset 0 -1px 0 rgb(0 0 0 / 0.25), 0 0 0 0.5px rgb(0 0 0 / 0.4), 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.09), inset 0 0 0 0.5px rgb(255 255 255 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.32), 0 1px 1.5px rgb(0 0 0 / 0.22);
+  --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.2), inset 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.3), 0 1px 1.5px rgb(0 0 0 / 0.22);
+  --tx-face: linear-gradient(rgb(255 255 255 / 0.025), rgb(255 255 255 / 0.025)), rgb(22 23 25 / 0.96);
+  --tx-blur: blur(28px) saturate(1.6);
+  --tx-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.13), inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  --tx-rule: rgb(242 243 244 / 0.06);
+  --tx-code: rgb(242 243 244 / 0.09);
+  --tx-code-edge: inset 0 0 0 0.5px rgb(242 243 244 / 0.08);
+  --tab-on: var(--fill-3);
+  --tabs-ground: transparent;
+  --prompter-fill: linear-gradient(var(--fill-1), var(--fill-1)), color-mix(in srgb, var(--canvas) 96%, transparent);
+  color-scheme: dark;
+}
+
+.kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: var(--h-xs); height: var(--h-xs); padding: 0 var(--sp-1-5);
+  font: var(--t-micro); letter-spacing: 0.01em; color: var(--ink-2);
+  background: var(--fill-2); border-radius: var(--r-xs);
+}
+
+/* Settings Keys title, from 04-settings-keys.html. */
+h1 { font: var(--t-title); letter-spacing: -0.01em; }

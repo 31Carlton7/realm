@@ -1,9 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CONTRAST_FLOOR, REALM_SEED, THEMES, deriveVars, themeVars } from "@realm/ui/src/themes";
 import { hexToOklch, parseOklch, srgb, srgbLuminance } from "@realm/contracts";
 import { grainVars } from "./grain";
+import { readTokens } from "../test-utils/read-styles";
 
 /* The wash is decoration; the contrast floor is not. This walks every face the app can wear, paints
    the decoration over the ground the surface actually has, and reads the ratio back — because the
@@ -13,12 +12,7 @@ import { grainVars } from "./grain";
    Every number comes out of tokens.css and out of grain.ts. Nothing is restated, so the proof cannot
    go on describing a stylesheet that has changed. */
 
-function repoFile(rel: string): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
-  throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
-}
-const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+const tokensCss = readTokens();
 
 /** The grain section's two halves. The base :root is the dark face; light overrides it. */
 const section = tokensCss.slice(tokensCss.indexOf("══ DECORATIVE GRAIN"));
@@ -64,7 +58,7 @@ for (const theme of THEMES) {
   for (const mode of ["dark", "light"] as const) {
     if (theme.name === "realm") { FACES.push({ label: `realm ${mode}`, mode, vars: deriveVars(REALM_SEED[mode], mode) }); continue; }
     const vars = themeVars(theme.name, mode) as Record<string, string>;
-    if (vars["--surface"]) FACES.push({ label: `${theme.label} ${mode}`, mode, vars });
+    if (vars["--prompter-ground"]) FACES.push({ label: `${theme.label} ${mode}`, mode, vars });
   }
 }
 
@@ -73,11 +67,11 @@ const INK = [["--ink", CONTRAST_FLOOR.ink], ["--ink-2", CONTRAST_FLOOR.ink2], ["
 const HUE_OFFSETS = [...new Set(Array.from({ length: 600 }, (_, i) =>
   Number((grainVars("sheet", i) as unknown as Record<string, string>)["--grain-hue"])))];
 
-/** The ground under each decorated surface, and whether it is textured. `.page` is --rl-panel, which
- *  the bridge in styles.css resolves to --canvas; `.sheet` is --surface. */
+/** The ground under each decorated surface, and whether it is textured. `.page` is --canvas, which
+ *  the bridge in styles.css resolves to --canvas; `.sheet` is --prompter-ground. */
 const SURFACES = [
   { name: "a page (.page)", ground: "--canvas", grain: false },
-  { name: "first run (.sheet)", ground: "--surface", grain: true },
+  { name: "first run (.sheet)", ground: "--prompter-ground", grain: true },
 ] as const;
 
 /** The decorated ground, worst pixel: the wash at its peak, the lift, and the speckle that spends
@@ -97,10 +91,10 @@ function decorate(vars: Record<string, string>, mode: Mode, ground: string, hue:
 
 describe("the decorative wash never costs text its contrast floor", () => {
   /* Every sweep below iterates FACES, and every one of them would pass on an empty list. The count
-     is also the "all nineteen faces" that grain.ts and tokens.css both state in prose, so pinning
-     it here is what stops a palette gaining or losing a face and leaving those two comments wrong. */
+     is also the "all twenty-two faces" that grain.ts states in prose, so pinning it
+     here is what stops a palette gaining or losing a face and leaving that comment wrong. */
   it("sweeps every face the app ships, so none of the guarantees below can pass vacuously", () => {
-    expect(FACES.length).toBe(19);
+    expect(FACES.length).toBe(22);
   });
 
   for (const surface of SURFACES) {
@@ -169,7 +163,7 @@ describe("the decorative wash never costs text its contrast floor", () => {
        because on a dark face a grain that darkens along WITH the lift only ever raises the ratio —
        it just carries the ground further from the palette and leaves the lift doing nothing. */
     for (const face of FACES) {
-      const ground = srgbLuminance(srgb(parseOklch(face.vars["--surface"]!)));
+      const ground = srgbLuminance(srgb(parseOklch(face.vars["--prompter-ground"]!)));
       const ink = srgbLuminance(srgb(parseOklch(face.vars["--ink-3"]!)));
       const away = Math.sign(ground - ink);
       // The lift may be a no-op where the ground is already at the end of the gamut — One Light's
@@ -185,9 +179,9 @@ describe("the decorative wash never costs text its contrast floor", () => {
     // away. Remove the lift and the grain spends the text's margin instead — which is the whole
     // reason a --canvas ground gets no texture, since there is no margin there to spend.
     for (const face of FACES) {
-      const lifted = decorate(face.vars, face.mode, "--surface", 0, true);
+      const lifted = decorate(face.vars, face.mode, "--prompter-ground", 0, true);
       const tex = texture(face.mode);
-      const unlifted = over(over(srgb(parseOklch(face.vars["--surface"]!)),
+      const unlifted = over(over(srgb(parseOklch(face.vars["--prompter-ground"]!)),
         srgb({ l: Number(decl(face.mode, "--grain-wash-l")), c: Number(decl(face.mode, "--grain-wash-c")), h: parseOklch(face.vars["--accent"]!).h }),
         Number(decl(face.mode, "--grain-wash-a"))), tex.rgb, tex.alpha);
       const ink = srgb(parseOklch(face.vars["--ink-3"]!));

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import type { Space } from "@realm/contracts";
 import { useApp, useProfileSpaces } from "../../state/store";
 import { teammateOfHome } from "../../state/teammates-slice";
-import { newestRows, pinnedItems, SECTION_ROWS, type SessionRow, type SidebarState } from "./model";
+import { needsYou, newestRows, pinnedItems, SECTION_ROWS, type SessionRow, type SidebarState } from "./model";
 import { ListRowView } from "./SessionRows";
 import { TeamSection } from "./TeamSection";
 import { useNewSessionIn } from "./use-sidebar-model";
@@ -22,11 +22,13 @@ export function SpaceSections({ state, rows, onChanged }: { state: SidebarState;
     const mate = i.kind === "session" ? teammateOfHome(teammates, i.refId, i.spaceId) : null;
     return mate ? [mate.id] : [];
   })), [state, spaces, teammates]);
+  // A session that needs you is listed once, under Needs you, not again here.
+  const asking = useMemo(() => new Set(needsYou(state).map((r) => r.session.id)), [state]);
   if (!space) return null;
   return (
     <section className="sb-section" key={space.id} aria-label={space.name}>
       <TeamSection spaceId={space.id} pinned={pinned} />
-      <SpaceSessions space={space} rows={rows.filter((r) => r.spaceId === space.id)} onChanged={onChanged} />
+      <SpaceSessions space={space} rows={rows.filter((r) => r.spaceId === space.id)} asking={asking} onChanged={onChanged} />
     </section>
   );
 }
@@ -34,43 +36,26 @@ export function SpaceSections({ state, rows, onChanged }: { state: SidebarState;
 /**
  * The space's own sessions — the ones no teammate started — under a "Sessions" caption: the five that
  * moved last, then "Show all N", which lists the rest of this space's in place. Activity, which spans
- * every space, stays on its own toggle: a count that names this space opens this space. An empty
- * space offers the shortest honest ways into it instead: a session, or — while it has none — a
- * teammate.
+ * every space, stays on its own toggle: a count that names this space opens this space.
  */
-function SpaceSessions({ space, rows, onChanged }: { space: Space; rows: SessionRow[]; onChanged: () => void }) {
+function SpaceSessions({ space, rows, asking, onChanged }: { space: Space; rows: SessionRow[]; asking: ReadonlySet<string>; onChanged: () => void }) {
   const newSessionIn = useNewSessionIn();
-  const openSheet = useApp((s) => s.openSheet);
-  const hasTeam = useApp((s) => (s.teammates[space.id]?.length ?? 0) > 0);
   const [expanded, setExpanded] = useState(false);
-  const all = useMemo(() => newestRows(rows, Infinity), [rows]);
+  // A fan-out stays whole, its waiting count on its own row; a lone session in Needs you is not repeated.
+  const all = useMemo(() => newestRows(rows, Infinity).filter((r) => r.kind === "fan-out" || !asking.has(r.id)), [rows, asking]);
   const shown = expanded ? all : all.slice(0, SECTION_ROWS);
-  if (rows.length === 0) {
-    return (
-      <div className="item-list">
-        <div className="item sb-row" data-actions="0">
-          <button type="button" className="item-row sb-start" onClick={() => newSessionIn(space.id)}>
-            <Icon name="add" size={16} /><span className="item-title">New session</span>
-          </button>
-        </div>
-        {!hasTeam && (
-          <div className="item sb-row" data-actions="0">
-            <button type="button" className="item-row sb-start" onClick={() => openSheet({ kind: "teammate", spaceId: space.id })}>
-              <Icon name="team" size={16} /><span className="item-title">Add a teammate</span>
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  }
   return (
     <div className="sb-sessions" role="group" aria-label="Sessions">
-      <div className="group-label">Sessions</div>
+      <div className="sb-section-head">
+        <span className="group-label">Sessions</span>
+        <button type="button" className="icon-btn" aria-label="New session in this space" title="New session"
+          onClick={() => newSessionIn(space.id)}><Icon name="add" size={14} /></button>
+      </div>
       <div className="item-list">
-        {shown.map((r) => <ListRowView key={r.id} row={r} onChanged={onChanged} />)}
+        {shown.map((r) => <ListRowView key={r.id} row={r} nestSubagents onChanged={onChanged} />)}
       </div>
       {all.length > SECTION_ROWS && (
-        <button type="button" className="agents-more sb-more" aria-expanded={expanded}
+        <button type="button" className="sb-more" aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}>{expanded ? "Show fewer" : `Show all ${all.length}`}</button>
       )}
     </div>

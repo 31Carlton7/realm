@@ -88,7 +88,7 @@ window.__live = window.__live ?? {
     const b = el.getBoundingClientRect();
     return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) };
   },
-  status() { return document.querySelector(".machine-bar-meta")?.textContent ?? null; },
+  status() { return document.querySelector(".sim-toolbar-status")?.textContent ?? null; },
   /** Any element's box, rounded — used to measure the chassis against the picture inside it. */
   rect(sel) {
     const el = document.querySelector(sel);

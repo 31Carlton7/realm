@@ -1,8 +1,8 @@
+import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
-import { DICTATION_MAX } from "./voice";
 import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
@@ -10,7 +10,7 @@ import { LayoutSchema } from "./layout";
 import { SpaceGroupsSchema } from "./groups";
 import { SessionEventTypeSchema, StoredSessionEventSchema, StreamedMessageSchema } from "./session-events";
 import { SAVED_TURNS_MAX, SavedTurnSchema } from "./saved-turns";
-import { LibraryAddResultSchema, LibraryAddSchema, LibraryEntrySchema, LibraryQuerySchema, LibraryRemoveResultSchema, LibraryRemoveSchema, LibraryRestoreResultSchema, LibraryRestoreSchema } from "./library";
+import { LibraryAddResultSchema, LibraryAddSchema, LibraryBrowseResultSchema, LibraryBrowseSchema, LibraryStarSchema, LibraryEntrySchema, LibraryQuerySchema, LibraryRemoveResultSchema, LibraryRemoveSchema, LibraryRestoreResultSchema, LibraryRestoreSchema } from "./library";
 import { SkillSchema, SkillDetailSchema, SkillIdSchema, SkillSourceSchema } from "./skills";
 import { CommandOriginKindSchema, UserCommandSchema } from "./commands";
 import { ScriptInputSchema, ScriptSchema } from "./scripts";
@@ -32,9 +32,9 @@ import {
   GhStatusSchema, PrDetailSchema, PrFilesSchema, PrPageSchema, PrPlaceSchema, PrRefSchema, PrReviewSchema, PrSectionSchema, PrSummarySchema,
   PR_PATCHES_PER_CALL, ReviewInstructionsSchema, ReviewerPickSchema, SubmitReviewSchema, SubmittedReviewSchema,
 } from "./code-review";
-import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
-import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema } from "./search";
-import { ImportResultSchema, ImportScanSchema } from "./import";
+import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
+import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema, SessionSearchHitSchema } from "./search";
+import { ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
 import { PlanLimitsSchema } from "./plan-limits";
@@ -57,6 +57,7 @@ import { LectureSchema, PlynnImportResultSchema, PlynnMeetingSchema, StartLectur
 import { MeetingNotesListSchema, MeetingNotesProgressSchema, MeetingTranscriptLineSchema, SaveMeetingNotesParamsSchema, SaveMeetingNotesResultSchema } from "./meeting-notes";
 import { ExecutionSandboxPolicySchema, ExecutionSandboxPrefsSchema } from "./execution-sandbox";
 import { AskAnswersSchema } from "./ui-ask";
+import { ALWAYS_SCOPES } from "./always-scope";
 import { TerminalProgramSchema, TerminalStatusSchema } from "./terminal-programs";
 import { MAX_TAB_REFS, TAB_KINDS, TabCardSchema, TabRefSchema } from "./tab-context";
 
@@ -538,6 +539,12 @@ export const Methods = {
     params: z.object({ profileId: IdSchema, query: z.string().min(1).max(SEARCH_QUERY_MAX), limit: z.number().int().min(1).max(SEARCH_GROUP_LIMIT_MAX).default(SEARCH_GROUP_LIMIT) }),
     result: SearchResultsSchema,
   },
+  /** The transcripts of ONE space, for a session's find bar widened to All sessions: one hit per
+   *  session, best first, from the same index `search.query` reads. */
+  "search.sessions": {
+    params: z.object({ spaceId: IdSchema, query: z.string().min(1).max(SEARCH_QUERY_MAX), limit: z.number().int().min(1).max(SEARCH_GROUP_LIMIT_MAX).default(SEARCH_GROUP_LIMIT_MAX) }),
+    result: z.array(SessionSearchHitSchema),
+  },
 
   /**
    * The Library's file browser: every artifact a session wrote or was given, newest first.
@@ -554,6 +561,9 @@ export const Methods = {
     params: LibraryQuerySchema,
     result: z.object({ entries: z.array(LibraryEntrySchema), total: z.number() }),
   },
+  "library.open": { params: z.object({ profileId: IdSchema }), result: z.object({ seenSince: z.number().nullable() }) },
+  "library.browse": { params: LibraryBrowseSchema, result: LibraryBrowseResultSchema },
+  "library.star": { params: LibraryStarSchema, result: z.object({ starred: z.boolean() }) },
   /** Every turn saved in a profile's sessions, the newest saved first: the Library's Saved section.
    *  `total` is how many there are, so a list cut at `limit` can say that it was. */
   "library.saved": {
@@ -599,7 +609,7 @@ export const Methods = {
    * argued with. Filtering flags (`fromRealm`, `scratch`, `imported`) ride on every candidate so the
    * client can default them off and still show what it hid.
    *
-   * `apply` is the only writer, and only for the keys it is handed. A key not produced by a scan
+   * `apply` writes only for the keys it is handed. A key not produced by a scan
    * resolves to nothing and comes back `skipped` — this is not a "read any path on this machine"
    * call. Space targets are the CLIENT's, taken verbatim: the matcher does not get to overrule what
    * the user re-pointed. `profileId` with a null `spaceId` means "the catch-all space of that
@@ -614,6 +624,13 @@ export const Methods = {
     }),
     result: ImportResultSchema,
   },
+
+  /** Starts discovery and import in the daemon. Returns the active job if one already exists. */
+  "import.sessions.start": { params: z.object({ profileId: IdSchema.optional() }), result: SessionImportProgressSchema },
+  /** The latest job, including project counts, for a modal that has opened again or reconnected. */
+  "import.sessions.status": { params: z.object({}), result: SessionImportStatusSchema.nullable() },
+  /** Stops between transcripts and keeps committed sessions. The terminal phase arrives in progress. */
+  "import.sessions.cancel": { params: z.object({ jobId: IdSchema }), result: z.object({ ok: z.boolean() }) },
 
   /** The space's items, ARCHIVED ONES INCLUDED — the sidebar's "Archived" section is drawn from this
    *  same list, and a listing that hid them would leave nothing to unarchive from. Every caller that
@@ -905,6 +922,16 @@ export const Methods = {
    *  it meant. */
   "browsers.update": { params: z.object({ browserId: IdSchema, url: z.string().optional(), title: z.string().optional(), favicon: z.string().optional(),
     failed: z.boolean().optional() }), result: z.object({ ok: z.literal(true) }) },
+  "browsers.designAsk": {
+    params: z.object({ browserId: IdSchema, sessionId: IdSchema, element: DesignElementSchema, prompt: DesignPromptSchema }),
+    result: z.object({ ok: z.literal(true) }),
+  },
+  "browsers.designVersions": { params: z.object({ sessionId: IdSchema }), result: z.array(DesignVersionSchema) },
+  "browsers.designRestore": {
+    params: z.object({ sessionId: IdSchema, direction: DesignDirectionSchema }),
+    result: z.object({ restored: z.boolean() }),
+  },
+  "browsers.designRuns": { params: z.object({}), result: z.array(DesignRunSchema) },
   "browsers.close":  { params: z.object({ browserId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /**
    * Where a download from this space's panes lands (Plan 23): `<project root>/downloads`, or
@@ -1005,8 +1032,24 @@ export const Methods = {
       z.object({ ok: z.literal(false), currentText: z.string(), currentHash: z.string() }),
     ]),
   },
+  /**
+   * A file under a space's folder, named by its absolute path, for the media viewer's Markdown editor:
+   * the viewer edits a file in place with no documents pane open on it. `BAD_PATH` when the file is
+   * outside the folder, which is the viewer's cue to stay read-only.
+   */
+  "documents.readInSpace": { params: z.object({ spaceId: IdSchema, path: z.string() }), result: z.object({ text: z.string(), hash: z.string() }) },
+  /** `documents.write` for the same file: the same lost-update guard, the same refusal outside the folder. */
+  "documents.writeInSpace": {
+    params: z.object({ spaceId: IdSchema, path: z.string(), text: z.string(), baseHash: z.string().nullable() }),
+    result: z.discriminatedUnion("ok", [
+      z.object({ ok: z.literal(true), hash: z.string() }),
+      z.object({ ok: z.literal(false), currentText: z.string(), currentHash: z.string() }),
+    ]),
+  },
   /** Create a new document from its kind's template and open it. Fails if the path already exists. */
   "documents.createFile": { params: z.object({ documentsId: IdSchema, path: z.string(), kind: DocumentKindSchema, title: z.string() }), result: z.object({ path: z.string(), hash: z.string() }) },
+  /** Make an empty folder in the space's documents folder. Fails if the path already exists. */
+  "documents.createFolder": { params: z.object({ documentsId: IdSchema, path: z.string() }), result: z.object({ path: z.string() }) },
   /**
    * Rename a document on disk, carrying its tab with it.
    *
@@ -1029,6 +1072,9 @@ export const Methods = {
    *  <documentsId>/<path>` frame URLs from this; the token is minted per server boot and scoped by
    *  path so a guide's relative assets (`img src="fig.png"`) resolve under the same prefix. */
   "documents.previewInfo": { params: z.object({}), result: z.object({ port: z.number().int(), token: z.string() }) },
+  /** The media viewer's frame URL for a page of HTML by its absolute path — a study guide in the Library
+   *  — or null when it may not frame it (not recorded by a session or the Library, or not on disk). */
+  "documents.viewUrl": { params: z.object({ path: z.string() }), result: z.object({ url: z.string().nullable() }) },
   /**
    * Surface ONE file in the documents pane: ensure the workspace over `environmentId` (the primary
    * checkout when omitted), add `path` to its tab strip as the active tab, and broadcast
@@ -1172,12 +1218,6 @@ export const Methods = {
   "accounts.remove": { params: z.object({ id: z.string() }), result: z.object({ ok: z.literal(true) }) },
   "settings.get": { params: z.object({ key: z.string() }), result: z.object({ value: z.unknown() }) },
   "settings.set": { params: z.object({ key: z.string(), value: z.unknown() }), result: z.object({ ok: z.literal(true) }) },
-  /** Tidy a dictated prompt (Settings ▸ Dictation ▸ Clean up dictation). Only the words: `.strict()`, so
-   *  nothing else, audio least of all, can ride along. Off, the server answers `off` and asks no model.
-   *  `kept` when the model's answer was not the same words tidied, `failed` when it did not answer;
-   *  both hand back the raw words. */
-  "dictation.clean": { params: z.object({ text: z.string().min(1).max(DICTATION_MAX) }).strict(),
-    result: z.object({ outcome: z.enum(["off", "cleaned", "kept", "failed"]), text: z.string(), reason: z.string().optional() }) },
 
   /** A meeting's live answer (`apps/server/src/meetings/live-answers.ts`). The transcript's last few
    *  minutes and the prompter's custom info go to the quick chat model, and nothing else does:
@@ -1985,10 +2025,11 @@ export const Methods = {
     /** Files the person attached in the prompter, beside the request's own. */
     attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]) }), result: z.object({ sessionId: IdSchema, itemId: IdSchema.nullable() }) },
 
-  /** The delegated runs this session is waiting on right now. The registry is in memory and dies
-   *  with the process, so this is a read of live state, not of a table — a pane opened after a run
-   *  began has no other way to learn about it, and `delegation.changed` carries it from then on. */
-  "delegation.running": { params: z.object({ sessionId: IdSchema }), result: z.object({ running: z.array(DelegatedRunSchema) }) },
+  /** Live runs and durable groups still waiting to deliver their report turn. Delivered reports
+   *  remain in the session log as `delegation_completed` events. */
+  "delegation.running": { params: z.object({ sessionId: IdSchema }), result: z.object({ running: z.array(DelegatedRunSchema), groups: z.array(DelegationGroupSchema).optional() }) },
+  /** Requeue a report turn whose last delivery could not be confirmed. */
+  "delegation.retry": { params: z.object({ sessionId: IdSchema, groupId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /** The sessions this one delegated to — its sub-agents, settled ones included, newest first. A read
    *  of tables, not of the engine: it answers for runs the registry has already let go, and after a
    *  relaunch. A page of `limit` (CHILDREN_PAGE when absent; `null` is every one) started before
@@ -2006,7 +2047,7 @@ export const Methods = {
   "delegation.child": { params: z.object({ sessionId: IdSchema, childId: IdSchema }), result: z.object({ child: DelegatedChildSchema.nullable() }) },
   /** Add a teammate from the prompter's "+": started as this session's sub-agent through `agent_start`'s
    *  own path, and the session's agent told about it on its next message. */
-  "delegation.addTeammate": { params: AddTeammateSchema, result: z.object({ childId: IdSchema }) },
+  "delegation.addTeammate": { params: AddTeammateSchema, result: z.object({ childId: IdSchema, groupId: IdSchema.optional() }) },
   /** Take one of a session's sub-agents off its prompter's row. It keeps running if it was, and stays in
    *  the Agents tab; the row is the only thing that forgets it. */
   "delegation.dismiss": { params: z.object({ sessionId: IdSchema, id: SubagentIdSchema }), result: z.object({ dismissed: z.array(SubagentIdSchema) }) },
@@ -2246,8 +2287,9 @@ export const Methods = {
    *
    *  `elements` is OPTIONAL rather than defaulted, and the prompter omits the key outright when the
    *  draft has no element chips — so a message that never touched a browser pane puts exactly the
-   *  bytes on this wire that it always has. */
-  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto") })
+   *  bytes on this wire that it always has. With `afterGroupId`, persist the prompt until the report
+   *  turn settles. A client may reuse its `deliveryId` when retrying the RPC to avoid another prompt. */
+  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional() })
     .refine((p) => p.text.length > 0 || p.attachments.length > 0 || (p.tabs?.length ?? 0) > 0, { message: "a message needs text, an attachment or a tab" }), result: z.object({ ok: z.literal(true) }) },
   /** Drop one message off the queue before its turn comes. `queuedId` rather than an index: the queue
    *  drains on its own as turns settle, so an index the prompter read a moment ago may already name a
@@ -2315,7 +2357,7 @@ export const Methods = {
    *  list. Deliberately a record of strings rather than a free-form input override — the UI answers a
    *  question, it never gets to rewrite the tool's arguments — and each answer is held to the card it
    *  was asked with before it goes anywhere (`normalizeAnswers`). */
-  "sessions.respondPermission": { params: z.object({ id: IdSchema, requestId: z.string(), decision: z.enum(["allow", "allow_always", "deny"]), answers: AskAnswersSchema.optional() }), result: z.object({ ok: z.literal(true) }) },
+  "sessions.respondPermission": { params: z.object({ id: IdSchema, requestId: z.string(), decision: z.enum(["allow", "allow_always", "deny"]), answers: AskAnswersSchema.optional(), scope: z.enum(ALWAYS_SCOPES).optional() }), result: z.object({ ok: z.literal(true) }) },
   /** `fastMode` is a REQUEST — see `Session.fastMode`. The server records it and hands it to the
    *  adapter; whether the harness honours it comes back on the `usage` event. `effort: null` is "the
    *  model's own default", and reaches a running session as much as a level does. */
@@ -2499,6 +2541,7 @@ export const Events = {
   "memory.changed":   z.object({ spaceId: IdSchema }),
   /** A memory file was written, made or deleted through the library — one outside Realm included, which
    *  no space's `memory.changed` covers. Clients showing the library re-read it. */
+  "library.details.changed": z.object({}),
   "memory.library.changed": z.object({}),
   /** Realm itself changed a working tree (stage, unstage, commit, push). Carries the cwd the write
    *  went through; clients refresh every diff they hold, because two panes on the same repository may
@@ -2519,6 +2562,7 @@ export const Events = {
   "documents.fileChanged": z.object({ environmentId: IdSchema, path: z.string(), hash: z.string().nullable() }),
   /** Where `meetings.saveNotes` has got to with one meeting's file. */
   "meetings.notesProgress": MeetingNotesProgressSchema,
+  "import.sessions.progress": SessionImportProgressSchema,
   /** `documents.openPath` ran (Plan 22): a mounted pane over this workspace opens the tab, and the
    *  store puts the item on screen if the space is active. Carries the item so the store need not
    *  re-list. `openedBy` is the session whose agent asked, which is the session whose side pane the
@@ -2605,7 +2649,9 @@ export const Events = {
    *  `notification` is the row an event just created or re-surfaced, so the renderer can react to it
    *  (auto-reading a `session_done` for the pane the user is looking at) without a refetch race; null
    *  when the change was a markRead or a resolution, where a held list refetches instead. */
-  "notifications.changed": z.object({ notification: NotificationSchema.nullable(), unread: z.number().int() }),
+  /** `answerable`: a surfaced permission the OS notification can answer with Allow and Deny — not a
+   *  question or a plan, which are read in the app. */
+  "notifications.changed": z.object({ notification: NotificationSchema.nullable(), unread: z.number().int(), answerable: z.boolean().optional() }),
   /** Realm Mobile's status changed: the link's state, a phone added, removed or seen, a window opened
    *  or closed. Carries the whole status, so Settings applies it without a refetch. */
   "remote.changed": RemoteStatusSchema,
@@ -2642,7 +2688,7 @@ export const Events = {
     /** The sub-agent whose run began, detached or settled, when the change is one run's: a window holding
      *  the lead's list reads that one row (`delegation.child`) rather than the whole list again. Absent
      *  when the whole set moved at once (the lead released, a teammate dismissed). */
-    childId: IdSchema.optional() }),
+    childId: IdSchema.optional(), group: DelegationGroupSchema.optional() }),
   /** A mutating browser tool call SETTLED on this browser (Plan 11 W4) — the pane chrome's action
    *  ticker appends it. `text` is the same attributed description the permission card showed (page
    *  text only ever inside the `the page labels "…"` framing — never laundered into Realm's voice);

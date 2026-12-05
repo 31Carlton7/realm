@@ -182,6 +182,31 @@ describe("home.get lists sessions as the sidebar does", () => {
   });
 });
 
+it("previews two rows per Home section and pages Work within the chosen space", async () => {
+  const sessions = [
+    session("failed", "s1", { status: "error", activityAt: 70 }),
+    session("waiting", "s1", { status: "waiting_permission", activityAt: 60 }),
+    session("waiting-elsewhere", "s2", { status: "waiting_permission", activityAt: 50 }),
+    session("result", "s2", { activityAt: 40, lastEventSeq: 2, teammateId: "mira",
+      dispatchedBy: { kind: "agent_run", sessionId: "chat" } }),
+    session("running", "s1", { status: "running", activityAt: 30 }),
+    session("chat", "s2", { activityAt: 20, teammateId: "mira", teammateHome: true }),
+    session("read", "s1", { activityAt: 10 }),
+  ];
+  const rpc = fakeRpc({ sessions, items: sessions.map((s) => item(s.id, s.spaceId, s.id)) });
+  const phone = channel(rpc);
+  const mobile = api();
+  const home = HomeSchema.parse(await mobile.handle(phone, "home.get", {}));
+  expect(home.forYou?.map(({ section, count, sessions: rows }) => [section, count, rows.map((r) => r.id)])).toEqual([
+    ["needsYou", 3, ["waiting", "waiting-elsewhere"]], ["newResults", 1, ["result"]],
+    ["working", 1, ["running"]], ["recent", 1, ["read"]],
+  ]);
+  const page = async (params: object) => MobileCalls["work.sessions"].result.parse(await mobile.handle(phone, "work.sessions", params));
+  expect(await page({ spaceId: "s1", section: "needsYou", limit: 1 })).toMatchObject({ sessions: [{ id: "waiting" }], more: true });
+  expect(await page({ spaceId: "s1", section: "needsYou", limit: 1, offset: 1 })).toMatchObject({ sessions: [{ id: "failed" }], more: false });
+  expect(await page({ spaceId: "s2", section: "newResults" })).toMatchObject({ sessions: [{ id: "result", teammateId: "mira" }], more: false });
+});
+
 describe("session.seen", () => {
   /** A finished turn as the Mac logs it: what was said, the answer, then events that draw no row. */
   const turn = () => [
@@ -653,6 +678,34 @@ describe("session.options", () => {
     expect(o.agent.models).toEqual([{ id: null, label: "composer-2" }]);
   });
 
+  it("offers Claude Ultra only where its handshake says the model can run it, and says Max while ultracode is not applied", async () => {
+    const init = (model: string, ultra: { ultracodeAvailable?: boolean; ultracodeApplied?: boolean } = {}) =>
+      sessionEvent("init", { providerSessionId: "p1", model, tools: [], cwd: "/tmp", ...ultra });
+    const opus = (effort: string, ...events: ReturnType<typeof init>[]) =>
+      options(session("u", "s1", { agentKind: "claude", model: "claude-opus-5-5", effort }), { "sessions.events": eventsOf(events.map((e) => stored("u", e))) as never });
+    const ids = (o: Awaited<ReturnType<typeof opus>>) => o.agent.models.find((m) => m.id === "claude-opus-5-5")!.efforts?.map((e) => e.id);
+
+    expect(ids(await opus("high", init("claude-opus-5-5")))).not.toContain("ultra");
+    const offered = await opus("ultra", init("claude-opus-5-5", { ultracodeAvailable: true, ultracodeApplied: false }));
+    expect(ids(offered)).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    expect(offered.effort).toBe("max");
+    // The answers arrive a round trip after the handshake, and a later handshake on the same model keeps them.
+    const kept = await opus("ultra", init("claude-opus-5-5", { ultracodeAvailable: true, ultracodeApplied: true }), init("claude-opus-5-5"));
+    expect(ids(kept)).toContain("ultra");
+    expect(kept.effort).toBe("ultra");
+    // Another model has to earn them again.
+    const moved = await opus("ultra", init("claude-opus-5-5", { ultracodeAvailable: true, ultracodeApplied: true }), init("claude-sonnet-5-5"));
+    expect(ids(moved)).not.toContain("ultra");
+    expect(moved.effort).toBe("max");
+  });
+
+  it("offers Codex Ultra where its catalog lists it, and reports it as asked", async () => {
+    const models = [{ id: "gpt-6-astra", label: "GPT-6 Astra", isDefault: true, efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "low" }];
+    const o = await options(session("cx", "s1", { agentKind: "codex", model: "gpt-6-astra", effort: "ultra" }), { "agents.probe": () => [probeRow("codex", { models })] });
+    expect(o.agent.models.find((m) => m.id === "gpt-6-astra")!.efforts?.at(-1)).toEqual({ id: "ultra", label: "Ultra" });
+    expect(o.effort).toBe("ultra");
+  });
+
   it("answers at once on the curated models while no probe has answered, and asks only the session's agent", async () => {
     const never = new Promise<never>(() => {});
     const asked: unknown[] = [];
@@ -719,6 +772,19 @@ describe("session.configure", () => {
     expect(both).toMatchObject({ ok: true, result: { model: "claude-sonnet-5", modelLabel: "Sonnet 5", effort: "max" } });
     await configure({ effort: null });
     expect(set).toEqual([{ model: "claude-sonnet-5", effort: "max" }, { effort: null }]);
+  });
+
+  it("takes Claude Ultra once the handshake says the model can run it", async () => {
+    const s = session("c", "s1", { agentKind: "claude", model: "claude-opus-5-5", effort: "high" });
+    const set: unknown[] = [];
+    const events = (ultracodeAvailable: boolean) => eventsOf([stored("c", sessionEvent("init", { providerSessionId: "p1", model: "claude-opus-5-5", tools: [], cwd: "/tmp", ultracodeAvailable }))]);
+    const configure = (ultracodeAvailable: boolean) => attempt(api(), fakeRpc({ sessions: [s], items: [], settings: {} }, {
+      "sessions.events": events(ultracodeAvailable) as never,
+      "sessions.setOptions": ((p: { id: string } & Record<string, unknown>) => { const { id: _id, ...o } = p; set.push(o); return { ...s, ...o }; }) as never,
+    }), "session.configure", { id: s.id, effort: "ultra" });
+    expect(await configure(false)).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
+    expect(await configure(true)).toMatchObject({ ok: true });
+    expect(set).toEqual([{ effort: "ultra" }]);
   });
 
   it("refuses what the agent does not offer, and changes nothing for it", async () => {
@@ -1151,7 +1217,7 @@ describe("session.subagents", () => {
 describe("session.info", () => {
   const home = homedir();
   const totals = (extra: Record<string, number> = {}) => ({
-    costUsd: 0, reportedUsd: 0, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 0, sessions: 1, unmeasuredSessions: 0, ...extra,
+    costUsd: 0, reportedUsd: 0, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 0, sessions: 1, unmeasuredSessions: 0, runtimeMs: 0, ...extra,
   });
   function rig(rows: { id: string; totals: ReturnType<typeof totals> }[], log: StoredSessionEvent[] = [], branch: string | null = "theme-mode") {
     const asked: unknown[] = [];
@@ -1397,7 +1463,7 @@ describe("usage.get", () => {
   ];
   const row = (id: string, costUsd: number, title = "Session"): UsageSessionRow => ({
     id, title, spaceId: "s1", spaceName: "Space s1", agentKind: "claude", model: null, createdAt: 0, updatedAt: 0,
-    totals: { costUsd, reportedUsd: costUsd, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 1, sessions: 1, unmeasuredSessions: 0 },
+    totals: { costUsd, reportedUsd: costUsd, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 1, sessions: 1, unmeasuredSessions: 0, runtimeMs: 0 },
   });
   const month = {
     sessions: [row("a", 1), row("b", 7), row("c", 0), row("d", 3, "Its own title"), row("e", 5), row("f", 2), row("g", 4)],

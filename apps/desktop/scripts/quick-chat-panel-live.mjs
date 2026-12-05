@@ -264,12 +264,11 @@ try {
   row("chat", "the Realm window put up no card for it", await app.page.eval(`document.querySelector(".quick-chat") === null`), (await app.page.eval(`document.querySelector(".quick-chat") === null`)));
 
   /* ── pictures ────────────────────────────────────────────────────────────────────────────── */
-  for (const mode of ["dark", "light"]) for (const look of ["plain", "glass"]) {
+  for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
-    await api.call("settings.set", { key: "ui.look", value: look });
     await close();
     await open();
-    await until(() => panelPage.eval(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.hasAttribute("data-glass") === ${look === "glass"}`), 15_000, `the panel in ${mode} ${look}`);
+    await until(() => panelPage.eval(`document.documentElement.dataset.mode === ${js(mode)}`), 15_000, `the panel in ${mode}`);
     await sleep(400);
     const { data } = await panelPage.send("Page.captureScreenshot", { format: "png" });
     const flat = await panelPage.eval(`(async () => {
@@ -285,12 +284,11 @@ try {
       g.drawImage(img, 0, 0);
       return { png: cv.toDataURL("image/png").split(",")[1], groundAlpha: ground[3], size: [img.width, img.height] };
     })()`);
-    const file = path.join(OUT_DIR, `panel-${mode}-${look}.png`);
+    const file = path.join(OUT_DIR, `panel-${mode}.png`);
     fs.writeFileSync(file, Buffer.from(flat.png, "base64"));
-    row("picture", `${mode} ${look}`, { file: path.basename(file), groundAlpha: flat.groundAlpha, size: flat.size }, look === "plain" ? flat.groundAlpha === 255 : flat.groundAlpha < 255);
+    row("picture", mode, { file: path.basename(file), groundAlpha: flat.groundAlpha, size: flat.size }, flat.groundAlpha === 255);
   }
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
-  await api.call("settings.set", { key: "ui.look", value: "plain" });
   await close();
   console.log(`KEYBOARD BACK after ${Date.now() - t0} ms (the panel was key for the chat and the pictures)`);
 

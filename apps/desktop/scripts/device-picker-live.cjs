@@ -83,7 +83,7 @@ async function clickAt(wc, x, y) {
 async function main() {
   const snap = await readAxSnapshot(SIM_URL);
   if (!snap || snap.elements.length === 0) {
-    console.log(`SKIP no device tree at ${SIM_URL}/ax — boot a simulator and run \`npx serve-sim@latest --detach <udid>\``);
+    console.log(`SKIP no device tree at ${SIM_URL}/ax — boot a simulator and run \`npx serve-sim@0.1.49 --detach <udid>\``);
     return;
   }
   log(`device tree: ${snap.elements.length} elements in a ${snap.screen.width}×${snap.screen.height} point screen`);

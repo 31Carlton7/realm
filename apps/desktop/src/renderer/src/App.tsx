@@ -6,6 +6,7 @@ import { Sidebar } from "./components/sidebar/Sidebar";
 import { Rail } from "./components/sidebar/Rail";
 import { WindowLead } from "./components/sidebar/WindowLead";
 import { SidePaneToggle } from "./components/SidePaneToggle";
+import { SessionPill } from "./components/SessionPill";
 import { closeTab } from "./components/pane-close";
 import { NewSpaceSheet } from "./components/sidebar/NewSpaceSheet";
 import { NewProfileSheet } from "./components/profiles/NewProfileSheet";
@@ -23,6 +24,7 @@ import { ActivitySheet } from "./components/ActivitySheet";
 import { WhatsNewBridge, WhatsNewSheet } from "./components/WhatsNewSheet";
 import { CommandPalette } from "./components/CommandPalette";
 import { Toasts } from "./components/Toasts";
+import { ApprovalStack } from "./components/ApprovalStack";
 import { AppPickerBridge } from "./app-pick/AppPicker";
 import { QuickChat } from "./components/QuickChat";
 import { MediaViewer } from "./components/viewer/MediaViewer";
@@ -36,7 +38,8 @@ import { PaneHost } from "./components/PaneHost";
 import { getTerminalHub } from "./panes/terminal-hub";
 import { getBrowserBridges } from "./panes/browser/browser-client";
 import { persistBrowserPages } from "./panes/browser/persist-pages";
-import { Onboarding } from "./components/Onboarding";
+import { Onboarding, OnboardingChrome, OnboardingSidebar } from "./components/Onboarding";
+import { OnboardingArtContext } from "./components/OnboardingArt";
 import { StoreContext, createAppStore, memoryRepoKey, useApp, useAppStore, whenBooted, type AppState } from "./state/store";
 import { drawnShare, panelPlace } from "./state/view-room";
 import { useStore, type StoreApi } from "zustand";
@@ -53,7 +56,6 @@ import { installCaret } from "./caret";
 import { dropScrollForReload, keepScrollForReload } from "./panes/scroll-memory";
 import { unloadRefusal } from "./unload-guard";
 import "./panes";
-import { GlassRoot } from "./glass/GlassDefs";
 
 /**
  * The rail, the sidebar column and the content beside it (Plan 27).
@@ -76,29 +78,38 @@ export function AppShell() {
   // its slide and the head row's clip are all this number: one variable on the shell, read by
   // everything that has to agree with it.
   const width = useApp((s) => s.sidebarWidth);
-  /* First run takes the whole window. Nothing in the rail or the sidebar works before a space exists
-     — the destinations need one, and the list has nothing in it — so while onboarding is up they are
-     away, and what someone sees on their first launch is the one page that is asking them something. */
-  const firstRun = useApp((s) => s.booted && s.spaces.length === 0);
+  const firstRun = useApp((s) => s.booted && s.onboardingPending);
+  const readySpace = useApp((s) => !s.onboardingPending && s.onboardingSessionId !== null &&
+    s.sessions[s.onboardingSessionId]?.spaceId === s.activeSpaceId
+    ? s.spaces.find((space) => space.id === s.activeSpaceId) ?? null : null);
+  const onboardingArtActive = useApp((s) => s.onboardingPending || s.onboardingSessionId !== null);
+  const onboardingArt = useMemo(() => onboardingArtActive ? { current: null as HTMLImageElement | null } : null, [onboardingArtActive]);
   return (
-    <div className="app" data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
+    <div className={readySpace ? "app onboarding-ready-shell" : "app"} data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
       data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}
       style={{ "--sidebar-w": `${width}px` } as CSSProperties}>
-      <Rail />
-      {/* Mounted whether or not it is showing, so collapsing is a MOVE rather than an unmount —
-          there is no exit animation for an element React has already removed. `inert` is what makes
-          that safe: a hidden sidebar must not answer the keyboard or a screen reader just because it
-          is still in the tree. The cost is that a collapsed sidebar keeps its store subscriptions
-          live, which is a list of a few rows re-rendering in the background and the price of the
-          thing sliding instead of vanishing. */}
-      <Sidebar collapsed={collapsed} />
-      {/* App-level pages, over the workspace and never inside it — but inside the column the panes
-          are in, so the page's box IS the panes' box: it cannot be a frame behind or ahead of them
-          while the sidebar moves, which it was as a window-fixed layer with an inset of its own. */}
-      <main className="main"><Main /><PageOverlay /></main>
+      {!firstRun && !readySpace && <Rail />}
+      {readySpace && <OnboardingChrome space={readySpace} ready />}
+      <div className="workspace-frame">
+        {/* Mounted whether or not it is showing, so collapsing is a MOVE rather than an unmount —
+            there is no exit animation for an element React has already removed. `inert` is what makes
+            that safe: a hidden sidebar must not answer the keyboard or a screen reader just because it
+            is still in the tree. The cost is that a collapsed sidebar keeps its store subscriptions
+            live, which is a list of a few rows re-rendering in the background and the price of the
+            thing sliding instead of vanishing. */}
+        {!firstRun && !readySpace && <Sidebar collapsed={collapsed} />}
+        {readySpace && <OnboardingSidebar space={readySpace} />}
+        {/* App-level pages, over the workspace and never inside it — but inside the column the panes
+            are in, so the page's box IS the panes' box: it cannot be a frame behind or ahead of them
+            while the sidebar moves, which it was as a window-fixed layer with an inset of its own. */}
+        <main className="main">
+          <OnboardingArtContext.Provider value={onboardingArt}><Main /></OnboardingArtContext.Provider>
+          <PageOverlay />
+        </main>
+      </div>
       {/* After the panes: see WindowLead on why document order is what keeps its buttons clickable. */}
-      <WindowLead folded={folded} />
-      <SidePaneToggle />
+      {!firstRun && !readySpace && <WindowLead folded={folded} />}
+      {!firstRun && !readySpace && <SidePaneToggle />}
     </div>
   );
 }
@@ -131,10 +142,7 @@ function useSidebarCut(collapsed: boolean): boolean {
 /**
  * Whether the sidebar has finished folding away, not just been asked to.
  *
- * Two things change hands at that moment rather than at the click: the frame's rim and its corner,
- * which are the column's while any of it is on screen and the panes' once none is
- * (`data-sidebar-folded`), and the toggle, which the column's own head row carries out and the
- * window's lead takes over once the column is gone. Opening hands both back at once. The wait is the
+ * The window lead shows the toggle once the sidebar is gone. The wait is the
  * column's own transition, read off it, so under reduced motion — which has none — and on a cut
  * (`useSidebarCut`), it folds at once, before the frame is drawn.
  */
@@ -351,7 +359,7 @@ export function RubberBandBridge() {
 }
 
 /** Writes the active space's palette to :root; lives under the store provider so it can read state. */
-export function ThemeBridge() {
+export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
   const color = useApp((s) => s.activeSpace()?.color ?? null);
   const pref = useApp((s) => s.themePref);
   const themes = useApp((s) => s.themeNames);
@@ -364,17 +372,19 @@ export function ThemeBridge() {
   const cursorStyle = useApp((s) => s.terminalCursorStyle);
   const terminalScheme = useApp((s) => s.terminalColors);
   const clearOverPicture = useApp((s) => s.clearOverPicture);
+  const prompterFollowsPane = useApp((s) => s.prompterFollowsPane);
   const themeBubble = useApp((s) => s.themeBubble);
   /* The page zoom, onto `:root` as a number the stylesheet multiplies by. Chromium already scales
      every px when you press ⌘−; what this buys is the surfaces that should give up MORE than their
      share when you do — the prompter's column, today. */
   useZoom();
-  const mode = useApplyTheme({ color, pref, themes, overrides, contrast, fonts, groundAlpha, paneAlpha });
+  const mode = useApplyTheme({ color, pref, themes, overrides, contrast, fonts, groundAlpha, paneAlpha, pinDark });
   useEffect(() => {
     const root = document.documentElement;
     root.toggleAttribute("data-clear-over-picture", clearOverPicture);
     root.toggleAttribute("data-theme-bubble", themeBubble);
-  }, [clearOverPicture, themeBubble]);
+    root.toggleAttribute("data-prompter-follows-pane", prompterFollowsPane);
+  }, [clearOverPicture, themeBubble, prompterFollowsPane]);
   // xterm reads its font once, at construction, so a terminal already on screen would keep the old
   // face. A plain effect, not a layout one: it has to run AFTER useApplyTheme has written
   // --font-mono, because the hub reads the computed value off :root.
@@ -396,12 +406,10 @@ export function ThemeBridge() {
   // colour every other surface in the window is using, and the same read the picker already makes.
   // Every input `useApplyTheme` takes is a dependency: any one of them can move the accent.
   useEffect(() => {
-    const accent = getComputedStyle(document.documentElement).getPropertyValue("--rl-accent").trim();
-    // Empty under jsdom, which loads no stylesheet — so a test renders this component and pushes
-    // nothing, rather than pushing a colour that is not one.
-    if (accent) getBrowserBridges().host.setAccent(accent);
-  }, [color, pref, themes, overrides, contrast, fonts, groundAlpha, paneAlpha]);
-  return <GlassRoot />;
+    const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    if (accent) window.realm?.browser?.setAccent?.(accent);
+  }, [color, mode, themes, overrides, contrast, fonts, groundAlpha, paneAlpha]);
+  return null;
 }
 
 /**
@@ -495,6 +503,7 @@ export function Main() {
   const spaceId = useApp((s) => s.activeSpaceId);
   const booted = useApp((s) => s.booted);
   const spaces = useApp((s) => s.spaces);
+  const onboardingPending = useApp((s) => s.onboardingPending);
   const focusedLeafId = useApp((s) => s.focusedLeafId);
   const focusLeaf = useApp((s) => s.focusLeaf);
   const closeFromLayout = useApp((s) => s.closeFromLayout);
@@ -507,6 +516,7 @@ export function Main() {
   const equalizeSplit = useApp((s) => s.equalizeSplit);
   const zoomedLeafId = useApp((s) => s.view?.zoomedLeafId ?? null);
   const sidePanesHidden = useApp((s) => s.sidePanesHidden);
+  const sessionHidden = useApp((s) => s.sessionHidden);
   const view = useApp((s) => s.view);
   const viewRoom = useApp((s) => s.viewRoom);
   const setViewRoom = useApp((s) => s.setViewRoom);
@@ -533,20 +543,16 @@ export function Main() {
   // profile switched); `teammates.changed` keeps each one current after that.
   const refreshTeammates = useApp((s) => s.refreshTeammates);
   const hydrateTeamGroupFolds = useApp((s) => s.hydrateTeamGroupFolds);
-  const hydrateTeamAccessClosed = useApp((s) => s.hydrateTeamAccessClosed);
   const spaceIds = spaces.map((sp) => sp.id).join(" ");
   useEffect(() => { if (booted) run(() => refreshTeammates()); }, [booted, spaceIds, run, refreshTeammates]);
   useEffect(() => { if (booted) run(() => hydrateTeamGroupFolds()); }, [booted, run, hydrateTeamGroupFolds]);
-  useEffect(() => { if (booted) run(() => hydrateTeamAccessClosed()); }, [booted, run, hydrateTeamAccessClosed]);
-  // First run (W4): no spaces at all — the onboarding sheet, not a sentence pointing at a "+". It is
-  // gated on `booted` because an unbooted store also has zero spaces, and on the space COUNT rather than
-  // `activeSpaceId`, so it can never come back for someone who already has spaces.
-  if (booted && spaces.length === 0) return <Onboarding />;
+  if (booted && onboardingPending) return <Onboarding />;
   if (!spaceId) return <div className="pane-placeholder muted">Create a space with the + in the sidebar.</div>;
   return (
     <>
       <PaneHost layout={layout ?? emptyLayout()} items={items} focusedLeafId={focusedLeafId}
         zoomedLeafId={zoomedLeafId} sidePanesHidden={sidePanesHidden}
+        sessionHidden={sessionHidden} sessionPill={<SessionPill />}
         panelPlace={place} panelShare={drawnShare({ layout, view })} covered={covered}
         onRoom={setViewRoom} onResizePanel={resizePanel}
         // Read with the room it was measured in, which is why `viewRoom` is subscribed above.
@@ -770,6 +776,8 @@ export function App() {
         if (st.memoryRepoLog[memoryRepoKey(owner)]) st.run(() => st.refreshMemoryRepoLog(owner));
       }
     });
+    const offLibraryDetails = rpc().on("library.details.changed", () =>
+      store.setState((s) => ({ libraryRevision: s.libraryRevision + 1 })));
     // A memory file the library wrote — one outside Realm included, which no space's event covers.
     const offMemLib = rpc().on("memory.library.changed", () => store.getState().memoryLibraryChanged());
     const offB = subscribeAgentPanes(store, (event, fn) => rpc().on(event, fn));
@@ -929,7 +937,7 @@ export function App() {
     window.addEventListener("dragover", swallowDrop);
     window.addEventListener("drop", swallowDrop);
     return () => {
-      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offMC(); offCO(); offCD(); offC();
+      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offMC(); offCO(); offCD(); offC();
       window.removeEventListener("pagehide", onPageHide);
       offUnload?.();
       window.removeEventListener("dragover", swallowDrop);
@@ -968,6 +976,7 @@ export function App() {
       <SpaceOverview />
       {/* What the window has to say, at its foot and over everything: a failed action, a receipt. */}
       <Toasts />
+      <ApprovalStack />
       {/* Select in Realm: the element picker over this window, above everything it can point at. */}
       <AppPickerBridge />
     </StoreContext.Provider>

@@ -1,8 +1,8 @@
 /** Shared in-memory Api fake for renderer tests (store, sidebar, palette). Not a test file itself. */
 import { type CalendarAccess, CHILDREN_PAGE, COMPUTER_FORBIDDEN_BUNDLE_IDS, DEFAULT_FAILOVER_POLICY, LIBRARY_PAGE_SIZE, MCP_SECRET_STORAGE_NOTE, MEMORY_DOC_MAX, type ElementChip, type PlanLimits, type QueuedPrompt, type Goal, type UnlockedEggPack, type UnlockPolicy, unlockPolicyRank, sessionListRow } from "@realm/contracts";
-import type { MoveOptions, PendingMove, GuideProgress, Lecture, MeetingNotesList, PlynnMeeting, AgentsFileState, Attachment, BrowserCredential, Passkey, Checkpoint, DiffSummary, Environment, FileDiff, GitInfo, IconAsset, ImportApplyParams, ImportResult, ImportScan, Item, McpCall, McpServer, McpSignInOptions, McpTool, MemoryClaudeBackfill, MemoryClaudeImport, MemoryRemoteCheck, MemoryRepoCommit, MemoryRepoState, MemorySources, MemoryState, Notification, Profile, Project, RestorePreview, ReviewResult, DelegatedRun, Session, Ship, ShipResult, InstalledFont, CatalogFont, Skill, SkillResource, StoredTheme, EditorTheme, Space, StoredSessionEvent, StreamedMessage, WorktreeStatus, SkillSource, DocumentWorkspace, Run, RunAttempt, FailoverPolicy, LibraryEntry, UserCommand, Script, ScriptInput, SandboxState, ProjectGrepResult, ProjectFilesResult, InstalledEditor } from "@realm/contracts";
+import type { MoveOptions, PendingMove, GuideProgress, Lecture, MeetingNotesList, PlynnMeeting, AgentsFileState, Attachment, BrowserCredential, Passkey, Checkpoint, DiffSummary, Environment, FileDiff, GitInfo, IconAsset, ImportApplyParams, ImportResult, ImportScan, Item, McpCall, McpServer, McpSignInOptions, McpTool, MemoryClaudeBackfill, MemoryClaudeImport, MemoryRemoteCheck, MemoryRepoCommit, MemoryRepoState, MemorySources, MemoryState, Notification, Profile, Project, RestorePreview, ReviewResult, DelegatedRun, DelegationGroup, Session, Ship, ShipResult, InstalledFont, CatalogFont, Skill, SkillResource, StoredTheme, EditorTheme, Space, StoredSessionEvent, StreamedMessage, WorktreeStatus, SkillSource, DocumentWorkspace, Run, RunAttempt, FailoverPolicy, LibraryEntry, UserCommand, Script, ScriptInput, SandboxState, ProjectGrepResult, ProjectFilesResult, InstalledEditor } from "@realm/contracts";
 import type { AddMcpServerInput, AgentProbe, Api, BranchList, CredentialStatus, DelegableModels, McpTestResult, PickedAttachment, UpdateMcpServerInput } from "./store";
-import { artifactTypeOf, basenameOf, expandCommand, extOf, LIBRARY_ADD_MAX, mimeForPath, nextFireOf, rankPaths, type InstalledApp, type LibraryAddInput, type LibraryAddResult, type MentionRef } from "@realm/contracts";
+import { artifactTypeOf, basenameOf, libraryFilterKey, type LibraryBrowseEntry, expandCommand, extOf, LIBRARY_ADD_MAX, mimeForPath, nextFireOf, rankPaths, type InstalledApp, type LibraryAddInput, type LibraryAddResult, type MentionRef } from "@realm/contracts";
 import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, StorageReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
 import { TEAMMATE_CLOCK_PROMPT, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
@@ -11,7 +11,7 @@ import { RpcError } from "../rpc/client";
 
 /** Zeroed usage totals — the shape every row of a `UsageSummary` carries. */
 export const usageTotals = (extra: Partial<UsageTotals> = {}): UsageTotals =>
-  ({ costUsd: 0, reportedUsd: 0, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 0, sessions: 0, unmeasuredSessions: 0, ...extra });
+  ({ costUsd: 0, reportedUsd: 0, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 0, sessions: 0, unmeasuredSessions: 0, runtimeMs: 0, ...extra });
 
 /** A summary with nothing in it — the "no agent has run yet" answer, which is what a fresh home
  *  really returns and therefore what the panel's empty state must be tested against. */
@@ -36,11 +36,11 @@ export function defaultResourcePolicies(): ResourcePolicies {
 
 export const emptyUsageSummary = (extra: Partial<UsageSummary> = {}): UsageSummary => ({
   from: 0, to: 0, bucket: "day", buckets: [], totals: usageTotals(), series: [],
-  breakdowns: { agent: [], model: [], space: [], environment: [] },
+  breakdowns: { agent: [], model: [], space: [], environment: [], host: [] },
   sessions: [],
   activity: { toolCalls: 0, userMessages: 0, errors: 0, mcpCalls: 0, mcpFailures: 0, mcpMedianMs: 0, topTools: [], topMcpServers: [] },
   budget: { budget: { monthlyUsd: null, thresholds: [0.5, 0.8, 1], includeEstimated: true }, monthSpendUsd: 0, monthStart: 0, projectedUsd: null },
-  unmeasuredKinds: [], unpricedModels: [], unsplitTokens: 0, mainLoopOnlySessions: 0,
+  unmeasuredKinds: [], unpricedModels: [], unsplitTokens: 0, mainLoopOnlySessions: 0, outside: null,
   ...extra,
 });
 
@@ -305,6 +305,8 @@ export type FakeData = {
   memorySources?: Record<string, MemorySources>;
   /** What the next `pickFiles()` answers with; consumed by the call (queue, not a constant). */
   pickFiles?: PickedAttachment[];
+  /** When the Library was last looked at, as `openLibrary` answers it; a file newer than this is new. */
+  librarySeenSince?: number | null;
   /** What the next `pickFolders()` answers with — main's folder picker, already described. Consumed
    *  by the call, like `pickFiles`. */
   pickFolders?: PickedAttachment[];
@@ -363,7 +365,7 @@ export type FakeData = {
    *  that kept one would be a fake that could pass a test main fails. p1's unless named. */
   passkeys?: (Passkey & { profileId?: string })[];
   /** Toasts main actually posted, in order — an OUTPUT, read as `api.data.shownNotifications`. */
-  shownNotifications?: { id: string; title: string; body: string | null }[];
+  shownNotifications?: { id: string; title: string; body: string | null; answer?: { sessionId: string; requestId: string } | null }[];
   /** The dock badge's last pushed value — also an output. Starts at 0, like a fresh dock. */
   badgeCount?: number;
   /** Whether main would say the Realm window is focused, i.e. whether a requested toast is actually
@@ -397,7 +399,7 @@ export type FakeData = {
   mcpToolsError?: Record<string, string | null>;
   /** How `mcp.oauth.start` answers per server id: refused for want of a registration (the sign-in
    *  sheet's cue), or connected with the GitHub CLI. Absent = a browser URL. */
-  mcpOauthStart?: Record<string, "no-registration" | "cli">;
+  mcpOauthStart?: Record<string, "no-registration" | "registration-refused" | "cli">;
   /** What `mcp.oauth.options` answers per server id. Absent = a server Realm knows nothing about. */
   mcpSignInOptions?: Record<string, McpSignInOptions>;
   /** Set = `mcp.oauth.useCli` refuses with this sentence. */
@@ -448,6 +450,7 @@ export type FakeData = {
   reviews?: Record<string, ReviewResult | null>;
   /** The delegation engine's live registry by delegating session id — what `delegation.running` answers. */
   delegatedRuns?: Record<string, DelegatedRun[]>;
+  delegationGroups?: Record<string, DelegationGroup[]>;
   /** Each lead session's sub-agents — what `delegation.children` answers. */
   delegatedChildren?: Record<string, DelegatedChild[]>;
   dismissedSubagents?: Record<string, string[]>;
@@ -622,6 +625,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     agentsFiles: overrides.agentsFiles ?? {},
     memorySources: overrides.memorySources ?? {},
     pickFiles: overrides.pickFiles ?? [],
+    librarySeenSince: overrides.librarySeenSince ?? null,
     pickFolders: overrides.pickFolders ?? [],
     agentProbe: overrides.agentProbe ?? [{ kind: "fake", available: true, version: "fake", loggedIn: true, reason: null }],
     failover: overrides.failover ?? DEFAULT_FAILOVER_POLICY,
@@ -716,6 +720,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     notifications: overrides.notifications ?? [],
     reviews: overrides.reviews ?? {},
     delegatedRuns: overrides.delegatedRuns ?? {},
+    delegationGroups: overrides.delegationGroups ?? {},
     delegatedChildren: overrides.delegatedChildren ?? {},
     dismissedSubagents: overrides.dismissedSubagents ?? {},
     delegableModels: overrides.delegableModels ?? { models: [], own: { kind: "claude", label: "Fable 5.1" } },
@@ -785,6 +790,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
   const updateWatchers = new Set<(status: UpdateStatus) => void>();
   const calendarWatchers = new Set<(access: CalendarAccess | null) => void>();
   let opensMeetings = true;
+  const libraryStars = new Map<string, Set<string>>();
   const api: FakeApi = {
     calls, disposed, destroyedBrowserViews, sent, savedScripts, queuedPrompts, planLimitRows, mcpWrites, importApplied, delays: {}, onCreateTerminal: null, data,
     emitUpdateStatus: (status) => { data.updateStatus = status; for (const cb of updateWatchers) cb({ ...status }); },
@@ -894,6 +900,10 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       (data.documentFiles[documentsId] ??= {})[path] = text;
       return { path, hash: `h:${text.length}:${text}` };
     },
+    createDocumentFolder: async (documentsId, path) => {
+      calls.push(`createDocumentFolder:${documentsId}:${path}`);
+      return { path };
+    },
     renameDocumentFile: async (documentsId, from, to) => {
       calls.push(`renameDocumentFile:${documentsId}:${from}:${to}`);
       const files = (data.documentFiles[documentsId] ??= {});
@@ -986,6 +996,58 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         : matching.filter((a) => a.ts < before.ts || (a.ts === before.ts && a.id < before.id));
       const total = collapse(scoped).length;
       return { entries: after.slice(0, q.limit ?? LIBRARY_PAGE_SIZE), total };
+    },
+    openLibrary: async (profileId) => {
+      calls.push(`openLibrary:${profileId}`);
+      return { seenSince: data.librarySeenSince };
+    },
+    browseLibrary: async (q) => {
+      calls.push(`browseLibrary:${q.profileId}:${libraryFilterKey(q.filter ?? { by: "recents" })}:${q.sort ?? "modified"}:${q.query ?? ""}`);
+      await wait("browseLibrary");
+      const needle = (q.query ?? "").trim().toLowerCase();
+      const matching = data.artifacts.filter((a) => a.name.toLowerCase().includes(needle)
+        && (a.spaceId === null ? data.addedProfiles[a.id] === q.profileId : data.spaces.find((x) => x.id === a.spaceId)?.profileId === q.profileId));
+      const facets = new Map<string, Map<string, LibraryBrowseEntry>>();
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      for (const a of [...matching].sort((a, b) => b.ts - a.ts || b.id.localeCompare(a.id))) {
+        const type = artifactTypeOf(a.ext);
+        const fileKind = a.path.endsWith("/") ? "folder"
+          : a.ext === "pdf" ? "pdf"
+          : a.ext === "html" || a.ext === "htm" ? (a.path.includes("/guides/") || a.name.endsWith(".guide.html") ? "guide" : "web")
+          : type === "document" || type === "image" || type === "video" ? type : "other";
+        const starred = libraryStars.get(q.profileId)?.has(a.path) ?? false;
+        const day = a.ts >= today.getTime() ? "today" : "older";
+        const entry: LibraryBrowseEntry = { ...a, fileKind, starred, day, ...(q.seenSince != null && a.ts > q.seenSince ? { isNew: true } : {}) };
+        for (const key of ["recents", a.kind === "output" ? "sessions" : "you", `kind:${fileKind}`,
+          ...(starred ? ["starred"] : []), ...(a.spaceId ? [`space:${a.spaceId}`] : [])]) {
+          if (!facets.has(key)) facets.set(key, new Map());
+          const files = facets.get(key)!;
+          const identity = `${a.kind}:${a.path}`;
+          if (!files.has(identity)) files.set(identity, entry);
+        }
+      }
+      const selected = facets.get(libraryFilterKey(q.filter ?? { by: "recents" }));
+      const entries = [...selected?.values() ?? []];
+      const keyOf = (entry: LibraryBrowseEntry) => q.sort === "name" ? entry.name.toLowerCase() : q.sort === "kind" ? entry.fileKind : entry.ts;
+      if (q.sort === "name" || q.sort === "kind") entries.sort((a, b) =>
+        String(keyOf(a)).localeCompare(String(keyOf(b))) || a.id.localeCompare(b.id));
+      const before = q.before;
+      const start = before ? entries.findIndex((entry) => keyOf(entry) === before.key && entry.id === before.id) + 1 : 0;
+      const limit = q.limit ?? LIBRARY_PAGE_SIZE;
+      const visible = entries.slice(start, start + limit);
+      const last = visible.at(-1);
+      const days: Record<string, number> = {};
+      for (const entry of entries) days[entry.day] = (days[entry.day] ?? 0) + 1;
+      return { entries: visible, total: entries.length, counts: Object.fromEntries([...facets].map(([key, files]) => [key, files.size])),
+        days, next: last && start + limit < entries.length ? { id: last.id, key: keyOf(last) } : null };
+    },
+    starLibraryFile: async ({ profileId, path, starred }) => {
+      if (!libraryStars.has(profileId)) libraryStars.set(profileId, new Set());
+      const stars = libraryStars.get(profileId)!;
+      if (starred) stars.add(path);
+      else stars.delete(path);
+      return { starred };
     },
     addLibraryFiles: async (input) => {
       calls.push(`addLibraryFiles:${input.profileId}:${input.folders ? "folders:" : ""}${input.paths.join(",")}`);
@@ -1217,6 +1279,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         ...(env ? { environmentId: env.id, cwd: env.path } : {}) });
       data.sessions.push(s);
       calls.push(`createSession:${input.agentKind}`);
+      // Mirrors the server: an unlisted session has no item until it is kept.
+      if (input.unlisted) return { session: s, itemId: null as unknown as string };
       const it = item(`i${++n}`, input.spaceId, { kind: "session", title: s.title, refId: s.id }); (data.items[input.spaceId] ??= []).push(it);
       return { session: s, itemId: it.id };
     },
@@ -1232,7 +1296,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       data.sessions = data.sessions.filter((x) => x.id !== id);
       for (const [sid, rows] of Object.entries(data.items)) data.items[sid] = rows.filter((x) => x.refId !== id);
     },
-    sendMessage: async (id, text, attachments, mentions, elements, delivery, sessionRefs, mentionRefs, tabs) => {
+    sendMessage: async (id, text, attachments, mentions, elements, delivery, sessionRefs, mentionRefs, tabs, afterGroupId) => {
+      if (afterGroupId) calls.push(`sendAfterGroup:${id}:${afterGroupId}`);
       calls.push(`sendMessage:${id}=${text}${attachments.length ? ` +[${attachments.map((a) => `${a.path}:${a.mime}`).join(",")}]` : ""}`);
       sent.push({ id, text, attachments, ...(mentions.length ? { mentions } : {}), ...(elements?.length ? { elements } : {}), ...(sessionRefs?.length ? { sessionRefs } : {}), ...(mentionRefs?.length ? { mentionRefs } : {}), ...(tabs?.length ? { tabs } : {}), ...(delivery && delivery !== "auto" ? { delivery } : {}) });
     },
@@ -1240,10 +1305,6 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     previewTab: async (_sessionId, tab) => {
       calls.push(`previewTab:${tab.itemId}`);
       return data.tabCards[tab.itemId] ?? { ...tab, bytes: 0, truncated: false, closed: true };
-    },
-    cleanDictation: async (text) => {
-      calls.push(`cleanDictation:${text}`);
-      return { outcome: "cleaned", text };
     },
     mentionFiles: async (sessionId, query, limit) => {
       calls.push(`mentionFiles:${sessionId}:${query}`);
@@ -1576,7 +1637,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const entries = data.savedEntries.filter((e) => data.savedTurns[e.sessionId]?.includes(e.seq));
       return { entries, total: entries.length };
     },
-    respondPermission: async (id, requestId, decision) => { calls.push(`respondPermission:${id}:${requestId}:${decision}`); },
+    respondPermission: async (id, requestId, decision, _answers, scope) => { calls.push(`respondPermission:${id}:${requestId}:${decision}${scope ? `:${scope}` : ""}`); },
     setSessionOptions: async (id, o) => {
       calls.push(`setSessionOptions:${id}`);
       const i = data.sessions.findIndex((x) => x.id === id); if (i < 0) throw new Error(`no session ${id}`);
@@ -2275,6 +2336,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     startMcpOauth: async (id) => {
       calls.push(`startMcpOauth:${id}`);
       if (data.mcpOauthStart[id] === "no-registration") throw new RpcError("MCP_OAUTH_NO_REGISTRATION", "GitHub issues no client to apps it has not met.");
+      if (data.mcpOauthStart[id] === "registration-refused") throw new RpcError("MCP_OAUTH_REGISTRATION_REFUSED", "Figma only accepts listed apps for sign-in, so Realm can't sign in to it this way yet (HTTP 403).");
       if (data.mcpOauthStart[id] === "cli") { connectFake(id, "cli"); return { authUrl: null }; }
       return { authUrl: `https://oauth.example/authorize?server=${id}` };
     },
@@ -2388,7 +2450,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     },
     getReview: async (environmentId) => { calls.push(`getReview:${environmentId}`); return { review: data.reviews[environmentId] ?? null }; },
     dismissReview: async (environmentId) => { calls.push(`dismissReview:${environmentId}`); data.reviews[environmentId] = null; },
-    listDelegatedRuns: async (sessionId) => { calls.push(`listDelegatedRuns:${sessionId}`); return data.delegatedRuns[sessionId] ?? []; },
+    listDelegatedRuns: async (sessionId) => { calls.push(`listDelegatedRuns:${sessionId}`); return { running: data.delegatedRuns[sessionId] ?? [], groups: data.delegationGroups[sessionId] ?? [] }; },
+    retryDelegationReports: async (sessionId, groupId) => { calls.push(`retryDelegationReports:${sessionId}:${groupId}`); },
     // Paged as the server pages: `delegatedChildren` is held oldest first, a page is the newest
     // `CHILDREN_PAGE` before the cursor, and it comes back oldest first, as live-api returns it.
     listDelegatedChildren: async (sessionId, before) => {

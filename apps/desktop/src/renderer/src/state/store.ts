@@ -1,12 +1,11 @@
-import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
+import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedProgress, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
 import { CARET_DEFAULT, CARET_KEY, parseCaretPrefs, type CaretPrefs, type CaretShape, type UnlockPolicy, type UnlockPolicyStatus } from "@realm/contracts";
-import { SETTING_THEME_NAME, newId, type EditorTheme } from "@realm/contracts";
+import { SETTING_THEME_NAME, newId, mediaKindFor, type EditorTheme } from "@realm/contracts";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
 import type { SavedTurn } from "@realm/contracts";
 import { memoryLearningKey, memoryLearningOn } from "@realm/contracts";
 import { BACKGROUND_MOTION_SETTING, BACKGROUND_SETTING, DEFAULT_BACKGROUND, LEGACY_BACKGROUND_KEY, backgroundPref, migratedBackground } from "@realm/contracts";
-import { DEFAULT_LOOK, LOOK_SETTING, isLook, type Look } from "../glass/look";
 import { GALLERY } from "../panes/session/backdrop-gallery";
 import { attachmentDisposition } from "@realm/contracts";
 import { withStreamed, type StreamedMessage } from "@realm/contracts";
@@ -17,21 +16,21 @@ import { createStore, useStore, type StoreApi } from "zustand";
 import { EMPTY_TRAIL, pushStop, settleStop, stepTarget, type WindowStop, type WindowTrail } from "./window-trail";
 import { parseSpaceScreens, sameScreen, screensSettingKey, type SpaceScreen, type SpaceScreens } from "./space-screens";
 import {
-  allItems, closeItem as layoutClose, closeLeaf as layoutCloseLeaf, emptyLayout, moveTab as layoutMoveTab, openInSidePane as layoutOpenInSidePane, equalizeSplit as layoutEqualize, findLeaf, findLeafOfItem, findPanel, itemIdOfLeaf, openItem as layoutOpen, sideTabsOf, tabOwner, updateSizes, AgentKindSchema, LayoutSchema, modeWireValue, sessionModeOf,
+  allItems, closeItem as layoutClose, closeLeaf as layoutCloseLeaf, emptyLayout, moveTab as layoutMoveTab, openInSidePane as layoutOpenInSidePane, equalizeSplit as layoutEqualize, findLeaf, findLeafOfItem, findPanel, itemIdOfLeaf, openItem as layoutOpen, sideTabsOf, tabOwner, updateSizes, AgentKindSchema, LayoutSchema, modeWireValue, sessionModeOf, holdsGoalMode,
   lectureWrapUpPrompt, localDateStamp, sessionEvent,
   groupsFromLayout, SpaceGroupsSchema,
   besidePane, clampPanelShare, columnOf, firstPaneLeaf, normalizeView, openBesideInView, parseStoredView, primaryLeaves, pruneView, rememberSidePane, showInView, splitEmptyInView, viewFromGroups, withoutItem, type BesideEdge, type Room, type StoredView, type WindowView,
   forgetNavItems, navEntry, pushNav, reconcileNav, stepNav,
   SETTING_ACTIVE_SPACE, SETTING_SIDE_PANES_HIDDEN, viewSettingKey, SETTING_THEME, SETTING_SUBMIT_KEY, AGENT_SETTINGS,
   AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, annotationChipLabel, basenameOf, elementChipLabel, elementChipToken, formatAttachmentSize, keepLiveChips, MAX_ELEMENT_CHIPS, MAX_ATTACHMENT_BYTES, mentionIds, mimeForPath, PAGE_REF_IDS,
-  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATION_CATEGORIES, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
+  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryEntry, type LibraryQuery, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
-import { SHEET_MIN_WIDTH, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
+import { SHEET_MIN_WIDTH, boundsOf, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
 import { pushToast, type Toast, type ToastInput } from "./toasts";
 import { libraryAddNotices } from "./library-add";
 import { libraryRemoveNotice, libraryRestoreNotice } from "./library-remove";
@@ -42,7 +41,7 @@ import { panelPlace, splitRefusal } from "./view-room";
 import type { LibraryAddInput, LibraryAddResult, LibraryRemoveInput, LibraryRemoveResult, LibraryRestoreInput, LibraryRestoreResult } from "@realm/contracts";
 import { getMachineHub } from "../panes/machine/machine-hub";
 import { CHILD_ORIGINS } from "../panes/session-labels";
-import { FALLBACK_AGENT, LAST_AGENT_SETTING, QUICK_CHAT_MODEL_SETTING, QUICK_CHAT_SETTING, type QuickChatModel } from "@realm/view";
+import { FALLBACK_AGENT, LAST_AGENT_SETTING, QUICK_CHAT_MODEL_SETTING, QUICK_CHAT_SETTING, planProgressOf, type QuickChatModel } from "@realm/view";
 import { CUE_BY_CATEGORY, cueVolume, type CueName } from "./cues";
 import { CONTRAST_RANGE, DEFAULT_FONTS, DEFAULT_GROUND_ALPHA, DEFAULT_PANE_ALPHA, DEFAULT_SELECTION, clampContrast, clampGroundAlpha, clampPaneAlpha, paneAlphaFromGround,
   isOverridden, parseFontPref, type FontPref,
@@ -63,7 +62,7 @@ import { allowlistKey, getBrowserBridges, parseAllowlist } from "../panes/browse
 import { SIDEBAR_WIDTH, clampSidebarWidth } from "../components/sidebar/sidebar-width";
 import type { SettingsTab } from "../panes/settings/settings-index";
 import { DEFAULT_VOICE_PREFS, VOICE_PREFS_KEY, readVoicePrefs, type VoicePrefs } from "../voice/voice-prefs";
-import type { AskAnswers, DictationCleanResult } from "@realm/contracts";
+import type { AskAnswers } from "@realm/contracts";
 import { NOTIFICATIONS_IPHONE_KEY, type PairRequest, type PairingWindow, type RemoteStatus } from "@realm/contracts";
 
 export type CreateSpaceInput = { name: string; icon: string; profileId: string; color?: string };
@@ -83,7 +82,10 @@ export type UpdateItemInput = { id: string; title?: string; pinned?: boolean; ar
 export type CreateSessionInput = { spaceId: string; agentKind: AgentKind; projectId?: string | null; environmentId?: string | null; model?: string | null; effort?: string | null; permissionMode?: string; title?: string;
   /** Plan 13 W2 (⌘⇧↩): record `dispatchedBy: { kind: "user-dispatch" }` on the row — the Tasks
    *  lens's seam. The only origin a client may claim; the agent origins are server-recorded. */
-  userDispatched?: boolean };
+  userDispatched?: boolean;
+  /** No item in the space's list until it is kept (`keepSession`): the quick chat's and the media
+   *  viewer's question sessions. */
+  unlisted?: boolean };
 
 /** `mcp.add` params, minus the wire's own defaulting — undefined fields simply aren't sent. */
 export type AddMcpServerInput = {
@@ -219,6 +221,9 @@ export type Api = TeammatesApi & {
   /** `library.artifacts` — one keyset page of the file index, plus the unfiltered count for the
    *  scope. Read off the index, never folded out of transcripts (packages/contracts/src/library.ts). */
   libraryArtifacts(query: LibraryQuery): Promise<{ entries: LibraryEntry[]; total: number }>;
+  openLibrary(profileId: string): Promise<{ seenSince: number | null }>;
+  browseLibrary(query: LibraryBrowse): Promise<LibraryBrowseResult>;
+  starLibraryFile(input: LibraryStarInput): Promise<{ starred: boolean }>;
   /** `library.add` — copy files into a profile's Library by path (the picker's, a drop's). */
   addLibraryFiles(input: LibraryAddInput): Promise<LibraryAddResult>;
   /** `library.remove` — take files a person added back out of a profile's Library, by path. */
@@ -266,6 +271,7 @@ export type Api = TeammatesApi & {
   writeDocument(documentsId: string, path: string, text: string, baseHash: string | null):
     Promise<{ ok: true; hash: string } | { ok: false; currentText: string; currentHash: string }>;
   createDocumentFile(documentsId: string, path: string, kind: DocumentKind, title: string): Promise<{ path: string; hash: string }>;
+  createDocumentFolder(documentsId: string, path: string): Promise<{ path: string }>;
   renameDocumentFile(documentsId: string, from: string, to: string): Promise<{ path: string }>;
   /** Plan 22 (school workflows): previews, guide progress, lectures, the Plynn handoff. */
   previewInfo(): Promise<{ port: number; token: string }>;
@@ -420,7 +426,7 @@ export type Api = TeammatesApi & {
   memorySources(sessionId: string): Promise<MemorySources>;
   /** `mentions` are the skill ids the draft's `@`-tokens were recognised as; the server re-validates
    *  and resolves them so a raw `@name` never reaches an agent (contracts/mentions.ts). */
-  sendMessage(id: string, text: string, attachments: Attachment[], mentions: string[], elements?: ElementChip[], delivery?: "auto" | "queue" | "steer", sessionRefs?: SessionRef[], mentionRefs?: MentionRef[], tabs?: TabRef[]): Promise<void>;
+  sendMessage(id: string, text: string, attachments: Attachment[], mentions: string[], elements?: ElementChip[], delivery?: "auto" | "queue" | "steer", sessionRefs?: SessionRef[], mentionRefs?: MentionRef[], tabs?: TabRef[], afterGroupId?: string): Promise<void>;
   /** The session's space's panes the `@` list can hand over (`tabs.list`). */
   listTabs(sessionId: string): Promise<{ tabs: TabEntry[] }>;
   /** One pane read as a send would read it, for its card's size (`tabs.preview`). */
@@ -428,8 +434,6 @@ export type Api = TeammatesApi & {
   /** `mentions.files` — the session's checkout ranked for the `@` list, secrets left out server-side. */
   mentionFiles(sessionId: string, query: string, limit?: number): Promise<ProjectFilesResult>;
   interruptSession(id: string): Promise<void>;
-  /** `dictation.clean` — the words only. */
-  cleanDictation(text: string): Promise<DictationCleanResult>;
   /** `sessions.dequeue` — drop a queued message before its turn comes. */
   dequeuePrompt(id: string, queuedId: string): Promise<void>;
   /** `sessions.releaseQueued` — send one queued message now. Server-side by id, so the mentions and
@@ -454,7 +458,7 @@ export type Api = TeammatesApi & {
   setTurnSaved(sessionId: string, seq: number, saved: boolean): Promise<number[]>;
   /** `library.saved` — every saved turn in a profile's sessions, the newest saved first. */
   librarySaved(profileId: string): Promise<{ entries: SavedTurn[]; total: number }>;
-  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers): Promise<void>;
+  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, scope?: AlwaysScope): Promise<void>;
   setSessionOptions(id: string, o: SessionOptions): Promise<Session>;
   /** `sessions.setAgent` — rejected by the server once the session has any event. */
   setSessionAgent(id: string, agentKind: AgentKind): Promise<Session>;
@@ -625,7 +629,7 @@ export type Api = TeammatesApi & {
   onUpdateStatus?(cb: (status: UpdateStatus) => void): () => void;
   /** Ask main to post an OS toast for a surfaced feed row. Answers whether one was actually shown —
    *  main suppresses it while the Realm window is focused, and that call is main's to make. */
-  showDesktopNotification(input: { id: string; title: string; body: string | null; spaceId: string | null }): Promise<boolean>;
+  showDesktopNotification(input: { id: string; title: string; body: string | null; spaceId: string | null; answer?: { sessionId: string; requestId: string } | null }): Promise<boolean>;
   /** Play one cue at `volume` (0…1). Synchronous and never throws — the synthesiser is a no-op wherever
    *  Web Audio is missing or still locked, and a silent renderer must not take the feed handler with
    *  it. Unlike the toast the sound is made in the window, but it still answers to main's decision
@@ -834,7 +838,8 @@ export type Api = TeammatesApi & {
   /** `delegation.running` — the sessions this one is waiting on right now. The server's registry is
    *  in memory, so this is the only way a pane mounted mid-run learns about it; from then on
    *  `delegation.changed` carries every change. */
-  listDelegatedRuns(sessionId: string): Promise<DelegatedRun[]>;
+  listDelegatedRuns(sessionId: string): Promise<MethodResult<"delegation.running">>;
+  retryDelegationReports(sessionId: string, groupId: string): Promise<void>;
   /** `delegation.children`: a page of the sessions this one delegated to, settled ones included, the
    *  newest ones started before `before` (the newest of all without it), handed back oldest first;
    *  `nextBefore` is where the next older page starts, null when there is none; `total` is how many
@@ -934,6 +939,7 @@ export { SETTING_ACTIVE_SPACE, viewSettingKey };
 export const SETTING_ACTIVE_PROFILE = "ui.activeProfileId";
 /** In contracts, as `SETTING_SUBMIT_KEY` is: an agent's `settings_set` writes them (`AGENT_SETTINGS`). */
 export { SETTING_THEME };
+const SETTING_ONBOARDING_PENDING = "ui.onboardingPending";
 /** The palette, one key per face (`SETTING_THEME_NAME`, in contracts because `theme_import` writes
  *  it) — a second axis from `ui.theme`'s light/dark: that says which mode,
  *  these say what the colours are in it. A key each rather than one compound value so the two faces
@@ -966,8 +972,11 @@ export const SETTING_LAST_MODELS = "ui.lastModels";
 const SETTING_LOW_POWER = "ui.lowPower";
 /** Whether the prompter over a picture shows the picture as it is rather than blurred. See `clearOverPicture`. */
 const SETTING_CLEAR_OVER_PICTURE = "ui.clearOverPicture";
+/** Whether a background keeps its own colours in a session rather than the 3.0 wallpaper treatment. See `backgroundOriginal`. */
+const SETTING_BACKGROUND_ORIGINAL = "ui.backgroundOriginal";
 /** Whether your own messages keep the theme's solid bubble. See `themeBubble`. */
 const SETTING_THEME_BUBBLE = "ui.themeBubble";
+const SETTING_PROMPTER_FOLLOWS_PANE = "ui.prompterFollowsPane";
 /** Whether the playful bits are allowed to run at all. Off unless the stored value is exactly
  *  `true`: a key nobody could read is not a request to be surprised. */
 const SETTING_EASTER_EGGS = "ui.easterEggs";
@@ -998,6 +1007,8 @@ export const SETTING_LIBRARY_VIEW = "ui.libraryView";
 /** How the documents pane's home lays its files out. Its own key again: a pane that is often a narrow
  *  column beside a session is read as rows until the person asks for the previews. */
 export const SETTING_DOCUMENTS_VIEW = "ui.documentsView";
+/** What each space's documents home is filtered to and sorted by, as one object keyed by space id. */
+export const SETTING_DOCUMENTS_BROWSE = "ui.documentsBrowse";
 /** The quick chat: which session it is, and where its window sits. One key, because the two are only
  *  ever read together — a position with no conversation to put in it is nothing. Named in
  *  `@realm/view`, because the server reads the session id from it to leave the quick chat out of
@@ -1048,8 +1059,10 @@ export type SessionDock = { kind: "summary" } | { kind: "files" } | { kind: "ter
 
 /** The space page's tab rail (Plan 12 W3). "connections" is what the retired sheet called "mcp" —
  *  openers that used `tab: "mcp"` (the plus-menu's "Manage connections…") map to it. */
-export type SpacePageTab = "general" | "memory" | "skills" | "connections" | "scripts" | "sandbox" | "sessions" | "worktrees" | "tasks" | "history";
+export type SpacePageTab = "general" | "team" | "memory" | "skills" | "connections" | "scripts" | "sandbox" | "sessions" | "worktrees" | "tasks" | "history";
 /** The profile page's rail (Plan 14 W2). */
+/** The profile Skills tab's filter (where a skill is defined) and name sort. */
+export type ProfileSkillsView = { scope: "all" | "profile" | "everywhere"; sort: "asc" | "desc" };
 export type ProfilePageTab = "general" | "skills" | "connections" | "memory";
 /** The Library page's sections. */
 export type LibraryTab = "files" | "saved" | "skills" | "memory";
@@ -1098,9 +1111,11 @@ export type Sheet =
   | { kind: "teammate"; spaceId: string; id?: string };
 
 export type AppState = TeammatesSlice & {
-  /** False until `boot()` has finished once. First-run onboarding keys off "no spaces" — which is also
-   *  what an unbooted store looks like, so without this the sheet would flash on every launch. */
+  /** False until `boot()` has finished once. */
   booted: boolean;
+  /** Latched at boot. An import can create spaces while setup is still open. */
+  onboardingPending: boolean;
+  onboardingSessionId: string | null;
   profiles: Profile[];
   /** The profile this window shows (Plan 27). Every space of it is loaded at once — its items,
    *  sessions, checkouts and projects — and nothing unloads as the focus moves between them. Switching
@@ -1173,11 +1188,13 @@ export type AppState = TeammatesSlice & {
   /** Over a picture, whether the prompter's ground is the picture as it is (`ui.clearOverPicture`)
    *  rather than the picture blurred and dimmed. Off by default: blurred. */
   clearOverPicture: boolean;
+  /** Whether a background keeps its own colours once a chat has begun (`ui.backgroundOriginal`),
+   *  rather than turning black and white in the theme's hue. Off by default: Theme tint. */
+  backgroundOriginal: boolean;
+  prompterFollowsPane: boolean;
   /** Whether your own messages keep the theme's solid bubble (`ui.themeBubble`) rather than the
    *  see-through one on the prompter's ground. Off by default: see-through. */
   themeBubble: boolean;
-  /** The look of the app's floating controls (`ui.look`): plain, or glass. Plain by default. */
-  look: Look;
   /**
    * Whether the window has the user's attention right now.
    *
@@ -1207,6 +1224,10 @@ export type AppState = TeammatesSlice & {
    *  mounted, a browser's page and an agent's hold on it included — and the panel is not drawn, so
    *  the main panes take its width. Persisted, as the window's other arrangements are. */
   sidePanesHidden: boolean;
+  /** The session put away by the toggle left of that one: the side panel takes the window's width and
+   *  the session rides along as a pill at its foot. Only means anything while the panel is beside
+   *  the panes; not persisted, so a window always opens with its session in view. */
+  sessionHidden: boolean;
   /** The pane host's box, as it last measured itself: the room the main panes and the panel share,
    *  which is what decides whether a split is offered and where the panel stands (`view-room.ts`).
    *  Null until measured — and in jsdom, where everything fits. */
@@ -1349,8 +1370,9 @@ export type AppState = TeammatesSlice & {
   /** What the foot of the window is saying — newest last, at most `TOAST_LIMIT` (toasts.ts). A failed
    *  `run` lands here, and so does every receipt that used to draw a notice of its own. */
   toasts: Toast[];
-  /** The strip a browser view gives up at the window's foot while the toasts have nowhere else to
-   *  stand (`placeToastStack` found no clear spot), in window px. Null almost always. */
+  /** The strip a browser view gives up at the window's foot while the toasts or the approval popups
+   *  have nowhere else to stand (`placeToastStack` found no clear spot), in window px — the two
+   *  together when both ask. Null almost always. */
   toastReserve: Rect | null;
   /** The element picker over Realm's own window, while it is up (app-pick/): the session whose prompter
    *  a pick goes to. Null almost always. */
@@ -1422,6 +1444,8 @@ export type AppState = TeammatesSlice & {
    *  answer only, and only for sessions that have done something since this window connected: a line
    *  nobody has heard yet is absent rather than invented (`session-activity.ts`). Never persisted. */
   sessionActivity: Record<string, SessionActivity>;
+  /** The latest checklist received by this window, even when the child transcript is closed. */
+  sessionPlanProgress: Record<string, DelegatedProgress>;
   /** Messages waiting for a session's current turn to end, oldest first, from `session.queue`. The
    *  key is dropped when a queue empties, so a session with nothing waiting holds nothing here. */
   sessionQueues: Record<string, QueuedPrompt[]>;
@@ -1492,6 +1516,13 @@ export type AppState = TeammatesSlice & {
   /** Whether a toast main actually posted also plays a cue, and how loud (0…1). Held out beside
    *  `desktopNotifications`, and for the reason given there. */
   soundCues: boolean;
+  /** Settings ▸ Notifications ▸ Approval popups (`NOTIFICATIONS_APPROVAL_POPUPS_KEY`): whether a
+   *  request whose card is not on screen gets a card in the window's corner. Read at boot, because
+   *  the first request can arrive before anyone opens Settings. */
+  approvalPopups: boolean;
+  /** The request the approval stack has in front, which ⌥⌘↵ answers. Null when the stack is empty
+   *  or off. */
+  approvalFront: { sessionId: string; spaceId: string; requestId: string; kind: "permission" | "open" } | null;
   /** Where notifications are relayed beyond this Mac (`NOTIFICATIONS_IMESSAGE_KEY`,
    *  `NOTIFICATIONS_SLACK_WEBHOOK_KEY`). Empty strings mean nowhere, which is the default. */
   notificationRelay: { imessage: string; slackWebhook: string };
@@ -1655,6 +1686,10 @@ export type AppState = TeammatesSlice & {
    *  Not persisted: after a restart a session already in Plan or Ask returns to `default`, which is
    *  the safe direction to be wrong in. */
   planReturn: Record<string, string>;
+  /** Sessions put in Goal mode with no objective yet, by session id: the next message sent becomes
+   *  the goal. Once a goal starts, the goal itself holds the mode (`holdsGoalMode`). Not persisted:
+   *  an empty Goal mode has nothing in it to lose. */
+  goalArmed: Record<string, true>;
   /** Git working-tree summaries by cwd; null = known non-repo. Refreshed event-driven only (session
    *  status transitions to idle/error, space activation, session open) — never polled. */
   gitInfo: Record<string, GitInfo | null>;
@@ -1695,6 +1730,8 @@ export type AppState = TeammatesSlice & {
   /** The turn a diff pane is showing instead of the working tree (an edit card's Review), by
    *  environment id. Absent = the pane shows the checkout as it is. */
   diffTurns: Record<string, TurnDiffScope>;
+  /** The file a diff pane was opened on and has yet to bring up, by environment id. */
+  diffAsked: Record<string, string>;
   /** One file's patch across one turn, by `turnPatchKey`. Fetched on expansion, like `patches`. */
   turnPatches: Record<string, FileDiff>;
   /** `ships.list` first page by space id (Plan 14 W1) — the History tab's other half. Absent = never
@@ -1720,6 +1757,7 @@ export type AppState = TeammatesSlice & {
    *  delegation registry, mirrored. A session waiting on nothing holds no entry rather than an empty
    *  array, so the map stays the size of the delegation actually happening. */
   delegatedRuns: Record<string, DelegatedRun[]>;
+  delegationGroups: Record<string, DelegationGroup[]>;
   /** The sub-agents a lead session started (`delegation.children`), by LEAD session id, oldest first:
    *  what its Agents tab lists and its transcript's delegation lines read. The newest page, and each
    *  older page Show older asked for; besides those, any older one still running or that something
@@ -1911,6 +1949,9 @@ export type AppState = TeammatesSlice & {
    *  openers land on a section ("Edit in profile" on an MCP row lands on Connections; the memory
    *  row's on Memory) whether or not the page is already open. */
   profilePageTab: Record<string, ProfilePageTab>;
+  /** The profile Skills tab's location filter and sort, per profile — in the store so they survive
+   *  leaving the tab, as `profilePageTab` does. */
+  profileSkillsView: Record<string, ProfileSkillsView>;
   /** The Settings page's tab. In the store rather than the page for `profilePageTab`'s reason: an
    *  opener lands on a section whether or not the page is already up. One value, not keyed — Settings
    *  are the app's, not a space's. */
@@ -1923,6 +1964,8 @@ export type AppState = TeammatesSlice & {
   /** Moves whenever memory changes anywhere — an agent's save, an edit in another window, a file the
    *  library wrote outside Realm — so the Library's Memory page reads its list again. */
   memoryLibraryRev: number;
+  /** The memory `openMemoryLibrary(id)` asked for, until the Memory section takes it. */
+  memoryLibraryFocus: string | null;
   /**
    * The skill the Library page is READING, per space — null (or absent) means it is showing its tabs.
    *
@@ -2045,8 +2088,9 @@ export type AppState = TeammatesSlice & {
   setBackground(v: string): Promise<void>;
   setBackgroundMotion(v: boolean): Promise<void>;
   setClearOverPicture(v: boolean): Promise<void>;
+  setBackgroundOriginal(v: boolean): Promise<void>;
+  setPrompterFollowsPane(v: boolean): Promise<void>;
   setThemeBubble(v: boolean): Promise<void>;
-  setLook(v: Look): Promise<void>;
   setSidebarActivityOrder(v: boolean): Promise<void>;
   setConfirmDelete(v: boolean): Promise<void>;
   /** The window gained or lost focus. Called by App's own listeners; nothing else writes it. */
@@ -2066,6 +2110,10 @@ export type AppState = TeammatesSlice & {
   setLibraryView(view: FilesView): Promise<void>;
   /** Lay the documents home out as `view`, and remember it (`SETTING_DOCUMENTS_VIEW`). */
   setDocumentsView(view: FilesView): Promise<void>;
+  /** What a space's documents home was last filtered and sorted by (`SETTING_DOCUMENTS_BROWSE`), as stored; null if never chosen. */
+  loadDocumentsBrowse(spaceId: string): Promise<unknown>;
+  /** Remember what a space's documents home is filtered and sorted by. */
+  saveDocumentsBrowse(spaceId: string, browse: unknown): Promise<void>;
   /** Set the sidebar's width, clamped to SIDEBAR_WIDTH and persisted on a debounce. */
   setSidebarWidth(px: number): Promise<void>;
   setSubmitKey(v: SubmitKey): Promise<void>;
@@ -2087,6 +2135,9 @@ export type AppState = TeammatesSlice & {
   /** One page of the Library's file index. Not cached in the store: the page owns its own cursor,
    *  filter and query, and those belong to one component's scroll position rather than to the app. */
   libraryArtifacts(query: LibraryQuery): Promise<{ entries: LibraryEntry[]; total: number }>;
+  openLibrary(profileId: string): Promise<{ seenSince: number | null }>;
+  browseLibrary(query: LibraryBrowse): Promise<LibraryBrowseResult>;
+  starLibraryFile(input: LibraryStarInput): Promise<{ starred: boolean }>;
   /** Add files to a profile's Library by path — the picker's, a drop's — and say what happened, as
    *  toasts (`libraryAddNotices`). A folder comes back described, for the page to offer, unless
    *  `folders` asks for its files. */
@@ -2124,6 +2175,7 @@ export type AppState = TeammatesSlice & {
    * cannot say what it picked would be a form that picked nothing.
    */
   completeOnboarding(input: { name: string; agentKind: AgentKind; folder: string | null; icon: string; color: string }): Promise<void>;
+  keepOnboardingPending(): Promise<void>;
   /** A terminal in `spaceId` — the current space when none is named — opened into the target or
    *  focused pane. */
   newTerminal(targetLeafId?: string | null, spaceId?: string | null): Promise<void>;
@@ -2192,6 +2244,9 @@ export type AppState = TeammatesSlice & {
    *  in the main panes' place when there is no room for it beside them. With nothing open in it, it
    *  opens a new tab for the session in focus. */
   toggleSidePanes(): Promise<void>;
+  /** Hide the session so the side panel takes the width, or bring it back. Hiding it brings the side
+   *  panel back first if it was put away, since a window with neither is empty. */
+  toggleSessionPane(): Promise<void>;
   /** The pane host measured itself (`viewRoom`). */
   setViewRoom(room: Room | null): void;
   /** The panel's edge dragged: its share of the main area, remembered for this window. Persisted on
@@ -2326,6 +2381,10 @@ export type AppState = TeammatesSlice & {
    *  window to that profile first. False when its space holds no item for that session, so a caller
    *  with a fallback can take it. */
   revealSession(sessionId: string, spaceId: string | null): Promise<boolean>;
+  /** Bring a session's request into view: a sub-agent's on its card in its lead's Agents tab, where
+   *  the count on the lead's row also goes; anything else, or a sub-agent whose lead this window does
+   *  not hold, in its own pane. False when neither landed. */
+  revealRequest(sessionId: string, spaceId: string | null): Promise<boolean>;
   /** Load (or catch up) a session's transcript. A first open reads from the end (`transcript-paging.ts`):
    *  the last screenful first, drawn as soon as it lands, then the rest of the tail in front of it,
    *  which is when the promise settles. After that, events after the last known seq are fetched and
@@ -2393,7 +2452,7 @@ export type AppState = TeammatesSlice & {
   newSessionInWorktree(targetLeafId?: string | null, spaceId?: string | null, named?: { title: string | null; base: string | null }): Promise<void>;
   /** Arm (or with null, disarm) inline rename for the pane holding this item. */
   requestRename(itemId: string | null): void;
-  sendMessage(id: string, text: string): Promise<void>;
+  sendMessage(id: string, text: string, afterGroupId?: string): Promise<void>;
   /** ⌘⇧↩ "dispatch" (Plan 13 W2): ONE gesture = create a session that inherits the composer's whole
    *  setup (agent, model, effort, permission mode, and the environment the under-strip currently
    *  names — a worktree if that is what the selector shows), send the draft + attachments + mentions
@@ -2418,7 +2477,7 @@ export type AppState = TeammatesSlice & {
    *  is on screen before the round trip, because a thumb that waits on the disk reads as a dead
    *  button. The broadcast that follows lands on the same reducer and settles to the same state. */
   rateMessage(sessionId: string, messageId: string, rating: Rating | null): Promise<void>;
-  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers): Promise<void>;
+  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, scope?: AlwaysScope): Promise<void>;
   setSessionOptions(id: string, o: SessionOptions): Promise<void>;
   /** Move a session between Build and Plan (the prompter's mode chip), parking and restoring the
    *  permission mode around the trip. See the implementation for why the parking is necessary. */
@@ -2614,7 +2673,8 @@ export type AppState = TeammatesSlice & {
   ensureAppIcons(paths: readonly string[]): Promise<void>;
   /** Connect one of the marketplace's apps to a space: create its MCP server row (once) and start
    *  OAuth, handing back the URL to open. */
-  connectApp(spaceId: string, connectorId: string, client?: { clientId: string; clientSecret?: string }): Promise<McpSignInStart & { serverId: string }>;
+  /** `added` is a connector with no sign-in (`oauth: "none"`): the row is all there is to make. */
+  connectApp(spaceId: string, connectorId: string, client?: { clientId: string; clientSecret?: string }): Promise<(McpSignInStart | { kind: "added" }) & { serverId: string }>;
   /** Fetch a space's skills library into `spaceSkills` (session open, `skills.changed`). */
   refreshSkills(spaceId: string): Promise<void>;
   /** Fetch a session's user-defined slash commands into `sessionCommands` (session open): its space's,
@@ -2777,9 +2837,6 @@ export type AppState = TeammatesSlice & {
   closeViewer(): void;
   loadVoicePrefs(): Promise<void>;
   setVoicePrefs(patch: Partial<VoicePrefs>): Promise<void>;
-  /** Dictated words, cleaned when Settings ▸ Dictation ▸ Clean up dictation is on. Off, they are handed
-   *  straight back and nothing is sent. */
-  cleanDictation(text: string): Promise<DictationCleanResult>;
   /** The next or previous sibling. Stops at the ends: the list is the one the eye just walked. */
   stepViewer(delta: 1 | -1): void;
   /** Files the viewer's exchange produced: added after the one on show, which `show` moves to — a
@@ -2792,6 +2849,11 @@ export type AppState = TeammatesSlice & {
   setViewerMarks(marking: Marking | null): void;
   /** The person took the viewed file off the next message (its chip's ×). */
   detachViewerFile(path: string): void;
+  /** Aim the viewer's prompter at a session, or at "new": a session its next send makes. */
+  setViewerTarget(target: string | null): void;
+  /** Keep the session the viewer's first question made in its space's list, where it was unlisted;
+   *  with `open`, close the viewer and go to it. The viewer stays up otherwise. */
+  saveViewerSession(open: boolean): Promise<void>;
   /** The agent and model the viewer's prompter will make a session with, while it has none. */
   pickViewerAgent(agentKind: AgentKind, model: string | null): void;
   /** The level, fast mode or permission set on the viewer's prompter while it has no session: held
@@ -2827,6 +2889,10 @@ export type AppState = TeammatesSlice & {
    *  a pane of its own. The one way Changes opens, whoever asks. The item has the ENVIRONMENT's id as
    *  its refId, so it survives the session that opened it and cannot show another checkout's tree. */
   openDiff(environmentId: string, targetLeafId?: string | null): Promise<void>;
+  /** Open Changes on one file: its row opened and scrolled to. */
+  openDiffAt(environmentId: string, path: string): Promise<void>;
+  /** The pane has brought the asked-for file up. */
+  diffAnswered(environmentId: string): void;
   /** An edit card's Review: put the checkout's diff pane on one turn's changes, opened the way every
    *  diff pane is opened (`openDiff`), so it lands wherever that puts the pane. */
   reviewTurn(environmentId: string, scope: TurnDiffScope): Promise<void>;
@@ -2882,6 +2948,7 @@ export type AppState = TeammatesSlice & {
   writeDocument(documentsId: string, path: string, text: string, baseHash: string | null):
     Promise<{ ok: true; hash: string } | { ok: false; currentText: string; currentHash: string }>;
   createDocumentFile(documentsId: string, path: string, kind: DocumentKind, title: string): Promise<{ path: string; hash: string }>;
+  createDocumentFolder(documentsId: string, path: string): Promise<{ path: string }>;
   renameDocumentFile(documentsId: string, from: string, to: string): Promise<{ path: string }>;
   /** "Request review" (Plan 13 W3): spawn the read-only reviewer over this environment. Marks it
    *  `reviewing` until the verdict's `review.changed` lands; the reviewer's pane arrives via the
@@ -2902,13 +2969,12 @@ export type AppState = TeammatesSlice & {
   refreshDelegatedRuns(sessionId: string): Promise<void>;
   /** The `delegation.changed` handler. The payload is the WHOLE set, so it replaces rather than
    *  merges; an empty one drops the key instead of parking an empty array nobody will clear. */
-  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string }): void;
+  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; group?: DelegationGroup }): void;
+  retryDelegationReports(sessionId: string, groupId: string): Promise<void>;
   /** Re-read a lead's newest page of sub-agents into `subagents`, keeping the older pages held. */
   refreshSubagents(sessionId: string): Promise<void>;
   /** Show older: read the page before the cursor, and add it among the rows held, in order. */
   loadOlderSubagents(sessionId: string): Promise<void>;
-  /** Show older until there is none left: what "Show all" over the viewer asks for. */
-  loadEveryOlderSubagent(sessionId: string): Promise<void>;
   /** Read one of a lead's sub-agents that something names but no page held has (`delegation.child`),
    *  and put it in its place, or remember that it is not the lead's. */
   loadSubagent(sessionId: string, childId: string): Promise<void>;
@@ -2924,7 +2990,7 @@ export type AppState = TeammatesSlice & {
   /** The session's Agents tab, as a tab of its side pane the way its other tools open. `childId`
    *  opens it on that sub-agent's viewer, null on the overview, and absent wherever it was left; a
    *  `plan` starts the overview's composer from it. */
-  openAgentsTab(sessionId: string, ask?: { plan?: string; childId?: string | null }): Promise<void>;
+  openAgentsTab(sessionId: string, ask?: { plan?: string; childId?: string | null; compose?: boolean }): Promise<void>;
   /** Show one sub-agent in the lead's Agents tab, or with null its overview — the viewer's own
    *  switcher. Remembered (`agentsShown`). */
   showSubagent(leadId: string, id: string | null): void;
@@ -2933,6 +2999,9 @@ export type AppState = TeammatesSlice & {
   /** A view an MCP server drew for one of the session's tool calls, as a tab of the session's side
    *  pane — the one it has, or a new one. Never a split: a view is the session's, not the layout's. */
   openAppView(sessionId: string, view: AppViewRef): Promise<void>;
+  /** Everything the session made, as a Library tab of its side pane narrowed to it: the session
+   *  summary's See all. One tab per session, found by its refId. */
+  openSessionOutputs(sessionId: string): Promise<void>;
   /** A teammate's page: its chat (the home session, made now when it has none) wherever it is, with
    *  its computer beside it the first time it is opened. */
   openTeammate(id: string): Promise<void>;
@@ -2962,7 +3031,7 @@ export type AppState = TeammatesSlice & {
    *  `space_create` just made) it lands where the New space sheet does, on a new session there. */
   applySpaceSwitchRequested(payload: { spaceId: string; firstSession?: { projectId: string | null } }, typing: boolean): Promise<void>;
   /** The `settings.changed` handler: an agent's `settings_set`, or any `settings.set` over RPC, taken
-   *  as if this window's own Settings had made it — for the keys on `AGENT_SETTINGS` and the look, and
+   *  as if this window's own Settings had made it — for the keys in `LIVE_SETTINGS`, and
    *  only a value the app offers. */
   applySettingChanged(payload: { key: string; value?: unknown }): void;
   /** The `session.openRequested` handler: a session an agent's `session_open` made for the user goes
@@ -2989,6 +3058,8 @@ export type AppState = TeammatesSlice & {
   openProfilePage(tab?: ProfilePageTab): void;
   /** The profile page's tab, per profile — see `profilePageTab`. */
   setProfilePageTab(profileId: string, tab: ProfilePageTab): void;
+  /** The profile Skills tab's filter and sort, per profile — see `profileSkillsView`. */
+  setProfileSkillsView(profileId: string, view: ProfileSkillsView): void;
   /** Open Settings over the workspace, on `tab` when one is given — `openProfilePage`'s two steps. */
   openSettingsPage(tab?: SettingsPageTab): void;
   setSettingsPageTab(tab: SettingsPageTab): void;
@@ -2999,7 +3070,9 @@ export type AppState = TeammatesSlice & {
   setConnectionsTab(tab: ConnectionsTab): void;
   /** Open the Library on its Memory section, from a page that is not the Library — `openSkillPage`'s
    *  two steps. */
-  openMemoryLibrary(): Promise<void>;
+  openMemoryLibrary(memoryId?: string): Promise<void>;
+  /** A memory the Library's Memory section should select and scroll to; it takes it and clears it. */
+  takeMemoryLibraryFocus(): string | null;
   /** Memory changed somewhere: see `memoryLibraryRev`. */
   memoryLibraryChanged(): void;
   /** The Library's Memory page's reads and writes — `Api`'s, returned rather than stored. */
@@ -3127,7 +3200,7 @@ export type AppState = TeammatesSlice & {
   /** The `notifications.changed` handler: applies the server's unread count, folds a surfaced row into
    *  the held feed, and auto-reads a `session_done` for the session pane the user is looking at (the
    *  renderer is the one honest holder of focus — see the server service's doc comment). */
-  applyNotificationsChanged(payload: { notification: Notification | null; unread: number }): void;
+  applyNotificationsChanged(payload: { notification: Notification | null; unread: number; answerable?: boolean }): void;
   /** Land on the thing the notification is ABOUT, and mark the row read — it has, by definition, been
    *  seen. A row naming a session lands on that session's pane (a `permission` through
    *  jumpToPermission, whose focus move is what pops the card); a row about something with a page of
@@ -3203,6 +3276,8 @@ export type AppState = TeammatesSlice & {
   /** The Settings→App sound switch and its level (0…1). Each writes its key and holds the answer, so
    *  the next broadcast sounds under the new one without waiting for a settings refresh. */
   setSoundCues(enabled: boolean): Promise<void>;
+  setApprovalPopups(enabled: boolean): Promise<void>;
+  setApprovalFront(front: AppState["approvalFront"]): void;
   /** Settings→App: the iMessage handle and Slack webhook the server relays to. Written through as
    *  typed; the server reads them at send time, so there is nothing to restart. */
   setNotificationRelay(patch: Partial<{ imessage: string; slackWebhook: string }>): Promise<void>;
@@ -3407,15 +3482,19 @@ export type AppState = TeammatesSlice & {
   /** Put the element picker up for `sessionId`'s prompter, or with null take it down. What starts one is
    *  `startAppPick` (app-pick/), which refuses where a pick could not be the person's own. */
   setAppPick(sessionId: string | null): void;
-  setToastReserve(rect: Rect | null): void;
+  /** `owner` keeps the toasts' and the approval stack's asks apart, so one letting go of the corner
+   *  doesn't take it from the other. */
+  setToastReserve(rect: Rect | null, owner?: "toasts" | "approvals"): void;
 };
 
 /**
  * How a Connect began: the browser's sign-in page to open, connected already (the GitHub CLI's
  * sign-in, no browser at all), or a server that issues no client on the fly — `choose` is the cue
  * for the sign-in sheet, and `reason` is the server's sentence naming what is possible instead.
+ * `refused` is a server whose registration turned Realm away (it accepts only the apps it lists), and
+ * `reason` is the sentence to show where Connect was pressed.
  */
-export type McpSignInStart = { kind: "browser"; authUrl: string } | { kind: "connected" } | { kind: "choose"; reason: string };
+export type McpSignInStart = { kind: "browser"; authUrl: string } | { kind: "connected" } | { kind: "choose" | "refused"; reason: string };
 
 /** What `environments.branches` answers: the local branches, most recently committed first, and the
  *  one checked out (null when HEAD is detached). */
@@ -3904,6 +3983,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       const id = viewerOwner();
       if (id && !get().transcripts[id]) get().run(() => get().openSession(id));
     };
+    /** A look that ends with its question's session never saved takes the session with it, as a quick
+     *  chat closed unkept does: it has no item to be found by, and keeping it would be litter. */
+    const discardUnsavedViewerSession = (v: ViewerState) => {
+      if (v.started && v.saved === false) void api.deleteSession(v.started).catch(() => {});
+    };
     /** The quick chat's row, and the peek's for the same reason: a peek may be another profile's. The
      *  viewer's too — the Library's files come from every space, and its prompter asks the session one
      *  came from wherever that session lives. */
@@ -4103,15 +4187,19 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (!held.some((c) => c.session.id === r.sessionId)) void get().run(() => get().loadSubagent(leadId, r.sessionId));
       }
     };
-    const setDelegatedRuns = (sessionId: string, running: DelegatedRun[]) => {
+    const setDelegation = (sessionId: string, running: DelegatedRun[], groups?: DelegationGroup[]) => {
       const { [sessionId]: _idle, ...rest } = get().delegatedRuns;
-      set({ delegatedRuns: running.length === 0 ? rest : { ...rest, [sessionId]: running } });
+      const delegatedRuns = running.length === 0 ? rest : { ...rest, [sessionId]: running };
+      if (!groups) { set({ delegatedRuns }); return; }
+      const { [sessionId]: _delivered, ...otherGroups } = get().delegationGroups;
+      set({ delegatedRuns, delegationGroups: groups.length === 0 ? otherGroups : { ...otherGroups, [sessionId]: groups } });
     };
     /** `also` is folded into the SAME write. A transcript move and a session's activity line are two
      *  facts about one event, and two `set` calls for them is two notifications — a render of every
      *  subscribed pane — per event, per streaming session. */
     const setTranscript = (id: string, entry: TranscriptEntry, also?: Partial<AppState>) =>
-      set({ ...also, transcripts: { ...get().transcripts, [id]: entry } });
+      set({ ...also, transcripts: { ...get().transcripts, [id]: entry },
+        ...(get().onboardingSessionId === id && entry.t.blocks.length > 0 ? { onboardingSessionId: null } : {}) });
     const dropTranscript = (id: string) => { pendingDeltas.delete(id); tails.delete(id); const { [id]: _gone, ...rest } = get().transcripts; set({ transcripts: rest }); };
     /**
      * The end of a log as a first open draws it: the last screenful or so, starting on a prompt,
@@ -4898,7 +4986,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      * An aborted `signal` (the sheet dismissed while this ran) starts nothing further and moves
      * nothing: whatever was already made stays made, and the window stays where the person went.
      */
-    const openNewSpace = async (input: CreateSpaceInput & { folder: string | null; memory?: string; agentKind: AgentKind; model?: string | null },
+    const openNewSpace = async (input: CreateSpaceInput & { folder: string | null; memory?: string; agentKind: AgentKind; model?: string | null; firstDraft?: string },
       made: NewSpaceProgress = {}, signal?: AbortSignal) => {
       const stopped = () => signal?.aborted === true;
       const before = profileSpaceIds();
@@ -4929,13 +5017,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     };
     /** A new space's first session, opened with the keyboard: where the New space sheet lands, and
      *  where an agent's `space_create` with `switchTo` lands too. */
-    const openFirstSession = async (spaceId: string, projectId: string | null, pick: { agentKind: AgentKind; model?: string | null },
+    const openFirstSession = async (spaceId: string, projectId: string | null, pick: { agentKind: AgentKind; model?: string | null; firstDraft?: string },
       opts: { stopped?: () => boolean; beforeOpen?: () => void } = {}) => {
       const { session, itemId } = await api.createSession({ spaceId, agentKind: pick.agentKind, model: pick.model ?? null, projectId });
       rememberAgent(pick.agentKind);
       if (inProfile(spaceId)) mergeSession(session);
       if (opts.stopped?.()) return;
       opts.beforeOpen?.();
+      if (pick.firstDraft !== undefined) {
+        get().setDraft(session.id, pick.firstDraft);
+        set({ onboardingSessionId: session.id });
+      }
       await adoptItem(spaceId, itemId, null);
       await get().openSession(session.id);
       set({ keyboardFor: { sessionId: session.id, n: (get().keyboardFor?.n ?? 0) + 1 } });
@@ -5154,17 +5246,29 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       trailHeld++;
       try { return await fn(); } finally { if (--trailHeld === 0) { noteStop(); queueScreenNote(); } }
     };
+    /** A sub-agent's request, opened on its card in its lead's Agents tab. False for a session that is
+     *  nobody's sub-agent, or whose lead this window does not hold. */
+    const revealLead = async (sessionId: string): Promise<boolean> => {
+      const child = get().sessions[sessionId] ?? get().allSessions[sessionId];
+      const leadId = child?.dispatchedBy && CHILD_ORIGINS.has(child.dispatchedBy.kind) ? child.dispatchedBy.sessionId : null;
+      const lead = leadId ? get().sessions[leadId] ?? get().allSessions[leadId] : undefined;
+      if (!lead || !await get().revealSession(lead.id, lead.spaceId)) return false;
+      await get().openAgentsTab(lead.id, { childId: sessionId });
+      return true;
+    };
 
     /** Toast ids, per window: the id is what a toast's timer and its exit are keyed to. */
     let toastSeq = 0;
+    const toastReserves = new Map<string, Rect>();
     let groundAlphaTimer: ReturnType<typeof setTimeout> | null = null;
     let paneAlphaTimer: ReturnType<typeof setTimeout> | null = null;
     let sidebarWidthTimer: ReturnType<typeof setTimeout> | null = null;
+    const onboardingSpace: NewSpaceProgress = {};
     let contrastTimer: ReturnType<typeof setTimeout> | null = null;
 
     return {
-      booted: false,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, look: DEFAULT_LOOK, clearOverPicture: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      booted: false, onboardingPending: false, onboardingSessionId: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, clearOverPicture: false, backgroundOriginal: false, prompterFollowsPane: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -5174,24 +5278,24 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       failover: null,
       laya: null,
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
-      spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, librarySkill: {}, mcpPanelSpaceId: null,
-      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
+      spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
+      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
-      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, turnPatches: {},
+      checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
       machineName: "", userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
-      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
+      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
 
       activeSpace() { const id = get().activeSpaceId; return id ? get().spaces.find((s) => s.id === id) : undefined; },
       profileSpaces() { const pid = get().activeProfileId; return pid === null ? [] : get().spaces.filter((s) => s.profileId === pid); },
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, clearOverPicture, themeBubble, look] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, clearOverPicture, themeBubble, onboardingPending, prompterFollowsPane, backgroundOriginal] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5210,9 +5314,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(BACKGROUND_MOTION_SETTING),
           api.getSetting(SETTING_CLEAR_OVER_PICTURE),
           api.getSetting(SETTING_THEME_BUBBLE),
-          api.getSetting(LOOK_SETTING),
+          api.getSetting(SETTING_ONBOARDING_PENDING),
+          api.getSetting(SETTING_PROMPTER_FOLLOWS_PANE),
+          api.getSetting(SETTING_BACKGROUND_ORIGINAL),
         ]);
-        /* Phase 1 kept the look in this window's localStorage. Carried into the setting once, if the
+        /* Phase 1 kept the background in this window's localStorage. Carried into the setting once, if the
            setting is unset, and then forgotten; a window that never chose one writes nothing. */
         const legacyBackground = window.localStorage?.getItem(LEGACY_BACKGROUND_KEY) ?? null;
         const carriedBackground = migratedBackground(background, legacyBackground, (id) => GALLERY.some((g) => g.id === id));
@@ -5239,8 +5345,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           themeOverrides: parseThemeOverrides(overrides), contrast: typeof contrast === "number" ? clampContrast(contrast) : CONTRAST_RANGE.default, fonts: parseFontPref(fonts),
           groundAlpha: typeof groundAlpha === "number" ? clampGroundAlpha(groundAlpha) : DEFAULT_GROUND_ALPHA, lowPower: lowPower === true,
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
-          clearOverPicture: clearOverPicture === true, themeBubble: themeBubble === true,
-          look: isLook(look) ? look : DEFAULT_LOOK,
+          clearOverPicture: clearOverPicture === true, backgroundOriginal: backgroundOriginal === true, themeBubble: themeBubble === true,
+          prompterFollowsPane: prompterFollowsPane === true,
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
           submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
           sidePanesHidden: sidePanesHidden === true,
@@ -5271,7 +5377,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            because the transcript's labels and greetings read them too. Not a dependency of boot. */
         void get().refreshEggPacks().catch(() => {});
         await hydrateSpaceIcons(spaces);
-        set({ spaces });
+        set({ spaces, onboardingPending: onboardingPending === true || spaces.length === 0 });
         /* Which profile this window shows. The bound one first — a window opened for a profile is that
            profile's — then the one it was last on, then (a home last run with rooms) the profile of the
            space it was in, then the first profile that has any space, then the first at all. */
@@ -5310,13 +5416,13 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // fifteen round trips in a row ahead of it.
         const read = (key: string) => api.getSetting(key).catch(() => null);
         const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn, terminalHistory, retention, cursorBlink,
-          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors] = await Promise.all([
+          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups] = await Promise.all([
           read(NOTIFICATIONS_DESKTOP_KEY), read(NOTIFICATIONS_SOUND_KEY), read(NOTIFICATIONS_SOUND_VOLUME_KEY),
           read(NOTIFICATIONS_IMESSAGE_KEY), read(NOTIFICATIONS_SLACK_WEBHOOK_KEY), read(NOTIFICATIONS_IPHONE_KEY),
           read(MID_TURN_MODE_KEY), read(TERMINALS_HISTORY_KEY), read(EVENT_RETENTION_DAYS_KEY),
           read(TERMINALS_CURSOR_BLINK_KEY), read(TERMINALS_CURSOR_STYLE_KEY), read(CARET_KEY), read(TERMINALS_COLORS_KEY),
           read(TERMINALS_DOCK_KEY), read(POWER_PREVENT_SLEEP_KEY), read(MEETINGS_OPEN_KEY), read(MEETING_AUTO_START_KEY),
-          read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []),
+          read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []), read(NOTIFICATIONS_APPROVAL_POPUPS_KEY),
         ]);
         // Defaulted the OTHER way: a preference nobody could read must not switch scrollback ON,
         // because what it keeps is whatever a shell printed.
@@ -5348,7 +5454,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         api.setLinksOpenIn(linksOpenIn);
         set({ openFilesIn: isOpenFilesIn(openIn) ? openIn : null, editors });
         const str = (v: unknown) => (typeof v === "string" ? v : "");
-        set({ desktopNotifications: desktop !== false, soundCues: sound !== false, soundVolume: cueVolume(volume),
+        set({ desktopNotifications: desktop !== false, soundCues: sound !== false, soundVolume: cueVolume(volume), approvalPopups: popups !== false,
           notificationRelay: { imessage: str(imessage), slackWebhook: str(slackWebhook) }, iphoneNotifications: iphone !== false,
           midTurnMode: resolveMidTurnMode(midTurn) });
         // The sidebar's unread pill needs the count before the page is ever opened. One row, not a
@@ -5481,6 +5587,13 @@ export function createAppStore(api: Api): StoreApi<AppState> {
          open in at most one pane. A store slice would have to hold a cursor, a filter and a query
          that belong to a single component's scroll position. */
       libraryArtifacts: (q) => api.libraryArtifacts(q),
+      openLibrary: (profileId) => api.openLibrary(profileId),
+      browseLibrary: (query) => api.browseLibrary(query),
+      async starLibraryFile(input) {
+        const star = await api.starLibraryFile(input);
+        set({ libraryRevision: get().libraryRevision + 1 });
+        return star;
+      },
       async addLibraryFiles(profileId, paths, opts = {}) {
         if (paths.length === 0) return null;
         try {
@@ -5829,13 +5942,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ clearOverPicture: v });
         await api.setSetting(SETTING_CLEAR_OVER_PICTURE, v);
       },
+      async setBackgroundOriginal(v) {
+        set({ backgroundOriginal: v });
+        await api.setSetting(SETTING_BACKGROUND_ORIGINAL, v);
+      },
+      async setPrompterFollowsPane(v) {
+        set({ prompterFollowsPane: v });
+        await api.setSetting(SETTING_PROMPTER_FOLLOWS_PANE, v);
+      },
       async setThemeBubble(v) {
         set({ themeBubble: v });
         await api.setSetting(SETTING_THEME_BUBBLE, v);
-      },
-      async setLook(v) {
-        set({ look: v });
-        await api.setSetting(LOOK_SETTING, v);
       },
       setWindowActive(v) {
         // Guarded: focus and blur both fire more than once for one switch (the window, then the
@@ -5891,6 +6008,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ documentsView: view });
         await api.setSetting(SETTING_DOCUMENTS_VIEW, view);
       },
+      async loadDocumentsBrowse(spaceId) {
+        const all = await api.getSetting(SETTING_DOCUMENTS_BROWSE);
+        return typeof all === "object" && all !== null ? (all as Record<string, unknown>)[spaceId] ?? null : null;
+      },
+      async saveDocumentsBrowse(spaceId, browse) {
+        const all = await api.getSetting(SETTING_DOCUMENTS_BROWSE);
+        await api.setSetting(SETTING_DOCUMENTS_BROWSE, { ...(typeof all === "object" && all !== null ? all : {}), [spaceId]: browse });
+      },
       async setSidebarWidth(px) {
         // Clamped before it is stored rather than only before it is painted, for the reason
         // setGroundAlpha is: an out-of-range value from an older build, or from the settings file by
@@ -5916,12 +6041,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       pickFolder() { return api.pickFolder(); },
       pathForFile(file) { return api.pathForFile(file); },
+      async keepOnboardingPending() {
+        await api.setSetting(SETTING_ONBOARDING_PENDING, true);
+      },
       async completeOnboarding({ name, agentKind, folder, icon, color }) {
         // app.ts seeds a "Personal" profile on first boot; creating one here is belt-and-braces so
         // the very first screen can never be a dead end.
         const profileId = get().activeProfileId ?? get().profiles[0]?.id ?? (await get().createProfile("Personal")).id;
         await get().setDefaultAgent(agentKind);
-        await openNewSpace({ name, icon, color, profileId, folder, agentKind });
+        await get().keepOnboardingPending();
+        if (await api.getSetting(BACKGROUND_SETTING) == null) await get().setBackground("off");
+        const firstDraft = folder ? "Read the README and tell me how to run the tests." : "Help me plan the first task for this project.";
+        await openNewSpace({ name, icon, color, profileId, folder, agentKind, firstDraft }, onboardingSpace);
+        if (get().sidebarCollapsed) await get().toggleSidebar();
+        await api.setSetting(SETTING_ONBOARDING_PENDING, false);
+        set({ onboardingPending: false });
       },
       async pickAndLinkProject(spaceId = null) {
         const path = await api.pickFolder();
@@ -6059,11 +6193,19 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const focused = get().focusedLeafId ? findLeaf(layout, get().focusedLeafId!) : null;
         const back = hidden && focused?.tabs ? columnOf(layout, focused.id)?.id ?? firstPaneLeaf(layout).id : null;
         if (place === "full") set(writeView({ ...viewNow(), zoomedLeafId: null }, back ? { focusedLeafId: back } : {}));
-        set({ sidePanesHidden: hidden, ...(back ? { focusedLeafId: back } : {}) });
+        // The panel put away takes the session's place with it: a window shows one or the other.
+        set({ sidePanesHidden: hidden, ...(hidden ? { sessionHidden: false } : {}), ...(back ? { focusedLeafId: back } : {}) });
         // Brought back where there is no room beside the panes, it takes their place.
         if (!hidden) showPanelIfAside();
         await api.setSetting(SETTING_SIDE_PANES_HIDDEN, hidden);
         if (place === "full" || !hidden) await persist();
+      },
+      async toggleSessionPane() {
+        if (get().sessionHidden) { set({ sessionHidden: false }); return; }
+        const layout = get().layout;
+        if (!layout || !findPanel(layout)) return;
+        if (get().sidePanesHidden) await get().toggleSidePanes();
+        if (panelPlace(get()).kind === "beside") set({ sessionHidden: true });
       },
       setViewRoom(room) {
         const cur = get().viewRoom;
@@ -6336,7 +6478,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const { [it.refId]: _drf, ...draftRefs } = get().draftRefs;
           const { [it.refId]: _dt, ...draftTabs } = get().draftTabs;
           const { [it.refId]: _ac, ...sessionActivity } = get().sessionActivity;
-          set({ sessionStatus, sessions, drafts, pendingAttachments, draftMentions, draftElements, draftSessionRefs, draftLinks, draftRefs, draftTabs, planReturn, sessionSpace, sessionUpdatedAt, sessionActivityAt, allSessions, sessionTerminals, sessionDock, sessionActivity });
+          const { [it.refId]: _pp, ...sessionPlanProgress } = get().sessionPlanProgress;
+          set({ sessionStatus, sessions, drafts, pendingAttachments, draftMentions, draftElements, draftSessionRefs, draftLinks, draftRefs, draftTabs, planReturn, sessionSpace, sessionUpdatedAt, sessionActivityAt, allSessions, sessionTerminals, sessionDock, sessionActivity, sessionPlanProgress });
         }
       },
       async splitFocused(dir) {
@@ -6510,7 +6653,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // table behind it: if the socket dropped because the server went away, every run being
         // mirrored died with it and no `delegation.changed` will ever say so. Both key sets, because
         // a run can have ENDED under a session being mirrored and BEGUN under one that was not.
-        for (const id of new Set([...Object.keys(get().delegatedRuns), ...Object.keys(get().transcripts)])) {
+        for (const id of new Set([...Object.keys(get().delegatedRuns), ...Object.keys(get().delegationGroups), ...Object.keys(get().transcripts)])) {
           get().run(() => get().refreshDelegatedRuns(id));
         }
         // The lists of sub-agents are tables, not a registry, so they survived — but every child that
@@ -6646,6 +6789,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async startGoal(sessionId, objective, tokenBudget = null) {
         const { goal } = await api.goalStart(sessionId, objective, tokenBudget);
         get().applyGoalChanged({ sessionId, goal });
+        const { [sessionId]: _started, ...goalArmed } = get().goalArmed;
+        set({ goalArmed });
       },
       async setGoalStatus(sessionId, status, note = null) {
         const { goal } = await api.goalSet(sessionId, status, note);
@@ -6856,10 +7001,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         return load;
       },
       applySessionEvent(ev) {
-        /* The activity line, derived before every early return below — it is the one thing here that
-           is wanted for sessions nobody has OPENED: a lead's sub-agents are all of them, and they are
-           the ones its Agents tab is following. The returns that follow are about a transcript, which
-           an unopened session has none of; what the agent is doing is answerable either way.
+        /* The activity line and checklist progress are derived before the transcript's early
+           returns so a lead can show what its sub-agents are doing while their transcripts are closed.
            Carried as a patch rather than written on the spot so it can ride along with whatever write
            this event was already going to make. A `set` of its own would have been a second store
            notification per event per streaming session — the cost `flushSessionDeltas` exists to
@@ -6867,6 +7010,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            so the streaming path stays exactly as cheap as it was. */
         const doing = activityOf(ev.event);
         const activity = doing ? { sessionActivity: { ...get().sessionActivity, [ev.sessionId]: doing } } : undefined;
+        const plan = !ev.ephemeral && ev.seq > 0 ? planProgressOf(ev.event, ev.seq) : undefined;
+        const progress = plan && plan.seq > (get().sessionPlanProgress[ev.sessionId]?.seq ?? 0)
+          ? { sessionPlanProgress: { ...get().sessionPlanProgress, [ev.sessionId]: plan } }
+          : undefined;
         /* …and the log's new length, for the rows that describe this session — another profile's as
            much as this one's (`logGrew`). Carried the same way, for the same reason. */
         const grew = !ev.ephemeral && ev.seq > 0 ? logGrew(ev.sessionId, ev.seq) : undefined;
@@ -6874,7 +7021,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            comes up — the server's `persist` keeps the same rule. */
         const spoke = !ev.ephemeral && (ev.event.type === "user_message" || ev.event.type === "assistant_text")
           ? movedAt(ev.sessionId, ev.event.ts) : undefined;
-        const also = activity || grew || spoke ? { ...grew, ...activity, ...spoke } : undefined;
+        const also = activity || progress || grew || spoke ? { ...grew, ...activity, ...progress, ...spoke } : undefined;
         /* An auth failure the server has already re-probed and given up on. Re-read the agents here
            too, and before the transcript returns below, because the answer is about the CLI rather
            than about this session: a signed-out `claude` is signed out for every pane, including the
@@ -7019,9 +7166,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async moveQueuedPrompt(sessionId, queuedId, before) {
         const was = get().sessionQueues[sessionId] ?? [];
         const moving = was.find((q) => q.id === queuedId);
-        if (moving) {
+        if (moving && !moving.afterGroupId) {
           const left = was.filter((q) => q !== moving);
-          const at = before === null ? left.length : left.findIndex((q) => q.id === before);
+          const at = before === null ? left.filter((q) => !q.afterGroupId).length : left.findIndex((q) => q.id === before);
           if (at >= 0) { left.splice(at, 0, moving); get().applySessionQueue(sessionId, left); }
         }
         try { await api.moveQueuedPrompt(sessionId, queuedId, before); }
@@ -7057,14 +7204,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * cannot pass a chip the user already removed, because the list is read here from the same state
        * the chip row renders.
        */
-      async sendMessage(id, text) {
+      async sendMessage(id, text, afterGroupId) {
         // A delegated child the user writes to is theirs from here on — see `delegatedChildren`.
         delegatedChildren.delete(id);
         /* The row comes to the top as the prompt goes, not when the server's echo arrives. Not while a
            turn is in flight: the message may be queued, and a queued message moves its session when
            it goes out (the server's `user_message`), not when it is written. */
         const st = get().sessionStatus[id];
-        if (st !== "running" && st !== "waiting_permission") { const moved = movedAt(id, Date.now()); if (moved) set(moved); }
+        if (!afterGroupId && st !== "running" && st !== "waiting_permission") { const moved = movedAt(id, Date.now()); if (moved) set(moved); }
         const pending = get().pendingAttachments[id] ?? [];
         // What travels as `mentions` is a re-scan of the FINAL text against the recognised ids plus
         // whatever is mentionable now — read synchronously, before the prompter clears the draft (and
@@ -7093,7 +7240,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         } : null;
         try {
           await api.sendMessage(id, wire, pending.map(({ path, mime }) => ({ path, mime })), mentions, elements, undefined, refs, named,
-            tabs.map(({ itemId, kind, title }) => ({ itemId, kind, title })));
+            tabs.map(({ itemId, kind, title }) => ({ itemId, kind, title })), afterGroupId);
         } catch (e) {
           if (draft && !get().drafts[id]) {
             set({ drafts: { ...get().drafts, [id]: draft.drafts }, draftMentions: { ...get().draftMentions, [id]: draft.draftMentions },
@@ -7275,14 +7422,18 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * restored. Approving the plan IS choosing Build; a denial is "keep planning" and changes
        * nothing.
        */
-      async respondPermission(id, requestId, decision, answers) {
+      async respondPermission(id, requestId, decision, answers, scope) {
         const pending = get().transcripts[id]?.t.pendingPermissions.find((p) => p.requestId === requestId);
-        await api.respondPermission(id, requestId, decision, answers);
+        await api.respondPermission(id, requestId, decision, answers, scope);
         if (decision !== "deny" && pending?.toolName === "ExitPlanMode") await get().setSessionMode(id, "build");
       },
       async setSessionOptions(id, o) { mergeSession(await api.setSessionOptions(id, o)); },
       /**
-       * Build ⇄ Plan ⇄ Ask.
+       * Build ⇄ Plan ⇄ Ask ⇄ Goal, one at a time.
+       *
+       * Goal runs on Build's permission, so choosing it comes back from Plan or Ask the way Build
+       * does, and then waits for an objective (`goalArmed`). Leaving Goal drops an unfinished goal,
+       * exactly as the strip's Drop does: a goal that went on behind Plan would be two modes at once.
        *
        * The three are one axis in the prompter, but Plan and Ask still travel on the wire as
        * `permissionMode` (the only channel the adapters read the axis on). So a session in either has
@@ -7303,15 +7454,23 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setSessionMode(id, mode) {
         const s = get().sessions[id];
         if (!s) return;
+        const { [id]: wasArmed, ...goalArmed } = get().goalArmed;
+        if (mode === "goal") {
+          if (!holdsGoalMode(get().goals[id])) set({ goalArmed: { ...goalArmed, [id]: true } });
+        } else {
+          if (wasArmed) set({ goalArmed });
+          if (holdsGoalMode(get().goals[id])) await get().clearGoal(id);
+        }
+        const axis = mode === "goal" ? "build" : mode;
         const from = sessionModeOf(s.permissionMode);
-        if (from === mode) return;
+        if (from === axis) return;
         // The park is for agents whose read-only modes REPLACE a real permission axis (Claude, Codex —
         // the kinds Realm can set a permission mode on at all). An ACP agent's Plan and Ask are its
         // own modes: there is no chosen permission to preserve, so leaving returns the row to its
         // resting "default" — parking would fabricate Claude-shaped semantics on an agent that never
         // had them.
         const parks = AGENT_SUPPORTS_PERMISSION_MODES[s.agentKind];
-        const wire = modeWireValue(mode);
+        const wire = modeWireValue(axis);
         if (wire !== null) {
           // Only from Build is `s.permissionMode` a permission; from the other read-only mode it is
           // that mode's own wire value, and parking it would lose the real one.
@@ -7743,6 +7902,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const name = connectorServerName(c);
         const existing = get().mcpServers.find((s) => s.name === name);
         const server = existing ?? await get().addMcpServer({ spaceId, name, transport: c.transport, url: c.url });
+        if (c.oauth === "none") return { kind: "added", serverId: server.id };
         // A vendor that issues no client on the fly gets the one the user registered, and the
         // callback through the site's HTTPS relay — the two are one decision (see `Connector.oauth`).
         if (client) await api.setMcpOauthClient(server.id, { ...client, relay: c.oauth === "app" });
@@ -8137,10 +8297,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (files.length === 0) return;
         const sessionId = input.sessionId && reachableSession(input.sessionId) ? input.sessionId : null;
         const focused = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const before = get().viewer;
+        if (before) discardUnsavedViewerSession(before);
         set({ viewer: {
           look: ++looks,
           files: [...files], index: Math.max(0, Math.min(input.index ?? 0, files.length - 1)),
-          sessionId, spaceId: (sessionId && get().sessionSpace[sessionId]) || input.spaceId || null,
+          sessionId, started: null, spaceId: (sessionId && get().sessionSpace[sessionId]) || input.spaceId || null,
           thread: null, detached: null, pick: null, marking: null, opener: input.opener ?? focused,
         } });
         holdViewerSession();
@@ -8153,17 +8315,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         else set({ viewer: { ...v, files: [...v.files.slice(0, v.index + 1), file, ...v.files.slice(v.index + 1)], index: v.index + 1, detached: null, marking: null } });
         holdViewerSession();
       },
-      closeViewer() { if (get().viewer) set({ viewer: null }); },
+      closeViewer() {
+        const v = get().viewer;
+        if (!v) return;
+        set({ viewer: null });
+        discardUnsavedViewerSession(v);
+      },
       async loadVoicePrefs() { set({ voicePrefs: readVoicePrefs(await api.getSetting(VOICE_PREFS_KEY)) }); },
       async setVoicePrefs(patch) {
         const next = readVoicePrefs({ ...get().voicePrefs, ...patch });
         set({ voicePrefs: next });
         await api.setSetting(VOICE_PREFS_KEY, next);
-      },
-      async cleanDictation(text) {
-        await get().loadVoicePrefs();
-        if (!get().voicePrefs.cleanUp) return { outcome: "off", text };
-        return api.cleanDictation(text);
       },
       stepViewer(delta) {
         const v = get().viewer; if (!v) return;
@@ -8178,10 +8340,29 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const fresh = [...new Set(paths)].filter((p) => !known.has(p)).map((path) => ({ path }));
         if (fresh.length === 0) return;
         const files = [...v.files.slice(0, v.index + 1), ...fresh, ...v.files.slice(v.index + 1)];
-        set({ viewer: { ...v, files, ...(show ? { index: v.index + 1, detached: null, marking: null } : {}) } });
+        const isImage = (path: string) => mediaKindFor(mimeForPath(path)) === "image";
+        const version = show && !v.version && isImage(fresh[0]!.path) && isImage(v.files[v.index]!.path)
+          ? { version: { original: v.files[v.index]!.path, made: fresh[0]!.path } } : {};
+        set({ viewer: { ...v, files, ...version, ...(show ? { index: v.index + 1, detached: null, marking: null } : {}) } });
       },
       setViewerMarks(marking) { const v = get().viewer; if (v) set({ viewer: { ...v, marking } }); },
       detachViewerFile(path) { const v = get().viewer; if (v) set({ viewer: { ...v, detached: path } }); },
+      setViewerTarget(target) { const v = get().viewer; if (v) set({ viewer: { ...v, target } }); },
+      async saveViewerSession(open) {
+        const v = get().viewer;
+        const id = v?.started, spaceId = v?.spaceId;
+        if (!v || !id || !spaceId) return;
+        if (!v.saved) {
+          const { session } = await api.keepSession(id, spaceId);
+          mergeSession(session);
+          const now = get().viewer;
+          if (now?.look === v.look) set({ viewer: { ...now, saved: true } });
+          if (inProfile(spaceId)) await loadSpaceItems(spaceId);
+        }
+        if (!open) return;
+        get().closeViewer();
+        await get().revealSession(id, spaceId);
+      },
       pickViewerAgent(agentKind, model) {
         const v = get().viewer;
         if (v) set({ viewer: { ...v, pick: { ...(v.pick ?? draftRun(agentKind)), agentKind, model } } });
@@ -8203,7 +8384,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const sid = home && get().spaces.some((sp) => sp.id === home) ? home : get().activeSpaceId;
           if (!sid) return;
           const agentKind = v.pick?.agentKind ?? get().lastAgentKind ?? FALLBACK_AGENT;
-          const created = await api.createSession({ spaceId: sid, agentKind, model: v.pick?.model ?? null, effort: v.pick?.effort ?? null,
+          const created = await api.createSession({ spaceId: sid, agentKind, model: v.pick?.model ?? null, effort: v.pick?.effort ?? null, unlisted: true,
             ...(v.pick?.permissionMode ? { permissionMode: v.pick.permissionMode } : {}) });
           // Fast mode is a column a session is made without: set before the send starts the agent, which
           // reads the row, so the first answer is already a fast one.
@@ -8214,8 +8395,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // The viewer's own from here — of this file and of every other with nobody to ask — and held
           // at once, so a second send while the first is in flight asks the same session.
           const now = get().viewer;
-          if (now) set({ viewer: { ...now, sessionId, spaceId: sid } });
-          await loadSpaceItems(sid);
+          if (now) set({ viewer: { ...now, started: sessionId, saved: false, spaceId: sid, target: now.target === "new" ? sessionId : now.target } });
         }
         if (!get().transcripts[sessionId]) await get().openSession(sessionId);
         const kind = get().sessions[sessionId]?.agentKind ?? v.pick?.agentKind ?? FALLBACK_AGENT;
@@ -8437,6 +8617,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       readDocument: (documentsId, path) => api.readDocument(documentsId, path),
       writeDocument: (documentsId, path, text, baseHash) => api.writeDocument(documentsId, path, text, baseHash),
       createDocumentFile: (documentsId, path, kind, title) => api.createDocumentFile(documentsId, path, kind, title),
+      createDocumentFolder: (documentsId, path) => api.createDocumentFolder(documentsId, path),
       renameDocumentFile: (documentsId, from, to) => api.renameDocumentFile(documentsId, from, to),
       async requestReview(environmentId) {
         if (get().reviewing[environmentId]) return; // the button is disabled too; the server refuses regardless
@@ -8465,12 +8646,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       applyBrowserClosed(browserId) { api.destroyBrowserView(browserId); },
       async refreshDelegatedRuns(sessionId) {
-        // Only the runs: every caller (a mount, a reconnect) reads the list of sub-agents itself.
-        setDelegatedRuns(sessionId, await api.listDelegatedRuns(sessionId));
+        const { running, groups } = await api.listDelegatedRuns(sessionId);
+        setDelegation(sessionId, running, groups ?? []);
         readRunningSubagents(sessionId);
       },
-      applyDelegationChanged({ sessionId, running, childId }) {
-        setDelegatedRuns(sessionId, running);
+      retryDelegationReports(sessionId, groupId) { return api.retryDelegationReports(sessionId, groupId); },
+      applyDelegationChanged({ sessionId, running, childId, group }) {
+        const groups = group ? [...(get().delegationGroups[sessionId] ?? [])] : undefined;
+        if (group && groups) {
+          const index = groups.findIndex((entry) => entry.id === group.id);
+          if (group.status === "delivered") {
+            if (index >= 0) groups.splice(index, 1);
+          } else if (index >= 0) groups[index] = group;
+          else groups.push(group);
+        }
+        setDelegation(sessionId, running, groups);
         // The same moment is a change in the lead's list of sub-agents — one began, settled, or was
         // collected — wherever that list is being read: its Agents tab, or its transcript's lines.
         if (!get().subagents[sessionId] && !get().transcripts[sessionId]) return;
@@ -8524,15 +8714,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         readingOlderSubagents.set(sessionId, read);
         return read;
       },
-      async loadEveryOlderSubagent(sessionId) {
-        // Until a read moves the cursor no further, so a page that fails to move it ends the loop.
-        for (let at = get().subagentsBefore[sessionId]; at;) {
-          await get().loadOlderSubagents(sessionId);
-          const next = get().subagentsBefore[sessionId];
-          if (next === at) return;
-          at = next;
-        }
-      },
       loadSubagent(sessionId, childId) {
         const held = get().subagents[sessionId];
         if (!held || held.some((c) => c.session.id === childId) || (get().subagentsBefore[sessionId] ?? null) === null
@@ -8568,9 +8749,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ dismissedSubagents: { ...get().dismissedSubagents, [leadId]: dismissed } });
       },
       async openAgentsTab(sessionId, ask) {
-        if (ask?.plan !== undefined) set({ agentsAsk: { ...get().agentsAsk, [sessionId]: { plan: ask.plan, n: (get().agentsAsk[sessionId]?.n ?? 0) + 1 } } });
-        // A plan is handed to the overview's composer, so it is the overview that opens.
-        const shown = ask?.plan !== undefined ? null : ask?.childId;
+        const compose = ask?.compose || ask?.plan !== undefined;
+        if (compose) set({ agentsAsk: { ...get().agentsAsk, [sessionId]: { plan: ask?.plan, n: (get().agentsAsk[sessionId]?.n ?? 0) + 1 } } });
+        const shown = compose ? null : ask?.childId;
         if (shown !== undefined) { await get().hydrateAgentsShown(); get().showSubagent(sessionId, shown); }
         const sid = get().sessions[sessionId]?.spaceId ?? get().allSessions[sessionId]?.spaceId;
         if (!sid) return;
@@ -8597,6 +8778,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const created = await api.createItem(sid, "app-view", `${view.serverName} · ${view.tool}`, view.viewId);
           itemId = created.id;
         }
+        if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
+        await adoptItem(sid, itemId, null, { sessionId });
+      },
+      async openSessionOutputs(sessionId) {
+        const sid = get().sessions[sessionId]?.spaceId ?? get().allSessions[sessionId]?.spaceId;
+        if (!sid) return;
+        let itemId = get().items.find((i) => i.kind === "outputs" && i.refId === sessionId)?.id;
+        if (!itemId) itemId = (await api.createItem(sid, "outputs", "Outputs", sessionId)).id;
         if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
         await adoptItem(sid, itemId, null, { sessionId });
       },
@@ -8699,7 +8888,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           case AGENT_SETTINGS.submitKey.key: if (isSubmitKey(value)) set({ submitKey: value }); return;
           case AGENT_SETTINGS.midTurnMode.key: set({ midTurnMode: resolveMidTurnMode(value) }); return;
           case AGENT_SETTINGS.terminalCursorBlink.key: if (typeof value === "boolean") set({ terminalCursorBlink: value }); return;
-          case LOOK_SETTING: if (isLook(value)) set({ look: value }); return;
           /* `theme_import` wears the theme it just imported. The themes are read again first, for
              `refreshCustomThemes`'s reason: a name the registry does not hold yet would fall back to
              Realm's own palette, which is the frame this would otherwise paint. */
@@ -8800,13 +8988,20 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const on = get().simulatorElements[simulatorId] === true;
         set({ simulatorElements: { ...get().simulatorElements, [simulatorId]: !on } });
       },
+      setProfileSkillsView(profileId, view) { set({ profileSkillsView: { ...get().profileSkillsView, [profileId]: view } }); },
       setProfilePageTab(profileId, tab) { set({ profilePageTab: { ...get().profilePageTab, [profileId]: tab } }); },
       setLibrarySkill(spaceId, id) { set({ librarySkill: { ...get().librarySkill, [spaceId]: id } }); },
       setLibraryTab(spaceId, tab) { set({ libraryTab: { ...get().libraryTab, [spaceId]: tab } }); },
       setConnectionsTab(tab) { set({ connectionsTab: tab }); },
-      async openMemoryLibrary() {
+      takeMemoryLibraryFocus() {
+        const id = get().memoryLibraryFocus;
+        if (id !== null) set({ memoryLibraryFocus: null });
+        return id;
+      },
+      async openMemoryLibrary(memoryId) {
         const spaceId = get().activeSpaceId;
         if (!spaceId) return;
+        set({ memoryLibraryFocus: memoryId ?? null });
         get().setLibrarySkill(spaceId, null);
         get().setLibraryTab(spaceId, "memory");
         await get().openDestinationPage("library-page");
@@ -9065,7 +9260,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // implementation in notify.ts, and nothing sounds while Realm is the app you are in.
           if (get().desktopNotifications) {
             const cue = CUE_BY_CATEGORY[n.category];
-            void api.showDesktopNotification({ id: n.id, title: n.title, body: n.body, spaceId: n.spaceId })
+            const answer = payload.answerable && n.sessionId && n.refId ? { sessionId: n.sessionId, requestId: n.refId } : null;
+            void api.showDesktopNotification({ id: n.id, title: n.title, body: n.body, spaceId: n.spaceId, ...(answer ? { answer } : {}) })
               .then((posted) => { if (posted && cue && get().soundCues) api.playCue(cue, get().soundVolume); })
               .catch(() => {});
           }
@@ -9095,18 +9291,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ keyboardFor: { sessionId, n: (get().keyboardFor?.n ?? 0) + 1 } });
         return true;
       }); },
+      async revealRequest(sessionId, spaceId) {
+        return await revealLead(sessionId) || await get().revealSession(sessionId, spaceId);
+      },
       async openNotificationTarget(n) {
         // Read first, before anything moves: the row is read because the user clicked it, not because
         // a landing turned out to be reachable.
         if (n.readAt === null) await get().markNotificationsRead([n.id]);
         // A row that names a session is about that session's pane; `permission` goes through
         // jumpToPermission because putting the pane in the focused leaf is what pops its card open.
-        // A sub-agent's request is answered on its card in its lead's Agents tab, where the sidebar's
-        // count on the lead's row also goes. A lead this window does not hold leaves the child's own pane.
-        const child = n.category === "permission" && n.sessionId !== null ? get().sessions[n.sessionId] ?? get().allSessions[n.sessionId] : undefined;
-        const leadId = child?.dispatchedBy && CHILD_ORIGINS.has(child.dispatchedBy.kind) ? child.dispatchedBy.sessionId : null;
-        const lead = leadId ? get().sessions[leadId] ?? get().allSessions[leadId] : undefined;
-        if (lead && await get().revealSession(lead.id, lead.spaceId)) { await get().openAgentsTab(lead.id, { childId: child!.id }); return; }
+        // A sub-agent's request goes to its lead's Agents tab (`revealRequest`).
+        if (n.category === "permission" && n.sessionId !== null && await revealLead(n.sessionId)) return;
         const landed = n.sessionId !== null && (n.category === "permission"
           ? await get().jumpToPermission(n.sessionId)
           : await get().revealSession(n.sessionId, n.spaceId));
@@ -9256,6 +9451,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await api.setSetting(NOTIFICATIONS_SOUND_KEY, enabled);
         set({ soundCues: enabled });
       },
+      async setApprovalPopups(enabled) {
+        await api.setSetting(NOTIFICATIONS_APPROVAL_POPUPS_KEY, enabled);
+        set({ approvalPopups: enabled });
+      },
+      setApprovalFront(front) {
+        const cur = get().approvalFront;
+        if (cur === front || (cur && front && cur.requestId === front.requestId && cur.kind === front.kind)) return;
+        set({ approvalFront: front });
+      },
       async setSoundVolume(volume) {
         // Stored through the same reader boot uses, so a value the UI could not produce cannot be
         // written by anything else either.
@@ -9329,6 +9533,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async refreshEnvCheckpoints(environmentId) {
         const list = await api.listCheckpoints(environmentId, null);
         set({ envCheckpoints: { ...get().envCheckpoints, [environmentId]: list } });
+      },
+      async openDiffAt(environmentId, path) {
+        get().closeTurnDiff(environmentId);
+        set({ diffAsked: { ...get().diffAsked, [environmentId]: path } });
+        await get().openDiff(environmentId);
+      },
+      diffAnswered(environmentId) {
+        const { [environmentId]: _answered, ...rest } = get().diffAsked;
+        set({ diffAsked: rest });
       },
       async reviewTurn(environmentId, scope) {
         set({ diffTurns: { ...get().diffTurns, [environmentId]: scope } });
@@ -9562,7 +9775,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const { authUrl } = await api.startMcpOauth(id);
           return authUrl === null ? { kind: "connected" } : { kind: "browser", authUrl };
         } catch (e) {
-          if (e instanceof Error && (e as { code?: unknown }).code === "MCP_OAUTH_NO_REGISTRATION") return { kind: "choose", reason: e.message };
+          if (!(e instanceof Error)) throw e;
+          const code = (e as { code?: unknown }).code;
+          if (code === "MCP_OAUTH_NO_REGISTRATION") return { kind: "choose", reason: e.message };
+          if (code === "MCP_OAUTH_REGISTRATION_REFUSED") return { kind: "refused", reason: e.message };
           throw e;
         }
       },
@@ -9659,7 +9875,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (cur.some((t) => t.id === id)) set({ toasts: cur.filter((t) => t.id !== id) });
       },
       setAppPick(sessionId) { set({ appPick: sessionId === null ? null : { sessionId } }); },
-      setToastReserve(rect) {
+      setToastReserve(ask, owner = "toasts") {
+        if (ask) toastReserves.set(owner, ask); else toastReserves.delete(owner);
+        const rect = boundsOf([...toastReserves.values()]);
         const cur = get().toastReserve;
         // Reference-stable like `setBrowserRect`: every browser pane re-syncs its view on a change.
         if (cur === rect || (cur && rect && cur.x === rect.x && cur.y === rect.y && cur.width === rect.width && cur.height === rect.height)) return;

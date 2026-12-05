@@ -38,7 +38,7 @@ const highlight = HighlightStyle.define([
   {
     tag: [t.heading, t.function(t.variableName), t.function(t.propertyName),
       t.definition(t.function(t.variableName)), t.definition(t.variableName)],
-    color: "var(--syn-title)", fontWeight: "var(--fw-title)",
+    color: "var(--syn-title)", fontWeight: "var(--t-weight-semibold)",
   },
   { tag: [t.typeName, t.className, t.namespace, t.constant(t.name), t.standard(t.name)], color: "var(--syn-type)" },
   { tag: [t.propertyName, t.attributeName, t.labelName, t.definition(t.propertyName)], color: "var(--syn-attr)" },
@@ -47,7 +47,7 @@ const highlight = HighlightStyle.define([
   // palette has one red. A second red for parse errors would be a hue nobody could tell apart.
   { tag: [t.deleted, t.invalid], color: "var(--syn-deleted)" },
   { tag: t.emphasis, fontStyle: "italic" },
-  { tag: t.strong, fontWeight: "var(--fw-strong)" },
+  { tag: t.strong, fontWeight: "var(--t-weight-semibold)" },
   { tag: t.strikethrough, textDecoration: "line-through" },
   // Markdown's link text, the one place in the palette where an underline is right: it is describing
   // the source file's own markup, not offering a link to click.
@@ -70,8 +70,8 @@ const surface = EditorView.theme({
     fontFamily: "var(--font-mono)",
     // On the code scale like every stylesheet size (`theme/text-scale.ts`), written out here because
     // CodeMirror mints this rule at runtime where the build's rewrite never sees it.
-    fontSize: "max(11px, calc(12.5px * var(--code-text-scale, 1)))",
-    lineHeight: "1.65",
+    fontSize: "max(var(--t-micro), calc(var(--t-small) * var(--code-text-scale, 1)))",
+    lineHeight: "calc(var(--t-small-line) * var(--code-text-scale, 1))",
     // The app's scrollbar rule in styles.css lists its scrollers by class and cannot know about one
     // CodeMirror mints at runtime, so this scroller asks for the same bar itself.
     scrollbarWidth: "thin",
@@ -83,14 +83,14 @@ const surface = EditorView.theme({
      one condition design.md names for a hairline. It also has to be opaque for that reason: a
      transparent rail would show the code passing beneath the line numbers. */
   ".cm-gutters": {
-    backgroundColor: "var(--inset)",
+    backgroundColor: "var(--fill-1)",
     color: "var(--ink-3)",
     border: "none",
     borderRight: "var(--hairline-w) solid var(--line)",
     fontVariantNumeric: "tabular-nums",
   },
   ".cm-lineNumbers .cm-gutterElement": { padding: "0 8px 0 14px", minWidth: "0" },
-  ".cm-activeLine": { backgroundColor: "var(--hover)" },
+  ".cm-activeLine": { backgroundColor: "var(--fill-2)" },
   ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--ink-2)" },
 
   // The primary caret is the app's (caret.ts) and these are what CodeMirror still draws itself — a
@@ -101,43 +101,43 @@ const surface = EditorView.theme({
   },
   // Other occurrences of what is selected: a neutral step, not the accent. The accent here would
   // claim every one of them is a selection.
-  ".cm-selectionMatch": { backgroundColor: "var(--hover-2)" },
+  ".cm-selectionMatch": { backgroundColor: "var(--fill-3)" },
 
   /* Find. The current match and the rest are the same tint and differ by a RING, rather than by two
      colours — which of twenty highlighted runs the editor is sitting on is a position, not a state,
      and a second hue would have to mean something. */
-  ".cm-searchMatch": { backgroundColor: "var(--accent-tint)", borderRadius: "var(--r-sm)" },
+  ".cm-searchMatch": { backgroundColor: "var(--accent-tint)", borderRadius: "var(--r-xs)" },
   ".cm-searchMatch.cm-searchMatch-selected": { boxShadow: "inset 0 0 0 1px var(--accent)" },
   ".cm-matchingBracket, &.cm-focused .cm-matchingBracket": {
-    backgroundColor: "var(--hover-2)", color: "inherit", borderRadius: "var(--r-sm)",
+    backgroundColor: "var(--fill-3)", color: "inherit", borderRadius: "var(--r-xs)",
   },
   ".cm-nonmatchingBracket, &.cm-focused .cm-nonmatchingBracket": { color: "var(--syn-deleted)" },
 
   /* The find/replace panel. A raised surface above the scroller and NOT ruled off from it: the panel
      is a flex sibling, the code clips at its own edge, and nothing ever passes under the boundary —
      which is exactly the case design.md calls decoration. The surface step is the boundary. */
-  ".cm-panels": { backgroundColor: "var(--surface)", color: "var(--ink)", border: "none" },
+  ".cm-panels": { backgroundColor: "var(--canvas)", color: "var(--ink)", border: "none" },
   ".cm-panels.cm-panels-bottom, .cm-panels.cm-panels-top": { border: "none" },
   ".cm-panel.cm-search": { padding: "8px 10px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" },
-  ".cm-panel.cm-search label": { fontSize: "11px", color: "var(--ink-2)", display: "inline-flex", alignItems: "center", gap: "4px" },
+  ".cm-panel.cm-search label": { fontSize: "var(--t-micro)", color: "var(--ink-2)", display: "inline-flex", alignItems: "center", gap: "4px" },
   ".cm-panel.cm-search input[type=text]": {
     font: "12px var(--font-mono)", color: "var(--ink)", backgroundColor: "var(--field)",
-    border: "var(--hairline-w) solid var(--line)", borderRadius: "var(--r-chip)",
+    border: "var(--hairline-w) solid var(--line)", borderRadius: "var(--r-sm)", cornerShape: "var(--corner-sm)",
     padding: "5px 8px", minWidth: "180px", outline: "none",
   },
   ".cm-panel.cm-search input[type=text]:focus": { borderColor: "var(--accent)" },
   ".cm-panel.cm-search button, .cm-panel.cm-search button[name=close]": {
-    font: "12px inherit", color: "var(--ink-2)", backgroundColor: "var(--inset)", backgroundImage: "none",
-    border: "var(--hairline-w) solid var(--line)", borderRadius: "var(--r-chip)", padding: "4px 9px", cursor: "default",
+    font: "12px inherit", color: "var(--ink-2)", backgroundColor: "var(--fill-1)", backgroundImage: "none",
+    border: "var(--hairline-w) solid var(--line)", borderRadius: "var(--r-sm)", cornerShape: "var(--corner-sm)", padding: "4px 9px", cursor: "default",
   },
-  ".cm-panel.cm-search button:hover": { color: "var(--ink)", backgroundColor: "var(--hover)" },
+  ".cm-panel.cm-search button:hover": { color: "var(--ink)", backgroundColor: "var(--fill-2)" },
   ".cm-panel.cm-search button[name=close]": {
     position: "absolute", top: "4px", right: "6px", padding: "2px 6px", backgroundColor: "transparent", border: "none",
   },
 
   ".cm-tooltip": {
-    backgroundColor: "var(--surface)", color: "var(--ink)",
-    border: "none", borderRadius: "var(--r-panel)", boxShadow: "var(--shadow-hairline)",
+    backgroundColor: "var(--canvas)", color: "var(--ink)",
+    border: "none", borderRadius: "var(--r-lg)", cornerShape: "var(--corner-lg)", boxShadow: "var(--shadow-hairline)",
   },
   ".cm-placeholder": { color: "var(--ink-3)" },
 });

@@ -1,6 +1,6 @@
 import { logUncaught } from "./uncaught";
 import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor, webContents } from "electron";
-import { BrowserCredentialInputSchema, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
+import { BrowserCredentialInputSchema, DesignThemeSchema, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { spawn, execFileSync } from "node:child_process";
@@ -23,7 +23,7 @@ import { trayIconPath } from "./tray-icon";
 import { beforeQuitStep, confirmQuitCopy, decideQuit, lastWindowClosedStep, quitFlagsFor, quitOnSignals } from "./quit-policy";
 import { askAppModal, askInSheet } from "./message-box";
 import { showLaunchWait } from "./launch-wait";
-import { BROWSER_KEEP_HIDDEN_DEFAULT, WINDOW_UNLOAD_IDLE_DEFAULT, WINDOW_UNLOAD_IDLE_KEY, WINDOWS_OPENED_AT_LAUNCH, COMMAND_SIDE_DEFAULT, isCommandSide, isHoldKey, isLinksOpenIn, KEYS_ASSISTANT_DEFAULT, KEYS_ASSISTANT_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, LINKS_OPEN_IN_DEFAULT, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, MEETING_CONSENT_KEY, MEETINGS_OPEN_KEY, meetingConsentAccepted, NOTIFICATIONS_DESKTOP_KEY, POWER_PREVENT_SLEEP_KEY, type LinksOpenIn } from "@realm/contracts";
+import { BROWSER_KEEP_HIDDEN_DEFAULT, WINDOW_UNLOAD_IDLE_DEFAULT, WINDOW_UNLOAD_IDLE_KEY, WINDOWS_OPENED_AT_LAUNCH, DOUBLE_TAP_MODIFIER_DEFAULT, isDoubleTapModifier, isHoldKey, isLinksOpenIn, KEYS_ASSISTANT_DEFAULT, KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, LINKS_OPEN_IN_DEFAULT, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, MEETING_CONSENT_KEY, MEETINGS_OPEN_KEY, meetingConsentAccepted, NOTIFICATIONS_DESKTOP_KEY, POWER_PREVENT_SLEEP_KEY, type LinksOpenIn } from "@realm/contracts";
 import type { BridgeClient } from "./browser-agent-bridge";
 import { loginShellPath, mergePath } from "./login-shell-path";
 import { startScrollPhaseStream } from "./scroll-phase";
@@ -41,6 +41,7 @@ import { shareImage } from "./share-images";
 import { clearBrowserPartition, clearServiceWorkers, coverJpeg, createBrowserPane, governBrowserDownloads, shareSiteCookies, type BrowserPane, type DownloadPolicy } from "./browser-pane";
 import { labelAppProcesses, type AppProcessLabel } from "./app-metrics";
 import { refuseCapture } from "./capture-guard";
+import { sameOriginSimulatorInput } from "./simulator-origin";
 import { TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
 import { viewNavigationAllowed } from "./app-views";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
@@ -66,10 +67,13 @@ import { canPromptDeviceOwner, machineId, promptDeviceOwner } from "./device-own
 import { keychainPolicyStamp, policyStampHelper } from "./policy-stamp";
 import { livePresenceStandIn } from "./live-presence";
 import { liveScratch, SCRATCH_TITLE } from "./live-scratch";
+import { isIdentityProvider } from "./identity-providers";
 import { agentHome, agentShellOnOwnersHome, agentUserData, installQuietWindows, QUIET_WINDOW_OPTIONS, QUIET_WINDOWS_ENV, quietKeyable, quietTray, quietWindowsOn } from "./quiet-windows";
 import { bringForward, panelIsKey, raiseBy, type RaiseBy } from "./bring-forward";
 import { ListeningMark, MeetingListening, listeningDot } from "./listening-mark";
-import { QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_SURFACE, QuickChatPanel, QuickChatShortcut, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw } from "./quick-chat-panel";
+import { materialShapes, panelMaterial, type PageShape } from "./panel-material";
+import { ASSISTANT_MATERIAL, ASSISTANT_PANEL_SIZE, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QUICK_CHAT_SURFACE, QuickChatPanel, QuickChatShortcut, assistantPanelFit, assistantPanelPlace, blurDismisses, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw } from "./quick-chat-panel";
+import { windowsAboveOrdinary } from "./window-list";
 import { PasskeyBroker } from "./passkeys";
 import { DesktopNotifier, type DesktopNotificationInput } from "./notify";
 import { applyReducedMotion } from "./reduced-motion";
@@ -89,7 +93,7 @@ import { keychainHelper, keychainSourceFor } from "./keychain-passwords";
 import { attachTextContextMenu } from "./text-context-menu";
 import { lastPress, windowOpenTarget, type LastPress } from "./link-open";
 import { appMenuTemplate, CHANGELOG_URL, pageChords, shouldPageOwn } from "./app-menu";
-import { readWindowState, restoredBounds, trackWindowState, windowStateFileName } from "./window-state";
+import { readWindowState, restoredBounds, trackWindowState, windowStateFileName, type SavedWindow } from "./window-state";
 import { PaneWindows, WindowRegistry, cascadeFrom, readSavedWindows, spaceForNewWindow, splitLaunch, windowTitle, windowsToRestore, writeSavedWindows, type RestoredWindow } from "./window-registry";
 import { WindowIdle, busySpaces, canBeSeen, pageFailed, pageLoaded, paneSpace, sendOnceUp, sharesRenderer, unloadAnswer, wakeForWork, wakesWindows, type IdleKeep, type WindowFrame } from "./window-idle";
 import { endRenderer } from "./pane-health";
@@ -318,7 +322,7 @@ async function daemonCounts(): Promise<{ working: number; needsYou: number } | n
  * turned toasts off did not mean "except when the window is closed".
  */
 async function residentToast(payload: unknown) {
-  const p = payload as { notification?: { id?: unknown; title?: unknown; body?: unknown; spaceId?: unknown } | null; unread?: unknown } | undefined;
+  const p = payload as { notification?: { id?: unknown; title?: unknown; body?: unknown; spaceId?: unknown; sessionId?: unknown; refId?: unknown } | null; unread?: unknown; answerable?: unknown } | undefined;
   if (typeof p?.unread === "number") desktopNotifier.badge(p.unread);
   const n = p?.notification;
   if (!n || typeof n.id !== "string" || typeof n.title !== "string") return;
@@ -326,8 +330,9 @@ async function residentToast(payload: unknown) {
     const enabled = await bridgeClient?.call("settings.get", { key: NOTIFICATIONS_DESKTOP_KEY });
     if ((enabled as { value?: unknown } | null)?.value === false) return;
   } catch { return; }
+  const answer = p.answerable === true && typeof n.sessionId === "string" && typeof n.refId === "string" ? { sessionId: n.sessionId, requestId: n.refId } : null;
   desktopNotifier.show({ id: n.id, title: n.title, body: typeof n.body === "string" ? n.body : null,
-    spaceId: typeof n.spaceId === "string" ? n.spaceId : null }, "main");
+    spaceId: typeof n.spaceId === "string" ? n.spaceId : null, answer }, "main");
 }
 
 /** Refresh the tray from the daemon. Called on every `session.status` and on each reconnect, both of
@@ -705,7 +710,9 @@ if (process.env.REALM_DEVTOOLS_PORT) app.commandLine.appendSwitch("remote-debugg
 // after which BOTH synthetic input paths (CDP Input.dispatchMouseEvent and wc.sendInputEvent) are
 // silently dropped until a fresh frame exists (a reload or a real resize revives it; nothing cheaper
 // does). With this switch, occluded windows keep compositing and agent input works no matter what is
-// stacked over Realm. Cost: some battery while occluded — a workstation-app tradeoff made knowingly.
+// stacked over Realm. Cost: some battery while occluded — a workstation-app tradeoff made knowingly,
+// and kept small: what streams or plays on its own (the simulator's picture, the moving backgrounds)
+// asks backdrop-state.ts whether the window can be seen and stops while it cannot.
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 
 // A ceiling on every session's HTTP cache, each browser profile's partition included: Chromium's
@@ -845,17 +852,40 @@ async function createWindow(info: { port: number; home: string; token: string },
  * floats over every app, on every Space. It loads the same bundle as a Realm window and is told it
  * is the panel on its command line (`window.realm.surface`).
  */
-function createQuickChatPanelWindow(info: { port: number; home: string; token: string }) {
-  const stateFile = join(app.getPath("userData"), "quick-chat-panel.json");
+/** Whether the panel is showing the meeting assistant, which hangs at the top centre of the main
+ *  display as a pill. The quick chat is ChatGPT's panel and keeps its bottom-right one; each mode
+ *  keeps its own saved place. The page says which it is (`meeting-assistant:shown`). */
+let panelAssistant = false;
+const panelStateFile = (assistant: boolean) => join(app.getPath("userData"), assistant ? "quick-chat-panel-top.json" : "quick-chat-panel.json");
+
+/** The panel's place from the displays now. The assistant's is from the displays' own bounds, not
+ *  their work areas, so the pill can sit over the menu bar. */
+function quickChatPanelPlaceOnScreen(saved: SavedWindow | null, assistant: boolean): { x: number; y: number } {
   const primary = screen.getPrimaryDisplay();
-  const place = quickChatPanelPlace(readWindowState(stateFile),
-    [primary.workArea, ...screen.getAllDisplays().filter((d) => d.id !== primary.id).map((d) => d.workArea)],
+  const others = screen.getAllDisplays().filter((d) => d.id !== primary.id);
+  if (assistant) return assistantPanelPlace(saved, [primary.bounds, ...others.map((d) => d.bounds)], primary);
+  return quickChatPanelPlace(saved, [primary.workArea, ...others.map((d) => d.workArea)],
     screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea);
+}
+
+/** The panel turns to the assistant or back to the chat: it goes to that mode's own place and size. */
+function setQuickChatPanelMode(win: BrowserWindow, assistant: boolean): void {
+  if (panelAssistant === assistant) return;
+  try { writeFileSync(panelStateFile(panelAssistant), JSON.stringify({ ...win.getNormalBounds(), maximized: false, fullScreen: false })); } catch { /* the place is only remembered */ }
+  panelAssistant = assistant;
+  const size = assistant ? ASSISTANT_PANEL_SIZE : QUICK_CHAT_PANEL_SIZE;
+  win.setBounds({ ...quickChatPanelPlaceOnScreen(readWindowState(panelStateFile(assistant)), assistant), ...size });
+}
+
+function createQuickChatPanelWindow(info: { port: number; home: string; token: string }) {
+  panelAssistant = false;
+  const place = quickChatPanelPlaceOnScreen(readWindowState(panelStateFile(false)), false);
   const win = new BrowserWindow({
     ...QUICK_CHAT_PANEL_OPTIONS, ...place,
-    // A non-activating panel: it can hold the keyboard while another app stays in front. Its ground
-    // is the system's material, which the page covers in Plain and shows through in Glass.
-    ...(process.platform === "darwin" ? { type: "panel", vibrancy: "popover" as const, visualEffectState: "active" as const, backgroundColor: "#00000000" } : {}),
+    // A non-activating panel: it can hold the keyboard while another app stays in front. It has no
+    // window material: macOS's is a rectangle, so the material is cut to each shape the page draws
+    // (panel-material.ts) and the window round them stays clear.
+    ...(process.platform === "darwin" ? { type: "panel" as const } : {}),
     webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, sandbox: false,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: [...windowArguments({ ...info, profileId: null, spaceId: null, land: null }), `--realm-surface=${QUICK_CHAT_SURFACE}`] },
@@ -864,6 +894,22 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
   // Above a full-screen app and on every Space, without turning Realm into an agent app to get there.
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  // A display added, removed or resized (or a notch arriving with a new screen): keep the panel
+  // where it is while enough of it is on a display, else bring it back to the top of the main one.
+  const replace = () => {
+    if (win.isDestroyed()) return;
+    const b = win.getBounds();
+    const at = quickChatPanelPlaceOnScreen({ ...b, maximized: false, fullScreen: false }, panelAssistant);
+    if (at.x !== b.x || at.y !== b.y) win.setPosition(at.x, at.y);
+  };
+  screen.on("display-added", replace);
+  screen.on("display-removed", replace);
+  screen.on("display-metrics-changed", replace);
+  win.on("closed", () => {
+    screen.off("display-added", replace);
+    screen.off("display-removed", replace);
+    screen.off("display-metrics-changed", replace);
+  });
   // The page's own <title> would name the window to anything listing windows.
   win.on("page-title-updated", (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler((details) => {
@@ -876,7 +922,7 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
     if (!inApp) e.preventDefault();
   });
   attachTextContextMenu(win.webContents);
-  trackWindowState(win, stateFile);
+  trackWindowState(win, "", (_file, data) => writeFileSync(panelStateFile(panelAssistant), data));
   const ready = process.env.ELECTRON_RENDERER_URL ? win.loadURL(process.env.ELECTRON_RENDERER_URL) : win.loadFile(join(__dirname, "../renderer/index.html"));
   return { win, ready };
 }
@@ -924,6 +970,28 @@ ipcMain.handle("quick-chat-panel:set-shortcut", (_e, chord: unknown): QuickChatS
 // Whether the panel's page was loaded to be opened, or made ahead of time and is to wait for a press.
 ipcMain.handle("quick-chat-panel:opening", (e): boolean => e.sender === quickChatPanel.window()?.webContents && quickChatPanel.isOpen());
 ipcMain.on("quick-chat-panel:set-hide-from-sharing", (_e, on: unknown) => quickChatPanel.setHiddenFromSharing(on !== false));
+// The page says how tall its shapes are, and the window takes that height with its bottom edge held (the assistant's, its top).
+ipcMain.on("quick-chat-panel:fit", (e, height: unknown) => {
+  const win = quickChatPanel.window();
+  if (!win || e.sender !== win.webContents || typeof height !== "number") return;
+  const display = screen.getDisplayMatching(win.getBounds());
+  const next = panelAssistant ? assistantPanelFit(win.getBounds(), height, display.bounds) : quickChatPanelFit(win.getBounds(), height, display.workArea);
+  const now = win.getBounds();
+  if (next.y !== now.y || next.height !== now.height) win.setBounds(next);
+});
+// The page's shapes, which the panel's material is cut to. An empty list takes the material away:
+// Reduce Transparency, or nothing on screen.
+ipcMain.on("quick-chat-panel:shapes", (e, payload: unknown) => {
+  const win = quickChatPanel.window();
+  const material = panelMaterial();
+  if (!win || !material || e.sender !== win.webContents || !payload || typeof payload !== "object") return;
+  const { shapes, width, height } = payload as { shapes?: unknown; width?: unknown; height?: unknown };
+  if (!Array.isArray(shapes) || typeof width !== "number" || typeof height !== "number") return;
+  material.setShapes(win.getNativeWindowHandle(), materialShapes(shapes as PageShape[], height, width), panelAssistant ? ASSISTANT_MATERIAL : "popover");
+});
+// The empty bar lost the keyboard: whether that puts it away, or a screenshot is being framed over it.
+ipcMain.handle("quick-chat-panel:blur-dismisses", (e): Promise<boolean> | boolean =>
+  e.sender === quickChatPanel.window()?.webContents ? blurDismisses(windowsAboveOrdinary, app.getName()) : true);
 // Only the panel's own page puts it away: Escape there, or its chat being deleted.
 ipcMain.on("quick-chat-panel:hide", (e) => { if (e.sender === quickChatPanel.window()?.webContents) quickChatPanel.close(); });
 // "Open" on a chat the panel saved to a space: the session opens in a Realm window, as one picked
@@ -980,8 +1048,6 @@ const meetingListening = new MeetingListening<WebContents>({
 ipcMain.on("meeting-assistant:listening", (e, on: unknown) => {
   if (e.sender !== quickChatPanel.window()?.webContents) return;
   meetingListening.set(e.sender, on === true);
-  // The first listen follows the first-run sheet's accept: the assistant's chords may wait on it.
-  if (on === true) void readAssistantConsent();
 });
 app.on("will-quit", () => listeningMark.set(false));
 
@@ -1100,6 +1166,7 @@ ipcMain.handle("browser:password-offer", (e, browserId: unknown, offerId: unknow
  * window holding its view; buffers and snapshot-diff state die with each view. Between windows it
  * honestly reports "pane not open".
  */
+const liveIdentityProviders = liveScratch({ packaged: app.isPackaged, env: process.env })?.identityProviders ?? [];
 const agentHost = new BrowserAgentHost({
   attach: (id) => paneFor(id)?.attachCdp(id) ?? null,
   revived: async (id) => { await paneFor(id)?.host.revivedPage(id); },
@@ -1126,7 +1193,9 @@ const agentHost = new BrowserAgentHost({
     credentialsForSite: (profileId, spaceId, origin) => secrets()?.credentialsForSite(profileId, spaceId, origin) ?? [],
     refreshKeychain: async () => { await secrets()?.refreshKeychain(); },
     setFillAllow: (profileId, credentialId, origin) => secrets()?.setFillAllow(profileId, credentialId, origin) ?? false,
+    fillAllowed: (profileId, credentialId, origin) => secrets()?.fillAllowed(profileId, credentialId, origin) ?? false,
   },
+  identityProvider: (origin) => isIdentityProvider(origin, liveIdentityProviders),
   profileOf: (id) => profileOfPane(id),
   downloads: downloadGovernor,
   // The `upload` op's drop route, and nothing else. The path is already resolved, symlink-checked,
@@ -1206,7 +1275,7 @@ ipcMain.on("links:claim-tab", (e, page: string, browserId: string) => { senderPa
 ipcMain.handle("browser:destroy", (_e, id: string) => { for (const { pane } of windowPanes.values()) pane.host.destroy(String(id)); });
 // The pane went away without the browser being closed — a space or pane-group switch. The view
 // keeps running, hidden, until the pane comes back or the off-screen budget evicts it.
-ipcMain.handle("browser:retain", (e, id: string) => { senderPane(e.sender)?.host.retain(String(id)); });
+ipcMain.handle("browser:retain", (e, id: string) => { const pane = senderPane(e.sender); pane?.host.retain(String(id)); pane?.devtools.hide(String(id)); });
 ipcMain.handle("browser:navigate", (e, id: string, input: string): string | null => paneFor(String(id), e.sender)?.host.navigate(String(id), input) ?? null);
 ipcMain.handle("browser:nav", (e, id: string, action: "back" | "forward" | "reload" | "stop") => { paneFor(String(id), e.sender)?.host.navAction(String(id), action); });
 /** The suggestion list's "Search the web" row (Plan 26 W7c): the typed text as a search, even when it
@@ -1300,6 +1369,16 @@ ipcMain.handle("browser:find", (e, id: string, query: unknown, step: unknown) =>
   paneFor(String(id), e.sender)?.host.find(String(id), typeof query === "string" ? query : "", step === "next" || step === "previous" ? step : "start");
 });
 ipcMain.handle("browser:stop-find", (e, id: string) => { paneFor(String(id), e.sender)?.host.stopFind(String(id)); });
+/** The pane's DevTools: open, close or toggle them, or (`state`) only ask. Answers whether they are open. */
+ipcMain.handle("browser:devtools", (e, id: string, action: unknown): boolean => {
+  const devtools = paneFor(String(id), e.sender)?.devtools;
+  if (!devtools) return false;
+  if (action === "open") devtools.open(String(id));
+  else if (action === "close") devtools.close(String(id));
+  else if (action === "toggle") devtools.toggle(String(id));
+  return devtools.isOpen(String(id));
+});
+ipcMain.on("browser:devtools-bounds", (e, id: string, rect: ViewRect, dpr: number, visible: boolean) => { senderPane(e.sender)?.devtools.setBounds(String(id), rect, dpr, visible === true); });
 ipcMain.handle("browser:zoom", (e, id: string, step: unknown): number =>
   paneFor(String(id), e.sender)?.host.zoom(String(id), step === "in" || step === "out" || step === "reset" ? step : null) ?? 1);
 ipcMain.handle("browser:print", (e, id: string) => { paneFor(String(id), e.sender)?.host.print(String(id)); });
@@ -1386,7 +1465,8 @@ ipcMain.handle("browser:share-signin", async (e, id: unknown, toProfileId: unkno
  * pending for as long as a person takes to aim. Kept off the agent bridge on purpose — see
  * `BrowserAgentHost.pickElement`.
  */
-ipcMain.handle("browser:pick-element", (_e, id: string, accent?: string) => agentHost.pickElement(String(id), typeof accent === "string" ? accent : undefined));
+ipcMain.handle("browser:pick-element", (_e, id: string, accent?: string, design?: unknown) => agentHost.pickElement(String(id), typeof accent === "string" ? accent : undefined, DesignThemeSchema.safeParse(design).data));
+ipcMain.handle("browser:design-pending", (_e, id: string, pending: boolean) => { agentHost.setDesignPending(String(id), pending === true); });
 ipcMain.handle("browser:cancel-pick", (_e, id: string) => { agentHost.cancelPick(String(id)); });
 
 /**
@@ -2074,26 +2154,6 @@ ipcMain.handle("mac:app-icon", async (_e, id: unknown): Promise<string | null> =
   return url;
 });
 
-/**
- * Finder's own icon, for the one menu item that names it.
- *
- * The path is a CONSTANT, never a parameter: `mac:app-icon` above is guarded by a capability id
- * precisely because a caller-supplied bundle path would let a renderer point the extractor at any
- * file on disk, and this handler exists so that guard does not have to be loosened for a glyph.
- *
- * Read from the user's own system rather than shipped as artwork — the mark belongs to Apple, and
- * the copy on the machine is the one that already matches whatever macOS the user is running. Null
- * on any failure, and the menu falls back to Realm's own folder glyph.
- */
-ipcMain.handle("files:finder-icon", async (): Promise<string | null> => {
-  const bundle = "/System/Library/CoreServices/Finder.app";
-  const cached = APP_ICON_CACHE.get(bundle);
-  if (cached !== undefined) return cached;
-  const url = existsSync(bundle) ? await readAppIcon(bundle) : null;
-  APP_ICON_CACHE.set(bundle, url);
-  return url;
-});
-
 /** Icons never change while the app runs, and the permissions page asks for all thirteen at once
  *  every time it mounts. One `sips` per bundle per launch. */
 const APP_ICON_CACHE = new Map<string, string | null>();
@@ -2311,6 +2371,13 @@ const desktopNotifier = new DesktopNotifier({
     if (win) void sendOnceUp(windowIdle, win, () => win.webContents.send("realm:notification-activate", id));
   }),
   setBadge: (count) => { app.setBadgeCount(count); },
+  // Allow or Deny on a permission's notification: the respond call every card makes, so the answer
+  // clears the request everywhere.
+  respond: (id, requestId, decision) => {
+    void bridgeClient?.call("sessions.respondPermission", { id, requestId, decision }).catch((e: unknown) => {
+      console.error("[notify] answering from the notification failed:", e);
+    });
+  },
 });
 ipcMain.handle("daemon:quit-and-stop", () => quitAndStopAll());
 ipcMain.handle("daemon:endpoint", () => {
@@ -2384,7 +2451,7 @@ const assistantKeys = new AssistantKeys({
       const win = quickChatPanel.window();
       if (!win) return;
       const [x, y] = win.getPosition();
-      win.setPosition(quickChatPanelStep(x!, screen.getDisplayMatching(win.getBounds()).workArea, direction), y!);
+      win.setPosition(quickChatPanelStep(x!, screen.getDisplayMatching(win.getBounds()).workArea, direction, win.getBounds().width), y!);
     },
   },
   send: (action) => assistantInbox.send(quickChatPanel.window()?.webContents ?? null, action),
@@ -2402,35 +2469,31 @@ ipcMain.on("meeting-assistant:keys-ready", (e) => {
   assistantInbox.pageReady(page);
 });
 ipcMain.on("meeting-assistant:shown", (e, on: unknown) => {
-  if (e.sender === quickChatPanel.window()?.webContents) assistantInbox.setShown(e.sender, on === true);
+  const win = quickChatPanel.window();
+  if (!win || e.sender !== win.webContents) return;
+  assistantInbox.setShown(e.sender, on === true);
+  setQuickChatPanelMode(win, on === true);
 });
 
 /** The two settings, read from the server when main (re)connects, as the sleep preference is: a
  *  launch with no window still answers a double-tap. */
 async function readKeysPreferences() {
   try {
-    const [doubleTap, side, hold, chords, consent] = await Promise.all([KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, KEYS_ASSISTANT_KEY, MEETING_CONSENT_KEY].map((key) => bridgeClient?.call("settings.get", { key }) as Promise<{ value?: unknown } | null>));
+    const [doubleTap, side, hold, chords, typing] = await Promise.all([KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_KEY].map((key) => bridgeClient?.call("settings.get", { key }) as Promise<{ value?: unknown } | null>));
     if (isHoldKey(hold?.value)) realmKeys.setHoldKey(hold.value);
-    realmKeys.setCommandSide(isCommandSide(side?.value) ? side.value : COMMAND_SIDE_DEFAULT);
-    assistantKeys.setConsented(meetingConsentAccepted(consent?.value));
+    realmKeys.setDoubleTapKey(isDoubleTapModifier(side?.value) ? side.value : DOUBLE_TAP_MODIFIER_DEFAULT);
     assistantKeys.set(typeof chords?.value === "boolean" ? chords.value : KEYS_ASSISTANT_DEFAULT);
+    assistantKeys.setTakesTyping(typeof typing?.value === "boolean" ? typing.value : KEYS_ASSISTANT_TAKES_TYPING_DEFAULT);
     realmKeys.setDoubleTap(typeof doubleTap?.value === "boolean" ? doubleTap.value : KEYS_DOUBLE_TAP_DEFAULT);
     preparePanel();
   } catch { /* the bridge dropped mid-ask; the next connect asks again */ }
 }
-/** The assistant's chords wait on the first-run sheet; this hears it was accepted, with no relaunch. */
-async function readAssistantConsent(): Promise<void> {
-  try {
-    const consent = (await bridgeClient?.call("settings.get", { key: MEETING_CONSENT_KEY })) as { value?: unknown } | null;
-    assistantKeys.setConsented(meetingConsentAccepted(consent?.value));
-    preparePanel();
-  } catch { /* the bridge dropped; the next connect reads it */ }
-}
 ipcMain.handle("keys:state", () => realmKeys.state);
 ipcMain.handle("keys:set-double-tap", (_e, on: unknown) => { realmKeys.setDoubleTap(on === true); preparePanel(); });
-ipcMain.handle("keys:set-double-tap-side", (_e, side: unknown) => { if (isCommandSide(side)) realmKeys.setCommandSide(side); });
+ipcMain.handle("keys:set-double-tap-side", (_e, side: unknown) => { if (isDoubleTapModifier(side)) realmKeys.setDoubleTapKey(side); });
 ipcMain.handle("keys:set-hold", (_e, key: unknown) => { if (isHoldKey(key)) realmKeys.setHoldKey(key); });
 ipcMain.handle("keys:set-assistant", (_e, on: unknown) => { assistantKeys.set(on === true); preparePanel(); });
+ipcMain.handle("keys:set-assistant-typing", (_e, on: unknown) => { assistantKeys.setTakesTyping(on === true); });
 ipcMain.on("keys:watch", (e, on: unknown) => {
   const contents = e.sender;
   if (on !== true) keysWatchers.delete(contents);
@@ -2640,6 +2703,18 @@ ipcMain.handle("files:save-copy", async (_e, path: unknown): Promise<string | nu
   const r = await dialog.showSaveDialog({ defaultPath: join(app.getPath("downloads"), basename(file.path)) });
   if (r.canceled || !r.filePath) return null;
   await copyFile(file.path, r.filePath);
+  return r.filePath;
+});
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const isPng = (bytes: Uint8Array) => bytes.length > PNG_SIGNATURE.length && PNG_SIGNATURE.every((b, i) => bytes[i] === b);
+/** The renderer's own PNG under a name it suggests: only the basename is taken, the destination is
+ *  the dialog's, and the bytes must be a PNG, which is all the viewer's marked copy ever is. */
+ipcMain.handle("files:save-image", async (_e, bytes: unknown, name: unknown): Promise<string | null> => {
+  if (!(bytes instanceof Uint8Array) || typeof name !== "string" || !isPng(bytes)) return null;
+  const r = await dialog.showSaveDialog({ defaultPath: join(app.getPath("downloads"), basename(name) || "marked.png"), filters: [{ name: "PNG", extensions: ["png"] }] });
+  if (r.canceled || !r.filePath) return null;
+  await writeFile(r.filePath, bytes);
   return r.filePath;
 });
 
@@ -2855,6 +2930,7 @@ app.whenReady().then(async () => {
     // phone's picture's (capture-guard.ts says why), and the browser partition refuses the same. The
     // microphone is dictation's, and only Realm's own page may ask for it.
     refuseCapture(session.defaultSession, isRealmPage);
+    sameOriginSimulatorInput(session.defaultSession, isRealmPage);
     installMenu();
     startBackdropState();
     // Before the first window, so the chosen icon is the one the Dock bounces.

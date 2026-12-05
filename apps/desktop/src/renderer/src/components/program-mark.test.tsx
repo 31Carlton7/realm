@@ -54,10 +54,18 @@ describe("a program's mark", () => {
   it("puts an agent on a tile in its vendor's colour, or near-black where the vendor names none", () => {
     const { container } = render(<><ProgramMark program={claude} size={14} /><ProgramMark program={fx} size={14} /></>);
     const [coral, ink] = container.querySelectorAll<HTMLElement>(".program-tile");
-    expect(coral!.style.getPropertyValue("--program-tile")).toBe("#D97757");
+    expect(coral!.style.getPropertyValue("--program-tile")).toBe("var(--claude)");
     expect(coral!.querySelector("[data-brand='claude']")).not.toBeNull();
     expect(ink).toHaveAttribute("data-ink");
     expect(ink!.querySelector("[data-brand='fx']")).not.toBeNull();
+  });
+
+  it("keeps a multicolour mark in its own colours on the near-black tile", () => {
+    const agy: TerminalProgram = { id: "antigravity", label: "agy", mark: "antigravity", agent: true };
+    const { container } = render(<ProgramMark program={agy} size={14} />);
+    const tile = container.querySelector<HTMLElement>(".program-tile")!;
+    expect(tile).toHaveAttribute("data-ink");
+    expect(tile.querySelector("[data-brand='antigravity'] mask")).not.toBeNull();
   });
 
   it("gives a tool its bare glyph and the shell the terminal glyph, with no tile for either", () => {

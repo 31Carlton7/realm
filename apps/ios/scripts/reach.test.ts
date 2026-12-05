@@ -31,7 +31,7 @@ describe("thumb reach on a tall phone", () => {
 
   it("lets only the dock's card cast its shadow, not each option on it", () => {
     const dock = body(read("RequestViews.swift"), "struct WaitingDock: View");
-    expect(dock).toMatch(/\.compositingGroup\(\)\s*\.shadow\(/);
+    expect(dock).toMatch(/\.compositingGroup\(\)\s*\.floatingLift\(\)/);
   });
 
   it("keeps the question sheet's Send at its foot", () => {
@@ -42,19 +42,14 @@ describe("thumb reach on a tall phone", () => {
     expect(sheet).toMatch(/\.buttonStyle\(InkButtonStyle\(\)\)\s*(\/\/[^\n]*\s*)?\.background\(Ground\.grouped, in: Capsule\(\)\)\s*\.disabled\(!draft\.isComplete\)/);
   });
 
-  it("grows search results up from the field, the best nearest it", () => {
+  it("keeps search above the best result and gives Filter and Sort separate actions", () => {
     const home = body(read("HomeView.swift"), "struct HomeView: View");
-    // A List ignores the alignment anchor, so a short page of results is pushed down by the room over it.
-    expect(home).toContain(".contentMargins(.top, matches == nil ? 0 : resultsLift, for: .scrollContent)");
-    expect(home).toMatch(/\.onScrollGeometryChange\(for: CGFloat\.self\) \{ geometry in\s*geometry\.containerSize\.height - geometry\.contentInsets\.top - geometry\.contentInsets\.bottom - geometry\.contentSize\.height/);
-    expect(home).toContain("resultsLift = matches == nil ? 0 : max(0, resultsLift + room)");
-    expect(home).toContain(".contentMargins(.bottom, searching ? 0 : 72, for: .scrollContent)");
-    // More than fit open at the best, scrolled to the foot whenever new results come.
-    expect(home).toContain(".modifier(BestResultInView(best: matches?.hits.first?.id))");
-    expect(body(read("HomeView.swift"), "private struct BestResultInView: ViewModifier")).toMatch(
-      /content\.onChange\(of: best, initial: true\) \{\s*if let best \{ proxy\.scrollTo\(best, anchor: \.bottom\) \}/,
-    );
-    expect(body(read("SearchViews.swift"), "struct SearchHitsSection: View")).toContain("ForEach(found.hits.reversed())");
+    expect(home).toMatch(/\.safeAreaBar\(edge: \.top[\s\S]*?sessionSearch/);
+    expect(home).toMatch(/GlassSearchBar[\s\S]*?SearchFilterButton[\s\S]*?SearchSortButton/);
+    expect(body(read("SearchViews.swift"), "struct SearchHitsSection: View")).toContain("ForEach(found.hits)");
+    const chrome = read("GlassSearchBar.swift");
+    expect(chrome).toContain('accessibilityLabel("Filter")');
+    expect(chrome).toContain('accessibilityLabel("Sort")');
   });
 
   it("opens the Move sheet whole, so its list ends above Move", () => {

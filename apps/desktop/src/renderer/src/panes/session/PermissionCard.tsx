@@ -1,4 +1,4 @@
-import { AGENT_SIGNINS_CARD, AGENT_SIGNINS_OFFER, realmToolSummary, type Asker } from "@realm/contracts";
+import { AGENT_SIGNINS_CARD, AGENT_SIGNINS_OFFER, COMPUTER_ACCESSIBILITY_CARD, realmToolSummary, type Asker } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useAppStoreMaybe, type PermissionDecision } from "../../state/store";
@@ -39,12 +39,15 @@ const OPTIONS: Option[] = [
  */
 const ALWAYS_LABEL: Record<string, string> = { computer_act: "Always allow in this space" };
 
-/** A password fill on a page of the password's own site (`page` on its input) keeps "always" for that
- *  password on that page, in Realm's store, and the card still unlocks by Touch ID — so it says where. */
-const alwaysLabel = (toolName: string, input: unknown): string | undefined =>
-  toolName === "browser_fill_credential" && typeof (input as { page?: unknown } | null)?.page === "string"
-    ? "Always allow on this site"
-    : ALWAYS_LABEL[toolName];
+/** A password fill (`page` on its input) keeps "always" for that password on that page, in Realm's
+ *  store, and the card still unlocks by Touch ID — so it says where. On a sign-in provider another
+ *  site sent the pane to (`sentFrom`), "this site" would read as the sender, so it names the provider. */
+const alwaysLabel = (toolName: string, input: unknown): string | undefined => {
+  const fill = input as { page?: unknown; sentFrom?: unknown } | null;
+  if (toolName !== "browser_fill_credential" || typeof fill?.page !== "string") return ALWAYS_LABEL[toolName];
+  if (typeof fill.sentFrom !== "string") return "Always allow on this site";
+  return `Always allow on ${URL.canParse(fill.page) ? new URL(fill.page).host : fill.page}`;
+};
 
 /** A code fill is approved one fill at a time and the server records no "always" for it, so the card
  *  does not offer one. */
@@ -66,8 +69,16 @@ const INVITE_OPTIONS: Option[] = [
   { decision: "deny", label: "Not now", kbd: "⌘⌫" },
 ];
 
-const optionsFor = (toolName: string, input?: unknown): Option[] => {
+/** Computer use waiting on the Accessibility grant (`COMPUTER_ACCESSIBILITY_CARD`): the person turns it
+ *  on in Settings, which the card's Open Settings reaches without answering, then says so. */
+const ACCESSIBILITY_OPTIONS: Option[] = [
+  { decision: "allow", label: "Try again", kbd: "↵" },
+  { decision: "deny", label: "Not now", kbd: "⌘⌫" },
+];
+
+export const optionsFor = (toolName: string, input?: unknown): Option[] => {
   if (toolName === AGENT_SIGNINS_CARD) return INVITE_OPTIONS;
+  if (toolName === COMPUTER_ACCESSIBILITY_CARD) return ACCESSIBILITY_OPTIONS;
   if (toolName === "browser_fill_credential" && (input as Record<string, unknown> | null)?.[AGENT_SIGNINS_OFFER] === true) return OFFER_OPTIONS;
   if (NO_ALWAYS.has(toolName)) return OPTIONS.filter((o) => o.decision !== "allow_always");
   const label = alwaysLabel(toolName, input);
@@ -201,6 +212,9 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
         <div className="permission-hints">
           <span><kbd>↑↓</kbd> Navigate</span><span><kbd>↵</kbd> Select</span>{ownsEscape && <span><kbd>esc</kbd> Deny</span>}
         </div>
+        {permission.toolName === COMPUTER_ACCESSIBILITY_CARD && (
+          <button className="btn" onClick={() => store?.getState().openSettingsPage("computer-use")}>Open Settings</button>
+        )}
         <button className="btn primary permission-submit" aria-label="Submit" onClick={() => choose(options[selected]!)}>
           Submit <kbd>↵</kbd>
         </button>

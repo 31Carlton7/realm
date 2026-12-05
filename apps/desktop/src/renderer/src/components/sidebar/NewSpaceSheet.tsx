@@ -1,12 +1,15 @@
-import { AGENT_META, pickSpaceColor } from "@realm/contracts";
+import { pickSpaceColor } from "@realm/contracts";
+import { Icon } from "@realm/ui";
 import { useEffect, useId, useRef, useState } from "react";
-import { FALLBACK_AGENT, folderName, useApp, type NewSpaceProgress } from "../../state/store";
+import { folderName, useApp, type NewSpaceProgress } from "../../state/store";
 import { Sheet } from "../Sheet";
 import { Spinner } from "../Spinner";
 import { DEFAULT_SPACE_ICON, SpaceFolderField, SpaceIdentityField } from "../space-fields";
 
 /** The profile list's last row: not a profile but the way to make one, as a Mac popup's "New…" is. */
 const NEW_PROFILE = "new-profile";
+
+const MEMORY_INFO = "Every session in this space reads it before it starts.";
 
 /**
  * New space: what a space is made of, chosen before it exists, and a Create that opens it on a
@@ -33,13 +36,14 @@ export function NewSpaceSheet() {
   const profiles = useApp((s) => s.profiles);
   const spaces = useApp((s) => s.spaces);
   const activeProfileId = useApp((s) => s.activeProfileId);
-  const agentKind = useApp((s) => s.lastAgentKind ?? FALLBACK_AGENT);
   const createSpace = useApp((s) => s.createSpace);
   const createProfile = useApp((s) => s.createProfile);
   const closeSheet = useApp((s) => s.closeSheet);
   const run = useApp((s) => s.run);
   const nameRef = useRef<HTMLInputElement>(null);
   const profileSelect = useId();
+  const moreId = useId();
+  const [showMore, setMore] = useState(false);
   const [name, setName] = useState("");
   const [icon, setIcon] = useState(DEFAULT_SPACE_ICON);
   // The next colour along, so a new space does not start out wearing its neighbour's.
@@ -103,60 +107,64 @@ export function NewSpaceSheet() {
   };
 
   return (
-    <Sheet title="New space" onClose={closeSheet} width={460}>
+    <Sheet title="New space" onClose={closeSheet} width={480}>
       <form className="form new-space" aria-busy={busy || undefined} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <fieldset className="new-space-fields" disabled={busy}>
           <SpaceIdentityField nameRef={nameRef} name={name} onName={setName} placeholder={suggested || "e.g. Versed"}
             icon={icon} onIcon={setIcon} color={color} onColor={setColor} profileId={profileId} />
-          <div className="settings-group">
-            <SpaceFolderField className="settings-row new-space-row" folder={folder} onFolder={setFolder} profileId={profileId} name={spaceName} />
-            <div className="settings-row new-space-row">
-              <label className="settings-row-name" htmlFor={profileSelect}>Profile</label>
-              {noProfiles
-                ? <span className="new-space-note">No profiles yet — name one below and Create unlocks.</span>
-                : (
-                  <select id={profileSelect} aria-label="Profile" value={profileId}
-                    onChange={(e) => { if (e.target.value === NEW_PROFILE) setAddingProfile(true); else chooseProfile(e.target.value); }}>
-                    {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    <hr />
-                    <option value={NEW_PROFILE}>New profile…</option>
-                  </select>
+          <SpaceFolderField className="new-space-folder" folder={folder} onFolder={setFolder} profileId={profileId} name={spaceName} />
+          <button type="button" className="new-space-more" aria-expanded={showMore || noProfiles} aria-controls={moreId}
+            onClick={() => setMore((v) => !v)}>
+            <Icon name="chevronRight" size={12} />More options
+          </button>
+          {(showMore || noProfiles) && (
+            <div className="settings-group" id={moreId}>
+              <div className="settings-row new-space-row">
+                <label className="settings-row-name" htmlFor={profileSelect}>Profile</label>
+                {noProfiles
+                  ? <span className="new-space-note">No profiles yet — name one below and Create unlocks.</span>
+                  : (
+                    <select id={profileSelect} aria-label="Profile" value={profileId}
+                      onChange={(e) => { if (e.target.value === NEW_PROFILE) setAddingProfile(true); else chooseProfile(e.target.value); }}>
+                      {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      <hr />
+                      <option value={NEW_PROFILE}>New profile…</option>
+                    </select>
+                  )}
+                {(addingProfile || noProfiles) && (
+                  <div className="profile-add-row">
+                    {/* Enter adds the profile rather than submitting the sheet, which would make the
+                        space in the profile the name was about to replace. */}
+                    <input aria-label="New profile name" placeholder="Profile name" value={profileName} autoFocus={!noProfiles}
+                      onChange={(e) => setProfileName(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addProfile(); } }} />
+                    <button type="button" className="btn" onClick={addProfile} disabled={!profileName.trim()}>Add</button>
+                  </div>
                 )}
-              {(addingProfile || noProfiles) && (
-                <div className="profile-add-row">
-                  {/* Enter adds the profile rather than submitting the sheet, which would make the
-                      space in the profile the name was about to replace. */}
-                  <input aria-label="New profile name" placeholder="Profile name" value={profileName} autoFocus={!noProfiles}
-                    onChange={(e) => setProfileName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addProfile(); } }} />
-                  <button type="button" className="btn" onClick={addProfile} disabled={!profileName.trim()}>Add</button>
-                </div>
-              )}
-            </div>
-            <div className="settings-row new-space-row">
-              <div className="new-space-row-main">
-                <span className="settings-row-name">Memory</span>
-                <span className="settings-row-desc">Every session in this space reads it before it starts.</span>
               </div>
-              {memory === null
-                ? <button type="button" className="btn new-space-memory-add" onClick={() => setMemory("")}>Write…</button>
-                : (
-                  <textarea className="new-space-memory" aria-label="Memory" rows={3} autoFocus value={memory}
-                    placeholder="A convention, a warning, a preference — “Use pnpm. Never push to main.”"
-                    onChange={(e) => setMemory(e.target.value)}
-                    // ⌘↩ creates, as it sends in the prompter; Return alone is a new line in a paragraph.
-                    onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }} />
-                )}
+              <div className="settings-row new-space-row">
+                <span className="settings-row-name new-space-memory-name">
+                  Memory
+                  <span className="new-space-info" role="img" aria-label={MEMORY_INFO} title={MEMORY_INFO}><Icon name="info" size={12} /></span>
+                </span>
+                {memory === null
+                  ? <button type="button" className="btn new-space-memory-add" onClick={() => setMemory("")}>Write memory…</button>
+                  : (
+                    <textarea className="new-space-memory" aria-label="Memory" rows={3} autoFocus value={memory}
+                      placeholder="A convention, a warning, a preference — “Use pnpm. Never push to main.”"
+                      onChange={(e) => setMemory(e.target.value)}
+                      // ⌘↩ creates, as it sends in the prompter; Return alone is a new line in a paragraph.
+                      onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }} />
+                  )}
+              </div>
             </div>
-          </div>
+          )}
         </fieldset>
         <div className="new-space-foot">
-          {failure
-            ? <p className="new-space-summary" role="alert" data-tone="danger">{failure}</p>
-            : <p className="new-space-summary">Opens on a new {AGENT_META[agentKind].label} session.</p>}
-          <button type="button" className="btn" onClick={closeSheet}>Cancel</button>
+          {failure && <p className="new-space-summary" role="alert" data-tone="danger">{failure}</p>}
+          <button type="button" className="btn new-space-cancel" onClick={closeSheet}>Cancel</button>
           <button type="submit" className="btn primary" disabled={!ready || busy} aria-busy={busy || undefined}>
-            {busy ? <><Spinner size={14} /> Creating…</> : "Create"}
+            {busy ? <><Spinner size={16} /> Creating…</> : "Create"}
           </button>
         </div>
       </form>

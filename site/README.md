@@ -2,13 +2,14 @@
 
 The marketing site for Realm — Next.js 16 and Tailwind 4, over real captures of the app.
 
-Three routes for readers:
+Four routes for readers:
 
 | Route | What it is |
 | --- | --- |
 | `/` | The landing page, laid out in [The landing page](#the-landing-page) below. |
 | `/changelog`, `/changelog/[slug]` | Every notable change under one date marker per day, eight at a time behind a **Load more**; each one opens as an article. |
 | `/docs`, `/docs/[slug]` | The documentation, described in [The docs](#the-docs) below. |
+| `/blog`, `/blog/[slug]` | Longer writing, described in [The blog](#the-blog) below. |
 
 `/features` redirects to `/`, which shows every feature it listed with its capture. `/oauth/callback` bounces a sign-in back to Realm on the reader's computer, and `/share` holds the pages the share images are captured from.
 
@@ -81,6 +82,17 @@ scene, and re-read every caption beside what it rewrote.
 The layout (`app/docs/layout.tsx`) is the site's header and footer round a map of every page and the
 page itself; beside a wide page, the changelog's rail (`components/changelog/Rail`) marks the section
 being read. Below 1024px the map folds into one control at the head of the page.
+
+## The blog
+
+Each article is a module in `content/blog/`, listed in `content/blog/index.ts` and built from the
+changelog's blocks. An article with `draft: true` is built only when `REALM_SITE_DRAFTS=1` is set, so a
+normal build and a deploy leave it out; while no article is published, `/blog` is a 404 and nothing
+links to it. A figure with a phone cut is a pair of 2× captures in `public/blog/`.
+
+Articles and changelog entries are headed by a cover (`content/covers.json`, `public/covers/`): the
+same art in eighteen colours, assigned to a release or picked by its slug. After changing one, run
+`node scripts/encode-covers.mjs`.
 
 ## Why it is not in the pnpm workspace
 

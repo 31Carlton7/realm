@@ -1,6 +1,6 @@
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { AGENT_META, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, hasAccounts, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, type UserCommand, type TurnChanges } from "@realm/contracts";
+import { AGENT_META, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, holdsGoalMode, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, sessionEvent, type UserCommand, type TurnChanges } from "@realm/contracts";
 
 /** A stable empty list for the commands selector. A fresh `[]` in the selector is a new reference on
  *  every render, which is how a zustand subscription turns into a render loop. */
@@ -17,26 +17,30 @@ import { Composer } from "./Composer";
 import type { QueueActions } from "./ComposerQueue";
 import { useFileDrop } from "../../components/use-file-drop";
 import { InstallCard } from "./InstallCard";
+import { OnboardingArt } from "../../components/OnboardingArt";
 import { Transcript } from "./Transcript";
 import { TerminalDock } from "./TerminalDock";
-import { emptyTranscript } from "./transcript-model";
+import { blockKey, emptyTranscript, reduceTranscript, type UserBlock } from "./transcript-model";
 import { promptHint } from "./prompt-hint";
 import { latestTodos } from "./session-todos";
+import { ShellGlyph } from "../../components/ShellGlyph";
 import { SessionSummaryHost, useSummaryLive } from "./SessionSummary";
 import { SessionFilesHost } from "./SessionFiles";
 import { GoalStrip } from "./GoalStrip";
 import { SessionBackdrop } from "./HeroBackdrop";
+import readyArt from "../../assets/onboarding/ready.jpg";
 import { useEarlierAgents, useSessionSubagents } from "./session-subagents";
 import { orchestratorOrder } from "../agents-tab/subagent-state";
 import { useAsSubagent } from "../agents-tab/SubagentViewer";
 import { useSelectInRealm } from "../../app-pick/start";
 import { PathMenu, asRef } from "./PathMenu";
 import { moveTargetLabel } from "./move-place";
-import { useSpaceTint } from "../../components/sidebar/use-sidebar-model";
 import type { SlashCommand } from "./slash-commands";
 import { sessionAsker } from "./PendingRequest";
 import { MediaSessionContext } from "../../components/viewer/open";
 import { capabilities } from "../../platform";
+import { visibleAgentsSession } from "../../state/view-room";
+import { FindBar } from "../../find/FindBar";
 
 /** Stable empty array: a fresh `[]` from the selector on every render makes useSyncExternalStore
  *  re-render (and warn) forever. */
@@ -70,12 +74,13 @@ export function SessionMeta({ item }: { item: Item }) {
 }
 
 /** What each mode's `/`-command says in the picker. The ids ARE the mode ids — `/plan`, `/ask`,
- *  `/build` — because a command is typed from memory and the word it is named after is the word on
- *  the chip. */
-const MODE_COMMAND: Record<SessionMode, { label: string; hint: string; icon: "tool" | "plan" | "search" }> = {
+ *  `/build`, `/goal` — because a command is typed from memory and the word it is named after is the
+ *  word on the chip. */
+const MODE_COMMAND: Record<SessionMode, { label: string; hint: string; icon: "tool" | "plan" | "search" | "target" }> = {
   build: { label: "Build", hint: "Read, write and run — the usual way", icon: "tool" },
   plan: { label: "Plan", hint: "Work out an approach without changing anything", icon: "plan" },
   ask: { label: "Ask", hint: "Questions only — no edits, no commands", icon: "search" },
+  goal: { label: "Goal", hint: "Work towards an objective across turns", icon: "target" },
 };
 
 /**
@@ -163,7 +168,7 @@ export function SessionPanelActions({ item, keep }: { item: Item; keep: number }
         aria-haspopup={a.dialog ? "dialog" : undefined}
         aria-expanded={a.dialog ? (a.on ?? a.pressed ?? false) : undefined}
         onClick={a.onSelect}>
-        <Icon name={a.icon} size={14} />
+        {a.id === "summary" ? <ShellGlyph name="info" size={16} /> : <Icon name={a.icon} size={14} />}
       </button>
     ))}
     <SessionSummaryHost item={item} />
@@ -242,10 +247,12 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const pendingMoveTo = useApp((s) => { const to = s.pendingMoves[id]; return to ? moveTargetLabel(to, s.environments) : null; });
   const openSession = useApp((s) => s.openSession);
   const sendMessage = useApp((s) => s.sendMessage);
+  const delegationGroups = useApp((s) => s.delegationGroups[id]);
+  const agentsBeside = useApp((s) => visibleAgentsSession(s) === id);
+  const retryDelegationReports = useApp((s) => s.retryDelegationReports);
   const interruptSession = useApp((s) => s.interruptSession);
-  const cleanDictation = useApp((s) => s.cleanDictation);
   const appStore = useAppStore();
-  const dictation = useMemo(() => (capabilities().dictation ? desktopDictation({ clean: cleanDictation, microphone: () => appStore.getState().voicePrefs.microphone }) : null), [cleanDictation, appStore]);
+  const dictation = useMemo(() => (capabilities().dictation ? desktopDictation(() => appStore.getState().voicePrefs.microphone) : null), [appStore]);
   const queued = useApp((s) => s.sessionQueues[id]);
   const queueTurn = useApp((s) => s.queueTurns[id] ?? null);
   const midTurnMode = useApp((s) => s.midTurnMode);
@@ -265,6 +272,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const setParkedPermission = useApp((s) => s.setParkedPermission);
   const openSheet = useApp((s) => s.openSheet);
   const openAgentsTabFor = useApp((s) => s.openAgentsTab);
+  const forkFromCheckpoint = useApp((s) => s.forkFromCheckpoint);
   const setSessionOptions = useApp((s) => s.setSessionOptions);
   const setSessionAgent = useApp((s) => s.setSessionAgent);
   const switchSessionAgent = useApp((s) => s.switchSessionAgent);
@@ -311,6 +319,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // suggestion chip in the empty state can fill the draft without sending it. The pane only WRITES it;
   // the composer reads it (`DraftedComposer`), so a keystroke re-renders the composer and not this.
   const setDraft = useApp((s) => s.setDraft);
+  const onboardingSession = useApp((s) => s.onboardingSessionId === id);
+  const [firstRunSession] = useState(onboardingSession);
   /* `session` is not proven until the early return below, and a hook cannot move past it — hence the
      optional chain. The store refreshes this list when a session opens; the pane only reads it. */
   const sessionCommands = useApp((s) => s.sessionCommands[id] ?? EMPTY_COMMANDS);
@@ -457,17 +467,29 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const refreshCliStatus = useApp((s) => s.refreshCliStatus);
   const cliRow = session ? cliStatus.find((r) => r.kind === session.agentKind) : undefined;
   const openDiff = useApp((s) => s.openDiff);
+  const openDiffAt = useApp((s) => s.openDiffAt);
   const exportSession = useApp((s) => s.exportSession);
   const shareSession = useApp((s) => s.shareSession);
   const submitKey = useApp((s) => s.submitKey);
   const easterEggs = useApp((s) => s.easterEggs);
   // Stable across renders: InstallCard registers it as a window "focus" listener.
   const reprobe = useCallback(() => { run(() => probeAgents(true)); }, [probeAgents, run]);
-  // Sends from THIS prompter, counted so the transcript can pin to the bottom on each one. Counted
-  // here rather than off the transcript's own growth because only the prompter's send carries the
-  // intent: ⌘⇧↩ dispatches the draft into a NEW session (store.dispatchDraft, bound in the keymap, keys/)
-  // and must leave this scroller exactly where the reader parked it.
   const [sends, setSends] = useState(0);
+  const [pendingPrompt, setPendingPrompt] = useState<{ block: UserBlock; after: number } | null>(null);
+  const base = transcript.base ?? 0;
+  let landing: { prompt: UserBlock; key: string } | undefined;
+  let shownTranscript = transcript;
+  if (pendingPrompt) {
+    const { block, after } = pendingPrompt;
+    const echoed = transcript.blocks.findIndex((b) =>
+      b.kind === "user" && (b.seq ?? 0) > after && !b.from && !b.goal && !b.scheduled && b.text === block.text);
+    if (echoed < 0) {
+      shownTranscript = reduceTranscript(transcript, sessionEvent("user_message", {
+        text: block.text, attachments: block.attachments ?? [], refs: block.refs, tabs: block.tabs,
+      }, block.ts));
+    }
+    landing = { prompt: block, key: blockKey(block, base + (echoed < 0 ? shownTranscript.blocks.length - 1 : echoed)) };
+  }
   /* A passage quoted out of the transcript, on its way to the prompter. Held HERE because the two
      components that need it are siblings — the bar that reads the selection and the card that owns
      the caret — and a counter rather than a bare string so that quoting the same sentence twice is
@@ -495,8 +517,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const turnEditing = useMemo(() => (ownEnvironmentId ? {
     sessionId: id, checkpoints: envCheckpoints,
     onReview: (changes: TurnChanges, asked: string | null) => { run(() => reviewTurn(ownEnvironmentId, { changes, asked })); },
+    onFork: (checkpointId: string) => { run(() => forkFromCheckpoint(checkpointId)); },
     onUndo: (checkpointId: string) => { run(async () => { await openCheckpoints(ownEnvironmentId, id); await askRestoreCheckpoint(checkpointId); }); },
-  } : null), [id, ownEnvironmentId, envCheckpoints, run, reviewTurn, openCheckpoints, askRestoreCheckpoint]);
+  } : null), [id, ownEnvironmentId, envCheckpoints, run, reviewTurn, forkFromCheckpoint, openCheckpoints, askRestoreCheckpoint]);
   /* The whole pane takes a dropped file, not just the prompter: with a transcript on screen the card
      is a strip at the bottom, and aiming at it with a file in hand is the chore this removes. The
      session id is closed over here, so a four-pane split lands each file in the pane it was dropped
@@ -524,6 +547,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // a failure leaves `modelInfo` empty — which the picker renders as rows without prices.
   useEffect(() => { run(() => refreshModelCatalog()); }, [refreshModelCatalog, run]);
   const goal = useApp((st) => st.goals[id]) ?? null;
+  const goalArmed = useApp((st) => st.goalArmed[id] === true);
   const refreshGoal = useApp((st) => st.refreshGoal);
   // Seeded once per pane: the store only hears about a goal when it CHANGES, and a pane opened onto
   // a session whose objective was set last week has missed every event that ever carried it.
@@ -533,8 +557,6 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const eggPacks = useApp((st) => st.eggPacks);
   const packLabels = useMemo(() => eggPacks.flatMap((p) => p.labels), [eggPacks]);
   const packGreetings = useMemo(() => eggPacks.flatMap((p) => p.greetings), [eggPacks]);
-  // The space's colour on the composer's space chip — one of the three places it marks (Plan 27).
-  const spaceTint = useSpaceTint(spaces.find((s) => s.id === session?.spaceId)?.color);
   // Where else the chip may move it: the profile's other spaces. Another profile's would take the
   // session out of this window, which is the sidebar menu's deliberate act, not a composer guess.
   const otherSpaces = useMemo(() => {
@@ -608,12 +630,14 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     [transcript.blocks]);
   useEffect(() => { if (loggedApps) ensureIcons(loggedApps.split("\n")); }, [loggedApps, ensureIcons]);
 
+  const space = spaces.find((s) => s.id === session?.spaceId);
+  const cardSpace = useMemo(() => (space ? { name: space.name, color: space.color, icon: space.icon } : null), [space?.name, space?.color, space?.icon]);
+
   /* EVERY hook is above this line, and that is load-bearing rather than tidy: an early return with
      hooks below it renders a different NUMBER of hooks depending on whether the session row has
      loaded, which React answers by throwing (#310) — and since this pane is mounted at boot, the
      throw takes the whole window down to a blank screen. */
   if (!session) return <div className="pane-placeholder muted">Loading session…</div>;
-  const space = spaces.find((s) => s.id === session.spaceId);
   /* What the empty session's greeting names, and links to the space's page: the space, when the
      session works in the space's own folder; otherwise the checkout it works in, by its folder name,
      because that is the place the next message runs. The environment's kind says which when it has
@@ -627,7 +651,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // A transcript not read yet is empty too, so the row's seq says whether there is a log on its way:
   // a session with history opens docked rather than greeting and then jumping when the page lands.
   const unread = !entry && session.lastEventSeq > 0;
-  const hero = !unread && transcript.blocks.length === 0 && (status !== "waiting_permission" || transcript.pendingPermissions.length === 0);
+  const hero = !unread && shownTranscript.blocks.length === 0 && (status !== "waiting_permission" || transcript.pendingPermissions.length === 0);
   // The agent is switchable only until the session's first event (W3; the server is the authority —
   // sessions.setAgent refuses after that). Both halves matter: the row's own seq covers a session
   // whose transcript has not been fetched yet, the transcript's covers events that arrived since.
@@ -656,6 +680,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // Derived at render like the hint above, not memoised and not stored: one backward walk over
   // blocks the pane already holds, and a slice beside the transcript could only disagree with it.
   const todos = latestTodos(transcript.blocks);
+  const waitingOnGroup = delegationGroups?.some((group) => group.status === "waiting");
+  const lastExchange = transcript.blocks.findLast((block) => block.kind === "user");
+  const repliedAfterResults = lastExchange?.kind === "user" && lastExchange.afterResults;
   const blocked = isBlocked(availability) && status !== "running" && status !== "waiting_permission";
   /* The prompter's `/` commands.
      Built here rather than in Composer for the same reason the prompt hint is: every one of them is
@@ -673,21 +700,21 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
        entering one — a `/plan` with no `/build` is a door that only opens one way.
        What the user typed after the command stays in the box: `/plan look at the auth code` sets
        the mode and leaves the sentence ready to send. */
-    ...offeredModes(session.agentKind, acpModes).map((m): SlashCommand => ({
+    ...offeredModes(session.agentKind, acpModes).map((m): SlashCommand => m === "goal" ? {
+      /* `/goal` on its own switches to Goal mode, and the next message is the objective.
+         `/goal <objective>` and Enter starts the goal at once, the objective being its first turn. */
+      id: m, label: MODE_COMMAND[m].label, hint: MODE_COMMAND[m].hint, icon: MODE_COMMAND[m].icon,
+      takesArgument: true,
+      onBare: () => run(() => setSessionMode(id, "goal")),
+      /* No empty-objective guard here, deliberately: both callers already refuse one — the picker
+         calls `onBare` instead, and Enter returns without calling this — and the server refuses an
+         empty objective with a sentence. A third check would be a branch no test could reach, which
+         is a branch nobody can be sure still works. */
+      run: (rest) => run(async () => { await setSessionMode(id, "goal"); await startGoal(id, rest.trim()); }),
+    } : {
       id: m, label: MODE_COMMAND[m].label, hint: MODE_COMMAND[m].hint, icon: MODE_COMMAND[m].icon,
       run: () => run(() => setSessionMode(id, m)),
-    })),
-    {
-      /* Goal mode. The objective is the argument, and it is also the first turn — `/goal` on its own
-         has nothing to pursue, so it arms the box instead of starting an empty goal. */
-      id: "goal", label: "Set a goal", hint: "Work towards an objective across turns", icon: "target",
-      takesArgument: true,
-      /* No empty-objective guard here, deliberately: both callers already refuse one — the picker
-         arms the box instead of running, and Enter returns without calling this — and the server
-         refuses an empty objective with a sentence. A third check would be a branch no test could
-         reach, which is a branch nobody can be sure still works. */
-      run: (rest) => run(() => startGoal(id, rest.trim())),
-    },
+    }),
     {
       id: "export", label: "Export session", hint: "Save this transcript as Markdown", icon: "download",
       run: () => run(() => exportSession(id)),
@@ -727,20 +754,35 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       }),
     })),
   ];
+  const ready = onboardingSession && hero && !peek;
+  const install = blocked && isBlocked(availability) ? (
+    <InstallCard availability={availability} onRetry={reprobe}
+      onOpenInTerminal={(command) => run(() => prefillTerminal(id, command))}
+      offer={cliOffer} job={cliJob ?? null}
+      onInstall={() => run(() => runCliAction(session.agentKind, "install"))}
+      onSignIn={() => run(() => startSignIn(session.agentKind, session.spaceId, session.id))}
+      onDismissJob={() => dismissCliJob(session.agentKind)} />
+  ) : null;
   const body = (
     <div ref={setPane} className="session-pane" data-visible={visible || undefined} data-focused={focused || undefined} data-composer={hero ? "hero" : "docked"}
-      data-peek={peek || undefined}
+      data-peek={peek || undefined} data-agents-beside={agentsBeside || undefined} data-onboarding-ready={ready || undefined} data-first-run-session={firstRunSession || undefined}
       data-dropping={fileDrop.dropping || undefined} {...(peek ? {} : fileDrop.handlers)}>
-      {!peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
-      <Transcript transcript={transcript} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
+      {ready ? <OnboardingArt src={readyArt} ready />
+        : !peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
+      <FindBar itemId={item.id} sessionId={id} spaceId={session.spaceId} paneRef={paneRef} />
+      <Transcript space={cardSpace} transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.
         onImplementWith={peek ? undefined : (text) => run(() => openAgentsTabFor(id, { plan: text }))}
-        sessionId={id} brief={brief} report={report}
+        sessionId={id} brief={brief} report={report} agentsBeside={agentsBeside}
+        delegationGroups={delegationGroups} subagents={peek || blocked ? subagents : undefined}
+        onOpenSubagent={peek ? undefined : (childId) => run(() => openAgentsTabFor(id, { childId }))}
+        onRetryReports={peek ? undefined : (groupId) => run(() => retryDelegationReports(id, groupId))}
         mode={sessionModeOf(session.permissionMode)}
         eggs={easterEggs} packLabels={packLabels}
         onPath={(p, at) => setPathMenu({ path: p, at })} checkout={checkout} turnEditing={turnEditing}
+        onOpenChanges={(path) => run(() => openDiffAt(session.environmentId, path))}
         onQuote={(text) => setQuote((q) => ({ text, n: (q?.n ?? 0) + 1 }))}
         sends={sends}
         // Keyed by SESSION, not by pane: a space switch tears this pane down and rebuilds it, and
@@ -756,15 +798,10 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         onCancelMove={peek ? undefined : () => run(() => cancelSessionMove(id))} />
       {peek
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
-        : blocked && isBlocked(availability)
-        ? <InstallCard availability={availability} onRetry={reprobe}
-            onOpenInTerminal={(command) => run(() => prefillTerminal(id, command))}
-            offer={cliOffer} job={cliJob ?? null}
-            onInstall={() => run(() => runCliAction(session.agentKind, "install"))}
-            onSignIn={() => run(() => startSignIn(session.agentKind, session.spaceId, session.id))}
-            onDismissJob={() => dismissCliJob(session.agentKind)} />
-        : <DraftedComposer session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
-            placeholder={teammate ? `Message ${teammate.name}` : undefined}
+        : install && !ready ? install
+        : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
+            teammate={teammate}
+            placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The review keeps running." : repliedAfterResults ? "Reply" : undefined}
             onOpenDiff={() => run(() => openDiff(session.environmentId))}
             attachments={attachments}
             onAttachPick={() => run(() => attachFromPicker(id))}
@@ -784,7 +821,26 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
               else if (outcome === "full") setRefNote("That is as many sessions as one message can point at.");
               else setRefNote(null);
             }}
-            onSend={(text) => { setSends((n) => n + 1); run(() => sendMessage(id, text)); }}
+            delegationGroups={delegationGroups} waitSubagents={subagents} agentsBeside={agentsBeside}
+            onOpenSubagent={(childId) => run(() => openAgentsTabFor(id, { childId }))}
+            onSend={(text, afterGroupId) => {
+              if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {
+                run(() => sendMessage(id, text, afterGroupId));
+                return;
+              }
+              const block: UserBlock = {
+                kind: "user", ts: Date.now(), text: expandLinkChips(text, draftLinks),
+                attachments: attachments.length ? attachments : undefined,
+                refs: keepLiveRefs(text, draftRefs),
+                tabs: draftTabs.flatMap(({ card }) => card ? [card] : []),
+              };
+              const pending = { block, after: entry?.lastSeq ?? session.lastEventSeq };
+              setPendingPrompt(pending);
+              run(async () => {
+                try { await sendMessage(id, text); }
+                finally { setPendingPrompt((now) => now === pending ? null : now); }
+              });
+            }}
             onStop={() => run(() => interruptSession(id))}
             dictation={dictation}
             onOptions={(o) => run(() => setSessionOptions(id, o))}
@@ -830,10 +886,11 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             onManageConnections={() => openSpacePage(session.spaceId, "connections")}
             submitKey={submitKey}
             eggs={easterEggs}
-            hero={hero} spaceName={space?.name ?? "this space"} spaceIcon={space?.icon} spaceTint={spaceTint} place={place}
-            promptHint={hint} usage={transcript.usage} slashCommands={slashCommands}
+            hero={hero} workingSince={visible ? transcript.run?.startedAt ?? null : null} spaceName={space?.name ?? "this space"} spaceIcon={space?.icon} spaceColor={space?.color} place={place}
+            promptHint={waitingOnGroup || repliedAfterResults ? null : hint} usage={transcript.usage} slashCommands={slashCommands}
             packGreetings={packGreetings}
-            goalActive={goal?.status === "active"}
+            goalMode={goalArmed ? "armed" : holdsGoalMode(goal) ? "held" : null}
+            onStartGoal={(objective) => run(() => startGoal(id, objective))}
             goal={<GoalStrip goal={goal}
               onPause={() => run(() => setGoalStatus(id, "paused", "You paused it."))}
               onResume={() => run(() => resumeGoal(id))}

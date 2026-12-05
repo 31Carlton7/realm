@@ -120,7 +120,10 @@ struct RowEdits: Equatable {
                   more: space.more, iconKind: space.iconKind, glyph: space.glyph, emoji: space.emoji, profileId: space.profileId)
         }
         return Home(mac: home.mac, needsYou: applied(to: home.needsYou), spaces: spaces, profiles: home.profiles,
-                    profileId: home.profileId, recent: home.recent.map(applied))
+                    profileId: home.profileId, recent: home.recent.map(applied), forYou: home.forYou?.map { preview in
+                        let rows = applied(to: preview.sessions)
+                        return WorkPreview(section: preview.section, count: preview.count - (preview.sessions.count - rows.count), sessions: rows)
+                    })
     }
 
     private func field(of token: Int, on id: String) -> RowChange.Field? {
@@ -165,14 +168,14 @@ enum RowAction: Hashable, Identifiable {
     var symbol: String {
         switch self {
         case .pin: "pin"
-        case .unpin: "pin.slash"
-        case .rename: "pencil"
-        case .archive: "archivebox"
-        case .fork: "arrow.triangle.branch"
+        case .unpin: "unpin"
+        case .rename: "edit"
+        case .archive: "archive"
+        case .fork: "branch"
         case .moveToSpace: "folder"
-        case .switchAgent: "arrow.left.arrow.right"
-        case .subagents: "person.2"
-        case .stop: "stop.fill"
+        case .switchAgent: "reload"
+        case .subagents: "agents"
+        case .stop: "stopFilled"
         case .delete: "trash"
         }
     }
@@ -271,7 +274,7 @@ private struct SessionRowActions: ViewModifier {
 
     /// A swipe button never takes the destructive role, which would draw the row as deleted.
     private func button(_ action: RowAction, _ actions: RowActions) -> some View {
-        Button(action.title, systemImage: action.symbol) { model.perform(action, on: row) }
+        Button(action.title, hugeicon: action.symbol) { model.perform(action, on: row) }
             .disabled(actions.isOff(action))
     }
 }
@@ -294,10 +297,10 @@ struct RowMenuItems: View {
             ForEach(actions.filter { $0 != .delete }) { action in
                 switch action {
                 case .fork where inRealmMenu != nil:
-                    MenuDisclosure(title: action.title, systemImage: action.symbol) { forks }
+                    MenuDisclosure(title: action.title, icon: action.symbol) { forks }
                         .disabled(isOff(action))
                 case .fork:
-                    Menu(action.title, systemImage: action.symbol) { forks }
+                    Menu { forks } label: { Label(action.title, hugeicon: action.symbol) }
                         .disabled(isOff(action))
                 // A menu takes its glyphs' colour from the app's tint: Stop's takes its words' red.
                 case .stop: button(action, role: .destructive).tint(.red)
@@ -319,7 +322,7 @@ struct RowMenuItems: View {
     }
 
     private func button(_ action: RowAction, role: ButtonRole? = nil) -> some View {
-        Button(action.title, systemImage: action.symbol, role: role) {
+        Button(action.title, hugeicon: action.symbol, role: role) {
             model.perform(action, on: row)
             then(action)
         }
@@ -362,21 +365,21 @@ struct SessionMenu: View {
             // A teammate's chat has the teammate's own rows at the top, as its menu does on the Mac.
             if let teammate {
                 Section {
-                    Button("Edit \(teammate.name)…", systemImage: "pencil") { model.teammateEditing = teammate.id }
+                    Button("Edit \(teammate.name)…", hugeicon: "edit") { model.teammateEditing = teammate.id }
                         .disabled(!model.isConnected)
                 }
             }
             if let find {
                 Section {
-                    Button("Find in session", systemImage: "text.magnifyingglass", action: find)
+                    Button("Find in session", hugeicon: "search", action: find)
                         .accessibilityIdentifier("find-in-session")
                 }
             }
             // The desktop's diff pane and its Code Review page, for this session's checkout.
             Section {
-                Button("Changes", systemImage: "plusminus") { model.checkoutShown = row.id }
+                Button("Changes", hugeicon: "diff") { model.checkoutShown = row.id }
                     .accessibilityIdentifier("session-changes")
-                Button("Pull request", systemImage: "arrow.triangle.pull") { model.pullRequestShown = row.id }
+                Button("Pull request", hugeicon: "pullRequest") { model.pullRequestShown = row.id }
                     .accessibilityIdentifier("session-pull-request")
             }
             .disabled(!model.isConnected)
@@ -384,7 +387,7 @@ struct SessionMenu: View {
                 if action == .archive { dismiss() }
             }
         } label: {
-            BarMenuLabel("More", systemImage: "ellipsis")
+            BarMenuLabel("More", icon: "more")
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("session-menu")

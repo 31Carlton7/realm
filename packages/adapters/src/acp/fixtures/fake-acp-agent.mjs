@@ -47,12 +47,16 @@
  * `authMethods`, and FAKE_ACP_EXIT_MARKER=<path> writes that file when our stdin closes.
  * FAKE_ACP_PROMPT_LOG=<path> appends every `session/prompt`'s `prompt` array to that file, one JSON line per
  * prompt, as it came over the wire — the capture a live check reads without the reply echoing it.
+ * FAKE_ACP_PROMPT_ERROR=<message> rejects every `session/prompt` -32603 with that message (Antigravity
+ * refusing a Workspace account's turns).
+ * FAKE_ACP_REPLAY=<path> answers session/new and session/set_config_option from a recorded capture
+ * (`{ sessionNew, thinkingByModel }`): a model write moves `thought_level` to that model's levels.
  * FAKE_ACP_CHILD_PID=<path> starts a child of the agent's own at boot, as Hermes starts its configured MCP
  * servers, which lives until killed and writes its pid to that file.
  */
 
 import { spawn } from "node:child_process";
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 
 if (process.env.FAKE_ACP_CHILD_PID) {
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
@@ -67,6 +71,20 @@ const pendingPrompts = new Map(); // sessionId -> prompt request id
 /** Everything the client asked of us, echoed back by a REVEAL turn. */
 const journal = { cwd: process.cwd(), newParams: null, loadParams: null, calls: [], replayAsks: null };
 let stdinBuf = "";
+
+const replay = process.env.FAKE_ACP_REPLAY ? JSON.parse(readFileSync(process.env.FAKE_ACP_REPLAY, "utf8")) : null;
+function replayWrite({ configId, value }) {
+  const options = replay.sessionNew.configOptions;
+  const option = options.find((o) => o.id === configId);
+  option.currentValue = value;
+  if (option.category === "model") {
+    const thought = options.find((o) => o.category === "thought_level");
+    const { levels, current } = replay.thinkingByModel[value];
+    thought.options = levels.map((level) => ({ value: level }));
+    thought.currentValue = current;
+  }
+  return { configOptions: options };
+}
 
 const send = (frame) => process.stdout.write(JSON.stringify(frame) + "\n");
 const ok = (id, result) => send({ jsonrpc: "2.0", id, result });
@@ -273,6 +291,7 @@ function handleRequest(id, method, params) {
       if (process.env.FAKE_ACP_STARTFAIL) { fail(id, -32603, "Internal error", { message: "Failed to initialize session services", details: "[unauthenticated] Error" }); return; }
       journal.newParams = params;
       if (process.env.FAKE_ACP_NOSESSIONID) { ok(id, {}); return; }
+      if (replay) { ok(id, { ...replay.sessionNew, sessionId: `sess_${nextSessionN++}` }); return; }
       // The opencode shape: configOptions and NOTHING else. An adapter reading only `modes`/`models`
       // finds an empty mode list and an empty catalog here, silently — which is the bug this exists for.
       if (process.env.FAKE_ACP_CONFIGOPTIONS) { ok(id, { sessionId: `sess_${nextSessionN++}`, ...sessionConfigOptions() }); return; }
@@ -289,6 +308,7 @@ function handleRequest(id, method, params) {
       return;
     case "session/prompt":
       if (process.env.FAKE_ACP_PROMPT_LOG) appendFileSync(process.env.FAKE_ACP_PROMPT_LOG, `${JSON.stringify(params.prompt)}\n`);
+      if (process.env.FAKE_ACP_PROMPT_ERROR) { fail(id, -32603, process.env.FAKE_ACP_PROMPT_ERROR); return; }
       pendingPrompts.set(params.sessionId, id);
       void runTurn(id, params.sessionId, params.prompt);
       return;
@@ -300,7 +320,7 @@ function handleRequest(id, method, params) {
     // the adapter used the right channel must show it CHOSE, not that the other call would have failed.
     case "session/set_config_option":
       journal.calls.push({ method, params });
-      ok(id, sessionConfigOptions());
+      ok(id, replay ? replayWrite(params) : sessionConfigOptions());
       return;
     case "session/set_model":
       journal.calls.push({ method, params });

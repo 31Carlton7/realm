@@ -36,13 +36,13 @@ enum RunState: Equatable {
 
     var symbol: String {
         switch self {
-        case .starting: "circle.dotted"
+        case .starting: "pending"
         case .running: "progress.indicator"
-        case .needsYou: "hand.raised.fill"
-        case .finished: "checkmark.circle.fill"
-        case .failed: "exclamationmark.circle.fill"
-        case .expired: "clock.badge.exclamationmark"
-        case .stopped: "stop.circle.fill"
+        case .needsYou: "alertCircle"
+        case .finished: "checkCircle"
+        case .failed: "alertCircle"
+        case .expired: "alarm"
+        case .stopped: "stop"
         case .other: "circle.fill"
         }
     }
@@ -310,7 +310,7 @@ struct ScheduledView: View {
             if searching, sections.upcoming.isEmpty, sections.checkIns.isEmpty {
                 NoResults(query: query, why: "Search reads each task's name, instructions and when it runs.")
             } else if tasks?.isEmpty == true, model.work.suggested == nil {
-                EmptyState("No scheduled tasks", systemImage: WorkPage.scheduled.symbol, description: "Update Realm on your Mac to schedule one here.")
+                EmptyState("No scheduled tasks", icon: WorkPage.scheduled.symbol, description: "Update Realm on your Mac to schedule one here.")
             } else if tasks == nil {
                 Unreached(what: "Scheduled", working: model.isConnected && !model.work.unsupported)
             }
@@ -320,15 +320,15 @@ struct ScheduledView: View {
         .toolbar {
             if model.work.suggested != nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("New task", systemImage: "plus") { sheet = .new(TaskDraft.blank(in: spaces, agents: model.agentList)) }
+                    Button("New task", hugeicon: "add") { sheet = .new(TaskDraft.blank(in: spaces, agents: model.agentList)) }
                         .accessibilityIdentifier("task-new")
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
         }
-        .safeAreaBar(edge: .bottom) {
+        .safeAreaBar(edge: .top, spacing: 0) {
             if tasks?.isEmpty == false {
-                SearchBar(prompt: "Search tasks", query: $query) { query = "" }
+                GlassSearchBar(prompt: "Search tasks", query: $query)
             }
         }
         .sheet(item: $sheet) { start in
@@ -349,7 +349,7 @@ private struct ScheduleEmpty: View {
     let start: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             Text("Schedule a task")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Palette.ink)
@@ -374,7 +374,7 @@ private struct SuggestionLine: View {
     let leadsSection: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Spacing.four) {
             Text(idea.title)
                 .font(.body)
                 .foregroundStyle(Palette.ink)
@@ -466,28 +466,28 @@ private struct TaskMenuItems: View {
 
     var body: some View {
         Section {
-            Button("Run now", systemImage: "play", action: { actions.runNow(task) })
+            Button("Run now", hugeicon: "play", action: { actions.runNow(task) })
             if ScheduleWords.editable(task) {
-                Button("Edit", systemImage: "pencil", action: edit)
+                Button("Edit", hugeicon: "edit", action: edit)
                 if !ScheduleWords.finished(task) {
                     if task.enabled {
-                        Button("Pause", systemImage: "pause", action: { actions.setEnabled(false, task) })
+                        Button("Pause", hugeicon: "pause", action: { actions.setEnabled(false, task) })
                     } else {
-                        Button("Resume", systemImage: "play.circle", action: { actions.setEnabled(true, task) })
+                        Button("Resume", hugeicon: "play", action: { actions.setEnabled(true, task) })
                     }
                 }
             }
         }
         if ScheduleWords.editable(task) {
             Section {
-                Button(task.teammateId != nil ? "Delete check-in…" : "Delete task…", systemImage: "trash", role: .destructive, action: delete)
+                Button(task.teammateId != nil ? "Delete check-in…" : "Delete task…", hugeicon: "trash", role: .destructive, action: delete)
             }
         }
     }
 }
 
 /// One task as a line of the list. What it runs on is the agent's mark or the teammate's icon, and its
-/// last run wears a word only where that run is more than the ordinary: amber for needs you or failed,
+/// last run wears a word only where that run is more than the ordinary: orange for needs you, red for failure,
 /// the spinner while it works. Its title is bold until the last run is read.
 private struct TaskRow: View {
     let task: ScheduledTask
@@ -506,20 +506,20 @@ private struct TaskRow: View {
         .fileRow()
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if ScheduleWords.editable(task) {
-                Button("Delete", systemImage: "trash") { deleting = true }
+                Button("Delete", hugeicon: "trash") { deleting = true }
                     .tint(Palette.dangerFill)
             }
             if ScheduleWords.editable(task), !ScheduleWords.finished(task) {
-                Button(task.enabled ? "Pause" : "Resume", systemImage: task.enabled ? "pause" : "play.circle") { actions.setEnabled(!task.enabled, task) }
+                Button(task.enabled ? "Pause" : "Resume", hugeicon: task.enabled ? "pause" : "play") { actions.setEnabled(!task.enabled, task) }
                     .tint(Palette.ink2)
             }
-            Button("Run now", systemImage: "play.fill") { actions.runNow(task) }
+            Button("Run now", hugeicon: "playFilled") { actions.runNow(task) }
                 .tint(Palette.accentFill)
         }
         .contextMenu {
             TaskMenuItems(task: task, actions: actions, edit: edit) { deleting = true }
             if let session = task.lastRun?.sessionId {
-                Button("Open last run", systemImage: "text.bubble") { model.path.append(.session(session)) }
+                Button("Open last run", hugeicon: "chat") { model.path.append(.session(session)) }
             }
         }
         .accessibilityActions {
@@ -544,7 +544,7 @@ private struct TaskLine: View {
     var body: some View {
         let unread = task.lastRun?.unread ?? false
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Spacing.four) {
                 Text(task.title)
                     .font(.body.weight(unread ? .semibold : .regular))
                     .foregroundStyle(task.enabled ? Palette.ink : Palette.ink2)
@@ -572,7 +572,7 @@ private struct TaskLine: View {
         let teammate = task.teammateId.flatMap { model.work.teammate($0) }
         let words = ScheduleWords.target(task, agents: model.agentList?.agents ?? [], teammate: teammate)
         let continues = task.newSessionPerRun == false && task.teammateId == nil
-        return HStack(spacing: 5) {
+        return HStack(spacing: Spacing.four) {
             if let teammate {
                 TeammateMark(icon: teammate.icon, size: 14)
             } else if let kind = task.agentKind {
@@ -597,7 +597,7 @@ private struct TaskRunWord: View {
                 if state == .running {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Image(systemName: state.symbol).symbolRenderingMode(.hierarchical)
+                    Hugeicon(state.symbol)
                 }
                 Text(state.word)
             }
@@ -627,7 +627,7 @@ struct ScheduledTaskView: View {
             if let task {
                 page(task)
             } else {
-                EmptyState("This task is not on your Mac any more", systemImage: WorkPage.scheduled.symbol)
+                EmptyState("This task is not on your Mac any more", icon: WorkPage.scheduled.symbol)
             }
         }
         .background(Ground.transcript)
@@ -636,7 +636,7 @@ struct ScheduledTaskView: View {
         .toolbar {
             if let task, ScheduleWords.editable(task) {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Edit", systemImage: "pencil") { editing = .edit(task) }
+                    Button("Edit", hugeicon: "edit") { editing = .edit(task) }
                         .accessibilityIdentifier("task-edit")
                 }
                 .sharedBackgroundVisibility(.hidden)
@@ -646,7 +646,7 @@ struct ScheduledTaskView: View {
                     RealmMenu("More") {
                         TaskMenuItems(task: task, actions: TaskActions(model: model), edit: { editing = .edit(task) }) { deleting = true }
                     } label: {
-                        BarMenuLabel("More", systemImage: "ellipsis")
+                        BarMenuLabel("More", icon: "more")
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("task-more")
@@ -704,14 +704,14 @@ struct ScheduledTaskView: View {
     }
 
     private func facts(_ task: ScheduledTask, teammate: Teammate?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             if task.enabled, let next = task.nextRunAt {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
-                    TaskFact(words: "Next run \(ScheduleWords.phrase(next, now: context.date))") { Image(systemName: "clock") }
+                    TaskFact(words: "Next run \(ScheduleWords.phrase(next, now: context.date))") { Hugeicon("clock") }
                 }
             }
             if let missed = ScheduleWords.missed(task, now: .now) {
-                TaskFact(words: missed, tone: Tone.failed.agentColor) { Image(systemName: "exclamationmark.triangle") }
+                TaskFact(words: missed, tone: Tone.failed.agentColor) { Hugeicon("alert") }
             }
             let target = ScheduleWords.target(task, agents: model.agentList?.agents ?? [], teammate: teammate)
             if task.teammateId != nil {
@@ -722,16 +722,16 @@ struct ScheduledTaskView: View {
             if !task.spaceName.isEmpty {
                 let space = model.store.home?.spaces.first { $0.id == task.spaceId }
                 TaskFact(words: task.spaceName) {
-                    if let space { SpaceGlyph(space: space, size: 15, relativeTo: .subheadline) } else { Image(systemName: "square.stack") }
+                    if let space { SpaceGlyph(space: space, size: 15, relativeTo: .subheadline) } else { Hugeicon("layout") }
                 }
             }
             if task.teammateId == nil {
-                TaskFact(words: "Full access") { Image(systemName: "lock.open") }
+                TaskFact(words: "Full access") { Hugeicon("shieldAlert") }
                 if task.newSessionPerRun == false {
-                    TaskFact(words: "Each run continues the last run’s session") { Image(systemName: "arrow.turn.down.right") }
+                    TaskFact(words: "Each run continues the last run’s session") { Hugeicon("arrowRight") }
                 }
                 if task.archiveSucceeded == true {
-                    TaskFact(words: "Archives successful runs") { Image(systemName: "archivebox") }
+                    TaskFact(words: "Archives successful runs") { Hugeicon("archive") }
                 }
             }
         }
@@ -796,8 +796,8 @@ private struct LastRunLine: View {
     let opens: Bool
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .center, spacing: Spacing.eight) {
+            VStack(alignment: .leading, spacing: Spacing.four) {
                 HStack(spacing: 6) {
                     Text(title)
                         .font(.body)
@@ -818,14 +818,13 @@ private struct LastRunLine: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if opens {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon("chevronRight", .footnote)
                     .foregroundStyle(Palette.ink3)
                     .accessibilityHidden(true)
             }
         }
-        .padding(14)
-        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card - 4, style: .continuous))
+        .padding(Spacing.sixteen)
+        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card - Spacing.four, style: .continuous))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

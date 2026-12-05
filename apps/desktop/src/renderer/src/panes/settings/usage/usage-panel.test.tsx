@@ -25,6 +25,10 @@ const summary = (extra: Partial<UsageSummary> = {}): UsageSummary => emptyUsageS
       { key: "acp:cursor", label: "Cursor", colorIndex: 2, totals: usageTotals({ sessions: 1, unmeasuredSessions: 1 }), buckets: [{ costUsd: 0, tokens: 0 }, { costUsd: 0, tokens: 0 }, { costUsd: 0, tokens: 0 }] },
     ],
     model: [], space: [], environment: [],
+    host: [
+      { key: "local", label: "This Mac", colorIndex: 0, totals: usageTotals({ costUsd: 10, reportedUsd: 10, sessions: 2, runtimeMs: 2 * 3_600_000 + 5 * 60_000 }), buckets: [] },
+      { key: "h1", label: "build-box (GCP)", colorIndex: 1, totals: usageTotals({ costUsd: 2.5, estimatedUsd: 2.5, sessions: 1, runtimeMs: 40 * 60_000 }), buckets: [], computeUsd: null },
+    ],
   },
   sessions: [
     { id: "sess-1", title: "Refactor the pane host", spaceId: "s1", spaceName: "Realm", agentKind: "claude", model: "claude-opus-5",
@@ -43,7 +47,7 @@ async function mount(overrides: FakeData = {}) {
   await store.getState().boot();
   const ui = <StoreContext.Provider value={store}><UsagePanel /></StoreContext.Provider>;
   const r = render(ui);
-  await screen.findByText("Spend in range");
+  await waitFor(() => expect(r.container.querySelector("[data-usage-ready]")).not.toBeNull());
   // The figures arrive in a render outside act (the fake answers on a timer), whose effects (the rows'
   // store subscriptions, BudgetCard's draft sync) can still be pending on a loaded runner. React flushes
   // pending effects before any render, so render once more before the test acts.
@@ -80,8 +84,27 @@ describe("the Usage panel", () => {
   it("splits reported dollars from estimated ones, because they are different kinds of fact", async () => {
     await mount();
     expect(screen.getByText("$12.50")).toBeInTheDocument();
-    expect(screen.getByText(/\$10\.00 reported/)).toBeInTheDocument();
-    expect(screen.getByText(/\$2\.50 estimated/)).toBeInTheDocument();
+    // Said in the figure's info tip: the strip itself is four numbers.
+    const tip = screen.getByTitle(/reported/);
+    expect(tip.getAttribute("title")).toMatch(/\$10\.00 reported/);
+    expect(tip.getAttribute("title")).toMatch(/\$2\.50 estimated/);
+  });
+
+  it("splits by host with each host's runtime, and a cloud host with no known rate says runtime only", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("radio", { name: "Host" }));
+    expect(screen.getByText("$2.50 · 40m 0s")).toBeInTheDocument();
+    const cloud = screen.getByRole("row", { name: /build-box \(GCP\)/ });
+    expect(within(cloud).getByText("40m 0s")).toBeInTheDocument();
+    expect(within(cloud).getByText("runtime only")).toBeInTheDocument();
+    const mac = screen.getByRole("row", { name: /This Mac/ });
+    expect(within(mac).getByText("2h 5m")).toBeInTheDocument();
+    expect(within(mac).queryByText("runtime only")).toBeNull();
+  });
+
+  it("offers Host only once something ran off this Mac", async () => {
+    await mount({ usageSummary: summary({ breakdowns: { ...summary().breakdowns, host: [summary().breakdowns.host![0]!] } }) });
+    expect(screen.queryByRole("radio", { name: "Host" })).toBeNull();
   });
 
   it("says an engine that reports nothing reports NOTHING — never $0.00", async () => {
@@ -113,16 +136,17 @@ describe("the Usage panel", () => {
     expect(within(table).getByText("estimated")).toBeInTheDocument();
   });
 
-  it("colours a row by the slot the SERVER assigned, not by its position after sorting", async () => {
-    // Codex outspends nothing here, but the table sorts by spend while the chart stacks in intrinsic
-    // order. If the swatch followed the table's row index the two would disagree on what colour
-    // Codex is, on the same screen.
+  it("uses engine identity in the engine breakdown", async () => {
     await mount();
     const codexCell = within(screen.getByRole("table", { name: /Engine breakdown/ })).getByRole("rowheader", { name: /Codex/ });
-    // colorIndex 1 → slot 2, whatever row the sort puts Codex in.
-    expect(codexCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--series-2");
+    expect(codexCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--codex");
     const claudeCell = within(screen.getByRole("table", { name: /Engine breakdown/ })).getByRole("rowheader", { name: /Claude/ });
-    expect(claudeCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--series-1");
+    expect(claudeCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--claude");
+    const chart = screen.getByRole("img", { name: /Spend by engine over time/ });
+    expect(chart.querySelector('.chart-bar[fill="var(--codex)"]')).toBeInTheDocument();
+    expect(chart.querySelector('.chart-bar[fill="var(--claude)"]')).toBeInTheDocument();
+    const cursorCell = within(screen.getByRole("table", { name: /Engine breakdown/ })).getByRole("rowheader", { name: /Cursor/ });
+    expect(cursorCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--series-3");
   });
 
   it("switches the single axis between spend and tokens rather than growing a second one", async () => {
@@ -171,9 +195,9 @@ describe("the Usage panel", () => {
   });
 
   it("counts cache reads as tokens, and says how much of the input they were", async () => {
-    await mount({ usageSummary: summary({ totals: usageTotals({ costUsd: 5, reportedUsd: 5, inputTokens: 10_000, cacheReadTokens: 950_000, cacheWriteTokens: 30_000, outputTokens: 10_000, sessions: 1 }) }) });
-    expect(screen.getByText("1M")).toBeInTheDocument();
-    expect(screen.getByText(/98% served from cache/)).toBeInTheDocument();
+    const { container } = await mount({ usageSummary: summary({ totals: usageTotals({ costUsd: 5, reportedUsd: 5, inputTokens: 10_000, cacheReadTokens: 950_000, cacheWriteTokens: 30_000, outputTokens: 10_000, sessions: 1 }) }) });
+    expect(container.querySelectorAll(".sp-stat .v")[1]!.textContent).toBe("1M");
+    expect(screen.getByTitle(/98% served from cache/)).toBeInTheDocument();
   });
 
   it("says a reported dollar on a subscription is API value, not what the plan bills", async () => {
@@ -222,7 +246,8 @@ describe("the budget", () => {
   it("draws no meter until a budget exists, but still reports the month's spend", async () => {
     await mount({ usageSummary: withBudget(null) });
     expect(screen.queryByRole("meter")).toBeNull();
-    expect(screen.getByText(/September so far: \$60\.00/)).toBeInTheDocument();
+    expect(screen.getByText("September so far")).toBeInTheDocument();
+    expect(screen.getByText("$60.00")).toBeInTheDocument();
   });
 
   it("measures the meter against the budget, and says where the pace is heading", async () => {
@@ -230,7 +255,20 @@ describe("the budget", () => {
     const meter = screen.getByRole("meter", { name: /spend against budget/i });
     expect(meter).toHaveAttribute("aria-valuenow", "60");
     expect(meter).toHaveAttribute("aria-valuemax", "100");
-    expect(screen.getByText(/On this pace, \$120\.00 by month end/)).toBeInTheDocument();
+    expect(meter).toHaveAttribute("title", expect.stringMatching(/On this pace, \$120\.00 by month end/));
+  });
+
+  it("turns the meter orange near the ceiling and red past it, and marks the projection while under it", async () => {
+    const { container, unmount } = await mount({ usageSummary: withBudget(100, 60, 120) });
+    expect(screen.getByRole("meter", { name: /spend against budget/i })).toHaveAttribute("data-state", "ok");
+    expect(container.querySelector(".sp-projection")).toHaveStyle({ left: "100%" });
+    unmount();
+    const near = await mount({ usageSummary: withBudget(100, 85, 120) });
+    expect(screen.getByRole("meter", { name: /spend against budget/i })).toHaveAttribute("data-state", "warn");
+    near.unmount();
+    const over = await mount({ usageSummary: withBudget(100, 130, 200) });
+    expect(screen.getByRole("meter", { name: /spend against budget/i })).toHaveAttribute("data-state", "over");
+    expect(over.container.querySelector(".sp-projection")).toBeNull();
   });
 
   it("saves a ceiling and its thresholds, then re-reads so the page shows what actually stored", async () => {
@@ -244,7 +282,7 @@ describe("the budget", () => {
 
   it("says plainly that this is not a bill", async () => {
     await mount({ usageSummary: withBudget(100) });
-    expect(screen.getByText(/It is not a bill/)).toBeInTheDocument();
+    expect(screen.getByText(/not a bill/)).toBeInTheDocument();
   });
 });
 
@@ -266,6 +304,28 @@ describe("the empty state", () => {
     await store.getState().boot();
     render(<StoreContext.Provider value={store}><UsagePanel /></StoreContext.Provider>);
     expect(await screen.findByText("Nothing ran in this range.")).toBeInTheDocument();
-    expect(screen.getByText(/No engine in range reported or priced any spend/)).toBeInTheDocument();
+    expect(screen.getByTitle(/No engine in range reported or priced any spend/)).toBeInTheDocument();
+  });
+
+  it("draws Codex run outside Realm as its own labelled series and row, and leaves Realm's figures alone", async () => {
+    const outside: UsageSummary["outside"] = {
+      totals: usageTotals({ costUsd: 1.5, estimatedUsd: 1.5, inputTokens: 200_000, cacheReadTokens: 800_000, outputTokens: 10_000, sessions: 2 }),
+      buckets: [{ costUsd: 0, tokens: 0 }, { costUsd: 1.5, tokens: 1_010_000 }, { costUsd: 0, tokens: 0 }],
+      sources: [{ key: "Codex Desktop", label: "Codex app", sessions: 2, costUsd: 1.5, tokens: 1_010_000 }],
+    };
+    const { container } = await mount({ usageSummary: summary({ outside }) });
+    // Realm's own spend figure is unchanged.
+    expect(container.querySelector(".sp-stat .v")?.textContent).toBe("$12.50");
+    expect(screen.getByTitle(/Not counted: \$1\.50 of Codex outside Realm/)).toBeInTheDocument();
+    const legend = container.querySelector(".sp-chead .legend");
+    expect(legend?.textContent).toContain("Codex outside Realm");
+    const row = screen.getByTitle(/Codex app \(2 sessions\)/);
+    expect(row).toHaveClass("keyrow");
+    expect(row.textContent).toBe("Codex outside Realm$1.50");
+  });
+
+  it("draws nothing for outside Realm when there was none", async () => {
+    const { container } = await mount();
+    expect(container.textContent).not.toContain("outside Realm");
   });
 });

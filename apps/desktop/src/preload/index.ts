@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils, type IpcRendererEvent } from "electron";
 import type { BrowserCredentialEdit, CalendarAccess, KeychainPasswordsStatus, QuickChatShortcutState, SecurityCodesStatus, AgentSigninsStatus, PasswordFillAllow, PasswordImportResult, PasswordPaneEvent, PasswordRevealResult, PasswordSaveAnswer } from "@realm/contracts";
-import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, CommandSide, AssistantPageAction } from "@realm/contracts";
+import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
 import { platformCapabilities } from "@realm/contracts/src/platform";
 import type { NativeMenuItem } from "../main/native-menu";
 import type { BackdropState } from "../main/backdrop-state";
@@ -58,6 +58,12 @@ contextBridge.exposeInMainWorld("realm", {
   quickChatPanel: {
     /** Put the panel away. Answered only for the panel's own page. */
     hide: (): void => ipcRenderer.send("quick-chat-panel:hide"),
+    /** Size the window to shapes this tall, the bar alone or the bar under its conversation. */
+    fit: (height: number): void => ipcRenderer.send("quick-chat-panel:fit", height),
+    /** Cut the panel's material to these shapes, measured in a viewport this size. */
+    shapes: (payload: { shapes: unknown[]; width: number; height: number }): void => ipcRenderer.send("quick-chat-panel:shapes", payload),
+    /** The panel lost the keyboard: whether that puts the empty bar away (false while a screenshot is framed). */
+    blurDismisses: (): Promise<boolean> => ipcRenderer.invoke("quick-chat-panel:blur-dismisses"),
     /** Whether the panel was opened while its page loaded, rather than made ahead of a press. */
     opening: (): Promise<boolean> => ipcRenderer.invoke("quick-chat-panel:opening"),
     /** The panel has just been opened, with the keyboard or without it. */
@@ -165,9 +171,10 @@ contextBridge.exposeInMainWorld("realm", {
   keys: {
     state: (): Promise<GlobalKeysState> => ipcRenderer.invoke("keys:state"),
     setDoubleTap: (on: boolean): Promise<void> => ipcRenderer.invoke("keys:set-double-tap", on),
-    setDoubleTapSide: (side: CommandSide): Promise<void> => ipcRenderer.invoke("keys:set-double-tap-side", side),
+    setDoubleTapSide: (side: DoubleTapModifier): Promise<void> => ipcRenderer.invoke("keys:set-double-tap-side", side),
     setHold: (key: HoldKey): Promise<void> => ipcRenderer.invoke("keys:set-hold", key),
     setAssistant: (on: boolean): Promise<void> => ipcRenderer.invoke("keys:set-assistant", on),
+    setAssistantTyping: (on: boolean): Promise<void> => ipcRenderer.invoke("keys:set-assistant-typing", on),
     /** While a page watches, main says when it sees a double-tap or the held key (`onEvent`). */
     watch: (on: boolean): void => ipcRenderer.send("keys:watch", on),
     onEvent: (cb: (event: GlobalKeysEvent) => void): (() => void) => {
@@ -271,11 +278,13 @@ contextBridge.exposeInMainWorld("realm", {
     /** The absolute path of what is there, read as an agent writes a path — `~/…`, relative to
      *  `base`, a `file://` URL, `out.ts:42` — or null when nothing is. */
     resolve: (path: string, base?: string): Promise<string | null> => ipcRenderer.invoke("files:resolve", path, base),
-    /** Finder's own icon as a data URL, for the menu item that names it. Takes no argument on
-     *  purpose — the bundle path is fixed in main. */
-    finderIcon: (): Promise<string | null> => ipcRenderer.invoke("files:finder-icon"),
+    /** The Finder's own icon (Explorer's on Windows) as a data URL; null where there is none. */
+    fileManagerIcon: (): Promise<string | null> => ipcRenderer.invoke("files:file-manager-icon"),
     /** Copy it where the user points; the saved path, or null when they cancelled. */
     saveCopy: (path: string): Promise<string | null> => ipcRenderer.invoke("files:save-copy", path),
+    /** A PNG the renderer drew (the media viewer's marked copy), saved where the user points under
+     *  `name`; the saved path, or null when they cancelled. */
+    saveImage: (bytes: Uint8Array, name: string): Promise<string | null> => ipcRenderer.invoke("files:save-image", bytes, name),
     /** Typeset a text file the documents pane opens as a PDF, and save it where the user points; the
      *  saved path, or null when nothing was saved (main/print-pdf.ts). */
     savePdf: (path: string): Promise<string | null> => ipcRenderer.invoke("files:save-pdf", path),
@@ -435,7 +444,7 @@ contextBridge.exposeInMainWorld("realm", {
    *  posted — main suppresses one while the window is focused, and the renderer does not second-guess
    *  that. `onActivate` fires with the ROW ID of a clicked toast; the store owns where that lands. */
   notify: {
-    show: (input: { id: string; title: string; body: string | null; spaceId: string | null }): Promise<boolean> => ipcRenderer.invoke("notify:show", input),
+    show: (input: { id: string; title: string; body: string | null; spaceId: string | null; answer?: { sessionId: string; requestId: string } | null }): Promise<boolean> => ipcRenderer.invoke("notify:show", input),
     badge: (count: number): Promise<void> => ipcRenderer.invoke("notify:badge", count),
     onActivate: (cb: (id: string) => void): (() => void) => {
       const handler = (_e: IpcRendererEvent, id: string) => cb(id);
@@ -635,9 +644,10 @@ contextBridge.exposeInMainWorld("realm", {
     /** Arms the element picker; unlike every other member here, it stays pending until the user acts.
      *  `accent` is the user's theme colour, so the picker's overlay is the colour of the app it
      *  belongs to rather than a fixed blue. Optional — main falls back to Realm's default. */
-    pickElement: (id: string, accent?: string): Promise<BrowserPickedElement | null> =>
-      ipcRenderer.invoke("browser:pick-element", id, accent),
+    pickElement: (id: string, accent?: string, design?: DesignTheme): Promise<BrowserPickedElement | null> =>
+      ipcRenderer.invoke("browser:pick-element", id, accent, design),
     cancelPick: (id: string): Promise<void> => ipcRenderer.invoke("browser:cancel-pick", id),
+    setDesignPending: (id: string, pending: boolean): Promise<void> => ipcRenderer.invoke("browser:design-pending", id, pending),
     /** Plan 26 W7d — the picker kept armed. Pending until the user presses Send in the page's toolbar,
      *  or ends it; `dir` is where Send's screenshot of the pins goes (`browsers.screenshotDir`). */
     annotate: (id: string, accent?: string, dir?: string | null): Promise<BrowserAnnotateResult> => ipcRenderer.invoke("browser:annotate", id, accent, dir),
@@ -686,6 +696,17 @@ contextBridge.exposeInMainWorld("realm", {
     /** `start` is a new query; `next`/`previous` step through the matches it found. */
     find: (id: string, query: string, step: "start" | "next" | "previous"): Promise<void> => ipcRenderer.invoke("browser:find", id, query, step),
     stopFind: (id: string): Promise<void> => ipcRenderer.invoke("browser:stop-find", id),
+    /** Open, close or toggle the pane's docked DevTools, or (`state`) only ask; resolves whether they are open. */
+    devtools: (id: string, action: "open" | "close" | "toggle" | "state"): Promise<boolean> => ipcRenderer.invoke("browser:devtools", id, action),
+    /** Where the pane lays DevTools beside the page, per frame like `setBounds`. */
+    setDevToolsBounds: (id: string, rect: { x: number; y: number; width: number; height: number }, dpr: number, visible: boolean): void =>
+      ipcRenderer.send("browser:devtools-bounds", id, rect, dpr, visible),
+    /** DevTools opened or closed for a pane's page — from its bar, ⌥⌘I in the page, Inspect Element, or the page going. */
+    onDevTools: (cb: (m: { browserId: string; open: boolean }) => void): (() => void) => {
+      const handler = (_e: IpcRendererEvent, m: { browserId: string; open: boolean }) => cb(m);
+      ipcRenderer.on("realm:browser-devtools", handler);
+      return () => ipcRenderer.removeListener("realm:browser-devtools", handler);
+    },
     onFound: (cb: (m: BrowserFindResult) => void): (() => void) => {
       const handler = (_e: IpcRendererEvent, m: BrowserFindResult) => cb(m);
       ipcRenderer.on("realm:browser-found", handler);

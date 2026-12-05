@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { READING_PANE_ALPHA, PANE_ALPHA_RANGE, type Mode } from "@realm/ui";
 import { CONTRAST_FLOOR, DEFAULT_SELECTION, deriveVars, REALM_SEED, themeVars, type ThemeName } from "@realm/ui/src/themes";
 import { parseOklch, srgb, srgbLuminance, type Oklch } from "@realm/contracts";
+import { readStyles, readTokens } from "../test-utils/read-styles";
 
 /** The prompter thins with the pane (tokens.css, the owner 11-16) the whole range, a step denser, and
  *  its words hold by moving their ink (styles.css, the prompter on a thinned pane). */
@@ -12,8 +13,8 @@ function repoFile(rel: string): string {
   for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
-const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
-const stylesCss = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8");
+const tokensCss = readTokens();
+const stylesCss = readStyles();
 const squircleTs = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/squircle.ts"), "utf8");
 
 /** A `min`/`max`/`calc` expression over `var(--pane-alpha)` or `var(--prompter-alpha)`, evaluated at a
@@ -32,10 +33,23 @@ const prompter = { dark: (v: number) => at(dark, v), light: (v: number) => at(li
 const slider = Array.from({ length: PANE_ALPHA_RANGE.max - PANE_ALPHA_RANGE.min + 1 }, (_, i) => PANE_ALPHA_RANGE.min + i);
 const faces = ["dark", "light"] as const;
 
-describe("the prompter's fill follows Pane translucency", () => {
+it("uses the approved Canvas fill for the lifted prompter", () => {
+  const canvas = "color-mix(in srgb, var(--canvas) 96%, transparent)";
+  expect(tokensCss).toContain(`--prompter-fill: ${canvas};`);
+  expect(stylesCss).toContain("--composer-blur: blur(24px) saturate(1.4);");
+  expect(tokensCss).toContain(`--prompter-fill: linear-gradient(var(--fill-1), var(--fill-1)), ${canvas};`);
+  expect(stylesCss).toContain(
+    ':root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {\n  --composer-surface: var(--prompter-fill);',
+  );
+  expect(stylesCss).toMatch(/:is\(\.composer, \.composer-status, \.composer-wait > \.delegation-wait\) \{\s*background: var\(--composer-surface\);/);
+  expect(stylesCss).toContain("--composer-picture-blur: blur(32px) saturate(1.15);");
+  expect(stylesCss).toMatch(/\.composer-status \{[^}]*background: var\(--composer-surface\);/);
+});
+
+describe("the Match pane prompter fill follows Pane translucency", () => {
   it("has no floor: it runs on down with the pane to slider 0, and the card and its tabs wear it", () => {
     // THE mutants: a floor put back (the card a solid slab over the window material at 0), or a rule
-    // back on the opaque `--surface` / `--rl-frame`.
+    // back on the opaque `--prompter-ground` / `--page`.
     expect(prompterBlock.slice(0, prompterBlock.indexOf("@media"))).not.toMatch(/max\(|--prompter-floor/);
     // 40% at pane 0: thin enough to follow the pane, solid enough to read as the place you type.
     expect(prompter.dark(PANE_ALPHA_RANGE.min)).toBeCloseTo(40, 5);
@@ -45,10 +59,8 @@ describe("the prompter's fill follows Pane translucency", () => {
       expect(prompter[face](READING_PANE_ALPHA)).toBeCloseTo(100, 5);
       expect(prompter[face](PANE_ALPHA_RANGE.max)).toBeCloseTo(100, 5);
     }
-    expect(stylesCss).toMatch(/:root\[data-squircle\] \.composer \{ --sq-fill: color-mix\(in srgb, var\(--surface\) var\(--prompter-alpha\), transparent\); \}/);
-    expect(stylesCss).toMatch(/--prompter-strip: color-mix\(in srgb, var\(--rl-frame\) var\(--prompter-alpha\), transparent\);/);
-    const under = /:root\[data-squircle\] \.composer-understrip \{\s*--sq-fill: ([^;]+);/.exec(stylesCss)![1];
-    expect(under).toBe("var(--prompter-strip)");
+    expect(stylesCss).toMatch(/:root\[data-squircle\] \.composer \{ --sq-fill: color-mix\(in srgb, var\(--prompter-ground\) var\(--prompter-alpha\), transparent\); \}/);
+    expect(stylesCss).toMatch(/--prompter-strip: color-mix\(in srgb, var\(--page\) var\(--prompter-alpha\), transparent\);/);
   });
 
   it("thins with every step of the slider below the default, always a step denser than the pane", () => {
@@ -73,7 +85,7 @@ describe("the prompter's fill follows Pane translucency", () => {
 });
 
 /* ── The ink ── */
-const dock = /\.composer-dock \{\s*--prompter-thin: ([^;]+);\s*--rl-text-faint: ([^;]+);\s*--rl-text-dim: ([^;]+); \}/.exec(stylesCss);
+const dock = /\.composer-dock \{\s*--prompter-thin: ([^;]+);\s*--ink-3: ([^;]+);\s*--ink-2: ([^;]+); \}/.exec(stylesCss);
 const thin = (alpha: number) => at(dock![1]!, alpha);
 /** `color-mix(in oklab, var(--a) <pct>, var(--b))`, read as [a, b, the share of a at a given thinness]. */
 const mixOf = (decl: string) => {
@@ -103,8 +115,8 @@ describe("the prompter's words move their ink as it thins", () => {
 
   it("steps the hints toward the quiet ink and the quiet ink toward body ink, by how thin the card is", () => {
     // THE mutants: a step left out, run the wrong way, or scaled off something other than the card.
-    expect([faint.toward, faint.from]).toEqual(["--ink-2", "--ink-3"]);
-    expect([dim.toward, dim.from]).toEqual(["--ink", "--ink-2"]);
+    expect([faint.toward, faint.from]).toEqual(["--ink-2-base", "--ink-3-base"]);
+    expect([dim.toward, dim.from]).toEqual(["--ink", "--ink-2-base"]);
     expect(thin(100)).toBe(0);
     expect(thin(16)).toBeCloseTo(100, 5);
     expect(thin(58)).toBeCloseTo(50, 5);
@@ -122,7 +134,7 @@ describe("the prompter's words move their ink as it thins", () => {
     for (const [name, mode] of shipped) {
       // Realm's own face is tokens.css itself, which is what its seed derives to.
       const v = name === "realm" ? deriveVars(REALM_SEED[mode], mode) : themeVars(name, mode);
-      const [ink, ink2, ink3, surface] = ["--ink", "--ink-2", "--ink-3", "--surface"].map((k) => parseOklch(v[k]!)) as [Oklch, Oklch, Oklch, Oklch];
+      const [ink, ink2, ink3, surface] = ["--ink", "--ink-2", "--ink-3", "--prompter-ground"].map((k) => parseOklch(v[k]!)) as [Oklch, Oklch, Oklch, Oklch];
       for (const s of slider) {
         const a = prompter[mode](s), t = thin(a);
         const ground = over(surface, MATERIAL[mode], a / 100);
@@ -141,7 +153,7 @@ describe("the prompter's words move their ink as it thins", () => {
 });
 
 describe("the tabs meet the card in one clean edge", () => {
-  it("seats the tab touching the card on it, above and below, with the card's own corner", () => {
+  it("seats the band above the card on its corner", () => {
     // THE mutants: the seat dropped (the notch comes back), put on the wrong edge, or a stacked tab
     // seated on another tab (it would cut a curve into a straight join).
     for (const tab of ["goal", "todos", "overstrip"]) {
@@ -149,11 +161,8 @@ describe("the tabs meet the card in one clean edge", () => {
     }
     const above = /:root\[data-squircle\] \.composer-overstrip:has\(\+ \.composer\) \{\s*([^}]+)\}/.exec(stylesCss)![1]!;
     expect(above).toContain("clip-path: none; --sq-seat: bottom; --sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px;");
-    const below = /:root\[data-squircle\] \.composer \+ \.composer-understrip \{\s*([^}]+)\}/.exec(stylesCss)![1]!;
-    expect(below).toContain("clip-path: none; --sq-seat: top; --sq-seat-radius: var(--r-squircle); --sq-seat-inset: 10px;");
     // The seat's inset is the tuck the layout gives every tab.
     expect(stylesCss).toMatch(/\.composer-overstrip \{[^}]*margin: 0 10px -10px;/);
-    expect(stylesCss).toMatch(/\.composer-understrip \{[^}]*margin: -10px 10px 0;/);
     for (const name of ["--sq-seat", "--sq-seat-radius", "--sq-seat-inset"]) {
       expect(squircleTs).toMatch(new RegExp(`name: "${name}",[^}]*inherits: false`));
     }
@@ -161,7 +170,6 @@ describe("the tabs meet the card in one clean edge", () => {
 
   it("still cuts a thinned tab at the line without the painter, and nothing while the card is opaque", () => {
     expect(stylesCss).toMatch(/\.composer-dock \{ --tuck: min\(10px, calc\(\(100% - var\(--prompter-alpha\)\) \* 1000 - 24px\)\); \}/);
-    expect(stylesCss).toContain(".composer-understrip { clip-path: inset(var(--tuck) -24px -24px -24px); }");
   });
 });
 
@@ -202,21 +210,8 @@ describe("the prompter over a picture", () => {
     expect(prompterBlock).toContain(":root[data-clear-over-picture] { --picture-ground: none; --picture-veil: transparent; }");
   });
 
-  it("dims glass by a number of its own in dark, the picture's own until the pane measures one, and the picture's own in light", () => {
-    // THE mutants: dark glass back on `--picture-tone` (navy over a dark picture), the fallback lost
-    // (no dim before the first measure), the tones left on the root alone (a pane's measured dim
-    // never reaching them), or light glass taking the dark number.
-    const glassBlock = tokensCss.slice(tokensCss.indexOf("/* Glass (Settings"));
-    expect(token("--glass-dim", glassBlock)).toBe("var(--picture-dim)");
-    const tones = /:root, \.session-pane, \[data-over-picture\] \{([^}]*)\}/.exec(glassBlock)![1]!;
-    expect(token("--glass-picture-tone", tones)).toBe("brightness(calc(1 - var(--glass-dim)))");
-    expect(token("--glass-tone", tones)).toBe("saturate(var(--glass-saturate)) var(--glass-picture-tone)");
-    expect(token("--glass-frost", tones)).toBe("blur(var(--glass-blur)) var(--glass-tone)");
-    expect(glassBlock).toContain(':root[data-mode="light"], :root[data-mode="light"] :is(.session-pane, [data-over-picture]) { --glass-picture-tone: var(--picture-tone); }');
-    // Clear still drops the dim from the glass, on the pane and the picker as well as the root.
-    expect(glassBlock).toMatch(/:root\[data-clear-over-picture\], :root\[data-clear-over-picture\] :is\(\.session-pane, \[data-over-picture\]\) \{\s*--glass-tone: saturate\(var\(--glass-saturate\)\); --glass-frost: var\(--glass-tone\); \}/);
-    // Plain over a picture keeps the picture's own ground.
-    expect(rules.find((r) => r.sel === `${scope} :is(.composer-goal, .composer-todos, .composer-overstrip, .composer-understrip)`)!.body).toBe("backdrop-filter: var(--picture-ground);");
+  it("keeps the picture's own ground under the prompter's tabs", () => {
+    expect(rules.find((r) => r.sel === `${scope} :is(.composer-goal, .composer-todos, .composer-overstrip)`)!.body).toBe("backdrop-filter: var(--picture-ground);");
   });
 
   it("casts no halo there, and blurs the picture from the layer that cast it", () => {
@@ -231,18 +226,19 @@ describe("the prompter over a picture", () => {
 
   it("starts each tab's blur at the card's line, so nothing is blurred and dimmed twice", () => {
     // THE mutant: a tab left on the seat's `clip-path: none`, its blur doubled under the card's.
-    expect(rules.find((r) => r.sel === `${scope} .composer-understrip`)!.body).toContain("clip-path: inset(var(--tuck) -24px -24px -24px);");
-    expect(rules.find((r) => r.sel === `${scope} :is(.composer-goal, .composer-todos, .composer-overstrip)`)!.body).toContain("clip-path: inset(-24px -24px var(--tuck) -24px);");
-    // After the seats, so they win at the same weight.
-    expect(stylesCss.indexOf(`${scope} .composer-understrip {`)).toBeGreaterThan(stylesCss.indexOf(":root[data-squircle] .composer + .composer-understrip {"));
+    expect(rules.filter((r) => r.sel === `${scope} :is(.composer-goal, .composer-todos, .composer-overstrip)`).map((r) => r.body).join(" ")).toContain("clip-path: inset(-24px -24px var(--tuck) -24px);");
   });
 
-  it("never lays a theme colour or a shadow on the picture", () => {
+  it("keeps the picture clear on request", () => {
     // THE mutant this exists for: any rule scoped to a pane with a picture that fills or shades with
     // the theme's ladder (a grey slab) or casts a box-shadow (a neutral glow).
     const theme = /var\(--(surface|canvas|page|inset|hover|rl-raised|rl-frame|rl-panel|rl-hover|prompter-strip|shadow-[\w-]+|prompter-lift)\)/;
     expect(overPicture.length).toBeGreaterThan(6);
-    for (const r of overPicture) {
+    const card = ':root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait)';
+    expect(rules.find((rule) => rule.sel.split(",\n").includes(card))?.body).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
+    for (const r of overPicture.filter((rule) =>
+      !rule.sel.includes(":root:not([data-clear-over-picture])") &&
+      !rule.sel.includes('[data-composer="hero"]'))) {
       const fills = r.body.split(";").filter((d) => /^\s*(background|--sq-fill|box-shadow|filter)\s*:/.test(d));
       for (const decl of fills) {
         expect(decl, r.sel).not.toMatch(theme);
@@ -261,7 +257,7 @@ describe("your bubble follows the prompter's ground", () => {
   it("thins with the pane in dark as the prompter does, and over a picture is the picture's veil", () => {
     // THE mutants: the bubble back on the solid raised fill, or a theme fill over a picture.
     expect(rule(':root:not([data-mode="light"])[data-squircle]:not([data-theme-bubble]) .msg-user:not(.quick-chat *)'))
-      .toContain("--sq-fill: color-mix(in srgb, var(--rl-raised) var(--prompter-alpha), transparent);");
+      .toContain("--sq-fill: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent);");
     expect(rule(":root[data-squircle]:not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *)"))
       .toContain("--sq-fill: var(--picture-veil);");
     expect(rule(":root:not([data-squircle]):not([data-theme-bubble]) .session-pane:has(> .hero-backdrop) .msg-user:not(.quick-chat *)"))
@@ -276,6 +272,6 @@ describe("your bubble follows the prompter's ground", () => {
       expect(sel).toContain(":not([data-theme-bubble])");
       expect(sel).toContain(":not(.quick-chat *)");
     }
-    expect(stylesCss).toMatch(/:root\[data-squircle\] \.msg-user \{[^}]*--sq-fill: var\(--rl-raised\);/);
+    expect(stylesCss).toMatch(/:root\[data-squircle\] \.msg-user \{[^}]*--sq-fill: var\(--fill-1\);/);
   });
 });

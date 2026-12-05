@@ -20,7 +20,7 @@ export function transcriptForSummary(events: readonly StoredSessionEvent[]): str
  *  happened, and they land seconds after the settle — anchoring to one would buy a second recap of the
  *  same turn. */
 const NOT_SUMMARY_WORTHY = new Set<SessionEvent["type"]>([
-  "status", "usage", "summary", "prompt_hint", "feedback", "assistant_delta", "rate_limit", "turn_changes", "files_made",
+  "status", "usage", "summary", "prompt_hint", "feedback", "assistant_delta", "rate_limit", "turn_changes", "files_made", "turn_deliverables",
 ]);
 
 /**

@@ -1,9 +1,11 @@
-import { cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmdirSync, statSync } from "node:fs";
+import { setImmediate } from "node:timers/promises";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import {
-  IMPORTED_SPACE_NAME, SkillIdSchema, withImportedMemory,
-  type ImportMemoryCandidate, type ImportOutcome, type ImportResult, type ImportScan,
-  type ImportSessionCandidate, type ImportSkillCandidate, type ImportSourceReport, type Space,
+  IMPORTED_SPACE_NAME, ImportSourceSchema, SkillIdSchema, newId, withImportedMemory,
+  type ImportMatch, type ImportMemoryCandidate, type ImportOutcome, type ImportResult, type ImportScan,
+  type ImportSessionCandidate, type ImportSkillCandidate, type ImportSourceReport,
+  type SessionImportProgress, type SessionImportStatus, type Space,
 } from "@realm/contracts";
 import type { Db } from "../db/database";
 import type { RpcServer } from "../rpc/server";
@@ -23,22 +25,27 @@ import {
 } from "./discover";
 import { matchSpace, type MatchWorld } from "./match";
 import { defaultRoots, isScratchPath, type ImportRoots } from "./sources";
+import type { ParsedTranscript } from "./transcript";
 
-/**
- * Every source key already imported.
- *
- * `providerSessionId` is the natural dedup key and is used first, but it is NOT sufficient: a
- * transcript whose recorded directory is gone imports as an archive with NO provider link (so it
- * cannot advertise a resume it could not perform), which leaves nothing on the row tying it back to
- * its file. Without this set those sessions re-imported on every single run — 31 duplicates on the
- * second run against real data, before anyone had done anything wrong.
- *
- * A settings row rather than a column: it needs no migration, it is exactly the same shape as
- * `skills.bundledInstalled` ("things installed once, by id"), and it survives the row being deleted —
- * which is right for install-once, and is why re-importing something deliberately removed takes
- * clearing this key rather than happening by accident on the next scan.
- */
+// Older imports recorded a file path because an archive has no provider link on its session row.
 const IMPORTED_KEYS = "import.sources";
+export const IMPORTED_SESSION_PREFIX = "import.session:";
+const importedSessionKey = (agentKind: string, id: string) => IMPORTED_SESSION_PREFIX + JSON.stringify([agentKind, id]);
+
+function projectCwd(cwd: string): string | null {
+  return isAbsolute(cwd) && !cwd.includes("\0") ? resolve(cwd) : null;
+}
+
+function directoryExists(cwd: string | null): boolean {
+  if (cwd === null) return false;
+  try { return statSync(cwd).isDirectory(); } catch { return false; }
+}
+
+type SessionImportJob = {
+  status: SessionImportStatus;
+  abort: AbortController;
+  work: Promise<void>;
+};
 
 /** A Markdown link to a file in the same folder, `[Title](fact.md)` or `(./fact.md)`; group 1 is the file. */
 const SIBLING_LINK = /\]\(\.?\/?([A-Za-z0-9._-]+\.md)\)/g;
@@ -75,10 +82,8 @@ export type ImportDeps = {
 /**
  * Bringing the agent CLIs' own history into Realm — transcripts, memory folders and skills.
  *
- * Two operations, and the split between them is the feature's safety property: **`scan` writes
- * nothing.** It opens files, matches candidates to spaces and answers; no space, session, environment
- * or file is created by looking. Only `apply` writes, and only for the keys it is handed. So the list
- * the user approves is exactly the work that happens.
+ * Discovery is read-only. Settings applies an explicit selection. Onboarding starts a background
+ * job that discovers and imports the available sessions.
  *
  * The other invariant, stated in the contract and enforced here: the agents' directories are opened
  * read-only and never written, moved or cleaned up. Everything produced lands in Realm's database or
@@ -87,56 +92,139 @@ export type ImportDeps = {
 export class ImportService {
   private readonly roots: ImportRoots;
   private readonly now: () => number;
+  private sessionImport: SessionImportJob | null = null;
+  private closing = false;
 
   constructor(private d: ImportDeps) {
     this.roots = d.roots ?? defaultRoots();
     this.now = d.now ?? Date.now;
   }
 
+  startSessionImport(profileId?: string): SessionImportProgress {
+    if (this.closing) throw new RpcError("DAEMON_DRAINING", "Realm is shutting down");
+    if (this.sessionImport && isActive(this.sessionImport.status)) return importProgress(this.sessionImport.status);
+
+    const profile = profileId ? this.d.profiles.get(profileId) : this.d.profiles.list()[0];
+    if (!profile) throw new RpcError("NOT_FOUND", "No profile for imported sessions");
+    const status: SessionImportStatus = {
+      jobId: newId(),
+      phase: "scanning",
+      sources: ImportSourceSchema.options.map((source) => ({
+        source, available: existsSync(this.roots[source]), total: 0, done: 0, imported: 0,
+        unreadable: 0, skipped: 0, failed: 0,
+      })),
+      projects: [], imported: 0, projectsImported: 0, error: null,
+    };
+    const abort = new AbortController();
+    const work = setImmediate().then(() => this.runSessionImport(profile.id, status, abort.signal));
+    this.sessionImport = { status, abort, work };
+    const progress = importProgress(status);
+    this.d.rpc.broadcast("import.sessions.progress", progress);
+    return progress;
+  }
+
+  sessionImportStatus(): SessionImportStatus | null {
+    return this.sessionImport ? structuredClone(this.sessionImport.status) : null;
+  }
+
+  cancelSessionImport(jobId: string): boolean {
+    const job = this.sessionImport;
+    if (!job || job.status.jobId !== jobId || !isActive(job.status)) return false;
+    job.abort.abort();
+    return true;
+  }
+
+  async close(): Promise<void> {
+    this.closing = true;
+    this.sessionImport?.abort.abort();
+    await this.sessionImport?.work;
+  }
+
+  private async runSessionImport(profileId: string, status: SessionImportStatus, signal: AbortSignal): Promise<void> {
+    const publish = () => this.d.rpc.broadcast("import.sessions.progress", importProgress(status));
+    const touchedSpaces = new Set<string>();
+    const importedProjects = new Set<string>();
+    let createdSpace = false;
+    try {
+      signal.throwIfAborted();
+      const { sessions, unreadable } = await this.scanSessions(this.world(), { signal, matchByName: false });
+      const pending = sessions.filter((s) => !s.imported && !s.duplicate);
+      const projects = new Map<string | null, number>();
+      const sources = new Map(status.sources.map((s) => [s.source, s]));
+      for (const session of pending) {
+        const cwd = projectCwd(session.cwd);
+        projects.set(cwd, (projects.get(cwd) ?? 0) + 1);
+        sources.get(session.source)!.total++;
+      }
+      for (const source of status.sources) source.unreadable = unreadable[source.source];
+      status.projects = [...projects].map(([cwd, sessions]) => ({ cwd, sessions }));
+      status.phase = "importing";
+      publish();
+
+      const legacyKeys = this.importedKeys();
+      const now = this.now();
+      for (const source of status.sources) {
+        for (const candidate of pending.filter((s) => s.source === source.source)) {
+          await setImmediate(undefined, { signal });
+          const cwd = projectCwd(candidate.cwd);
+          let createdFolder: string | undefined;
+          const outcome = this.importSession(candidate, now, legacyKeys, touchedSpaces, () => {
+            const target = this.sessionImportSpace(profileId, cwd, candidate.match.spaceId);
+            if (target.created) createdFolder = target.space.folderPath;
+            return target.space;
+          }, candidate);
+          source.done++;
+          source[outcome.state]++;
+          if (outcome.state === "imported") {
+            createdSpace ||= createdFolder !== undefined;
+            status.imported++;
+            if (cwd !== null) importedProjects.add(cwd);
+            status.projectsImported = importedProjects.size;
+          } else if (createdFolder !== undefined) {
+            // SQLite rolled back the space row. Remove its folder only if it is still empty.
+            try { rmdirSync(createdFolder); } catch { /* already gone or no longer empty */ }
+          }
+          publish();
+        }
+      }
+      status.phase = "completed";
+    } catch (error) {
+      status.phase = signal.aborted ? "cancelled" : "failed";
+      if (!signal.aborted) {
+        status.error = "Could not finish importing sessions";
+        console.error("[realm-server] session import failed", error);
+      }
+    } finally {
+      this.broadcastSessionChanges(createdSpace, touchedSpaces);
+      publish();
+    }
+  }
+
+  private sessionImportSpace(profileId: string, cwd: string | null, matchedId: string | null) {
+    const key = `import.project:${JSON.stringify([profileId, cwd])}`;
+    const savedId = this.d.settings.get(key);
+    const existing = (typeof savedId === "string" ? this.d.spaces.get(savedId) : null)
+      ?? (matchedId ? this.d.spaces.get(matchedId) : null)
+      ?? (cwd === null ? this.d.spaces.list(profileId).find((s) => s.name === IMPORTED_SPACE_NAME) : null);
+    if (existing) return { space: existing, created: false };
+
+    const name = cwd === null ? IMPORTED_SPACE_NAME : basename(cwd) || cwd;
+    const space = this.d.spaces.create({ profileId, name, icon: "folder" });
+    // An archive runs in the primary environment, so its original cwd needs its own binding.
+    this.d.settings.set(key, space.id);
+    return { space, created: true };
+  }
+
+  private broadcastSessionChanges(createdSpace: boolean, touchedSpaces: Set<string>): void {
+    if (createdSpace) this.d.rpc.broadcast("spaces.changed", {});
+    for (const spaceId of touchedSpaces) this.d.rpc.broadcast("items.changed", { spaceId });
+  }
+
   // ---------------------------------------------------------------- scan
 
   async scan(): Promise<ImportScan> {
-    const now = this.now();
     const world = this.world();
-    // Every provider session id already in the database, read ONCE: the dedup question is asked of
-    // every one of ~1100 candidates, and a query each would be 1100 round trips to answer something
-    // a single set answers exactly.
-    const known = this.d.sessions.providerSessionIds();
-    const done = this.importedKeys();
-
-    const found: FoundSession[] = [
-      ...findClaudeSessions(this.roots), ...findCodexSessions(this.roots), ...findCursorSessions(this.roots),
-    ];
-    const sessions: ImportSessionCandidate[] = [];
-    const unreadable = { claude: 0, codex: 0, cursor: 0 };
-    for (const f of found) {
-      // A turn of the event loop between transcripts: ~/.claude alone can be gigabytes, and read in one
-      // go it held every other request to the server for as long as the scan took.
-      await new Promise((r) => setImmediate(r));
-      // Cursor keeps its cwd in a sibling `meta.json`, so a scratch session can be recognised without
-      // opening its SQLite store at all. Worth the special case: 1048 of those directories exist on
-      // this machine and all but 21 are empty shells.
-      if (f.source === "cursor") {
-        const quick = cursorMetaCwd(f.path);
-        if (quick && isScratchPath(quick) && !existsSync(join(f.path, "store.db"))) continue;
-      }
-      const t = loadTranscript(f, now);
-      if (!t) { unreadable[f.source]++; continue; }
-      sessions.push({
-        key: f.key, source: f.source, agentKind: f.agentKind,
-        providerSessionId: t.providerSessionId, path: f.path, cwd: t.cwd,
-        cwdExists: t.cwd !== "" && existsSync(t.cwd),
-        title: t.title || "Untitled session",
-        messages: t.messages, startedAt: t.startedAt, updatedAt: t.updatedAt,
-        fromRealm: t.fromRealm, scratch: isScratchPath(t.cwd),
-        imported: known.has(t.providerSessionId) || done.has(f.key),
-        duplicate: false, // decided below, once every candidate sharing an id can be compared
-        match: matchSpace(t.cwd, world),
-      });
-    }
-    markDuplicates(sessions);
-    sessions.sort((a, b) => b.updatedAt - a.updatedAt);
-
+    const { sessions, unreadable } = await this.scanSessions(world);
     const memories: ImportMemoryCandidate[] = findClaudeMemories(this.roots).map((m) => {
       // A slug whose directory no longer exists cannot be decoded against the filesystem, but it
       // still SPELLS the original path. Matching on the dashes-as-slashes reading recovers the
@@ -193,6 +281,56 @@ export class ImportService {
     };
   }
 
+  private async scanSessions(world: MatchWorld, { signal, matchByName = true }: {
+    signal?: AbortSignal; matchByName?: boolean;
+  } = {}) {
+    const now = this.now();
+    // Every provider session id already in the database, read ONCE: the dedup question is asked of
+    // every one of ~1100 candidates, and a query each would be 1100 round trips to answer something
+    // a single set answers exactly.
+    const known = this.d.sessions.providerSessionIds();
+    const legacyKeys = this.importedKeys();
+
+    const sessions: ImportSessionCandidate[] = [];
+    const matches = new Map<string, ImportMatch>();
+    const unreadable = { claude: 0, codex: 0, cursor: 0 };
+    for (const f of this.allFound()) {
+      // A turn of the event loop between transcripts: ~/.claude alone can be gigabytes, and read in one
+      // go it held every other request to the server for as long as the scan took.
+      await setImmediate(undefined, { signal });
+      // Cursor keeps its cwd in a sibling `meta.json`, so a scratch session can be recognised without
+      // opening its SQLite store at all. Worth the special case: 1048 of those directories exist on
+      // this machine and all but 21 are empty shells.
+      if (f.source === "cursor") {
+        const quick = cursorMetaCwd(f.path);
+        if (quick && isScratchPath(quick) && !existsSync(join(f.path, "store.db"))) continue;
+      }
+      const t = loadTranscript(f, now);
+      if (!t) { unreadable[f.source]++; continue; }
+      const cwd = projectCwd(t.cwd);
+      const matchPath = cwd ?? "";
+      const match = matches.get(matchPath) ?? matchSpace(matchPath, world, matchByName);
+      matches.set(matchPath, match);
+      sessions.push({
+        key: f.key, source: f.source, agentKind: f.agentKind,
+        providerSessionId: t.providerSessionId, path: f.path, cwd: t.cwd,
+        cwdExists: directoryExists(cwd),
+        title: t.title || "Untitled session",
+        messages: t.messages, startedAt: t.startedAt, updatedAt: t.updatedAt,
+        fromRealm: t.fromRealm, scratch: isScratchPath(t.cwd),
+        imported: known.get(f.agentKind)?.has(t.providerSessionId) === true
+          || legacyKeys.has(f.key)
+          || this.d.settings.has(importedSessionKey(f.agentKind, t.providerSessionId)),
+        duplicate: false, // decided below, once every candidate sharing an id can be compared
+        match,
+      });
+    }
+    markDuplicates(sessions);
+    sessions.sort((a, b) => b.updatedAt - a.updatedAt);
+
+    return { sessions, unreadable };
+  }
+
   /** The live rows the matcher reasons over. Rebuilt per scan — a cached world would answer with
    *  spaces the user deleted while the preview was open. */
   private world(): MatchWorld {
@@ -214,7 +352,7 @@ export class ImportService {
     const fallbacks = new Map<string, Space>();
     const ensureFallback = (profileId: string): Space => {
       const cached = fallbacks.get(profileId);
-      if (cached) return cached;
+      if (cached && this.d.spaces.get(cached.id)) return cached;
       const existing = this.d.spaces.list(profileId).find((s) => s.name === IMPORTED_SPACE_NAME);
       const space = existing ?? this.d.spaces.create({ profileId, name: IMPORTED_SPACE_NAME, icon: "folder" });
       if (!existing) created.push({ id: space.id, profileId, name: space.name });
@@ -238,31 +376,26 @@ export class ImportService {
     // re-`readdir` every project directory for each of ~150 imports, which is the same answer many
     // hundreds of times over.
     const index = new Map(this.allFound().map((f) => [f.key, f]));
-    // The dedup set is likewise read once and then MAINTAINED as rows are written: two scans of the
-    // same conversation (Claude keeps one file per session, but a resumed Codex thread can be logged
-    // twice) must not both import, and re-reading the column per session would be the slow way to
-    // learn the same thing.
-    const known = this.d.sessions.providerSessionIds();
-    const done = this.importedKeys();
+    const legacyKeys = this.importedKeys();
     const touchedSpaces = new Set<string>(), touchedMemory = new Set<string>();
-
-    const sessions = selection.sessions.map((sel) => this.importSession(sel, { target, index, known, done, touchedSpaces, now }));
-    // One write, after the batch: the set is a single settings blob, and rewriting it per session
-    // would be hundreds of JSON round trips to record the same list.
-    if (sessions.some((o) => o.state === "imported")) this.d.settings.set(IMPORTED_KEYS, [...done].sort());
+    const sessions = selection.sessions.map((sel): ImportOutcome => {
+      const found = index.get(sel.key);
+      if (!found) return { key: sel.key, state: "skipped", refId: null, detail: "no longer on disk" };
+      return this.importSession(found, now, legacyKeys, touchedSpaces, () => target(sel.spaceId, sel.profileId));
+    });
     const memories = selection.memories.map((sel) => this.importMemory(sel, target, touchedMemory));
     const skills = selection.skills.map((id) => this.importSkill(id));
 
     // Broadcast once, after everything: an import of 150 sessions must not make the renderer refetch
     // its item list 150 times.
-    if (created.length > 0) this.d.rpc.broadcast("spaces.changed", {});
-    for (const spaceId of touchedSpaces) this.d.rpc.broadcast("items.changed", { spaceId });
+    const spacesCreated = created.filter(({ id }) => this.d.spaces.get(id) !== null);
+    this.broadcastSessionChanges(spacesCreated.length > 0, touchedSpaces);
     for (const spaceId of touchedMemory) this.d.rpc.broadcast("memory.changed", { spaceId });
     // A new library entry changes every space's skill list, because an imported skill is written with
     // no scope and so reaches all of them.
     if (skills.some((s) => s.state === "imported")) for (const s of this.d.spaces.listAll()) this.d.rpc.broadcast("skills.changed", { spaceId: s.id });
 
-    return { sessions, memories, skills, spacesCreated: created };
+    return { sessions, memories, skills, spacesCreated };
   }
 
   /**
@@ -276,40 +409,43 @@ export class ImportService {
    * `cwdExists`.
    */
   private importSession(
-    sel: { key: string; spaceId: string | null; profileId: string | null },
-    ctx: { target: (s: string | null, p: string | null) => Space; index: Map<string, FoundSession>; known: Set<string>; done: Set<string>; touchedSpaces: Set<string>; now: number },
+    found: FoundSession,
+    now: number,
+    legacyKeys: Set<string>,
+    touchedSpaces: Set<string>,
+    target: () => Space,
+    candidate?: ImportSessionCandidate,
   ): ImportOutcome {
-    const out = (state: ImportOutcome["state"], detail: string, refId: string | null = null): ImportOutcome => ({ key: sel.key, state, refId, detail });
-    // The key must have come from a scan. A client-invented path finds nothing here and is refused,
-    // which is what keeps `apply` from being a "read any file on this machine into my database" call.
-    const found = ctx.index.get(sel.key);
-    if (!found) return out("skipped", "no longer on disk");
-    if (ctx.done.has(sel.key)) return out("skipped", "already imported");
-    const t = loadTranscript(found, ctx.now);
+    const out = (state: ImportOutcome["state"], detail: string, refId: string | null = null): ImportOutcome => ({ key: found.key, state, refId, detail });
+    if (legacyKeys.has(found.key)) return out("skipped", "already imported");
+    const t = loadTranscript(found, now);
     if (!t) return out("skipped", "could not be read");
-    if (ctx.known.has(t.providerSessionId)) return out("skipped", "already imported");
+    if (candidate && (candidate.providerSessionId !== t.providerSessionId || candidate.cwd !== t.cwd)) {
+      return out("skipped", "session changed since discovery");
+    }
+    const importedKey = importedSessionKey(found.agentKind, t.providerSessionId);
+    if (this.d.settings.has(importedKey) || this.d.sessions.hasProviderSession(found.agentKind, t.providerSessionId)) {
+      return out("skipped", "already imported");
+    }
+    try {
+      const imported = this.writeSession(found, t, importedKey, target);
+      touchedSpaces.add(imported.spaceId);
+      return out("imported", imported.detail, imported.id);
+    } catch (e) {
+      return out("failed", e instanceof Error ? e.message : String(e));
+    }
+  }
 
-    let space: Space;
-    try { space = ctx.target(sel.spaceId, sel.profileId); }
-    catch (e) { return out("failed", e instanceof Error ? e.message : String(e)); }
-
-    // The session runs where it ran. A cwd that still exists becomes a `checkout` environment — the
-    // kind that says "the user's own directory, which Realm did not create and will never remove" —
-    // and a cwd that is gone falls back to the space's primary, because a session must have an
-    // environment and pointing one at a missing directory would break every read of its `cwd`.
-    const cwdExists = t.cwd !== "" && existsSync(t.cwd);
-    const env = cwdExists ? this.d.environments.ensureAt(space.id, t.cwd, "checkout") : this.d.environments.ensurePrimary(space.id);
+  private writeSession(found: FoundSession, t: ParsedTranscript, importedKey: string, target: () => Space) {
+    const cwd = projectCwd(t.cwd);
+    const checkout = directoryExists(cwd) ? cwd : null;
     const title = clipTitle(t.title || "Imported session");
-
-    // One session, one transaction. A transcript is thousands of INSERTs, and a failure partway
-    // through an untransacted run would leave a session row advertising a conversation it only has
-    // half of — worse than not importing it, because nothing afterwards can tell the difference. It
-    // also keeps the write off the FTS index and the events table as one commit rather than
-    // thousands, which matters because this can run against a database a live Realm is using.
-    let session: { id: string };
     this.d.db.exec("BEGIN");
     try {
-      session = this.d.sessions.create({
+      const space = target();
+      // An existing checkout belongs to the user. Realm only registers it in the database.
+      const env = checkout ? this.d.environments.ensureAt(space.id, checkout, "checkout") : this.d.environments.ensurePrimary(space.id);
+      const session = this.d.sessions.create({
         spaceId: space.id, projectId: null, agentKind: found.agentKind,
         model: t.model, effort: null, permissionMode: "default", environmentId: env.id, title,
         // Recorded as the row's origin so the Tasks lens and any later audit can tell an imported
@@ -320,22 +456,23 @@ export class ImportService {
       for (const ev of t.events) lastSeq = this.d.events.append(session.id, ev).seq;
       this.d.sessions.update({
         id: session.id, lastEventSeq: lastSeq,
-        providerSessionId: cwdExists ? t.providerSessionId : null,
+        providerSessionId: checkout ? t.providerSessionId : null,
         // `ended` rather than `idle`: the conversation is over as far as Realm is concerned. A resume
         // is still one message away — `ensureLive` does not consult status — but the sidebar must not
         // present a year-old transcript as a session sitting there waiting.
         status: "ended",
       });
       this.d.items.create({ spaceId: space.id, kind: "session", title, refId: session.id });
+      this.d.settings.set(importedKey, true);
       this.d.db.exec("COMMIT");
+      return {
+        id: session.id, spaceId: space.id,
+        detail: checkout ? `${t.messages} messages, resumable` : `${t.messages} messages, archive (cwd is gone)`,
+      };
     } catch (e) {
       this.d.db.exec("ROLLBACK");
-      return out("failed", e instanceof Error ? e.message : String(e));
+      throw e;
     }
-    ctx.known.add(t.providerSessionId);
-    ctx.done.add(sel.key);
-    ctx.touchedSpaces.add(space.id);
-    return out("imported", cwdExists ? `${t.messages} messages, resumable` : `${t.messages} messages, archive (cwd is gone)`, session.id);
   }
 
   /**
@@ -450,11 +587,9 @@ export class ImportService {
     return out("imported", `copied from ${source.origin}`, id);
   }
 
-  /** The source keys a previous import already brought in — see `IMPORTED_KEYS`. Entries validated
-   *  individually so one corrupt element costs that entry, not the whole set its memory. */
+  /** Legacy file-path markers survive upgrades, including imports whose checkout was missing. */
   private importedKeys(): Set<string> {
-    const v = this.d.settings.get(IMPORTED_KEYS);
-    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    return new Set(this.d.settings.getIds(IMPORTED_KEYS));
   }
 
   /** Every transcript on disk, from all three sources — the one listing both `scan` and `apply`
@@ -462,6 +597,15 @@ export class ImportService {
   private allFound(): FoundSession[] {
     return [...findClaudeSessions(this.roots), ...findCodexSessions(this.roots), ...findCursorSessions(this.roots)];
   }
+}
+
+function isActive(status: SessionImportStatus): boolean {
+  return status.phase === "scanning" || status.phase === "importing";
+}
+
+function importProgress(status: SessionImportStatus): SessionImportProgress {
+  const { projects: _, ...progress } = status;
+  return { ...progress, sources: progress.sources.map((s) => ({ ...s })) };
 }
 
 /**
@@ -474,15 +618,15 @@ export class ImportService {
  * and then on `key`, so a re-scan of an unchanged disk always chooses the same winner — otherwise the
  * preview would silently re-target itself between a scan and an apply.
  *
- * Only candidates sharing a `providerSessionId` are compared. Two genuinely different conversations
- * cannot collide here: the id is the CLI's own, and this is the same key the database dedups on.
+ * IDs are scoped to their engine, as in the import ledger.
  */
 function markDuplicates(sessions: ImportSessionCandidate[]): void {
   const byId = new Map<string, ImportSessionCandidate[]>();
   for (const s of sessions) {
     if (!s.providerSessionId) continue;
-    const group = byId.get(s.providerSessionId);
-    if (group) group.push(s); else byId.set(s.providerSessionId, [s]);
+    const id = importedSessionKey(s.agentKind, s.providerSessionId);
+    const group = byId.get(id);
+    if (group) group.push(s); else byId.set(id, [s]);
   }
   for (const group of byId.values()) {
     if (group.length === 1) continue;
@@ -490,7 +634,11 @@ function markDuplicates(sessions: ImportSessionCandidate[]): void {
       s.messages !== best.messages ? (s.messages > best.messages ? s : best)
         : s.updatedAt !== best.updatedAt ? (s.updatedAt > best.updatedAt ? s : best)
           : (s.key < best.key ? s : best));
-    for (const s of group) if (s !== winner) s.duplicate = true;
+    const imported = group.some((s) => s.imported);
+    for (const s of group) {
+      s.duplicate = s !== winner;
+      s.imported = imported;
+    }
   }
 }
 

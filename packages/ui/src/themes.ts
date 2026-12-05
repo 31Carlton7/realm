@@ -3,7 +3,9 @@ import { contrast, css, emitted, hexToOklch, luminance, parseOklch, type Oklch, 
 export type { SyntaxSeed, ThemeSeed } from "@realm/contracts";
 import type { Mode } from "./theme";
 import { accentFill } from "./accent-fill";
+import { accentProperties, neutralOverlays, paletteContrast } from "./palette-colours";
 import { CODEX_EXTRA_VARS, CODEX_LIGHT_SEED, deriveCodex } from "./codex-theme";
+import { ABSOLUTELY_DARK_SEED } from "./absolutely-theme";
 
 /** Custom themes.
  *
@@ -46,8 +48,8 @@ export type ThemeDef = {
 export type Derivation = (seed: ThemeSeed, mode: Mode, contrastLevel: number) => Record<string, string>;
 
 /** The vendored palettes, named. */
-export type BuiltinThemeName = "realm" | "codex" | "one" | "monokai" | "dracula" | "nord" | "solarized" | "gruvbox"
-  | "catppuccin" | "github" | "rosepine" | "phosphor";
+export type BuiltinThemeName = "realm" | "codex" | "absolutely" | "one" | "monokai" | "dracula" | "nord" | "solarized" | "gruvbox"
+  | "catppuccin" | "github" | "rosepine" | "quiet" | "phosphor";
 
 /** A palette's id. The union is kept for the autocomplete and the exhaustiveness it buys on the
  *  vendored set, and widened to any string because an IMPORTED theme's id is whatever its file was
@@ -63,7 +65,7 @@ export type ThemeName = BuiltinThemeName | (string & {});
  * from a dark page and gains a little chroma as it climbs; light climbs from a grey page to white
  * paper and sheds the page's tint as it goes. Changing a number here retunes every theme at once, which is the point — there is no
  * per-theme surface ladder to drift. */
-type SurfaceStep = "canvas" | "surface" | "inset" | "hover" | "hover-2" | "field" | "stripe-bg";
+type SurfaceStep = "canvas" | "surface" | "inset" | "hover" | "hover-2" | "field";
 
 type Ramp = {
   /** Where the seed's `bg` sits on the ladder: `--page` is the seed moved by this. Zero in dark,
@@ -114,7 +116,7 @@ type Ramp = {
 const DARK: Ramp = {
   page: { l: 0, c: 0 },
   paperMax: 1,
-  surfaces: { canvas: 0.022, surface: 0.051, inset: 0.034, hover: 0.08, "hover-2": 0.109, field: 0.084, "stripe-bg": 0.017 },
+  surfaces: { canvas: 0.022, surface: 0.051, inset: 0.034, hover: 0.08, "hover-2": 0.109, field: 0.084 },
   chroma: { surface: 0.002, hover: 0.002, "hover-2": 0.003, field: 0.002 },
   ink2: 0.7,
   ink3: 0.427,
@@ -131,8 +133,8 @@ const LIGHT: Ramp = {
   // (to 1), and the floors below re-derive every ink tier against the lighter ground.
   page: { l: -0.017, c: 0.002 },
   paperMax: 0.986,
-  surfaces: { canvas: 0, surface: 0.028, inset: 0.013, hover: -0.014, "hover-2": -0.047, field: -0.01, "stripe-bg": -0.002 },
-  chroma: { surface: -0.002, hover: 0.001, "hover-2": 0.002, "stripe-bg": -0.002 },
+  surfaces: { canvas: 0, surface: 0.028, inset: 0.013, hover: -0.014, "hover-2": -0.047, field: -0.01 },
+  chroma: { surface: -0.002, hover: 0.001, "hover-2": 0.002 },
   ink2: 0.689,
   ink3: 0.576,
   // The inversion: the chip is built off the INK, and the light text on it is the page.
@@ -174,15 +176,10 @@ export const CONTRAST_FLOOR = {
   series: 3,
 } as const;
 
-/** The grounds each ink tier actually lands on, read off styles.css rather than taken as the whole
- *  ladder: `--ink-2` never appears on `--hover-2` or `--field` (both are written with `--ink` in
- *  every rule that uses them), and `--ink-3` never leaves the resting surfaces. Widening these to the
- *  full cross-product would fail palettes over pairings the stylesheet never produces; narrowing them
- *  past what it does produce is how an unreadable pairing ships. */
 export const INK_GROUNDS = {
-  ink: ["--page", "--canvas", "--surface", "--inset", "--hover", "--hover-2", "--field"],
-  ink2: ["--page", "--canvas", "--surface", "--inset", "--hover"],
-  ink3: ["--page", "--canvas", "--surface", "--inset"],
+  ink: ["--page", "--canvas", "--prompter-ground", "--fill-1", "--fill-2", "--fill-3"],
+  ink2: ["--page", "--canvas", "--prompter-ground", "--fill-1", "--fill-2"],
+  ink3: ["--page", "--canvas", "--prompter-ground", "--fill-1"],
 } as const;
 
 /** The ink ramp's SPREAD, as a user control. 0–100 with 60 the shipped ramp, which is the range and
@@ -202,6 +199,10 @@ export const INK_GROUNDS = {
  *  collapsed to one flat tier is a hierarchy destroyed rather than a contrast raised. */
 export const CONTRAST_RANGE = { min: 0, max: 100, default: 60 } as const;
 const CONTRAST_SPAN = { lo: 0.72, hi: 1.28 } as const;
+const NEUTRAL_ALPHA = {
+  dark: [0.05, 0.08, 0.12, 0.08, 0.16],
+  light: [0.04, 0.065, 0.10, 0.08, 0.14],
+} as const;
 
 export const clampContrast = (x: number): number =>
   Math.round(clamp(x, CONTRAST_RANGE.min, CONTRAST_RANGE.max));
@@ -233,13 +234,16 @@ const step = (base: Oklch, dl: number, dc = 0): Oklch =>
  *  runs out, in which case the best effort is returned and the contrast suite fails the theme.
  *  Hue and chroma are untouched: what a theme states is a colour's identity, and identity is the one
  *  thing a correctness fix must not quietly edit. */
-export function lift(o: Oklch, ground: Oklch, floor: number, budget = LIFT_BUDGET): Oklch {
+export function lift(o: Oklch, ground: Oklch, floor: number, budget = LIFT_BUDGET,
+  overlayContrast?: (ink: Oklch) => number,
+): Oklch {
   const dir = luminance(o) >= luminance(ground) ? 1 : -1;
   const g = emitted(ground);
   let best = o;
   for (let d = 0; d <= budget + 1e-9; d += 0.002) {
     best = { ...o, l: clamp(o.l + dir * d, 0, 1) };
-    if (contrast(emitted(best), g) >= floor) return best;
+    const drawn = emitted(best);
+    if (contrast(drawn, g) >= floor && (!overlayContrast || overlayContrast(drawn) >= floor)) return best;
   }
   return best;
 }
@@ -248,14 +252,17 @@ export function lift(o: Oklch, ground: Oklch, floor: number, budget = LIFT_BUDGE
  *  never dimmer than `floor`. Solved by walking L rather than inverting the transfer function: the
  *  walk is exact to a step no display can resolve, and it stays correct where the naive inverse does
  *  not — at the gamut boundary, where raising L stops raising luminance. */
-function inkStep(ink: Oklch, ground: Oklch, exp: number, floor: number): Oklch {
+function inkStep(ink: Oklch, ground: Oklch, exp: number, floor: number,
+  overlayContrast: (ink: Oklch) => number,
+): Oklch {
   const g = emitted(ground);
   const target = Math.max(floor, contrast(ink, g) ** exp);
   const dir = luminance(ink) >= luminance(g) ? -1 : 1;
   let best = ink;
   for (let d = 0; d <= 1; d += 0.002) {
     const next = { ...ink, l: clamp(ink.l + dir * d, 0, 1) };
-    if (contrast(emitted(next), g) < target) break;
+    const drawn = emitted(next);
+    if (contrast(drawn, g) < target || overlayContrast(drawn) < floor) break;
     best = next;
   }
   return best;
@@ -265,11 +272,12 @@ function inkStep(ink: Oklch, ground: Oklch, exp: number, floor: number): Oklch {
  *  full set when the user returns to `realm` — a switch that only overwrote would leave whichever
  *  properties the new theme happened not to state pointing at the old one's values. */
 export const THEME_VARS = [
-  "--page", "--canvas", "--surface", "--inset", "--hover", "--hover-2", "--field", "--stripe-bg",
+  "--page", "--canvas", "--prompter-ground",
+  "--fill-1", "--fill-2", "--fill-3", "--fill-1-mix", "--fill-2-mix", "--fill-3-mix", "--line", "--line-strong",
   "--ink", "--ink-2", "--ink-3",
-  "--accent", "--accent-ink", "--accent-tint", "--rl-accent-contrast",
-  "--accent-fill", "--accent-fill-hover", "--accent-fill-press",
-  "--danger-fill", "--danger-fill-hover", "--danger-fill-press", "--rl-danger-contrast",
+  "--accent", "--accent-ink", "--accent-tint", "--on-accent",
+  "--accent-fill", "--accent-hover-delta", "--accent-press-delta",
+  "--danger-fill", "--danger-fill-hover", "--danger-fill-press", "--on-danger",
   "--green", "--green-tint", "--orange", "--orange-tint", "--red", "--red-tint",
   "--tooltip-bg", "--tooltip-fg", "--tooltip-muted", "--tooltip-border",
   "--chart-surface",
@@ -294,7 +302,11 @@ export function themeVars(name: ThemeName, mode: Mode,
   { override = {}, contrast = CONTRAST_RANGE.default }: { override?: ThemeOverride; contrast?: number } = {},
 ): Record<string, string> {
   const seed = seedFor(name, mode, override);
-  return seed ? derivationFor(name)(seed, mode, contrast) : {};
+  if (seed) return derivationFor(name)(seed, mode, contrast);
+  if (name !== "realm" || clampContrast(contrast) === CONTRAST_RANGE.default) return {};
+  const derived = deriveVars(REALM_SEED[mode], mode, contrast);
+  const keys = ["--ink-2", "--ink-3", "--fill-1", "--fill-2", "--fill-3", "--fill-1-mix", "--fill-2-mix", "--fill-3-mix", "--line", "--line-strong"];
+  return Object.fromEntries(keys.map((key) => [key, derived[key]!]));
 }
 
 /** The derivation itself, on a bare seed. Exported so the guardrail can feed it the seeds tokens.css
@@ -310,6 +322,13 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
 
   const surf = (k: SurfaceStep): Oklch => step(bg, r.surfaces[k], r.chroma[k] ?? 0);
   const surface = surf("surface");
+  const canvas = css(surf("canvas"));
+  const alphas = NEUTRAL_ALPHA[mode];
+  const overlays = neutralOverlays(ink, alphas, spread);
+  const strongestCard = neutralOverlays(ink, alphas, CONTRAST_SPAN.hi)["--fill-1"];
+  const onCard = (colour: Oklch) => paletteContrast(colour, strongestCard, canvas);
+  const onFill = (token: "--fill-1" | "--fill-2") => (colour: Oklch) => paletteContrast(colour, overlays[token], canvas);
+
   /** The ground a tier has the least contrast against — its binding case, whichever step of the
    *  ladder that turns out to be, so the derivation does not have to know that dark ramps climb and
    *  light ramps sink. The tiers differ because the stylesheet's pairings do: `--ink-2` never lands
@@ -326,7 +345,7 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
    *  as a card needs to see it. A fill that carries a word is a different job, solved apart from it
    *  (`accentFill`), so a button's label can never cost the theme its own blue. */
   const seedAccent = hexToOklch(seed.accent);
-  const accent = lift(seedAccent, surface, CONTRAST_FLOOR.chrome);
+  const accent = lift(seedAccent, surface, CONTRAST_FLOOR.chrome, LIFT_BUDGET, onCard);
   const darkPole = luminance(ink) < luminance(bg) ? ink : bg;
   const filled = accentFill(seedAccent, { dark: darkPole });
   /** A destructive button is the same problem in red: white on Realm's dark red is 3.4 : 1. */
@@ -342,44 +361,35 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
    *  the series, not of the themes. */
   const chart = { ...surface, l: clamp(surface.l, r.chartL.min, r.chartL.max) };
 
-  const ink2 = inkStep(ink, worst(["canvas", "surface", "inset", "hover"]), r.ink2 * spread, CONTRAST_FLOOR.ink2);
-  const ink3 = inkStep(ink, worst(["canvas", "surface", "inset"]), r.ink3 * spread, CONTRAST_FLOOR.ink3);
+  const ink2 = inkStep(ink, worst(["canvas", "surface", "inset", "hover"]), r.ink2 * spread, CONTRAST_FLOOR.ink2, onFill("--fill-2"));
+  const ink3 = inkStep(ink, worst(["canvas", "surface", "inset"]), r.ink3 * spread, CONTRAST_FLOOR.ink3, onFill("--fill-1"));
   const tip = r.tooltip({ bg: page, ink, ink2 });
 
-  /** Chrome and syntax are stated as hues and corrected as lightnesses. Every one of these lands on
-   *  `--surface` — semantic text and chips on a card, code inside `.md-code` — so that is the ground
-   *  they are held against. */
-  const onSurface = (hex: string, floor: number): string => css(lift(hexToOklch(hex), surface, floor));
+  const lifted = (colour: Oklch, floor: number): Oklch => lift(colour, surface, floor, LIFT_BUDGET, onCard);
+  const onSurface = (hex: string, floor: number): string => css(lifted(hexToOklch(hex), floor));
   const syn = (k: keyof SyntaxSeed): string => onSurface(seed.syntax[k], CONTRAST_FLOOR.syntax);
-  const semantic = (hex: string): Oklch => lift(hexToOklch(hex), surface, CONTRAST_FLOOR.chrome);
+  const semantic = (hex: string): Oklch => lifted(hexToOklch(hex), CONTRAST_FLOOR.chrome);
   const [green, orange, red] = [semantic(seed.green), semantic(seed.orange), semantic(seed.red)];
   const comment = syn("comment");
 
   return {
     "--page": css(page),
-    "--canvas": css(surf("canvas")),
-    "--surface": css(surface),
-    "--inset": css(surf("inset")),
-    "--hover": css(surf("hover")),
-    "--hover-2": css(surf("hover-2")),
-    "--field": css(surf("field")),
-    "--stripe-bg": css(surf("stripe-bg")),
+    "--canvas": canvas,
+    "--prompter-ground": css(surface),
+    ...overlays,
 
     "--ink": css(ink),
     "--ink-2": css(ink2),
     "--ink-3": css(ink3),
 
     "--accent": css(accent),
-    "--accent-ink": css(lift({ l: accent.l + (ink.l - accent.l) * r.accentInk.step, c: accent.c * r.accentInk.chroma, h: accent.h }, surface, CONTRAST_FLOOR.accentInk)),
+    "--accent-ink": css(lifted({ l: accent.l + (ink.l - accent.l) * r.accentInk.step, c: accent.c * r.accentInk.chroma, h: accent.h }, CONTRAST_FLOOR.accentInk)),
     "--accent-tint": tint(accent),
-    "--rl-accent-contrast": css(filled.label),
-    "--accent-fill": css(filled.fill),
-    "--accent-fill-hover": css(filled.hover),
-    "--accent-fill-press": css(filled.press),
+    ...accentProperties(filled),
     "--danger-fill": css(danger.fill),
     "--danger-fill-hover": css(danger.hover),
     "--danger-fill-press": css(danger.press),
-    "--rl-danger-contrast": css(danger.label),
+    "--on-danger": css(danger.label),
 
     "--green": css(green),
     "--green-tint": tint(green),
@@ -435,24 +445,26 @@ export function contrastMisses(seed: ThemeSeed, mode: Mode, contrastLevel: numbe
   const at = (token: string): Oklch => parseOklch(v[token]!);
   const out: ContrastMiss[] = [];
   const check = (role: string, token: string, grounds: readonly string[], floor: number): void => {
-    const ratio = Math.min(...grounds.map((g) => contrast(at(token), at(g))));
+    const ratio = Math.min(...grounds.map((g) => paletteContrast(at(token), v[g]!, v["--canvas"]!)));
     if (ratio < floor) out.push({ role, ratio, floor });
   };
   check("Foreground", "--ink", INK_GROUNDS.ink, CONTRAST_FLOOR.ink);
   check("Secondary text", "--ink-2", INK_GROUNDS.ink2, CONTRAST_FLOOR.ink2);
   check("Hint text", "--ink-3", INK_GROUNDS.ink3, CONTRAST_FLOOR.ink3);
   for (const [role, token] of [["Accent", "--accent"], ["Success", "--green"], ["Warning", "--orange"], ["Error", "--red"]] as const) {
-    check(role, token, ["--surface"], CONTRAST_FLOOR.chrome);
+    check(role, token, ["--fill-1"], CONTRAST_FLOOR.chrome);
   }
-  check("Link text", "--accent-ink", ["--surface"], CONTRAST_FLOOR.accentInk);
-  for (const fill of ["--accent-fill", "--accent-fill-hover", "--accent-fill-press"]) {
-    check("Button label", "--rl-accent-contrast", [fill], CONTRAST_FLOOR.onAccent);
+  check("Link text", "--accent-ink", ["--fill-1"], CONTRAST_FLOOR.accentInk);
+  const accentFill = at("--accent-fill");
+  for (const delta of [0, Number(v["--accent-hover-delta"]), Number(v["--accent-press-delta"])]) {
+    const ratio = contrast(at("--on-accent"), { ...accentFill, l: accentFill.l + delta });
+    if (ratio < CONTRAST_FLOOR.onAccent) out.push({ role: "Button label", ratio, floor: CONTRAST_FLOOR.onAccent });
   }
   for (const fill of ["--danger-fill", "--danger-fill-hover", "--danger-fill-press"]) {
-    check("Destructive button label", "--rl-danger-contrast", [fill], CONTRAST_FLOOR.onAccent);
+    check("Destructive button label", "--on-danger", [fill], CONTRAST_FLOOR.onAccent);
   }
   for (const token of THEME_VARS.filter((t) => t.startsWith("--syn-"))) {
-    check(`Code (${token.slice(6)})`, token, ["--surface"], CONTRAST_FLOOR.syntax);
+    check(`Code (${token.slice(6)})`, token, ["--fill-1"], CONTRAST_FLOOR.syntax);
   }
   return out;
 }
@@ -585,9 +597,9 @@ export const REALM_SEED: Record<Mode, ThemeSeed> = {
     syntax: { comment: "#6c6f75", keyword: "#3d9aff", string: "#3cbb72", number: "#f68f3c", title: "#f2f3f4", type: "#f2f3f4", attr: "#a5a8ad" },
   },
   light: {
-    bg: "#f9fafb", ink: "#1d1e21", accent: "#0c7cf4",
-    green: "#007c3a", orange: "#af4b00", red: "#c72d31",
-    syntax: { comment: "#696c72", keyword: "#0c7cf4", string: "#007c3a", number: "#af4b00", title: "#1d1e21", type: "#1d1e21", attr: "#55585e" },
+    bg: "#ffffff", ink: "#1a1c1f", accent: "#3a83f7",
+    green: "#00a240", orange: "#e25507", red: "#e02e2a",
+    syntax: { comment: "#8e8f90", keyword: "#3a83f7", string: "#00a240", number: "#e25507", title: "#1a1c1f", type: "#1a1c1f", attr: "#606163" },
   },
 };
 
@@ -601,7 +613,7 @@ export const REALM_SEED: Record<Mode, ThemeSeed> = {
 export function themeSwatches(name: ThemeName, mode: Mode): [string, string, string, string, string] {
   const v = themeVars(name, resolveMode(name, mode));
   const s = v["--page"] ? v : deriveVars(REALM_SEED[mode], mode);
-  return [s["--page"]!, s["--surface"]!, s["--accent"]!, s["--syn-string"]!, s["--ink-3"]!];
+  return [s["--page"]!, s["--prompter-ground"]!, s["--accent"]!, s["--syn-string"]!, s["--ink-3"]!];
 }
 
 /**
@@ -659,6 +671,16 @@ export const THEMES: readonly ThemeDef[] = [
     derive: (seed, mode, level) => (mode === "light" ? deriveCodex(seed, level) : deriveVars(seed, mode, level)),
   },
   {
+    /* Absolutely — the Codex desktop app's dark theme of that name, read from its export the way an
+     * imported theme is (absolutely-theme.ts). Dark only, as the export is. */
+    name: "absolutely",
+    label: "Absolutely",
+    credit: "Codex desktop app Absolutely theme — © OpenAI",
+    blurb: "Warm charcoal and clay, from the Codex app. Dark only.",
+    dark: ABSOLUTELY_DARK_SEED,
+    light: null,
+  },
+  {
     /* One — atom/one-dark-syntax and atom/one-light-syntax, MIT © GitHub Inc. Hex values read off
      * those two packages' settings files. `ink` is the Atom ONE UI foreground (#d7dae0), not the
      * syntax foreground (#abb2bf): --ink is chrome, and the dimmer tiers derive off it. */
@@ -709,10 +731,11 @@ export const THEMES: readonly ThemeDef[] = [
     light: null,
   },
   {
-    /* Nord — arcticicestudio/nord, MIT © Sven Greb. Dark only: Nord is specified as one palette
-     * (Polar Night grounds, Snow Storm ink), and the "Nord Light" builds in the wild are community
-     * inversions rather than upstream.
-     * The one seed in this file that is not the value its spec publishes: comments are #616e88, the
+    /* Nord — arcticicestudio/nord, MIT © Sven Greb. Nord is specified as one palette (Polar Night
+     * grounds, Snow Storm ink), so the light face is the same sixteen the other way up: Snow Storm
+     * for paper, Polar Night for ink. On paper nord14, nord8 and nord7 sit past LIFT_BUDGET, so the
+     * green and the two Frost syntax hues are the ones the "Nord Light" terminal port states.
+     * The dark face states one seed that is not the value its spec publishes: comments are #616e88, the
      * brightened tone Nord's own editor ports adopted, because nord3 (#4c566a) measures 1.39:1 on
      * the surface derived from nord0 and needs 0.160 of lightness to clear the syntax floor — past
      * LIFT_BUDGET, which is the mechanism refusing to pretend and saying so. #616e88 needs 0.074 and
@@ -720,13 +743,17 @@ export const THEMES: readonly ThemeDef[] = [
     name: "nord",
     label: "Nord",
     credit: "Nord — MIT © Sven Greb",
-    blurb: "Arctic blue-greys. Dark only.",
+    blurb: "Arctic blue-greys, night and snow.",
     dark: {
       bg: "#2e3440", ink: "#eceff4", accent: "#88c0d0",
       green: "#a3be8c", orange: "#d08770", red: "#bf616a",
       syntax: { comment: "#616e88", keyword: "#81a1c1", string: "#a3be8c", number: "#b48ead", title: "#88c0d0", type: "#8fbcbb", attr: "#d8dee9" },
     },
-    light: null,
+    light: {
+      bg: "#eceff4", ink: "#2e3440", accent: "#5e81ac",
+      green: "#96b17f", orange: "#d08770", red: "#bf616a",
+      syntax: { comment: "#616e88", keyword: "#5e81ac", string: "#96b17f", number: "#b48ead", title: "#7bb3c3", type: "#82afae", attr: "#4c566a" },
+    },
   },
   {
     /* Solarized — altercation/solarized, MIT © Ethan Schoonover. Both faces, which is the whole point
@@ -836,6 +863,21 @@ export const THEMES: readonly ThemeDef[] = [
       bg: "#faf4ed", ink: "#575279", accent: "#907aa9",
       green: "#56949f", orange: "#ea9d34", red: "#b4637a",
       syntax: { comment: "#9893a5", keyword: "#286983", string: "#ea9d34", number: "#907aa9", title: "#d7827e", type: "#56949f", attr: "#797593" },
+    },
+  },
+  {
+    /* Quiet — drawn here, with no upstream: warm grey paper and a graphite accent, so the only hues
+     * on screen are the ones that mean something and the two a diff of code needs. Its semantic three
+     * are Realm's light face's own. */
+    name: "quiet",
+    label: "Quiet",
+    credit: null,
+    blurb: "Paper and graphite, with one blue and one ochre. Light only.",
+    dark: null,
+    light: {
+      bg: "#f4f4f2", ink: "#2b2b2b", accent: "#6b6b6b",
+      green: "#00a240", orange: "#e25507", red: "#e02e2a",
+      syntax: { comment: "#8e8f90", keyword: "#3a83f7", string: "#b08a3e", number: "#6b6b6b", title: "#2b2b2b", type: "#2b2b2b", attr: "#6b6b6b" },
     },
   },
   {

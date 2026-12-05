@@ -367,6 +367,7 @@ function renderBlock(b: Block, nested: readonly ToolNode[], byCall: Map<string, 
     case "error": return `<p class="note" data-tone="bad"><strong>Error</strong> · ${esc(b.message)}</p>`;
     case "handoff": return `<p class="note"><strong>Handed over</strong> from ${esc(b.from)} to ${esc(b.to)} · ${esc(b.note)}</p>`;
     case "compacted": return `<p class="note"><strong>Context compacted</strong>${b.postTokens === undefined ? "" : ` · ${b.preTokens.toLocaleString("en-US")} tokens summarised to ${b.postTokens.toLocaleString("en-US")}`}</p>`;
+    case "design_edit": return `<p class="note">Applied design edit · ${esc(b.label)}</p>`;
     case "context_reset": return `<p class="note"><strong>Context reset</strong> · ${esc(b.note)}</p>`;
     case "access_changed": return `<p class="note"><strong>Access</strong> · ${esc(b.note)}</p>`;
     case "space_made": return `<p class="note"><strong>Space</strong> · ${esc(b.note)}</p>`;
@@ -376,7 +377,7 @@ function renderBlock(b: Block, nested: readonly ToolNode[], byCall: Map<string, 
     case "run": return `<p class="run">${b.stopped ? "Stopped after" : b.failed ? "Failed after" : "Worked for"} ${formatDuration(b.ms)}</p>`;
     // Where one reader stopped reading, and a retry in flight at the moment of sharing: facts about a
     // window, not about the session.
-    case "unseen-mark": case "retrying": return "";
+    case "unseen-mark": case "retrying": case "delegation_report": case "delegation_completed": return "";
   }
 }
 

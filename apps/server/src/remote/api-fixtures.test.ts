@@ -100,7 +100,7 @@ const item = (refId: string, spaceId: string, title: string, extra: Partial<Item
   ({ id: `i-${refId}`, spaceId, kind: "session", title, sortOrder: 0, pinned: false, archived: false, refId, createdAt: 0, updatedAt: 0, ...extra });
 const usageRow = (id: string, title: string, spaceName: string, costUsd: number): UsageSessionRow => ({
   id, title, spaceId: "sp1", spaceName, agentKind: "claude", model: "claude-opus-5-5", createdAt: 0, updatedAt: 0,
-  totals: { costUsd, reportedUsd: costUsd, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 1, sessions: 1, unmeasuredSessions: 0 },
+  totals: { costUsd, reportedUsd: costUsd, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 1, sessions: 1, unmeasuredSessions: 0, runtimeMs: 0 },
 });
 const limits = (agentKind: string, extra: Partial<PlanLimits> = {}): PlanLimits =>
   ({ agentKind, subscriptionType: null, organization: null, windows: [], alert: "none", alertWindow: null, unavailable: null, detail: null, ts: 0, ...extra });
@@ -588,6 +588,7 @@ async function generate(): Promise<Record<string, unknown>> {
       "home.get:profile": await call("home.get", { profileId: "p1" }),
       "space.sessions": await call("space.sessions", { id: "sp1", offset: 0, limit: 4 }),
       "space.sessions:last": await call("space.sessions", { id: "sp1", offset: 4, limit: 4 }),
+      "work.sessions": await call("work.sessions", { spaceId: "sp1", section: "needsYou", limit: 1 }),
       "session.open": await call("session.open", { id: S, limit: 200 }),
       "search.query": await call("search.query", { query: "theme" }),
       "search.query:profile": await call("search.query", { query: "theme", profileId: "p1" }),

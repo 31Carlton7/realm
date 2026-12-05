@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { spawn as nodeSpawn } from "node:child_process";
 import { query as sdkQuery, type EffortLevel, type Options, type PermissionResult, type PermissionUpdate, type SDKUserMessage, type Settings, type SpawnOptions, type SpawnedProcess, type Query } from "@anthropic-ai/claude-agent-sdk";
-import { type AgentModel, claudeModelName, ASK_PERMISSION_MODE, REALM_READ_ONLY_TOOLS, MAX_ATTACHMENT_BYTES, askCardFromAskUserQuestion, claudeAnswers, fullAccessAllows, fullAccessLogLine, loggableAnswers, mergeWindows, newId, normalizeAnswers, planWindowLabel, sessionEvent, type AskAnswers, type AskCard, type PlanAlert, type PlanWindow, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
+import { type AgentModel, CLAUDE_EFFORT_LEVELS, claudeModelName, ASK_PERMISSION_MODE, REALM_READ_ONLY_TOOLS, MAX_ATTACHMENT_BYTES, askCardFromAskUserQuestion, claudeAnswers, fullAccessAllows, fullAccessLogLine, loggableAnswers, mergeWindows, newId, normalizeAnswers, planWindowLabel, sessionEvent, type AskAnswers, type AlwaysScope, bashRuleContent, type AskCard, type PlanAlert, type PlanWindow, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
 import { AsyncQueue } from "../event-queue";
 import { createSdkMapper, type ChainCursor } from "./map-sdk-message";
 import { probeClaudeBinary } from "./probe";
@@ -32,7 +32,7 @@ const modelBase = (id: string | undefined): string | undefined => id?.replace(/\
  */
 /** The levels the SDK's `effort` takes (`EffortLevel`). A session's level can come from another
  *  harness — Codex's `minimal`, kept across an agent switch — and that is one Claude has no word for. */
-const CLAUDE_EFFORTS: ReadonlySet<string> = new Set<EffortLevel>(["low", "medium", "high", "xhigh", "max"]);
+const CLAUDE_EFFORTS: ReadonlySet<string> = new Set<EffortLevel>(CLAUDE_EFFORT_LEVELS);
 const claudeEffort = (e: string | null | undefined): EffortLevel | undefined => (e && CLAUDE_EFFORTS.has(e) ? e as EffortLevel : undefined);
 
 /**
@@ -263,6 +263,19 @@ function sessionOnly(suggestions: readonly PermissionUpdate[]): PermissionUpdate
   });
 }
 
+/**
+ * The rule an "Allow always" with a chosen scope writes, in place of the CLI's own suggestion: the
+ * exact command, every command with its prefix, or all of Bash (`bashRuleContent`), held to the
+ * session like every other update here. The whole tool is allowed only when the person picked
+ * "Any command" by name — the one-click path above never remembers it. Null for anything but a Bash
+ * command with a scope.
+ */
+function scopedRule(toolName: string, input: Record<string, unknown>, scope: AlwaysScope | undefined): PermissionUpdate[] | null {
+  if (!scope || toolName !== "Bash" || typeof input.command !== "string" || !input.command.trim()) return null;
+  const ruleContent = bashRuleContent(scope, input.command);
+  return [{ type: "addRules", rules: [ruleContent === undefined ? { toolName } : { toolName, ruleContent }], behavior: "allow", destination: "session" }];
+}
+
 /** `fullAccessAllows` for a card raised before its session was in Full access: whether Claude would
  *  still have asked it there. */
 export function runsInFullAccess(toolName: string, input: Record<string, unknown>): boolean {
@@ -384,7 +397,7 @@ export class ClaudeAdapter implements AgentAdapter {
   start(opts: StartOptions & ClaudeResumeFork): ClaudeHandle {
     const events = new AsyncQueue<SessionEvent>();
     const input = new AsyncQueue<SDKUserMessage>();
-    const pending = new Map<string, { resolve: (r: PermissionResult) => void; suggestions: PermissionUpdate[]; input: Record<string, unknown>; ask: AskCard | null }>();
+    const pending = new Map<string, { resolve: (r: PermissionResult) => void; toolName: string; suggestions: PermissionUpdate[]; input: Record<string, unknown>; ask: AskCard | null }>();
     const abort = new AbortController();
     const mapper = createSdkMapper({ resumed: Boolean(opts.resume) });
     const stderrTail: string[] = [];
@@ -400,6 +413,8 @@ export class ClaudeAdapter implements AgentAdapter {
     let permissionMode = opts.permissionMode ?? "default";
     const askTools = claudeAskTools(opts.mcpServers);
     let running = false;
+    let nativeTaskTurn = false;
+    const backgroundTasks = new Map<string, Pick<SessionEventPayload<"background_task">, "taskId" | "runId">>();
     let sawResult = false;
     let disposed = false;
     /* Fast mode as ASKED: what the session wants right now, and what the turn in flight was sent
@@ -408,6 +423,14 @@ export class ClaudeAdapter implements AgentAdapter {
        one. */
     let fastRequested = opts.fastMode === true;
     let turnFast = fastRequested;
+    const beginTurn = () => {
+      running = true;
+      turnFast = fastRequested;
+      events.push(sessionEvent("status", { status: "running" }));
+    };
+    let activeInit: { providerSessionId: string; model: string; tools: string[]; cwd: string } | null = null;
+    let ultracodeRead: Promise<void> = Promise.resolve();
+    let ultracodeSaid = "";
 
     const onStderr = (data: string) => {
       for (const line of data.split("\n")) {
@@ -423,13 +446,13 @@ export class ClaudeAdapter implements AgentAdapter {
     // tool's own arguments, so answering a question IS allowing the call with the answers filled in.
     // They are held to the card first, and the log keeps a mark where a masked one was: the answer goes
     // to Claude, who asked for it, but `permission_response` is persisted and broadcast to every window.
-    const resolvePermission = (requestId: string, d: PermissionDecision, answers?: AskAnswers) => {
+    const resolvePermission = (requestId: string, d: PermissionDecision, answers?: AskAnswers, scope?: AlwaysScope) => {
       const p = pending.get(requestId); if (!p) return;
       pending.delete(requestId);
       const given = p.ask && answers ? normalizeAnswers(p.ask, answers) : undefined;
       events.push(sessionEvent("permission_response", { requestId, decision: d, ...(p.ask && given ? { answers: loggableAnswers(p.ask, given) } : {}) }));
       if (d === "deny") p.resolve({ behavior: "deny", message: "User denied" });
-      else if (d === "allow_always") p.resolve({ behavior: "allow", updatedPermissions: p.suggestions });
+      else if (d === "allow_always") p.resolve({ behavior: "allow", updatedPermissions: scopedRule(p.toolName, p.input, scope) ?? p.suggestions });
       else p.resolve({ behavior: "allow", ...(given ? { updatedInput: { ...p.input, answers: claudeAnswers(given) } } : {}) });
     };
     const denyAllPending = () => { for (const id of [...pending.keys()]) resolvePermission(id, "deny"); };
@@ -459,7 +482,7 @@ export class ClaudeAdapter implements AgentAdapter {
       if (pending.size === 0) events.push(sessionEvent("status", { status: "waiting_permission" }));
       events.push(sessionEvent("permission_request", { requestId, toolName, input: toolInput, title: o.title ?? `Allow ${toolName}?`, suggestions: suggestions as unknown[], ...(ask ? { ask } : {}) }));
       const result = await new Promise<PermissionResult>((resolve) => {
-        pending.set(requestId, { resolve, suggestions, input: toolInput as Record<string, unknown>, ask });
+        pending.set(requestId, { resolve, toolName, suggestions, input: toolInput as Record<string, unknown>, ask });
         o.signal.addEventListener("abort", () => {
           if (!pending.delete(requestId)) return;
           events.push(sessionEvent("permission_response", { requestId, decision: "deny" }));
@@ -476,7 +499,7 @@ export class ClaudeAdapter implements AgentAdapter {
     const options: Options = {
       cwd: opts.cwd,
       model: opts.model ?? undefined,
-      effort: claudeEffort(opts.effort),
+      effort: opts.effort === "ultra" ? "max" : claudeEffort(opts.effort),
       permissionMode: claudeSdkPermissionMode(opts.permissionMode) as Options["permissionMode"],
       // On every launch and every resume, so Full access is reachable from whatever mode the session
       // started in. Without it the CLI takes `bypassPermissions` only in a session that STARTED there,
@@ -570,11 +593,13 @@ export class ClaudeAdapter implements AgentAdapter {
       // And a smaller compaction window. Without it a 1M-context model compacts at about 968K; with
       // 250K, at about 217K (measured on CLI 2.1.322). `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in the
       // environment takes precedence over this setting, so a value the user set there still wins.
-      ...(opts.fastMode || opts.memoryDirectory || opts.autoCompactWindow ? {
+      ...(opts.fastMode || opts.memoryDirectory || opts.autoCompactWindow || opts.effort === "ultra" ? {
         settings: {
           ...(opts.fastMode ? { fastMode: true } : {}),
           ...(opts.memoryDirectory ? { autoMemoryDirectory: opts.memoryDirectory } : {}),
           ...(opts.autoCompactWindow ? { autoCompactWindow: opts.autoCompactWindow } : {}),
+          // Ultra: `effort` above sets the level, and this turns ultracode on beside it.
+          ...(opts.effort === "ultra" ? { ultracode: true } : {}),
         } satisfies DeclaredSettings,
       } : {}),
       // A compaction keeps the system prompt and replaces the conversation with a summary. The CLI
@@ -644,6 +669,35 @@ export class ClaudeAdapter implements AgentAdapter {
           ...(Object.keys(all).length > 0 ? { fastModeModels: all } : {}),
           ...(Object.keys(efforts).length > 0 ? { effortModels: efforts } : {}) }));
       } catch { /* the CLI declined; the capability stays unstated */ }
+    };
+
+    /**
+     * Whether this session can run Ultra, and whether it is: `get_settings` reports both under
+     * `applied`, as `ultracodeAvailable` and `ultracode`. It is a control request, not a model turn.
+     * Availability follows the session's model, so this is read after the handshake and after every
+     * change that can move it. What Realm asked for is not reported: on a model that cannot run it
+     * the CLI keeps the request and applies nothing.
+     *
+     * The answer goes out as a restated `init`, as fast mode's does. Reads run one at a time, so an
+     * earlier answer cannot land after a later one, and an answer that repeats the last is not said
+     * again.
+     */
+    const reportUltracode = (): Promise<void> => {
+      ultracodeRead = ultracodeRead.then(async () => {
+        const init = activeInit;
+        if (!init || !q || disposed) return;
+        try {
+          // On the query object since SDK 0.3.333, but not in its published type.
+          const settings = await (q as Query & { getSettings?: () => Promise<{ applied?: { ultracode?: unknown; ultracodeAvailable?: unknown } }> }).getSettings?.();
+          const available = settings?.applied?.ultracodeAvailable, applied = settings?.applied?.ultracode;
+          if (typeof available !== "boolean" || typeof applied !== "boolean" || disposed) return;
+          const said = `${init.providerSessionId} ${init.model} ${available} ${applied}`;
+          if (said === ultracodeSaid) return;
+          ultracodeSaid = said;
+          events.push(sessionEvent("init", { ...init, ultracodeAvailable: available, ultracodeApplied: applied }));
+        } catch { /* the CLI declined; Ultra is not offered until it answers */ }
+      });
+      return ultracodeRead;
     };
 
     /** A utilization percentage, or null for anything that is not a finite number — the SDK types
@@ -791,10 +845,12 @@ export class ClaudeAdapter implements AgentAdapter {
             // makes `supportedModels` answerable, and never awaited on the message loop — a CLI that
             // declines leaves the capability unstated and the prompter offers nothing.
             const i = msg as { session_id?: unknown; model?: unknown; tools?: unknown; cwd?: unknown };
-            void reportFastModeSupport({
+            activeInit = {
               providerSessionId: String(i.session_id ?? ""), model: String(i.model ?? ""),
               tools: Array.isArray(i.tools) ? i.tools.map(String) : [], cwd: String(i.cwd ?? opts.cwd),
-            });
+            };
+            void reportFastModeSupport(activeInit);
+            void reportUltracode();
             // The plan panel should be answerable before any limit moves, so it is read once here
             // rather than waiting for the first `rate_limit_event` — which on a quiet account may
             // never come. Off the message loop, like the fast-mode probe above it.
@@ -824,7 +880,9 @@ export class ClaudeAdapter implements AgentAdapter {
             // Off the message loop: the meter is worth a beat of lateness and nothing else on this
             // wire is worth holding up for it. The restated event lands whenever the CLI answers.
             if (usage) void reportContextUsage(usage);
-            running = false; sawResult = true;
+            running = false;
+            nativeTaskTurn = false;
+            sawResult = true;
             events.push(sessionEvent("status", { status: "idle", ...(interrupted ? { interrupted: true } : {}) }));
             // Cleared on the SAME result that read it, so the latch cannot outlive the turn it was
             // armed for and silence a genuine failure on the next one. (The fake `query` in the
@@ -860,7 +918,27 @@ export class ClaudeAdapter implements AgentAdapter {
             });
             continue;
           }
-          for (const e of mapper.map(msg)) events.push(e);
+          for (const e of mapper.map(msg)) {
+            if (e.type === "background_task") {
+              const task = e.payload;
+              if (task.status === "running") {
+                backgroundTasks.set(task.toolUseId, { taskId: task.taskId, runId: task.runId });
+              } else {
+                const started = backgroundTasks.get(task.toolUseId);
+                if (started) {
+                  if (started.taskId !== task.taskId || started.runId !== task.runId) continue;
+                  backgroundTasks.delete(task.toolUseId);
+                  // An ordinary stop retires the task without waking the lead. For a completion or
+                  // failure, a second init can arrive between the notification and the reply.
+                  if (!running && (task.outcome === "completed" || task.outcome === "failed")) {
+                    nativeTaskTurn = true;
+                    beginTurn();
+                  }
+                }
+              }
+            }
+            events.push(e);
+          }
         }
         // Generator ended on its own: abnormal unless we asked for it or it ended cleanly between turns.
         if (!disposed && (running || !sawResult)) failure = "agent process ended unexpectedly";
@@ -875,6 +953,7 @@ export class ClaudeAdapter implements AgentAdapter {
           events.push(sessionEvent("status", { status: "error" }));
         }
         running = false;
+        nativeTaskTurn = false;
         events.push(sessionEvent("status", { status: "ended" }));
         events.close();
       }
@@ -916,15 +995,28 @@ export class ClaudeAdapter implements AgentAdapter {
        *  the settle, which is the only moment the answer is both complete and not yet overwritten by
        *  the next turn — see the mapper's freeze. */
       chainCursor: () => mapper.chain(),
+      nativeTaskTurnActive: () => nativeTaskTurn,
+      sendDelegationReports: async (text) => {
+        if (disposed || input.isClosed || events.isClosed) throw new Error("session ended");
+        beginTurn();
+        input.push({
+          type: "user",
+          message: { role: "user", content: [{ type: "text", text }] },
+          parent_tool_use_id: null,
+          session_id: "",
+          isSynthetic: true,
+          origin: { kind: "task-notification" },
+          client_composed: true,
+          priority: "later",
+        });
+      },
       send: async (m: UserMessage) => {
         if (disposed || input.isClosed) { events.push(sessionEvent("error", { message: "session ended" })); return; }
         let images: Array<Record<string, unknown>>;
         try { images = await readAttachments(m); }
         catch (e) { events.push(sessionEvent("error", { message: `attachment error: ${(e as Error).message ?? String(e)}` })); return; }
         if (disposed || input.isClosed) { events.push(sessionEvent("error", { message: "session ended" })); return; }
-        running = true;
-        turnFast = fastRequested;
-        events.push(sessionEvent("status", { status: "running" }));
+        beginTurn();
         // A resolved @-mention (W4) becomes `/realm:<name>` at POSITION 0 — the only place the SDK
         // dispatches a slash command; mid-text it is literal characters. The rest of the message rides
         // as the command's argument. `name` is the frontmatter name, which is how the plugin registers
@@ -962,7 +1054,10 @@ export class ClaudeAdapter implements AgentAdapter {
       setOptions: async (o) => {
         await qUp; // mid-carry there is no q yet; without the wait every change below would no-op
         // No model is the SDK's own "back to the default", as no level is for effort below.
-        if (o.model !== undefined) await q?.setModel(o.model ?? undefined);
+        if (o.model !== undefined) {
+          await q?.setModel(o.model ?? undefined);
+          void reportUltracode();
+        }
         // `fastMode` is a settings key, so the flag layer is how it moves mid-session — the same
         // layer `query()`'s inline `settings` writes, above user and project settings and below
         // managed policy. There is no `setFastMode`, and there does not need to be.
@@ -971,8 +1066,13 @@ export class ClaudeAdapter implements AgentAdapter {
         // default effort" (`applyFlagSettings`), which is what a reset in the picker means; a level the
         // SDK has no word for is not sent at all.
         if (o.effort !== undefined) {
-          const level = o.effort === null ? null : claudeEffort(o.effort);
-          if (level !== undefined) await q?.applyFlagSettings({ effortLevel: level });
+          const level = o.effort === "ultra" ? "max" : o.effort === null ? null : claudeEffort(o.effort);
+          // Ultra is Max with `ultracode` on. A level sent without the key turns ultracode off, so
+          // every change says which it is.
+          if (level !== undefined) {
+            await q?.applyFlagSettings({ effortLevel: level, ultracode: o.effort === "ultra" });
+            void reportUltracode();
+          }
         }
         if (o.permissionMode) {
           // Realm's own record moves FIRST: it is what the gate above reads, and Ask must hold even

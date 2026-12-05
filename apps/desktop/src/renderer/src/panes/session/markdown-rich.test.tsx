@@ -114,7 +114,7 @@ describe("links to apps the agent can reach", () => {
     /* The user's message shows a pasted Slack link as a chip; the assistant's answer citing the same
        thread must not show it as ninety characters of URL. The mutant: leave the anchor as written. */
     const out = html("See https://github.com/acme/realm/pull/42 and [the thread](https://acme.slack.com/archives/C01/p1712345678123456).");
-    expect(out).toContain('class="msg-chip" data-kind="link" data-service="github"');
+    expect(out).toContain('class="chip-base msg-chip" data-kind="link" data-service="github"');
     expect(out).toContain('title="https://github.com/acme/realm/pull/42"');
     expect(out).toContain(">acme/realm#42</a>");
     expect(out).toContain('data-service="slack"');

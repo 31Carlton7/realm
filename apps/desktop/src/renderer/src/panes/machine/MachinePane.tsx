@@ -4,6 +4,7 @@ import type { Machine, MachineImageProgress, MachineState } from "@realm/contrac
 import type { PaneProps } from "../registry";
 import { useApp } from "../../state/store";
 import { useDissolve } from "../../components/ScrollFades";
+import { Spinner } from "../../components/Spinner";
 import { rpc } from "../../rpc/client";
 import { getMachineHub, loadRfb } from "./machine-hub";
 import { fitFramebuffer, scaleLabel, PICTURE_RADIUS, type FitMode } from "./fit";
@@ -75,7 +76,7 @@ export function MachinePane({ item }: PaneProps) {
       {body === "failed" && <FailedBody state={state} machineId={refId} onEdit={() => setMachine((m) => (m ? { ...m, endpoint: null } : m))} />}
       {(body === "booting" || body === "running") && (machine?.source === "mac"
         ? <PolledScreen machineId={refId} bundleId={machine.endpoint?.host ?? ""} />
-        : <Screen machineId={refId} state={state} />)}
+        : <Screen machineId={refId} state={state} machine={machine} />)}
     </div>
   );
 }
@@ -538,20 +539,64 @@ function OffBody({ machine }: { machine: Machine }) {
 function FailedBody({ state, machineId, onEdit }: { state: MachineState; machineId: string; onEdit: () => void }) {
   const retry = () => { void rpc().call("machines.start", { machineId }); };
   return (
-    <MachineBody>
-      <div className="machine-rest">
-        <h2 className="machine-title">Could not connect</h2>
-        <p className="machine-reason">{REASONS[state.error ?? ""] ?? "Realm could not connect to that machine."}</p>
+    <>
+    <MachineWell>
+      <div className="machine-empty">
+        <span className="machine-empty-tile" data-tone="err"><Icon name="alertCircle" size={20} /></span>
+        <div className="machine-empty-title">Could not connect</div>
+        <div className="machine-empty-cap">{REASONS[state.error ?? ""] ?? "Realm could not connect to that machine."}</div>
         {/* The server's own words, verbatim. `detail` exists precisely because the state alone
             is a dead end — "unreachable" tells a reader nothing they can act on, and "nothing is
             listening on port 5900 at that address" tells them what to change. */}
         {state.detail && <p className="machine-detail">{state.detail}</p>}
-        <div className="machine-actions">
+        <div className="machine-retry">
           <button className="machine-primary" onClick={retry}>Try again</button>
           <button onClick={onEdit}>Edit the address</button>
         </div>
       </div>
-    </MachineBody>
+    </MachineWell>
+    <MachineUnder />
+    </>
+  );
+}
+
+/** The well every state of a screen sits in: Connecting and Failed inside it, the picture when it
+ *  arrives, so the pane does not change shape between them. */
+function MachineWell({ children }: { children: ReactNode }) {
+  return <div className="machine-screen" data-resting>{children}</div>;
+}
+
+/** What the pane is waiting for, under the well while no screen is in it. */
+function MachineUnder() {
+  return <p className="machine-under">The screen appears here once it connects.</p>;
+}
+
+/**
+ * Connecting, as the steps it is on rather than a spinner and a guess. The server does the handshake
+ * itself and learns the guest's size from its ServerInit, so a size is the one thing that says the
+ * address was reached and the sign-in done; until it exists the first step is the one in flight.
+ * (`wsUrl` is not that: the relay's socket exists before the handshake starts.)
+ */
+function Connecting({ machine, reached, onCancel }: { machine: Machine | null; reached: boolean; onCancel: () => void }) {
+  const where = machine?.endpoint ? describeEndpoint(machine.endpoint) : null;
+  const steps: { label: string; at: "done" | "now" | "todo" }[] = reached
+    ? [{ label: "Reached the address", at: "done" }, { label: "Signed in", at: "done" }, { label: "Opening the screen", at: "now" }]
+    : [{ label: "Reaching the address", at: "now" }, { label: "Signing in", at: "todo" }, { label: "Opening the screen", at: "todo" }];
+  return (
+    <div className="machine-empty" role="status">
+      <span className="machine-empty-tile"><Icon name="machine" size={20} /></span>
+      <div className="machine-empty-title">Connecting to {machine?.name ?? "the machine"}</div>
+      {where && <div className="machine-empty-cap">{where}</div>}
+      <div className="machine-steps">
+        {steps.map((st) => (
+          <div key={st.label} className="machine-step" data-at={st.at}>
+            {st.at === "done" ? <Icon name="checkCircle" size={16} /> : st.at === "now" ? <Spinner size={12} /> : <span className="machine-step-mark" />}
+            {st.label}
+          </div>
+        ))}
+      </div>
+      <div className="machine-empty-acts"><button onClick={onCancel}>Cancel</button></div>
+    </div>
   );
 }
 
@@ -565,7 +610,7 @@ function FailedBody({ state, machineId, onEdit }: { state: MachineState; machine
  * earlier than anything the renderer's client can report — so the pane can size the letterbox before
  * the first frame decodes rather than snapping when it arrives.
  */
-function Screen({ machineId, state }: { machineId: string; state: MachineState }) {
+function Screen({ machineId, state, machine }: { machineId: string; state: MachineState; machine: Machine | null }) {
   const holder = useRef<HTMLDivElement>(null);
   const grabbed = useApp((s) => s.machineGrab[machineId] === true);
   const [box, setBox] = useState({ width: 0, height: 0 });
@@ -658,6 +703,7 @@ function Screen({ machineId, state }: { machineId: string; state: MachineState }
   const clip = useMemo(() => squirclePath(fit.cssWidth, fit.cssHeight, PICTURE_RADIUS), [fit.cssWidth, fit.cssHeight]);
 
   return (
+    <>
     <div className="machine-screen" data-scale={mode} data-grabbed={grabbed || undefined} ref={holder}
       style={{
         ["--machine-w" as string]: `${fit.cssWidth}px`,
@@ -665,13 +711,11 @@ function Screen({ machineId, state }: { machineId: string; state: MachineState }
         ["--machine-clip" as string]: clip ? `path("${clip}")` : "none",
       }}>
       <MachineCursors machineId={machineId} framebuffer={fb} size={{ width: fit.cssWidth, height: fit.cssHeight }} />
-      {!ready && (
-        <div className="machine-starting" role="status">
-          <span className="spinner" aria-hidden="true" />
-          <span>Connecting…</span>
-        </div>
-      )}
+      {!ready && <Connecting machine={machine} reached={state.width !== null}
+        onCancel={() => { void rpc().call("machines.stop", { machineId }).catch(() => {}); }} />}
     </div>
+    {!ready && <MachineUnder />}
+    </>
   );
 }
 
@@ -717,7 +761,7 @@ function PolledScreen({ machineId, bundleId }: { machineId: string; bundleId: st
         ? <img className="machine-poll" src={src} alt={`The screen of ${bundleId}`} />
         : (
           <div className="machine-starting" role="status">
-            {!error && <span className="spinner" aria-hidden="true" />}
+            {!error && <Spinner size={24} />}
             <span>{error ?? "Capturing…"}</span>
           </div>
         )}
@@ -740,9 +784,9 @@ export function machineMeta(state: MachineState | undefined, dpr = window.device
 
 /** The word a state wears, in plain sentence case — not QEMU's "powered on"/"halted". */
 export const MACHINE_WORDS: Record<MachineState["status"], string> = {
-  off: "not connected",
-  booting: "starting up",
-  running: "connected",
-  suspended: "suspended",
-  failed: "failed to connect",
+  off: "Not connected",
+  booting: "Connecting",
+  running: "Connected",
+  suspended: "Suspended",
+  failed: "Not connected",
 };

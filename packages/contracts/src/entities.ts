@@ -79,7 +79,7 @@ export type Project = z.infer<typeof ProjectSchema>;
  *  session's, so `findByRefId` on a session id can never be handed this tab.
  *  `viewer` is the App pane: a quiet app Realm launched, shown as a picture (`viewer.ts`). Its `refId`
  *  is the pane's own, since the app it shows lives only as long as its process does. */
-export const ItemKindSchema = z.enum(["session", "terminal", "browser", "machine", "simulator", "artifact", "context", "diff", "documents", "agents", "app-view", "space-page", "library-page", "connections-page", "code-review-page", "settings-page", "profile-page", "schedules-page", "you-page", "review", "computer", "viewer"]);
+export const ItemKindSchema = z.enum(["session", "terminal", "browser", "machine", "simulator", "artifact", "context", "diff", "documents", "agents", "outputs", "app-view", "space-page", "library-page", "connections-page", "code-review-page", "settings-page", "profile-page", "schedules-page", "you-page", "review", "computer", "viewer"]);
 export type ItemKind = z.infer<typeof ItemKindSchema>;
 
 /**
@@ -269,7 +269,7 @@ export type Environment = z.infer<typeof EnvironmentSchema>;
  *                   protects from pruning.
  * - `manual`      — the user asked for one.
  */
-export const CheckpointKindSchema = z.enum(["turn", "pre-restore", "manual"]);
+export const CheckpointKindSchema = z.enum(["turn", "pre-restore", "manual", "design"]);
 export type CheckpointKind = z.infer<typeof CheckpointKindSchema>;
 
 /**
@@ -287,7 +287,7 @@ export const CheckpointSchema = z.object({
   label: z.string(),
   /** `refs/realm/checkpoints/<environmentId>/<id>`. Invisible to `git branch`, `git log` and `git status`. */
   ref: z.string(),
-  /** The checkpoint commit. `restore` refuses if the ref no longer resolves to exactly this. */
+  /** The captured state. A design checkpoint’s ref also pins the edit’s after state. */
   commitSha: z.string(),
   /** Commit HEAD was on; null in a repository with no commits yet. */
   headSha: z.string().nullable(),
@@ -352,6 +352,9 @@ export const AgentKindSchema = z.enum([
   // unverified — so if a table here is wrong, it is wrong in the direction of a capability Realm
   // offers and the agent refuses, which is why `AGENT_NOTES` says the ACP extra out loud.
   "acp:hermes",
+  // Antigravity (`agy`), added 2026-12-03: Google's successor to the Gemini CLI for personal Google
+  // AI plans. `agy acp` (1.5.23) answered `initialize`, `session/new` and a full prompt turn live.
+  "acp:antigravity",
   "fake",
 ]);
 export type AgentKind = z.infer<typeof AgentKindSchema>;
@@ -473,6 +476,8 @@ export const QueuedPromptSchema = z.object({
   text: z.string(),
   attachments: z.array(z.object({ path: z.string(), mime: z.string() })),
   ts: z.number(),
+  afterGroupId: IdSchema.optional(),
+  deferredStatus: z.enum(["waiting", "ready", "retry"]).optional(),
   /** Someone is editing it (`sessions.holdQueued`): the queue will not send it, nor anything behind
    *  it, until the edit is saved or let go. Every window draws it, so a second window shows the hold
    *  rather than offering a Send now the server would only have to refuse. Defaulted, so a payload

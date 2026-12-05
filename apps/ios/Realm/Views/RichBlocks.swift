@@ -19,7 +19,7 @@ struct BlockPanel<Content: View, Accessory: View>: View {
     @State private var copied = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(title)
                     .font(.footnote.weight(.semibold))
@@ -31,12 +31,14 @@ struct BlockPanel<Content: View, Accessory: View>: View {
                 }
             }
             .lineLimit(2)
-            .padding(.leading, 14)
+            .padding(.leading, Spacing.sixteen)
             .padding(.trailing, 92)
             .padding(.top, 12)
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Wrapped words can report a pixel more than they were offered, which would widen the column.
+        .keepsToOfferedWidth()
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 0) {
                 accessory
@@ -44,10 +46,8 @@ struct BlockPanel<Content: View, Accessory: View>: View {
                     UIPasteboard.general.string = source
                     copied = true
                 } label: {
-                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        .font(.footnote.weight(.semibold))
+                    Hugeicon(copied ? "check" : "copy", .footnote)
                         .foregroundStyle(Palette.ink2)
-                        .contentTransition(.symbolEffect(.replace))
                         .touchTarget()
                 }
                 .buttonStyle(.plain)
@@ -59,7 +59,7 @@ struct BlockPanel<Content: View, Accessory: View>: View {
                     copied = false
                 }
             }
-            .padding(.top, 1)
+            .padding(.top, Spacing.two)
             .padding(.trailing, 2)
         }
         .surface(ground.panel)
@@ -205,8 +205,8 @@ struct DiagramBlockView: View {
                 .resizable()
                 .interpolation(.high)
                 .frame(width: shown, height: natural.height * shown / natural.width)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 14)
+                .padding(.horizontal, Spacing.sixteen)
+                .padding(.bottom, Spacing.sixteen)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
@@ -261,10 +261,8 @@ struct ChartBlockView: View {
             Button {
                 asTable.toggle()
             } label: {
-                Image(systemName: asTable ? "chart.bar.xaxis" : "tablecells")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon(asTable ? "report" : "table", .footnote)
                     .foregroundStyle(Palette.ink2)
-                    .contentTransition(.symbolEffect(.replace))
                     .touchTarget()
             }
             .buttonStyle(.plain)
@@ -275,10 +273,10 @@ struct ChartBlockView: View {
                     ChartValuesTable(chart: chart)
                 } else {
                     ChartPlot(chart: chart)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, Spacing.sixteen)
                 }
             }
-            .padding(.bottom, 14)
+            .padding(.bottom, Spacing.sixteen)
         }
     }
 }
@@ -378,7 +376,7 @@ private struct ChartPlot: View {
     }
 
     private var sparklines: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             ForEach(Array(chart.series.enumerated()), id: \.offset) { slot, series in
                 let seen = series.values.compactMap { $0 }
                 HStack(spacing: 12) {
@@ -421,7 +419,7 @@ private struct ChartChrome: ViewModifier {
                     AxisValueLabel {
                         if let number = value.as(Double.self) {
                             Text(unit.short(number))
-                                .font(.caption2)
+                                .font(.caption)
                                 .monospacedDigit()
                                 .foregroundStyle(Palette.ink3)
                         }
@@ -431,7 +429,7 @@ private struct ChartChrome: ViewModifier {
             .chartXAxis {
                 AxisMarks { _ in
                     AxisValueLabel()
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(Palette.ink2)
                 }
             }
@@ -442,7 +440,7 @@ private struct ChartChrome: ViewModifier {
             .chartXVisibleDomain(length: min(labels.count, 8))
             // Opened at the present end: the recent part is what the reader came for.
             .chartScrollPosition(initialX: labels[max(0, labels.count - 8)])
-            .chartLegend(position: .bottom, alignment: .leading, spacing: 10)
+            .chartLegend(position: .bottom, alignment: .leading, spacing: Spacing.eight)
     }
 }
 
@@ -458,7 +456,7 @@ private struct ChartValuesTable: View {
                 GridRow {
                     Color.clear.frame(width: 1, height: 1)
                     ForEach(Array(chart.series.enumerated()), id: \.offset) { slot, series in
-                        HStack(spacing: 5) {
+                        HStack(spacing: Spacing.four) {
                             if chart.series.count > 1 {
                                 Circle().fill(SeriesPalette.color(slot)).frame(width: 7, height: 7)
                             }
@@ -489,7 +487,7 @@ private struct ChartValuesTable: View {
                     .monospacedDigit()
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Spacing.sixteen)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
@@ -513,8 +511,8 @@ struct CompareBlockView: View {
                 table
                 cards
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 14)
+            .padding(.horizontal, Spacing.sixteen)
+            .padding(.bottom, Spacing.sixteen)
         }
         .accessibilityLabel(compare.pick.map { "\(compare.heading), recommended: \($0)" } ?? compare.heading)
     }
@@ -546,7 +544,7 @@ struct CompareBlockView: View {
                                 .foregroundStyle(Palette.ink2)
                                 .frame(minWidth: 84, maxWidth: 140, alignment: .leading)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .padding(.vertical, 9)
+                                .padding(.vertical, Spacing.eight)
                                 .padding(.trailing, 6)
                             ForEach(Array(row.values.enumerated()), id: \.offset) { i, value in
                                 Text(value ?? "—")
@@ -593,7 +591,7 @@ struct CompareBlockView: View {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(picked ? Palette.hover2 : Palette.hover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(picked ? Palette.hover2 : Palette.hover, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
         }
@@ -605,13 +603,12 @@ private struct CompareCell: ViewModifier {
     let edge: VerticalEdge?
 
     func body(content: Content) -> some View {
-        let radius: CGFloat = 10
+        let radius = Radius.small
         content
             .monospacedDigit()
             .frame(minWidth: 96, maxWidth: 180, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
+            .padding(Spacing.eight)
             .frame(maxHeight: .infinity, alignment: edge == .top ? .bottomLeading : .topLeading)
             .background {
                 if picked {

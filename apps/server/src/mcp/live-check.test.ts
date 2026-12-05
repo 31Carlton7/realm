@@ -128,4 +128,12 @@ describe("remote live check", () => {
     expect(r.detail).toContain("could not connect");
     expect(r.detail).not.toContain(KEY);
   });
+
+  it("says the Figma app is closed, rather than ECONNREFUSED, when nothing answers at its desktop server", async () => {
+    const url = await listen(200);
+    await new Promise<void>((res) => srv!.close(() => res()));
+    srv = null;
+    const r = await liveCheck(row({ name: "realm-figma-desktop", transport: "http", url }));
+    expect(r).toEqual({ reached: false, detail: "The Figma app isn't running, or its desktop MCP server is off." });
+  });
 });

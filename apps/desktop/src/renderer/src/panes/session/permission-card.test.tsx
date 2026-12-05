@@ -44,6 +44,12 @@ describe("PermissionCard options", () => {
       .toEqual(["Allow", "Allow always", "Deny"]);
   });
 
+  it("names the provider on a fill another site sent the pane to, where the always is kept", () => {
+    const handoff = { origin: "https://example.edu", page: "https://login.microsoftonline.com", sentFrom: "https://example.edu" };
+    expect(labels(card({ toolName: "browser_fill_credential", title: "Use", input: handoff }).options))
+      .toEqual(["Allow", "Always allow on login.microsoftonline.com", "Deny"]);
+  });
+
   it("relabels only that option, and changes no decision", () => {
     // The same three answers reach the server. A fourth decision would have to be understood by
     // every adapter that can receive one, and this is not one.
@@ -128,6 +134,18 @@ describe("the invitation to turn agent sign-ins on", () => {
     expect(labels(options)).toEqual(["Open Settings", "Not now"]);
     fireEvent.click(options[1]!);
     expect(decided).toEqual(["deny"]);
+  });
+});
+
+describe("computer use waiting on the Accessibility grant", () => {
+  it("answers Try again or Not now, and Open Settings answers nothing", () => {
+    // THE MUTANT: Allow and Allow always on a request no click in Realm can grant.
+    const { options, decided, root } = card({ toolName: "computer_accessibility", title: "Realm needs Accessibility to use other apps", input: {} });
+    expect(labels(options)).toEqual(["Try again", "Not now"]);
+    fireEvent.click(within(root).getByRole("button", { name: "Open Settings" }));
+    expect(decided).toEqual([]);
+    fireEvent.click(options[0]!);
+    expect(decided).toEqual(["allow"]);
   });
 });
 

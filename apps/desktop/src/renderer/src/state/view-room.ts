@@ -1,6 +1,6 @@
 import {
   PANE_MIN, findLeaf, findPanel, mainOf, mainRoom, minRoomOf, panelWidthIn, splitFits,
-  type Layout, type LayoutLeaf, type Room,
+  type Item, type Layout, type LayoutLeaf, type Room,
 } from "@realm/contracts";
 
 /**
@@ -55,6 +55,15 @@ export function panelPlace(s: RoomState): PanelPlace {
   if (!s.viewRoom || !need) return { kind: "beside", width: 0 };
   const width = panelWidthIn(s.viewRoom, need, drawnShare(s));
   return width === null ? { kind: "aside" } : { kind: "beside", width };
+}
+
+export function visibleAgentsSession(s: RoomState & { items: readonly Item[] }): string | null {
+  if (!s.layout) return null;
+  const itemId = findPanel(s.layout)?.itemId;
+  const item = itemId ? s.items.find((entry) => entry.id === itemId && entry.kind === "agents") : undefined;
+  if (!item) return null;
+  const place = panelPlace(s).kind;
+  return place === "beside" || place === "full" ? item.refId : null;
 }
 
 /** Whether the panel is drawn beside the main panes — what takes its floor out of their room. */

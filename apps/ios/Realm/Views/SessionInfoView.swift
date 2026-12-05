@@ -149,7 +149,7 @@ struct RunsOnSection: View {
     var body: some View {
         Section(head: "Runs on") {
             LabeledContent("Mac") {
-                Label(runsOn.machine, systemImage: "laptopcomputer")
+                Label(runsOn.machine, hugeicon: "laptop")
                     .labelStyle(.titleAndIcon)
             }
             LabeledContent(SessionInfoWords.checkout(runsOn.checkout)) {
@@ -167,7 +167,7 @@ struct RunsOnSection: View {
                 }
             }
             if let move {
-                Button("Move this session", systemImage: "arrow.triangle.branch", action: move)
+                Button("Move this session", hugeicon: "branch", action: move)
                     .foregroundStyle(Palette.accent)
             }
         }
@@ -182,8 +182,7 @@ private struct SessionFileRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: FileKind.symbol(file.path))
-                .symbolRenderingMode(.hierarchical)
+            Hugeicon(FileKind.symbol(file.path))
                 .foregroundStyle(Palette.ink2)
                 .frame(width: glyph)
             VStack(alignment: .leading, spacing: 2) {
@@ -196,8 +195,7 @@ private struct SessionFileRow: View {
                     .foregroundStyle(Palette.ink2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
+            Hugeicon("chevronRight", .footnote)
                 .foregroundStyle(Palette.ink3)
         }
         .contentShape(Rectangle())

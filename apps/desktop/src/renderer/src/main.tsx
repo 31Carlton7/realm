@@ -3,16 +3,18 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { QUICK_CHAT_SURFACE, QuickChatPanelApp } from "./QuickChatPanelApp";
 import "@xterm/xterm/css/xterm.css";
-// BUI foundation first (Tailwind layers + tokens); styles.css is unlayered and so wins conflicts.
-import "./theme/tokens.css";
-import "./styles.css";
+// BUI foundation first (Tailwind layers + tokens); styles/index.css is unlayered and wins conflicts.
+import "./theme/tokens/index.css";
+import "./styles/index.css";
 import { enableSquircles } from "./theme/squircle";
 import { preloadRichLibs } from "./panes/session/rich/rich-libs";
 import { preloadLazyComponents } from "./lazy-component";
 import { applyPlatform } from "./platform";
+import { loadFileManagerIcon } from "./components/FileManagerMark";
 import { takeScrollAfterReload } from "./panes/scroll-memory";
 // Before the first render: the head row's room for the window controls, and how chords are printed.
 applyPlatform();
+loadFileManagerIcon();
 // A window unloaded while nobody looked at it kept each reader's place for this load.
 takeScrollAfterReload(sessionStorage);
 // Fire and forget: the cards render on their circular-corner fallback until the painter is ready,

@@ -1,9 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_GROUND_ALPHA, READING_PANE_ALPHA, deriveVars, PANE_ALPHA_RANGE, REALM_SEED, seedFor, THEMES, themeModes, type Mode, type ThemeName } from "@realm/ui";
 import { CONTRAST_FLOOR } from "@realm/ui/src/themes";
 import { parseOklch, srgb, srgbLuminance, type Oklch } from "@realm/contracts";
+import { readStyles, readTokens } from "../test-utils/read-styles";
 
 /** The panes show the macOS material through them, which means every line of text in the app is read
  *  on a ground nobody chose: whatever is on the desktop behind the window. The stylesheet cannot be
@@ -20,12 +19,7 @@ import { parseOklch, srgb, srgbLuminance, type Oklch } from "@realm/contracts";
  *  is back there. Measuring the material needs a real screen capture (`pane-material-live.mjs`) and
  *  Screen Recording permission; until someone runs that, the alpha is the one that holds even if the
  *  material did nothing at all. */
-function repoFile(rel: string): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
-  throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
-}
-const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
+const tokensCss = readTokens();
 
 /** The DEFAULT `--pane-alpha`, as a fraction: the promise that body text clears AA over any desktop
  *  is the default's (the owner, 11-15, let the range run to 0). Read from the default rather than
@@ -173,23 +167,48 @@ describe("a themed palette's sidebar wears the theme", () => {
   });
 });
 
+/* The window's chrome — the title row, the rail, the frame's rim and a side pane's tab strip — under a
+   themed palette. At the sidebar's own alpha a hue reads as the system's grey material (reported
+   12-04, Catppuccin with the sidebar at 55): the ring is where a theme is seen first, and it carries
+   glyphs, not reading, so it keeps the theme's hue at any slider value. */
+describe("a themed palette's chrome wears the theme", () => {
+  const rule = /:root\[data-theme\]:not\(\[data-theme="realm"\]\):not\(\[data-theme="codex"\]\) \{\s*--chrome-ground: color-mix\(in srgb, var\(--page\) (.+), transparent\);/.exec(tokensCss);
+  const floor = (expr: string, v: number) => at(expr.replace(/\bmax\(/g, "Math.max("), v);
+
+  it("is Realm's own sidebar ground for Realm's palettes", () => {
+    expect(tokensCss).toMatch(/:root \{[^}]*--chrome-ground: var\(--sidebar-ground\);/);
+  });
+
+  it("holds a themed palette's page at 92% or more however thin the sidebar is, and opaque at the top", () => {
+    // THE mutants: the rule dropped (the ring back on the sidebar's alpha), or its floor removed.
+    expect(rule).not.toBeNull();
+    for (const v of [0, 55, DEFAULT_GROUND_ALPHA]) expect(floor(rule![1]!, v)).toBeGreaterThanOrEqual(92);
+    expect(floor(rule![1]!, 100)).toBeCloseTo(100, 1);
+  });
+
+  it("goes opaque under Reduce Transparency", () => {
+    const block = /@media \(prefers-reduced-transparency: reduce\) \{([\s\S]*?)\n\}/.exec(tokensCss)?.[1] ?? "";
+    expect(block).toContain(':root[data-theme]:not([data-theme="realm"]):not([data-theme="codex"]) { --chrome-ground: var(--page); }');
+  });
+});
+
 /* A page (Settings and every other destination page) stands on the same ground as a session (the
    owner, 11-17: "the settings panes should also reflect the transparency that we use in the session
    panes"). `.main` paints the panes' sheet at Pane translucency; a page that paints its own ground over
    it is either opaque, or a second layer of the same alpha and denser than a session at every setting. */
 describe("a page's ground is the panes' ground", () => {
-  const stylesCss = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8");
+  const stylesCss = readStyles();
   const rule = (sel: string) => new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`, "m").exec(stylesCss)?.[1] ?? "";
 
   it("paints nothing of its own, on the overlay or the page", () => {
-    // THE mutants: the overlay back on `--sheet-fill: var(--rl-panel)` (opaque Settings), or `.page`
-    // back on `--rl-panel`, or either on `--pane-ground` (a second layer, denser than a session).
+    // THE mutants: the overlay back on `--sheet-fill: var(--canvas)` (opaque Settings), or `.page`
+    // back on `--canvas`, or either on `--pane-ground` (a second layer, denser than a session).
     for (const sel of [".page-overlay", ".page"]) {
       const body = rule(sel);
       expect(body, sel).toMatch(/background: none;/);
       expect(body, sel).not.toMatch(/--sheet-fill|--rl-panel|--pane-ground|--canvas/);
     }
-    expect(stylesCss).toMatch(/\.main \{[^}]*--sheet-fill: var\(--pane-ground\)/);
+    expect(rule(".main::before")).toContain("background: var(--pane-ground);");
   });
 
   it("hides the panes it covers, which would otherwise show through it", () => {

@@ -18,8 +18,7 @@
  *          on but the notifications database unreadable, and the rows on a Mac with no Messages or
  *          notification history to read, which no grant would change.
  *
- * Every capture is taken dark and light, Plain; the group's switch row also in Glass, whose knob is
- * glass. PNGs go to LIVE_OUT_DIR.
+ * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
  */
 import { spawn } from "node:child_process";
 import http from "node:http";
@@ -133,10 +132,10 @@ async function press(find) {
   await app.page.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
 }
 
-async function setFace(mode, look) {
+async function setFace(mode) {
   await openSettings("appearance");
-  await evalIn(`document.querySelector('input[name="settings-look"][value=${js(look)}]').click(), document.querySelector('input[name="settings-theme"][value=${js(mode)}]').click(), true`);
-  await until(() => evalIn(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.hasAttribute("data-glass") === ${look === "glass"}`), 15_000, `${mode} ${look}`);
+  await evalIn(`document.querySelector('input[name="settings-theme"][value=${js(mode)}]').click(), true`);
+  await until(() => evalIn(`document.documentElement.dataset.mode === ${js(mode)}`), 15_000, mode);
   // The face eases in; a capture taken mid-change is of neither.
   await sleep(900);
 }
@@ -158,11 +157,11 @@ async function reopenSignins(ready) {
 }
 
 /** One capture per face around `sel`, `pad` of its ground round it. */
-async function shots(tag, sel, { looks = ["plain"], pad = 16, after } = {}) {
+async function shots(tag, sel, { pad = 16, after } = {}) {
   await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
   const out = [];
-  for (const look of looks) for (const mode of ["dark", "light"]) {
-    await setFace(mode, look);
+  for (const mode of ["dark", "light"]) {
+    await setFace(mode);
     await after?.();
     const look1 = () => evalIn(`(() => { const n = document.querySelector(${js(sel)}); if (!n) return null; n.scrollIntoView({ block: 'center' }); return __live.box(n); })()`);
     let b = await look1();
@@ -177,7 +176,7 @@ async function shots(tag, sel, { looks = ["plain"], pad = 16, after } = {}) {
     await app.page.send("Emulation.setDefaultBackgroundColorOverride", { color: { r: page[0], g: page[1], b: page[2], a: 1 } });
     const r = await app.page.send("Page.captureScreenshot", { format: "png", clip });
     await app.page.send("Emulation.setDefaultBackgroundColorOverride", {});
-    const file = path.join(OUT_DIR, `${tag}-${mode}${looks.length > 1 ? `-${look}` : ""}.png`);
+    const file = path.join(OUT_DIR, `${tag}-${mode}.png`);
     fs.writeFileSync(file, Buffer.from(r.data, "base64"));
     console.log(`SCREENSHOT ${file}`);
     out.push(file);
@@ -256,7 +255,7 @@ async function main() {
   const toSession = async (sel) => { await evalIn(`${row}.click(), true`); await until(() => evalIn(`!!document.querySelector(${js(sel)})?.offsetParent`), 15_000, sel); };
   await shots("card", ".permission-card", { pad: 24, after: () => toSession(".permission-card") });
   // Back to the session, to answer it as a person does: Turn on sign-ins, with the mouse.
-  await setFace("dark", "plain");
+  await setFace("dark");
   await toSession(".permission-card");
   await press(`document.querySelector('.permission-card .permission-option[aria-label="Turn on sign-ins"]')`);
   const filled = await resultAfter(seen, "the fill's result");
@@ -324,7 +323,7 @@ async function main() {
   check("granted: every row says so", Object.values(granted).every((l) => /: (Granted|For 8 hours)$/.test(l)), granted);
   await capture("granted");
 
-  await shots("switch", `${G} > .settings-row:first-child`, { looks: ["plain", "glass"], pad: 8, after: () => reopenSignins(`!!document.querySelector(${js(G)})`) });
+  await shots("switch", `${G} > .settings-row:first-child`, { pad: 8, after: () => reopenSignins(`!!document.querySelector(${js(G)})`) });
   const cli = await evalIn(`document.body.innerText.includes("Finishing sign-ins")`);
   check("the old per-space name is gone from the window", cli === false);
 }

@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TURN_CHANGES_MAX_FILES, type FileDiff, type TurnChanges, type TurnFile } from "@realm/contracts";
+import type { FileDiff, TurnChanges, TurnFile } from "@realm/contracts";
 import { RpcError } from "../store/rows";
 import { GIT_DIFF_FLAGS, gitCapture, gitReason, type GitRun } from "./git-exec";
 import { FILE_DIFF_MAX_BYTES, assertRepoRelative, parseNumstat, parsePatch } from "./git-diff";
@@ -86,7 +86,7 @@ export function checkpointRef(environmentId: string, checkpointId: string): stri
 
 /** The git facts a checkpoint row stores. Everything here is a sha or null. */
 export type CapturedState = {
-  /** The checkpoint commit the ref points at. */
+  /** The commit that holds this captured state. */
   commitSha: string;
   /** Tree of the working tree, untracked files folded in. */
   worktreeTree: string;
@@ -98,6 +98,10 @@ export type CapturedState = {
    *  is no longer on this ref — moving it would rewrite a branch the user switched to since. */
   headRef: string | null;
 };
+
+export function sameCheckout(a: Omit<CapturedState, "commitSha">, b: Omit<CapturedState, "commitSha">): boolean {
+  return a.headSha === b.headSha && a.headRef === b.headRef && a.worktreeTree === b.worktreeTree && a.indexTree === b.indexTree;
+}
 
 /** What restoring a checkpoint would cost, asked of git right now. */
 export type RestoreHazard = {
@@ -157,27 +161,51 @@ export class CheckpointGit {
    * one ref — which is what makes this safe to run on every turn, in front of an agent that is about
    * to start editing.
    */
-  async capture(input: { cwd: string; environmentId: string; checkpointId: string; message: string }): Promise<CapturedState> {
+  async capture(input: { cwd: string; environmentId: string; checkpointId: string; message: string; previous?: CapturedState }): Promise<CapturedState> {
     const root = await this.root(input.cwd);
     const ref = checkpointRef(input.environmentId, input.checkpointId);
 
-    const head = await this.git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
-    const headSha = head.code === 0 ? head.stdout.trim() || null : null;
-    const symbolic = await this.git(root, ["symbolic-ref", "--quiet", "HEAD"]);
-    const headRef = symbolic.code === 0 ? symbolic.stdout.trim() || null : null;
-
-    const { indexTree, worktreeTree } = await this.snapshot(root, headSha);
+    const current = await this.checkoutState(root);
+    if (input.previous && sameCheckout(input.previous, current)) return input.previous;
+    const { headSha, headRef, indexTree, worktreeTree } = current;
 
     // The index commit exists only to keep `indexTree` reachable from the ref. Its parent is HEAD so
     // it is a well-formed commit; nothing ever reads its history.
     const parents: string[] = [];
     if (headSha) parents.push("-p", headSha);
     const indexCommit = await this.commitTree(root, indexTree, parents, "realm checkpoint index");
-    const commitSha = await this.commitTree(root, worktreeTree, [...parents, "-p", indexCommit], input.message);
+    parents.push("-p", indexCommit);
+    if (input.previous) parents.push("-p", input.previous.commitSha);
+    const commitSha = await this.commitTree(root, worktreeTree, parents, input.message);
 
-    const set = await this.git(root, [...NO_REFLOG, "update-ref", ref, commitSha]);
+    const set = await this.git(root, [...NO_REFLOG, "update-ref", ref, commitSha, ...(input.previous ? [input.previous.commitSha] : [])]);
     if (set.code !== 0) throw new RpcError("CHECKPOINT_FAILED", gitReason(set));
     return { commitSha, worktreeTree, indexTree, headSha, headRef };
+  }
+
+  private async checkoutState(root: string): Promise<Omit<CapturedState, "commitSha">> {
+    const head = await this.git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+    const headSha = head.code === 0 ? head.stdout.trim() || null : null;
+    const symbolic = await this.git(root, ["symbolic-ref", "--quiet", "HEAD"]);
+    const headRef = symbolic.code === 0 ? symbolic.stdout.trim() || null : null;
+    return { headSha, headRef, ...await this.snapshot(root, headSha) };
+  }
+
+  async restoreDesign(cwd: string, expected: CapturedState, target: CapturedState): Promise<void> {
+    const root = await this.root(cwd);
+    if (expected.headSha !== target.headSha || expected.headRef !== target.headRef) {
+      throw new RpcError("RESTORE_UNSAFE", "This design edit changed Git history or switched branches.");
+    }
+    const unmerged = await this.git(root, ["ls-files", "--unmerged"]);
+    if (unmerged.code !== 0 || unmerged.stdout) {
+      throw new RpcError("RESTORE_UNSAFE", "Resolve the checkout's conflicts before restoring a design version.");
+    }
+    const current = await this.checkoutState(root);
+    if (sameCheckout(target, current)) return;
+    if (!sameCheckout(expected, current)) {
+      throw new RpcError("RESTORE_UNSAFE", "The checkout has changed since this design version.");
+    }
+    await this.applyTrees(root, target, "RESTORE_FAILED");
   }
 
   /**
@@ -286,7 +314,7 @@ export class CheckpointGit {
       const c = counts.get(f.path);
       return { ...f, additions: !c || c.binary ? null : c.additions, deletions: !c || c.binary ? null : c.deletions };
     });
-    return { root, afterTree: worktreeTree, files: files.slice(0, TURN_CHANGES_MAX_FILES), totalFiles: files.length };
+    return { root, afterTree: worktreeTree, files, totalFiles: files.length };
   }
 
   /**

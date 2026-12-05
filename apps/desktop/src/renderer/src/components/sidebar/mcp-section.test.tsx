@@ -32,7 +32,7 @@ describe("McpSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await waitFor(() => expect(screen.getByText("Everything")).toBeInTheDocument());
     const row = screen.getByText("Everything").closest(".mcp-row") as HTMLElement;
-    expect(within(row).getByRole("switch", { name: "Enabled" })).toBeChecked();
+    expect(within(row).getByRole("switch", { name: "Everything in this space" })).toBeChecked();
     expect(store.getState().mcpServers.some((s) => s.name === "Everything" && s.enabled)).toBe(true);
   });
 
@@ -40,7 +40,7 @@ describe("McpSection", () => {
     const srv = mcpServer("m1", { name: "srv1", enabled: true, tools: [] });
     const { api } = await mount({ mcpServers: [srv] });
     const row = (await screen.findByText("srv1")).closest(".mcp-row") as HTMLElement;
-    fireEvent.click(within(row).getByRole("switch", { name: "Enabled" }));
+    fireEvent.click(within(row).getByRole("switch", { name: "srv1 in this space" }));
     // The named mutant (Plan 12 W3): the panel, re-mounted inside the space page, sending the
     // toggle for some other space than the one whose page this is.
     await waitFor(() => expect(api.calls).toContain("setMcpEnabled:s1:m1=false"));
@@ -160,6 +160,38 @@ describe("McpSection", () => {
     const urlInput = within(row).getByRole("textbox", { name: "Server URL" });
     fireEvent.change(urlInput, { target: { value: "https://new.example/" } });
     expect(within(row).getByText(/disconnects this server's OAuth connection/)).toBeInTheDocument();
+  });
+
+  it("an OAuth registration refusal shows its sentence under Connect, never as the app's error toast", async () => {
+    const srv = mcpServer("m9", { name: "figma", transport: "http", url: "https://mcp.example/", enabled: true });
+    const { store } = await mount({ mcpServers: [srv], mcpOauthStart: { m9: "registration-refused" } });
+    const row = (await screen.findByText("figma")).closest(".mcp-row") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Connect via OAuth instead" }));
+    expect(await within(row).findByRole("status")).toHaveTextContent("only accepts listed apps for sign-in");
+    expect(store.getState().toasts).toEqual([]);
+  });
+
+  it("a refusal mentions a client ID of the user's own only on a row that offers one", async () => {
+    /* "Use a token instead" (the sheet with the client ID form) is drawn only while the row is not on
+       OAuth. The mutant: mention it on a token-connected row needing Reconnect, which has no such button. */
+    const fresh = mcpServer("m10", { name: "figma", transport: "http", url: "https://mcp.example/", enabled: true });
+    const onOauth = mcpServer("m11", { name: "figma2", transport: "http", url: "https://mcp2.example/", enabled: true, authKind: "oauth", oauthStatus: "reconnect_needed" });
+    await mount({ mcpServers: [fresh, onOauth], mcpOauthStart: { m10: "registration-refused", m11: "registration-refused" } });
+    const mention = /client ID of your own for it, add it under Use a token instead/;
+
+    const row = (await screen.findByText("figma")).closest(".mcp-row") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    expect(within(row).queryByText(mention)).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Connect via OAuth instead" }));
+    expect(await within(row).findByText(mention)).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Use a token instead" })).toBeInTheDocument();
+
+    const row2 = screen.getByText("figma2").closest(".mcp-row") as HTMLElement;
+    fireEvent.click(within(row2).getByRole("button", { name: "Edit" }));
+    fireEvent.click(within(row2).getByRole("button", { name: "Reconnect" }));
+    await within(row2).findByRole("status");
+    expect(within(row2).queryByText(mention)).toBeNull();
   });
 
   it("a refresh-tools failure renders inline as a result, never as the app's error toast", async () => {
@@ -329,7 +361,7 @@ describe("scoped server groups (W4)", () => {
   it("the inherited row's Enabled toggle rides the per-space wire with the vantage space id (named mutant: writing the defining scope)", async () => {
     const { api } = await mount({ mcpServers: scopedServers() });
     const row = (await screen.findByText("shared")).closest(".mcp-row") as HTMLElement;
-    fireEvent.click(within(row).getByRole("switch", { name: "Enabled" }));
+    fireEvent.click(within(row).getByRole("switch", { name: "shared in this space" }));
     await waitFor(() => expect(api.calls).toContain("setMcpEnabled:s1:m-shared=false"));
     expect(api.calls.some((c) => c.startsWith("promoteMcpServer") || c.startsWith("demoteMcpServer"))).toBe(false);
   });

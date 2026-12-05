@@ -31,9 +31,9 @@ enum TabWords {
     static func glyph(_ kind: TabKind) -> String {
         switch kind {
         case .browser: PaneWords.browserGlyph
-        case .documents: "doc.text"
+        case .documents: "documents"
         case .terminal: PaneWords.terminalGlyph
-        case .simulator: "iphone"
+        case .simulator: "simulator"
         }
     }
 
@@ -65,11 +65,9 @@ struct TabChip: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: TabWords.glyph(tab.kind))
-                .font(.body)
-                .symbolRenderingMode(.hierarchical)
+            Hugeicon(TabWords.glyph(tab.kind), .body)
                 .foregroundStyle(Palette.ink2)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(Mentions.tabName(tab))
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(Palette.ink)
@@ -86,12 +84,11 @@ struct TabChip: View {
                 .truncationMode(.middle)
             }
             if removable {
-                Image(systemName: "xmark")
-                    .font(.caption2.weight(.semibold))
+                Hugeicon("close", .caption)
                     .foregroundStyle(Palette.ink3)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, Spacing.eight)
         .frame(maxWidth: 256, minHeight: 44, alignment: .leading)
     }
 }

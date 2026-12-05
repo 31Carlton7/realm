@@ -1,10 +1,11 @@
-import { AGENT_META, accountName, type Account, type AgentKind, type AgentSignIn, type ModelInfo } from "@realm/contracts";
-import { Icon } from "@realm/ui";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { OnboardingAgentMark } from "../../components/OnboardingGlyph";
+import { AGENT_META, accountName, formatContext, type Account, type AgentKind, type AgentSignIn, type ModelInfo } from "@realm/contracts";
+import { hasBrandArt, Icon } from "@realm/ui";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ScrollFades } from "../../components/ScrollFades";
 import { AccountSignInSteps, signInLive } from "../../components/AccountSignIn";
-import { useAnchoredPopover } from "../../components/use-anchored-popover";
+import { ListRow } from "../../components/ListRow";
+import { Popover, usePopover } from "../../components/Popover";
 import { useAutoHideScrollbar } from "../../components/use-auto-hide-scrollbar";
 import { CommandCopy } from "../../components/CommandCopy";
 import { plainCode, withCode } from "../../components/with-code";
@@ -13,9 +14,8 @@ import {
   formatEffort, groupRows, holdRows, isHarnessDefault, modelAbout, modelIdOn, modelLabel, type EffortControl, type FastMode, type ModelRow,
 } from "./model-catalog";
 import { prefersReducedMotion } from "../../reduced-motion";
+import { attachFx, levelFx } from "./effort-charge";
 import type { AgentProbe } from "../../state/store";
-import { useFittedLens } from "../../glass/fitted-lens";
-import { useGlassDrawn } from "../../glass/use-look";
 
 export { formatEffort };
 
@@ -58,7 +58,7 @@ export type AccountControl = {
 /** The levels Realm's light answers to — the track's field, the knob's shine, the chip's pass. Below
  *  these it stays out of the way entirely: a treatment every level wore would say nothing about the
  *  one that was picked. */
-export const HEAVY_EFFORTS = new Set(["xhigh", "max"]);
+export const HEAVY_EFFORTS = new Set(["xhigh", "max", "ultra"]);
 
 /** Whether the app is holding its motion still: the reader asked (`prefers-reduced-motion`, which the
  *  app's own Reduce motion setting drives), or Low power is on. A moment that cannot play is not
@@ -126,7 +126,7 @@ function useChipSweep(ref: RefObject<HTMLButtonElement | null>, effort: string |
  * - **Open until you leave it.** A pick changes the model and leaves the card to set its level and its
  *   speed in the same visit; a click outside, the chip again, or Escape put the picker away.
  */
-export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false, onPlace }: {
+export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false, onPlace, showAgentName = false, lifted = false }: {
   kind: AgentKind;
   model: string | null;
   /** What names the chip while no model is pinned: the probe's marked default, and the model the
@@ -154,6 +154,8 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
   eggs?: boolean;
   /** Told whether the open picker sits above the chip, and `false` once it has gone. */
   onPlace?: (above: boolean) => void;
+  showAgentName?: boolean;
+  lifted?: boolean;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -163,21 +165,52 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
   const bolt = fast ? fastModeShown(fast) : false;
   // The level in force, by name — the session's own, or the model's default where one is named.
   const level = effort && effort.levels.length > 0 ? effortCurrent(effort).choice?.label ?? null : null;
+  const levelId = effort && effort.levels.length > 0 ? effortCurrent(effort).choice?.id ?? null : null;
+  const fx = levelFx(levelId).lv;
   useChipSweep(btn, effort?.value ?? null, fast?.on ?? false);
 
   return (
     <>
       {/* The mark is the HARNESS's, in colour: the one fact the model's own name cannot carry, and the
           only place a session says which CLI is running it. */}
-      <button ref={btn} type="button" className="ghost-chip model-chip" aria-label="Model"
+      <button ref={btn} type="button" className={`chip-base ghost-chip model-chip${fx === "xhigh" || fx === "max" || fx === "ultra" ? ` ${fx}` : ""}${bolt ? " fast" : ""}`} aria-label="Model"
         title={chipTitle(fullName, kind, level, bolt)}
         aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen((v) => !v)}>
-        <ModelChipText kind={kind} label={label} level={level} fast={bolt} />
-        <Icon name="chevronDown" size={12} className="chip-caret" />
+        {showAgentName && model === null && !ran ? <><OnboardingAgentMark kind={kind} size={14} />{kind === "claude" ? "Claude Code" : AGENT_META[kind].label}</> : <>
+          <ChipFx lv={fx} fast={bolt} />
+          <ModelChipText kind={kind} label={label} level={level} fast={bolt} levelClass={fx === "max" ? "shimmer" : fx === "ultra" ? "rainbow-text" : undefined} mark={lifted && kind === "claude" ? (
+            <svg className="chip-brand" data-brand="claude" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"
+                stroke="#d97757" strokeWidth={2.6} strokeLinecap="round" />
+            </svg>
+          ) : undefined} />
+          <Icon name="chevronDown" size={12} className="chip-caret" />
+        </>}
       </button>
       {open && <ModelPopover kind={kind} name={label === "Default" ? "the default model" : label} rows={rows} info={info} anchorRef={btn} onClose={() => setOpen(false)} onPick={onPick}
         switchAgent={switchAgent} account={account} onToggleFavorite={onToggleFavorite} effort={effort} overflow={overflow} fast={fast} eggs={eggs} onPlace={onPlace} />}
+    </>
+  );
+}
+
+/**
+ * What the chip throws off at its level (10-model-picker): a few sparks at Extra high, a breathing neon
+ * glow and twelve sparks at Max, the spectrum rim, glow and burst at Ultra with a sheen passing over it,
+ * and speed streaks behind the chip while fast mode is on. The CSS half hangs off `.xhigh`, `.max`,
+ * `.ultra` and `.fast` on the chip itself.
+ */
+function ChipFx({ lv, fast }: { lv: string; fast: boolean }) {
+  return (
+    <>
+      {lv === "xhigh" && <FxCanvas fx="chipsparks" n={4} />}
+      {lv === "max" && <FxCanvas fx="chipsparks" n={12} />}
+      {lv === "ultra" && <>
+        <span className="rim" aria-hidden="true" /><span className="rglow" aria-hidden="true" />
+        <FxCanvas fx="burst" className="burst" />
+      </>}
+      {fast && <FxCanvas fx="streaks" className="streaks" />}
+      {lv === "ultra" && <span className="clip scan" aria-hidden="true" />}
     </>
   );
 }
@@ -187,15 +220,15 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
  * the bolt. Anything else that names how work will run reads the same way — a scheduled task's card
  * and its row in the column — because they are the same four facts about the same session to come.
  */
-export function ModelChipText({ kind, label, level, fast }: { kind: AgentKind; label: string; level: string | null; fast: boolean }) {
+export function ModelChipText({ kind, label, level, fast, mark, levelClass }: { kind: AgentKind; label: string; level: string | null; fast: boolean; mark?: ReactNode; levelClass?: string }) {
   return (
     <>
-      <Icon name={AGENT_META[kind].icon} size={14} colored className="chip-brand" />
+      {mark ?? <Icon name={AGENT_META[kind].icon} size={14} colored className="chip-brand" />}
       <span className="chip-label">{label}</span>
-      {level && <span className="chip-effort">{level}</span>}
+      {level && <span className={`chip-effort${levelClass ? ` ${levelClass}` : ""}`}>{level}</span>}
       {/* The bolt Codex's own chip wears for its Fast tier: the speed asked for, on a model nothing
           has said cannot serve it. */}
-      {fast && <Icon name="zap" size={12} className="chip-fast" />}
+      {fast && <Icon name="flash" size={12} className="chip-fast bolt" />}
     </>
   );
 }
@@ -217,13 +250,12 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
   eggs?: boolean;
   onPlace?: (above: boolean) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
   // Right-aligned, opening upward from the chip, which sits at the right end of the control row.
-  const { pos, closing, room } = useAnchoredPopover({ ref, anchorRef, placement: "up", align: "right", onClose, exit: true, withinPane: true, onPlace });
+  const popover = usePopover({ anchorRef, placement: "up", align: "right", onClose, exit: true, withinPane: true, onPlace });
+  const { ref, pos, room } = popover;
   const placeRef = useRef(onPlace);
   placeRef.current = onPlace;
   useEffect(() => () => placeRef.current?.(false), []);
-  useFittedLens(ref, useGlassDrawn());
   /* No taller than the roomier side of the chip, inside its pane and the placement's margins. A
      brand-new session's prompter sits mid-window, where neither side held the whole list, and the
      picker either landed on the chip that opened it or ran off the bottom of the window. Capped, the
@@ -396,49 +428,55 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
     else if (e.metaKey && e.key >= "1" && e.key <= "9") { e.preventDefault(); pick(shortcuts[Number(e.key) - 1]); }
   };
 
+  const needsSetup = (row: ModelRow, route: AgentKind) => {
+    const availability = row.notes[route];
+    return availability === "not installed" || availability === "signed out" || modelAbout(row, route, info).command !== null;
+  };
   const harness = AGENT_META[kind].label;
   const runs = (effort?.levels.length ?? 0) > 0 || !!fast;
   const hasFoot = runs || (overflow?.length ?? 0) > 0 || !!account;
-  return createPortal(
-    <div ref={ref} className="model-picker" aria-label="Model picker" role="dialog"
-      style={{ position: "fixed", left: pos?.left ?? -9999, top: pos?.top ?? -9999, maxHeight: cap ?? undefined,
-        height: height ?? undefined, "--mp-floor": `${floor}px`, "--mp-slack": `${slack}px`,
-        visibility: pos ? "visible" : "hidden", transformOrigin: pos?.origin ?? "bottom right" } as CSSProperties}
-      data-held={height !== null || undefined} data-closing={closing || undefined} data-eggs={eggs || undefined} inert={closing}>
+  return (
+    <Popover state={popover} className="model-picker" aria-label="Model picker" role="dialog"
+      style={{ maxHeight: cap ?? undefined, height: height ?? undefined, "--mp-floor": `${floor}px`, "--mp-slack": `${slack}px` } as CSSProperties}
+      data-held={height !== null || undefined} data-eggs={eggs || undefined}>
       <div className="mp-search">
-        <Icon name="search" size={14} />
+        <Icon name="search" />
         {/* Focused on open because the picker opens for typing — the command palette's bargain. */}
         <input ref={search} type="text" value={query} placeholder="Search models" aria-label="Search models"
           role="combobox" aria-expanded aria-controls="mp-list" aria-activedescendant={activeRow ? `mp-${activeRow.id}` : undefined}
           onChange={(e) => { setQuery(e.target.value); setActiveKey(null); setTuning(false); setHeight(null); if (!switching) setAsking(null); }} onKeyDown={onKeyDown} />
+        <span className="kbd" aria-hidden="true"><b>⌘M</b></span>
       </div>
       <div ref={wrap} className="mp-list-wrap">
         <ScrollFades scroller={list} />
         <div ref={list} className="mp-list" id="mp-list" role="listbox" aria-label="Models">
           {groups.map((g) => (
             <div key={g.id} id={`mp-group-${g.id}`} className="mp-group" role="group" aria-label={g.label || "Results"}>
-              {g.label && <div className="mp-group-label" aria-hidden="true">{g.label}</div>}
+              {g.label && <div className="list-head mp-group-label" aria-hidden="true">{g.label}</div>}
               {g.rows.map((r) => {
                 const active = r === activeRow;
                 const ways = waysOf(r);
                 const title = g.byHarness ? AGENT_META[r.kind].label : modelLabel(r);
                 const hint = g.byHarness ? agentRowHint(r) : null;
                 const n = shortcuts.indexOf(r);
+                const context = info[r.key]?.context;
+                const about = modelAbout(r, routeOf(r), info);
                 return (
-                  <div key={r.id} id={`mp-${r.id}`} role="option" tabIndex={-1} className="mp-row"
+                  <ListRow key={r.id} id={`mp-${r.id}`} role="option" tabIndex={-1} className="mp-row"
                     aria-selected={r.selected}
+                    title={plainCode([about.note, about.warning, about.specs, about.billing].filter(Boolean).join("\n"))}
                     aria-label={[g.byHarness ? AGENT_META[r.kind].label : r.label, hint, r.note].filter(Boolean).join(", ")}
-                    data-active={active || undefined}
+                    active={active}
                     onMouseEnter={() => setActiveKey(r.id)}
                     // A press keeps the keyboard in the search field, star and routes included: the
                     // picker outlives the click, and the keys it answers next are the field's.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => pick(r, routeOf(r))}>
-                    <Icon name={AGENT_META[routeOf(r)].icon} size={16} colored className="mp-row-mark" />
+                    <MakerMark kind={routeOf(r)} />
                     <span className="mp-row-name">{title}</span>
                     {hint && <span className="mp-row-hint">{hint}</span>}
                     {r.note && <span className="mp-row-hint" data-tone="warning">{r.note}</span>}
-                    <span className="mp-row-end">
+                    <span className="end mp-row-end">
                       {/* The model's other harnesses, on the row a person is looking at and nowhere
                           else: one click runs it through that one. The lit mark is where Enter goes. */}
                       {active && ways.length > 1 && (
@@ -463,9 +501,10 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
                           <Icon name="star" size={12} />
                         </button>
                       )}
-                      {r.selected && <Icon name="check" size={14} className="mp-check" />}
+                      {context != null && <span className="meta">{formatContext(context)}</span>}
+                      {r.selected && <Icon name="check02" className="tick mp-check" />}
                     </span>
-                  </div>
+                  </ListRow>
                 );
               })}
             </div>
@@ -485,7 +524,9 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
           onCancel={() => { setAsking(null); setSwitchError(null); search.current?.focus(); }}
           onSwitch={() => void confirmSwitch()} />
       ) : <>
-        {activeRow && <About row={activeRow} route={routeOf(activeRow)} info={info} />}
+        {/* Price and description ride each row's tooltip; the strip stays only where a pick needs a setup
+                step the person must act on. */}
+        {activeRow && needsSetup(activeRow, routeOf(activeRow)) && <About row={activeRow} route={routeOf(activeRow)} info={info} />}
         {hasFoot && (
           <div className="mp-foot">
             {/* Nothing on this surface closes it: the model, the level, fast mode and a folded chip's
@@ -497,8 +538,7 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
           </div>
         )}
       </>}
-    </div>,
-    document.body,
+    </Popover>
   );
 }
 
@@ -606,7 +646,6 @@ function AccountSection({ control, onGrow }: { control: AccountControl; onGrow: 
           onCode={(code) => control.onCode(adding, code)} onCancel={() => { setAdding(null); control.onCancel(adding); }} />
       ) : (
         <div className="mp-account-well" ref={box} data-open={open || undefined}>
-          {!open && <span className="mp-seg-label">Account</span>}
           {open ? (
             <div className="mp-account-list" role="listbox" aria-label="Accounts">
               {control.accounts.map((a) => (
@@ -625,13 +664,13 @@ function AccountSection({ control, onGrow }: { control: AccountControl; onGrow: 
               </button>
             </div>
           ) : (
-            <button type="button" className="mp-account-row mp-account-head" aria-expanded={false} aria-haspopup="listbox"
+            <ListRow as="button" type="button" className="mp-account-head" aria-expanded={false} aria-haspopup="listbox"
               title={current ? accountName(current) : undefined} onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => { onGrow(); control.onOpen(); setByKey(e.detail === 0); setOpen(true); }}>
-              <span className="mp-account-name">{current?.label ?? "Default"}</span>
-              {current?.email && <span className="mp-account-email">{current.email}</span>}
-              <Icon name="unfold" size={12} className="mp-account-caret" />
-            </button>
+              <Icon name="user" className="hi" />
+              Account
+              <span className="end mp-account-cur"><span className="mp-account-name">{current?.label ?? "Default"}</span><Icon name="chevronDown" size={14} /></span>
+            </ListRow>
           )}
         </div>
       )}
@@ -640,13 +679,23 @@ function AccountSection({ control, onGrow }: { control: AccountControl; onGrow: 
   );
 }
 
+/** The mockup draws Claude's and Codex's rows with Hugeicons' stroke glyphs; every other harness keeps
+ *  its own mark, in ink unless the vendor's mark is multicolour art, which flattened is not their mark.
+ *  `data-brand` stays on the wrapper as the hook for the vendor. */
+function MakerMark({ kind }: { kind: AgentKind }) {
+  const stroke = kind === "claude" ? "claudeStroke" : kind === "codex" ? "chatGpt" : null;
+  const icon = AGENT_META[kind].icon;
+  if (!stroke) return <Icon name={icon} className="hi mp-row-mark" colored={hasBrandArt(icon)} />;
+  return <span className="hi mp-row-mark" data-brand={icon}><Icon name={stroke} /></span>;
+}
+
 function Segments({ label, items }: { label: string; items: OverflowGroup["items"] }) {
   return (
     <div className="mp-seg-group" role="group" aria-label={label}>
       <span className="mp-seg-label">{label}</span>
-      <div className="mp-seg">
+      <div className="seg mp-seg">
         {items.map((it, i) => (
-          <button key={i} type="button" className="mp-seg-opt" aria-pressed={!!it.checked} onClick={it.onSelect}>{it.label}</button>
+          <button key={i} type="button" className="seg-opt mp-seg-opt" aria-pressed={!!it.checked} onClick={it.onSelect}>{it.label}</button>
         ))}
       </div>
     </div>
@@ -685,7 +734,7 @@ function RunCard({ effort, fast, model }: { effort?: EffortControl; fast?: FastM
      the chip catching the same light below. Off is quiet. Read from the request the session holds, so
      the card answers whatever switched it — the bolt, the keyboard, another window — and opening the
      picker on a session already asking for it plays nothing. */
-  const bolt = useRef<HTMLButtonElement>(null);
+  const bolt = useRef<HTMLSpanElement>(null);
   const [glint, setGlint] = useState(0);
   const wasOn = useRef(fast?.on ?? false);
   useEffect(() => {
@@ -700,94 +749,112 @@ function RunCard({ effort, fast, model }: { effort?: EffortControl; fast?: FastM
   const refused = !!fast && fast.on && fast.state !== null && fast.state !== "on" && !fastModeUntried(fast);
   const unavailable = fast?.availability.state === "unavailable";
   return (
-    <div className="mp-run">
-      <div className="mp-run-head">
-        {fast ? (
-          <button ref={bolt} type="button" className="mp-bolt" aria-label="Fast mode" aria-pressed={fast.on && !unavailable}
-            aria-disabled={unavailable || undefined} title={fastModeTitle(fast, model)}
-            onClick={() => { if (!unavailable) fast.onChange(!fast.on); }}>
-            <Icon name="zap" size={14} />
-          </button>
-        ) : <span className="mp-run-gap" aria-hidden="true" />}
-        <span className="mp-run-title">
-          <span className="mp-run-level" data-unset={cur && !cur.choice ? "" : undefined}>
-            {cur ? cur.choice?.label ?? "Default" : "Fast mode"}
-          </span>
-          {cur && <span className="mp-run-model">{model}</span>}
-        </span>
-        {effort && cur?.chosen && effort.value !== effort.defaultId ? (
-          <button type="button" className="mp-run-reset" aria-label="Reset effort"
-            title={def ? `Back to ${model}’s default, ${def.label}` : "Back to the model’s own default"}
-            onClick={() => effort.onChange(null)}>
-            <Icon name="undo" size={14} />
-          </button>
-        ) : <span className="mp-run-gap" aria-hidden="true" />}
-      </div>
-      {effort && levels.length > 1 && <EffortTrack effort={effort} glint={glint} />}
-      {/* Held open whenever there is a bolt, empty or not: the popover grows upward from its chip, so a
-          line arriving under the track lifted the bolt out from under the pointer that had just
-          switched it on, and the press meant to switch it off again landed on the track instead. */}
-      {fast && (
-        <p className="mp-fast-note" data-tone={hint && (refused || unavailable) ? "warning" : undefined} title={hint ?? undefined}>{hint}</p>
+    <>
+      {effort && levels.length > 1 && (
+        <>
+          <div className="hr" />
+          <div className="eff mp-run">
+            <div className="eff-head">
+              <span className="l">Effort</span>
+              <span className={`v mp-run-level${cur?.choice && levelFx(cur.choice.id).lv === "max" ? " shimmer" : cur?.choice && levelFx(cur.choice.id).lv === "ultra" ? " rainbow-text" : ""}`} data-unset={cur && !cur.choice ? "" : undefined}>{cur ? cur.choice?.label ?? "Default" : ""}</span>
+              {cur?.chosen && effort.value !== effort.defaultId && (
+                <button type="button" className="mp-run-reset" aria-label="Reset effort"
+                  title={def ? `Back to ${model}’s default, ${def.label}` : "Back to the model’s own default"}
+                  onClick={() => effort.onChange(null)}>
+                  <Icon name="undo" size={14} />
+                </button>
+              )}
+            </div>
+            <EffortTrack effort={effort} glint={glint} />
+          </div>
+        </>
       )}
-    </div>
+      {fast && (
+        <>
+          <div className="hr" />
+          <ListRow as="button" type="button" className={`fastrow mp-fastrow${fast.on && !unavailable ? " on-fx" : ""}${fast.on && !unavailable && levelFx(effort ? effortCurrent(effort).choice?.id : null).lv === "ultra" ? " rb" : ""}`} data-on={fast.on && !unavailable ? "" : undefined} aria-label="Fast mode"
+            aria-pressed={fast.on && !unavailable} aria-disabled={unavailable || undefined} title={fastModeTitle(fast, model)}
+            onClick={() => { if (!unavailable) fast.onChange(!fast.on); }}>
+            <span ref={bolt} className={`hi mp-bolt${fast.on && !unavailable ? " bolt" : ""}`}><Icon name="flash" /></span>
+            Fast mode
+            <span className="info" data-tone={hint && (refused || unavailable) ? "warning" : undefined} title={hint ?? undefined}><Icon name="info" size={14} /></span>
+            <span className="end"><span className={`mp-switch-pill${fast.on && !unavailable ? " on" : ""}`} /></span>
+          </ListRow>
+          {/* What a refused or unavailable ask means, said where it happened; every other line is the info mark's hover. */}
+          {hint && (refused || unavailable) && <p className="mp-fast-note" data-tone="warning">{hint}</p>}
+        </>
+      )}
+    </>
   );
 }
 
+/** A canvas the shared loop in effort-charge.ts draws into while it is mounted. */
+function FxCanvas({ fx, className, n }: { fx: string; className?: string; n?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => (ref.current ? attachFx(ref.current) : undefined), []);
+  return <canvas ref={ref} className={className} data-fx={fx} data-n={n} aria-hidden="true" />;
+}
+
 /**
- * The level as a track: a dot for every level the model takes, the knob on the one in force and the
+ * The level as a track: a stop for every level the model takes, the knob on the one in force and the
  * fill up to it. A slider for the keyboard — ←/→ (and ↑/↓) step a level, Home and End go to the ends —
- * and for the pointer a press or a drag lands on the nearest dot. A level the session never chose and
+ * and for the pointer a press or a drag lands on the nearest stop. A level the session never chose and
  * the harness never named has no knob at all: there is nothing to point at.
  *
- * At a heavy level the session chose, the fill carries Realm's light, as the landing page draws it:
- * streams running up the fill into a core at the knob, faint facets of the mark's cube drifting under
- * them, and a light circling the knob — stronger at Max than at XHigh (styles.css). `glint` counts
- * fast mode being switched on, and each count runs one pass of light along the whole track.
+ * One energy level drives every effect (10-model-picker): `data-energy` on the track is the number the
+ * `energy` canvas eases toward, and `lv-*` carries the CSS half. `glint` counts fast mode being
+ * switched on, and each count runs one pass of light along the whole track.
  */
 function EffortTrack({ effort, glint = 0 }: { effort: EffortControl; glint?: number }) {
   const { levels } = effort;
   const cur = effortCurrent(effort);
-  const heavy = cur.chosen && !!cur.choice && HEAVY_EFFORTS.has(cur.choice.id);
+  const { lv, energy } = levelFx(cur.choice?.id);
   const ref = useRef<HTMLDivElement>(null);
   const span = levels.length - 1;
   const set = (i: number) => setLevel(effort, i);
-  // The dot nearest the pointer, along the run between the first and the last.
+  // The stop nearest the pointer, along the run between the first and the last, which starts and ends
+  // half the track's height in from each end.
   const nearest = (clientX: number) => {
     const r = ref.current!.getBoundingClientRect();
     const inset = r.height / 2;
     return Math.round(((clientX - r.left - inset) / Math.max(1, r.width - inset * 2)) * span);
   };
+  // The spectrum layer spans the whole track, so the fill can grow over it without the canvas resizing.
+  useLayoutEffect(() => { ref.current?.style.setProperty("--tw", `${ref.current.offsetWidth}px`); }, []);
   const onKeyDown = (e: KeyboardEvent) => {
     const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
     if (step !== 0) { e.preventDefault(); stepLevel(effort, step); }
     else if (e.key === "Home") { e.preventDefault(); set(0); }
     else if (e.key === "End") { e.preventDefault(); set(span); }
   };
+  const at = cur.index < 0 ? 0 : cur.index / span;
   return (
-    <div ref={ref} className="mp-track" role="slider" tabIndex={0} aria-label="Effort"
+    <div ref={ref} className={`track mp-track lv-${cur.index < 0 ? "calm" : lv}`} role="slider" tabIndex={0} aria-label="Effort"
       aria-valuemin={0} aria-valuemax={span} aria-valuenow={Math.max(0, cur.index)} aria-valuetext={cur.choice?.label ?? "Default"}
-      data-effort={cur.chosen ? cur.choice?.id : undefined}
-      style={{ "--at": cur.index < 0 ? 0 : cur.index / span } as CSSProperties}
+      data-effort={cur.chosen ? cur.choice?.id : undefined} data-energy={cur.index < 0 ? 0 : energy}
+      style={{ "--at": at } as CSSProperties}
       onKeyDown={onKeyDown}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); set(nearest(e.clientX)); }}
       onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture?.(e.pointerId)) set(nearest(e.clientX)); }}>
+      {cur.index >= 0 && <div className="glow" aria-hidden="true" />}
       {cur.index >= 0 && (
-        <span className="mp-track-fill">
-          {heavy && <>
-            <span className="mp-track-facets" aria-hidden="true" />
-            <span className="mp-track-flow" aria-hidden="true" />
-            <span className="mp-track-core" aria-hidden="true" />
-          </>}
-        </span>
+        <div className="fill mp-track-fill">
+          <div className="l-max"><i className="sa" /><i className="sc" /><i className="sb" /></div>
+          <div className="l-ultra"><FxCanvas fx="spectrum" /></div>
+        </div>
       )}
       {levels.map((l, i) => (
-        <span key={l.id} className="mp-track-dot" data-passed={i <= cur.index || undefined}
-          style={{ "--at": i / span } as CSSProperties} />
+        <span key={l.id} className={`stop mp-track-dot${i <= cur.index ? " in" : ""}`} data-passed={i <= cur.index || undefined}
+          style={{ "--f": i / span } as CSSProperties} />
       ))}
       {/* Keyed by the count, so each switch-on mounts a fresh pass rather than replaying a finished one. */}
       {glint > 0 && <span key={glint} className="mp-track-glint" aria-hidden="true" />}
-      {cur.index >= 0 && <span className="mp-track-knob">{heavy && <span className="mp-track-shine" aria-hidden="true" />}</span>}
+      <FxCanvas key={cur.index < 0 ? "off" : "on"} fx="energy" className="fxc" />
+      {cur.index >= 0 && (
+        <div className="knob mp-track-knob">
+          <i className="k-halo" /><i className="k-rim" /><i className="k-ring" /><i className="k-face" />
+        </div>
+      )}
     </div>
   );
 }

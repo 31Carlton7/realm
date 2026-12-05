@@ -6,7 +6,8 @@ import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, session } from "../state/store.test-fakes";
 import { setBrowserBridgesForTests } from "../panes/browser/browser-client";
 import { fakeBrowserBridges } from "../panes/browser/browser-bridges.test-fakes";
-import { drawnGlyph, glyphOf } from "./icon-glyph.test-fakes";
+import { drawnGlyph } from "./icon-glyph.test-fakes";
+import { ShellGlyph } from "./ShellGlyph";
 
 /**
  * A side pane's tab strip, as the user meets it: the tabs in the bar where a title goes, a click to
@@ -105,12 +106,13 @@ describe("a side pane's tab strip", () => {
     expect(side(store).itemId).toBe("i-br");
   });
 
-  it("draws the trash on a tab whose close deletes, and the × on one that only closes", async () => {
+  it("draws the × on every tab, and says in its name which close deletes", async () => {
     await mount();
-    // THE MUTANT: one glyph for both, which is what made "Delete" and "Close tab (keep in space)" twins.
-    expect(glyphOf("trash")).not.toEqual(glyphOf("close"));
-    expect(drawnGlyph(strip().getByRole("button", { name: "Delete Delta careers" }))).toEqual(glyphOf("trash"));
-    expect(drawnGlyph(strip().getByRole("button", { name: "Close Agent: apply" }))).toEqual(glyphOf("close"));
+    /* A browser's tabs close on an ×, and the trash on a tab read as a second kind of control (the
+       owner, 12-04). THE MUTANTS: the trash back on a tab that deletes, or the two closes named alike. */
+    const close = drawnGlyph(render(<ShellGlyph name="close" size={12} />).container);
+    expect(drawnGlyph(strip().getByRole("button", { name: "Delete Delta careers" }))).toEqual(close);
+    expect(drawnGlyph(strip().getByRole("button", { name: "Close Agent: apply" }))).toEqual(close);
   });
 
   it("reorders a tab dropped on another", async () => {
@@ -127,6 +129,75 @@ describe("a side pane's tab strip", () => {
     const setData = vi.fn();
     fireEvent.dragStart(strip().getByRole("tab", { name: "Agent: apply" }), { dataTransfer: { types: [], setData, effectAllowed: "" } });
     expect(setData).toHaveBeenCalledWith("application/x-realm-item", "i-kid");
+  });
+
+  it("slides the tabs a dragged tab passes aside, and lands it where the strip stood when the drag began", async () => {
+    const { store } = await mount();
+    const tabs = [...document.querySelectorAll<HTMLElement>(".pane-tabs > .pane-tab")];
+    // jsdom lays nothing out: each tab is given the box it would have, 100px wide with 0 gap.
+    tabs.forEach((t, i) => { t.getBoundingClientRect = () => ({ left: i * 100, width: 100, right: i * 100 + 100, top: 0, bottom: 28, height: 28, x: i * 100, y: 0, toJSON() {} }); });
+    const label = strip().getByRole("tab", { name: "Delta careers" });
+    const dataTransfer = { types: ["application/x-realm-item"], setData: () => {}, getData: () => "i-br", effectAllowed: "" };
+    fireEvent.dragStart(label, { dataTransfer });
+    const list = screen.getByRole("tablist", { name: "Tabs" });
+    // jsdom has no DragEvent, so the pointer's x is put on the event by hand.
+    const at = (make: typeof createEvent.dragOver, x: number) => {
+      const e = make(list, { dataTransfer });
+      Object.defineProperty(e, "clientX", { value: x });
+      return e;
+    };
+    // Over the far half of "Agent: apply": the browser's slot opens after it, and the session slides left.
+    fireEvent(list, at(createEvent.dragOver, 170));
+    /* THE MUTANTS: the accent bar back instead of the slide, or no slide at all. */
+    expect(tabs[1]!.style.transform).toBe("translateX(-100px)");
+    expect(tabs[0]!.style.transform).toBe("translateX(100px)");
+    expect(tabs.some((t) => t.hasAttribute("data-over"))).toBe(false);
+    fireEvent(list, at(createEvent.drop, 170));
+    await waitFor(() => expect(side(store).tabs).toEqual(["i-kid", "i-br"]));
+  });
+
+  it("spins a browser tab's mark while its page loads, and gives the mark back after", async () => {
+    let push: ((s: BrowserViewState) => void) | null = null;
+    setBrowserBridgesForTests(fakeBrowserBridges({ host: { onState: (cb: (s: BrowserViewState) => void) => { push = cb; return () => {}; } } }));
+    await mount();
+    const state = (loading: boolean) => ({ id: "br", url: "https://example.com/", title: "Delta careers", loading, canGoBack: false, canGoForward: false, device: null, favicon: null, error: null, ready: true });
+    act(() => push!(state(true)));
+    // THE MUTANT: no loading state on the tab, so a typed address and a reload look like nothing happened.
+    expect(strip().getByRole("tab", { name: "Delta careers" }).querySelector(".spinner")).not.toBeNull();
+    act(() => push!(state(false)));
+    expect(strip().getByRole("tab", { name: "Delta careers" }).querySelector(".spinner")).toBeNull();
+  });
+
+  it("settles in a tab that arrives after the strip is drawn, and not the ones that were there", async () => {
+    const { store, rerender } = await mount();
+    await store.getState().openPageTab("br", "https://example.com/pay", { background: false, focus: true });
+    rerender();
+    const marked = [...document.querySelectorAll(".pane-tabs > .pane-tab")].map((t) => t.hasAttribute("data-enter"));
+    // THE MUTANTS: every tab replaying its entrance on each render, or the new one arriving with none.
+    expect(marked).toEqual([false, true, false]);
+  });
+
+  it("opens the tab's menu on a right-click: Duplicate for a page, Close others and Close", async () => {
+    let push: ((s: BrowserViewState) => void) | null = null;
+    setBrowserBridgesForTests(fakeBrowserBridges({ host: { onState: (cb: (s: BrowserViewState) => void) => { push = cb; return () => {}; } } }));
+    const { store, api } = await mount();
+    act(() => push!({ id: "br", url: "https://example.com/jobs", title: "Delta careers", loading: false, canGoBack: false, canGoForward: false, device: null, favicon: null, error: null, ready: true }));
+    fireEvent.contextMenu(strip().getByRole("tab", { name: "Delta careers" }));
+    const menu = within(screen.getByRole("menu", { name: "Tab Delta careers" }));
+    expect(menu.getAllByRole("menuitem").map((r) => r.textContent)).toEqual(["Duplicate", "Close others", "Close"]);
+    fireEvent.click(menu.getByRole("menuitem", { name: "Duplicate" }));
+    await waitFor(() => expect(api.calls.some((c) => c.startsWith("createBrowser:") && c.endsWith(":https://example.com/jobs"))).toBe(true));
+    // Close others ends the other session's tab only; the page whose menu it was stays.
+    fireEvent.contextMenu(strip().getByRole("tab", { name: "Delta careers" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Tab Delta careers" })).getByRole("menuitem", { name: "Close others" }));
+    await waitFor(() => expect(side(store).tabs).not.toContain("i-kid"));
+    expect(side(store).tabs).toContain("i-br");
+    // Close on a page asks first, as the tab's own × does. THE MUTANT: the menu deleting at once.
+    fireEvent.contextMenu(strip().getByRole("tab", { name: "Delta careers" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Tab Delta careers" })).getByRole("menuitem", { name: "Close" }));
+    expect(api.calls).not.toContain("deleteItem:i-br");
+    fireEvent.click(within(screen.getByRole("menu", { name: "Tab Delta careers" })).getByRole("menuitem", { name: "Really delete Delta careers?" }));
+    await waitFor(() => expect(api.calls).toContain("deleteItem:i-br"));
   });
 
   it("brings a tab behind another forward when its sidebar row is clicked", async () => {

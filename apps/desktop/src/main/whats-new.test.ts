@@ -68,7 +68,7 @@ describe("what's new after an update", () => {
     const { launch } = disk("2.1.0");
     const handlers = new Map<string, (e: unknown, ...a: unknown[]) => unknown>();
     const state = launch("2.1.1");
-    const notes = { version: "2.1.1", notes: null, url: "https://realm.computer/changelog" };
+    const notes = { version: "2.1.1", notes: null, earlier: [], url: "https://realm.computer/changelog" };
     registerWhatsNew({ handle: (c, fn) => handlers.set(c, fn), state, notes });
     expect(handlers.get("whats-new:notes")!(null)).toBe(notes);
     expect(handlers.get("whats-new:claim")!(null)).toBe(true);

@@ -1,0 +1,192 @@
+
+/* ── Machine pane (Plan 25 W3) ─────────────────────────────────────────────
+   A screen somewhere else, drawn into a DOM canvas rather than a native view. Everything a browser
+   pane cannot have — menus, sheets, the palette opening OVER the surface — this one has for free,
+   which is why there is no `.machine-chrome` to match `.browser-chrome`: PanelBar is its only bar. */
+.machine-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* No hairline between the bar and the screen, and the same argument `.browser-chrome` makes: below
+   this sits an arbitrary desktop, which is light far more often than not, and a line drawn along an
+   edge that is already the strongest tonal step in the window is decoration. */
+.machine-screen { position: relative; isolation: isolate; flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center;
+  /* The well: the mockup's own fill, lift and corner. `--fill-1` and not `--canvas`, so a pale guest
+     desktop still has a ground to be letterboxed on in light mode, and `--shadow-raised` outside the
+     rim, the slight lift tabs and buttons wear, so viewers and controls share one elevation. */
+  background: var(--fill-1);
+  /* Detached from the pane on all four sides, at the inset the sidebar and the summary card use —
+     the app's one measure for "this surface is a card on a page rather than the page". All four corners
+     are the frame's own curve (`--sq-frame`), the top two included. */
+  margin: var(--sidebar-inset);
+  border-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k));
+  box-shadow: var(--shadow-raised);
+  /* The guard that lets the corner exist at all. The canvas is centred in the CONTENT box, so this
+     keeps the picture clear of the curve — a smoothed corner reaches in from the outer edge,
+     and 12 covers that with room to spare. Without it a guest whose aspect ratio matched the pane's
+     would push its square corners into the round ones.
+     `ResizeObserver` reports `contentRect`, which EXCLUDES padding, so `fit.ts` sizes the framebuffer
+     against the padded box for free and the letterbox arithmetic needs to know nothing about this. */
+  padding: 12px;
+  overflow: hidden; }
+/* The well's edge, drawn over its contents so a pale guest picture cannot swallow it. A full pixel, as
+   the mockup's viewer draws it: it is the edge of a picture, not a separator between rows. */
+.machine-screen::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit;
+  border: 1px solid var(--line); pointer-events: none; z-index: var(--z-local-overlay); }
+/* The picture's own corner, concentric inside the screen's. A path and not a radius: `border-radius`
+   here would be the circular arc, which is the one form design.md rules out — it would sit a few
+   inches from a prompter wearing the same corner. The path is built from the same `fit` the
+   box is sized by, so the clip and the picture can never disagree about where the edge is. */
+.machine-host { display: block; width: var(--machine-w); height: var(--machine-h);
+  clip-path: var(--machine-clip, none); }
+/* The one-device-pixel inset outline every screenshot in the app wears. It is what stops a pale
+   guest desktop bleeding into the letterbox with no edge at all. */
+.machine-host canvas { display: block; width: 100%; height: 100%; box-shadow: var(--shadow-hairline); }
+/* A `mac` machine's polled frame. Same treatment as a canvas — the same one-device-pixel outline
+   every screenshot in the app wears — because it is the same thing: a picture of somebody's screen
+   on a ground it must not bleed into. `object-fit: contain` letterboxes it, since here the frame's
+   aspect is the app WINDOW's and changes whenever the user resizes it. */
+.machine-poll { display: block; max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: var(--shadow-hairline); }
+/* Only where one framebuffer pixel really is one device pixel. Everywhere else there is genuine
+   resampling, and `pixelated` over a resampled image is a claim about sharpness that is not true. */
+.machine-screen[data-scale="actual"] .machine-host canvas { image-rendering: pixelated; }
+.machine-starting { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px;
+  color: var(--terminal-ink-dim); font-size: var(--t-small); pointer-events: none; }
+/* Connecting and Failed, inside the well: a tile, a title, a line, and what there is to do. */
+.machine-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.machine-screen > .machine-empty { position: absolute; inset: 0; justify-content: center; }
+.machine-empty-tile { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-2); background: var(--fill-2);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.machine-empty-tile[data-tone="err"] { color: var(--red); background: var(--red-tint); }
+.machine-empty-title { font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
+.machine-empty-cap { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); max-width: 320px; }
+.machine-empty-acts { display: flex; gap: 8px; margin-top: 4px; }
+.machine-steps { width: 280px; margin-top: 8px; padding: 6px; text-align: left; background: var(--fill-1);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.machine-step { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); }
+.machine-step[data-at="done"] svg { color: var(--green); }
+.machine-step .spinner { --orbit-size: 14px; margin: 0 1px; color: var(--accent); }
+.machine-step[data-at="todo"] { color: var(--ink-3); }
+.machine-step-mark { width: 14px; height: 14px; margin: 0 1px; border-radius: var(--r-pill); border: 1.5px solid var(--line-strong); }
+.machine-retry { width: 320px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 4px; text-align: left; }
+.machine-retry .machine-primary { width: 100%; height: var(--h-lg); padding: 0 16px; border-radius: var(--sq-md);
+  corner-shape: superellipse(var(--sq-k)); box-shadow: var(--shadow-control-fill); font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); }
+/* Under the well while no screen is in it, as the mockup's caption is. */
+.machine-under { margin: 0 var(--sidebar-inset) 12px; padding-inline: 12px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-3); }
+/* Each session's cursor over the screen: the browser pane's per-session cursor, drawn as DOM because
+   the screen is a canvas here (`MachineCursors.tsx`). Laid over the canvas's own box, so a framebuffer
+   point times the fit's scale is the pixel the input went to. The numbers are `main/agent-cursor.ts`'s,
+   and `styles.test.ts` holds this block to them: the outline, the press, the pill and the palette. */
+.machine-cursors { position: absolute; left: 50%; top: 50%; z-index: var(--z-local-overlay); width: var(--machine-w); height: var(--machine-h);
+  translate: -50% -50%; pointer-events: none; }
+/* The slot's colour: the accent for the first session on the screen, then the palette by its word.
+   One value on both faces, the light face's body, because the pill's words are white on it. */
+.machine-cursor { --cursor: var(--accent); --cursor-fill: var(--accent-fill); --cursor-ink: var(--on-accent);
+  position: absolute; left: 0; top: 0;
+  transition: translate var(--dur-swap) var(--ease-out-strong), opacity var(--dur-fast) var(--ease-linear);
+  animation: rl-fade-in var(--dur-enter) var(--ease-out-strong); }
+.machine-cursor[data-hue] { --cursor-fill: var(--cursor); --cursor-ink: #fff; }
+.machine-cursor[data-hue="violet"] { --cursor: oklch(0.591 0.141 296); }
+.machine-cursor[data-hue="orange"] { --cursor: oklch(0.591 0.141 50); }
+.machine-cursor[data-hue="teal"] { --cursor: oklch(0.591 0.0996 188); }
+.machine-cursor[data-hue="pink"] { --cursor: oklch(0.591 0.141 350); }
+.machine-cursor[data-hue="lime"] { --cursor: oklch(0.591 0.141 125); }
+.machine-cursor[data-hue="yellow"] { --cursor: oklch(0.591 0.1203 95); }
+.machine-cursor[data-leaving] { opacity: 0; }
+/* White with the slot's outline drawn outside the fill, as on a page: the user's own pointer is white
+   with a black edge, so the colour is what says this one is an agent's. */
+.machine-cursor-glyph { display: block; overflow: visible; fill: #fff; stroke: var(--cursor); stroke-linejoin: round;
+  paint-order: stroke fill; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .32)); }
+/* The press contracts the glyph about its hotspot, never the pill beside it. */
+.machine-cursor-glyph[data-press] { animation: rl-agent-press var(--dur-press) var(--ease-out-strong) both; }
+@keyframes rl-agent-press { 50% { scale: 0.82; } }
+.machine-cursor-pill { position: absolute; display: flex; align-items: center; gap: 4px; padding: 2px 6px; max-width: 180px;
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--cursor-fill); color: var(--cursor-ink);
+  font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); white-space: nowrap; box-shadow: var(--shadow-pill); }
+.machine-cursor-mark { flex: none; width: 12px; height: 12px; fill: currentColor; }
+.machine-cursor-name { overflow: hidden; text-overflow: ellipsis; }
+
+.machine-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; place-items: center; padding: 24px; --fade-h: 24px; --fade-top-h: 24px; }
+.machine-rest, .machine-connect { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 380px; }
+.machine-title { margin: 0; font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); color: var(--ink); }
+/* Mono, because it is machine state: an address and a port. */
+.machine-facts { margin: 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); }
+.machine-hint { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
+.machine-reason { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.machine-detail { margin: 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); line-height: var(--t-read-line); color: var(--ink-2);
+  padding: 8px 10px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--fill-1); overflow-wrap: anywhere; }
+.machine-note { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--orange); }
+.machine-optional { color: var(--ink-3); font-weight: var(--t-weight-medium); }
+/* ── What kind of machine is on the other end ─────────────────────────────
+   A grid of CARDS, not a row of pills. These were 32px pills sized by `flex: 1`, and the labels are
+   three and four words long — so "A Linux VM here" wrapped inside a fixed-height box and spilled out
+   through its own border. The fix is not a taller pill: each of these carries a mark, a name and a
+   line about what it is, and design.md is explicit that rows carrying more than one line each are a
+   list of cards.
+
+   Equal columns, so the cards are peers rather than sized by the length of their own words, and
+   content-height, so nothing can overflow whatever those words grow into. Two columns in the 380px
+   form, one in a pane too narrow for two. */
+.machine-routes { display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: 6px; }
+.machine-route { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0;
+  /* On the signature curve, and painted below so it is the real superellipse rather than a circular
+     stand-in. design.md gives the curve to "an install card", which is exactly what one of these is:
+     a surface you read and choose from, not a row you count past. */
+  padding: 12px 14px 13px; text-align: left; border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
+  border: 0; background: var(--fill-1); box-shadow: var(--card-lift);
+  transition: background-color var(--dur-hover) var(--ease-out); }
+.machine-route:hover { background: var(--fill-2); }
+/* Chosen, it wears the accent on its edge and keeps its fill: a wash under the card is the accent used
+   as a background, which it is not. */
+.machine-route[data-on] { box-shadow: var(--shadow-selection-thin), var(--card-lift); }
+/* The marks, top-left and above the name. A fixed row height so a card with one mark and a card with
+   three start their titles on the same line — otherwise the grid's rows shift against each other. */
+.machine-route-marks { display: flex; align-items: center; gap: 6px; height: 18px; margin-bottom: 4px; }
+/* "…and others", after the vendors it could name. Quieter than a mark, because it is not one — it
+   says the list is open, which is a different claim from "this vendor is supported". */
+.machine-route-more { color: var(--ink-3); }
+.machine-route-label { font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink); overflow-wrap: anywhere; }
+.machine-route-what { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); text-wrap: pretty; }
+.machine-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-meta); color: var(--ink-2); }
+.machine-field input { height: 32px; padding: 0 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
+  background: var(--fill-2); color: var(--ink); outline: none; font-size: var(--t-small); }
+.machine-field-port input { width: 120px; font-variant-numeric: tabular-nums; }
+/* What Realm resolved the paste to, in the units it will be dialled in. Mono, because it is machine
+   state — a host, a port, a scheme — and the whole point is that it can be read character by
+   character against what the provider printed. */
+.machine-resolved { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.machine-resolved-target { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--accent); overflow-wrap: anywhere; }
+.machine-resolved-why { font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--ink-3); }
+/* The one determinate meter in the pane, and the only place a fraction is real. `booting` draws
+   nothing at all rather than an empty bar, which design.md calls a claim in itself. */
+.machine-meter { height: 4px; border-radius: var(--r-xs); background: var(--fill-1); overflow: hidden; }
+.machine-meter-fill { height: 100%; background: var(--accent); transition: width var(--dur-fast) var(--ease-linear); }
+/* A list of images is a list of CARDS, not of rows: each carries three lines, and rows separated by
+   nothing but a line break read as one block of prose. */
+.machine-guests { display: flex; flex-direction: column; gap: 6px; }
+.machine-guest { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left;
+  border-radius: var(--r-panel); corner-shape: var(--corner-lg); border: var(--hairline-w) solid var(--line); background: transparent;
+  transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out); }
+.machine-guest:hover { background: var(--fill-2); }
+.machine-guest[data-on] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.machine-guest-name { font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink); }
+.machine-guest-facts { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.machine-guest-size { font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.machine-actions { display: flex; gap: 8px; }
+.machine-primary { height: 34px; padding: 0 14px; border: none;
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm);
+  background: var(--accent-fill); color: var(--on-accent); font-size: var(--t-small); font-weight: var(--t-weight-medium);
+  transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
+.machine-primary:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--accent-fill-press); }
+.machine-primary:disabled { opacity: 0.6; }
+/* The pane's state: a dot and a word, the one way a pane says what state it is in. */
+.machine-status { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px; font-size: var(--t-meta); line-height: var(--t-meta-line);
+  font-weight: var(--t-weight-medium); color: var(--ink-2); background: var(--fill-2); border-radius: var(--r-pill); white-space: nowrap; }
+.machine-status-dot { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--ink-3); }
+.machine-status .spinner { --orbit-size: 10px; }
+.machine-status[data-state="live"] { color: var(--green); background: var(--green-tint); }
+.machine-status[data-state="live"] .machine-status-dot { background: var(--green); outline: 3px solid var(--green-tint); }
+.machine-status[data-state="fail"] { color: var(--red); background: var(--red-tint); }
+.machine-status[data-state="fail"] .machine-status-dot { background: var(--red); }
+.machine-status .machine-bar-size { font: inherit; font-weight: var(--t-weight-regular); color: var(--ink-3); }
+/* A terminal pane says "Replayed" or "Not running" and otherwise says nothing — same quiet register
+   as the machine's state word, and deliberately the same size and colour as it. */
+.terminal-bar-meta { font-size: var(--t-meta); color: var(--ink-2); }
+.machine-bar-size { font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }

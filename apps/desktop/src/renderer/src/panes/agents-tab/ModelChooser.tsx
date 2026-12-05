@@ -1,8 +1,8 @@
 import { AGENT_META, type AgentKind, type DelegableModel } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
-import { createPortal } from "react-dom";
-import { useAnchoredPopover } from "../../components/use-anchored-popover";
+import { useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { ListRow } from "../../components/ListRow";
+import { Popover, usePopover } from "../../components/Popover";
 import { useDissolve } from "../../components/ScrollFades";
 
 /** The session's own model, as the chooser lists it: the one choice that is made by leaving the
@@ -41,10 +41,10 @@ export function ModelChooser({ anchor, models, own, picked, onToggle, onClose, l
    *  over the card rather than off its edge. */
   align?: "left" | "right";
 }) {
-  const ref = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useDissolve(list);
-  const { pos, closing, close } = useAnchoredPopover({ ref, anchorRef: anchor, align, placement: "up", onClose, returnFocusRef: anchor, exit: true });
+  const popover = usePopover({ anchorRef: anchor, align, placement: "up", onClose, returnFocusRef: anchor, exit: true });
+  const { close } = popover;
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const rows = useMemo(() => {
@@ -74,12 +74,8 @@ export function ModelChooser({ anchor, models, own, picked, onToggle, onClose, l
     else if (e.key === "Enter") { e.preventDefault(); const r = flat[at]; if (r?.ready) onToggle(r.key); }
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
   };
-  const style: CSSProperties = { position: "fixed", left: pos?.left ?? -9999, top: pos?.top ?? -9999,
-    visibility: pos ? "visible" : "hidden", transformOrigin: pos?.origin ?? "bottom left" };
-
-  return createPortal(
-    <div ref={ref} role="dialog" aria-label={label} className="menu subagents-chooser" data-no-agent={noAgent} style={style}
-      data-closing={closing || undefined} inert={closing} onKeyDown={onKey}>
+  return (
+    <Popover state={popover} role="dialog" aria-label={label} className="menu subagents-chooser" data-no-agent={noAgent} onKeyDown={onKey}>
       <div className="subagents-chooser-search">
         <Icon name="search" size={14} />
         <input autoFocus value={query} placeholder="Search models" aria-label="Search models"
@@ -95,21 +91,20 @@ export function ModelChooser({ anchor, models, own, picked, onToggle, onClose, l
               const on = picked.has(r.key);
               const i = flat.indexOf(r);
               return (
-                <div key={r.key} id={`subagents-opt-${r.key}`} role="option" aria-selected={on} aria-disabled={!r.ready || undefined}
-                  className="subagents-chooser-row" data-active={i === at || undefined}
+                <ListRow key={r.key} id={`subagents-opt-${r.key}`} role="option" aria-selected={on} aria-disabled={!r.ready || undefined}
+                  className="subagents-chooser-row" active={i === at}
                   title={r.ready ? undefined : `${AGENT_META[r.kind].label} is not ready on this Mac`}
                   onPointerMove={() => setActive(i)} onClick={() => { if (r.ready) onToggle(r.key); }}>
                   <Icon name={AGENT_META[r.kind].icon} size={16} colored />
                   <span className="subagents-chooser-label">{r.label}</span>
                   {r.own && <span className="subagents-chooser-note">{AGENT_META[r.kind].label}</span>}
                   <Icon name="check" size={14} className="subagents-chooser-tick" />
-                </div>
+                </ListRow>
               );
             })}
           </div>
         ))}
       </div>
-    </div>,
-    document.body,
+    </Popover>
   );
 }

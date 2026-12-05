@@ -154,9 +154,9 @@ struct UsageView: View {
         .overlay {
             if usage == nil {
                 if model.work.unsupported || !model.isConnected {
-                    EmptyState("Usage is on your Mac", systemImage: "laptopcomputer", description: model.work.unsupported ? "Update Realm on your Mac to see it here." : "This iPhone shows it while your Mac is connected.")
+                    EmptyState("Usage is on your Mac", icon: "laptop", description: model.work.unsupported ? "Update Realm on your Mac to see it here." : "This iPhone shows it while your Mac is connected.")
                 } else if let problem {
-                    EmptyState("Usage did not load", systemImage: "exclamationmark.triangle", description: problem)
+                    EmptyState("Usage did not load", icon: "alert", description: problem)
                 } else {
                     ProgressView()
                 }
@@ -195,7 +195,7 @@ private struct PlanSection: View {
                     Text(alert)
                         .foregroundStyle(Palette.ink)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                    Hugeicon("alert")
                         .foregroundStyle(Tone.waiting.agentColor)
                 }
                 .font(.subheadline.weight(.medium))
@@ -208,7 +208,7 @@ private struct PlanSection: View {
         } header: {
             // The page's other heads' face, with the agent's mark beside its plan's name.
             HStack(spacing: 6) {
-                AgentMark(kind: plan.agent, mark: plan.agentMark, colored: true, size: 17, relativeTo: .headline)
+                AgentMark(kind: plan.agent, mark: plan.agentMark, colored: true, size: 17, relativeTo: .body)
                 Text(PlanWords.title(plan))
                     .foregroundStyle(Palette.ink2)
             }
@@ -286,7 +286,7 @@ private struct SpendSection: View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(reading.total)
-                    .font(.title2.weight(.semibold))
+                    .font(.title3.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(Palette.ink)
                 if let fraction = reading.fraction {

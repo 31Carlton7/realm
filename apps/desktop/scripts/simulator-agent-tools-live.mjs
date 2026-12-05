@@ -141,7 +141,7 @@ function killPort(port) {
 
 const text = (r) => (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
 const serveSimList = (udid) => {
-  try { return JSON.parse(execFileSync("npx", ["--yes", "serve-sim@latest", "--list", ...(udid ? [udid] : [])], { encoding: "utf8", timeout: 60_000 }).trim().split("\n").pop()); }
+  try { return JSON.parse(execFileSync("npx", ["--yes", "serve-sim@0.1.49", "--list", ...(udid ? [udid] : [])], { encoding: "utf8", timeout: 60_000 }).trim().split("\n").pop()); }
   catch { return { running: false }; }
 };
 
@@ -565,7 +565,7 @@ async function main() {
     return { switch: sw ? { label: sw.getAttribute('aria-label'), checked: sw.checked } : null, actions: row.querySelector('.env-actions')?.textContent.trim() ?? null };
   })()`), 15_000, "the realm-simulator settings row");
   check("the settings row carries the simulator tools' switch on a Mac that can run them",
-    row.switch?.checked === true && row.actions === "Enabled", row);
+    row.switch?.checked === true && row.actions === "", row);
 
   await client.close();
   c.close();

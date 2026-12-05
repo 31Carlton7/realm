@@ -24,6 +24,7 @@ enum Route: Hashable {
     case saved
     /// Every teammate of the profile Home shows, space by space.
     case team
+    case spaceTeam(String)
     /// One level of a space's folder; "" is the folder itself.
     case documents(spaceId: String, dir: String)
     /// The saved turns and files of the profile Home shows, as the desktop's Library has them.
@@ -82,10 +83,13 @@ final class AppModel {
     /// The working sessions on the Lock Screen and in the Dynamic Island.
     let activities = WorkActivities()
     var path: [Route] = []
+    var workTabShown = false
     /// Said after a memory is saved, made or deleted here, so the lists that show it read it again.
     var memoryChanges = 0
     /// Settings, in its sheet over Home.
     var settingsShown = false
+    /// What's new, on the first launch of each version.
+    var whatsNewShown = false
     var pairing: PairingStatus = .idle
     /// Spaces' own pictures, by space, once fetched: `space.icon` is asked once per space a run.
     private(set) var spacePictures: [String: UIImage] = [:]
@@ -303,6 +307,9 @@ final class AppModel {
     func launch() async {
         guard !launched, !LaunchOptions.hostingUnitTests else { return }
         launched = true
+        #if DEBUG
+        if LaunchOptions.whatsNew { whatsNewShown = true }
+        #endif
         UNUserNotificationCenter.current().setNotificationCategories(NotificationKinds.categories)
         Task { await activities.endLeftovers() }
         guard restoreIdentity(), restorePairedMac() else { return }
@@ -318,11 +325,18 @@ final class AppModel {
         if store.pairedMac != nil {
             connect()
             registerForPushes()
+            if WhatsNew.isUnseen(WhatsNew.appVersion) { whatsNewShown = true }
         }
         if let session = pendingSession ?? LaunchOptions.openSession {
             pendingSession = nil
             show(session: session)
         }
+    }
+
+    /// Closes What's new and marks this version's notes seen.
+    func closeWhatsNew(defaults: UserDefaults = .standard) {
+        whatsNewShown = false
+        WhatsNew.markSeen(WhatsNew.appVersion, in: defaults)
     }
 
     /// Loads this phone's keys, making them on first launch.
@@ -393,15 +407,14 @@ final class AppModel {
 
     /// A link from outside the app could name anyone's Mac, so a new Mac is always asked about. The
     /// scanner reads the person's own Mac's screen, and asks only before it replaces another Mac.
-    func open(pairingText text: String, fromScanner: Bool = false) {
+    func open(pairingText text: String, fromScanner: Bool = false, keepSettingsOpen: Bool = false) {
         guard let link = try? PairingLink.decode(text) else {
             show(toast: "That is not a Realm pairing link.")
             return
         }
         if let paired = store.pairedMac {
             if paired.macId == link.macId && paired.windowId == link.windowId { return }
-            // Settings makes way: what comes next is asked over Home.
-            settingsShown = false
+            if !keepSettingsOpen { settingsShown = false }
         }
         let newMac = store.pairedMac?.macId != link.macId
         if newMac && (!fromScanner || store.pairedMac != nil) {

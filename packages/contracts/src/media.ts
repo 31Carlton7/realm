@@ -171,6 +171,8 @@ export function directoriesNamedIn(text: string): string[] {
  * one failed stat and shows nothing.
  */
 export function mediaCandidatesIn(text: string, cwd: string | null): string[] {
+  // A file the reply names in a `realm-file` fence is drawn as a card; it is not also played inline.
+  text = text.replace(/^ {0,3}```realm-file[ \t]*\r?\n[\s\S]*?^ {0,3}```[ \t]*\r?$/gm, "");
   const dirs: string[] = [];
   const full: string[] = [];
   const names: string[] = [];

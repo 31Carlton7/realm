@@ -27,7 +27,7 @@ struct CheckoutSheet: View {
             WorkingChangesView(sessionId: sessionId)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Close", systemImage: "xmark") { dismiss() }
+                        Button("Close", hugeicon: "close") { dismiss() }
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
@@ -54,13 +54,13 @@ struct WorkingChangesView: View {
             if let tree {
                 list(tree)
             } else if noRepository {
-                EmptyState("No git repository", systemImage: "folder", description: "There is no git repository here, so there is nothing to diff.")
+                EmptyState("No git repository", icon: "folder", description: "There is no git repository here, so there is nothing to diff.")
             } else if let problem {
-                EmptyState("The changes did not load", systemImage: "exclamationmark.triangle", description: problem)
+                EmptyState("The changes did not load", icon: "alert", description: problem)
             } else if model.isConnected {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                EmptyState("The changes are on your Mac", systemImage: "laptopcomputer", description: "This iPhone shows them while your Mac is connected.")
+                EmptyState("The changes are on your Mac", icon: "laptop", description: "This iPhone shows them while your Mac is connected.")
             }
         }
         .background(Ground.grouped)
@@ -70,7 +70,7 @@ struct WorkingChangesView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: PullRequestRoute(sessionId: sessionId)) {
-                    Label("Pull request", systemImage: "arrow.triangle.pull")
+                    Label("Pull request", hugeicon: "pullRequest")
                 }
                 .accessibilityIdentifier("changes-pull-request")
             }
@@ -137,12 +137,11 @@ struct WorkingChangesView: View {
     private func fileSection(_ title: String, files: [CheckoutFile], staged: Bool, all: String) -> some View {
         Section {
             ForEach(files, id: \.path) { file in
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.eight) {
                     Button {
                         change([file.path], staged: !staged)
                     } label: {
-                        Image(systemName: staged ? "checkmark.circle.fill" : "circle")
-                            .font(.title3)
+                        Hugeicon(staged ? "checkCircle" : "circle", .title3)
                             .foregroundStyle(staged ? Palette.accent : Palette.ink3)
                             .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
@@ -200,10 +199,10 @@ struct WorkingChangesView: View {
             }
         }
         .font(.subheadline)
-        .padding(.leading, 18)
+        .padding(.leading, Spacing.twenty)
         .padding(.trailing, 6)
         .padding(.vertical, 6)
-        .background(Fill.card, in: Capsule())
+        .background(Fill.floating, in: Capsule())
         .floatingLift()
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
@@ -245,7 +244,7 @@ struct WorkingChangesView: View {
     }
 }
 
-/// A line of a ship's report: its sentence, amber where the person has to act, and its link or retry.
+/// A line of a ship's report: its sentence, red where a step failed, and its link or retry.
 struct ShipLineRow: View {
     let line: ShipLine
     let retry: (ShipStep) -> Void
@@ -271,7 +270,7 @@ struct ShipLineRow: View {
                 }
             }
         } icon: {
-            Image(systemName: line.bad ? "exclamationmark.circle" : line.id == "pr" ? "arrow.triangle.pull" : line.id == "push" ? "arrow.up.circle" : "checkmark.circle")
+            Hugeicon(line.bad ? "alertCircle" : line.id == "pr" ? "pullRequest" : line.id == "push" ? "arrowUp" : "checkCircle")
                 .foregroundStyle(line.bad ? Tone.failed.agentColor : Palette.ink2)
         }
         .font(.subheadline)
@@ -307,7 +306,7 @@ struct CommitSheet: View {
                                 Text("Describe the change…")
                                     .foregroundStyle(Palette.ink3)
                                     .padding(.top, 8)
-                                    .padding(.leading, 5)
+                                    .padding(.leading, Spacing.four)
                                     .allowsHitTesting(false)
                             }
                         }
@@ -338,7 +337,7 @@ struct CommitSheet: View {
             .background(Ground.grouped)
             .softEdges(ground: Ground.grouped)
             .safeAreaBar(edge: .bottom) {
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.eight) {
                     Button(ShipStep.commit.title) { take(.commit) }
                         .buttonStyle(GreyButtonStyle())
                     Button(ShipStep.commitAndPublish.title) { confirming = .commitAndPublish }
@@ -353,7 +352,7 @@ struct CommitSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }

@@ -48,8 +48,23 @@ function initRepo(dir: string): void {
  *  the turn on a permission, which is the one way a fake session can be held mid-turn; "edit" makes
  *  two real edits, for the turn's own measurement. */
 const script = [
+  { on: "Darken the button", emit: [
+    { kind: "tool" as const, name: "Edit", apply: true, input: { file_path: "a.txt", old_string: "two", new_string: "three" }, result: "ok" },
+  ] },
+  { on: '"file":"src/Hero.tsx","line":42', emit: [
+    { kind: "tool" as const, name: "Edit", apply: true, needsPermission: true, input: { file_path: "a.txt", old_string: "one", new_string: "two" }, result: "ok" },
+  ] },
   { on: "go", emit: [{ kind: "text" as const, text: "ok" }] },
   { on: "hold", emit: [{ kind: "tool" as const, name: "Bash", input: { command: "make" }, needsPermission: true, result: "made" }] },
+  { on: "make deliverables", emit: [
+    { kind: "tool" as const, name: "Edit", apply: true, input: { file_path: "a.txt", old_string: "one", new_string: "two" }, result: "ok" },
+    { kind: "tool" as const, name: "Write", apply: true, input: { file_path: "notes.pdf", content: "pdf" }, result: "created" },
+    { kind: "tool" as const, name: "Bash", input: { command: "render clip.mov" }, needsPermission: true, result: "rendered" },
+    { kind: "text" as const, text: "Here are the notes.\n\n```realm-file\n- `a.txt`\nold.png\n```" },
+  ] },
+  { on: "write a build stamp", emit: [
+    { kind: "tool" as const, name: "Write", apply: true, input: { file_path: ".build-stamp", content: "done" }, result: "created" },
+  ] },
   { on: "edit", emit: [
     { kind: "tool" as const, name: "Edit", apply: true, input: { file_path: "a.txt", old_string: "one", new_string: "two" }, result: "ok" },
     { kind: "tool" as const, name: "Write", apply: true, input: { file_path: "notes/new.md", content: "# New\n\nhello\n" }, result: "created" },
@@ -160,6 +175,46 @@ describe("checkpoints over rpc", () => {
 
     const patch = (await c.call("checkpoints.turnDiff", { id: cp.id, afterTree: changes.event.payload.afterTree, path: "a.txt" })).result;
     expect(patch.hunks[0].lines.map((l: Any) => `${l.kind}:${l.text}`)).toEqual(["del:one", "add:two"]);
+    c.close();
+  });
+
+  it("persists three files from a fake turn in deliverable order and indexes them in Library", async () => {
+    const { c, sp } = await boot();
+    const root = git(sp.folderPath, "rev-parse", "--show-toplevel").trim();
+    const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+
+    writeFileSync(join(root, "old.png"), "already present");
+    await c.call("sessions.send", { id: session.id, text: "make deliverables" });
+    const request = await until(async () => (await c.call("sessions.events", { id: session.id })).result
+      .find((e: Any) => e.event.type === "permission_request"));
+    writeFileSync(join(root, "clip.mov"), "v");
+    await c.call("sessions.respondPermission", { id: session.id, requestId: request.event.payload.requestId, decision: "allow" });
+
+    const deliverables = await until(async () => (await c.call("sessions.events", { id: session.id })).result
+      .find((e: Any) => e.event.type === "turn_deliverables"));
+    const settle = (await c.call("sessions.events", { id: session.id })).result
+      .filter((e: Any) => e.event.type === "status" && e.event.payload.status === "idle").at(-1);
+    expect(deliverables.seq).toBeGreaterThan(settle.seq);
+    expect(deliverables.event.payload).toEqual({
+      settledAt: settle.event.ts,
+      startedAfterSeq: expect.any(Number),
+      totalFiles: 3,
+      files: [
+        { path: join(root, "a.txt"), kind: "document", size: 4, change: "changed", named: true },
+        { path: join(root, "clip.mov"), kind: "video", size: 1, change: "made" },
+        { path: join(root, "notes.pdf"), kind: "pdf", size: 3, change: "made" },
+      ],
+    });
+    const library = (await c.call("library.artifacts", { sessionId: session.id, kind: "output" })).result.entries;
+    const paths = ["a.txt", "clip.mov", "notes.pdf"].map((name) => join(root, name));
+    expect(library.map((entry: Any) => entry.path).sort()).toEqual(paths);
+
+    await c.call("sessions.send", { id: session.id, text: "write a build stamp" });
+    const skipped = await until(async () => (await c.call("sessions.events", { id: session.id })).result
+      .find((e: Any) => e.seq > deliverables.seq && e.event.type === "turn_deliverables"));
+    expect(skipped.event.payload.files).toEqual([]);
+    const after = (await c.call("library.artifacts", { sessionId: session.id, kind: "output" })).result.entries;
+    expect(after.map((entry: Any) => entry.path).sort()).toEqual(paths);
     c.close();
   });
 
@@ -274,5 +329,81 @@ describe("checkpoints over rpc", () => {
     expect(git(sp.folderPath, "for-each-ref", "--format=%(refname)", "refs/realm/").trim()).toBe("");
     expect((await c.call("environments.list", { spaceId: sp.id })).result.map((e: Any) => e.id)).not.toContain(worktree.id);
     c.close();
+  });
+});
+
+describe("browser design edits", () => {
+  it("starts a scoped turn, lists it while waiting, and versions it once when files change", async () => {
+    const { c, sp } = await boot();
+    try {
+      const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+      const { browserId } = (await c.call("browsers.create", { spaceId: sp.id, url: "http://localhost:3000" })).result;
+      const env = await envOf(c, sp.id);
+      const file = join(sp.folderPath, "a.txt");
+      const element = {
+        url: "http://localhost:3000", selector: "#trial", parents: ["body", "main"],
+        rect: { x: 8, y: 12, w: 80, h: 30 }, text: "Start",
+        styles: {
+          type: { family: "Inter", size: "15px", weight: "600", leading: "20px", tracking: "0.2px" },
+          colour: { ink: "white", fill: "blue" }, spacing: { padding: "4px", margin: "0px" },
+          shape: { radius: "8px", border: ["none", "none", "none", "none"] },
+        },
+        source: { file: "src/Hero.tsx", line: 42, column: null },
+      };
+      const ask = (prompt: string) => c.call("browsers.designAsk", { browserId, sessionId: session.id, element, prompt });
+      const versions = async () => (await c.call("browsers.designVersions", { sessionId: session.id })).result;
+      const restore = (direction: string) => c.call("browsers.designRestore", { sessionId: session.id, direction });
+
+      expect(await ask("Make the button round")).toMatchObject({ ok: true });
+      const request = await until(async () => (await c.call("sessions.events", { id: session.id })).result
+        .find((e: Any) => e.event.type === "permission_request"));
+      expect((await c.call("browsers.designRuns", {})).result).toEqual([{
+        sessionId: session.id, model: expect.any(String), targetFile: "src/Hero.tsx", elapsedMs: expect.any(Number),
+      }]);
+      expect(await restore("undo")).toMatchObject({ ok: false, error: { code: "CHECKPOINT_ENVIRONMENT_BUSY" } });
+
+      await c.call("sessions.respondPermission", { id: session.id, requestId: request.event.payload.requestId, decision: "allow" });
+      await waitFor(async () => (await versions()).length === 1);
+      expect(readFileSync(file, "utf8")).toBe("two\n");
+      expect((await c.call("browsers.designRuns", {})).result).toEqual([]);
+      const checkpoint = (await c.call("checkpoints.list", { environmentId: env.id, sessionId: session.id })).result;
+      expect(checkpoint).toHaveLength(1);
+      expect(checkpoint[0]).toMatchObject({ kind: "design" });
+
+      expect(await restore("undo")).toMatchObject({ ok: true, result: { restored: true } });
+      expect(readFileSync(file, "utf8")).toBe("one\n");
+      expect((await versions())[0].applied).toBe(false);
+      expect(await restore("redo")).toMatchObject({ ok: true, result: { restored: true } });
+      expect(readFileSync(file, "utf8")).toBe("two\n");
+      expect((await versions())[0].applied).toBe(true);
+
+      expect(await ask("Darken the button")).toMatchObject({ ok: true });
+      await waitFor(async () => (await versions()).length === 2);
+      expect(readFileSync(file, "utf8")).toBe("three\n");
+      for (const expected of ["two\n", "one\n"]) {
+        expect((await restore("undo")).result.restored).toBe(true);
+        expect(readFileSync(file, "utf8")).toBe(expected);
+      }
+      for (const expected of ["two\n", "three\n"]) {
+        expect((await restore("redo")).result.restored).toBe(true);
+        expect(readFileSync(file, "utf8")).toBe(expected);
+      }
+
+      const beforeNoop = c.events.length;
+      expect(await ask("Darken the button again")).toMatchObject({ ok: true });
+      await waitFor(() => c.events.slice(beforeNoop).some((e: Any) => e.event === "checkpoints.changed"));
+      expect(await versions()).toHaveLength(2);
+      expect((await c.call("checkpoints.list", { environmentId: env.id, sessionId: session.id })).result).toHaveLength(2);
+
+      writeFileSync(file, "my unsaved edit\n");
+      expect(await restore("undo")).toMatchObject({ ok: false, error: { code: "RESTORE_UNSAFE" } });
+      expect(readFileSync(file, "utf8")).toBe("my unsaved edit\n");
+      const events = (await c.call("sessions.events", { id: session.id })).result.map((e: Any) => e.event);
+      expect(events.filter((event: Any) => event.type === "design_edit")).toEqual([
+        expect.objectContaining({ payload: { checkpointId: checkpoint[0].id, label: "Make the button round", element: { name: "Element", selector: "#trial" }, file: "src/Hero.tsx" } }),
+        expect.objectContaining({ payload: { checkpointId: expect.any(String), label: "Darken the button", element: { name: "Element", selector: "#trial" }, file: "src/Hero.tsx" } }),
+      ]);
+      expect(events.find((event: Any) => event.type === "user_message").payload.text).toBe("Make the button round");
+    } finally { c.close(); }
   });
 });

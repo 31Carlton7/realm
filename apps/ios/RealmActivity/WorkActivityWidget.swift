@@ -11,8 +11,7 @@ struct RealmActivityBundle: WidgetBundle {
 }
 
 /// A session at work, on the Lock Screen and in the Dynamic Island: who is working, on what, for how
-/// long and how far the plan has got. Amber is its one colour, for needs you and failed. A tap opens
-/// the session.
+/// long and how far the plan has got. A tap opens the session.
 struct WorkActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkActivityAttributes.self) { context in
@@ -40,7 +39,7 @@ struct WorkActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(subject.title)
-                        .font(.headline)
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                         .island()
@@ -64,7 +63,7 @@ struct WorkActivityWidget: Widget {
                     .island()
             } minimal: {
                 Group {
-                    if state.isAmber {
+                    if state.showsStatusGlyph {
                         StateGlyph(state: state)
                     } else {
                         ActivityMark(subject: subject, size: 16)
@@ -90,7 +89,7 @@ struct LockScreenActivity: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(subject.title)
-                        .font(.headline)
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -208,16 +207,15 @@ struct CompactState: View {
     }
 }
 
-/// Needs you's raised hand and Failed's mark in amber; Done's check in ink.
 struct StateGlyph: View {
     let state: WorkActivityContent
 
     var body: some View {
         switch state.phase {
         case .working: EmptyView()
-        case .needsYou: Image(systemName: "hand.raised.fill").foregroundStyle(Tone.waiting.agentColor)
-        case .failed: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Tone.failed.agentColor)
-        case .done: Image(systemName: "checkmark").foregroundStyle(Palette.ink2)
+        case .needsYou: Hugeicon("alertCircle").foregroundStyle(Tone.waiting.agentColor)
+        case .failed: Hugeicon("alertCircle").foregroundStyle(Tone.failed.agentColor)
+        case .done: Hugeicon("check").foregroundStyle(Palette.ink2)
         }
     }
 }
@@ -239,7 +237,7 @@ struct ActivityMark: View {
                 .foregroundStyle(subject.agentColor.flatMap { Color(hex: $0) } ?? Palette.ink)
                 .accessibilityHidden(true)
         } else {
-            Image(systemName: "cube")
+            Hugeicon("cube")
                 .font(.system(size: size * 0.7, weight: .medium))
                 .foregroundStyle(Palette.ink2)
                 .frame(width: size, height: size)

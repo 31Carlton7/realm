@@ -1,0 +1,226 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Icon } from "@realm/ui";
+
+/**
+ * The product stages of a release's What's new (redesigns/56-whats-new.html): static scenes of the
+ * product, each with a caption. The sheet's list shows them as cards at the head of the release, and
+ * the chaptered tour (the mockup's direction C) plays them in turn. A release opts in by having an
+ * entry in STAGES; the scenes are drawn, not live, so a release's stages are plain data keyed by its
+ * version. `<!-- layout: film -->` opens the sheet on the tour.
+ */
+export type Stage = { id: StageId; tab: string; title: string; line: string };
+type StageId = "tools" | "agents" | "ultra" | "files" | "library";
+
+/** Releases that ship stages, by version. Every other release is its changelog list alone. */
+export const STAGES: Readonly<Record<string, readonly Stage[]>> = {
+  "3.0.0": [
+    { id: "tools", tab: "Tool calls", title: "Open any tool call", line: "Open a compact row to read the command output." },
+    { id: "agents", tab: "Sub-agents", title: "See each sub-agent’s work", line: "Follow each sub-agent and open its transcript." },
+    { id: "ultra", tab: "Claude Ultra", title: "Ultra effort for Claude", line: "Pick Ultra on any Claude model that can run it." },
+    { id: "files", tab: "Attachment chips", title: "See what you attached", line: "Check your files before sending a prompt." },
+    { id: "library", tab: "Document filters", title: "Find the right file", line: "Filter and sort documents for each space." },
+  ],
+};
+
+/** The scenes' icons, by the mockup's Hugeicons names, at the size each slot draws. */
+const I = ({ name, size = 16, className }: { name: string; size?: number; className?: string }) => <Icon name={name} size={size} className={className ? `hi ${className}` : "hi"} />;
+
+function Scene({ id }: { id: StageId }): ReactNode {
+  switch (id) {
+    case "tools":
+      return (
+        <div className="wn-window">
+          <div className="wn-product-bar"><I name="chat" /><b>Fix logouts on refresh</b></div>
+          <div className="wn-product-body wn-tool-demo">
+            <div className="wn-small-row"><I name="toolLayers" size={14} /><b>Read 6 files, ran 2 commands</b><I name="chevronRight" size={14} /></div>
+            <div className="wn-tool">
+              <div className="wn-small-row"><I name="terminal" /><b>Ran</b><code>pnpm test src/auth</code><I name="chevronDown" size={14} /></div>
+              <div className="wn-output"><code><span><I name="check02" size={13} /> Tests 48 passed</span><small>Exit 0 · 3.2s</small></code></div>
+            </div>
+          </div>
+        </div>
+      );
+    case "agents":
+      return (
+        <div className="wn-window">
+          <div className="wn-product-bar"><I name="team" /><b>Sub-agents</b><span className="wn-end"><I name="panelRight" /></span></div>
+          <div className="wn-product-body">
+            <div className="wn-agent"><span className="wn-engine claude"><I name="claudeStroke" size={18} /></span><span><b>Security review</b><small>Reading src/auth/reset.ts</small></span><span className="wn-state">Running</span></div>
+            <div className="wn-agent wn-highlight"><span className="wn-engine codex"><I name="chatGpt" size={18} /></span><span><b>Test coverage</b><small>48 tests pass</small></span><span className="wn-state done"><I name="check02" size={13} /> Done</span><I name="chevronRight" size={14} /></div>
+            <div className="wn-agent-report"><b>Report</b><small>Refresh rotation still needs a test.</small></div>
+          </div>
+        </div>
+      );
+    case "ultra":
+      return (
+        <div className="wn-window wn-effort-window">
+          <div className="wn-product-bar"><span className="wn-engine claude"><I name="claudeStroke" size={17} /></span><b>Opus 5.5</b><span className="wn-end"><I name="chevronDown" size={14} /></span></div>
+          <div className="wn-product-body">
+            <div className="wn-section-label"><b>Effort</b><span className="wn-ultra-label">Ultra</span></div>
+            <div className="wn-spectrum"><div className="wn-effort-stops">{Array.from({ length: 6 }, (_, i) => <i key={i} />)}</div><i className="wn-effort-knob" /></div>
+            <div className="wn-scale"><span>None</span><span>Ultra</span></div>
+          </div>
+        </div>
+      );
+    case "files":
+      return (
+        <div className="wn-window wn-file-window">
+          <div className="wn-product-body">
+            <div className="wn-attachments">
+              <div className="wn-file"><span className="wn-file-icon wn-file-thumb" /><span><b>settings-theme.png</b><small>Image · 2.4 MB</small></span><I name="close" size={14} /></div>
+              <div className="wn-file"><span className="wn-file-icon"><I name="transcriptFileCode" size={18} /></span><span><b>theme.ts</b><small>TypeScript · 8 KB</small></span><I name="close" size={14} /></div>
+            </div>
+            <div className="wn-prompt-line">Match the theme in this screenshot.</div>
+            <div className="wn-small-row"><I name="add" size={17} /><span className="wn-end" /><I name="mic" /><span className="wn-send"><I name="arrowUp" size={18} /></span></div>
+          </div>
+        </div>
+      );
+    case "library":
+      return (
+        <div className="wn-window">
+          <div className="wn-product-bar"><I name="libraryBook" /><b>Library</b><span className="wn-end" /><span className="wn-library-action"><I name="filter" size={15} /><span>Filter</span><b>1</b></span><span className="wn-library-action"><I name="arrowUpDown" size={15} /><span>Sort</span></span></div>
+          <div className="wn-product-body">
+            <div className="wn-section-label"><span className="wn-filter-chip">PDF <I name="close" size={12} /></span><small>2 of 34</small></div>
+            <div className="wn-result"><span className="wn-file-icon"><I name="documents" size={17} /></span><span><b>Release brief.pdf</b><small>Modified today</small></span><I name="chevronRight" size={14} /></div>
+            <div className="wn-result"><span className="wn-file-icon"><I name="documents" size={17} /></span><span><b>API migration.pdf</b><small>Modified yesterday</small></span><I name="chevronRight" size={14} /></div>
+          </div>
+        </div>
+      );
+  }
+}
+
+export type StageLayout = "list" | "film";
+export const stageLayout = (named: string | undefined): StageLayout => (named === "film" ? "film" : "list");
+
+/** The tour gives every stage the same time, as the mockup does. */
+export const CHAPTER_SECONDS = 7;
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+export const tourLength = (stages: readonly Stage[]) => clock(stages.length * CHAPTER_SECONDS);
+
+/**
+ * Where the tour is: the stage shown and the clock. The mockup redraws the sheet on every change and
+ * puts the keyboard back where it was; here the focus is asked for by selector and given after the
+ * change has drawn.
+ */
+export function useStageTour(stages: readonly Stage[], start: StageLayout) {
+  const direction = start;
+  const total = stages.length * CHAPTER_SECONDS;
+  const [active, setActive] = useState(0);
+  const [inTour, setInTour] = useState(direction === "film");
+  const [started, setStarted] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const before = useRef(0);
+  const [focus, setFocus] = useState<{ selector: string } | null>(null);
+  useEffect(() => {
+    if (focus) document.querySelector<HTMLElement>(focus.selector)?.focus({ preventScroll: true });
+  }, [focus]);
+
+  useEffect(() => {
+    if (!playing) return;
+    let previous = performance.now();
+    const timer = setInterval(() => {
+      const now = performance.now();
+      const step = (now - previous) / 1000;
+      previous = now;
+      setElapsed((e) => Math.min(total, e + step));
+    }, 100);
+    return () => clearInterval(timer);
+  }, [playing, total]);
+  useEffect(() => {
+    if (!playing) return;
+    if (elapsed >= total) { setActive(stages.length - 1); setPlaying(false); return; }
+    const chapter = Math.floor(elapsed / CHAPTER_SECONDS);
+    if (chapter !== active) setActive(chapter);
+  }, [playing, elapsed, total, active, stages.length]);
+
+  const select = (index: number, selector?: string) => {
+    if (index < 0 || index >= stages.length) return;
+    setActive(index);
+    if (inTour) setElapsed(index * CHAPTER_SECONDS);
+    if (selector) setFocus({ selector });
+  };
+  const play = () => {
+    if (elapsed === total) { setActive(0); setElapsed(0); }
+    setStarted(true);
+    setPlaying(true);
+  };
+  const watch = () => {
+    before.current = active;
+    setActive(0);
+    setElapsed(0);
+    setInTour(true);
+    play();
+    setFocus({ selector: '[data-action="play"]' });
+  };
+  const back = () => {
+    setInTour(false);
+    setStarted(false);
+    setPlaying(false);
+    setActive(before.current);
+    setFocus({ selector: '[data-action="watch"]' });
+  };
+  const toggle = () => { if (playing) setPlaying(false); else play(); };
+  const layout: StageLayout = inTour ? "film" : "list";
+  return { layout, direction, active, started, playing, elapsed, total, select, watch, back, toggle };
+}
+export type StageTour = ReturnType<typeof useStageTour>;
+
+/** `again` remounts the scene when it changes, so its arrival plays again as the mockup's redraw does. */
+const stageOf = (stage: Stage, again = "") => (
+  <div key={`${stage.id}:${again}`} className={`wn-stage wn-stage-${stage.id}`} aria-label={`${stage.tab} preview`}><Scene id={stage.id} /></div>
+);
+const Caption = ({ stage }: { stage: Stage }) => <div className="wn-caption"><h2>{stage.title}</h2><p>{stage.line}</p></div>;
+
+/** The list's head for a release with stages: each stage a card, its scene over its caption. */
+export function StageCards({ stages }: { stages: readonly Stage[] }) {
+  return (
+    <div className="wn-cards">
+      {stages.map((s) => (
+        <article key={s.id} className="wn-card">
+          {stageOf(s)}
+          <h3>{s.title}</h3>
+          <p>{s.line}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+/** Direction C: the tour. It plays the stages one chapter after another on a clock, with the chapters beside it to jump to. */
+export function StageFilm({ stages, tour, title, mark, footer }: { stages: readonly Stage[]; tour: StageTour; title: string; mark: string; footer: ReactNode }) {
+  const { active, direction, started, playing, elapsed, total, select, toggle, back } = tour;
+  const stage = stages[active]!;
+  const label = playing ? "Pause the tour" : elapsed === total ? "Replay the tour" : started ? "Resume the tour" : "Watch the tour";
+  return (
+    <>
+      <header className="wn-film-head"><h1>{title}</h1></header>
+      <div className="wn-theater">
+        <section className="wn-movie" aria-label="Feature tour">
+          <div className="wn-screen">{stageOf(stage, String(playing))}<img className="wn-mark" src={mark} alt="" draggable={false} /></div>
+          <div className="wn-playbar">
+            <div className="wn-progress" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))` }}>
+              {stages.map((s, i) => (
+                <i key={s.id} data-segment={i}><b style={{ "--progress": Math.max(0, Math.min(1, (elapsed - i * CHAPTER_SECONDS) / CHAPTER_SECONDS)) } as CSSProperties} /></i>
+              ))}
+            </div>
+            <div className="wn-transport">
+              <button type="button" className="wn-watch" data-action="play" onClick={toggle}><I name={playing ? "pause" : "play"} className="wn-play-icon" /><span>{label}</span></button>
+              <time><span>{clock(elapsed)}</span> / {clock(total)}</time>
+            </div>
+          </div>
+          <div aria-live="polite" className="wn-film-caption"><Caption stage={stage} /></div>
+        </section>
+        <nav className="wn-chapters" aria-label="Tour chapters">
+          {stages.map((s, i) => (
+            <button key={s.id} type="button" className="wn-chapter" data-feature={i} aria-current={i === active ? "step" : undefined} onClick={() => select(i)}>
+              <time>{clock(i * CHAPTER_SECONDS)}</time><b>{s.tab}</b><I name="chevronRight" size={14} />
+            </button>
+          ))}
+        </nav>
+      </div>
+      {direction !== "film" && <button type="button" className="wn-back wn-tour-back" data-action="back" onClick={back}><I name="chevronLeft" />Back to the list</button>}
+      {footer}
+    </>
+  );
+}

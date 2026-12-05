@@ -43,12 +43,16 @@ export type ViewerFile = {
   inPane?: boolean;
 };
 
-/** A mark drawn over a picture: a freehand line in the picture's own pixels, so it stays where it was
- *  drawn at any zoom, and as wide as it looked when it was drawn. */
-export type Mark = { points: [number, number][]; width: number };
+export type MarkTool = "pen" | "highlighter" | "arrow" | "box" | "text";
+export type MarkColour = "red" | "yellow" | "green" | "blue" | "white";
+/** A mark drawn over a picture, in the picture's own pixels, so it stays where it was drawn at any
+ *  zoom, and as wide as it looked when it was drawn. A pen or highlighter line is its points; an arrow
+ *  runs from its first point to its last; a box spans them; text stands on its one point, `width`
+ *  being its size. Absent, the tool is the pen and the colour red. */
+export type Mark = { points: [number, number][]; width: number; tool?: MarkTool; colour?: MarkColour; text?: string };
 /** `drawing` is the pen being down on the picture; the marks outlive it, so putting the pen away to
- *  zoom or to read the picture keeps what was drawn. */
-export type Marking = { path: string; natural: { w: number; h: number }; marks: Mark[]; drawing: boolean };
+ *  zoom or to read the picture keeps what was drawn. `tool` and `colour` are what the next mark is. */
+export type Marking = { path: string; natural: { w: number; h: number }; marks: Mark[]; drawing: boolean; tool?: MarkTool; colour?: MarkColour };
 
 export type OpenViewerInput = {
   /** The file and its siblings — the strip it sat in, the message's other attachments, the Library's
@@ -56,10 +60,10 @@ export type OpenViewerInput = {
   files: readonly ViewerFile[];
   index?: number;
   /**
-   * The session the media came from: the owner of the prompter docked under it. Its agent made the
-   * file, or was handed it, so it knows what the file is for — a request to change one detail of a
-   * picture is a request about the work that made it. A file's own provenance, where it has one,
-   * names its session instead.
+   * The session the viewer was opened from: the owner of the prompter docked under it, even for a
+   * file another session made. It is the session on screen behind the viewer, so a question asked
+   * here is one the person sees land when the viewer closes. A file's own provenance names its
+   * session only when no session opened the viewer — the Library, a documents pane of its own.
    */
   sessionId?: string | null;
   /** Where a session is made on the first send when there is none to ask — a Library file whose
@@ -76,9 +80,14 @@ export type ViewerState = {
   look: number;
   files: ViewerFile[];
   index: number;
-  /** The owner of every file without provenance of its own — and, once the viewer has made one, of
-   *  every file whose own session is gone. */
+  /** The session the viewer was opened from, which every question goes to while it can be reached. */
   sessionId: string | null;
+  /** The session a first send made, with nobody to ask: the owner from then on of every file whose
+   *  own session is gone. */
+  started: string | null;
+  /** Whether `started` has been kept in its space's list. It is made unlisted, and false until the
+   *  person saves it from the answer; a look that ends unsaved deletes it. */
+  saved?: boolean;
   spaceId: string | null;
   /**
    * Where this viewer's own exchange begins in its session's transcript, or null before its first
@@ -91,6 +100,9 @@ export type ViewerState = {
   /** The viewed file the person took off the next message. It comes back on with the next file
    *  viewed, or once the message has gone — the default is that a question about a file carries it. */
   detached: string | null;
+  /** Where the prompter's next question goes when the person chose it in the foot's picker: a session
+   *  id, or "new" for a session the send makes. Absent or null leaves it to `ownerOf`'s order. */
+  target?: string | null;
   /** How a session made on the first send will run — its agent and model, and the level, fast mode
    *  and permission set on the prompter's card — chosen in the viewer's own prompter while there is
    *  no session yet. Null takes the last agent used, as it comes. */
@@ -99,6 +111,9 @@ export type ViewerState = {
    *  was drawn against. Null is not marking. The marks are the file's, so moving to another file puts
    *  them away. */
   marking: Marking | null;
+  /** The picture an exchange wrote beside the one it was asked about, once it has: the zoom bar then
+   *  offers the two as Original and v2. Absent before an answer wrote anything. */
+  version?: { original: string; made: string };
   opener: HTMLElement | null;
 };
 
@@ -108,14 +123,14 @@ export type ViewerState = {
 export const VIEWER_SLOT = "media-viewer";
 
 /**
- * Whom the prompter asks about `file`: the session it came from while that can still be reached, and
- * otherwise the viewer's own — the session the surface that opened it belongs to, or the one a first
- * send made. Null is nobody yet: the next send makes a session.
+ * Whom the prompter asks about `file`, the first of these that can still be reached: the session the
+ * viewer was opened from, the session that made the file, the session a first send made. Null is
+ * nobody yet: the next send makes a session.
  */
-export function ownerOf(v: Pick<ViewerState, "sessionId">, file: ViewerFile | undefined, reachable: (sessionId: string) => boolean): string | null {
-  const own = file?.from?.sessionId;
-  if (own && reachable(own)) return own;
-  return v.sessionId && reachable(v.sessionId) ? v.sessionId : null;
+export function ownerOf(v: Pick<ViewerState, "sessionId" | "started" | "target">, file: ViewerFile | undefined, reachable: (sessionId: string) => boolean): string | null {
+  if (v.target === "new") return null;
+  for (const id of [v.target, v.sessionId, file?.from?.sessionId, v.started]) if (id && reachable(id)) return id;
+  return null;
 }
 
 /** Where this viewer's exchange starts in `blocks`: the first user message at or after `from`, sent
@@ -158,4 +173,27 @@ export function exchangeResults(blocks: readonly Block[], cwd: string | null): s
     if (b.kind === "assistant" && !b.streaming) for (const p of mediaCandidatesIn(b.text, cwd)) add(p);
   }
   return out;
+}
+
+/** What the viewer's exchange says in its turn card: the question, the answer so far, when it began
+ *  and, once the turn has ended, when it finished. `step` is the call the agent is in the middle of. */
+export type ExchangeBand = { ask: string; answer: string | null; startedAt: number; endedAt: number | null; step: string | null };
+
+export function bandOf(blocks: readonly Block[], busy: boolean): ExchangeBand | null {
+  const first = blocks[0];
+  if (!first || first.kind !== "user") return null;
+  let answer: string | null = null;
+  let step: string | null = null;
+  /** The file the last successful write left, which a finished turn card names (30-image-viewer: "Wrote wallpaper-01-v2.jpg"). */
+  let wrote: string | null = null;
+  for (const b of blocks) {
+    if (b.kind === "assistant" && b.text.trim()) answer = b.text.trim();
+    if (b.kind === "tool") {
+      const written = writtenPathOf(b.input);
+      step = b.result === null ? `${bareToolName(b.name)}${written ? ` ${written.split("/").pop()}` : ""}` : step;
+      if (written && b.result && !b.result.isError && WRITE_TOOL_NAMES.has(bareToolName(b.name))) wrote = written.split("/").pop()!;
+    }
+  }
+  const last = blocks[blocks.length - 1]!;
+  return { ask: first.text, answer, startedAt: first.ts, endedAt: busy ? null : last.ts, step: busy ? step : wrote ? `Wrote ${wrote}` : null };
 }

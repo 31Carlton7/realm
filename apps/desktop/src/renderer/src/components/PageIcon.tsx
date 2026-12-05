@@ -19,8 +19,9 @@ export function PageIcon({ src, fallback, size }: { src: string | undefined; fal
 }
 
 /** An item's mark: a browser's page icon once its page has offered one, a terminal's program while
- *  one runs in it (ProgramMark), and the kind's glyph otherwise. */
-export function ItemIcon({ item, size }: { item: Item; size: number }) {
+ *  one runs in it (ProgramMark), and the kind's glyph otherwise. A session's Outputs tab is a
+ *  narrowed Library, so it wears the Library's book. */
+export function ItemIcon({ item, size, fallback = item.kind === "outputs" ? "libraryBook" : item.kind }: { item: Item; size: number; fallback?: IconName | Item["kind"] }) {
   if (item.kind === "terminal") return <TerminalMark terminalId={item.refId} size={size} />;
-  return <PageIcon src={item.kind === "browser" ? item.favicon : undefined} fallback={item.kind} size={size} />;
+  return <PageIcon src={item.kind === "browser" ? item.favicon : undefined} fallback={fallback} size={size} />;
 }

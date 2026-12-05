@@ -1,5 +1,6 @@
+import { paletteContrast } from "../palette-colours";
 import { describe, expect, it } from "vitest";
-import { contrast, hexToOklch, parseOklch } from "@realm/contracts";
+import { contrast, hexToOklch } from "@realm/contracts";
 import { deriveVars, REALM_SEED } from "../themes";
 import { REALMITE_CSS } from "./css";
 import { animatesAt, detailFor, drawRealmite, realmiteSvg, type SvgNode } from "./draw";
@@ -176,7 +177,7 @@ describe("drawRealmite", () => {
 
 /* ── Colour ──────────────────────────────────────────────────────────────── */
 
-const GROUNDS = ["--page", "--canvas", "--surface", "--inset", "--hover", "--hover-2"];
+const GROUNDS = ["--page", "--canvas", "--prompter-ground", "--fill-1", "--fill-2", "--fill-3"];
 
 describe("palettes", () => {
   for (const face of ["dark", "light"] as Face[]) {
@@ -184,7 +185,7 @@ describe("palettes", () => {
     for (const id of Object.keys(PALETTES) as PaletteId[]) {
       it(`${id} on the ${face} face: the body clears 3 : 1 on every ground, and its face clears 3 : 1 on the body`, () => {
         const body = bodyOklch(id, face);
-        for (const g of GROUNDS) expect(contrast(body, parseOklch(vars[g]!)), `${g}`).toBeGreaterThanOrEqual(3);
+        for (const g of GROUNDS) expect(paletteContrast(body, vars[g]!, vars["--canvas"]!), `${g}`).toBeGreaterThanOrEqual(3);
         expect(contrast(inkOklch(id), body)).toBeGreaterThanOrEqual(3);
         // what is drawn is the colour that was measured
         expect(contrast(hexToOklch(colours(id, face).body), body)).toBeLessThan(1.02);

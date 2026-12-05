@@ -476,6 +476,40 @@ describe("SessionService over rpc", () => {
     c.close();
   });
 
+  it("stops a background agent's row when its engine goes, since the agent died with it", async () => {
+    const { c, sp } = await boot(new FakeAdapter({ script: [{ on: "bg", emit: [{ kind: "background", description: "Long job", runMs: 60_000 }, { kind: "text", text: "sent it off" }] }] }));
+    const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    await c.call("sessions.send", { id: session.id, text: "bg" });
+    await waitFor(async () => (await c.call("sessions.get", { id: session.id })).result.status === "idle");
+    const launched = (await c.call("sessions.events", { id: session.id })).result.find((e: Any) => e.event.type === "background_task").event.payload.toolUseId;
+    await app.sessions.stopAll();
+    const stops = (await c.call("sessions.events", { id: session.id })).result.filter((e: Any) => e.event.type === "background_task" && e.event.payload.status === "stopped");
+    expect(stops.map((e: Any) => e.event.payload)).toEqual([{ toolUseId: launched, status: "stopped", outcome: "stopped" }]);
+    await waitFor(() => c.eventTypes(session.id).filter((t) => t === "background_task").length === 2);
+    c.close();
+  });
+
+  it("boot stops a background agent the log left running, dated where the evidence stops", async () => {
+    const { home, c, sp } = await boot(new FakeAdapter({ script: [{ on: "bg", emit: [{ kind: "background", description: "Long job", runMs: 60_000 }, { kind: "text", text: "sent it off" }] }] }));
+    const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    await c.call("sessions.send", { id: session.id, text: "bg" });
+    await waitFor(async () => (await c.call("sessions.get", { id: session.id })).result.status === "idle");
+    const before = (await c.call("sessions.events", { id: session.id })).result;
+    c.close();
+    await app.close();
+
+    app = await createApp({ home, port: 0, adapters: { fake: new FakeAdapter({ script: [] }) } });
+    const c2 = await client(app.port);
+    const after = (await c2.call("sessions.events", { id: session.id })).result;
+    const launched = before.find((e: Any) => e.event.type === "background_task").event.payload.toolUseId;
+    expect(after.at(-1).event).toEqual({ type: "background_task", ts: before.at(-1).event.ts, payload: { toolUseId: launched, status: "stopped", outcome: "stopped" } });
+    c2.close();
+    await app.close();
+    // Once is enough: the next boot finds nothing left open.
+    app = await createApp({ home, port: 0, adapters: { fake: new FakeAdapter({ script: [] }) } });
+    expect(app.sessions.events(session.id, 0, 1000)).toHaveLength(after.length);
+  });
+
   it("never stops an engine still running a command its agent backgrounded", async () => {
     const { c, sp } = await boot(new FakeAdapter({ script: [{ on: "hi", emit: [{ kind: "text", text: "hello" }] }] }));
     let shells = new Set<string>();
@@ -1493,6 +1527,23 @@ describe("default permission mode for new sessions (Plan 12 W6)", () => {
     await app.sessions.stopAll();
     expect((await c.call("sessions.send", { id: session.id, text: "again" })).error.code).toBe("DAEMON_DRAINING");
     c.close();
+  });
+
+  it("stops the drain's clock when the app closes before the drain does", async () => {
+    // MUTANT: leave the interval to the drain's own close, and its next tick reads a closed database.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { c } = await boot();
+      expect((await c.call("daemon.drain", {})).result.draining).toBe(true);
+      c.close();
+      await app.close();
+      const counts = vi.spyOn(app.sessions, "statusCounts");
+      app = undefined as unknown as App;
+      vi.advanceTimersByTime(5_000);
+      expect(counts).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("starts no engine for a message that arrives while the app closes", async () => {

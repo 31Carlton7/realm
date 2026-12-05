@@ -4,7 +4,6 @@ import { createPortal } from "react-dom";
 import { placeToastStack, type Rect, type ToastPlacement } from "../state/no-overlay";
 import { useApp, useBrowserRects } from "../state/store";
 import type { Toast, ToastTone } from "../state/toasts";
-import { prefersReducedMotion } from "../reduced-motion";
 
 /** The stack's width, and the narrowest it will go to stay clear of a browser view. */
 const WIDTH = 340;
@@ -18,9 +17,8 @@ const GAP = 8;
 /** A toast's height before its first measurement: a line and its padding. Measured in the same frame,
  *  before paint, so this only decides where the very first layout pass looks. */
 const ESTIMATE = 42;
-/** How long a leaving toast stays in the DOM — the same fact as its fade (`--dur-swap`), pinned to it
- *  by styles.test.ts, so the timer can neither clip the fade nor park a finished toast on screen. */
-export const TOAST_EXIT_MS = 160;
+/** Keep a dismissed toast mounted until the `--dur-exit` fade ends. */
+export const TOAST_EXIT_MS = 140;
 /** What the stack stands above, never over: a prompter's dock, and any other dock of answers that says
  *  so — Review's decision bar. */
 const LIFTS = ".composer-dock, [data-lifts-toasts]";
@@ -184,7 +182,7 @@ function ToastCard({ toast, index, count, y, scale, height, paused, onHeight, on
 
   useEffect(() => {
     if (!leaving) return;
-    const t = setTimeout(() => onGone(toast.id), prefersReducedMotion() ? 0 : TOAST_EXIT_MS);
+    const t = setTimeout(() => onGone(toast.id), TOAST_EXIT_MS);
     return () => clearTimeout(t);
   }, [leaving, onGone, toast.id]);
 

@@ -1,7 +1,8 @@
 import { Icon, TeammateIcon } from "@realm/ui";
-import { Fragment, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges } from "@realm/contracts";
+import { Fragment, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
 import { AccessLine } from "./AccessLine";
+import { DesignEditLines } from "./DesignEditLines";
 import { SpaceMadeLine } from "./SpaceMadeLine";
 import { AttachmentTile } from "./AttachmentTile";
 import { UserTabs } from "./TabCards";
@@ -16,20 +17,25 @@ import { sourcesFor, type Source } from "./message-sources";
 import { PendingRequest } from "./PendingRequest";
 import { PlanCard } from "./PlanCard";
 import { AnsweredQuestion } from "./QuestionCard";
-import { ToolCard, ToolCwd, ToolGroup, ToolWaiting } from "./ToolCard";
-import { LeadSessionContext } from "./DelegationLine";
+import { ToolChanges } from "./rich/ToolViews";
+import { ToolCard, ToolCwd, ToolGroup, ToolWaiting, SubagentToolLedger } from "./ToolCard";
+import { isDelegationLine, LeadSessionContext } from "./DelegationLine";
+import { DelegationGroupCard, delegationGroupSize } from "./DelegationGroupCard";
+import { DelegationWaitInline, DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
-import { formatDuration, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
-import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type Rating, type Transcript as TranscriptModel } from "./transcript-model";
+import { formatDuration, groupDelegationStarts, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
+import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
 import { dateFormat, stampLabel, stampTitle, useNow } from "./timestamps";
 import { touchedFiles, type FileLinkContext } from "./file-links";
+import { MadeInTurn } from "../../components/file-card/MadeInTurn";
+import type { CardSpace } from "../../components/file-card/DeliverableCard";
 import { EditSummary } from "./EditSummary";
 import { turnEdits, undoOffer, type TurnEdits } from "./turn-edits";
 import { useDissolve, useEdgeBlur } from "../../components/ScrollFades";
 import { runLabelFor, type RunLabel } from "./run-label";
 import { formatTokens } from "./SessionUsage";
 import { useEnterTracker } from "./transcript-enter";
-import { TranscriptSummary } from "./TranscriptSummary";
+import { summaryText, TranscriptSummary } from "./TranscriptSummary";
 import { ReportFold } from "../agents-tab/ReportFold";
 import { MoveProgress, moveStepLabel } from "./MoveProgress";
 import { moveFailureReason, moveLeftAsItWas } from "./move-place";
@@ -38,6 +44,8 @@ import { useMediaFiles } from "./media/use-media";
 import { NEAR_END_PX, SETTLE_MS, applyScrollTop, markOf, recallScroll, rememberScroll, type ScrollMark } from "../scroll-memory";
 import { ScrollTrack } from "./ScrollTrack";
 import { samePrompts, trackPrompts, type TrackPrompt } from "./scroll-track";
+import type { SessionSubagent } from "./session-subagents";
+import { landPrompt, reserveLandingRoom } from "./transcript-landing";
 import { prefersReducedMotion } from "../../reduced-motion";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
@@ -109,7 +117,7 @@ function runSummary(b: Extract<Block, { kind: "run" }>, eggs: boolean, packLabel
   if (b.stopped) return `Stopped after ${took}`;
   if (b.failed) return `Failed after ${took}`;
   if (b.derived) return `Worked for ${took}`;
-  return `${runLabelFor(b.startedAt, undefined, eggs, packLabels).past} for ${took}`;
+  return `${runLabelFor(b.startedAt, undefined, eggs, packLabels, b.runLabelPool).past} for ${took}`;
 }
 
 /** Stable empty default: a fresh array per render would re-run the label memo every keystroke. */
@@ -198,7 +206,7 @@ function UserText({ text, mentionIds, refs, appIcons }: { text: string; mentionI
           // A mention shows the characters the user typed, `@` included: the sigil is part of what they
           // wrote and part of what the agent was told. An element chip shows its label alone, because
           // `@[` and `]` are delimiters rather than content — the full token stays on the title.
-          <span key={i} className="msg-chip" data-kind={r.chip.kind} data-service={r.chip.service} data-ref={ref?.kind}
+          <span key={i} className="chip-base msg-chip" data-kind={r.chip.kind} data-service={r.chip.service} data-ref={ref?.kind}
             title={r.chip.kind === "link" ? r.chip.url : ref ? refTitle(ref) : r.text}>
             {/* Every chip is an icon and a name: a skill's spark, a picked element's target, a link's
                 app mark, a file's type, an app's own icon, @mac's Apple mark — the same picture the
@@ -244,20 +252,16 @@ function UserAttachments({ attachments }: { attachments: readonly { path: string
  * strip that appeared, changed and disappeared as the sentence completed would be worse than one
  * that waits for the full stop.
  */
-function AssistantMessage({ text, streaming, enter, cwd, actions = false, onRetry, retryBusy, rating, onRate, onPath, onImplementWith, sources = NO_SOURCES, fileLinks }: {
+function AssistantMessage({ text, streaming, enter, cwd, actions, onPath, sources = NO_SOURCES, fileLinks }: {
   text: string; streaming: boolean; enter: boolean; cwd: string | null;
-  /** Hand this answer to other models as the work to build — see `Transcript`'s prop. */
-  onImplementWith?: (text: string) => void;
   /** The checkout, for the files this message names — handed over only once it has finished, for
    *  the media strip's reason: half a path is a different path. */
   fileLinks?: FileLinkContext;
   /** A file path in the prose was clicked. Absent in the read-only mounts, which leave paths as
    *  plain text rather than drawing a control that opens nothing. */
   onPath?: (path: string, at: HTMLElement) => void;
-  /** Draw the copy/retry/rate bar under this message. True on the newest answer only — see the
-   *  `lastAssistantKey` note in `Transcript`. */
-  actions?: boolean;
-  onRetry?: () => void; retryBusy?: boolean; rating?: Rating | null; onRate?: (rating: Rating | null) => void;
+  /** Draw the action row under the newest answer when no edit summary follows it. */
+  actions?: ReactNode;
   /** The pages this turn actually fetched. Empty for the overwhelming majority of messages, which
    *  is the honest answer: an agent that ran no fetch tool read nothing to cite. */
   sources?: readonly Source[];
@@ -272,14 +276,14 @@ function AssistantMessage({ text, streaming, enter, cwd, actions = false, onRetr
       data-state={streaming ? "streaming" : "complete"} aria-busy={streaming}>
       <Markdown className="msg-assistant" text={text} cite={cite} onPath={onPath} arrive files={streaming ? undefined : fileLinks} />
       <MediaStrip files={files} />
-      {actions && !streaming && <MessageActions text={text} onRetry={onRetry} retryBusy={retryBusy} rating={rating} onRate={onRate}
-        onImplementWith={onImplementWith && (() => onImplementWith(text))} />}
+      {actions}
       {!streaming && sources.length > 0 && <MessageSources sources={sources} />}
     </div>
   );
 }
 
 const NO_TEAMMATES: readonly Teammate[] = [];
+const NO_GROUPS: readonly DelegationGroup[] = [];
 
 /** What sent a message from a clock. A scheduled task's run is named by its task; a teammate's clock
  *  writes into its chat on its own cadence, so its turn says only that, and when — quietly, since
@@ -295,10 +299,30 @@ function TeammateSender({ from, teammates }: { from: { title: string; teammateId
   return <span className="msg-teammate-head">{t && <TeammateIcon icon={t.icon} size={16} lead={t.lead} />}{t?.name ?? from.title}</span>;
 }
 
+function renderTranscriptItems(
+  items: ReturnType<typeof groupDelegationStarts>, viewer: boolean,
+  render: (item: ReturnType<typeof groupDelegationStarts>[number], index: number) => ReactNode,
+): ReactNode[] {
+  const rendered: ReactNode[] = [];
+  const isTool = (item: (typeof items)[number] | undefined) =>
+    item?.kind === "group" || (item?.kind === "block" && item.block.kind === "tool");
+  for (let i = 0; i < items.length;) {
+    const item = items[i]!;
+    if (!isTool(item)) {
+      rendered.push(render(item, i++));
+      continue;
+    }
+    const rows: ReactNode[] = [];
+    while (isTool(items[i])) rows.push(render(items[i]!, i++));
+    rendered.push(<div className={viewer ? "subagent-tool-ledger" : "tool-ledger"} key={item.key}>{rows}</div>);
+  }
+  return rendered;
+}
+
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
- *  Content lives in a centered 680px `.transcript-col` so messages share rails with the prompter (§4);
+ *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
@@ -315,6 +339,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   /** This log is a sub-agent's, and it has ended: its last message is the report its lead collected,
    *  drawn inside the report's fold (`ReportFold`) under the sub-agent's id, as its viewer draws it. */
   report?: { id: string; failed: boolean } | null;
+  afterMessages?: ReactNode;
+  /** The viewer renders the collected report after the log. Do not repeat its final message. */
+  collectedReport?: string | null;
   /** The space's teammates, so a message one of them sent is drawn as from it. */
   teammates?: readonly Teammate[];
   /** Read the log further back than the transcript holds (`transcript.earlier`): the stretch before it,
@@ -333,6 +360,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   /** The session this log is — what a sub-agent's line links back to (its row in this session's
    *  Agents tab). Null in the read-only mounts, where the line reads and links nowhere. */
   sessionId?: string | null;
+  delegationGroups?: readonly DelegationGroup[];
+  subagents?: readonly SessionSubagent[];
+  onOpenSubagent?: (childId: string) => void;
+  onRetryReports?: (groupId: string) => void;
+  agentsBeside?: boolean;
   /** Hand a plan, or an answer, to other models: the Agents tab, opened with it. Absent in the
    *  read-only mounts, which draw no button for it rather than a dead one. */
   onImplementWith?: (text: string) => void;
@@ -340,15 +372,19 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
    *  link (file-links.ts). Null in the read-only mounts, which leave those names as text. `onOpen`
    *  must be stable: it is part of what every finished message re-checks its links against. */
   checkout?: { root: string; onOpen: (path: string, line: number | null) => void } | null;
+  /** The space the session is in, named on the "Made in this turn" row. */
+  space?: CardSpace | null;
   /** What the "Edited N files" cards need beyond the checkout: whose turns these are, every
    *  checkpoint in the checkout (what decides whether Undo is honest), and where Review and Undo go.
    *  Null in the read-only mounts, which draw no card. */
   turnEditing?: { sessionId: string; checkpoints: readonly Checkpoint[] | undefined;
-    onReview: (changes: TurnChanges, asked: string | null) => void; onUndo: (checkpointId: string) => void } | null;
+    onReview: (changes: TurnChanges, asked: string | null) => void; onUndo: (checkpointId: string) => void; onFork?: (checkpointId: string) => void } | null;
   /** Ask the last user message again. Offered on the newest assistant message only: "retry" names
    *  the turn that just finished, and a button on message three of forty would silently act on
    *  message forty instead. Absent in the read-only mounts the suite and the fork preview use. */
   onRetry?: () => void;
+  /** Open the session's Changes pane: what an edit call's body offers as "Open in Changes". */
+  onOpenChanges?: (path: string) => void;
   /** Record what the reader made of one answer, or with null take an earlier verdict back. Absent
    *  means the thumbs are not drawn at all, rather than drawn dead. */
   onRate?: (messageId: string, rating: Rating | null) => void;
@@ -368,6 +404,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
    *  scrolled to — and because the pin is `atBottom` itself, it holds across the RPC until the
    *  `user_message` block lands, which is what stops a send answering itself with the pill. */
   sends?: number;
+  landing?: { prompt: UserBlock; key: string };
   /** Open a file path the agent named. Absent leaves prose paths inert — see `AssistantMessage`. */
   onPath?: (path: string, at: HTMLElement) => void;
   /** Skill ids the space currently offers — what a user bubble's `@name` is recognised against, by
@@ -400,6 +437,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   stage?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const colRef = useRef<HTMLDivElement>(null);
+  const tailRef = useRef<HTMLDivElement>(null);
   /* Where this reader was last time this log was on screen, read ONCE at mount. A space switch
      unmounts every pane in the space being left (store.selectSpace clears `items` and `sessions`),
      so coming back is a fresh mount over a transcript the store never threw away — and without this
@@ -408,6 +447,16 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      has. See scroll-memory.ts. */
   const [mark] = useState(() => (scrollKey ? recallScroll(scrollKey) : null));
   const atBottom = useRef(mark ? mark.atEnd : true);
+  const landedPrompt = useRef(mark?.landedPrompt);
+  const lastLocalPrompt = useRef<UserBlock | undefined>(undefined);
+  const landingTop = useRef<number | null>(null);
+  const landingTarget = useRef(0);
+  const stopLanding = useRef<(() => void) | null>(null);
+  const cancelLanding = () => {
+    stopLanding.current?.();
+    stopLanding.current = null;
+    landingTop.current = null;
+  };
   /* The offset the first paints owe this reader, and the flag that stops the two mount-time effects
      below from overruling it. Held until it LANDS rather than cleared on the first attempt: a
      transcript's media strips arrive several frames after its text (use-media resolves them through
@@ -451,7 +500,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const shown = useMemo(() => (start === 0 ? transcript.blocks : transcript.blocks.slice(start)), [transcript.blocks, start]);
   const [pill, setPill] = useState(false);
   const count = transcript.blocks.length;
-  const lastText = transcript.blocks.at(-1);
+  const lastText = transcript.blocks.findLast((block) => block.kind !== "delegation_completed");
   // `?? 0` because not every text-bearing block has text: a checklist-only plan carries none.
   const lastLen = lastText && "text" in lastText ? lastText.text?.length ?? 0 : 0;
   // Permission cards only make sense while the adapter is actually waiting; stale requests (crash, restart) are closed server-side.
@@ -469,13 +518,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      acted on something the reader had scrolled past; the copy the reader actually reaches for is
      the answer that just arrived. Keyed rather than indexed so the bar follows the message, not a
      position: a block appended mid-render must not move the bar onto the wrong text. */
-  const lastAssistantKey = useMemo(() => {
-    for (let i = transcript.blocks.length - 1; i >= 0; i--) {
-      const b = transcript.blocks[i]!;
-      if (b.kind === "assistant") return blockKey(b, i + base);
-    }
-    return null;
-  }, [transcript.blocks, base]);
+  const lastAssistantIndex = useMemo(() => transcript.blocks.findLastIndex((b) => b.kind === "assistant"), [transcript.blocks]);
+  const lastAssistant = transcript.blocks[lastAssistantIndex];
+  const lastAssistantKey = lastAssistant ? blockKey(lastAssistant, lastAssistantIndex + base) : null;
   // Retry rides that same message, and only when there is something to ask again — a session whose
   // only messages came from a peer has nothing of the user's to re-send.
   const retryKey = onRetry && lastUserMessage(transcript) ? lastAssistantKey : null;
@@ -484,7 +529,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      An agent that finishes a sentence and then runs six more tools has a complete message and an
      unfinished answer, and a Retry offered there would re-ask a question that is still being
      answered — while Copy would take half of what is coming. `busy` is exactly that distinction. */
-  const settled = !busy;
+  const settled = !busy && !landing;
   // Per message, not per transcript: a turn's fetches belong to the answer they were made for, and
   // one list at the bottom would credit the newest message with everything ever read.
   const sourcesByKey = useMemo(() => {
@@ -505,6 +550,21 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     ? turnEdits(transcript.blocks, { changes: transcript.changes, checkpoints: turnEditing.checkpoints, sessionId: turnEditing.sessionId, cwd, root: checkout?.root ?? null,
       base, ...(transcript.earlier ? { settledAt: transcript.earlier.settledAt } : {}) })
     : null), [transcript.blocks, transcript.changes, transcript.earlier, base, turnEditing, cwd, checkout?.root]);
+  const footerKey = useMemo(() => {
+    if (!settled || !sessionId || !edits || lastAssistantIndex < 0) return null;
+    for (let i = lastAssistantIndex + 1; i < transcript.blocks.length; i++) {
+      const block = transcript.blocks[i]!;
+      if (block.kind === "user" || block.kind === "delegation_report") break;
+      if (block.kind !== "run") continue;
+      if (block.failed || block.stopped) break;
+      const key = blockKey(block, i + base);
+      return edits.cards.has(key) ? key : null;
+    }
+    return null;
+  }, [settled, sessionId, edits, transcript.blocks, lastAssistantIndex, base]);
+  const waitingOnDelegation = delegationGroups.some((group) => group.status === "waiting");
+  const delegationReview = useMemo(() => transcript.blocks.some((block) =>
+    block.kind === "delegation_completed" || (block.kind === "tool" && isDelegationLine(block))), [transcript.blocks]);
   /* What the window has just drawn further back is history, not news: it is told to the tracker as
      seen so it does not play the entrance new blocks get. */
   const startKey = start + base;
@@ -542,14 +602,20 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      be put back halfway up a log they had already asked to be at the bottom of. */
   const pin = (m: ScrollMark) => {
     atBottom.current = m.atEnd;
-    if (scrollKey) rememberScroll(scrollKey, { ...m, from: startRef.current + baseRef.current });
+    if (scrollKey) rememberScroll(scrollKey, {
+      ...m, from: startRef.current + baseRef.current, landedPrompt: landedPrompt.current,
+    });
   };
   /** Follow the content down, and record that this is where the reader chose to be. */
   const stick = (el: HTMLElement) => { el.scrollTop = el.scrollHeight; pin({ top: el.scrollTop, atEnd: true }); };
 
+  const hasLandingRoom = () => parseFloat(tailRef.current?.style.height ?? "") > 0;
   const onScroll = () => {
-    const el = ref.current; if (!el) return;
-    pin(markOf(el));
+    const el = ref.current; if (!el || stopLanding.current || restore.current !== null) return;
+    if (el.scrollTop === landingTop.current) return;
+    const mark = markOf(el);
+    if (hasLandingRoom()) mark.atEnd = false;
+    pin(mark);
     if (atBottom.current) setPill(false);
     // Leaving the bottom holds the window where it is, so the rows being read stay put while more
     // arrive below them.
@@ -612,7 +678,34 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     // Further back than the store holds: read back to it, and this runs again when it lands.
     else if (at < 0 && transcript.earlier && reveal.seq < transcript.earlier.from) onEarlier?.(reveal.seq);
   }, [reveal?.n, base]);
-  const scrollToBottom = () => { const el = ref.current; if (el) stick(el); else atBottom.current = true; setPill(false); };
+  const writeLanding = (el: HTMLElement, top: number) => {
+    el.scrollTop = top;
+    landingTop.current = el.scrollTop;
+    pin({ top: landingTop.current, atEnd: false });
+  };
+  const syncLandingRoom = () => {
+    const el = ref.current, tail = tailRef.current, key = landedPrompt.current;
+    if (!el || !tail || !key) return null;
+    const row = colRef.current?.querySelector<HTMLElement>(`[data-prompt="${key}"]`);
+    if (!row) return null;
+    const previous = landingTarget.current;
+    landingTarget.current = reserveLandingRoom(el, tail, row);
+    const shift = landingTarget.current - previous;
+    if (shift && landingTop.current !== null) writeLanding(el, landingTop.current + shift);
+    return row;
+  };
+  const clearLandingRoom = () => {
+    cancelLanding();
+    landedPrompt.current = undefined;
+    ref.current?.removeAttribute("data-landing");
+    tailRef.current?.style.removeProperty("height");
+  };
+  const scrollToBottom = () => {
+    clearLandingRoom();
+    const el = ref.current;
+    if (el) stick(el); else atBottom.current = true;
+    setPill(false);
+  };
   /* A prompt picked on the scroll track. The reader has chosen where to be, so it is recorded as their
      own scroll would be — and recorded FIRST: a smooth scroll reports itself a frame at a time, and a
      token arriving before the first frame would stick a log that was at its end straight back there.
@@ -621,9 +714,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const jumpRef = useRef((_top: number, _instant?: boolean) => {});
   jumpRef.current = (top, instant = false) => {
     const el = ref.current; if (!el) return;
+    cancelLanding();
     restore.current = null;
     const to = Math.max(0, Math.min(top, el.scrollHeight - el.clientHeight));
-    pin({ top: to, atEnd: el.scrollHeight - to - el.clientHeight < NEAR_END_PX });
+    pin({ top: to, atEnd: !hasLandingRoom() && el.scrollHeight - to - el.clientHeight < NEAR_END_PX });
     el.scrollTo({ top: to, behavior: instant || prefersReducedMotion() ? "instant" : "smooth" });
   };
   const jump = useCallback((top: number, instant?: boolean) => jumpRef.current(top, instant), []);
@@ -635,23 +729,56 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   useLayoutEffect(() => {
+    if (!visible) { cancelLanding(); return; }
+    const el = ref.current;
+    if (!el || !landing) return;
+    const fresh = lastLocalPrompt.current !== landing.prompt;
+    if (!fresh && landedPrompt.current === landing.key) return;
+
+    if (fresh) cancelLanding();
+    landedPrompt.current = landing.key;
+    el.setAttribute("data-landing", "");
+    const row = colRef.current?.querySelector<HTMLElement>(`[data-prompt="${landing.key}"]`);
+    if (!row) return;
+    row.setAttribute("data-land", "");
+    syncLandingRoom();
+    if (!fresh) return;
+
+    lastLocalPrompt.current = landing.prompt;
+    restore.current = null;
+    if (floor === null && startRef.current > 0) setFloor(startRef.current + baseRef.current);
+    setPill(false);
+    stopLanding.current = landPrompt(el, row, () => landingTarget.current,
+      (top) => writeLanding(el, top), () => { stopLanding.current = null; });
+  }, [visible, landing?.prompt, landing?.key]);
+
+  useLayoutEffect(() => cancelLanding, []);
+
+  const landingSettled = landedPrompt.current ? settled : null;
+  useLayoutEffect(() => {
     if (!visible) return;
     const el = ref.current;
     // Coming back to a reader who had scrolled up: put them where they were, and raise NO pill —
     // nothing arrived, the pane was simply rebuilt around the same log.
+    if (landedPrompt.current) {
+      const row = syncLandingRoom();
+      if (row) el?.setAttribute("data-landing", "");
+      else if (!landing && restore.current === null) {
+        clearLandingRoom();
+        if (el) pin(markOf(el));
+      }
+    }
     const top = restore.current;
     if (top !== null) { if (!el || applyScrollTop(el, top)) restore.current = null; return; }
     if (atBottom.current) { if (el) stick(el); }
-    else if (count > 0) setPill(true);
-  }, [count, lastLen, permissions.length, visible]);
-  // First paint of a restored transcript starts at the end, and so does every send — except the one
-  // paint that is putting a reader back where they were, which the effect above owns.
-  const firstPaint = useRef(true);
+    else if (count > 0 && !stopLanding.current && (!landedPrompt.current || (el && !markOf(el).atEnd))) setPill(true);
+  }, [count, lastLen, permissions.length, landingSettled, visible]);
+  const lastSend = useRef(sends);
   useLayoutEffect(() => {
-    const owned = firstPaint.current && restoring;
-    firstPaint.current = false;
-    if (!owned) scrollToBottom();
-  }, [sends]);
+    if (!visible || lastSend.current === sends) return;
+    lastSend.current = sends;
+    scrollToBottom();
+  }, [sends, visible]);
 
   /* A restore cannot stay owed forever. A log that has genuinely got SHORTER — a compaction, a
      session whose media is gone — would otherwise have every resize drag the scroller back to a
@@ -678,10 +805,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      this the reader is left looking at the top of a video whose controls are under the prompter.
      Only while already at the bottom — a reader who has scrolled up must not be yanked down. */
   useLayoutEffect(() => {
-    const col = ref.current?.querySelector(".transcript-col");
+    const col = colRef.current;
     if (!col) return;
     const ro = new ResizeObserver(() => {
       const el = ref.current; if (!el || !visibleRef.current) return;
+      if (landedPrompt.current && syncLandingRoom() === null && restore.current === null) clearLandingRoom();
       // A restore still owed takes the column growing as its cue: this observer fires exactly when
       // the media that was missing at mount lands, which is the frame the offset finally fits in.
       const top = restore.current;
@@ -714,35 +842,67 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const openError = useMemo(() => {
     for (let k = transcript.blocks.length - 1; k >= 0; k--) {
       const b = transcript.blocks[k]!;
-      if (b.kind === "user") return null;
+      if (b.kind === "user" || b.kind === "delegation_report") return null;
       if (b.kind === "error") return b;
     }
     return null;
   }, [transcript.blocks]);
   const fileLinks = useMemo<FileLinkContext | undefined>(() => (checkout && cwd && touched
-    ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen } : undefined), [checkout, cwd, touched]);
+    ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy, space } : undefined), [checkout, cwd, touched, busy, space]);
+
+  const subagentLedger = useContext(SubagentToolLedger);
+  const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey, subagentLedger));
+  const answerActions = (timing?: ReactNode, checkpoint?: string | null) => {
+    if (!settled || lastAssistant?.kind !== "assistant" || lastAssistant.streaming) return null;
+    const fork = turnEditing?.onFork;
+    return <MessageActions text={lastAssistant.text} timing={timing}
+      onRetry={retryKey ? onRetry : undefined} retryBusy={busy}
+      rating={transcript.feedback[lastAssistant.messageId] ?? null}
+      onRate={onRate && ((value) => onRate(lastAssistant.messageId, value))}
+      onImplementWith={onImplementWith && (() => onImplementWith(lastAssistant.text))}
+      onFork={checkpoint && fork && turnEditing?.checkpoints?.some((entry) => entry.id === checkpoint && entry.kind === "turn")
+        ? () => fork(checkpoint) : undefined} />;
+  };
 
   return (
-    <div className="transcript-wrap" ref={wrap}>
+    <div className="transcript-wrap" ref={wrap} data-delegation-review={delegationReview || undefined}
+      data-delegation-waiting={waitingOnDelegation || undefined}>
       {/* Outside the scroller, and that is load-bearing: `.transcript` carries the edge dissolve,
           and a mask applies to everything its element paints. A bar mounted inside would be faded by
           it against the bottom end — the deeper of the two bands — which is measured rather than
           asserted (see `selection-bar-live.mjs`). */}
       <SelectionBar scrollRef={ref} wrapRef={wrap} onQuote={onQuote} />
-      <div className="transcript" ref={ref} onScroll={onScroll} role="log" aria-live="polite" aria-label="Transcript">
+      <div className="transcript" ref={ref} onScroll={onScroll} onWheel={cancelLanding} onPointerDown={cancelLanding} onKeyDown={cancelLanding} role="log" aria-live="polite" aria-label="Transcript">
         <LeadSessionContext.Provider value={sessionId}>
-        <div className="transcript-col">
+        <div className="transcript-col" ref={colRef}>
         <ToolCwd.Provider value={cwd}>
+        <ToolChanges.Provider value={onOpenChanges ?? null}>
         <ToolWaiting.Provider value={waiting}>
         <TeammateCallsContext.Provider value={teammateCalls}>
         {(start > 0 || more) && (
           <button ref={earlierRef} type="button" className="btn-quiet transcript-earlier" onClick={showEarlier}>Show earlier messages</button>
         )}
-        {groupTranscript(shown, startKey).map((it, i, items) => {
+        {renderTranscriptItems(transcriptItems, subagentLedger, (it, i) => {
+          if (it.kind === "delegation-starts") {
+            return (
+              <details key={it.key} className="delegation-starts">
+                <summary className="delegation-transcript-note">
+                  {agentsBeside && <Icon name="team" size={14} />}
+                  Started {delegationGroupSize(it.count)}
+                  {agentsBeside ? <span className="delegation-viewing">Viewing</span> : <Icon name="chevronRight" size={14} className="delegation-disclosure" />}
+                </summary>
+                <div className="tool-ledger">
+                  {it.rows.map((step) => (
+                    <ToolCard key={step.key} block={step.block} sessionStatus={sessionStatus} nested={withEnter(step.nested, isEntering)} />
+                  ))}
+                </div>
+              </details>
+            );
+          }
           if (it.kind === "group") {
             /* The turn ended on this run when nothing but its closing line (or the error that ended
                it) follows — no word from the agent, no further call. */
-            const next = items[i + 1];
+            const next = transcriptItems[i + 1];
             const endsTurn = !next || (next.kind === "block" && (next.block.kind === "run" || next.block.kind === "error"));
             // The group container itself never animates in: when a run crosses the grouping
             // threshold the cards it swallows are already on screen, and wrapping them in a fresh
@@ -751,6 +911,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
           }
           const b = it.block, key = it.key, enter = isEntering(key);
           switch (b.kind) {
+            case "delegation_report": return null;
+            case "delegation_completed": {
+              const retry = onRetryReports && delegationGroups.some((group) => group.id === b.group.id && group.status === "retry");
+              return <DelegationGroupCard key={key} group={b.group} onOpen={onOpenSubagent} onRetry={retry ? () => onRetryReports(b.group.id) : undefined} />;
+            }
             case "user": if (brief && b.text === brief.text) return <div key={key} className="msg-brief" data-prompt={key} data-enter={enter || undefined}>{brief.node}</div>;
               // Another teammate's message is that teammate talking, so it stands on the agents' side
               // under its sender, as prose like any reply, never in the person's bubble.
@@ -767,42 +932,45 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               // footnote to the text. It is also the only arrangement that survives the two
               // degenerate cases — an attachment-only message has no bubble to sit inside, and a long
               // message would otherwise push its own files off the bottom of the card.
-              <div key={key} className="msg-user-row" data-prompt={key} data-enter={enter || undefined} data-from={b.from || b.goal ? "" : undefined}
-                data-scheduled={b.scheduled ? "" : undefined}>
-                {/* A question another session asked is NOT the user's words. Rendering it as a plain
-                    user bubble would have the user believing they typed it — a lie by omission — so
-                    the bubble is attributed and styled apart. The fenced text itself is left exactly
-                    as the peer received it: the user should see what the agent was actually handed. */}
-                {b.from && <span className="msg-user-from">Asked by {b.from.title}</span>}
-                {/* A scheduled run's first message IS the person's words — the task's instructions — so
-                    its bubble stays theirs; it is the clock that sent it, and the line above says so.
-                    The note Realm added for the agent is under the pointer, not in the bubble. */}
-                {b.scheduled && <span className="msg-user-from" title={b.scheduled.note}>{scheduledLine(b.scheduled, b.ts)}</span>}
-                {b.attachments && <UserAttachments attachments={b.attachments} />}
-                {b.tabs && <UserTabs tabs={b.tabs} />}
-                {/* An attachment-only message has no text at all, and an empty bubble would read as a
-                    send that lost its words rather than one that carried only files. */}
-                {b.goal
-                  ? <GoalTurn kind={b.goal} text={b.text} />
-                  : b.text && <UserText text={b.text} mentionIds={mentionIds} refs={b.refs} appIcons={appIcons} />}
-                {/* When it was sent, under the bubble — shown to the pointer, and to the keyboard,
-                    which is why it takes focus: a time only a mouse can reveal is one a keyboard
-                    reader never gets. */}
-                <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
-                  aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
-              </div>);
+              <Fragment key={key}>
+                <div className="msg-user-row" data-prompt={key} data-enter={enter || undefined} data-from={b.from || b.goal ? "" : undefined}
+                  data-scheduled={b.scheduled ? "" : undefined}>
+                  {/* A question another session asked is NOT the user's words. Rendering it as a plain
+                      user bubble would have the user believing they typed it — a lie by omission — so
+                      the bubble is attributed and styled apart. The fenced text itself is left exactly
+                      as the peer received it: the user should see what the agent was actually handed. */}
+                  {b.from && <span className="msg-user-from">Asked by {b.from.title}</span>}
+                  {/* A scheduled run's first message IS the person's words — the task's instructions — so
+                      its bubble stays theirs; it is the clock that sent it, and the line above says so.
+                      The note Realm added for the agent is under the pointer, not in the bubble. */}
+                  {b.scheduled && <span className="msg-user-from" title={b.scheduled.note}>{scheduledLine(b.scheduled, b.ts)}</span>}
+                  {b.attachments && <UserAttachments attachments={b.attachments} />}
+                  {b.tabs && <UserTabs tabs={b.tabs} />}
+                  {/* An attachment-only message has no text at all, and an empty bubble would read as a
+                      send that lost its words rather than one that carried only files. */}
+                  {b.goal
+                    ? <GoalTurn kind={b.goal} text={b.text} />
+                    : b.text && <UserText text={b.text} mentionIds={mentionIds} refs={b.refs} appIcons={appIcons} />}
+                  {/* When it was sent, under the bubble — shown to the pointer, and to the keyboard,
+                      which is why it takes focus: a time only a mouse can reveal is one a keyboard
+                      reader never gets. */}
+                  <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
+                    aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
+                </div>
+                {b.afterResults && <span className="delegation-transcript-note">
+                  <Icon name="clock" size={14} /> Sent during the wait, ran when the results landed
+                </span>}
+              </Fragment>);
             case "assistant": {
+              if (settled && key === lastAssistantKey && collectedReport && b.text.trim() === collectedReport.trim()) return null;
               const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} enter={enter} cwd={cwd}
-                actions={settled && key === lastAssistantKey} onPath={onPath} onImplementWith={onImplementWith} fileLinks={fileLinks}
-                onRetry={key === retryKey ? onRetry : undefined} retryBusy={busy}
-                rating={transcript.feedback[b.messageId] ?? null}
-                onRate={onRate && ((r) => onRate(b.messageId, r))}
+                actions={key === lastAssistantKey && !footerKey ? answerActions() : null} onPath={onPath} fileLinks={fileLinks}
                 sources={sourcesByKey.get(key)} />;
               return report && settled && key === lastAssistantKey
                 ? <ReportFold key={key} id={report.id} text={b.text} failed={report.failed} className="msg-report">{message}</ReportFold>
                 : message;
             }
-            case "thinking": return <Thinking key={key} text={b.text} enter={enter} live={busy && i === items.length - 1} />;
+            case "thinking": return <Thinking key={key} text={b.text} enter={enter} live={busy && i === transcriptItems.length - 1} />;
             case "tool": return <ToolCard key={key} block={b} sessionStatus={sessionStatus} enter={enter} nested={withEnter(it.nested, isEntering)} />;
             case "plan": return <PlanCard key={key} text={b.text} steps={b.steps} enter={enter}
               onExpand={onExpandPlan && (() => onExpandPlan(b.planId))} onImplementWith={onImplementWith} />;
@@ -834,24 +1002,43 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             // A turn the user stopped says so, on the same quiet line and in the same place. It does
             // not get the run's playful past tense: "Simmered for 4s" reads as a job that finished.
             case "run": {
+              if (subagentLedger && !b.failed && !b.stopped) return null;
               /* What the turn changed, just above the line that closes it — the "Edited N files" card,
                  Codex's. Only on a turn that changed something, and only where a transcript can act
                  on one. */
               const edited = edits?.cards.get(key);
               const measured = transcript.changes?.[b.ts];
+              const quiet = !!(sessionId && !b.failed && !b.stopped);
+              const footerSummary = key === footerKey
+                ? transcript.summary?.text.trim() || (!transcript.earlier && summaryText(transcript.blocks, brief?.text)) || edited?.asked
+                : null;
+              /* Files the reply already drew as cards are not gathered a second time. */
+              const made = transcript.deliverables?.[b.ts];
+              const gather = made && !made.files.every((f) => f.named);
               return <Fragment key={key}>
+                {gather && checkout && <MadeInTurn deliverables={made} space={space} onOpen={(p) => checkout.onOpen(p, null)} />}
                 {edited && turnEditing && <EditSummary edits={edited} enter={isEntering(editKey(key))}
                   undo={undoOffer(edited, edits!.turns, turnEditing.checkpoints, turnEditing.sessionId)}
                   onOpen={(p) => checkout?.onOpen(p, null)}
                   onReview={measured ? () => turnEditing.onReview(inCardOrder(measured, edited), edited.asked) : undefined}
                   onUndo={turnEditing.onUndo} />}
-                <div className="msg-run muted" data-enter={enter || undefined}>
-                  <span>{runSummary(b, eggs, packLabels)}</span>
-                  {/* When it finished. A duration alone reads the same whether the run ended a minute
-                      ago or last Tuesday, and a transcript you come back to is where that matters.
-                      Dated from the settle itself, and the full date rides the tooltip. */}
-                  <time className="msg-run-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}>{stampLabel(b.ts, now)}</time>
-                </div>
+                {key === footerKey ? answerActions(
+                  <span className="msg-run msg-footer-timing">
+                    <span>{runSummary(b, eggs, packLabels)}</span>
+                    <span className="msg-timing-separator" aria-hidden="true">·</span>
+                    <time className="msg-run-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}>{stampLabel(b.ts, now)}</time>
+                    {footerSummary && <span tabIndex={0} title={footerSummary} aria-label={footerSummary}>
+                      <Icon name="info" size={14} />
+                    </span>}
+                  </span>, edited?.checkpointId,
+                ) : (
+                  <div className="msg-run muted" data-enter={!quiet && enter ? true : undefined} data-quiet={quiet || undefined}>
+                    <span>{runSummary(b, eggs, packLabels)}</span>
+                    {/* When it finished. A finished timestamp keeps the date it came from on its tooltip. */}
+                    <time className="msg-run-at" tabIndex={quiet ? 0 : undefined}
+                      dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}>{stampLabel(b.ts, now)}</time>
+                  </div>
+                )}
               </Fragment>;
             }
             // The seam. Everything above it is one agent's voice and everything below is another's,
@@ -894,6 +1081,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             // rewrites it.
             case "access_changed": return <AccessLine key={key} block={b} enter={enter} />;
             case "space_made": return <SpaceMadeLine key={key} block={b} enter={enter} />;
+            case "design_edit": return <DesignEditLines key={key} block={b} enter={enter} />;
             case "context_reset": return <div key={key} className="msg-handoff" role="note" data-enter={enter || undefined}>
               <span>{b.note}</span>
             </div>;
@@ -941,23 +1129,32 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             The word is this run's (run-label.ts), and `run.startedAt` holds it still: seeding it on
             anything that moves would re-roll the verb on every streaming delta. */}
         {sessionStatus === "moving" && transcript.move && <MoveProgress step={transcript.move.step} agent={agentLabel} onCancel={onCancelMove} />}
-        {sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels).present}…</span></div>}
+        {sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>}
         {/* Last in the column, so it reads as the closing line of the session rather than as another
             message in it. Draws nothing while a turn is live, and nothing on a session with nothing
             to count. */}
-        <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />
+        {subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
+          <DelegationWaitTray key={group.id} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
+        ))}
+        {agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
+          <DelegationWaitInline key={group.id} group={group} />
+        ))}
+        {!subagentLedger && !footerKey && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
+        {afterMessages}
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>
+        </ToolChanges.Provider>
         </ToolCwd.Provider>
         </div>
         </LeadSessionContext.Provider>
+        {(landing || landedPrompt.current) && <div ref={tailRef} aria-hidden="true" />}
       </div>
       {/* Outside the scroller for the same reason, and AFTER it: the track reads the scroller's ref in
           its first layout effect, which React runs for an earlier sibling before this one's ref is
           attached. It also leaves the track just behind the prompter in the tab order, rather than
           behind every timestamp in the log. */}
       {track && <ScrollTrack scrollRef={ref} prompts={prompts} onJump={jump} now={now} onSave={onSave} reveal={reveal} onRevealed={onRevealed} />}
-      {pill && <button className="new-msgs-pill" onClick={scrollToBottom}><Icon name="arrowDown" size={12} /> New messages</button>}
+      {pill && <button className="pill new-msgs-pill" onClick={scrollToBottom}><Icon name="arrowDown" size={12} /> New messages</button>}
     </div>
   );
 }

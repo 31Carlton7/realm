@@ -1,25 +1,19 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { THEMES, themeModes } from "@realm/ui";
 import { CONTRAST_FLOOR, themeVars } from "@realm/ui/src/themes";
 import { parseOklch, srgb, srgbLuminance } from "@realm/contracts";
+import { readStyles } from "./test-utils/read-styles";
 
-function repoFile(rel: string): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
-  throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
-}
-const css = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 const RULES = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-  selectors: m[1]!.split(",").map((s) => s.replace(/\s+/g, " ").trim()),
+  selectors: m[1]!.split(/,(?![^()]*\))/).map((s) => s.replace(/\s+/g, " ").trim()),
   body: m[2]!,
 }));
 
 /** The value a disabled primary ends up with for `prop`: the rules that reach it, most specific
  *  last, the way the cascade settles it. */
 function settled(prop: string): string | null {
-  const chain = ["button:disabled", ".btn:disabled", ".btn.primary:disabled"];
+  const chain = ["button:disabled", ".btn:disabled", ".btn:is(.primary, .danger):disabled"];
   let value: string | null = null;
   for (const sel of chain) {
     for (const r of RULES.filter((x) => x.selectors.includes(sel))) {
@@ -41,8 +35,8 @@ function drawnContrast(ink: string, ground: string, alpha: number): number {
 describe("a disabled primary keeps its label", () => {
   it("is dimmed once, not twice", () => {
     /* MN-03: the faint label AND the 45% every disabled button takes, so "Create" on an empty New
-       space sheet measured about 1.5:1. THE MUTANT: the `opacity: 1` taken off `.btn.primary:disabled`. */
-    expect(settled("color")).toBe("var(--rl-text-faint)");
+       space sheet measured about 1.5:1. THE MUTANT: the `opacity: 1` taken off `.btn:is(.primary, .danger):disabled`. */
+    expect(settled("color")).toBe("var(--ink-3)");
     expect(Number(settled("opacity") ?? 1)).toBe(1);
   });
 
@@ -52,8 +46,8 @@ describe("a disabled primary keeps its label", () => {
     for (const t of THEMES) {
       for (const mode of themeModes(t.name)) {
         const v = themeVars(t.name, mode);
-        if (!v["--ink-3"]?.startsWith("oklch") || !v["--surface"]?.startsWith("oklch")) continue;
-        const ratio = drawnContrast(v["--ink-3"], v["--surface"], alpha);
+        if (!v["--ink-3"]?.startsWith("oklch") || !v["--prompter-ground"]?.startsWith("oklch")) continue;
+        const ratio = drawnContrast(v["--ink-3"], v["--prompter-ground"], alpha);
         if (ratio < CONTRAST_FLOOR.ink3) misses.push(`${t.name} ${mode}: ${ratio.toFixed(2)}`);
       }
     }

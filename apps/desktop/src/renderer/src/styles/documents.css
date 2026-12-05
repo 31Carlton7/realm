@@ -1,0 +1,620 @@
+
+/* ── Document panes (Plan 17 W1, re-skinned) ─────────────────────────────────
+   This block used to speak a token vocabulary that does not exist in Realm — `--rl-text-1`,
+   `--rl-text-2`, `--rl-text-3`, `--rl-radius-sm`, `--rl-warn`, not one of them ever defined. An
+   undefined custom property with no fallback is invalid at computed-value time, so every one of
+   those colours resolved to `inherit` and every one of those radii to ZERO: the documents pane was
+   rendering flat text on square corners while the rest of the app was ramped and rounded. That, far
+   more than the layout, is why it read as an imported package. Everything here now goes through the
+   same tokens as every other pane.
+
+   The tab strip is pane-local, not a layout surface: Plan 4 made the sidebar the single navigation
+   surface and one item per leaf, and these tabs stack FILES inside one workspace rather than items. */
+/* flex: 1 because .pane-slot is a flex ROW: without it the pane shrinks to content width and
+   floats in half the panel (caught by the live check's screenshot, invisible to jsdom).
+   position: relative because the open-a-file picker floats over the editor. */
+.documents-pane { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; height: 100%; min-height: 0; }
+
+/* No seam. The tab strip and the head bar below it are both chrome above the same content, and a
+   hairline under each ruled the pane twice in 60px — which, with the pane bar's own line above them,
+   made three horizontal rules before a single word of the document. The head keeps its seam because
+   it is the boundary between the chrome and the content; this one only separated chrome from more
+   chrome, and the tabs' own pill shapes already say where they end. */
+.documents-tabs {
+  display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 10px; overflow-x: auto;
+  flex: 0 0 auto; overflow-y: hidden; scrollbar-width: none;
+  background: var(--tabs-ground); border-bottom: var(--hairline-w) solid var(--line);
+}
+.documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; height: var(--btn-h); max-width: 220px; padding: 0 6px 0 10px;
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm);
+  --fill: transparent; background: var(--fill);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
+.documents-tab { color: var(--ink-2); }
+.documents-tab:hover { --fill: var(--fill-2); }
+.documents-tab[data-active] { --fill: var(--tab-on); box-shadow: var(--shadow-tab); color: var(--ink); }
+.documents-tab-label {
+  display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
+}
+.documents-tab[data-active] .documents-tab-label { color: var(--ink); }
+.documents-tab-label > svg, .documents-tab-label > .file-mark { flex: none; color: var(--ink-3); }
+.documents-tab[data-active] .documents-tab-label > svg, .documents-tab[data-active] .documents-tab-label > .file-mark { color: var(--ink-2); }
+.documents-tab-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.documents-tab-close { display: grid; place-items: center; width: 12px; height: 12px; flex: none; color: var(--ink-3); opacity: 0; }
+.documents-tab:hover .documents-tab-close, .documents-tab[data-active] .documents-tab-close { opacity: 1; }
+.documents-tab-close:hover { color: var(--ink); }
+/* Unsaved vs. needs-a-decision are different states and must not look alike: one resolves itself on
+   the autosave tick, the other waits for the user. */
+.documents-dot { width: 5px; height: 5px; border-radius: var(--r-pill); corner-shape: round; background: var(--ink-3); flex: 0 0 auto; }
+.documents-dot.conflict { background: var(--orange); }
+.documents-new { flex: 0 0 auto; margin-left: 2px; }
+
+/* The document's own bar: name, saved state, view toggle — one row, replacing a toolbar that said
+   "doc" and a status strip that repeated the path and the kind again underneath the editor. */
+.documents-head {
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; height: 48px; padding: 0 10px 0 16px;
+}
+.documents-head-glyph { display: none; }
+/* The name is a BUTTON, because it is the rename affordance: it has to invite a click on hover
+   without looking like a control at rest. */
+.documents-name {
+  min-width: 0; max-width: 340px; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+.documents-name:hover { background: var(--fill-2); }
+.documents-name-ext { color: var(--ink-3); }
+.documents-name-input {
+  min-width: 0; flex: 0 1 340px; height: 24px; padding: 0 6px; margin-left: -6px;
+  border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-2); color: var(--ink);
+  font-size: var(--t-small); font-weight: var(--t-weight-medium); outline: none; box-shadow: var(--ring-focus);
+}
+.documents-state { flex: none; }
+.documents-state[data-state="conflict"], .documents-state[data-state="missing"] { color: var(--orange); }
+/* The bar's end (viewers.css .bar .end): the view toggle, a divider, Show in Finder and More, 2 apart. */
+.documents-end { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; min-width: 0; }
+.documents-vr { width: 1px; height: 16px; background: var(--line); margin: 0 4px; flex: none; }
+.documents-modes { --documents-seg-inner: calc(var(--sq-sm) - 3px); display: inline-flex; gap: 2px; flex: none; height: 28px; padding: 2px;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: var(--fill-2); }
+.documents-modes button {
+  display: inline-flex; align-items: center; padding: 0 10px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
+  border-radius: var(--documents-seg-inner); corner-shape: superellipse(var(--sq-k));
+}
+.documents-modes button[aria-pressed="true"] { background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-control); }
+:root[data-mode="dark"] .documents-modes button[aria-pressed="true"] { background: var(--fill-3); }
+.documents-reveal, .documents-more { flex: none; }
+
+.documents-bar {
+  display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: var(--t-meta);
+  border-bottom: var(--hairline-w) solid var(--line); flex: 0 0 auto; color: var(--orange); background: var(--orange-tint);
+}
+.documents-bar > svg { flex: none; }
+.documents-bar span { flex: 1; min-width: 0; }
+.documents-bar .btn-quiet { flex: none; color: inherit; }
+/* A file from outside the space: a quiet line, not a warning — nothing is wrong, the pane only reads
+   it. Where it lives yields first (it is the unbounded part); what it is and the way out keep theirs. */
+.documents-outside {
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; padding: 5px 12px; font-size: var(--t-meta);
+  border-bottom: var(--hairline-w) solid var(--line); color: var(--ink-2);
+}
+.documents-outside > svg { flex: none; color: var(--ink-3); }
+.documents-outside-says { flex: none; }
+.documents-outside-where { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
+.documents-outside .btn-quiet { flex: none; }
+/* Outside the space the name is not the rename affordance, so it does not answer the pointer. */
+span.documents-name:hover { background: none; }
+.documents-error { padding: 8px 12px; font-size: var(--t-meta); color: var(--red); background: var(--red-tint); }
+
+.documents-editor { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+/* `minmax(0, 1fr)`, not `1fr`: a bare fraction's floor is its content's min-content width, so a file
+   with one long line made the column as wide as that line — the editor ran off the pane's right edge,
+   and the scroller inside it, already as wide as its content, had nothing to scroll. */
+.documents-surface { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; min-height: 0; }
+.documents-source {
+  width: 100%; height: 100%; resize: none; border: 0; outline: none; padding: 14px 18px;
+  background: transparent; color: var(--ink); font-family: var(--font-mono);
+  font-size: var(--t-small); line-height: var(--t-small-line); tab-size: 2;
+}
+
+/* The code editor's host. It carries a height for one specific reason: `code-theme.ts` sets the
+   CodeMirror editor to `height: 100%`, and 100% of an auto-height parent is zero — the editor would
+   mount, hold the right document, pass every jsdom test, and draw nothing. `min-height: 0` is the
+   usual grid-child rule, so a long file scrolls inside the pane instead of stretching it. No padding
+   here: CodeMirror owns its own gutter and content insets, and a second one would misalign them. */
+.documents-code { width: 100%; height: 100%; min-height: 0; }
+
+/* The open-a-file panel: a floating surface card over the editor, on the same shadow and the same
+   entrance as every other popover in the app — not a flat strip welded under the tab bar. */
+.documents-topbar { position: relative; flex: 0 0 auto; }
+/* The rows scroll INSIDE the surface, under its head, so the dissolve fades rows and never the
+   picker's own corner and shadow. */
+.documents-picker {
+  position: absolute; z-index: var(--z-popover); top: calc(100% + 4px); left: 12px; right: 12px; max-height: 60vh;
+  display: flex; flex-direction: column; overflow: hidden; padding: 4px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--canvas);
+  box-shadow: var(--shadow-float); animation: rl-menu-in var(--dur-picker-legacy) var(--spring-smooth);
+}
+.documents-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 6px 6px 10px; font-family: var(--font-mono); }
+.documents-picker-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; scroll-padding-block: 24px; }
+.documents-picker-list button {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; text-align: left;
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--ink); font-size: var(--t-small);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+.documents-picker-list button > .file-mark { color: var(--ink-3); }
+.documents-picker-list button:hover:not(:disabled) { background: var(--fill-2); }
+.documents-picker-list button:disabled { opacity: .4; cursor: default; }
+/* The home's tab: a glyph alone, so its label is padded evenly rather than for a word and a close. */
+.documents-home-tab:not([data-active]) { width: var(--h-sm); padding: 0; justify-content: center; }
+/* Resting, the Library is the approved ghost icon button (tokens.css .btn.icon.sm.ghost): 16px glyph, ink-2. */
+.documents-home-tab:not([data-active]), .documents-home-tab:not([data-active]) .documents-tab-label { gap: 6px; font-weight: var(--t-weight-medium); color: var(--ink-2); }
+.documents-home-tab:not([data-active]) .documents-tab-label > svg { color: var(--ink-2); }
+
+/* ── The documents pane's library (DocumentsHome.tsx) ───────────────────────
+   The Library's own item, in the pane: the bar (name, count, view, New), then the Library's search
+   with its Filter and Sort, then groups of files under heads. Rules are 31-docs-library.html and
+   docs-library.css, on the Library's tokens (`.library-items`); the search field, its buttons and the
+   view switch are the Library page's (library.css). The bar and the search stand OUTSIDE the
+   scroller, so they stay put while the lists move under them. */
+.docs-home { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: docs-home / inline-size; }
+.docs-lib .lib-bar { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; }
+.docs-lib .lib-bar .name { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); white-space: nowrap; }
+.docs-lib .lib-bar .meta { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.docs-lib .lib-bar .end { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.docs-lib .lib-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; height: 40px; }
+.docs-lib .lib-tools .desktop-search { flex: 1; min-width: 0; }
+/* Groups run to the pane's edges and scroll; a column so a pane with nothing on it can centre its message. */
+.docs-lib .lib-scroll { padding: 0 8px 24px; }
+.docs-home-scroll { flex: 1; min-height: 0; overflow-y: auto; display: block; --fade-h: 28px; --fade-top-h: 24px; }
+.docs-lib .lib-scroll > section { flex: none; }
+.docs-lib .lib-h.cols { grid-template-columns: 40px minmax(0, 1fr) 116px 52px; }
+.docs-lib .lib-h .end { margin-left: auto; }
+.docs-lib .gi .glass-more.attach { right: 38px; }
+.docs-lib .attach[aria-pressed="true"] { color: var(--library-accent); }
+/* In the next message, the control stays, and the time gives way to it as it does under the pointer. */
+.docs-lib .li:has(.attach[aria-pressed="true"]) .acts { display: flex; }
+.docs-lib .li:has(.attach[aria-pressed="true"]) .when { visibility: hidden; }
+.docs-lib .gi:has(.attach[aria-pressed="true"]) .glass-more.attach { display: grid; }
+.docs-lib .lib-grid { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
+.docs-lib .lib-bar .icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: var(--t-weight-medium); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); }
+.docs-lib .lib-h.cols .c svg { flex: none; }
+/* The mockup leaves these two buttons on the browser's own button font (Arial 13.33px, normal), and the port matches it. */
+.docs-lib .search-action { font-family: Arial; font-size: 13.3333px; line-height: normal; }
+.docs-lib .lib-bar .vr { width: 1px; height: 16px; background: var(--library-line); margin: 0 4px; flex: none; }
+.docs-lib .search-action .cnt {
+  position: absolute; top: -3px; right: -3px; display: grid; place-items: center; min-width: 16px; height: 16px; padding-inline: 3px;
+  border-radius: var(--r-pill); background: var(--accent-fill); color: var(--on-media); font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-variant-numeric: tabular-nums;
+}
+/* Active filters: one row of removable chips, then the count, then Clear at the row's end. */
+.docs-lib .lib-active { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 16px; }
+.docs-lib .lib-active .chip {
+  display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 4px 0 8px; white-space: nowrap;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); background: var(--library-fill-2);
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); box-shadow: var(--library-shadow-control);
+}
+.docs-lib .lib-active .chip > svg { color: var(--library-ink-3); }
+.docs-lib .lib-active .chip .x { width: 20px; height: 20px; display: grid; place-items: center; color: var(--library-ink-3); border-radius: var(--r-pill); }
+.docs-lib .lib-active .chip .x:hover { color: var(--library-ink); background: var(--library-fill-3); }
+.docs-lib .lib-active .count { margin-left: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.docs-lib .lib-active .count b { font-weight: var(--t-weight-medium); color: var(--library-ink); }
+.docs-lib .lib-active .btn { margin-left: auto; }
+/* The two menus' rows: a count at the row's end, ahead of the tick. */
+.library-search-menu .n { margin-left: auto; padding-left: 10px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; }
+/* Folders: a row in a list, a compact card in a grid, its fill only. */
+.docs-lib .lib-folders { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px; padding: 0 8px 6px; }
+.docs-lib .gf {
+  position: relative; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 12px 0 8px; background: var(--library-fill-1);
+  border-radius: var(--library-sq-md); corner-shape: var(--library-corner);
+}
+.docs-lib .gf:hover { background: var(--library-fill-2); }
+.docs-lib .gf .ft { width: 36px; height: 36px; background: var(--library-fill-2); }
+.docs-lib .gf .txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.docs-lib .gf .nm { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.docs-lib .gf .meta { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; }
+.docs-lib .folder-name { width: 100%; min-width: 0; height: 24px; padding: 0 6px; margin: -3px 0; font: inherit; font-weight: var(--t-weight-medium); color: var(--library-ink); background: var(--library-canvas); border: 0; border-radius: var(--r-xs); outline: var(--library-outline-focus); }
+/* Empty, sized for the pane: the message, then a drop area that takes files. */
+.docs-lib .lib-empty { flex: 1; display: grid; place-items: center; padding-bottom: 72px; }
+.docs-lib .lib-empty .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.docs-lib .lib-empty .empty .tile { width: 52px; height: 52px; display: grid; place-items: center; color: var(--library-ink-2); background: var(--library-fill-1); border-radius: var(--library-sq-md); corner-shape: var(--library-corner); }
+.docs-lib .lib-empty .empty .title { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); }
+.docs-lib .lib-empty .empty .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-2); max-width: 320px; }
+.docs-lib .lib-empty .empty .acts { display: flex; gap: 8px; margin-top: 4px; }
+.docs-lib .drop {
+  margin-top: 20px; width: 360px; max-width: 100%; height: 96px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--library-sq-lg); corner-shape: var(--library-corner);
+}
+.docs-lib .drop[data-dragover] { color: var(--library-ink); border-color: var(--library-accent); }
+.docs-home-note { margin: 0; padding: 2px 14px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--library-ink-2); text-wrap: pretty; }
+.docs-home-more { margin: 2px 0 0 14px; }
+/* A side pane is about 320px: the maker's column gives way first, as the Library page's do. */
+@container docs-home (max-width: 400px) {
+  .docs-lib .lib-h.cols { grid-template-columns: 40px minmax(0, 1fr) 52px; }
+  .docs-lib .li { grid-template-columns: 40px minmax(0, 1fr) 52px; }
+  .docs-lib .li .who, .docs-lib .lib-h.cols .c:not(.r) { display: none; }
+}
+.new-doc-menu { min-width: 300px; max-width: min(400px, calc(100vw - 24px)); }
+/* "Code file…": a name, the languages that set its extension, and what the name will open as. */
+.code-file-prompt { width: 300px; max-width: calc(100vw - 24px); padding: 6px; }
+.code-file-name { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 4px 4px 8px; }
+.code-file-head { font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
+.code-file-name > .search-field { --search-h: 30px; }
+.code-file-languages { flex: 0 1 auto; min-height: 0; max-height: 224px; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; }
+.code-file-language { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: var(--t-small); color: var(--ink); }
+.code-file-language:hover { background: var(--fill-2); }
+.code-file-language[aria-selected="true"] { background: var(--fill-3); }
+.code-file-language-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-file-language-ext { flex: none; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.code-file-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 4px 2px; }
+.code-file-says { flex: 1; min-width: 0; margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.code-file-says[data-tone="warning"] { color: var(--orange); }
+
+/* ── Rich markdown editor (Plan 17 W2) ───────────────────────────────────── */
+.documents-rich { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.documents-rich-toolbar {
+  display: flex; align-items: center; gap: 2px; padding: 0 12px; height: 40px; flex: 0 0 auto;
+  border-bottom: var(--hairline-w) solid var(--line);
+}
+.documents-rich-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--line); flex: none; }
+.documents-h { width: auto; padding: 0 7px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+/* The scroller. `EditorContent`'s own wrapper, which used to have no sizing at all — so the surface
+   inside it grew to its content and the pane scrolled nothing. `min-height: 0` is the half that
+   matters: a flex item's default `min-height: auto` refuses to shrink below its content, which is
+   exactly how a bounded column ends up 4148px tall. */
+.documents-rich-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+/* A grid item is `min-height: auto` too, and this one holds the editor. Without this the whole chain
+   above it can be bounded and the document still overflows the pane. */
+.documents-surface > * { min-height: 0; }
+.documents-rich .tiptap, .documents-rich-surface { outline: none; padding: 28px 40px; }
+/* Soft line breaks are preserved as real newlines in the model, so they must render as breaks. */
+.documents-rich-surface { white-space: pre-wrap; font-family: var(--font-content); line-height: calc(var(--t-read-line) + 1em * var(--lh-shift)); font-size: var(--t-read); }
+.documents-rich-surface > * + * { margin-top: 0.7em; }
+.documents-rich-surface :is(h1, h2, h3) { text-wrap: balance; color: var(--ink); }
+.documents-rich-surface h1 { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
+.documents-rich-surface h2 { font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
+.documents-rich-surface h3 { font-size: var(--t-read); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-body); }
+.documents-rich-surface ul, .documents-rich-surface ol { padding-left: 1.4em; }
+/* The markers, which the base reset takes off every list: a numbered step read as an indented
+   paragraph with nothing to say it was the first of two. */
+.documents-rich-surface ul { list-style: disc; }
+.documents-rich-surface ol { list-style: decimal; }
+.documents-rich-surface li > p { margin: 0; }
+.documents-rich-surface li::marker { color: var(--ink-3); }
+.documents-rich-surface blockquote { border-left: 2px solid var(--line-strong); padding-left: 0.9em; color: var(--ink-2); }
+/* A link is the transcript's: colour and weight, the underline on hover. */
+.documents-rich-surface a { color: var(--accent); font-weight: var(--t-weight-medium); text-decoration: none; }
+.documents-rich-surface a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.documents-rich-surface hr { margin: 1.4em 0; border: 0; border-top: var(--hairline-w) solid var(--line-strong); }
+/* The transcript's inline code: the ink's tint, on the chip rung. */
+.documents-rich-surface code { font-family: var(--font-mono); font-size: var(--t-small); background: var(--fill-1); padding: 0.1em 0.3em; border-radius: var(--r-xs); }
+/* The surface wraps (`pre-wrap`) and a fence must not: code is columns, so a wide block scrolls sideways
+   inside itself while the prose around it keeps wrapping. */
+.documents-rich-surface pre { background: var(--fill-1); padding: 10px 12px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); overflow: auto; tab-size: 2; }
+/* The one fence still drawn bare is a drawn block's source while it is edited, and that pre is both the
+   rounded box and the scroller. Its inset is a transparent border instead of padding: the tint paints
+   under a border, the bars run along the padding box inside it, and that box's corners are the curve
+   less the border (1px by 3px), so the bars stay clear of the curve the reader sees. */
+.documents-rich-surface .ui-block-node-code { padding: 0; border: solid transparent; border-width: 10px 12px; }
+/* A fence drawn as the transcript's panel (documents/UiBlockNode.tsx): the panel is the ground, and
+   the code inside it sits on the panel's own inset. */
+.documents-rich-surface .md-code { margin: 0.9em 0; }
+.documents-rich-surface .md-code pre { margin: 0 18px; padding: 4px 0 12px; border-radius: 0; background: none; font-size: var(--t-small); line-height: calc(var(--t-small-line) + 1em * var(--lh-shift)); }
+/* Through the editor's own root: ProseMirror's stylesheet sets `pre-wrap` on every `pre` at this
+   rule's weight, and loads after it. */
+.documents-rich .documents-rich-surface pre { white-space: pre; overflow-wrap: normal; }
+.documents-rich-surface pre code { background: none; padding: 0; }
+.documents-rich-surface img { max-width: 100%; height: auto; border-radius: var(--r-panel); corner-shape: var(--corner-lg); outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+/* Tables are the transcript's card (`.md-table`, session.css), drawn by `TableCard`. */
+/* ProseMirror's own cell-selection overlay, tinted to the theme rather than its default blue. */
+.documents-rich-surface .selectedCell::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.documents-rich-surface td { position: relative; }
+/* Content the schema cannot represent (tables, HTML, front-matter): shown as its exact source, and
+   preserved byte-for-byte on save rather than edited here. */
+.documents-raw {
+  font-family: var(--font-mono); font-size: var(--t-meta); white-space: pre;
+  overflow-x: auto; padding: 8px 10px; border: 1px dashed var(--line);
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--ink-2); background: var(--fill-1);
+}
+.documents-rich-surface .ProseMirror-selectednode { outline: 2px solid var(--accent); }
+
+/* ── Sheet editor (Plan 17 W3) ───────────────────────────────────────────── */
+.sheet-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.sheet-formula-bar {
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px; flex: 0 0 auto;
+  border-bottom: var(--hairline-w) solid var(--line); font-size: var(--t-meta);
+}
+.sheet-cellref { min-width: 40px; font-family: var(--font-mono); color: var(--ink-2); }
+.sheet-rawvalue { flex: 1; font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-addcol { flex: none; }
+.sheet-grid { flex: 1; min-height: 0; }
+.sheet-cell { padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; font-size: var(--t-small); }
+.sheet-cell[data-formula] { color: var(--accent); }
+.sheet-cell[data-error] { color: var(--red); }
+.sheet-cell-input {
+  width: 100%; height: 100%; border: 0; outline: none; padding: 0 8px; background: transparent;
+  color: var(--ink); font: inherit; font-size: var(--t-small); font-family: var(--font-mono);
+}
+/* Re-skin the grid onto the flat token set. DESCENDANT selectors, not `.sheet-grid.dsg-container`:
+   the library's className lands on a wrapper, so the compound form matched nothing and the grid
+   rendered light-themed inside the dark app (caught by the live check's screenshot). */
+.sheet-editor .dsg-container {
+  --dsg-border-color: var(--line);
+  --dsg-selection-border-color: var(--accent);
+  --dsg-selection-background-color: var(--accent-tint);
+  --dsg-header-text-color: var(--ink-2);
+  --dsg-header-active-text-color: var(--ink);
+  --dsg-cell-background-color: var(--canvas);
+  --dsg-header-background-color: var(--fill-1);
+  --dsg-scroll-shadow-color: transparent;
+  background: var(--canvas); border: none;
+  color: var(--ink);
+}
+.sheet-editor .dsg-add-row {
+  background: var(--canvas); border: none; border-top: var(--hairline-w) solid var(--line);
+  color: var(--ink-2); padding: 7px 12px;
+}
+.sheet-editor .dsg-add-row button, .sheet-editor .dsg-add-row input {
+  background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-hairline);
+  border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font: inherit; font-size: var(--t-micro);
+}
+.sheet-editor .dsg-input { background: transparent; color: var(--ink); }
+
+/* ---- Plan 22: previews, lecture sheets ---------------------------------------------------- */
+.documents-frame { width: 100%; height: 100%; border: 0; background: var(--canvas); display: block; }
+/* The guides kept alive behind the other tabs (DocumentsPane). The one shown takes the editor's place
+   in the pane's column; the others are stacked in the same cell, out of sight. With none shown the
+   layer leaves the column and lies over the pane, still laid out: a frame given no size, or hidden by
+   display, can come back with its page re-laid and its reader somewhere else. */
+.documents-guides { flex: 1 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.documents-guides:not([data-shown]) { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.documents-guide { grid-area: 1 / 1; min-height: 0; }
+.documents-guide:not([data-shown]) { visibility: hidden; pointer-events: none; }
+
+/* ── PDFs (PdfView.tsx) ──────────────────────────────────────────────────
+   Pages are white paper on the PANE's own ground — what every other document stands on — not on the
+   slate Chromium's viewer brought with it. The column is spaced by the page grid (24 above the first
+   page and below the last, 16 between), never by rules; the numbers live in pdf-layout.ts, which
+   places every page. The scroller does NOT dissolve: the dissolve is a mask, and over a white sheet it
+   fades the paper into the window's material, which drew a grey band across the top and foot of every
+   page in view. A page passing a fixed edge is simply cut there, as it is in Preview. */
+.pdf-body { position: relative; display: flex; min-height: 0; min-width: 0; background: var(--canvas); }
+.pdf-view { flex: 1 1 auto; min-width: 0; position: relative; overflow: auto; background: var(--canvas); outline: none; }
+.pdf-view:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
+.pdf-pages { position: relative; }
+/* A page not yet drawn is a sheet of the frame's tone at the page's size — no spinner, no shimmer. Once
+   drawn it is paper: the object shadow a file wears wherever it is shown, and the picture outline
+   (white at low alpha on dark, black on light) drawn over its edge, so a white page on the light
+   ground still has one. Pages are never inverted for dark mode: the file is the file. */
+.pdf-page { position: absolute; overflow: hidden; border-radius: var(--r-xs); background: var(--page);
+  outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+.pdf-page[data-painted] { background: #fff; box-shadow: var(--rl-object-shadow); }
+:root[data-mode="light"] .pdf-page { --picture-outline: oklch(0 0 0 / 0.14); }
+/* On the light face the pane's canvas is near-white too, and white paper on it had no edge at all
+   (255 on 249, the outline the only line). Light PDFs stand on the frame — the ground a step under
+   the canvas that wells and the sidebar use — so the sheet reads by its fill before its outline. The
+   placeholder sheet takes the canvas in exchange, so it still reads against that ground. */
+:root[data-mode="light"] :is(.pdf-body, .pdf-view, .pdf-strip:not([data-floating])) { background: var(--page); }
+:root[data-mode="light"] .pdf-page:not([data-painted]), :root[data-mode="light"] .pdf-thumb-page:not([data-painted]) { background: var(--canvas); }
+/* The first paint fades in where it lands; a redraw at a new zoom swaps in with no fade at all. */
+.pdf-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  transition: opacity var(--dur-fast) var(--ease-out); }
+.pdf-page:not([data-painted]) .pdf-canvas { opacity: 0; }
+/* pdf.js's text layer: transparent text laid exactly over the drawn glyphs, so a drag selects and
+   copies the page's own words. These are pdf.js's own rules (web/pdf_viewer.css), less the parts of
+   its viewer Realm does not use; the find marks are kept out of the positioning they would inherit. */
+.textLayer { position: absolute; inset: 0; overflow: clip; text-align: initial; line-height: 1; opacity: 1;
+  text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: var(--z-local-overlay);
+  --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.textLayer :is(span, br):not(.pdf-hit) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+.textLayer > :not(.markedContent, .pdf-hit), .textLayer .markedContent span:not(.markedContent, .pdf-hit) {
+  z-index: var(--z-local-overlay); --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer span[role="img"] { user-select: none; }
+.textLayer br::selection { background: transparent; }
+.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: var(--z-local-base); user-select: none; }
+.textLayer.selecting .endOfContent { top: 0; }
+/* Find's hits, laid on the paper. Both faces show a white page, so both take the same marks: the
+   accent at two strengths, the current hit the stronger. */
+.pdf-hit { border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.pdf-hit[data-current] { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.pdf-links { position: absolute; inset: 0; z-index: var(--z-local-control); pointer-events: none; }
+.pdf-link { position: absolute; pointer-events: auto; border-radius: var(--r-xs); }
+.pdf-link:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* The page strip: a column on the pane's own ground beside the pages, told apart by being its own
+   scroller rather than by a rule. Narrow, it is a sheet over the pages and takes a sheet's lift. */
+.pdf-strip { flex: none; width: 132px; overflow: auto; display: flex; flex-direction: column; align-items: center;
+  gap: 12px; padding: 24px 0; background: var(--canvas); }
+.pdf-strip[data-floating] { position: absolute; z-index: var(--z-local-floating); inset: 0 auto 0 0; background: var(--canvas); box-shadow: var(--shadow-float); }
+.pdf-thumb { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: none; background: none; }
+.pdf-thumb-page { position: relative; display: block; overflow: hidden; border-radius: var(--r-xs); background: var(--page);
+  outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+.pdf-thumb-page[data-painted] { background: #fff; box-shadow: var(--rl-object-shadow); }
+/* The page being read is the selection, and selection is the accent: a ring outside the sheet,
+   changing at once as the reader moves. */
+.pdf-thumb[aria-current="page"] .pdf-thumb-page { box-shadow: var(--shadow-selection); }
+.pdf-thumb-number { font-size: var(--t-micro); line-height: var(--t-micro-line); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.pdf-thumb[aria-current="page"] .pdf-thumb-number { color: var(--ink); }
+.pdf-thumb:focus-visible { outline: none; }
+.pdf-thumb:focus-visible .pdf-thumb-page { outline: var(--outline-focus); outline-offset: 2px; }
+.pdf-message { display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center;
+  font-size: var(--t-small); color: var(--ink-2); background: var(--canvas); }
+.pdf-message p { margin: 0; max-width: 52ch; }
+
+/* The viewer's controls, in the document's own head row where other kinds keep Rich | Source. */
+.documents-head-tools { flex: none; display: flex; align-items: center; min-width: 0; }
+.pdf-tools { display: flex; align-items: center; gap: 8px; }
+.pdf-tools-page, .pdf-tools-zoom, .pdf-find { display: flex; align-items: center; gap: 2px; }
+.pdf-tools-of { padding: 0 4px 0 2px; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+.pdf-page-field, .pdf-find-field {
+  height: 24px; padding: 0 6px; border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-2);
+  box-shadow: var(--shadow-hairline); color: var(--ink); font: inherit; font-size: var(--t-meta); outline: none; }
+.pdf-page-field { width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
+.pdf-page-field:focus, .pdf-find-field:focus { box-shadow: var(--ring-focus-field); }
+.pdf-find-glyph { flex: none; margin-right: 4px; color: var(--ink-3); }
+.pdf-find-field { width: 160px; }
+.pdf-find-count { padding: 0 6px; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+.pdf-tools-fit { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+  font-size: var(--t-meta); color: var(--ink-2); white-space: nowrap;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
+.pdf-tools-fit:hover { background: var(--fill-2); color: var(--ink); transition: none; }
+/* ── Quick Look renders (QuickLookView.tsx) ──────────────────────────────
+   A picture of a document, on the same slate ground Chromium's PDF viewer uses — a rendered page is
+   white, and floating a white sheet on the pane's own dark ground reads as a broken layout rather
+   than as a document. The scroller is the wrapper, so a tall render scrolls rather than shrinking to
+   fit a pane and becoming unreadable. */
+/* On the PANE's own ground, not the slate the PDF viewer uses.
+   Quick Look renders in the user's system appearance — measured: a Mac in Dark mode returns an
+   opaque rgb(30,30,30) page, and `qlmanage` has no flag to ask for anything else. So the render
+   already agrees with the app's mode, and a fixed slate behind it would be a third tone between the
+   pane and a page that already matches it. The Finder previews these files the same way. */
+.ql-view { overflow: auto; background: var(--canvas); display: flex; flex-direction: column; align-items: center;
+  gap: 12px; padding: 16px; }
+/* A picture sits in the middle of the pane, not against its top with the empty space under it. `safe`
+   keeps a picture taller than the pane at its own top, so it scrolls from there instead of having its
+   top cut off above the scroller. A document drawn as a page stays at the top: it is a page. */
+.ql-view[data-picture] { justify-content: safe center; }
+/* Width-constrained, never height-constrained: legibility is a function of how wide the text renders,
+   and a page scaled to fit the pane's height is a page nobody can read.
+
+   The render is OPAQUE edge to edge — `qlmanage -t` letterboxes into a square and fills it — so the
+   element's box really is the page's box, and the app's standard image outline is what gives it an
+   edge against a ground of the same tone. */
+.ql-page { max-width: min(100%, 900px); height: auto; border-radius: var(--r-xs);
+  outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+.ql-note { margin: 0; max-width: 62ch; text-align: center; font-size: var(--t-meta); line-height: var(--t-meta-line);
+  color: var(--ink-3); }
+.sheet-lede { margin: 0; font-size: var(--t-small); color: var(--ink-2); line-height: var(--t-small-line); }
+.sheet-lede code { font-size: var(--t-meta); }
+/* Share as web page (ShareSheet): the switches as one settings card under the lede, the file's size
+   at the far end of the foot from Save, read before it is pressed. */
+.share-sheet-options { margin-top: 16px; }
+.share-sheet-reading { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.share-sheet-note { margin: 12px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: pretty; }
+.share-sheet-note[data-tone="danger"] { color: var(--red); }
+/* Move this session (MoveSheet): the two ends as a pair of labelled lines, then what goes and what
+   stays as quiet lists under caption heads, then the one switch as a settings card. */
+.move-sheet { gap: var(--sp-4); }
+.move-ends { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; align-items: baseline; margin: 0; }
+.move-ends dt { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.move-ends dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); }
+.move-name { color: var(--ink); font-weight: var(--t-weight-medium); }
+.move-path { flex-basis: 100%; min-width: 0; font-family: var(--font-mono); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.move-branch { font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink-2); }
+.move-new { color: var(--ink); font-weight: var(--t-weight-medium); }
+.move-group-head { margin: 0 0 6px; font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); color: var(--ink-2); }
+.move-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.move-list li { display: flex; align-items: baseline; gap: 8px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); text-wrap: pretty; }
+.move-list li > svg { flex: none; align-self: center; color: var(--ink-3); }
+.move-list[data-stays] li { color: var(--ink-2); }
+.move-list code { font-size: var(--t-meta); }
+.move-sheet .share-sheet-note { margin: 0; }
+.move-pending { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.share-sheet-status { flex: 1; min-width: 0; align-self: center; margin: 0 8px 0 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2);
+  font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lecture-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow: auto; --fade-h: 24px; --fade-top-h: 24px; }
+.lecture-row {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+  background: none; color: var(--ink); font: inherit; text-align: left;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+.lecture-row:hover:not(:disabled) { background: var(--fill-2); }
+.lecture-row:disabled { opacity: 0.6; cursor: default; }
+.lecture-row[data-imported] .lecture-title { color: var(--ink-2); }
+.lecture-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lecture-meta { flex: 0 0 auto; font-size: var(--t-micro); }
+.lecture-action { flex: 0 0 auto; font-size: var(--t-micro); color: var(--accent); }
+.plynn-result p { margin: 0 0 8px; font-size: var(--t-small); }
+.plynn-paths { margin: 0 0 8px; padding-left: 18px; font-size: var(--t-meta); }
+/* The filter and sort menus' widths, and their tick on the ink the mockup draws it in. */
+.menu.library-search-menu.lib-filter { width: 264px; }
+.menu.library-search-menu.lib-sort { width: 224px; }
+.library-search-menu:is(.lib-filter, .lib-sort) .menu-check { color: var(--library-ink-2); }
+/* The pane's small buttons: the empty state's actions and Clear. */
+.docs-lib .btn.sm {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h-sm); padding: 0 8px;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); white-space: nowrap;
+  border: 0; background: none; color: var(--library-ink); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+}
+.docs-lib .btn.sm.secondary { --fill: var(--library-fill-2); box-shadow: var(--library-shadow-control); }
+.docs-lib .btn.sm.ghost { color: var(--library-ink-2); }
+
+/* ── The document column (31-documents-pane .doc) ──────────────────────────── */
+.documents-rich-surface { max-width: 680px; caret-color: var(--accent); }
+.documents-rich-surface > * + * { margin-top: 0; }
+.documents-rich-surface > * { margin-bottom: 12px; }
+.documents-rich-surface h1 { margin-bottom: 12px; letter-spacing: -0.01em; }
+.documents-rich-surface h2 { margin: 24px 0 8px; letter-spacing: -0.01em; }
+.documents-rich-surface p { color: var(--ink); }
+.documents-rich-surface code { font: 500 13px/1 var(--font-mono); padding: 3px 6px; background: var(--fill-2); }
+.documents-rich-surface ul, .documents-rich-surface ol { margin-left: 20px; padding-left: 0; }
+.documents-rich-surface li { margin-bottom: 4px; padding-left: 4px; }
+.documents-rich-surface pre { font: 400 13px/20px var(--font-mono); padding: 14px 16px; border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.documents-rich-surface ::selection { background: var(--accent-tint); }
+
+/* ── The PDF stage (31-documents-pane .pdfstage, .pdfbar) ──────────────────── */
+.pdf-body, :root[data-mode="light"] :is(.pdf-body, .pdf-view) { background: var(--fill-1); }
+.pdf-view { background: transparent; }
+.pdf-glassbar {
+  position: absolute; z-index: var(--z-local-overlay); bottom: 16px; left: 50%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 2px; padding: 4px;
+  background: color-mix(in srgb, var(--canvas) 62%, transparent); backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--shadow-pdf-glassbar);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+}
+:root[data-mode="light"] .pdf-glassbar { background: color-mix(in srgb, var(--canvas) 78%, transparent); }
+.pdf-glassbar .icon-btn { color: var(--ink); }
+.pdf-glassbar .pdf-tools-of, .pdf-glassbar .pdf-glass-val { min-width: 48px; text-align: center; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink); padding: 0; background: none; border: 0; }
+.pdf-glass-vr { width: 1px; height: 16px; background: var(--line); margin: 0 4px; flex: none; }
+.pdf-glassbar .pdf-tools-page { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 48px; }
+.pdf-glassbar .pdf-page-field { width: 2ch; height: auto; padding: 0; background: none; box-shadow: none; font: inherit; text-align: right; }
+.pdf-glassbar .pdf-page-field:focus { box-shadow: none; }
+.pdf-glassbar .pdf-tools-of { min-width: 0; }
+.pdf-glassbar .pdf-glass-val { min-width: 48px; height: auto; padding: 0; border-radius: 0; background: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+
+:root[data-mode="dark"] { --shadow-pdf-glassbar: inset 0 0 0 0.5px rgb(255 255 255 / 0.10), var(--shadow-float); }
+:root[data-mode="light"] { --shadow-pdf-glassbar: inset 0 0 0 0.5px rgb(0 0 0 / 0.06), var(--shadow-float); }
+
+/* The fence is the transcript's panel (UiBlockNode): in the document column it takes the column's own
+   rhythm, the mockup's 14 and 16 inset and its 20px lines. */
+.documents-rich-surface .md-code { margin: 0 0 12px; }
+.documents-rich-surface .md-code pre { margin: 0 16px; padding: 14px 0; font: 400 13px/20px var(--font-mono); }
+.documents-state.t-xs { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
+.documents-rich-surface .md-code { position: relative; padding-bottom: 0; border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.documents-rich-surface .md-code-head { position: absolute; top: 4px; right: 4px; min-height: 0; padding: 0; }
+.documents-rich-surface pre code { line-height: inherit; font-weight: inherit; }
+.documents-rich-surface .md-code pre { color: var(--ink); }
+
+/* The approved buttons (tokens.css .btn.icon.sm.ghost) in the document's bar, formatting bar and PDF bar. */
+:is(.documents-head, .documents-rich-toolbar, .pdf-glassbar) .icon-btn, .documents-new.icon-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 28px; height: 28px;
+  font-weight: var(--t-weight-medium); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.documents-rich-toolbar .documents-h { display: inline-flex; width: auto; padding: 0 7px; }
+.documents-state.t-xs { letter-spacing: normal; color: var(--ink-3); }
+.pdf-glassbar .pdf-page-field { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.pdf-glassbar .pdf-tools-of { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+:root[data-mode="light"] :is(.pdf-body, .pdf-view) { background: var(--fill-1); }
+:root[data-mode="light"] .pdf-view { background: transparent; }
+.pdf-glassbar .pdf-tools-page { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+
+/* The open files in the pane bar's own strip (strip-slot.ts): one row of tabs, as 31-documents-pane
+   draws it — the Library book, the files, the + — with the bar's own controls after it. The strip
+   gives up its own row (height, ground, hairline) and takes the bar's slack. */
+.panel-strip-slot { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; }
+.panel:not([data-tabbed]) .panel-strip-slot { --tab-on: var(--fill-3); }
+:root[data-mode="light"] .panel:not([data-tabbed]) .panel-strip-slot { --tab-on: var(--canvas); }
+.panel-strip-slot > .documents-tabs { flex: 1 1 auto; min-width: 0; height: auto; padding: 0; background: none; border-bottom: 0; }
+.panel-bar[data-files] { gap: 4px; }
+
+/* The formatting bar's Link field: the code-review popover's surface, one input wide. */
+.documents-link-pop { width: 280px; gap: 8px; padding: 8px; }
+.documents-link-pop input { width: 100%; }

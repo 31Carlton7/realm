@@ -50,8 +50,6 @@ describe("menus on the phone", () => {
 
   it("leave only the named settings pickers to iOS", () => {
     expect(sites(/\.pickerStyle\(\.menu\)/)).toEqual([
-      // A session's reasoning level, in its settings sheet.
-      "Views/ComposerSettings.swift SettingsForm",
       // Settings' list style and space order.
       "Views/SettingsView.swift ChoiceStyle",
     ]);
@@ -70,13 +68,6 @@ describe("menus on the phone", () => {
     expect(bare).toEqual([]);
   });
 
-  it("leave Home's subtitle to the profile switcher, which draws it under its own title", () => {
-    // Set on the bar as well, the bar draws the Mac's line a second time under the switcher.
-    expect(sites(/\.navigationSubtitle\(/).filter((site) => site.startsWith("Views/HomeView.swift"))).toEqual([
-      "Views/HomeView.swift ProfileSwitcher",
-    ]);
-  });
-
   it("keep the large-content viewer off a button whose long press opens its menu", () => {
     // At the accessibility sizes the viewer's long press wins, and Queue and Steer never open.
     const composer = sources.find(({ path }) => path === "Views/ComposerView.swift")!.text;
@@ -93,7 +84,7 @@ describe("menus on the phone", () => {
       "Views/ComposerView.swift PrimaryButton",
       "Views/ComposerSettings.swift ModeMenu",
       "Views/SessionActions.swift SessionMenu",
-      "Views/HomeView.swift ProfileSwitcher",
+      "Views/HomeWork.swift HomeHeader",
       "Views/HomeView.swift ViewOptionsMenu",
       "Views/NewSessionSheet.swift SpaceChip",
       "Views/NewSessionSheet.swift AgentChip",
@@ -109,17 +100,18 @@ describe("Realm's menu", () => {
   const panel = menu.slice(menu.indexOf("struct RealmMenuPanel"), menu.indexOf("struct MenuColumn"));
 
   it("stands on the solid surface, with no glass or material behind it", () => {
-    expect(panel).toContain(".background(Fill.card, in: shape)");
+    expect(panel).toContain(".background(Fill.floating, in: shape)");
     expect(menu).not.toMatch(/Material|glassEffect|\.blur\(|UIVisualEffectView|UIBlurEffect/);
   });
 
-  it("floats over what opened it, with the shared lift under its own deeper shadow", () => {
-    expect(panel).toMatch(/\.shadow\(color: \.black\.opacity\(0\.1\), radius: 24, y: 10\)\s*\.floatingLift\(\)/);
+  it("floats over what opened it with the shared lift", () => {
+    expect(panel).toContain(".floatingLift()");
+    expect(panel).not.toContain(".shadow(");
   });
 
   it("draws the chosen row's check in the row's own ink, not the accent", () => {
     const choice = menu.slice(menu.indexOf("private struct MenuToggleRow"), menu.indexOf("private struct MenuRowLook"));
-    expect(choice).toContain('Image(systemName: "checkmark")');
+    expect(choice).toContain('Hugeicon("check"');
     expect(choice).not.toMatch(/foregroundStyle|\.tint\(|Palette\./);
   });
 

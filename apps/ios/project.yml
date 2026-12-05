@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: "6.0"
     DEVELOPMENT_TEAM: FY9QB79VAP
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "2.25.0"
+    MARKETING_VERSION: "3.0.0"
     # The release script overrides this per build; Info.plist reads it as CFBundleVersion.
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
@@ -55,6 +55,12 @@ targets:
         # Palette.swift names the colours; generated symbols would collide with SwiftUI's red and green.
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: NO
+      configs:
+        # Hot reload in the simulator (skills/ios-hot-reload): functions an injected file can replace,
+        # and a build log that says how to recompile one. The library itself is never linked.
+        Debug:
+          OTHER_LDFLAGS: ["$(inherited)", "-Xlinker", "-interposable"]
+          EMIT_FRONTEND_COMMAND_LINES: YES
   RealmNotificationService:
     type: app-extension
     platform: iOS
@@ -79,6 +85,7 @@ targets:
       - path: Realm/Theme/Palette.swift
       - path: Realm/Theme/Surfaces.swift
       - path: Realm/Theme/EmptyState.swift
+      - path: Realm/Theme/Hugeicon.swift
       - path: Realm/Assets.xcassets
     dependencies:
       - package: RealmKit
@@ -103,6 +110,7 @@ targets:
       - path: Realm/Theme/Palette.swift
       - path: Realm/Theme/Surfaces.swift
       - path: Realm/Theme/TeammateMark.swift
+      - path: Realm/Theme/Hugeicon.swift
       - path: Realm/Assets.xcassets
     dependencies:
       - package: RealmKit

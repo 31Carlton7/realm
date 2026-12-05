@@ -470,6 +470,18 @@ public struct MobileAPI: Sendable {
         return try await connection.call("space.sessions", params: Params(id: id, offset: offset, limit: limit), as: SpaceSessions.self)
     }
 
+    public func workSessions(profileId: String?, spaceId: String?, section: WorkSection?, offset: Int = 0) async throws -> SpaceSessions {
+        struct Params: Encodable, Sendable {
+            let profileId: String?
+            let spaceId: String?
+            let section: WorkSection?
+            let offset: Int
+        }
+        return try await connection.call("work.sessions",
+                                         params: Params(profileId: profileId, spaceId: spaceId, section: section, offset: offset),
+                                         as: SpaceSessions.self)
+    }
+
     /// The session's model, reasoning, mode and permissions, and what each could be changed to. A Mac
     /// before Plan 29 answers `METHOD_NOT_FOUND`, and takes no files with a message either.
     public func options(id: String) async throws -> SessionOptions {
@@ -766,9 +778,14 @@ public struct MobileAPI: Sendable {
     }
 
     /// One page of one level of a space's folder, folders first and then files, each by name.
-    public func documents(spaceId: String, dir: String, offset: Int) async throws -> DocumentListing {
-        struct Params: Encodable, Sendable { let spaceId: String; let dir: String; let offset: Int }
-        return try await connection.call("documents.list", params: Params(spaceId: spaceId, dir: dir, offset: offset), as: DocumentListing.self)
+    public func documents(spaceId: String, dir: String, offset: Int, kind: String? = nil,
+                          nameDescending: Bool? = nil) async throws -> DocumentListing {
+        struct Params: Encodable, Sendable {
+            let spaceId: String; let dir: String; let offset: Int; let kind: String?; let nameDescending: Bool?
+        }
+        return try await connection.call("documents.list",
+                                         params: Params(spaceId: spaceId, dir: dir, offset: offset, kind: kind, nameDescending: nameDescending),
+                                         as: DocumentListing.self)
     }
 
     /// The files of a space's folder that best match `query`.
@@ -780,11 +797,13 @@ public struct MobileAPI: Sendable {
     /// One page of the Library's files: every profile's where `profileId` is nil, one space's where
     /// `spaceId` is given, of one `origin` where one is given.
     public func libraryFiles(profileId: String?, spaceId: String? = nil, origin: String? = nil, query: String = "",
-                             before: LibraryCursor? = nil, limit: Int = 40) async throws -> LibraryPage {
+                             before: LibraryCursor? = nil, limit: Int = 40, oldestFirst: Bool? = nil) async throws -> LibraryPage {
         struct Params: Encodable, Sendable {
             let profileId: String?; let spaceId: String?; let origin: String?; let query: String; let before: LibraryCursor?; let limit: Int
+            let oldestFirst: Bool?
         }
-        let params = Params(profileId: profileId, spaceId: spaceId, origin: origin, query: query, before: before, limit: limit)
+        let params = Params(profileId: profileId, spaceId: spaceId, origin: origin, query: query, before: before, limit: limit,
+                            oldestFirst: oldestFirst)
         return try await connection.call("library.files", params: params, as: LibraryPage.self)
     }
 

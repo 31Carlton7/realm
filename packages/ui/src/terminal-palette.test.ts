@@ -16,7 +16,7 @@ function tokens(theme: ThemeName, mode: Mode) {
   const seed = (mode === "dark" ? def.dark : def.light) ?? REALM_SEED[mode];
   const v = deriveVars(seed, mode);
   const at = (k: string): Oklch => parseOklch(v[k]!);
-  return { canvas: at("--canvas"), surface: at("--surface"), ink: at("--ink"), ink2: at("--ink-2"), accent: at("--accent") };
+  return { canvas: at("--canvas"), surface: at("--prompter-ground"), ink: at("--ink"), ink2: at("--ink-2"), accent: at("--accent") };
 }
 
 const realm = (mode: Mode) => {
@@ -187,7 +187,8 @@ describe("a powerlevel10k prompt keeps its own look", () => {
 });
 
 describe("a themed palette", () => {
-  const faces = THEMES.filter((t) => t.name !== "realm").flatMap((theme) => themeModes(theme.name).map((mode) => ({ theme: theme.name, mode })));
+  // Absolutely is read the way an import is, and its export states no terminal colours.
+  const faces = THEMES.filter((t) => t.name !== "realm" && t.name !== "absolutely").flatMap((theme) => themeModes(theme.name).map((mode) => ({ theme: theme.name, mode })));
 
   it("wears its own terminal port, corrected toward the face's floor along lightness, never past the budget", () => {
     // A stated hue is the theme's. Where upstream drew a colour too faint for paper — One Half

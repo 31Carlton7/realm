@@ -35,7 +35,7 @@ export function LayaRecordRow({ simulatorId }: { simulatorId: string }) {
           <span className="status-dot" data-status="recording" aria-hidden="true" />
           <span className="sim-recording-what">Recording {what} for Laya</span>
           <span className="sim-recording-count">{screensKept(recording.screens)}</span>
-          <button type="button" className="btn sim-recording-stop" aria-label={`Stop recording ${what} for Laya`}
+          <button type="button" className="btn sm" aria-label={`Stop recording ${what} for Laya`}
             onClick={() => run(() => stopLayaRecording())}>Stop</button>
         </div>
         {/* The device's own words for why nothing is being kept — a locked phone says so. */}
@@ -106,7 +106,7 @@ export function LayaRecordSheet({ simulatorId, onClose }: { simulatorId: string;
       footer={<>
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
         <button type="button" className="btn primary" disabled={starting} onClick={() => void start()}>
-          {starting ? <><Spinner size={14} /> Starting…</> : "Start recording"}
+          {starting ? <><Spinner size={16} /> Starting…</> : "Start recording"}
         </button>
       </>}>
       <p className="sheet-lede">

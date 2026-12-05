@@ -49,7 +49,7 @@ struct SessionView: View {
         // A teammate's chat is headed by the teammate, and its replies are the teammate's.
         let teammate = model.work.teammate(chat: sessionId)
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Spacing.twenty) {
                 if drawn.count < items.count, let first = drawn.first {
                     // A quiet line, as ChatGPT says its earlier messages: the reading below it is the point.
                     Button {
@@ -59,8 +59,7 @@ struct SessionView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Text("Earlier messages")
-                            Image(systemName: "chevron.up")
-                                .font(.caption.weight(.semibold))
+                            Hugeicon("chevronUp", .caption)
                         }
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Palette.ink2)
@@ -69,7 +68,7 @@ struct SessionView: View {
                     }
                     .buttonStyle(.plain)
                 } else if transcript.hasMore {
-                    Label("Earlier messages are on your Mac", systemImage: "laptopcomputer")
+                    Label("Earlier messages are on your Mac", hugeicon: "laptop")
                         .font(.footnote)
                         .foregroundStyle(Palette.ink2)
                         .frame(maxWidth: .infinity)
@@ -79,7 +78,7 @@ struct SessionView: View {
                 }
                 let replies = TranscriptLayout.replyStarts(Array(drawn))
                 ForEach(drawn) { item in
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Spacing.eight) {
                         if replies.contains(item.id), let teammate {
                             TeammateSpeaker(teammate: teammate)
                         } else if replies.contains(item.id), let row {
@@ -315,9 +314,9 @@ private struct SessionTitle: View {
     let subtitle: String
 
     var body: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: Spacing.two) {
             Text(title)
-                .font(.headline)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
             Text(subtitle)
                 .font(.caption)
@@ -417,11 +416,11 @@ private struct SessionPill: View {
                         trying = false
                     }
                 } label: {
-                    HStack(spacing: 7) {
+                    HStack(spacing: Spacing.eight) {
                         if trying || away == .connecting {
                             ProgressView().controlSize(.small)
                         } else {
-                            Image(systemName: away.glyph)
+                            Hugeicon(away.glyph)
                                 .foregroundStyle(away.tone.agentColor)
                         }
                         // The dot keeps to the words before it, so a second line starts on Retry.
@@ -430,14 +429,14 @@ private struct SessionPill: View {
                             .foregroundStyle(Palette.ink)
                             .multilineTextAlignment(.center)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, Spacing.sixteen)
                     // As tall as its words: at the accessibility sizes they take two lines rather
                     // than lose the Retry at their end.
                     .padding(.vertical, 6)
                     .frame(minHeight: 40)
                 }
                 .buttonStyle(.plain)
-                .background(Fill.card, in: Capsule())
+                .background(Fill.floating, in: Capsule())
                 .floatingLift()
                 .disabled(trying || away == .connecting)
                 .accessibilityHint("Tries to reach your Mac again")
@@ -447,13 +446,12 @@ private struct SessionPill: View {
             }
             if showsLatest {
                 Button(action: toLatest) {
-                    Image(systemName: "arrow.down")
-                        .font(.system(size: 17, weight: .semibold))
+                    Hugeicon("arrowDown", .body)
                         .foregroundStyle(Palette.ink)
                         .frame(width: 40, height: 40)
                 }
                 .buttonStyle(.plain)
-                .background(Fill.card, in: Circle())
+                .background(Fill.floating, in: Circle())
                 .floatingLift()
                 .accessibilityLabel("Latest")
                 .accessibilityHint("Scrolls to the newest message")
@@ -512,7 +510,7 @@ private struct SessionFoot: View {
         let delegated = !(model.work.subagents[sessionId] ?? []).isEmpty
         // The pill rides in the bar rather than over the transcript, so the newest row is never under it.
         let pill = showsLatest || !model.shownLinkStatus.isConnected
-        VStack(spacing: 10) {
+        VStack(spacing: Spacing.eight) {
             if pill {
                 SessionPill(showsLatest: showsLatest, toLatest: toLatest)
                     .transition(.opacity)
@@ -562,15 +560,14 @@ struct FoldedRequest: View {
         let session = model.store.transcript(sessionId).session
         Button(action: unfold) {
             HStack(spacing: 8) {
-                Image(systemName: "hand.raised.fill")
+                Hugeicon("alertCircle")
                     .foregroundStyle(Tone.waiting.agentColor)
                 Text("\(Asker.name(pending.request, agent: session?.agent ?? "")) is waiting on you")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.up")
-                    .font(.footnote.weight(.semibold))
+                Hugeicon("chevronUp", .footnote)
                     .foregroundStyle(Palette.ink3)
             }
             .padding(.horizontal, 16)
@@ -617,7 +614,7 @@ struct FootChips: View {
                 reviewing = true
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "plusminus")
+                    Hugeicon("diff")
                     Text("Review changes")
                     if let changes = model.turnChanges[checkpointId], changes.countsLines {
                         LineCounts(additions: changes.additions, deletions: changes.deletions)
@@ -635,7 +632,7 @@ struct FootChips: View {
             Button {
                 useHint(hint)
             } label: {
-                Label(hint, systemImage: "arrow.turn.down.right")
+                Label(hint, hugeicon: "arrowRight")
                     .font(.subheadline)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? nil : 260, alignment: .leading)
@@ -656,7 +653,7 @@ private struct EmptyTranscript: View {
         let status = model.linkStatus
         Group {
             if isLoaded {
-                EmptyState("Nothing here yet", systemImage: "text.bubble", description: "Send the first message.")
+                EmptyState("Nothing here yet", icon: "chat", description: "Send the first message.")
             } else if status.kind == .connecting || status.kind == .connected {
                 VStack(spacing: 12) {
                     ProgressView()
@@ -667,7 +664,7 @@ private struct EmptyTranscript: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)
             } else {
-                EmptyState(status.words, systemImage: status.symbol, description: "It shows here once your Mac is connected.")
+                EmptyState(status.words, icon: status.symbol, description: "It shows here once your Mac is connected.")
             }
         }
     }

@@ -60,6 +60,15 @@ describe("liveApi wire params", () => {
     ]);
   });
 
+  it("sends the whole draft to the group it should wait for", async () => {
+    calls.length = 0;
+    const attachments = [{ path: "/notes.txt", mime: "text/plain" }];
+    await liveApi().sendMessage("se1", "write it up", attachments, [], undefined, undefined, undefined, undefined, undefined, "group1");
+    expect(calls).toEqual([
+      { method: "sessions.send", params: { id: "se1", text: "write it up", attachments, mentions: [], afterGroupId: "group1" } },
+    ]);
+  });
+
   it("carries the picked elements when the draft has some", async () => {
     calls.length = 0;
     const chip = {

@@ -28,8 +28,8 @@ export type DiagramTheme = {
 
 /** What each face resolves to when no stylesheet has loaded (a component test). */
 const FALLBACK = {
-  dark: { "--surface": "#232427", "--ink": "#f2f3f5", "--ink-2": "#a9adb4", "--ink-3": "#71757d" },
-  light: { "--surface": "#ffffff", "--ink": "#1d1f24", "--ink-2": "#5a5e66", "--ink-3": "#6c7079" },
+  dark: { "--canvas": "#232427", "--ink": "#f2f3f5", "--ink-2": "#a9adb4", "--ink-3": "#71757d" },
+  light: { "--canvas": "#ffffff", "--ink": "#1d1f24", "--ink-2": "#5a5e66", "--ink-3": "#6c7079" },
 } as const;
 
 let scratch: OffscreenCanvasRenderingContext2D | null | undefined;
@@ -74,16 +74,16 @@ export function diagramTheme(doc: Document = document): DiagramTheme {
   const style = doc.defaultView?.getComputedStyle(root);
   const raw = (name: string) => style?.getPropertyValue(name) ?? "";
   const fb = FALLBACK[dark ? "dark" : "light"];
-  const ground = resolve(raw("--surface"), null, fb["--surface"]);
+  const ground = resolve(raw("--canvas"), null, fb["--canvas"]);
   const on = (name: string, over = ground, fallback: string = (fb as Record<string, string>)[name] ?? fb["--ink-3"]) => resolve(raw(name), over, fallback);
   const ink = on("--ink"), ink2 = on("--ink-2"), ink3 = on("--ink-3");
   // A node is one step off the block's ground: up in the dark face, down in the light one, which is
   // what the hover rung already is on each.
-  const node = on("--hover", ground, ground);
-  const raised = on("--hover-2", ground, node);
+  const node = on("--fill-2", ground, ground);
+  const raised = on("--fill-3", ground, node);
   const edge = on("--line-strong", node, ink3);
   const quiet = on("--line", ground, ink3);
-  const well = on("--inset", ground, ground);
+  const well = on("--fill-1", ground, ground);
   const series = Array.from({ length: 8 }, (_, i) => on(`--series-${i + 1}`, ground, ink2));
   // The UI face, which Settings may have changed: a diagram's labels are the app's, like a chart's.
   const fontFamily = raw("--font-ui").trim() || "Inter, ui-sans-serif, system-ui, sans-serif";

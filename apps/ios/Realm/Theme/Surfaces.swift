@@ -6,52 +6,55 @@ import UIKit
 /// rung that reads as a card there, and a well inside it stays concentric: the card's radius is the
 /// well's plus the padding between them.
 enum Radius {
+    static let small: CGFloat = 10
+    static let row: CGFloat = 14
+    static let appIconScale: CGFloat = 0.16
     /// A well inside a card: a command, a tool's output.
-    static let well: CGFloat = 8
-    /// The padding between a card's edge and a well inside it.
-    static let cardPadding: CGFloat = 14
+    static let well: CGFloat = 6
     /// A request, a run of tool calls, a fenced block, a table: panels the eye rests in.
-    static let card: CGFloat = well + cardPadding
+    static let card: CGFloat = 20
     /// What the person sent.
-    static let bubble: CGFloat = 20
+    static let bubble: CGFloat = 28
     /// The composer: a capsule while it holds one line, and the same curve as it grows.
-    static let composer: CGFloat = 24
+    static let composer: CGFloat = 28
     /// A photo or a file going with a message, in the composer's strip and under the message sent.
-    static let thumbnail: CGFloat = 12
+    static let thumbnail: CGFloat = 14
     /// A menu's card; its rows' pressed fill is concentric inside it.
-    static let menu: CGFloat = 16
+    static let menu: CGFloat = 20
 }
 
-/// The grounds things stand on. Both faces keep one depth order — the ground, then a card a step
-/// above it — and the light face takes the page's grey where the dark face takes the canvas, because a
-/// white card on near-white paper measures no step at all.
+enum Spacing {
+    static let two: CGFloat = 2
+    static let four: CGFloat = 4
+    static let six: CGFloat = 6
+    static let eight: CGFloat = 8
+    static let twelve: CGFloat = 12
+    static let sixteen: CGFloat = 16
+    static let twenty: CGFloat = 20
+    static let twentyFour: CGFloat = 24
+    static let thirtyTwo: CGFloat = 32
+    static let fortyEight: CGFloat = 48
+}
+
 enum Ground {
-    /// Home and Settings: the grouped ground the lists' cards stand on.
     static let grouped = Palette.page
-    /// The transcript.
     static let transcript = Color.dynamic(light: "Page", dark: "Canvas")
 }
 
-/// The fills Realm's own surfaces wear. They stay solid, and so does the chrome over them: the phone
-/// draws no glass and no material anywhere.
 enum Fill {
-    /// A card in the transcript, a row on Home.
-    static let card = Palette.surface
-    /// What the person sent: a step above the cards on the dark face, a grey bubble on the light one.
-    static let bubble = Color.dynamic(light: "Hover2", dark: "Hover")
-    /// A well inside a card, a step below it.
-    static let well = Color.dynamic(light: "Page", dark: "Canvas")
-    /// A tool call's pill in the transcript, Manus's grey: the same step off the ground as what the
-    /// person sent, since both are things set down in the reading rather than the reading itself.
+    static let card = Palette.fill1
+    static let bubble = Palette.fill2
+    static let well = Palette.fill2
     static let pill = bubble
-    /// The one action, as Manus draws it: ink, not the accent — black on the light face, white on the
-    /// dark — for Send, Stop and a filled choice.
-    static let primary = Palette.ink
-    /// A word or a glyph on `primary`: the paper it is printed on.
-    static let onPrimary = Color.dynamic(light: "Surface", dark: "Page")
+
+    /// The card colour over an opaque ground so scrolled text cannot show through floating controls.
+    static let floating = Palette.surface
+    /// The primary fill is the accent's, with the white word the mockup sets on it (`--accent-fill`).
+    static let primary = Palette.accentFill
+    static let onPrimary = Color.white
 }
 
-/// Manus's primary button: a capsule of ink with the paper's word on it, a shade lighter while pressed.
+/// The primary button: a capsule of the accent's fill with white words on it, a shade lighter while pressed.
 struct InkButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         CapsuleLabel(configuration: configuration, fill: Fill.primary, ink: Fill.onPrimary)
@@ -98,10 +101,10 @@ private struct ChipButtonLabel: View {
         let shape = PillShape(oneLine: max(36, lineHeight + 16))
         configuration.label
             .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Spacing.sixteen)
             .padding(.vertical, 8)
             .frame(minHeight: 36)
-            .background(configuration.isPressed ? Palette.hover : Fill.card, in: shape)
+            .background(configuration.isPressed ? Palette.hover : Fill.floating, in: shape)
             .contentShape(shape)
     }
 }
@@ -118,7 +121,7 @@ private struct CapsuleLabel: View {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(ink)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, Spacing.twenty)
             .padding(.vertical, 8)
             .frame(minHeight: 48)
             .background(fill, in: shape)
@@ -134,15 +137,15 @@ struct PillShape: Shape {
     let oneLine: CGFloat
 
     func path(in rect: CGRect) -> Path {
-        RoundedRectangle(cornerRadius: min(oneLine, rect.height) / 2).path(in: rect)
+        RoundedRectangle(cornerRadius: min(oneLine, rect.height) / 2, style: .continuous).path(in: rect)
     }
 }
 
 extension View {
     /// The lift a floating card wears over the transcript — the composer, the current step — as Manus
     /// floats its own: a soft shadow and no edge.
-    func floatingLift() -> some View {
-        shadow(color: .black.opacity(0.08), radius: 14, y: 4)
+    func floatingLift(_ active: Bool = true) -> some View {
+        shadow(color: .black.opacity(active ? 0.08 : 0), radius: active ? 14 : 0, y: active ? 4 : 0)
     }
 }
 
@@ -252,7 +255,7 @@ private struct BackOnGround: ViewModifier {
             .navigationBarBackButtonHidden()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Back", systemImage: "chevron.backward") { dismiss() }
+                    Button("Back", hugeicon: "chevronLeft") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -453,15 +456,21 @@ struct ChipRows: Layout {
 enum Tone {
     case quiet, working, waiting, failed, done
 
-    /// The one colour a state wears on the phone. Amber is the only one, and only where it needs you or
-    /// failed; working is said by its spinner, done and at rest by their glyph or nothing, all in the
-    /// quiet ink. No green for done or connected, no red for failed, no blue for working.
     var agentColor: Color {
         switch self {
-        case .waiting, .failed: Palette.orange
+        case .waiting: Palette.orange
+        case .failed: Palette.red
         case .quiet, .working, .done: Palette.ink2
         }
     }
+}
+
+/// The link's live dot under Home's title: the one green outside a diff, since a Mac that is there is
+/// the news the dot carries (screens.md ▸ Its own personality). Away, it is quiet ink with no halo.
+enum LinkInk {
+    static let live = Palette.green
+    static let halo = Palette.greenTint
+    static let away = Palette.ink3
 }
 
 /// A diff's own colours, the desktop's diff tokens: added and removed lines, their counts and a new or

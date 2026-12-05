@@ -30,9 +30,9 @@ enum SettingWords {
 
     static func symbol(_ mode: SessionMode) -> String {
         switch mode {
-        case .build: "hammer"
-        case .plan: "list.bullet.clipboard"
-        case .ask: "questionmark.bubble"
+        case .build: "tool"
+        case .plan: "plan"
+        case .ask: "chat"
         }
     }
 
@@ -48,9 +48,9 @@ enum SettingWords {
 
     static func symbol(permission id: String) -> String {
         switch id {
-        case "acceptEdits": "pencil"
-        case "bypassPermissions": "exclamationmark.shield"
-        default: "hand.raised"
+        case "acceptEdits": "shieldCheck"
+        case "bypassPermissions": "shieldAlert"
+        default: "shieldQuestion"
         }
     }
 
@@ -104,11 +104,11 @@ struct ComposerChips: View {
     /// Where it runs, or that it moves once the turn ends.
     private func placeChip(_ options: MoveOptions) -> PlaceChip {
         if model.store.transcript(sessionId).move?.isQueued == true {
-            return PlaceChip(label: MoveWords.queued, symbol: "clock.arrow.circlepath", open: openMove)
+            return PlaceChip(label: MoveWords.queued, symbol: "timer", open: openMove)
         }
         let primary = options.from.kind == .primary
         return PlaceChip(label: MoveWords.chip(options), short: primary ? "Mac" : nil,
-                         symbol: primary ? "laptopcomputer" : "arrow.triangle.branch", open: openMove)
+                         symbol: primary ? "laptop" : "branch", open: openMove)
     }
 }
 
@@ -141,6 +141,8 @@ struct SettingChips: View {
                 HStack(spacing: 0) { chips(.words) }
                 if place != nil {
                     HStack(spacing: 0) { chips(.placeGlyph) }
+                    HStack(spacing: 0) { chips(.modeGlyph) }
+                    HStack(spacing: 0) { chips(.markAndEffort) }
                     HStack(spacing: 0) { chips(.agentMark) }
                 }
                 ChipRows { chips(.words) }
@@ -150,28 +152,28 @@ struct SettingChips: View {
 
     /// How much of the row says itself in words.
     private enum Fit {
-        case words, placeGlyph, agentMark
+        case words, placeGlyph, modeGlyph, markAndEffort, agentMark
     }
 
     @ViewBuilder
     private func chips(_ fit: Fit) -> some View {
         Button(action: openSettings) {
-            ChipLabel(text: label, emphasised: true, wordless: fit == .agentMark) {
+            ChipLabel(text: label, emphasised: true, wordless: fit == .agentMark || fit == .markAndEffort,
+                      detail: fit == .agentMark ? nil : options?.effortChoice.map { ($0.label, EffortLevel(id: $0.id)) }) {
                 AgentMark(kind: kind, mark: mark, colored: true, size: 15, relativeTo: .subheadline)
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Model, \(label)")
+        .accessibilityLabel(options?.effortChoice.map { "Model, \(label), \($0.label) effort" } ?? "Model, \(label)")
         .accessibilityHint("Opens the model, reasoning and mode")
         if let options, options.agent.modes.count > 1 || !options.agent.permissions.isEmpty {
-            ModeMenu(options: options, choose: choose)
+            ModeMenu(options: options, wordless: fit == .modeGlyph || fit == .markAndEffort || fit == .agentMark, choose: choose)
                 .disabled(busy)
         }
         if let place {
             Button(action: place.open) {
                 ChipLabel(text: place.shown(at: dynamicTypeSize), emphasised: false, wordless: fit != .words) {
-                    Image(systemName: place.symbol)
-                        .font(.footnote.weight(.semibold))
+                    Hugeicon(place.symbol, .footnote)
                         .foregroundStyle(Palette.ink2)
                 }
             }
@@ -211,6 +213,8 @@ struct ChipLabel<Icon: View>: View {
     var tone: Color?
     /// Its glyph alone, where the row is short of room; the words are still its large content.
     var wordless = false
+    /// The reasoning level beside the model's name, in the light its level gives.
+    var detail: (label: String, level: EffortLevel)?
     @ViewBuilder let icon: Icon
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -226,12 +230,17 @@ struct ChipLabel<Icon: View>: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
             }
-            Image(systemName: "chevron.down")
-                .font(.caption2.weight(.bold))
+            if let detail {
+                EffortWord(text: detail.label, level: detail.level)
+                    .font(.subheadline)
+                    .lineLimit(1)
+            }
+            Hugeicon("chevronDown", .caption)
                 .foregroundStyle(Palette.ink3)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, detail?.level == .ultra ? 10 : 8)
         .frame(minHeight: ComposerLayout.button)
+        .background { if detail?.level == .ultra { UltraChipLight() } }
         .contentShape(Rectangle())
         .opacity(isEnabled ? 1 : 0.45)
         .accessibilityShowsLargeContentViewer {
@@ -244,6 +253,7 @@ struct ChipLabel<Icon: View>: View {
 /// change either.
 private struct ModeMenu: View {
     let options: SessionOptions
+    var wordless = false
     let choose: (SessionChanges, SessionSetting) -> Void
 
     var body: some View {
@@ -252,9 +262,8 @@ private struct ModeMenu: View {
             ModeMenuRows(options: options, choose: choose)
         } label: {
             let warns = SettingWords.warns(options)
-            ChipLabel(text: chip.label, emphasised: false, tone: warns ? Tone.waiting.agentColor : nil) {
-                Image(systemName: chip.symbol)
-                    .font(.footnote.weight(.semibold))
+            ChipLabel(text: chip.label, emphasised: false, tone: warns ? Tone.waiting.agentColor : nil, wordless: wordless) {
+                Hugeicon(chip.symbol, .footnote)
                     .foregroundStyle(warns ? Tone.waiting.agentColor : Palette.ink2)
             }
         }
@@ -275,7 +284,7 @@ struct ModeMenuRows: View {
                 ForEach(options.agent.modes) { choice in
                     if let mode = SessionMode(rawValue: choice.id) {
                         Toggle(isOn: self.mode.isChosen(mode)) {
-                            Label(choice.label, systemImage: SettingWords.symbol(mode))
+                            Label(choice.label, hugeicon: SettingWords.symbol(mode))
                         }
                     }
                 }
@@ -288,7 +297,7 @@ struct ModeMenuRows: View {
                         Label {
                             Text(choice.label)
                         } icon: {
-                            Image(systemName: SettingWords.symbol(permission: choice.id))
+                            Hugeicon.image(SettingWords.symbol(permission: choice.id))
                                 .foregroundStyle(SettingWords.removesGate(permission: choice.id) ? Tone.waiting.agentColor : Palette.ink)
                         }
                     }
@@ -322,10 +331,11 @@ struct SessionSettingsSheet: View {
         let session = model.store.transcript(sessionId).session
         let away = !model.isConnected
         SettingsSheetFrame(title: options?.agent.name ?? session?.agentDisplayName ?? "Session",
-                           kind: options?.agent.kind ?? session?.agent ?? "", mark: options?.agent.mark ?? session?.agentMark) {
+                           kind: options?.agent.kind ?? session?.agent ?? "", mark: options?.agent.mark ?? session?.agentMark,
+                           content: {
             if away {
                 Section {
-                    Label("Connect to your Mac to change these.", systemImage: "laptopcomputer")
+                    Label("Connect to your Mac to change these.", hugeicon: "laptop")
                         .foregroundStyle(Palette.ink2)
                         .listRowBackground(Fill.card)
                 }
@@ -352,19 +362,28 @@ struct SessionSettingsSheet: View {
                     }
                 }
             }
-        }
+        }, foot: {
+            if let options, !away {
+                EffortFoot(options: options) { changes, setting in
+                    Task { await model.configure(changes, setting, in: sessionId) }
+                }
+                .disabled(model.configuring[sessionId] != nil)
+            }
+        })
         .task { await model.loadOptions(sessionId) }
     }
 }
 
 /// The settings sheet's frame: a form on the grouped ground, titled with the agent's mark and name, put
 /// away with Done.
-struct SettingsSheetFrame<Content: View>: View {
+struct SettingsSheetFrame<Content: View, Foot: View>: View {
     let title: String
     /// The agent whose mark stands beside the title, or nil for a sheet about no one agent.
     let kind: String?
     let mark: String?
     @ViewBuilder let content: Content
+    /// Pinned under the form: the model sheet's effort track.
+    @ViewBuilder let foot: Foot
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -373,21 +392,22 @@ struct SettingsSheetFrame<Content: View>: View {
                 .scrollContentBackground(.hidden)
                 .background(Ground.grouped)
                 .softEdges(ground: Ground.grouped)
+                .safeAreaInset(edge: .bottom, spacing: 0) { foot }
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .principal) {
                         HStack(spacing: 6) {
-                            if let kind { AgentMark(kind: kind, mark: mark, colored: true, size: 17, relativeTo: .headline) }
+                            if let kind { AgentMark(kind: kind, mark: mark, colored: true, size: 17, relativeTo: .body) }
                             Text(title)
-                                .font(.headline)
+                                .font(.body.weight(.semibold))
                                 .foregroundStyle(Palette.ink)
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(.isHeader)
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Close", systemImage: "xmark") { dismiss() }
+                        Button("Close", hugeicon: "close") { dismiss() }
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
@@ -416,24 +436,6 @@ struct SettingsForm: View {
                 row(title, line: line, chosen: options.model == choice.id, busy: busy == .model) {
                     pick(SessionChanges(model: .some(choice.id)), .model)
                 }
-            }
-        }
-        if !options.efforts.isEmpty {
-            Section {
-                Picker(selection: effort) {
-                    Text("Default").tag(String?.none)
-                    ForEach(options.efforts) { choice in
-                        Text(choice.label).tag(Optional(choice.id))
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Text("Reasoning")
-                        if busy == .effort { ProgressView().controlSize(.small) }
-                    }
-                }
-                .pickerStyle(.menu)
-                .tint(Palette.ink2)
-                .listRowBackground(Fill.card)
             }
         }
         if options.agent.modes.count > 1 {
@@ -484,12 +486,32 @@ struct SettingsForm: View {
         choose(changes, setting)
     }
 
-    private var effort: Binding<String?> {
-        Binding(get: { options.effort }, set: { pick(SessionChanges(effort: .some($0)), .effort) })
-    }
-
     private var mode: Binding<SessionMode> {
         Binding(get: { options.mode }, set: { pick(SessionChanges(mode: $0), .mode) })
+    }
+}
+
+extension SettingsSheetFrame where Foot == EmptyView {
+    init(title: String, kind: String?, mark: String?, @ViewBuilder content: () -> Content) {
+        self.init(title: title, kind: kind, mark: mark, content: content, foot: { EmptyView() })
+    }
+}
+
+/// The effort track for a session's or a new session's options, or nothing where the model takes none.
+struct EffortFoot: View {
+    let options: SessionOptions
+    let choose: (SessionChanges, SessionSetting) -> Void
+
+    var body: some View {
+        if !options.efforts.isEmpty {
+            EffortTrack(levels: options.efforts, current: options.effortChoice?.id) { id in
+                choose(SessionChanges(effort: .some(id)), .effort)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 12)
+            .background(Ground.grouped)
+            .overlay(alignment: .top) { Palette.line.frame(height: 1).padding(.horizontal, 16) }
+        }
     }
 }
 
@@ -520,8 +542,7 @@ struct ChoiceRow: View {
                 if chosen && busy {
                     ProgressView().controlSize(.small)
                 } else {
-                    Image(systemName: "checkmark")
-                        .font(.body.weight(.semibold))
+                    Hugeicon("check", .body)
                         .foregroundStyle(Palette.accent)
                         .opacity(chosen ? 1 : 0)
                         .accessibilityHidden(true)

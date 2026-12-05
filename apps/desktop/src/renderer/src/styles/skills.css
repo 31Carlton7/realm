@@ -1,0 +1,163 @@
+
+
+/* ── Skill picker ("+" → Skills): search over every skill on the machine ──
+   Same popover shell as the model picker (surface, radius, raised shadow, hairline-under-search): the
+   two are the same gesture on the same row, and a second visual idiom for it would be noise. What it
+   adds is a group header per source directory and a switch per row, because unlike a model a skill has
+   an on/off that persists past this message. */
+
+.skill-picker { z-index: var(--z-popover); width: min(420px, 88vw); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--canvas); color: var(--ink); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
+.skill-picker-search { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: var(--hairline-w) solid var(--line); color: var(--ink-3); }
+.skill-picker-search-glyph { flex: none; }
+.skill-picker-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: var(--t-small); color: var(--ink); }
+.skill-picker-input::placeholder { color: var(--ink-3); }
+.skill-picker-count { flex: none; font-size: var(--t-micro); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* The list dissolves into the search field and the footer (`useDissolve`), at the model picker's
+   depth: the same gesture on the same row, and one material for both. `scroll-padding` is that same
+   depth, so a row the keyboard brings into view lands clear of the band instead of inside it. */
+.skill-picker-list { flex: 1; min-height: 0; max-height: min(46vh, 340px); overflow-y: auto; padding: 6px;
+  --fade-h: 28px; --fade-top-h: 28px; scroll-padding-block: 28px; }
+.skill-picker-group + .skill-picker-group { margin-top: 6px; }
+.skill-picker-group-label { padding: 5px 8px 3px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-3); }
+/* The corner is worked out from a one-line picker row's height, so it matches the model, @ and / rows;
+   a two-line row at its own height would come out a pill. */
+.skill-picker-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
+  transition: background-color var(--dur-hover) var(--ease-out); }
+.skill-picker-row[data-active] { background: var(--fill-2); }
+.skill-picker-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.skill-picker-row-id { font-family: var(--font-mono); font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-picker-row-desc { font-size: var(--t-meta); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-picker-empty { padding: 14px 10px; text-align: center; font-size: var(--t-meta); color: var(--ink-2); }
+/* Spacing, not a rule: the row is already the only one in the list that is a verb rather than a
+   skill, and its own margin says so. */
+.skill-picker-manage { padding: 8px 11px; margin-top: 4px; text-align: left;
+  font-size: var(--t-meta); color: var(--ink-2); transition: color var(--dur-hover) var(--ease-out); }
+.skill-picker-manage:hover { color: var(--ink); }
+
+/* ── Skills settings: search/filter bar and the per-source groups ── */
+/* The row is the whole rule now: the field is `.search-field`, the SAME control the Library's Files
+   tab types into, so the two tabs of one page do not each have their own idea of a search bar.
+   What was here before was a box with a magnifier glyph inside it, and inside THAT an input which
+   `.field input` was drawing its own bordered field around — a search bar within a search bar, which
+   is what it looked like. A search input needs no glyph to say what it is; its placeholder does. */
+/* The field and the filter are two controls, so they look like two controls. They shared one
+   bordered box, which made the toggle read as something inside the search rather than beside it. */
+.skills-filter-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+/* Its own control, outside the field. Whitespace and a hit area of its own — no box, because a
+   second box beside a search box is two search boxes as far as the eye is concerned. */
+.skills-filter-toggle {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px;
+  font-size: var(--t-small); color: var(--ink-2); white-space: nowrap;
+}
+.skills-filter-toggle:hover { color: var(--ink); }
+
+/* ── A skill row you can scan ─────────────────────────────────────────────────────────────────── */
+/* 03-profile-skills: a row at least 60 tall, its description on one line. */
+.skill-row { align-items: center; min-height: 60px; padding-block: 10px; }
+.skill-row .settings-row-main { align-items: flex-start; flex-direction: column; gap: 2px; }
+/* One line, then a clamp. A "use when…" paragraph at reading weight under every name turned four
+   skills into a screenful nobody could skim; the description is what you read once, deciding, and
+   the name and switch are what you come back for. The whole text is in `title`, and the row opens
+   it in place — nothing is hidden, it is just not shouted. */
+.skill-desc {
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+  padding: 0; border: none; background: none; text-align: left;
+  font: inherit; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2);
+  transition: color var(--dur-hover) var(--ease-out);
+}
+.skill-desc[data-expanded] { -webkit-line-clamp: unset; }
+.skill-desc:hover { color: var(--ink); }
+/* The ⋯ appears on hover or focus. A rare action does not need a permanent control in every row —
+   but it must never be reachable ONLY by pointer, which is what `:focus-within` is for. */
+.skill-more { opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+.skill-row:hover .skill-more, .skill-more:focus-visible, .skill-row:focus-within .skill-more { opacity: 1; }
+.skills-details > summary {
+  list-style: none; width: fit-content; padding: 2px 0;
+  font-size: var(--t-small); color: var(--ink-2);
+}
+.skills-details > summary::-webkit-details-marker { display: none; }
+.skills-details > summary:hover { color: var(--ink); }
+.skills-details-body { display: flex; flex-direction: column; gap: 14px; padding-top: 10px; }
+/* The per-agent notes are a reference list, not cards: thirteen surfaces stacked would out-weigh the
+   skills the page is actually about. */
+.skills-agent-list { gap: 8px; }
+.skills-agent-list .settings-agent-row { display: flex; align-items: flex-start; gap: 8px; padding: 0; background: none; }
+.skills-origin-group { margin-top: 10px; }
+.skills-origin-label { padding: 0 0 4px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-3); }
+
+/* ── The skill viewer: one skill, read ────────────────────────────────────────────────────────────
+   A `SKILL.md` is a DOCUMENT — five hundred lines of reference material with fenced code in it — so
+   it takes the page's reading column, not a 420px sheet. It replaces the Library's list in place:
+   same pane, same head, and the rail carries the document's own headings where the tabs were, so
+   nothing on screen moves between the list and the skill but the contents. */
+
+/* The row's name is the door. Nothing else about the row changes — the name has always been the
+   thing a reader would click, and it is now a button that says so under the pointer. */
+.skill-open { padding: 0; border: none; background: none; text-align: left;
+  font: inherit; font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink);
+  transition: color var(--dur-hover) var(--ease-out); }
+.skill-open:hover { color: var(--accent); }
+
+/* Back to the list. `align-self` because `.page-head` aligns on the BASELINE and a glyph has none —
+   left to the baseline it sat below the title it belongs beside. */
+.page-back { flex: none; align-self: center; margin-left: -6px; }
+
+/* The document's headings, in the rail's column and on the rail's metrics. Capped to the body's own
+   height and scrolling inside that, so a skill with forty sections does not push the page taller
+   than the pane. */
+.skill-toc { max-height: calc(100% - var(--page-head-top, 0px)); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; --fade-h: 24px; --fade-top-h: 24px; }
+.skill-toc-link { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none;
+  transition: color var(--dur-hover) var(--ease-out); }
+/* A sub-heading is indented and quieter — the shape of the document, not a second list of peers. */
+.skill-toc-link[data-level="2"] { padding-left: 22px; font-size: var(--t-small); color: var(--ink-3); }
+.skill-toc-link[data-level="2"]:hover { color: var(--ink-2); }
+
+.skill-view { display: flex; flex-direction: column; gap: 20px; }
+.skill-head { display: flex; flex-direction: column; gap: 12px; }
+/* The description at READING weight. The list clamps it to two lines on purpose; this is the surface
+   where the clamp comes off, and it is the one sentence every agent decides on. */
+.skill-head-desc { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-wrap: pretty; }
+.skill-head-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* The switch closes the row, before More and a step further from it than the buttons sit apart. */
+.skill-head-controls > .switch { margin-left: auto; margin-right: var(--sp-1); }
+/* Which agents in this space are actually given it — a value in the facts grid, so it wears the
+   grid's own metrics and only the marks are its own. */
+.skill-fact-agents { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.skill-head-agent { display: inline-flex; align-items: center; gap: 5px; }
+
+/* The facts, on the row's own fill. A grid, not a table: five phrases whose own words say which they
+   are, where a header row over five cells would be the page restating its labels. */
+.skill-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 20px; align-content: start;
+  margin: 0; padding: 12px 14px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--page); }
+.skill-facts > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.skill-facts-wide { grid-column: 1 / -1; }
+.skill-facts dt { font-size: var(--t-meta); color: var(--ink-3); }
+.skill-facts dd { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* The rendered document. `.md` carries the whole treatment — one markdown renderer in the app, its
+   fenced panels and callouts included; this only gives a page's headings the air a page needs, where
+   the transcript's are tuned for a message inside a column of messages. */
+.skill-doc h1 { margin-top: 22px; }
+.skill-doc h2 { margin-top: 18px; }
+.skill-doc > div > h1:first-child, .skill-doc > div > h2:first-child { margin-top: 0; }
+/* Anchored headings clear the column's own dissolve when the rail scrolls one into view. */
+.skill-doc h1, .skill-doc h2 { scroll-margin-top: 16px; }
+
+/* What is bundled beside the SKILL.md — the half of a skill that has never been visible in Realm.
+   Each opens in place: they are read in the course of reading the document above, and a pane per
+   reference file would be a pane per footnote. */
+.skill-files { display: flex; flex-direction: column; gap: 8px; }
+.skill-files-head { margin: 0; font-size: var(--t-small); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.skill-file-row { flex-direction: column; align-items: stretch; gap: 6px; }
+.skill-file-name { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: none; background: none;
+  font: inherit; text-align: left; color: var(--ink);
+  transition: color var(--dur-hover) var(--ease-out); }
+.skill-file-name[data-inert] { cursor: default; color: var(--ink-3); }
+.skill-file-name code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
+.skill-file-name:not([data-inert]):hover { color: var(--accent); }
+/* The caret turns on the app's one swap rung, like every other glyph that carries a state. */
+.skill-file-caret { flex: none; transition: transform var(--dur-swap) var(--ease-out-strong); }
+.skill-file-name[aria-expanded="true"] .skill-file-caret { transform: rotate(90deg); }
+.skill-file-body { min-width: 0; }

@@ -104,6 +104,20 @@ describe("indexed sources — each write path pins its own FTS row", () => {
     expect(typeof r.sessions[0]!.seq).toBe("number");
   });
 
+  it("a find widened to All sessions reaches every session of its space and none of another", () => {
+    // THE MUTANT: dropping the space clause, so the whole profile's transcripts answer.
+    const h = harness();
+    const gamma = h.spaces.create({ profileId: h.work.id, name: "Gamma", icon: "f" });
+    const envG = h.environments.ensurePrimary(gamma.id);
+    const here = [h.newSession(h.alpha.id, h.envA.id, "One"), h.newSession(h.alpha.id, h.envA.id, "Two")];
+    const elsewhere = h.newSession(gamma.id, envG.id, "Three");
+    for (const s of [...here, elsewhere]) h.events.append(s.id, sessionEvent("user_message", { text: "the retry budget again", attachments: [] }));
+    const hits = h.search.querySessionsInSpace(h.alpha.id, "retry budget");
+    expect(hits.map((x) => x.sessionId).sort()).toEqual(here.map((s) => s.id).sort());
+    expect(hits.every((x) => x.spaceId === h.alpha.id && typeof x.seq === "number")).toBe(true);
+    expect(() => h.search.querySessionsInSpace("nope", "retry")).toThrow(NotFoundError);
+  });
+
   it("item titles: indexed on create, moved on rename, scrubbed on delete", () => {
     const h = harness();
     const it1 = h.items.create({ spaceId: h.alpha.id, kind: "terminal", title: "ostrich dashboard", refId: h.envA.id });

@@ -1,4 +1,4 @@
-import { AGENT_META, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, formatUsd, sessionDoneWhen, type Goal, type McpServerStatus, type Notification, type NotificationCategory, type Session, type SessionEvent } from "@realm/contracts";
+import { AGENT_META, AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, formatUsd, sessionDoneWhen, type Goal, type McpServerStatus, type Notification, type NotificationCategory, type Session, type SessionEvent } from "@realm/contracts";
 import type { ProbeResult } from "@realm/adapters";
 import type { RpcServer } from "../rpc/server";
 import type { SettingsStore } from "../store/settings";
@@ -8,6 +8,9 @@ import type { NotificationRelay, RelayedNotification } from "./relay";
 /** Where `probeResults` remembers each CLI's last-known availability, so "previously available" is a
  *  durable fact (survives restart) rather than one process's memory. */
 export const LAST_PROBE_KEY = "notifications.lastProbe";
+
+/** Permission requests a notification's Allow and Deny cannot answer. */
+const IN_APP_ONLY: ReadonlySet<string> = new Set(["ExitPlanMode", AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD]);
 
 /** Session-status transitions that count as a turn SETTLING. `waiting_permission` is in the from-set
  *  only for the crash path (an adapter dying under an unanswered card) — an answered permission goes
@@ -96,7 +99,12 @@ export class NotificationsService {
         ? this.d.store.reopen(unread.id, { title: input.title, body: input.body, acted: input.acted })
         : this.d.store.create(input);
     }
-    this.d.rpc.broadcast("notifications.changed", { notification: surfaced, unread: this.d.store.unreadCount() });
+    // A plain permission can be answered from the Mac's own notification. A question, a plan, the
+    // sign-ins invitation (whose Allow opens Settings) and a grant only Settings can give are answered
+    // in the app.
+    const answerable = surfaced !== null && input.category === "permission" && input.hint === undefined && input.tool !== undefined
+      && !IN_APP_ONLY.has(input.tool.name) && input.sessionId !== null && input.refId !== null;
+    this.d.rpc.broadcast("notifications.changed", { notification: surfaced, unread: this.d.store.unreadCount(), ...(answerable ? { answerable } : {}) });
     // Beyond the machine, and only for what SURFACED: an absorbed repeat of a still-open condition
     // is one story, and a phone that buzzed for every re-ask of one permission would be muted by
     // lunchtime. The category gate lives in the relay, beside the destinations it reads.

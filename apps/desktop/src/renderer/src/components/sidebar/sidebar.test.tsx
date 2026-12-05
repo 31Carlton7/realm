@@ -1,16 +1,13 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, act, within, cleanup } from "@testing-library/react";
 import { allItems, findLeafOfItem, type Item, type Layout, type Session } from "@realm/contracts";
-import { spaceColor } from "@realm/ui";
 import { Sidebar } from "./Sidebar";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, iconAsset, item, profile, session, space, type FakeData } from "../../state/store.test-fakes";
 import { layoutOnScreen, paneMapOf } from "./ItemList";
 import { ALL_ITEMS_SETTLE_MS } from "./use-sidebar-model";
 import { exited } from "../popover-exit.test-fakes";
+import { readStyles } from "../../test-utils/read-styles";
 
 /**
  * The sidebar's list (Plan 27): the profile's spaces as sections of one list, the profile's pinned
@@ -76,7 +73,7 @@ describe("the list", () => {
     expect(screen.queryByRole("region", { name: "Homework" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Lectures" })).toBeNull();
     // What left the sidebar, by name.
-    expect(container.querySelector(".space-strip, .swiper, .space-page, .sb-section-head, .sb-profile")).toBeNull();
+    expect(container.querySelector(".space-strip, .swiper, .space-page, .sb-profile")).toBeNull();
     for (const gone of [/^Open$/, /^Other spaces$/, /^Archived$/]) expect(within(body as HTMLElement).queryByText(gone)).toBeNull();
     expect(screen.queryByRole("button", { name: /New split/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Switch to space/ })).toBeNull();
@@ -87,7 +84,8 @@ describe("the list", () => {
     const { store } = await mount(home());
     expect(rowsIn("Versed")).toEqual(["Alpha"]);
     await act(async () => { await store.getState().selectSpace("s2"); });
-    await waitFor(() => expect(rowsIn("Homework")).toEqual(["Wants a yes"]));
+    // Its one session is waiting on a yes, so it is listed under Needs you and not repeated here.
+    await waitFor(() => expect(rowsIn("Homework")).toEqual([]));
     expect(screen.getByRole("heading", { name: "Homework" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Versed" })).toBeNull();
   });
@@ -100,17 +98,7 @@ describe("the list", () => {
     expect(container.querySelector(".sb-space-title .sb-space-icon circle")).not.toBeNull();
   });
 
-  it("carries its own shade, outside the slide, so it is the column's width on every frame and leaves with it", async () => {
-    // The column casts it over the rail (styles.css, `.sidebar-shade`), reading the column's own
-    // `--sidebar-open`. THE MUTANTS: the shade drawn by the rail or the panes, which cannot read that
-    // number and would stand still beside a column folding away — or put on the slide, which travels.
-    const { container } = await mount(home());
-    const shade = container.querySelector(".sidebar-shade")!;
-    expect(shade.parentElement).toBe(document.getElementById("app-sidebar"));
-    expect(shade.closest(".sidebar-slide")).toBeNull();
-    expect(shade).toHaveAttribute("aria-hidden", "true");
-    expect(shade.childNodes).toHaveLength(0);
-  });
+
 });
 
 describe("the column's title", () => {
@@ -125,7 +113,7 @@ describe("the column's title", () => {
     const { container } = await mount(home());
     screen.getByRole("heading", { name: "Versed" });
     const head = container.querySelector(".sb-title")!;
-    expect(head.querySelector(".sb-space-icon")!.getAttribute("style")).toContain(hexToRgb(spaceColor("#7c6cff", "light")));
+    expect(head.querySelector(".sb-space-icon")!.getAttribute("style")).toContain(hexToRgb("#7c6cff"));
     expect([...head.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Open Versed", "More for Versed"]);
     expect(head.querySelector("[data-icon='chevronDown'], .sb-caret")).toBeNull();
     expect(head.querySelector("[aria-haspopup='listbox']")).toBeNull();
@@ -158,11 +146,11 @@ describe("the column's title", () => {
   it("draws its ··· at rest in the quiet ink, not only under the pointer", () => {
     // jsdom lays out no stylesheet, so the rules are read as written. THE MUTANTS: the ··· hidden at
     // rest and shown on the title's hover again; its ink left to .item-act's, which is the body's.
-    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../styles.css"), "utf8");
+    const css = readStyles();
     const rules = [...css.matchAll(/([^{}]*\.sb-space-more[^{}]*)\{([^}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), body: m[2]! }));
     expect(rules.length).toBeGreaterThan(0);
     for (const r of rules) expect(r.body).not.toMatch(/opacity:\s*0|visibility:\s*hidden|display:\s*none/);
-    expect(rules.find((r) => r.selector === ".item-act.sb-space-more")?.body).toContain("color: var(--rl-text-faint)");
+    expect(rules.find((r) => r.selector === ".item-act.sb-space-more")?.body).toContain("color: var(--ink-3)");
   });
 
   it("opens its space's own pages from the ···", async () => {
@@ -301,15 +289,53 @@ describe("the space's sessions", () => {
     await waitFor(() => expect(titles()).toHaveLength(5));
   });
 
+  it("lists a session that needs you once, under Needs you, and not again under Sessions", async () => {
+    // THE MUTANT: Sessions lists every row of the space, so the waiting one shows in both and the
+    // count says "Show all 6" for five sessions.
+    const rows = Array.from({ length: 6 }, (_, i) => session(`n${i}`, "s1",
+      { title: `Task ${i}`, activityAt: 1000 + i, ...(i === 5 ? { status: "waiting_permission" as const } : {}) }));
+    await mount(home({ items: { s1: rows.map((m) => sessionItem(m.id, "s1", m.title)) }, sessions: rows }));
+    const list = () => screen.getByRole("group", { name: "Sessions" });
+    const titles = () => [...list().querySelectorAll(".item-title")].map((t) => t.textContent);
+    await waitFor(() => expect(titles()).toEqual(["Task 4", "Task 3", "Task 2", "Task 1", "Task 0"]));
+    expect(within(screen.getByRole("region", { name: "Needs you" })).getAllByText("Task 5")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+  });
+
   it("draws no Show all for a space with five sessions or fewer", async () => {
     await mount(home());
     await waitFor(() => expect(rowsIn("Versed")).toEqual(["Alpha"]));
     expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
   });
 
-  it("offers a new session in an empty space as its one row", async () => {
+  it("nests working and finished sub-agents under their session and opens the selected report beside it", async () => {
+    const child = (id: string, title: string, status: Session["status"]) =>
+      session(id, "s1", { title, status, dispatchedBy: { kind: "agent_run", sessionId: "a" } });
+    const security = child("security", "Security review", "running");
+    const coverage = child("coverage", "Test coverage", "idle");
+    const { store } = await mount(home({
+      sessions: [...home().sessions!, security, coverage],
+      delegatedRuns: { a: [{ sessionId: security.id, startedAt: 10, detached: true, owned: true }] },
+      delegatedChildren: { a: [
+        { session: security, goal: security.title, startedAt: 10, settledAt: null, outcome: null, report: null, activity: null },
+        { session: coverage, goal: coverage.title, startedAt: 20, settledAt: 30, outcome: "done", report: "48 tests passed.", activity: null },
+      ] },
+    }));
+    await act(async () => { await store.getState().refreshDelegatedRuns("a"); });
+    fireEvent.click(await within(section("Versed")).findByRole("button", { name: /^Alpha/ }));
+    const list = within(screen.getByRole("group", { name: "Sessions" }));
+    const working = await list.findByRole("button", { name: "Security review — Working" });
+    const finished = list.getByRole("button", { name: "Test coverage — Done" });
+    expect(list.getByRole("button", { name: /^Alpha/ }).closest(".item")?.nextElementSibling).toBe(working);
+    expect(working.querySelector(".spinner")).toBeInTheDocument();
+    fireEvent.click(finished);
+    await waitFor(() => expect(store.getState().agentsShown.a).toBe(coverage.id));
+    await waitFor(() => expect(finished).toHaveAttribute("aria-current", "true"));
+  });
+
+  it("offers a new session in an empty space from the Sessions header", async () => {
     const { api, store } = await mount(home({ items: { s1: [], s2: [] }, sessions: [] }));
-    fireEvent.click(within(section("Versed")).getByRole("button", { name: "New session" }));
+    fireEvent.click(within(section("Versed")).getByRole("button", { name: "New session in this space" }));
     await waitFor(() => expect(api.calls).toContain("createSession:claude"));
     expect(store.getState().activeSpaceId).toBe("s1");
   });
@@ -344,11 +370,11 @@ describe("a session's row", () => {
     expect(trail().querySelector(".status-dot")).toBeNull();
     expect(trail().textContent).toBe("");
     expect(row()).toHaveAccessibleName("Alpha — working");
-    // Needs you: the amber dot, the only dot there is.
+    // Needs you: the amber dot, with a stronger title even when the session has been read.
+    // It moves to the Needs you list, and is not repeated under Sessions.
     act(() => store.getState().applySessionStatus("a", "waiting_permission"));
-    expect(trail().querySelector(".status-dot")).toHaveAttribute("data-status", "waiting_permission");
-    expect(trail().querySelector(".spinner")).toBeNull();
-    expect(row()).toHaveAccessibleName("Alpha — needs you");
+    expect(within(section("Versed")).queryByRole("button", { name: /^Alpha/ })).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Needs you" })).getByRole("button", { name: /^Alpha/ })).toBeInTheDocument();
     // A failure is amber too, and says which in words.
     act(() => store.getState().applySessionStatus("a", "error"));
     expect(trail().querySelector(".status-dot")).toHaveAttribute("data-status", "waiting_permission");
@@ -388,7 +414,7 @@ describe("a session's row", () => {
   it("puts its session away from its shelf", async () => {
     const { api } = await mount(home({ items: { s1: [sessionItem("a", "s1", "Alpha")], s2: [sessionItem("b", "s2", "Wants a yes")] } }));
     fireEvent.click(await within(section("Versed")).findByRole("button", { name: "Archive Alpha" }));
-    await waitFor(() => expect(rowsIn("Versed")).toEqual(["New session", "Add a teammate"])); // an empty space's two ways in
+    await waitFor(() => expect(rowsIn("Versed")).toEqual([]));
     expect(api.data.items.s1![0]!.archived).toBe(true);
   });
 
@@ -610,6 +636,8 @@ describe("a fan-out", () => {
     }));
     const row = await within(section("Versed")).findByRole("button", { name: /^Fan-out: Migrate the API/ });
     expect(row).toHaveAccessibleName("Fan-out: Migrate the API — 3 sessions, 1 waiting on you, 2 running");
+    expect(row.querySelector(".item-trail")?.textContent).toBe("3");
+    expect(row.querySelector(".item-trail > :last-child")).toHaveAttribute("data-status", "waiting_permission");
     expect(within(section("Versed")).queryAllByRole("button", { name: /^Migrate the API/ })).toHaveLength(0);
     fireEvent.click(row);
     expect(row).toHaveAttribute("aria-expanded", "true");

@@ -1,3 +1,4 @@
+import { mapDesignSource, reactCreationFrame } from "./browser-design-source";
 /**
  * The browser agent op executor (Plan 11 W3), Electron-free: everything Electron lives behind the
  * injected `CdpBinding` factory (browser-pane.ts) and the pane-host callbacks. One instance per
@@ -5,12 +6,13 @@
  * (filled from CDP events from the moment of first attach), the download-block notes, and the
  * previous snapshot's fingerprint index that `*[new]` markers diff against.
  */
-import { ActTurns, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
+import { ActTurns, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
 import { isAbsolute } from "node:path";
 import { missedCodeError, type CodeWait } from "./security-codes";
-import { ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
+import { CLEAR_DESIGN_SELECTION_JS, designPendingScript, designSelectionScript, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
 import type { CredentialAuditEntry } from "./secret-store";
 import { credentialSiteMatch } from "./password-match";
+import { handoffAllows, isIdentityProvider, sentBy } from "./identity-providers";
 import { CursorSlots, cursorIdentity, type CursorIdentity } from "./agent-cursor";
 import { bothReads, readSecretRects, type SecretFields } from "./phone-frame";
 import { axElementAt, readAxSnapshot } from "./device-ax";
@@ -107,8 +109,12 @@ export type BrowserAgentHostDeps = {
   navigate(browserId: string, url: string): string | null;
   /** Trustworthy page identity (webContents.getURL/getTitle — never page-authored text), whether
    *  the page is still loading (`isLoading()`, the pane's own spinner), why it did not load, and the
-   *  addresses of the popup windows it has open (a sign-in, mostly). */
-  pageState(browserId: string): { url: string; title: string; loading?: boolean; error?: BrowserLoadError | null; popups?: string[] } | null;
+   *  addresses of the popup windows it has open (a sign-in, mostly), and the origins the page was
+   *  reached through (`ArrivalChain`). */
+  pageState(browserId: string): { url: string; title: string; loading?: boolean; error?: BrowserLoadError | null; popups?: string[]; arrival?: readonly string[] } | null;
+  /** Whether an origin is a known sign-in provider's (`isIdentityProvider`). A test seam, and how a
+   *  live check adds its local stand-in; the module's own list otherwise. */
+  identityProvider?(origin: string): boolean;
   /** The new tabs the page opened since it was last asked, waiting up to `waitMs` for one still being
    *  made (`BrowserPaneHost.takeOpenedTabs`). Absent, a page is taken to open none. */
   takeOpenedTabs?(browserId: string, waitMs: number): Promise<{ browserId: string; url: string }[]>;
@@ -158,6 +164,8 @@ export type BrowserAgentHostDeps = {
     refreshKeychain?(): Promise<void>;
     /** Keep the person's "Always allow" from a fill's card: this password, on this exact origin. */
     setFillAllow?(profileId: string, credentialId: string, origin: string): boolean;
+    /** Whether the person said "Always allow" for this password on this exact origin. */
+    fillAllowed?(profileId: string, credentialId: string, origin: string): boolean;
   };
   /**
    * Whose pane this is: the profile main gave the view's partition to, or null when there is no
@@ -246,6 +254,7 @@ const SCREENSHOT_TIMEOUT_MS = 5_000;
 
 type Attached = {
   binding: CdpBinding;
+  designScripts?: { url: string; maps: Set<string> };
   consoleLines: string[];
   network: Map<string, { method: string; url: string; status?: number; mimeType?: string; failed?: string }>;
   networkOrder: string[];
@@ -348,6 +357,12 @@ export class BrowserAgentHost {
 
   constructor(private readonly d: BrowserAgentHostDeps) {}
 
+  private readonly isProvider = (origin: string): boolean => (this.d.identityProvider ?? isIdentityProvider)(origin);
+
+  private arrivalOf(browserId: string): readonly string[] {
+    return this.d.pageState(browserId)?.arrival ?? [];
+  }
+
   /** The cursor an act on this view is drawn as: its session's own, or one nobody named. */
   private cursorFor(browserId: string, rawActor: unknown): CursorIdentity {
     const parsed = BrowserActorSchema.safeParse(rawActor);
@@ -440,7 +455,7 @@ export class BrowserAgentHost {
    * One pick at a time per view — re-arming settles the previous one empty, so a double-press of the
    * toolbar button leaves exactly one live promise rather than two racing for the same click.
    */
-  async pickElement(browserId: string, accent?: string): Promise<BrowserPickedElement | null> {
+  async pickElement(browserId: string, accent?: string, design?: DesignTheme): Promise<BrowserPickedElement | null> {
     if (!this.d.hasView(browserId)) return null;
     const entry = this.ensure(browserId);
     const gen = ++entry.pickGen;
@@ -449,21 +464,28 @@ export class BrowserAgentHost {
     if (entry.annotate) { this.finishAnnotate(entry, { outcome: "closed" }); await disarmAnnotate(entry.binding.send); }
     const ref = await new Promise<number | null>((resolve) => {
       entry.pick = resolve;
-      void armElementPick(entry.binding.send, accent ?? this.accent).catch(() => this.settlePick(entry, null));
+      void armElementPick(entry.binding.send, accent ?? this.accent, design !== undefined).catch(() => this.settlePick(entry, null));
     });
     // A later `pickElement` has taken the view over — it owns inspect mode now, and disarming from
     // here would switch off the picker the user has just re-armed.
     if (entry.pickGen !== gen) return null;
     await disarmElementPick(entry.binding.send);
     if (ref === null) return null;
-    return this.pickedElement(entry, browserId, ref, entry.pickPoint);
+    const picked = await this.pickedElement(entry, browserId, ref, entry.pickPoint, true);
+    // Design mode keeps what was clicked drawn on the page: the hover picker has just taken itself
+    // down, and the selection is a separate host that stays until the next pick or `cancelPick`.
+    if (design && picked?.inspection && picked.selector) {
+      const name = picked.selector.split(" > ").pop()!.replace(/:nth-of-type\(\d+\)/, "").replace(/^\[.*\]$/, "element");
+      await entry.binding.send("Runtime.evaluate", { expression: designSelectionScript({ selector: picked.selector, name, parents: picked.inspection.parents, theme: design }) }).catch(() => {});
+    }
+    return picked;
   }
 
   /** A resolved ref → the element a prompt carries. Shared by a pick and by every annotate pin, so the
    *  two are described, clipped and upgraded to a device element in exactly one way. */
-  private async pickedElement(entry: Attached, browserId: string, ref: number, point: PickPoint | null): Promise<BrowserPickedElement | null> {
+  private async pickedElement(entry: Attached, browserId: string, ref: number, point: PickPoint | null, withSource = false): Promise<BrowserPickedElement | null> {
     const state = this.d.pageState(browserId);
-    const picked = await describePick(entry.binding.send, ref).catch(() => null);
+    const picked = await describePick(entry.binding.send, ref, withSource ? (stack) => this.pickedSource(entry, stack) : undefined).catch(() => null);
     if (!picked) return null;
     // url/title come from the webContents rather than from the page's own words. That makes the URL's
     // ORIGIN trustworthy and nothing else about either: `pushState` writes the path, `document.title`
@@ -473,6 +495,21 @@ export class BrowserAgentHost {
     const url = (state?.url ?? "").slice(0, PICK_URL_MAX);
     const base: BrowserPickedElement = { ...picked, url, title: (state?.title ?? "").slice(0, PICK_TITLE_MAX) };
     return (await this.asDeviceElement(base, url, point)) ?? base;
+  }
+
+  private async pickedSource(entry: Attached, stack: string) {
+    const frame = reactCreationFrame(stack);
+    if (!frame || entry.designScripts) return null;
+    const scripts = { url: frame.url, maps: new Set<string>() };
+    entry.designScripts = scripts;
+    try {
+      await entry.binding.send("Debugger.enable");
+      if (scripts.maps.size !== 1) return null;
+      return await mapDesignSource(entry.binding.send, frame, [...scripts.maps][0]!);
+    } finally {
+      await entry.binding.send("Debugger.disable").catch(() => {});
+      delete entry.designScripts;
+    }
   }
 
   /**
@@ -596,6 +633,12 @@ export class BrowserAgentHost {
     };
   }
 
+  /** Dash the page-side selection and sweep light across it while an agent applies an edit to it. */
+  setDesignPending(browserId: string, pending: boolean): void {
+    const entry = this.attached.get(browserId);
+    if (entry) void entry.binding.send("Runtime.evaluate", { expression: designPendingScript(pending) }).catch(() => {});
+  }
+
   /** Take the picker down without a pick. The armed promise resolves null and the caller un-arms. */
   cancelPick(browserId: string): void {
     const entry = this.attached.get(browserId);
@@ -604,6 +647,7 @@ export class BrowserAgentHost {
     entry.pick = null;
     resolve?.(null);
     void disarmElementPick(entry.binding.send);
+    void entry.binding.send("Runtime.evaluate", { expression: CLEAR_DESIGN_SELECTION_JS }).catch(() => {});
   }
 
   /** One bridge op. Throws with an agent-readable message on failure; the bridge relays it. */
@@ -822,7 +866,14 @@ export class BrowserAgentHost {
           const origin = normalizeOrigin(this.d.pageState(browserId)?.url ?? "");
           const paneProfile = this.d.profileOf?.(browserId);
           if (!origin || (paneProfile !== undefined && paneProfile !== profileId)) return { origin, credentials: [] };
-          return { origin, credentials: this.d.secrets?.credentialsForSite?.(profileId, spaceId, origin) ?? [] };
+          const credentials = this.d.secrets?.credentialsForSite?.(profileId, spaceId, origin) ?? [];
+          // On a sign-in provider a site redirected the pane to: that site's passwords too, each saying
+          // whether the person let it through on this provider before.
+          const sender = sentBy(this.arrivalOf(browserId), this.isProvider);
+          if (!sender) return { origin, credentials };
+          const sent = (this.d.secrets?.credentialsForSite?.(profileId, spaceId, sender) ?? [])
+            .map((c) => ({ ...c, agentAllowed: this.d.secrets?.fillAllowed?.(profileId, c.id, origin) ?? false }));
+          return { origin, credentials, handoff: { from: sender, credentials: sent } };
         }
         return { credentials: this.d.secrets?.listCredentials(profileId, spaceId) ?? [] };
       }
@@ -914,10 +965,13 @@ export class BrowserAgentHost {
           // The card may have named another page of the same site (an imported password saved at
           // www.example.com, a sign-in at login.example.com). Then THAT origin is what the live page
           // must equal, exactly — the one the person approved — and the password must belong to its
-          // site. A page origin that is not the same site is refused before anything is asked.
+          // site. A page origin that is not the same site is refused before anything is asked, unless
+          // it is a sign-in provider the password's own site redirected this pane to.
           const approvedPage = params.pageOrigin === undefined ? null : normalizeOrigin(String(params.pageOrigin));
           if (approvedPage && approvedPage !== origin) {
-            if (credentialSiteMatch(origin, approvedPage) === null) {
+            const arrival = this.arrivalOf(browserId);
+            const handedOff = arrival.at(-1) === approvedPage && handoffAllows(origin, arrival, this.isProvider);
+            if (credentialSiteMatch(origin, approvedPage) === null && !handedOff) {
               this.auditFill(credentialId, origin, "origin_mismatch", who);
               return { ok: false, refused: "origin_mismatch", error: `that saved sign-in is for ${origin}, which is not the same site as ${approvedPage} — nothing was filled` } satisfies BrowserActResult;
             }
@@ -1228,7 +1282,10 @@ export class BrowserAgentHost {
 
   private onCdpEvent(entry: Attached, method: string, rawParams: unknown): void {
     const p = rawParams as Record<string, unknown>;
-    if (method === "Runtime.consoleAPICalled") {
+    if (method === "Debugger.scriptParsed") {
+      const scripts = entry.designScripts;
+      if (scripts && scripts.maps.size < 2 && scripts.url === p.url && typeof p.sourceMapURL === "string" && p.sourceMapURL) scripts.maps.add(p.sourceMapURL);
+    } else if (method === "Runtime.consoleAPICalled") {
       const type = String(p.type ?? "log");
       const args = (p.args as { value?: unknown; description?: string }[] | undefined) ?? [];
       const text = args.map((a) => (a.value !== undefined ? String(a.value) : a.description ?? "")).join(" ");

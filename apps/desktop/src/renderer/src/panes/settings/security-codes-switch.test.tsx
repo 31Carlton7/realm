@@ -27,7 +27,7 @@ describe("Settings ▸ Sign-ins ▸ Security codes", () => {
     const toggle = await screen.findByRole("switch", { name: "Fill codes from Messages and Mail" });
     expect(toggle).not.toBeChecked();
     expect(screen.getByText(/last 5 minutes/)).toBeInTheDocument();
-    expect(screen.getByText(/reads nothing while this is off/)).toBeInTheDocument();
+    expect(document.querySelector(".sp-info")).toHaveAttribute("title", expect.stringMatching(/reads nothing while this is off/));
     expect(toggle.closest("[data-no-agent]")).not.toBeNull();
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle).toBeChecked());

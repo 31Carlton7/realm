@@ -1,3 +1,4 @@
+import { SearchField } from "../../components/SearchField";
 import { Icon } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
@@ -119,7 +120,7 @@ export function PrChanges({ detail, review, draft, setDraft, split, tree, jump }
   const { label: reviewerLabel, level: reviewerLevel } = useReviewerName(review?.agentKind ?? FALLBACK_AGENT, review?.model ?? null, review?.effort ?? null);
   const reviewer = useMemo<Reviewer | null>(() => (review ? { kind: review.agentKind, label: reviewerLabel, level: reviewerLevel } : null), [review, reviewerLabel, reviewerLevel]);
 
-  if (error) return <EmptyState icon="alert" title="The changes could not be read">{error}</EmptyState>;
+  if (error) return <EmptyState icon="alert" title="Couldn't read the changes">{error}</EmptyState>;
   if (!files) return <EmptyState role="status">Reading the changed files…</EmptyState>;
 
   const toggleHidden = (path: string) => setHidden((h) => { const n = new Set(h); if (!n.delete(path)) n.add(path); return n; });
@@ -371,8 +372,7 @@ function FileTreeColumn({ files, shown, filter, onFilter, current, onPick }: {
   return (
     <aside className="cr-tree" aria-label="Changed files">
       <div className="cr-tree-filter">
-        <Icon name="search" size={14} className="cr-col-search-mark" />
-        <input className="search-field" type="search" aria-label="Filter files" placeholder="Filter files…" value={filter}
+        <SearchField aria-label="Filter files" placeholder="Filter files…" value={filter}
           onChange={(e) => onFilter(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && filter) { e.stopPropagation(); onFilter(""); } }} />
       </div>
       <ul ref={list} className="cr-tree-rows">

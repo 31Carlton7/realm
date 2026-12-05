@@ -555,7 +555,7 @@ export type Grace = { ms: number; askForReport: () => Promise<void> };
 export type WatchOptions = { grace?: Grace; worktreeFiles?: () => Promise<string[]> };
 
 /** The files a write call names: one path for Claude's tools, every change for Codex's `apply_patch`. */
-function editedPaths(name: string, input: Record<string, unknown>): string[] {
+export function editedPaths(name: string, input: Record<string, unknown>): string[] {
   if (!WRITE_TOOL_NAMES.has(bareToolName(name))) return [];
   const one = writtenPathOf(input);
   if (one !== null) return [one];

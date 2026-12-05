@@ -1,7 +1,7 @@
-import { readdir, stat } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import {
-  documentTemplate, isSecretPath, emptyGuideProgress, GuideProgressSchema, MEETINGS_DIR, newId, progressSidecarPath, recordGuideAttempt,
+  documentTemplate, isSecretPath, MEETINGS_DIR, newId, progressSidecarPath, recordGuideAttempt,
   type DocumentEntry, type DocumentKind, type DocumentWorkspace, type GuideProgress,
 } from "@realm/contracts";
 import type { DocumentPreviewServer } from "./preview";
@@ -13,6 +13,7 @@ import type { ItemsStore } from "../store/items";
 import type { SpacesStore } from "../store/spaces";
 import { NotFoundError, RpcError } from "../store/rows";
 import { hashText, readDocument, readIfExists, renameDocument, writeAtomic, writeDocument, type WriteOutcome } from "./files";
+import { readGuideProgress } from "./guide-progress";
 import { HIDDEN_DIRS, namedFile, relInRoot, resolveInRoot } from "./paths";
 import { DocumentWatcher } from "./watcher";
 
@@ -47,6 +48,7 @@ export class DocumentService {
      *  (`ArtifactsStore.records`): the files outside the root this pane may READ. Absent, it reads
      *  nothing outside the root, which is what every test that never lists a file wants. */
     recorded?: (abs: string) => boolean;
+    guideProgressChanged?: (guide: string) => void;
   }) {
     this.watcher = new DocumentWatcher((abs, hash) => this.onFileChanged(abs, hash));
   }
@@ -118,16 +120,25 @@ export class DocumentService {
     return ws !== null && ws !== undefined && isAbsolute(abs) && this.mayRead(ws, abs);
   }
 
+  /** Whether the media viewer may frame this path: a file a session or the Library recorded, never one
+   *  that exists to hold a secret. */
+  viewerReads(abs: string): boolean {
+    return isAbsolute(abs) && !isSecretPath(abs) && this.d.recorded?.(abs) === true;
+  }
+
+  /** A frame URL for a page of HTML the media viewer shows, or null when it may not frame that file or
+   *  it is not there: the viewer then shows macOS's picture of it instead. */
+  async viewUrl(path: string): Promise<{ url: string | null }> {
+    if (!/\.html?$/i.test(path) || !this.viewerReads(path)) return { url: null };
+    const st = await stat(path).catch(() => null);
+    return { url: st?.isFile() && this.d.preview ? this.d.preview.viewerUrlFor(path) : null };
+  }
+
   /** A guide's quiz history from its sidecar; a missing or unreadable sidecar is simply empty. */
   async progressRead(documentsId: string, path: string): Promise<GuideProgress> {
     const ws = this.get(documentsId);
     const abs = resolveInRoot(this.rootOf(ws), progressSidecarPath(path));
-    const cur = await readIfExists(abs);
-    if (!cur) return emptyGuideProgress();
-    try {
-      const parsed = GuideProgressSchema.safeParse(JSON.parse(cur.text));
-      return parsed.success ? parsed.data : emptyGuideProgress();
-    } catch { return emptyGuideProgress(); }
+    return readGuideProgress(abs);
   }
 
   /** Fold one attempt in and rewrite the sidecar. Last-writer-wins on the sidecar is fine: it is
@@ -162,6 +173,7 @@ export class DocumentService {
       const text = `${JSON.stringify(next, null, 2)}\n`;
       await writeAtomic(abs, text);
       this.watcher.noteWrite(abs, hashText(text));
+      this.d.guideProgressChanged?.(resolveInRoot(this.rootOf(ws), path));
       return next;
     });
     this.sidecarWrites.set(abs, run);
@@ -319,6 +331,28 @@ export class DocumentService {
     return outcome;
   }
 
+  /** A file under the space's folder by its absolute path (`documents.readInSpace`). */
+  async readInSpace(spaceId: string, path: string): Promise<{ text: string; hash: string }> {
+    const abs = this.inSpaceFolder(spaceId, path);
+    const r = await readDocument(abs, { refuseBinary: true });
+    this.watcher.noteWrite(abs, r.hash);
+    return r;
+  }
+
+  async writeInSpace(spaceId: string, path: string, text: string, baseHash: string | null): Promise<WriteOutcome> {
+    const abs = this.inSpaceFolder(spaceId, path);
+    const outcome = await writeDocument(abs, text, baseHash);
+    if (outcome.ok) this.watcher.noteWrite(abs, outcome.hash);
+    return outcome;
+  }
+
+  private inSpaceFolder(spaceId: string, path: string): string {
+    const root = this.rootForSpace(spaceId);
+    const rel = isAbsolute(path) ? relInRoot(root, path) : null;
+    if (rel === null) throw new RpcError("BAD_PATH", `not a file in the space's folder: ${path}`);
+    return resolveInRoot(root, rel);
+  }
+
   /**
    * Rename a document and carry its tab with it.
    *
@@ -354,6 +388,17 @@ export class DocumentService {
     if (!outcome.ok) throw new RpcError("EXISTS", `${path} already exists`);
     this.watcher.noteWrite(abs, outcome.hash);
     return { path, hash: hashText(text) };
+  }
+
+  async createFolder(documentsId: string, path: string): Promise<{ path: string }> {
+    const abs = resolveInRoot(this.rootOf(this.get(documentsId)), path);
+    try {
+      await mkdir(abs);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new RpcError("EXISTS", `${path} already exists`);
+      throw error;
+    }
+    return { path };
   }
 
   // ---------------------------------------------------------------- internals

@@ -1,13 +1,12 @@
 import { Icon } from "@realm/ui";
-import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { SessionStatus } from "@realm/contracts";
 import { Spinner } from "../../components/Spinner";
 import { useDissolve } from "../../components/ScrollFades";
-import { fileIconFor } from "../../components/file-icon";
-import { clip, editStat, editTarget, failureReason, mcpParts, prettyJson, readTarget, resultEditStat, statedExit, toolGlyph, toolSummary, toolVerb } from "./tool-summary";
-import { flattenRun, formatDuration, formatToolRun, isHarnessLaunch, isTeammateCall, runWork, summarizeToolRun, type ToolBlock, type ToolStep } from "./tool-group";
+import { clip, pastVerb, editStat, editTarget, failureReason, mcpParts, prettyJson, readTarget, resultEditStat, statedExit, toolGlyph, toolSummary, toolVerb } from "./tool-summary";
+import { flattenRun, formatCallDuration, formatDuration, formatToolRun, isHarnessLaunch, isTeammateCall, summarizeToolRun, type ToolBlock, type ToolStep } from "./tool-group";
 import { ErrorPanel, ToolInputBody, ToolPanelBody, ToolResultBody } from "./rich/ToolViews";
-import { DRAW_LIMIT, mediaWorkFor, toolInputView, toolPanel, toolResultView } from "./rich/tool-view";
+import { DRAW_LIMIT, mediaWorkFor, resultCount, toolInputView, toolPanel, toolResultView } from "./rich/tool-view";
 import { GeneratingCanvas, ToolMedia } from "./media/MediaView";
 import { ChildSessions, delegatedChildIds } from "./DelegatedRuns";
 import { AgentLaunchLine, DelegationLine, DelegationWait, isDelegationLine, isDelegationWait } from "./DelegationLine";
@@ -37,6 +36,7 @@ const COPIED_MS = 1400;
 /** The session's directory, for saying an edited file's path from where the agent stands. Provided
  *  by the transcript; absent — a card drawn somewhere with no session — the path is said whole. */
 export const ToolCwd = createContext<string | null>(null);
+export const SubagentToolLedger = createContext(false);
 
 /**
  * The file a call read or changed, named the way the turn's edit card and the prose name it: the
@@ -95,8 +95,8 @@ function Well({ label, text, error = false, rich = null }: { label: string; text
             the label never changes, so the button keeps one accessible name throughout. */}
         <button className="tool-copy" aria-label={`Copy ${label.toLowerCase()}`} title="Copy"
           data-copied={copied || undefined} onClick={copy}>
-          <Icon name="copy" size={12} className="copy-icon" />
-          <Icon name="check" size={12} className="copied-icon" />
+          <Icon name="copy" size={14} className="copy-icon" />
+          <Icon name="check" size={14} className="copied-icon" />
         </button>
       </div>
       {rich ?? <pre className="tool-well" ref={well} data-error={error || undefined}>{clamped ? text.slice(0, RESULT_CLAMP) : text}</pre>}
@@ -158,10 +158,8 @@ type ToolCardProps = {
   nested?: readonly ToolStep[];
 };
 
-/** A tool call the agent made: BUI ThinkingState's coding-row shape (Plan 9 W2) — a leading status
- *  glyph whose spinner→muted-check progression is the block's REAL settled state (result present),
- *  never a clock; the tool name; the target as a mono chip (ToolChips' chip language); measured
- *  +/− counts where the edit's payload carries both sides. Click still expands input + result.
+/** A tool call the agent made, as one line of the ledger: what kind of act, the verb, what it was done
+ *  to, and at the end what it came to and how long it took. A click opens its body.
  *
  *  Memoized because a streaming answer re-renders the whole transcript around it. The reducer rebuilds
  *  the block ARRAY on each update but keeps every settled block's object, so a card whose call has
@@ -202,9 +200,8 @@ function ToolObject({ block, summary, title }: { block: ToolBlock; summary: stri
   if (read) return <ToolFile path={read} more={0} />;
   const verb = toolVerb(block.name, block.toolKind);
   const mcp = mcpParts(block.name);
-  const where = typeof block.input["path"] === "string" ? (block.input["path"] as string) : null;
-  const code = verb === "Run" || verb === "Find files";
-  const quoted = verb === "Search" || verb === "Search web";
+  const code = verb === "Run" || verb === "Search" || verb === "Find files";
+  const quoted = verb === "Search web";
   const text = verb === "Fetch" ? summary.replace(/^https?:\/\//, "") : summary;
   return (
     <>
@@ -212,7 +209,6 @@ function ToolObject({ block, summary, title }: { block: ToolBlock; summary: stri
       {text && (
         <span className="tool-summary" data-form={code ? "code" : "prose"} title={title}>
           {quoted ? `“${text}”` : text}
-          {verb === "Search" && where && <span className="tool-where"> in {where}</span>}
         </span>
       )}
     </>
@@ -230,9 +226,12 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
   const verb = toolVerb(block.name, block.toolKind);
   /* An edit names its counts, from the call's own two sides where it carries them, or from the diff
      an ACP agent's result carries (map-acp.ts). */
-  const file = editTarget(block)?.path ?? readTarget(block);
-  const glyph = file ? fileIconFor(file) : toolGlyph(block.name, block.toolKind);
-  const stat = editStat(block.name, block.input) ?? resultEditStat(block);
+  const glyph = editTarget(block) ? "edit" : toolGlyph(block.name, block.toolKind);
+  const duration = block.endedAt === undefined ? null : formatCallDuration(block.endedAt - block.ts);
+  const outcome = verb === "Run" && state === "ok"
+    ? block.result?.content.match(/(?:^|\n)(?:\x1b\[[\d;]*m)*Tests\s+(?:\x1b\[[\d;]*m)*(\d+ passed)\b/)?.[1]
+    : resultCount(block);
+  const stat = resultEditStat(block) ?? editStat(block.name, block.input);
   const elapsed = useElapsed(block.ts, state === "running");
   const exit = block.result?.isError ? statedExit(block.result.content) : null;
   const reason = state === "error" ? failureReason(block.result!.content) : "";
@@ -256,44 +255,40 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
       data-state={state} data-open={open || undefined} data-enter={enter || undefined}>
       <button className="tool-row" aria-expanded={open} aria-label={`${block.name} tool call`} title={block.name}
         onClick={(e) => setOpen(expand(e, !open))}>
-        {/* The lead slot: what KIND of act this was, at rest, and the call's state in its place while
-            that state is the news — running, waiting on the person, failed. A settled call wears no
-            tick: thirty identical ticks carry nothing. The two layers turn over on the shared icon
-            swap; the state layer's glyph is bound to the block's real result, never a clock. */}
-        <span className="tool-status icon-swap" data-on={(state === "running" && !work) || state === "waiting" || state === "error" || undefined}
-          role="img" aria-label={STATE_LABEL[state]}>
-          <span className="swap-off" data-glyph={glyph}><Icon name={glyph} size={14} /></span>
-          <span className="swap-on">
-            {/* 16, not the 14 the glyphs use: the orb fills the slot, and 40 dots at 0.12–1 opacity
-                carry far less weight than a 1.5px stroke, so it reads lighter even so. */}
-            {state === "running" && <Spinner size={16} />}
-            {state === "waiting" && <Icon name="shieldQuestion" size={14} />}
-            {state === "error" && <Icon name="errorCircle" size={14} />}
-          </span>
+        {/* The lead slot: what KIND of act this was, in the ink of a quiet line; red once it failed. A
+            settled call wears no tick: thirty identical ticks carry nothing. Running is the Orbit at
+            the row's end, and only a call waiting on the person trades its glyph for the question. */}
+        <span className="tool-status icon-swap" data-on={state === "waiting" || undefined} role="img" aria-label={STATE_LABEL[state]}>
+          <span className="swap-off" data-glyph={glyph}><Icon name={glyph} size={16} /></span>
+          <span className="swap-on">{state === "waiting" && <Icon name="shieldQuestion" size={14} />}</span>
         </span>
-        <span className="tool-name">{verb}</span>
+        <span className="tool-name">{state === "running" && verb === "Run" ? "Running" : state === "ok" || state === "error" ? pastVerb(verb) : verb}</span>
         <span className="tool-object"><ToolObject block={block} summary={summary} title={clip(said, TITLE_CHARS)} /></span>
-        {stat && (
-          /* A zero side is dropped rather than printed: "−0" on a pure addition is a count of
-             nothing, and it reads as a deletion until the eye gets to the digit. The signs stay, so
-             colour is never the only thing saying which is which. */
-          <span className="tool-stat">
-            {stat.add > 0 && <span className="tool-stat-add">+{stat.add}</span>}
-            {stat.del > 0 && <span className="tool-stat-del">−{stat.del}</span>}
-          </span>
-        )}
-        {/* The state in a word, so it is never colour or a glyph alone. */}
-        {state === "running" && elapsed >= ELAPSED_AFTER_MS && <span className="tool-meta" data-tone="quiet">{formatDuration(elapsed)}</span>}
-        {state === "waiting" && <span className="tool-meta" data-tone="warning">Waiting for you</span>}
-        {state === "error" && <span className="tool-meta" data-tone="danger">{exit ? `exit ${exit.code}` : "Failed"}</span>}
-        {state === "none" && <span className="tool-meta" data-tone="quiet">Stopped</span>}
-        {block.ranUnasked && state !== "error" && (
-          <span className="tool-meta" data-tone="quiet" title="The agent's CLI asked about this call, and Full access allowed it without asking you.">Ran without asking</span>
-        )}
-        <Icon name="chevronRight" size={12} className="tool-chevron" />
+        <span className="tool-row-meta">
+          {stat && (
+            /* A zero side is dropped rather than printed: "−0" on a pure addition is a count of
+               nothing, and it reads as a deletion until the eye gets to the digit. The signs stay, so
+               colour is never the only thing saying which is which. */
+            <span className="tool-stat">
+              {stat.add > 0 && <span className="tool-stat-add">+{stat.add}</span>}
+              {stat.del > 0 && <span className="tool-stat-del">−{stat.del}</span>}
+            </span>
+          )}
+          {/* The state in a word, so it is never colour or a glyph alone. */}
+          {state === "error" && <span className="tool-failed"><Icon name="alertCircle" size={12} />{exit ? `Failed, exit ${exit.code}` : "Failed"}</span>}
+          {state === "waiting" && <span className="tool-meta" data-tone="warning">Waiting for you</span>}
+          {state === "none" && <span className="tool-meta" data-tone="quiet">Stopped</span>}
+          {block.ranUnasked && state !== "error" && (
+            <span className="tool-meta" data-tone="quiet" title="The agent's CLI asked about this call, and Full access allowed it without asking you.">Ran without asking</span>
+          )}
+          {outcome && <span className="tool-result-count">{outcome}</span>}
+          {state === "running" && elapsed >= ELAPSED_AFTER_MS && <span className="tool-time">{formatDuration(elapsed)}</span>}
+          {state !== "running" && duration && <span className="tool-time">{duration}</span>}
+          {state === "running" ? (!work && <Spinner size={12} />) : <Icon name="chevronRight" size={14} className="tool-chevron" />}
+        </span>
       </button>
-      {/* Why it failed, without opening it: that is the thing a reader of a failed call came for. */}
-      {reason && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
+      {/* Why it failed, without opening it; open, the body says it in full. */}
+      {reason && !open && <div className="tool-reason" title={block.result!.content}>{reason}</div>}
       {/* Outside the expander on purpose: the placeholder's whole job is to be seen while the work
           happens, and a canvas the reader has to open a card to find would be a spinner with extra
           steps. It leaves of its own accord when the result lands. */}
@@ -321,7 +316,7 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
                 <>
                   {panel.kind === "media"
                     ? <><ToolMedia path={panel.path} />{panel.error && <ErrorPanel text={panel.error} />}</>
-                    : <ToolPanelBody panel={panel} cwd={cwd} />}
+                    : <ToolPanelBody panel={panel} cwd={cwd} ledger={{ duration }} />}
                   <RawWells block={block} />
                 </>
               ) : (
@@ -343,93 +338,29 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
   );
 });
 
-/**
- * Draw the run's work only as wide as the parts that fit on its one line. The parts that do not fit
- * wrap onto a line the box never shows (styles.css), but a wrapped box keeps the width it shrank to,
- * so the reserved "1 failed" stood a gap away from the last count it followed. Measured against the
- * group, whose width the head cannot change, so the measure never feeds itself.
- *
- * Every run drawn at once is fitted in one pass (`fitWork`): the widths cleared, then all of them
- * measured, then all of them set. Fitted one by one, each run's write threw away the layout the next
- * one's read needed, and a transcript opening on forty runs laid itself out eighty times.
- */
-function useWorkFit(key: string) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const work = ref.current;
-    const group = work?.closest(".tool-group");
-    if (!work || !group) return;
-    queueFit(work);
-    return watchGroup(group, work);
-  }, [key]);
-  return ref;
+/** What a folded run did, in the ledger's own sentence: "Read 6 files, ran 2 commands". A run of calls
+ *  none of those words cover ("Used 3 tools") still says how many. */
+function groupLabel(s: ReturnType<typeof summarizeToolRun>, calls: number): string {
+  const files = s.edits === 0 && s.files > 0 ? s.files : s.reads;
+  const parts = [
+    s.reads > 0 && `read ${files} ${files === 1 ? "file" : "files"}`,
+    s.edits > 0 && `made ${s.edits} ${s.edits === 1 ? "edit" : "edits"}`,
+    s.searches > 0 && `searched ${s.searches} ${s.searches === 1 ? "time" : "times"}`,
+    s.commands > 0 && `ran ${s.commands} ${s.commands === 1 ? "command" : "commands"}`,
+  ].filter((part): part is string => !!part);
+  const sentence = parts.length > 0 ? parts.join(", ") : `used ${calls} ${calls === 1 ? "tool" : "tools"}`;
+  return sentence[0]!.toUpperCase() + sentence.slice(1);
 }
 
-const fitting = new Set<HTMLElement>();
-function queueFit(work: HTMLElement) {
-  // A microtask runs after the commit's layout effects and before the frame is painted.
-  if (fitting.size === 0) queueMicrotask(fitWork);
-  fitting.add(work);
-}
-function fitWork() {
-  const works = [...fitting].filter((w) => w.isConnected);
-  fitting.clear();
-  for (const w of works) w.style.maxWidth = "";
-  const widths = works.map((work): number | null => {
-    if (work.getBoundingClientRect().width === 0) return null; // not laid out (a folded or hidden pane)
-    const parts = [...work.children];
-    const first = parts[0]?.getBoundingClientRect();
-    if (!first) return null;
-    const shown = parts.filter((p) => Math.abs(p.getBoundingClientRect().top - first.top) < 2);
-    return Math.ceil(shown[shown.length - 1]!.getBoundingClientRect().right - work.getBoundingClientRect().left);
-  });
-  works.forEach((w, i) => {
-    const px = widths[i];
-    if (px === null) { fitted.delete(w); return; }
-    w.style.maxWidth = `${px}px`;
-    fitted.add(w);
-  });
-}
-
-/** One observer for every group: a group that changes width refits its work, in the same single
- *  pass. Its first report of a group is the width the mount has just fitted to, when the mount could
- *  measure it, and is passed over. */
-let groups: ResizeObserver | null = null;
-const workOf = new WeakMap<Element, HTMLElement>();
-const widthOf = new WeakMap<Element, number>();
-const fitted = new WeakSet<HTMLElement>();
-function watchGroup(group: Element, work: HTMLElement): () => void {
-  if (typeof ResizeObserver === "undefined") return () => {}; // jsdom
-  groups ??= new ResizeObserver((entries) => {
-    for (const e of entries) {
-      const w = workOf.get(e.target);
-      const width = e.contentRect.width, last = widthOf.get(e.target);
-      widthOf.set(e.target, width);
-      if (!w || width === last || (last === undefined && fitted.has(w))) continue;
-      queueFit(w);
-    }
-  });
-  workOf.set(group, work);
-  groups.observe(group);
-  return () => { groups?.unobserve(group); workOf.delete(group); };
-}
-
-/** The collapsed row's duration (Ara refresh §4: `Worked for <duration> ›`). While the run is still
- *  working it ticks live off the group's own first timestamp; once settled it freezes on the ledger's
- *  first→last span — the same duration the counts line has always computed. */
+/** A folded run's time: ticking from its first call while it works, then the settled span. */
 function useWorkedFor(working: boolean, firstTs: number, settledMs: number): string {
   const elapsed = useElapsed(firstTs, working);
   return formatDuration(working ? elapsed : settledMs);
 }
 
-/** §2.8/§5: a run of consecutive tool calls, folded behind one ledger line with a rail under it.
- *  It opens itself while the agent is still working through the run — collapsing live activity out
- *  of sight is the one thing this treatment must not do — and a manual toggle then wins for good.
- *
- *  The head names the WORK, not only its length: "Worked for 2m 4s · 6 reads · 2 edits +31 −4 ·
- *  3 commands", and while the run is live, the call in flight instead ("· Run pnpm test"). A failure
- *  inside it is on the head too, last and reserved, so the one fact worth surfacing from a folded run
- *  can never be the part an ellipsis takes. The counts line stays the tooltip. */
+/** A run of consecutive tool calls folded behind one line saying what it did, and while it works the
+ *  call in flight. It opens itself while live, since collapsing live activity out of sight is the one
+ *  thing this must not do, and a manual toggle then wins for good. */
 export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = false }: {
   steps: readonly ToolStep[]; sessionStatus: SessionStatus;
   /** These steps are a sub-agent's, not a run of the agent's own calls. Sitting directly under a
@@ -451,34 +382,22 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
   const stoppedOnFailure = endsTurn && !live && last.result?.isError === true;
   const open = manual ?? (working || stoppedOnFailure);
   const summary = summarizeToolRun(blocks);
-  const work = runWork(summary);
   // The run's first call really is its earliest: blocks arrive in order, and a sub-agent's calls
   // postdate the one that spawned them. Only the END of the span needs looking for (summarizeToolRun).
   const workedFor = useWorkedFor(working, blocks[0]!.ts, summary.durationMs);
-  const workRef = useWorkFit(working && summary.liveStep ? summary.liveStep : formatToolRun(summary));
+  const label = working && summary.liveStep ? summary.liveStep : groupLabel(summary, blocks.length);
   return (
     <div className="tool-group" data-subagent={subagent || undefined} data-open={open || undefined} data-working={working || undefined}>
       <button className="tool-group-row" aria-expanded={open} aria-label={`${blocks.length} ${subagent ? "sub-agent " : ""}tool calls`}
         title={formatToolRun(summary)} onClick={() => setManual(!open)}>
-        <span className="tool-group-summary">{subagent ? "Sub-agent worked for" : "Worked for"} {workedFor}</span>
-        {/* Parts in reading order, yielding from the right as the pane narrows. */}
-        <span className="tool-group-work" ref={workRef}>
-          {(working && summary.liveStep ? [summary.liveStep] : [
-            work.reads,
-            work.edits && <>{work.edits}
-              {summary.add > 0 && <span className="tool-stat-add"> +{summary.add}</span>}
-              {summary.del > 0 && <span className="tool-stat-del"> −{summary.del}</span>}</>,
-            work.searches,
-            work.commands,
-            work.unasked,
-          ]).filter(Boolean).map((part, i) => <span key={i}> · {part}</span>)}
+        <Icon name="toolLayers" size={16} className="tool-ledger-mark" />
+        <span className="tool-group-label">{label}</span>
+        <span className="tool-row-meta">
+          {summary.unasked > 0 && <span className="tool-meta" data-tone="quiet">{summary.unasked} ran without asking</span>}
+          {summary.failed > 0 && <span className="tool-failed"><Icon name="alertCircle" size={12} />{summary.failed} failed</span>}
+          <span className="tool-time">{workedFor}</span>
+          <Icon name="chevronRight" size={14} className="tool-chevron" />
         </span>
-        {summary.failed > 0 && (
-          <span className="tool-group-failed">
-            <span className="tool-group-failed-dot">·</span><Icon name="errorCircle" size={12} />{summary.failed} failed
-          </span>
-        )}
-        <Icon name="chevronRight" size={12} className="tool-chevron" />
       </button>
       {open && (
         <div className="tool-group-steps">

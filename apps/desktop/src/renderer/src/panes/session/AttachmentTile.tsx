@@ -6,6 +6,7 @@ import { textViewFor } from "../../components/viewer/ViewerText";
 import { useThumbnail } from "../../components/use-thumbnail";
 import { useOpenViewer } from "../../components/viewer/open";
 import { squirclePath } from "../machine/squircle-path";
+import { ChangedFilesGlyph, ComposerCloseGlyph } from "./PrompterGlyphs";
 import { useMediaFiles } from "./media/use-media";
 
 /** The extension, as the badge shows it: "pdf", "png". Empty for a file that has none. */
@@ -46,49 +47,21 @@ function useSquircleWell(): { ref: React.RefObject<HTMLSpanElement | null>; clip
     if (!el) return;
     const box = el.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) return; // not laid out yet; the fallback corner still reads
-    /* The ratio comes from the stylesheet too, so the clip and the painted fill are derived from one
-       number rather than from two that have to be kept equal. */
-    const ratio = parseFloat(getComputedStyle(el).getPropertyValue("--sq-ratio-media")) || 0.4;
-    /* `path("…")`, not the bare `d`: `squirclePath` returns the path DATA, and `clip-path` takes a
-       shape. The machine pane wraps it at its own call site for the same reason. */
-    const d = squirclePath(box.width, box.height, Math.round(box.width * ratio));
+    const corner = parseFloat(getComputedStyle(el).getPropertyValue("--r-md"));
+    const d = squirclePath(box.width, box.height, corner || 0);
     setClip(d ? `path("${d}")` : undefined);
   }, []);
   return { ref, clip };
 }
 
 /**
- * One attachment, as a square: the file itself when macOS can render it — the image, the first page
- * of the PDF — and a glyph with the file's extension when it cannot.
- *
- * The NAME is deliberately not on a square. A row of chips reading "Screenshot 2026-09-02 at
- * 14.31.07.png" tells the user something they already know (they just picked the file) at the cost of
- * the one thing they cannot check at a glance: whether it is the right file. The picture answers
- * that. The name is one hover away, in the tip, where it is available but not in the way. In the
- * prompter a file with no picture to answer it — source, a document, a folder — is the `card`
- * instead: there a glyph and four letters were every file looking alike, and the name is the answer.
- *
- * A thumbnail that never arrives — an unreadable file, a path that has since moved, a type QuickLook
- * has no generator for — lands on the glyph, because `attachmentThumbnail` answers null for every one
- * of them and the tile treats "no picture yet" and "no picture ever" the same.
- *
- * Clicking it opens the file in the media viewer, whatever the file is: the picture or the player for
- * media, macOS's render of a PDF or a document, and the file's own actions for anything else — the
- * viewer is the one place a file is looked at, with the session's prompter docked under it. The
- * tile's siblings are the viewer's: a message's other attachments, the prompter's other chips.
- *
- * Opening lives on the TILE rather than on either of its two callers. The composer's pending chip
- * and the sent chip in a message bubble are the same picture of the same file, so a tile that
- * behaved one way in the prompter and another way in the transcript would be a bug — and two
- * callers each holding their own copy of the behaviour is how that bug gets written.
+ * The pending chip, compact card and sent tile open the same file viewer. A thumbnail that never
+ * arrives leaves the file glyph in place, and viewer navigation uses the same attachment row.
  */
 export function AttachmentTile({ path, mime, name, detail, disposition, onRemove, siblings, layout = "square", size }: {
   path: string; mime: string;
-  /** `card` is the prompter's: a file it cannot show as a picture is a card naming it — its mark, its
-   *  name, and its kind and size under that — because in the prompter the question is still "is this
-   *  the right file", and for a `.ts` or a folder the name is what answers it. A picture stays the
-   *  square it was, since there the picture answers it. */
-  layout?: "square" | "card";
+  /** Pending desktop attachments use chips. The compact composer keeps cards for non-media files. */
+  layout?: "square" | "card" | "chip";
   /** The file's size in bytes, for the card's second line. */
   size?: number;
   /** The picker's own name when there is one; otherwise the path's basename. */
@@ -116,9 +89,11 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
      or of source at 32px says less than its mark, and each of those is a QuickLook child process. */
   const picture = isImageMime(mime) || isVideoMime(mime);
   const card = layout === "card" && !picture;
+  const chip = layout === "chip";
   /* Nor does a square for a text file: QuickLook's render of a page of source at this size is a dark
      smudge, where the file's own mark says what it is. */
-  const thumb = useThumbnail(directory || card || textViewFor(path) !== null ? null : path);
+  const source = directory ? null : textViewFor(path);
+  const thumb = useThumbnail(directory || card || (chip && !picture) || source !== null ? null : path);
   const ext = directory ? "" : extOf(path);
   const opener = useRef<HTMLButtonElement>(null);
   const openViewer = useOpenViewer();
@@ -148,7 +123,17 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
     openViewer({ files: row.map((a) => ({ path: a.path, mime: a.mime, name: a.name })), index: row.findIndex((a) => a.path === path), opener: opener.current });
   };
 
-  const face = card ? (
+  const face = chip ? (
+    <>
+      {thumb
+        ? <span className="attachment-chip-thumb"><img src={thumb} alt="" draggable={false} /></span>
+        : <span className="attachment-chip-glyph" data-kind={source ? "code" : mime === "application/pdf" ? "pdf" : undefined}>
+          {source ? <ChangedFilesGlyph size={16} />
+            : <Icon name={directory ? "folder" : picture ? "image" : mime === "application/pdf" ? "filePdf" : "file"} size={16} />}
+        </span>}
+      <span className="attachment-chip-name">{label}</span>
+    </>
+  ) : card ? (
     <>
       <span className="attach-card-mark"><FileMark path={path} folder={directory} size={20} className="attach-glyph" /></span>
       {/* Hidden from a screen reader, which hears the name and the tip's line once, below — the
@@ -180,6 +165,22 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
       <span className="visually-hidden">{label}{detail ? ` — ${detail}` : ""}</span>
     </>
   );
+
+  if (chip) {
+    const title = detail ? `${label} — ${detail}` : label;
+    return (
+      <span className="attachment-chip" data-image={thumb ? "" : undefined} data-media={file ? "" : undefined} data-disposition={disposition}>
+        {canOpen
+          ? <button ref={opener} type="button" className="attachment-chip-file" aria-label={`Open ${label}`} title={title} onClick={open}>{face}</button>
+          : <span className="attachment-chip-file" title={title}>{face}</span>}
+        {onRemove && (
+          <button type="button" className="attachment-chip-remove" aria-label={`Remove ${label}`} onClick={onRemove}>
+            <ComposerCloseGlyph />
+          </button>
+        )}
+      </span>
+    );
+  }
 
   return (
     <span className="attach-tile" data-layout={card ? "card" : undefined} data-folder={card && directory ? "" : undefined}

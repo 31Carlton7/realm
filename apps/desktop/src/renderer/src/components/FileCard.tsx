@@ -140,35 +140,3 @@ export function FileCard({ path, name, type, title, onOpen, children }: {
     </button>
   );
 }
-
-/**
- * The same file as a ROW, for the Library's list view: its mark (the picture, small, where the
- * picture is the file), its name, what the list knows, and when. One component beside the card so
- * the two views can never disagree about which files get a picture or how a file opens and drags.
- */
-export function FileRow({ path, name, type, title, onOpen, time, children }: {
-  path: string;
-  name: string;
-  type: ArtifactType;
-  title: string;
-  onOpen: () => void;
-  /** The time of day, already worded — the list is grouped by day, so the date is the heading's. */
-  time: string;
-  children?: ReactNode;
-}) {
-  const row = useRef<HTMLButtonElement>(null);
-  const wantsPicture = THUMBNAIL_TYPES.has(type);
-  const seen = useSeen(row, wantsPicture);
-  const thumb = useThumbnail(wantsPicture ? path : null, "tile", seen);
-  return (
-    <button ref={row} type="button" className="library-row" title={title} onClick={onOpen}
-      onKeyDown={quickLookOnSpace(path)} {...fileDragProps(path)}>
-      <span className="library-row-mark" data-type={type} data-thumb={thumb ? "" : undefined}>
-        {thumb ? <img src={thumb} alt="" draggable={false} /> : <FileMark path={path} type={type} size={20} />}
-      </span>
-      <span className="library-row-name">{name}</span>
-      {children}
-      <span className="library-row-time">{time}</span>
-    </button>
-  );
-}

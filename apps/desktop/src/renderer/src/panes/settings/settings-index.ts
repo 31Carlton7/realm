@@ -29,10 +29,10 @@ export const SETTINGS_GROUPS: readonly { label: string; tabs: readonly { id: Set
     { id: "devices", label: "Devices", icon: "simulator" },
     { id: "dictation", label: "Dictation", icon: "mic" },
   ] },
-  { label: "Engines", tabs: [{ id: "engines", label: "Engines", icon: "cpu" }, { id: "usage", label: "Usage", icon: "gauge" }, { id: "ram", label: "RAM", icon: "ram" }] },
+  { label: "Engines", tabs: [{ id: "engines", label: "Engines", icon: "cpu" }, { id: "usage", label: "Usage", icon: "settingsUsage" }, { id: "ram", label: "RAM", icon: "settingsRam" }] },
   { label: "Browser", tabs: [{ id: "signins", label: "Passwords", icon: "key" }] },
-  { label: "Computer", tabs: [{ id: "permissions", label: "Permissions", icon: "shield" }, { id: "computer-use", label: "Computer use", icon: "pointer" }] },
-  { label: "Data", tabs: [{ id: "import", label: "Import", icon: "inboxDownload" }, { id: "archived", label: "Archived", icon: "archive" }, { id: "storage", label: "Storage", icon: "database" }] },
+  { label: "Computer", tabs: [{ id: "permissions", label: "Permissions", icon: "shieldCheck" }, { id: "computer-use", label: "Computer use", icon: "pointer" }] },
+  { label: "Data", tabs: [{ id: "import", label: "Import", icon: "settingsImport" }, { id: "archived", label: "Archived", icon: "settingsArchived" }, { id: "storage", label: "Storage", icon: "settingsStorage" }] },
 ];
 
 /**
@@ -144,9 +144,9 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "contrast", tab: "appearance", label: "Contrast", terms: "ink text legibility readability" },
   { id: "sidebar-translucency", tab: "appearance", label: "Sidebar translucency", terms: "transparency transparent vibrancy material opacity window" },
   { id: "pane-translucency", tab: "appearance", label: "Pane translucency", terms: "transparency transparent vibrancy material opacity window" },
+  { id: "prompter-ground", tab: "appearance", label: "Prompter on plain panes", terms: "composer canvas fill opacity transparency translucency match pane" },
   { id: "your-messages", tab: "appearance", label: "Your messages", terms: "bubble chat transparency see-through theme colour color solid" },
   { id: "prompter-over-picture", tab: "appearance", label: "Prompter over a picture", terms: "composer background blur clear transparency see-through" },
-  { id: "look", tab: "appearance", label: "Controls", terms: "glass liquid plain material prompter composer picker switch toggle segmented transparency blur refraction" },
   { id: "reduce-motion", tab: "appearance", label: "Reduce motion", terms: "animation movement accessibility" },
   { id: "app-icon", tab: "appearance", label: "App icon", terms: "dock logo alternate custom realm",
     available: () => capabilities().dockIcons && typeof window.realm?.appIcon?.set === "function" },
@@ -172,15 +172,17 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   // Keys: what Realm answers from any app, on a Mac.
   { id: "quick-chat-shortcut", tab: "keys", section: "From anywhere", label: "Open the quick chat from any app", terms: "global shortcut hotkey popup panel anywhere system-wide",
     available: () => capabilities().quickChatPanel },
-  { id: "double-tap-command", tab: "keys", section: "From anywhere", label: "Double-tap Command opens the quick chat", terms: "global hotkey shortcut cmd popup anywhere", available: () => capabilities().accessibility },
-  { id: "double-tap-side", tab: "keys", section: "From anywhere", label: "Command key to double-tap", terms: "left right either command siri quick chat", available: () => capabilities().accessibility },
+  { id: "double-tap-command", tab: "keys", section: "From anywhere", label: "Double-tap opens the quick chat", terms: "global hotkey shortcut cmd command popup anywhere", available: () => capabilities().accessibility },
+  { id: "double-tap-side", tab: "keys", section: "From anywhere", label: "Key to double-tap", terms: "left right either command option alt control ctrl siri quick chat", available: () => capabilities().accessibility },
   { id: "quick-chat-hide", tab: "keys", section: "From anywhere", label: "Hide the quick chat from screen sharing", terms: "screen share recording capture zoom meet private",
     available: () => capabilities().quickChatPanel },
-  { id: "assistant-hold-key", tab: "keys", section: "From anywhere", label: "Hold for assistant shortcuts", terms: "fn globe right option command control ctrl modifier meeting hotkey", available: () => capabilities().accessibility },
-  { id: "assistant-chords", tab: "keys", section: "From anywhere", label: "Assistant shortcuts", terms: "meeting fn hotkey chord keys listen answer", available: () => capabilities().accessibility },
-  ...ASSISTANT_CHORDS.map(({ key, label }): SettingEntry => ({ id: `assistant-chord:${key}`, tab: "keys", section: "From anywhere", label, terms: "meeting assistant fn shortcut",
+  { id: "assistant-hold-key", tab: "keys", section: "Meeting assistant", label: "Hold for assistant shortcuts", terms: "fn globe right option command control ctrl modifier meeting hotkey", available: () => capabilities().accessibility },
+  { id: "assistant-chords", tab: "keys", section: "Meeting assistant", label: "Assistant shortcuts", terms: "meeting fn hotkey chord keys listen answer", available: () => capabilities().accessibility },
+  { id: "assistant-takes-typing", tab: "keys", section: "Meeting assistant", label: "Typing goes to the open assistant", terms: "keyboard focus type keystrokes hidden meeting app in front",
+    available: () => capabilities().accessibility },
+  ...ASSISTANT_CHORDS.map(({ key, label }): SettingEntry => ({ id: `assistant-chord:${key}`, tab: "keys", section: "Meeting assistant", label, terms: "meeting assistant fn shortcut",
     available: () => capabilities().accessibility })),
-  { id: "keys-try", tab: "keys", section: "From anywhere", label: "Try it", terms: "test keyboard fn double-tap", available: () => capabilities().accessibility },
+  { id: "keys-try", tab: "keys", section: "Meeting assistant", label: "Try it", terms: "test keyboard fn double-tap", available: () => capabilities().accessibility },
   // Keys: every command a chord can be bound to, under the group the page lists it in.
   { id: "keys", tab: "keys", label: "Shortcuts", terms: "keyboard keybindings hotkeys chord" },
   ...KEY_COMMANDS.map((c): SettingEntry => ({ id: `key:${c.id}`, tab: "keys", section: c.group, label: c.label, terms: "shortcut keyboard" })),
@@ -189,6 +191,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "desktop-notifications", tab: "notifications", label: "Notify me outside Realm", terms: "system banner dock badge alert" },
   { id: "sound-cues", tab: "notifications", label: "Play a sound with it", terms: "chime audio cue" },
   { id: "sound-volume", tab: "notifications", label: "Volume", terms: "sound loudness audio" },
+  { id: "approval-popups", tab: "notifications", label: "Approval popups", terms: "request allow deny popup corner stack" },
   { id: "relay-imessage", tab: "notifications", label: "Text me when an agent needs me", terms: "imessage sms phone messages relay" },
   { id: "relay-slack", tab: "notifications", label: "Post to Slack", terms: "webhook relay" },
   { id: "relay-iphone", tab: "notifications", label: "Notify my iPhone", terms: "phone push mobile relay",
@@ -197,8 +200,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "session-done-when", tab: "notifications", section: "Notify me about", label: "Tell me", terms: "sessions finishing work done every turn" },
 
   // Dictation
-  { id: "dictation-microphone", tab: "dictation", label: "Microphone", terms: "input device mic airpods headset voice" },
-  { id: "dictation-clean-up", tab: "dictation", label: "Clean up dictation", terms: "dictate speech to text transcript filler punctuation tidy polish voice" },
+  { id: "dictation-microphone", tab: "dictation", label: "Microphone", terms: "input device mic airpods headset voice dictate speech to text" },
 
   // Devices
   { id: "pair-iphone", tab: "devices", label: "Pair an iPhone", terms: "phone mobile qr code scan" },

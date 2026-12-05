@@ -5,6 +5,7 @@ import {
   sendAsAgent, shownPage, windowOpenAction, type FaviconFetch, type HiddenViews, type KeepReason, type PageProcess, type ViewFactory,
 } from "./browser-host";
 import { attachTextContextMenu } from "./text-context-menu";
+import { DevToolsDock, isDevToolsShortcut, type DevToolsSurface } from "./devtools-dock";
 import { TypedSince, pageKeepReason } from "./page-busy";
 import { bothReads, coverFields, fitWithin, pageFields, SECRET_FIELDS, WITHHELD, type SecretFields } from "./phone-frame";
 import { guardPanePermissions } from "./capture-guard";
@@ -13,6 +14,7 @@ import { asDownloadItem, type DownloadDecision, type DownloadItemLike } from "./
 import type { PasskeyCdp } from "./passkeys";
 import { cookieToSet, siteCookies, siteOf } from "./cookie-share";
 import { checkPaneHealth, endRenderer } from "./pane-health";
+import { ArrivalChain } from "./identity-providers";
 
 /*
  * The browser views' session partitions. Persistent and Realm's own: never the user's daily Chrome
@@ -77,6 +79,9 @@ const fetchFaviconIn = (partition: string): FaviconFetch => async (url) => {
 
 /** Each page's `UserActivation`, for the agent's CDP binding to send its input through (`asAgent`). */
 const activations = new WeakMap<WebContents, UserActivation>();
+/** How each page was reached (`ArrivalChain`): what lets a saved sign-in follow its site's redirect to
+ *  a sign-in provider, and nothing else. */
+const arrivals = new WeakMap<WebContents, ArrivalChain>();
 
 /** The icons resolved so far, one memory per partition: a list of icons is a list of the sites they
  *  came from, so one profile's is not another's to reuse, and a clear forgets it (`clearBrowserPartition`).
@@ -103,6 +108,7 @@ export function electronViewFactory(
   onView?: (id: string, wc: WebContents | null, view?: WebContentsView) => void,
   installPasskeysFor?: PasskeyInstaller,
   typedInto?: (wc: WebContents) => boolean,
+  devtools?: { inspect(id: string, x: number, y: number): void; toggle(id: string): void },
 ): ViewFactory {
   return (id, hooks, partition, opened) => {
     applyBrowserUserAgent(partition);
@@ -134,7 +140,7 @@ export function electronViewFactory(
     wc.setUserAgent(browserUserAgent(wc.getUserAgent()));
     // A page gets the menu a browser gives it: the text and link commands, and Back/Forward/Reload
     // on empty page. Electron gives a view none of these on its own.
-    attachTextContextMenu(wc, { page: true });
+    attachTextContextMenu(wc, { page: true, ...(devtools ? { inspect: (x: number, y: number) => devtools.inspect(id, x, y) } : {}) });
     onView?.(id, wc, view);
 
     // The URL the pane was ASKED for, which is what every reader of this view's state wants to hear
@@ -178,6 +184,13 @@ export function electronViewFactory(
     activations.set(wc, activation);
     wc.on("input-event", (_e, input) => activation.note(input.type, Date.now()));
     wc.on("did-navigate", () => activation.forget());
+    const arrival = new ArrivalChain();
+    arrivals.set(wc, arrival);
+    // `initiator` is the frame that started the navigation; Realm's own `loadURL`, Back and Forward
+    // have none.
+    wc.on("did-start-navigation", (details) => { if (details.isMainFrame && !details.isSameDocument) arrival.started(details.url, !!details.initiator); });
+    wc.on("did-redirect-navigation", (details) => { if (details.isMainFrame) arrival.redirected(details.url); });
+    wc.on("did-navigate", (_e, url) => arrival.committed(url));
     const answer = () => {
       const as = activation.decide(Date.now(), gesture === true);
       gesture = null;
@@ -311,6 +324,7 @@ export function electronViewFactory(
     // handler (or Chromium's, which there is none of here) does not also run.
     wc.on("before-input-event", (e, input) => {
       if (isFindShortcut(input, process.platform)) { e.preventDefault(); hooks.findShortcut(); }
+      else if (devtools && isDevToolsShortcut(input, process.platform)) { e.preventDefault(); devtools.toggle(id); }
     });
 
     const loadURL = (url: string) => {
@@ -408,9 +422,11 @@ export function createBrowserPaneHost(win: BrowserWindow): BrowserPaneHost {
 /** What the browser agent's executor needs from the pane layer (Plan 11 W3): the pane host itself
  *  plus per-id access to the live views' CDP and identity, and view-lifecycle notifications. */
 export type BrowserPane = {
+  /** Each browser's docked DevTools. */
+  devtools: DevToolsDock;
   host: BrowserPaneHost;
   /** Attach `webContents.debugger` (flatten-mode CDP, no debugging port) for a live view. Idempotent
-   *  per view; null when the view is gone or the attach was refused (DevTools already attached). */
+   *  per view; null when the view is gone or the attach was refused. */
   attachCdp(id: string): CdpBinding | null;
   hasView(id: string): boolean;
   /** Whether the view's page answers, reloaded when its renderer crashed (`checkPaneHealth`). */
@@ -421,7 +437,7 @@ export type BrowserPane = {
    *  is still loading, which is what the pane's own spinner shows, and why it did not load, if it did
    *  not: the page Realm draws in its place is not in the page's DOM for an agent to read. `popups` are
    *  the addresses of the windows the page has open over it, which no read of the page can see. */
-  pageState(id: string): { url: string; title: string; loading: boolean; error: BrowserLoadError | null; popups: string[] } | null;
+  pageState(id: string): { url: string; title: string; loading: boolean; error: BrowserLoadError | null; popups: string[]; arrival: readonly string[] } | null;
   /** browser id for a WebContents id — how the partition-wide download handler finds its pane. */
   browserIdForWebContents(webContentsId: number): string | null;
   /** Re-request a URL as a download, on the view's own session so its cookies apply (Plan 23 W4's
@@ -464,8 +480,41 @@ export function createBrowserPane(win: BrowserWindow, installPasskeysFor?: Passk
   const guard = async (id: string): Promise<KeepReason | null> => {
     const wc = views.get(id);
     if (!wc || wc.isDestroyed()) return null;
+    // `isDevToolsOpened` answers false for DevTools drawn into a view of ours, so the dock is asked.
+    if (devtools.isOpen(id)) return "devtools";
     return pageKeepReason(wc, { typed: host.typedOf(id), popups: host.popupsOf(id).length });
   };
+  /* A page's DevTools, docked in its pane: Chromium's front end drawn into a view of its own beside
+     the page (`DevToolsDock`). Opened with `mode: "detach"`, the one mode that leaves the placing to
+     us; the front end then offers no dock buttons of its own, and the pane's bar carries them. */
+  const devtools: DevToolsDock = new DevToolsDock({
+    open: (id): DevToolsSurface | null => {
+      const page = views.get(id);
+      if (!page || page.isDestroyed() || win.isDestroyed()) return null;
+      const view = new WebContentsView();
+      view.setVisible(false); // until the pane's first rect places it
+      win.contentView.addChildView(view);
+      const front = view.webContents;
+      front.on("before-input-event", (e, input) => {
+        if (isDevToolsShortcut(input, process.platform)) { e.preventDefault(); devtools.close(id); }
+      });
+      page.setDevToolsWebContents(front);
+      page.openDevTools({ mode: "detach", activate: true });
+      return {
+        setBounds: (r) => view.setBounds(r),
+        setVisible: (v) => view.setVisible(v),
+        focus: () => { if (!front.isDestroyed()) front.focus(); },
+        destroy: () => {
+          if (!page.isDestroyed()) page.closeDevTools();
+          if (!win.isDestroyed()) win.contentView.removeChildView(view);
+          if (!front.isDestroyed()) front.close();
+        },
+      };
+    },
+    inspect: (id, x, y) => { const wc = views.get(id); if (wc && !wc.isDestroyed()) wc.inspectElement(x, y); },
+    send: (id, open) => send("realm:browser-devtools", { browserId: id, open }),
+    scaleFactor: () => screen.getDisplayMatching(win.getBounds()).scaleFactor,
+  });
   const host = new BrowserPaneHost({
     guard,
     ...(o.pool ? { pool: o.pool } : {}),
@@ -473,13 +522,17 @@ export function createBrowserPane(win: BrowserWindow, installPasskeysFor?: Passk
     // agent's CDP, passkeys, autofill — is let go, and a page that goes from behind the one in front
     // takes nothing with it.
     createView: electronViewFactory(win, (id, wc, view) => {
-      const gone = () => { views.delete(id); viewBoxes.delete(id); typedSince.forget(id); for (const cb of destroyedCbs) cb(id); };
+      // DevTools inspect one page: a page that goes, or is replaced in front, takes its DevTools along.
+      const gone = () => { devtools.close(id); views.delete(id); viewBoxes.delete(id); typedSince.forget(id); for (const cb of destroyedCbs) cb(id); };
       if (wc) {
         if (views.has(id) && views.get(id) !== wc) gone();
         views.set(id, wc); if (view) viewBoxes.set(id, view);
         typedSince.show(id, wc);
       } else if (viewBoxes.get(id) === view) gone();
-    }, installPasskeysFor, (wc) => typedSince.typedInto(wc)),
+    }, installPasskeysFor, (wc) => typedSince.typedInto(wc), {
+      inspect: (id, x, y) => devtools.open(id, { x, y }),
+      toggle: (id) => devtools.toggle(id),
+    }),
     sendState: (s) => send("realm:browser-state", s),
     scaleFactor: () => screen.getDisplayMatching(win.getBounds()).scaleFactor,
     sendFound: ({ id, ...result }) => send("realm:browser-found", { browserId: id, ...result }),
@@ -511,6 +564,7 @@ export function createBrowserPane(win: BrowserWindow, installPasskeysFor?: Passk
   win.on("closed", () => host.destroyAll());
   return {
     host,
+    devtools,
     // A discarded view counts: it comes back the moment anything needs its page.
     hasView: (id) => { const wc = views.get(id); return (!!wc && !wc.isDestroyed()) || host.isDiscarded(id); },
     // A discarded view has no renderer to ask; it comes back when an op needs its page.
@@ -518,10 +572,10 @@ export function createBrowserPane(win: BrowserWindow, installPasskeysFor?: Passk
     endRenderer: (id) => endRenderer(views.get(id)),
     pageState: (id) => {
       const wc = views.get(id);
-      if (wc && !wc.isDestroyed()) return { url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), error: host.loadErrorOf(id), popups: host.popupsOf(id) };
+      if (wc && !wc.isDestroyed()) return { url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), error: host.loadErrorOf(id), popups: host.popupsOf(id), arrival: arrivals.get(wc)?.origins ?? [] };
       // Asked about, not used: answered from what was kept, without bringing it back.
       const kept = host.discardedPage(id);
-      return kept ? { url: kept.url, title: "", loading: false, error: null, popups: [] } : null;
+      return kept ? { url: kept.url, title: "", loading: false, error: null, popups: [], arrival: [] } : null;
     },
     browserIdForWebContents: (webContentsId) => {
       for (const [id, wc] of views) if (!wc.isDestroyed() && wc.id === webContentsId) return id;

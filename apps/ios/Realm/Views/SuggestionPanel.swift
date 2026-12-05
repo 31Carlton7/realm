@@ -57,7 +57,7 @@ struct SuggestionPanel: View {
         .scrollBounceBehavior(.basedOnSize)
         // As tall as its rows, up to five and a half, so a longer list shows that it scrolls.
         .frame(height: min(contentHeight, rowHeight * 5.5 + 12))
-        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .floatingLift()
         .accessibilityElement(children: .contain)
@@ -94,8 +94,7 @@ private struct CommandRow: View {
 
     var body: some View {
         SuggestionLine(active: active, detail: command.hint) {
-            Image(systemName: Self.symbol(command.action))
-                .font(.system(size: 15, weight: .medium))
+            Hugeicon(Self.symbol(command.action), .subheadline)
                 .foregroundStyle(Palette.ink2)
         } name: {
             Text("/\(command.id)").mono(.body, medium: true)
@@ -106,9 +105,9 @@ private struct CommandRow: View {
 
     static func symbol(_ action: ComposerCommand.Action) -> String {
         switch action {
-        case .mode(let id): SessionMode(rawValue: id).map(SettingWords.symbol) ?? "slider.horizontal.3"
+        case .mode(let id): SessionMode(rawValue: id).map(SettingWords.symbol) ?? "settings"
         case .goal: "target"
-        case .attach: "paperclip"
+        case .attach: "attach"
         case .user: "sparkles"
         }
     }
@@ -125,13 +124,13 @@ private struct MentionRowView: View {
             case .teammate(let teammate):
                 TeammateMark(icon: teammate.icon, size: markSide, lead: teammate.lead)
             case .mac:
-                Image(systemName: "apple.logo").font(.system(size: 15)).foregroundStyle(Palette.ink2)
+                Hugeicon("apple.logo", .subheadline).foregroundStyle(Palette.ink2)
             case .skill:
-                Image(systemName: "sparkles").font(.system(size: 15)).foregroundStyle(Palette.ink2)
+                Hugeicon("sparkles", .subheadline).foregroundStyle(Palette.ink2)
             case .tab(let tab):
-                Image(systemName: TabWords.glyph(tab.kind)).font(.system(size: 15)).foregroundStyle(Palette.ink2)
+                Hugeicon(TabWords.glyph(tab.kind), .subheadline).foregroundStyle(Palette.ink2)
             case .file(let file):
-                Image(systemName: FileKind.symbol(file.rel)).font(.system(size: 15)).foregroundStyle(Palette.ink2)
+                Hugeicon(FileKind.symbol(file.rel), .subheadline).foregroundStyle(Palette.ink2)
             }
         } name: {
             Text(row.name).font(.body.weight(.medium))

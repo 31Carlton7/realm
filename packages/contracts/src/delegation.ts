@@ -83,6 +83,21 @@ export const MAX_DELEGATION_DEPTH = 1;
 export const DelegationOutcomeSchema = z.enum(["done", "stopped", "interrupted", "timeout", "failed", "gone"]);
 export type DelegationOutcome = z.infer<typeof DelegationOutcomeSchema>;
 
+export const DelegationGroupSchema = z.object({
+  id: IdSchema,
+  status: z.enum(["waiting", "ready", "delivering", "retry", "delivered"]),
+  startedAt: z.number().int(),
+  completedAt: z.number().int().nullable(),
+  elapsedMs: z.number().int().nonnegative(),
+  members: z.array(z.object({
+    sessionId: IdSchema,
+    title: z.string(),
+    outcome: DelegationOutcomeSchema.nullable(),
+    summary: z.string().nullable(),
+  })),
+});
+export type DelegationGroup = z.infer<typeof DelegationGroupSchema>;
+
 /**
  * A run the delegation engine is holding open for a parent session, as the renderer reads it.
  *
@@ -104,6 +119,13 @@ export const DelegatedRunSchema = z.object({
   owned: z.boolean(),
 });
 export type DelegatedRun = z.infer<typeof DelegatedRunSchema>;
+
+const DelegatedProgressSchema = z.object({
+  seq: z.number().int().positive(),
+  done: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+export type DelegatedProgress = z.infer<typeof DelegatedProgressSchema>;
 
 /**
  * One of a session's sub-agents, as the lead's Agents tab lists it.
@@ -127,6 +149,7 @@ export type DelegatedChild = {
   outcome: DelegationOutcome | null;
   report: string | null;
   activity: z.infer<typeof SessionEventSchema> | null;
+  progress?: DelegatedProgress;
   note?: string;
   budgetMs?: number | null;
   working?: { ms: number; at: number } | null;
@@ -140,6 +163,7 @@ export const DelegatedChildSchema: z.ZodType<DelegatedChild, z.ZodTypeDef, unkno
   outcome: DelegationOutcomeSchema.nullable(),
   report: z.string().nullable(),
   activity: SessionEventSchema.nullable(),
+  progress: DelegatedProgressSchema.optional(),
   /** Why Realm stopped this child itself — "Stopped when the session that started it went to Plan…".
    *  Absent when nobody but the user stopped it. */
   note: z.string().optional(),

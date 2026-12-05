@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { AGENT_NOTES, AGENT_SETUP_COMMANDS, DEFAULT_MODEL_LABEL, MODEL_NOTES, acpSessionConfig, canonicalModelKey, type ModelInfo } from "@realm/contracts";
 import {
-  agentRowHint, billingLead, chipLabel, effortCurrent, effortOptions, fastModeAvailability, fastModeHint, fastModeShown, fastModeTip, fastModeTitle, filterRows, flatten, groupRows, holdRows,
+  agentRowHint, billingLead, chipLabel, effortCurrent, effortInForce, effortOptions, fastModeAvailability, fastModeHint, fastModeShown, fastModeTip, fastModeTitle, filterRows, flatten, groupRows, holdRows,
   modelAbout, modelLabel, modelRows, usableModel, type FastMode, type ModelRow,
 } from "./model-catalog";
 import type { AgentProbe } from "../../state/store";
+import agyCapture from "../../../../../../../packages/adapters/src/acp/fixtures/agy-api-key-session.json";
 
 const probe = (kind: AgentProbe["kind"], models: AgentProbe["models"]): AgentProbe =>
   ({ kind, available: true, version: "1", loggedIn: true, reason: null, models });
@@ -292,6 +293,29 @@ describe("a model its agent names by provider and id (Hermes)", () => {
   });
 });
 
+describe("Antigravity's catalog, as agy answers session/new", () => {
+  const { models, currentModelId } = acpSessionConfig(agyCapture.sessionNew);
+  const agy = probe("acp:antigravity", models.map((m) => (m.id === currentModelId ? { ...m, isDefault: true } : m)));
+
+  it("lists every model under Antigravity with nothing starred or switched on first", () => {
+    const rows = modelRows({ kind: "acp:antigravity", model: null, canSwitchAgent: true, agentProbe: [agy] });
+    const [first] = groupRows(rows, { query: "", kind: "acp:antigravity" });
+    expect(first!.label).toBe("Antigravity");
+    expect(first!.rows.map((r) => [r.label, r.modelId, r.blockedReason])).toEqual([
+      ["Gemini 4 Neon", "gemini-4-neon", null], ["Gemini 4 Carbon", "gemini-4-carbon", null],
+      ["Gemini 4 Hydrogen", "gemini-4-hydrogen", null], ["Gemini 4 Argon", "gemini-4-argon", null],
+      ["Gemini 3.8 Flash", "gemini-3.8-flash", null], ["Gemini 3.7 Flash", "gemini-3.7-flash", null],
+      ["Gemini 3.6 Flash", "gemini-3.6-flash", null], ["Gemini 3.1 Pro", "gemini-3.1-pro", null],
+    ]);
+    expect(first!.rows.filter((r) => r.selected).map((r) => r.modelId)).toEqual(["gemini-3.1-pro"]);
+  });
+
+  it("names no model of its own while agy has not been asked", () => {
+    const rows = modelRows({ kind: "acp:antigravity", model: null, canSwitchAgent: true, agentProbe: [probe("acp:antigravity", null)] });
+    expect(rows.filter((r) => r.harnesses.includes("acp:antigravity")).map((r) => [r.label, r.modelId])).toEqual([["Default", null]]);
+  });
+});
+
 describe("groupRows", () => {
   const group = (groups: ReturnType<typeof groupRows>, label: string) => groups.find((g) => g.label === label);
   const names = (groups: ReturnType<typeof groupRows>, label: string) => group(groups, label)?.rows.map((r) => r.label) ?? [];
@@ -329,7 +353,7 @@ describe("groupRows", () => {
     expect(groups.map((g) => g.label)).toEqual(["Claude", "DeepSeek", "Other agents"]);
     const others = group(groups, "Other agents")!;
     expect(others.byHarness).toBe(true);
-    expect(others.rows.map((r) => r.kind)).toEqual(["codex", "acp:cursor", "acp:gemini", "acp:opencode", "acp:copilot", "acp:goose", "acp:qwen", "acp:grok", "acp:fx", "acp:openhands", "acp:hermes"]);
+    expect(others.rows.map((r) => r.kind)).toEqual(["codex", "acp:cursor", "acp:antigravity", "acp:gemini", "acp:opencode", "acp:copilot", "acp:goose", "acp:qwen", "acp:grok", "acp:fx", "acp:openhands", "acp:hermes"]);
     // One row per agent: the missing Codex contributes its default, not every model it has.
     expect(others.rows.filter((r) => r.kind === "codex")).toHaveLength(1);
   });
@@ -448,12 +472,58 @@ describe("effortOptions", () => {
     expect(ask({ info: entry(["low", "medium"]) }).defaultId).toBeNull(); // no `high` here to default to
   });
 
+  it("puts Ultra on the end of Claude's levels only while the session's handshake says its model can run it", () => {
+    const five = ["low", "medium", "high", "xhigh", "max"];
+    expect(ids(ask({ init: { ultracodeAvailable: true } }))).toEqual([...five, "ultra"]);
+    expect(ask({ init: { ultracodeAvailable: true } }).levels.at(-1)).toEqual({ id: "ultra", label: "Ultra" });
+    expect(ask({ init: { ultracodeAvailable: true } }).defaultId).toBe("high");
+    // After the model's own levels, whatever they are.
+    expect(ids(ask({ model: "claude-sonnet-5", remembered: { "claude:claude-sonnet-5": ["low", "medium", "high"] }, init: { ultracodeAvailable: true } })))
+      .toEqual(["low", "medium", "high", "ultra"]);
+    // THE MUTANT: offer it regardless. A "no", and no answer at all, both leave the levels as they were.
+    for (const init of [{ ultracodeAvailable: false }, { model: "claude-opus-5-5" }, null, undefined]) expect(ask({ init })).toEqual(ask());
+    expect(ids(ask())).toEqual(five);
+    // Claude's answer is Claude's: Codex's Ultra comes from its catalog and nowhere else.
+    const codex = probe("codex", [{ id: "gpt-6-luna", label: "GPT-6 Luna", efforts: five, defaultEffort: "medium" }]);
+    expect(ids(ask({ kind: "codex", model: "gpt-6-luna", agentProbe: [codex], init: { ultracodeAvailable: true } }))).toEqual(five);
+  });
+
+  it("shows a Claude session's Ultra as Ultra only while Claude Code says it is applied, and as Max until then", () => {
+    expect(effortInForce("claude", "ultra", { ultracodeAvailable: true, ultracodeApplied: true })).toBe("ultra");
+    // Asked for, and not applied: the model cannot run it, or nothing has answered yet.
+    expect(effortInForce("claude", "ultra", { ultracodeAvailable: false, ultracodeApplied: false })).toBe("max");
+    expect(effortInForce("claude", "ultra", { ultracodeAvailable: true, ultracodeApplied: false })).toBe("max");
+    expect(effortInForce("claude", "ultra", { ultracodeAvailable: true })).toBe("max");
+    expect(effortInForce("claude", "ultra", null)).toBe("max");
+    // Every other level is the level asked for, and ultracode applied does not make one Ultra.
+    expect(effortInForce("claude", "xhigh", { ultracodeAvailable: true, ultracodeApplied: true })).toBe("xhigh");
+    expect(effortInForce("claude", null, { ultracodeAvailable: true, ultracodeApplied: true })).toBeNull();
+    // Codex's Ultra is a level of its own.
+    expect(effortInForce("codex", "ultra", null)).toBe("ultra");
+  });
+
   it("takes Codex's levels and default from the model's own catalog row, the default row's from the marked model", () => {
     const codex = probe("codex", codexCatalog.map((m, i) => ({ ...m, efforts: i === 1 ? ["low", "medium", "high"] : ["low", "medium", "high", "xhigh"], defaultEffort: "medium" })));
     expect(ask({ kind: "codex", model: "gpt-5.6-terra", agentProbe: [codex] })).toMatchObject({ defaultId: "medium" });
     expect(ids(ask({ kind: "codex", model: "gpt-5.6-terra", agentProbe: [codex] }))).toEqual(["low", "medium", "high"]);
     expect(ids(ask({ kind: "codex", model: null, agentProbe: [codex] }))).toEqual(["low", "medium", "high", "xhigh"]);
     expect(ask({ kind: "codex", model: "gpt-9", agentProbe: [codex] }).levels).toEqual([]);
+  });
+
+  it("offers Codex's ultra on a model whose catalog row lists it, and only there", () => {
+    // models_cache.json, 2026-12-01: gpt-6.2-sol lists ultra above max, gpt-6-luna stops at max.
+    const codex = probe("codex", [
+      { id: "gpt-6.2-sol", label: "GPT-6.2-Sol", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], defaultEffort: "medium" },
+      { id: "gpt-6-luna", label: "GPT-6-Luna", efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
+    ]);
+    const sol = ask({ kind: "codex", model: "gpt-6.2-sol", agentProbe: [codex] });
+    expect(sol.levels.slice(-2)).toEqual([{ id: "max", label: "Max" }, { id: "ultra", label: "Ultra" }]);
+    expect(ids(ask({ kind: "codex", model: "gpt-6-luna", agentProbe: [codex] }))).not.toContain("ultra");
+  });
+
+  it("never offers Claude a level Claude Code does not take, whatever the public catalog lists", () => {
+    expect(ids(ask({ info: entry(["ultra", "max", "high"]) }))).toEqual(["high", "max"]);
+    expect(ids(ask())).not.toContain("ultra");
   });
 
   it("reads a Codex default by the model its thread actually runs, once the handshake has named it", () => {

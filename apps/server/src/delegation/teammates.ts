@@ -38,10 +38,8 @@ const SUMMARY_MAX = 1_200;
  * teammate running (`DelegationEngine.parentInterrupted`'s `sparePeople`): it has its own Stop on the
  * prompter's row. Deleting the lead stops it with everything else.
  *
- * **The lead is told on its next message.** Its agent cannot act between turns, so the moment that
- * matters is the next one: `joinedNote` rides on it, beside the user's text, the way a mentioned file
- * or a woken role does (`SessionService.deliver`). Nothing is sent on its own — a turn nobody typed is
- * a bill nobody asked for.
+ * The lead hears who joined on its next prompt. A deferred group delivers the report when the
+ * teammate finishes, even if the lead is idle at the time.
  */
 export class Teammates {
   constructor(private readonly d: {
@@ -59,7 +57,7 @@ export class Teammates {
    * the space's folder or a worktree — not the space's primary, which is what a child given no
    * environment would get.
    */
-  async add(input: z.output<typeof AddTeammateSchema>): Promise<{ childId: string }> {
+  async add(input: z.output<typeof AddTeammateSchema>): Promise<{ childId: string; groupId?: string }> {
     const lead = this.d.sessions.get(input.sessionId);
     const brief = input.brief?.trim() ?? "";
     const kind = input.agentKind ?? lead.agentKind;
@@ -74,7 +72,7 @@ export class Teammates {
     const started = await this.d.agentRuns.startChild({ sessionId: lead.id, spaceId: lead.spaceId }, { goal: this.goalFor(lead, brief), title, constraints }, { byPerson: true });
     if (!started.ok) throw new RpcError("TEAMMATE_REFUSED", started.message.replace(/^refused:\s*/, ""));
     this.d.settings.set(joinedKey(lead.id), [...this.joined(lead.id), started.childId]);
-    return { childId: started.childId };
+    return { childId: started.childId, ...(started.groupId ? { groupId: started.groupId } : {}) };
   }
 
   /**
@@ -132,12 +130,12 @@ export class Teammates {
       const brief = this.d.agentRuns.record(id)?.goal.split("\n")[0] ?? "";
       const on = `${AGENT_META[child.agentKind].label} · ${this.d.agentRuns.labelOf(child.agentKind, child.model)}`;
       const where = child.cwd === leadCwd ? "in your folder" : `in its own checkout, ${child.cwd}`;
-      const state = child.status === "running" || child.status === "waiting_permission" ? "It is working now." : "It has already finished: collect its report with agent_wait.";
+      const state = child.status === "running" || child.status === "waiting_permission" ? "It is working now." : "It has already finished.";
       lines.push(`- "${child.title}" (handle ${id}) on ${on}, ${where}, asked to: ${brief} ${state}`);
     }
     if (lines.length === 0) return "";
     return `\n\nThe user added teammates to this session since your last message:\n${lines.join("\n")}\n`
-      + "Each is your sub-agent, started for you: agent_status lists it and agent_wait collects its report. "
+      + "Each is your sub-agent, started for you. agent_status lists it and Realm delivers its report when it finishes. "
       + "Do not start it again or redo its part — plan your own work around it.\n";
   }
 

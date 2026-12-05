@@ -1,0 +1,277 @@
+
+
+/* ── A long list folded after three rows (FoldedList.tsx) ─────────────────────
+   The rest opens in place under the rows shown: the row height grows from nothing (the disclosure's
+   0fr to 1fr) while the rows fade in, and closing is the shorter of the two. Each list names its own
+   gap as `--fold-gap`, so the folded rows start one gap under the shown ones. The clip reaches 4px past
+   its box, the room a tile's 2px selection ring and its 2px-offset focus outline take, so neither is
+   cut at the edge. Reduce motion makes both a cut through the global rule. */
+.fold { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fold-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.fold-rest { display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows var(--dur-fast) var(--ease-in-out-strong), opacity var(--dur-fast) var(--ease-fade); }
+.fold-rest[data-open] { grid-template-rows: 1fr; opacity: 1; transition-duration: var(--dur-base); }
+.fold-clip { min-height: 0; overflow: clip; overflow-clip-margin: 4px; }
+.fold-clip > * { margin-top: 0; padding-top: var(--fold-gap); }
+.fold-more { align-self: flex-start; }
+
+/* ── Imported VS Code themes ──────────────────────────────────────────────
+   Under the grid, not in it. Importing is a thing you do once, and a card shaped like a palette that
+   is actually a file picker is a card that repaints nothing when pressed. Each import gets a LINE
+   because a card cannot say the two things an import owes you — where it came from, and how much of
+   it Realm had to work out. */
+/* `theme-vsc-*`, not `theme-import-*`: `.theme-import` is already the theme JSON textarea a few rules
+   below, and a second rule under that name is one the first one wins — which is exactly what
+   happened, and turned this row into a column. */
+.theme-vsc-list { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.theme-vsc-rows { --fold-gap: 2px; display: flex; flex-direction: column; gap: var(--fold-gap); }
+.theme-vsc { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: var(--t-small); color: var(--ink-2); }
+/* The NAME is the elastic column and everything after it packs right — one growing item and no auto
+   margins, rather than the two `margin-left: auto` this first had, which split the free space
+   between the note and the button and left neither on an edge (design.md says this in as many
+   words: one auto margin, or none plus a growing title; never two). */
+.theme-vsc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+/* What the file did not state, in the warning tone: it is a caveat about fidelity, not a fact about
+   the theme. */
+.theme-vsc-note { flex: none; font-size: var(--t-micro); color: var(--orange); white-space: nowrap; }
+.theme-vsc .btn-quiet { flex: none; }
+.theme-vsc-add { align-self: flex-start; margin-top: 2px; }
+
+/* ── The font library ─────────────────────────────────────────────────────
+   Under the two font rows, not inside them: adding a family is a thing you do occasionally, and the
+   rows are a choice you make often. Each installed family is a LINE — name, size, remove — because a
+   card cannot carry the one fact that matters about a downloaded font, which is that it is on this
+   Mac and how much of it there is. */
+.font-library { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.font-installed { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.font-installed li { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: var(--t-small); color: var(--ink-2); }
+/* The name is set in its OWN family — the only honest preview of a typeface is the typeface — and it
+   is the row's elastic column, so everything after it packs right. */
+.font-installed-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-small); color: var(--ink); }
+.font-installed-size { flex: none; font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.font-installed li .btn-quiet, .font-results li .btn-quiet { flex: none; }
+.font-library-toggle { align-self: flex-start; }
+/* The browser, open. Two thousand families reach it, twenty at a time — the search is the way
+   through a list that long, and a cap is what makes typing feel like it is doing something. */
+.font-browser { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding: 10px;
+  border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--page); }
+.font-results { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none;
+  max-height: 220px; overflow-y: auto; overscroll-behavior: contain; --fade-h: 24px; --fade-top-h: 24px; }
+.font-results li { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--t-small); }
+.font-result-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.font-result-cat { flex: none; font-size: var(--t-micro); color: var(--ink-3); }
+
+
+/* The three seeds a palette can be edited on. A swatch and a hex per row: the OS colour picker
+   cannot be typed into and a hex cannot be dragged, and both are how people actually arrive at a
+   colour. Wraps rather than scrolls — this sits in a pane whose width is wherever the split is. */
+.theme-overrides { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 2px 0 0; padding: 0; border: 0; }
+.theme-override { display: flex; align-items: center; gap: 6px; }
+.theme-override > span { font-size: var(--t-small); color: var(--ink-2); }
+.theme-override input[type="color"] {
+  width: 26px; height: 26px; padding: 2px; flex: none;
+  border-radius: var(--r-chip); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--canvas);
+}
+.theme-override .hex { width: 82px; text-transform: lowercase; }
+.theme-overrides .settings-hint { flex-basis: 100%; }
+.theme-import { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.theme-import textarea {
+  width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px;
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line); background: var(--fill-2);
+  color: var(--ink); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); outline: none;
+}
+.theme-import textarea:focus { border-color: var(--accent); }
+.theme-import-actions { display: flex; align-items: center; gap: 10px; }
+/* The face on screen, of the two palette rows. A dot rather than a highlight: both rows are equally
+   live controls, and the only thing that distinguishes them is which one the window is wearing while
+   you read the page. */
+.settings-row[data-live] .settings-row-name::after {
+  content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 6px; vertical-align: middle;
+  border-radius: var(--r-pill); corner-shape: round; background: var(--accent);
+}
+
+/* ——— Settings → Usage ————————————————————————————————————————————————————————
+   Spend, tokens and activity. The palette itself lives in tokens.css (`--series-1..8`, validated as
+   a set against Realm's own chart surface in both modes); everything here is chrome, and chrome's
+   whole job on a chart is to recede. Hairline grid, no fills behind plots, no dashes. */
+.usage-panel { gap: 16px; }
+/* Refetch keeps the frame: the previous render holds at reduced opacity rather than collapsing to a
+   skeleton, so nothing jumps and the reader never loses their place mid-comparison. */
+.usage-panel[data-loading] > * { opacity: .55; transition: opacity var(--dur-fast) var(--ease-out); }
+
+/* ——— stat tiles ——— */
+.usage-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+/* --chart-surface, not --rl-raised: the sparkline in this tile is drawn in the same eight series
+   colours the plots below use, and those are validated against a ground of a particular lightness
+   (tokens.css). On the shipped palette the two are the same value. */
+.stat-tile {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px;
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift);
+}
+.stat-label { font-size: var(--t-meta); color: var(--ink-2); }
+/* Proportional figures, deliberately: `tabular-nums` gives every digit a zero's width, which makes
+   a value like 121 look loose at display size. Tabular is for the tables below. */
+.stat-value { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); color: var(--ink); }
+.stat-value-hero { font-size: var(--t-display); letter-spacing: var(--t-tracking-title); line-height: var(--t-display-line); }
+.stat-hero { grid-column: span 2; }
+.stat-delta { font-size: var(--t-meta); color: var(--ink-2); }
+.sparkline { width: 100%; height: 24px; margin-top: 6px; opacity: .8; }
+
+/* ——— cards ——— */
+.usage-card {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px;
+  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--chart-surface); box-shadow: var(--card-lift);
+}
+.usage-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.usage-card-head h3 { margin: 0; font-size: var(--t-small); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.usage-card-head .usage-card-sub { font-size: var(--t-meta); color: var(--ink-2); }
+.usage-card-head .seg { margin-left: auto; }
+
+/* ── The activity calendar (ActivityCalendar.tsx) ────────────────────────
+   A year of days, weeks across and weekdays down. 12px cells on a 14px pitch: small enough that 53
+   weeks fit a settings pane at its usual width, large enough to stay a pointer target. It scrolls
+   horizontally rather than shrinking, because a cell below ~10px stops being distinguishable from
+   its neighbour and the graph turns into a texture.
+
+   The four levels step the ACCENT's opacity rather than walking a hue. This is a sequential scale of
+   one quantity, and a rainbow across it would read as four categories; it also keeps the whole graph
+   inside the accent's role as a condiment for state and progress. Level 0 is a well, not a tint, so
+   an unused day reads as absence rather than as a very small amount. */
+/* No bar, like the app's other horizontal strips: at 12px per cell a scrollbar under this would be
+   as tall as a row of the graph itself and would read as an eighth weekday. Two-finger scroll reaches
+   the whole year, and the year is also summarised in words in the card's own subtitle, so nothing
+   here is only reachable by dragging. */
+.cal-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: none; }
+.cal { display: inline-flex; flex-direction: column; gap: 4px; min-width: min-content; }
+/* Reserves the label row's height and gives the absolutely-placed names something to sit in. The
+   left inset matches the weekday gutter below it, so a month name lines up with its own first week. */
+.cal-months { position: relative; height: 12px; margin-left: 30px; }
+.cal-month { position: absolute; top: 0; font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--ink-3); white-space: nowrap; }
+.cal-body { display: flex; gap: 6px; }
+.cal-weekdays { display: flex; flex-direction: column; gap: 2px; width: 24px; flex: none; }
+.cal-weekday { height: 12px; font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--ink-3); }
+/* `flex: none` and `table-layout: fixed` together are what make the graph SCROLL instead of squash.
+   A table is a shrinkable flex item and its auto layout will happily divide 53 columns across
+   whatever width it is given: measured at 10–11px per cell in a settings pane, against a rule that
+   still said 12. That is the failure a stylesheet read cannot see, and the reason
+   apps/desktop/scripts/new-surfaces-live.mjs measures a cell rather than trusting the declaration. */
+.cal-grid { border-collapse: separate; border-spacing: 2px; margin: -2px; flex: none; table-layout: fixed; }
+.cal-cell { width: 12px; min-width: 12px; height: 12px; padding: 0; border-radius: var(--r-xs); background: var(--fill-1); }
+.cal-cell[data-empty] { background: transparent; }
+.cal-cell[data-level="1"] { background: color-mix(in srgb, var(--accent) 28%, var(--fill-1)); }
+.cal-cell[data-level="2"] { background: color-mix(in srgb, var(--accent) 52%, var(--fill-1)); }
+.cal-cell[data-level="3"] { background: color-mix(in srgb, var(--accent) 76%, var(--fill-1)); }
+.cal-cell[data-level="4"] { background: var(--accent); }
+/* Today is ringed rather than recoloured: its level is a fact about the day's traffic and must not
+   be overwritten by the fact that it happens to be now. */
+.cal-cell[data-today] { box-shadow: var(--shadow-today); }
+.cal-legend { display: flex; align-items: center; gap: 4px; margin-left: auto; font-size: var(--t-micro); color: var(--ink-3); }
+.cal-key { display: inline-block; flex: none; }
+
+/* ——— the plot ——— */
+.chart-wrap { position: relative; }
+.chart { display: block; width: 100%; height: 240px; overflow: visible; }
+/* Solid hairlines, one step off the surface. Never dashed — a dashed grid reads as a projection or
+   a threshold when it is only a grid. */
+.chart-grid-line { stroke: var(--line); stroke-width: 1; }
+.chart-axis-line { stroke: var(--chart-axis); stroke-width: 1; }
+.chart-tick { fill: var(--ink-3); font-size: var(--t-micro); font-variant-numeric: tabular-nums; }
+/* The bar carries the series colour and nothing else: no stroke. Separation between touching
+   segments is the 2px surface gap `stackSegments` subtracts, not a border — a border adds ink that
+   is not data. */
+.chart-bar { transition: opacity var(--dur-hover) var(--ease-out); }
+.chart-crosshair { fill: var(--fill-2); }
+[data-active] .chart-bar { opacity: 1; }
+.chart-empty { margin: 0; padding: 28px 0; text-align: center; font-size: var(--t-meta); color: var(--ink-3); }
+/* One focusable proxy for the whole plot: keyboard readers walk the same columns the pointer snaps
+   to. Zero-size but focusable, so it never takes layout from the chart it stands in for. */
+.chart-kbd { position: absolute; inset: 0; outline: none; }
+.chart-kbd:focus-visible { outline: var(--outline-focus); outline-offset: 2px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
+
+.chart-tip {
+  position: absolute; z-index: var(--z-local-control); pointer-events: none; min-width: 132px; max-width: 240px;
+  padding: 8px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+  background: var(--tooltip-bg); color: var(--tooltip-fg); border: 1px solid var(--tooltip-border);
+  box-shadow: var(--shadow-float); font-size: var(--t-meta);
+}
+.chart-tip-title { margin-bottom: 4px; color: var(--tooltip-muted); }
+.chart-tip-row, .chart-tip-total { display: flex; align-items: center; gap: 6px; line-height: var(--t-small-line); }
+.chart-tip-total { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--tooltip-border); }
+/* A short stroke, not a filled box: at tooltip density a box is data-weight ink doing a label's job. */
+.chart-tip-key { flex: none; width: 10px; height: 2px; border-radius: var(--r-xs); }
+/* Values lead, labels follow — the legend's hierarchy inverted, because here the reader already has
+   the series and wants the number. */
+.chart-tip-val { font-variant-numeric: tabular-nums; color: var(--tooltip-fg); }
+.chart-tip-label { color: var(--tooltip-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-tip-total .chart-tip-val { font-weight: var(--t-weight-semibold); }
+
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none;
+  font-size: var(--t-meta); color: var(--ink-2); }
+.chart-legend li { display: flex; align-items: center; gap: 6px; }
+/* The legend mirrors the mark it stands for: a rect for bars and areas. */
+.chart-legend-swatch { width: 9px; height: 9px; border-radius: var(--r-xs); }
+
+/* ——— breakdown bars ——— */
+.bd-bars { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bd-bar-row { display: grid; grid-template-columns: minmax(90px, 1.2fr) minmax(80px, 3fr) auto auto;
+  align-items: center; gap: 10px; font-size: var(--t-meta); }
+.bd-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.bd-bar-track { height: 10px; border-radius: var(--r-xs); background: var(--fill-2); overflow: hidden; }
+/* Rounded at the data end only, square at the baseline. */
+.bd-bar-fill { display: block; height: 100%; border-radius: 0 var(--r-xs) var(--r-xs) 0;
+  transition: width var(--dur-base) var(--ease-out-strong); }
+.bd-bar-value { font-variant-numeric: tabular-nums; color: var(--ink); }
+.bd-bar-caption { font-size: var(--t-micro); color: var(--ink-3); white-space: nowrap; }
+
+/* ——— tables: every chart's twin, and the relief channel the light palette owes ——— */
+.usage-table-scroll { overflow-x: auto; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: var(--t-meta); }
+.usage-table caption { text-align: left; }
+.usage-table th, .usage-table td { padding: 6px 8px; text-align: left; border-bottom: var(--hairline-w) solid var(--line); }
+.usage-table thead th { font-weight: var(--t-weight-medium); font-size: var(--t-meta); color: var(--ink-2); }
+.usage-table tbody th { font-weight: var(--t-weight-medium); color: var(--ink); white-space: nowrap; }
+.usage-table td { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.usage-table .muted { white-space: nowrap; }
+.usage-table tbody tr:last-child th, .usage-table tbody tr:last-child td { border-bottom: none; }
+.usage-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: var(--r-xs); vertical-align: baseline; }
+.usage-error { margin: 0; font-size: var(--t-small); color: var(--red); }
+.usage-skeleton-bar, .usage-skeleton-line { display: block; border-radius: var(--r-xs); background: var(--fill-2); }
+.usage-skeleton-bar { width: 6em; height: 24px; margin: 3px 0; }
+.usage-skeleton-line { width: 9em; height: 12px; margin: 2px 0; }
+
+.budget-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.budget-input { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-meta); color: var(--ink-2); }
+.budget-input input { width: 130px; height: 28px; padding: 0 8px; font: inherit; font-size: var(--t-small);
+  color: var(--ink); background: var(--page); border: var(--hairline-w) solid var(--line);
+  border-radius: var(--r-ctl); corner-shape: var(--corner-sm); font-variant-numeric: tabular-nums; }
+.budget-thresholds { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; border: none; }
+.budget-thresholds legend { float: left; margin-right: 8px; padding: 0; font-size: var(--t-meta); color: var(--ink-2); }
+.budget-threshold { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: var(--t-meta);
+  color: var(--ink-2); border: var(--hairline-w) solid var(--line); border-radius: var(--r-pill); corner-shape: round;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
+.budget-threshold input { position: absolute; opacity: 0; pointer-events: none; }
+.budget-threshold[data-selected] { background: var(--fill-2); color: var(--ink); }
+.budget-threshold:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 1px; }
+
+/* ——— activity ——— */
+.usage-activity { display: flex; flex-wrap: wrap; gap: 12px; }
+.usage-activity-stats { flex: 1 1 320px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); align-content: start; gap: 12px; margin: 0; }
+.usage-activity-stats dt { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.usage-activity-stats dd { margin: 0; font-size: var(--t-title); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.usage-activity-stats dd.usage-activity-sub { font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); color: var(--ink-2); }
+.usage-activity-lists { flex: 1 1 300px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.usage-toplist h4 { margin: 0 0 6px; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2); }
+.usage-toplist ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.usage-toplist li { display: flex; align-items: baseline; gap: 8px; font-size: var(--t-meta); }
+.usage-toplist-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink-2); }
+.usage-toplist-note { flex: none; font-size: var(--t-meta); color: var(--red); }
+.usage-toplist-value { flex: none; font-variant-numeric: tabular-nums; color: var(--ink); }
+
+/* ——— caveats: why a number is missing, named rather than left as a puzzle ——— */
+.usage-caveats { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+.usage-caveats h3 { margin: 0 0 2px; font-size: var(--t-small); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.usage-caveats p { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); max-width: 88ch; }
+.usage-caveats strong { font-weight: var(--t-weight-medium); color: var(--ink-2); }
+.usage-caveats svg { display: inline-block; vertical-align: -2px; }

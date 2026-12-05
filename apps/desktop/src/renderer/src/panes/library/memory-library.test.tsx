@@ -87,10 +87,10 @@ describe("the Library's Memory section", () => {
     expect(within(list()).getByText("Claude Code loads it in every session.")).toBeInTheDocument();
     await screen.findByRole("heading", { name: "House rules", level: 2 });
     // One lit row in the column: the source, not the section above it.
-    expect(screen.getByRole("radio", { name: "Memory" }).closest("label")).not.toHaveAttribute("data-selected");
+    expect(screen.getByRole("radio", { name: "Memory" }).closest("label")).not.toHaveClass("on");
     fireEvent.click(screen.getByRole("radio", { name: "Memory" }));
     expect(await screen.findByRole("heading", { name: "Memory", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Memory" }).closest("label")).toHaveAttribute("data-selected");
+    expect(screen.getByRole("radio", { name: "Memory" }).closest("label")).toHaveClass("on");
   });
 
   it("names an index by its folder once, and shows a file's path from the home folder with the whole of it a hover away", async () => {
@@ -257,6 +257,18 @@ describe("linkWikiLinks", () => {
 });
 
 describe("Profile settings ▸ Memory", () => {
+  it("opens the one memory a row names, selected in the list and read, even from a narrowed source", async () => {
+    const api = fakeApi({ memoryLibrarySources: SOURCES, memoryFiles: files() });
+    const store = createAppStore(api);
+    await store.getState().boot();
+    await store.getState().openMemoryLibrary(`${REPO}:contacts.md`);
+    const pageItem = item("lib-s1", "s1", { kind: "library-page", title: "Library", refId: PAGE_REF_IDS["library-page"] });
+    render(<StoreContext.Provider value={store}><LibraryPage item={pageItem} visible /></StoreContext.Provider>);
+    expect(await screen.findByRole("heading", { name: "Contacts", level: 2 })).toBeInTheDocument();
+    expect(within(list()).getByRole("button", { name: /Contacts/ })).toHaveAttribute("aria-current", "true");
+    expect(store.getState().memoryLibraryFocus).toBeNull();
+  });
+
   it("lands the Library on its Memory section", async () => {
     const store = createAppStore(fakeApi());
     await store.getState().boot();

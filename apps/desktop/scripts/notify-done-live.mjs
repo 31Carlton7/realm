@@ -17,7 +17,7 @@
  *     destination is set, so nothing leaves the Mac.
  *
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT, with the Settings row captured in light and
- * dark, Plain and Glass (settings-<mode>-<look>.png).
+ * dark (settings-<mode>.png).
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -25,6 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter(Boolean))];
 if (outs.length === 0) outs.push(path.join(os.tmpdir(), "realm-notify-done-live"));
@@ -92,7 +93,6 @@ const FIND_STORE = `(() => {
 
 const scriptFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "realm-notify-done-script-")), "script.json");
 fs.writeFileSync(scriptFile, JSON.stringify(SCRIPT));
-// Over http, as the other checks that read data-glass are: from file:// the window falls back to plain.
 const httpPort = await freePort();
 const web = spawn("python3", ["-m", "http.server", String(httpPort), "--bind", "127.0.0.1"], { cwd: path.join(desktopRoot, "out/renderer"), stdio: "ignore" });
 process.on("exit", () => { web.kill(); fs.rmSync(path.dirname(scriptFile), { recursive: true, force: true }); });
@@ -102,13 +102,7 @@ const app = await launchLiveApp({ name: "notify-done", rendererUrl, inspect: tru
 const page = app.page;
 
 try {
-  await until(() => page.eval(`!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await page.eval(`(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Realm");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
-  await until(() => page.eval(`!!document.querySelector('.composer')`), 30_000, "composer");
+  await setupLiveSpace(page, "Realm");
   await until(() => page.eval(FIND_STORE), 10_000, "the renderer's store");
 
   /* Main's notifier, made to reach `create` and counted there. `show` is replaced by a counter, so a
@@ -232,7 +226,7 @@ try {
   // ── The Settings row ─────────────────────────────────────────────────────────────────────────
   await api.call("settings.set", { key: "notifications.sessionDone", value: "done" });
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
-  // CI's macOS runners have Reduce Transparency on, which holds glass back whatever the setting says.
+  // CI's macOS runners have Reduce Transparency on; the captures are of a Mac with it off.
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
   await page.send("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
   await page.send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
@@ -243,21 +237,18 @@ try {
     const sel = document.querySelector('[data-setting="session-done-when"] select');
     sel.closest(".settings-row").scrollIntoView({ block: "center" });
     return { value: sel.value, label: sel.selectedOptions[0]?.textContent ?? null, disabled: sel.disabled,
-      mode: document.documentElement.dataset.mode ?? null, glass: document.documentElement.hasAttribute("data-glass") };
+      mode: document.documentElement.dataset.mode ?? null };
   })()`);
-  for (const look of ["plain", "glass"]) {
-    await api.call("settings.set", { key: "ui.look", value: look });
-    for (const mode of ["light", "dark"]) {
-      await api.call("settings.set", { key: "ui.theme", value: mode });
-      await until(async () => { const s = await shown(); return s.mode === mode && s.glass === (look === "glass"); }, 5_000, `${mode} ${look}`).catch(() => {});
-      await sleep(500);
-      const s = await shown();
-      const capture = `settings-${mode}-${look}.png`;
-      await app.screenshot(path.join(OUT, capture));
-      for (const dir of outs.slice(1)) fs.copyFileSync(path.join(OUT, capture), path.join(dir, capture));
-      row(`settings: the Tell me row reads "When the work is done" by default (${mode}, ${look})`,
-        s.value === "done" && s.label === "When the work is done" && !s.disabled && s.mode === mode && s.glass === (look === "glass"), { ...s, capture });
-    }
+  for (const mode of ["light", "dark"]) {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(async () => (await shown()).mode === mode, 5_000, mode).catch(() => {});
+    await sleep(500);
+    const s = await shown();
+    const capture = `settings-${mode}.png`;
+    await app.screenshot(path.join(OUT, capture));
+    for (const dir of outs.slice(1)) fs.copyFileSync(path.join(OUT, capture), path.join(dir, capture));
+    row(`settings: the Tell me row reads "When the work is done" by default (${mode})`,
+      s.value === "done" && s.label === "When the work is done" && !s.disabled && s.mode === mode, { ...s, capture });
   }
   api.close();
 } finally {

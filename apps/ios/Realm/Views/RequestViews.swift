@@ -50,7 +50,7 @@ struct RequestCard: View {
             }
             if let title = Self.title(request) {
                 Text(title)
-                    .font(.headline)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -63,7 +63,7 @@ struct RequestCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(Radius.cardPadding)
+        .padding(Spacing.sixteen)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface()
         .environment(\.proseGround, .card)
@@ -93,28 +93,27 @@ struct RequestCard: View {
     private var stateLabel: some View {
         switch request.state {
         case .pending:
-            word("Waiting on you", symbol: "hand.raised.fill", tone: .waiting)
+            word("Waiting on you", symbol: "alertCircle", tone: .waiting)
         case .allowed:
             let answered: String = switch request.kind {
             case .questions: "Answered"
             case .plan: "Approved"
             case .permission: "Allowed"
             }
-            word(answered, symbol: "checkmark.circle.fill", tone: .done)
+            word(answered, symbol: "checkCircle", tone: .done)
         case .denied:
             let declined: String = switch request.kind {
             case .questions: "Skipped"
             case .plan: "Kept planning"
             case .permission: "Denied"
             }
-            word(declined, symbol: "xmark.circle.fill", tone: .quiet)
+            word(declined, symbol: "errorCircle", tone: .quiet)
         }
     }
 
     private func word(_ text: String, symbol: String, tone: Tone) -> some View {
-        Label(text, systemImage: symbol)
+        Label(text, hugeicon: symbol)
             .labelStyle(.titleAndIcon)
-            .symbolRenderingMode(.hierarchical)
             .font(.footnote.weight(.semibold))
             .foregroundStyle(tone.agentColor)
     }
@@ -185,7 +184,7 @@ private struct RequestSubject: View {
                 }
             }
         case .questions(let questions):
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Spacing.eight) {
                 if let message = request.message, !message.isEmpty {
                     Text(message)
                         .font(.subheadline)
@@ -246,11 +245,10 @@ struct WaitingDock: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .clipShape(shape)
         }
-        .background(Fill.card, in: shape)
+        .background(Fill.floating, in: shape)
         // One shadow, the card's: without the group every pill and word on it casts its own.
         .compositingGroup()
-        .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
-        .shadow(color: .black.opacity(0.12), radius: 18, y: 8)
+        .floatingLift()
         .sheet(isPresented: $answering) {
             let stored = model.store.drafts[request.requestId]
             QuestionSheet(draft: stored ?? QuestionDefaults.applied(to: model.store.draft(for: request, in: sessionId)),
@@ -263,7 +261,7 @@ struct WaitingDock: View {
     }
 
     private func card(_ request: TranscriptRow.Request, session: SessionRow?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.eight) {
             HStack(alignment: .center, spacing: 6) {
                 HStack(spacing: 6) {
                     AgentMark(kind: session?.agent ?? "", mark: session?.agentMark, colored: true, size: 14, relativeTo: .footnote)
@@ -274,8 +272,7 @@ struct WaitingDock: View {
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 8)
                 Button(action: fold) {
-                    Image(systemName: "chevron.down")
-                        .font(.footnote.weight(.semibold))
+                    Hugeicon("chevronDown", .footnote)
                         .foregroundStyle(Palette.ink2)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -288,7 +285,7 @@ struct WaitingDock: View {
             // Cut short at the ordinary sizes, where the card stays a few lines tall; whole at the
             // accessibility ones, where three lines hold a few words.
             Text(headline)
-                .font(.headline)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -305,7 +302,7 @@ struct WaitingDock: View {
                 actions
             }
         }
-        .padding(Radius.cardPadding)
+        .padding(Spacing.sixteen)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -351,7 +348,7 @@ struct WaitingDock: View {
     /// one the asker suggests is the filled one. Skip, and words of the person's own where the asker
     /// takes them, go on a row under.
     private func oneTap(_ question: Question, request: TranscriptRow.Request) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Spacing.eight) {
             ForEach(question.options, id: \.label) { option in
                 Button {
                     model.submit(OneTapQuestion.answer(option, to: question, of: request, in: sessionId))
@@ -365,7 +362,7 @@ struct WaitingDock: View {
                 .buttonStyle(ChoiceButtonStyle(suggested: OneTapQuestion.suggests(option, in: question)))
                 .accessibilityHint(option.description ?? "Sends this answer")
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Spacing.eight) {
                 quiet("Skip") { model.answer(.deny, to: request, in: sessionId) }
                 if question.takesText {
                     quiet("Other answer") { answering = true }
@@ -416,12 +413,12 @@ struct AnswerButtons: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            EqualWidths(spacing: 10) {
+            EqualWidths(spacing: Spacing.eight) {
                 declineButton(lines: 1)
                 acceptButton(lines: 1)
             }
             // Stacked, a label still too long for the width wraps.
-            VStack(spacing: 10) {
+            VStack(spacing: Spacing.eight) {
                 acceptButton(lines: nil)
                 declineButton(lines: nil)
             }
@@ -563,7 +560,7 @@ struct QuestionSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Not now", systemImage: "xmark") { dismiss() }
+                    Button("Not now", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -580,7 +577,7 @@ struct QuestionSheet: View {
                 .background(Ground.grouped, in: Capsule())
                 .disabled(!draft.isComplete)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.vertical, Spacing.eight)
             }
         }
         .presentationDetents([.large])
@@ -610,7 +607,7 @@ private struct QuestionSection: View {
                     otherRow
                 }
             } else {
-                Label("Answer this one on your Mac", systemImage: "laptopcomputer")
+                Label("Answer this one on your Mac", hugeicon: "laptop")
                     .foregroundStyle(Palette.ink2)
                     .listRowBackground(Fill.card)
             }
@@ -622,7 +619,7 @@ private struct QuestionSection: View {
                         .foregroundStyle(Palette.ink2)
                 }
                 Text(question.question)
-                    .font(.headline)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = question.detail, !detail.isEmpty {
@@ -640,7 +637,7 @@ private struct QuestionSection: View {
             if !question.isAnswerableHere {
                 Text(MacOnlyKind.words(question.kind)).foregroundStyle(Palette.ink2)
             } else if question.secret {
-                Label("Your Mac keeps only a mark of this answer.", systemImage: "lock.fill")
+                Label("Your Mac keeps only a mark of this answer.", hugeicon: "padlock")
             } else if question.multiSelect {
                 Text("Choose any that apply.").foregroundStyle(Palette.ink2)
             }
@@ -656,11 +653,8 @@ private struct QuestionSection: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 if question.multiSelect {
-                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
-                        .symbolRenderingMode(.hierarchical)
+                    Hugeicon(chosen ? "checkCircle" : "circle", .title3)
                         .foregroundStyle(chosen ? Palette.accent : Palette.ink3)
-                        .font(.title3)
-                        .contentTransition(.symbolEffect(.replace))
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.label)
@@ -674,8 +668,7 @@ private struct QuestionSection: View {
                 }
                 Spacer(minLength: 8)
                 if !question.multiSelect {
-                    Image(systemName: "checkmark")
-                        .font(.body.weight(.semibold))
+                    Hugeicon("check", .body)
                         .foregroundStyle(Palette.accent)
                         .opacity(chosen ? 1 : 0)
                 }
@@ -697,7 +690,7 @@ private struct QuestionSection: View {
         let placeholder = question.placeholder ?? (question.options.isEmpty ? "Your answer" : "Other")
         return HStack(spacing: 12) {
             if question.secret {
-                Image(systemName: "key.fill")
+                Hugeicon("key")
                     .foregroundStyle(Palette.ink3)
                     .accessibilityHidden(true)
                 SecureField(placeholder, text: other)
@@ -714,8 +707,7 @@ private struct QuestionSection: View {
                     .accessibilityLabel(fieldLabel)
             }
             if !question.options.isEmpty, !question.multiSelect {
-                Image(systemName: "checkmark")
-                    .font(.body.weight(.semibold))
+                Hugeicon("check", .body)
                     .foregroundStyle(Palette.accent)
                     .opacity(own ? 1 : 0)
                     .accessibilityHidden(true)
@@ -747,15 +739,15 @@ struct PlanSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: Spacing.twenty) {
                     if let steps = request.plan?.steps, !steps.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: Spacing.eight) {
                             Text(PlanSteps.progress(steps))
                                 .font(.footnote)
                                 .foregroundStyle(Palette.ink2)
                             PlanSteps(steps: steps)
                         }
-                        .padding(Radius.cardPadding)
+                        .padding(Spacing.sixteen)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .surface()
                     }
@@ -771,7 +763,7 @@ struct PlanSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Not now", systemImage: "xmark") { dismiss() }
+                    Button("Not now", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -786,7 +778,7 @@ struct PlanSheet: View {
                                   dismiss()
                               })
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.vertical, Spacing.eight)
             }
         }
     }

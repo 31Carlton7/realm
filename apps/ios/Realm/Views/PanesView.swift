@@ -4,7 +4,7 @@ import UIKit
 
 /// How the phone talks about the browser and terminal panes a session's space has open on the Mac.
 enum PaneWords {
-    static let browserGlyph = "globe"
+    static let browserGlyph = "browser"
     static let terminalGlyph = "terminal"
 
     /// A browser pane's second line: where it is, or that it is a blank tab.
@@ -109,10 +109,9 @@ struct PaneRow: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: icon * 0.8, height: icon * 0.8)
-                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: icon * Radius.appIconScale, style: .continuous))
                 } else {
-                    Image(systemName: glyph)
-                        .symbolRenderingMode(.hierarchical)
+                    Hugeicon(glyph)
                         .foregroundStyle(Palette.ink2)
                 }
             }
@@ -137,8 +136,7 @@ struct PaneRow: View {
                     .font(.footnote)
                     .foregroundStyle(Palette.ink3)
             }
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
+            Hugeicon("chevronRight", .footnote)
                 .foregroundStyle(Palette.ink3)
         }
         .contentShape(Rectangle())
@@ -154,8 +152,8 @@ private struct ViewOnlyNote: View {
     let trouble: String?
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "laptopcomputer")
+        HStack(spacing: Spacing.eight) {
+            Hugeicon("laptop")
                 .foregroundStyle(Palette.ink2)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Open on your Mac to use it")
@@ -167,10 +165,9 @@ private struct ViewOnlyNote: View {
             }
             Spacer(minLength: 8)
             if let trouble {
-                // Amber is the one status with a colour: the picture or output is late.
-                Label(trouble, systemImage: "circle.fill")
+                Label(trouble, hugeicon: "circle.fill")
                     .labelStyle(PaneStatusLabel())
-                    .foregroundStyle(Tone.waiting.agentColor)
+                    .foregroundStyle(Tone.failed.agentColor)
             } else if let state {
                 Text(state)
                     .font(.footnote)
@@ -186,11 +183,9 @@ private struct ViewOnlyNote: View {
 }
 
 private struct PaneStatusLabel: LabelStyle {
-    @ScaledMetric(relativeTo: .footnote) private var dot: CGFloat = 7
-
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 6) {
-            configuration.icon.font(.system(size: dot))
+            configuration.icon.font(.caption).imageScale(.small)
             configuration.title.font(.footnote).foregroundStyle(Palette.ink).lineLimit(2)
         }
     }
@@ -225,11 +220,11 @@ struct BrowserViewer: View {
                             .accessibilityLabel("\(pane.name), as it is on your Mac")
                             .accessibilityIdentifier("browser-picture")
                     } else if let resting {
-                        EmptyState(pane.name, systemImage: PaneWords.browserGlyph, description: resting)
+                        EmptyState(pane.name, icon: PaneWords.browserGlyph, description: resting)
                     } else if !pane.live {
-                        EmptyState(pane.name, systemImage: PaneWords.browserGlyph, description: "\(PaneWords.notOpen). Open its pane there to see it here.")
+                        EmptyState(pane.name, icon: PaneWords.browserGlyph, description: "\(PaneWords.notOpen). Open its pane there to see it here.")
                     } else if let trouble {
-                        EmptyState(trouble, systemImage: "eye.slash")
+                        EmptyState(trouble, icon: "hide")
                     } else {
                         ProgressView()
                     }
@@ -242,9 +237,9 @@ struct BrowserViewer: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    VStack(spacing: 1) {
+                    VStack(spacing: Spacing.two) {
                         Text(pane.name)
-                            .font(.headline)
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                         Text(PaneWords.browserLine(pane))
                             .font(.caption)
@@ -377,9 +372,9 @@ struct TerminalViewer: View {
             VStack(spacing: 0) {
                 ZStack {
                     if let gone {
-                        EmptyState(gone, systemImage: PaneWords.terminalGlyph)
+                        EmptyState(gone, icon: PaneWords.terminalGlyph)
                     } else if cursor == nil {
-                        if let trouble { EmptyState(trouble, systemImage: "exclamationmark.triangle") } else { ProgressView() }
+                        if let trouble { EmptyState(trouble, icon: "alert") } else { ProgressView() }
                     } else {
                         TerminalLines(lines: text.lines)
                     }
@@ -392,9 +387,9 @@ struct TerminalViewer: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    VStack(spacing: 1) {
+                    VStack(spacing: Spacing.two) {
                         Text(pane.name)
-                            .font(.headline)
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                         Text(pane.detail)
                             .mono(.caption)

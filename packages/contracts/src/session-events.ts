@@ -5,8 +5,21 @@ import { MAX_TAB_REFS, TabCardSchema } from "./tab-context";
 import { AskAnswersSchema, AskCardSchema } from "./ui-ask";
 import { AppViewRefSchema } from "./mcp-apps";
 import { MoveConversationSchema, MovePlaceSchema, MoveStepSchema } from "./session-move";
+import { IdSchema } from "./ids";
+import { DelegationGroupSchema } from "./delegation";
+
+export const RUN_LABEL_POOL_VERSION = 1;
+
+const TurnDeliverableSchema = z.object({
+  path: z.string(),
+  kind: z.enum(["video", "image", "pdf", "html", "document", "code", "audio", "data", "other"]),
+  size: z.number().int().nonnegative(),
+  change: z.enum(["made", "changed"]),
+  named: z.literal(true).optional(),
+});
 
 const P = {
+  delegation_completed: z.lazy(() => DelegationGroupSchema),
   /** `from` is present ONLY when another session delivered this message (Plan 20's interjection).
    *  Absent means the user typed it, and absence is the ordinary case — the same polarity
    *  `dispatchedBy` uses. Optional so every row ever written still parses; no migration, no backfill.
@@ -14,6 +27,8 @@ const P = {
    *  lie by omission, and the user would believe they had typed it. */
   user_message: z.object({
     text: z.string(),
+    /** The server's delivery identity. A reports turn carries Realm's text; a follow-up carries the person's. */
+    delegation: z.object({ groupId: IdSchema, deliveryId: IdSchema, kind: z.enum(["reports", "follow-up"]) }).optional(),
     attachments: z.array(z.object({ path: z.string(), mime: z.string() })),
     /** Another session's agent wrote it. `teammateId` when that session is a teammate's
      *  (`team_message`), so the transcript can draw who sent it. */
@@ -55,7 +70,9 @@ const P = {
    *  (MCP Apps), and Realm is showing that server's views. The server writes it, never an adapter:
    *  the agent's harness reports only the text, and the gateway is what saw the call carry a view.
    *  Optional, so every result ever persisted still parses. */
-  tool_result: z.object({ toolUseId: z.string(), content: z.string(), isError: z.boolean(), view: AppViewRefSchema.optional() }),
+  /** `patch` is the unified diff of what a file edit changed, with the file's own line numbers, where
+   *  the agent reported one. */
+  tool_result: z.object({ toolUseId: z.string(), content: z.string(), isError: z.boolean(), view: AppViewRefSchema.optional(), patch: z.string().optional() }),
   /**
    * A sub-agent the HARNESS is running in its own process, started or stopped.
    *
@@ -65,10 +82,8 @@ const P = {
    * had not arrived, so ten background agents looked exactly like ten finished ones, and the
    * delegation dock showed nothing for the whole run.
    *
-   * `toolUseId` is the LAUNCHING call's id, which is how the harness itself refers back to the agent
-   * in its completion notification. The harness's internal agent id is deliberately NOT carried: it
-   * tells the model, in the tool result, not to repeat it, and a field Realm never renders is a field
-   * Realm should never have.
+   * `toolUseId` ties the event to its launching call. `taskId` and `runId` identify the task
+   * and, on newer Claude builds, the specific run of a task that can be resumed.
    *
    * `stopped` rather than `finished` because that is what the notification means — it fires each time
    * the agent comes to rest, and the parent may send it another message and start it again. Realm
@@ -78,6 +93,10 @@ const P = {
   background_task: z.object({
     toolUseId: z.string(),
     status: z.enum(["running", "stopped"]),
+    taskId: z.string().optional(),
+    runId: z.string().optional(),
+    outcome: z.enum(["completed", "failed", "stopped"]).optional(),
+    outputFile: z.string().optional(),
     /** The harness's own one-line account of how it ended. Absent on `running`, and absent on a stop
      *  whose notification carried no summary — never defaulted to a sentence Realm made up. */
     summary: z.string().optional(),
@@ -104,7 +123,9 @@ const P = {
      *  Present only on the settle that an interrupt produced. It is what lets the transcript say
      *  "Stopped" instead of banking the harness's own diagnostic as an error the user has to read —
      *  a cancelled turn is not a fault, and reporting it as one is the loudest lie in the log. */
-    interrupted: z.boolean().optional() }),
+    interrupted: z.boolean().optional(),
+    /** The vocabulary in use when the run started. Older events have no version. */
+    runLabelPool: z.number().int().positive().optional() }),
   /**
    * The turn failed.
    *
@@ -407,6 +428,15 @@ const P = {
    * message steered into a running turn and a capture that failed have no "before", so they get no
    * event rather than a guess, and the transcript falls back to what the tool calls said.
    */
+  design_edit: z.object({
+    checkpointId: IdSchema, label: z.string(),
+    /** The element the edit was scoped to: the name the transcript shows, and the selector that finds it. */
+    element: z.object({ name: z.string(), selector: z.string() }).optional(),
+    /** The source file the element came from, when the page told us. */
+    file: z.string().optional(),
+    /** One line per property the edit changed, drawn under the "Selected" line. */
+    changes: z.array(z.object({ prop: z.string(), from: z.string().optional(), to: z.string() })).optional(),
+  }),
   turn_changes: z.object({
     /** The `turn` checkpoint captured in front of the turn — the "before", and what Undo restores. */
     checkpointId: z.string(),
@@ -449,6 +479,14 @@ const P = {
     /** The true count when `files` was cut short at TURN_MEDIA_MAX. */
     totalFiles: z.number().int(),
   }),
+  /** Files still present at the settle: those the reply names in a realm-file block first, then strongest kinds. */
+  turn_deliverables: z.object({
+    settledAt: z.number(),
+    /** The log position before the turn's first tool, used to replace its provisional Library entries. */
+    startedAfterSeq: z.number().int().nullable(),
+    files: z.array(TurnDeliverableSchema),
+    totalFiles: z.number().int().nonnegative(),
+  }),
   init: z.object({
     providerSessionId: z.string(), model: z.string(), tools: z.array(z.string()), cwd: z.string(),
     /** The instruction files the agent says it loaded — Codex `thread/start` `instructionSources`, W3's
@@ -472,6 +510,11 @@ const P = {
     /** The reasoning levels the harness says each model it listed takes, keyed the same way; `[]` is
      *  a model that takes none (`MODEL_EFFORTS_KEY`). */
     effortModels: z.record(z.string(), z.array(z.string())).optional(),
+    /** Whether this session's model can run Ultra (`ultracode`), and whether ultracode is applied
+     *  right now, both as Claude Code's `get_settings` reports them under `applied`. What Realm asked
+     *  for is the session's `effort`; these say what took. Absent until the harness has answered. */
+    ultracodeAvailable: z.boolean().optional(),
+    ultracodeApplied: z.boolean().optional(),
     /** THIS session's own reasoning levels, where they are a session setting — an ACP agent's
      *  `thought_level` option — and the one the agent started it on. */
     efforts: z.array(z.object({ id: z.string(), label: z.string() })).optional(),
@@ -509,6 +552,7 @@ const variant = <T extends SessionEventType>(t: T) => z.object({ type: z.literal
 
 export const SessionEventSchema = z.discriminatedUnion("type", [
   variant("user_message"),
+  variant("delegation_completed"),
   variant("assistant_text"),
   variant("assistant_delta"),
   variant("thinking"),
@@ -534,8 +578,10 @@ export const SessionEventSchema = z.discriminatedUnion("type", [
   variant("plan"),
   variant("feedback"),
   variant("summary"),
+  variant("design_edit"),
   variant("turn_changes"),
   variant("files_made"),
+  variant("turn_deliverables"),
   variant("rate_limit"),
   variant("prompt_hint"),
 ]);
@@ -548,12 +594,15 @@ export const SessionEventTypeSchema = z.enum(Object.keys(P) as [SessionEventType
 export type TurnChanges = z.infer<(typeof P)["turn_changes"]>;
 export type TurnFile = TurnChanges["files"][number];
 
+export type TurnDeliverable = z.infer<typeof TurnDeliverableSchema>;
+
 /** The most files one `turn_changes` event lists. A codegen turn can touch thousands, and the event is
  *  a row in the session's log for good — `totalFiles` still says how many there really were. */
 export const TURN_CHANGES_MAX_FILES = 200;
 
 /** One turn's media (`files_made`). */
 export type FilesMade = z.infer<(typeof P)["files_made"]>;
+export type TurnDeliverables = z.infer<(typeof P)["turn_deliverables"]>;
 
 /** The most files one `files_made` event lists, for the same reason as TURN_CHANGES_MAX_FILES. */
 export const TURN_MEDIA_MAX = 200;
@@ -565,7 +614,7 @@ export function sessionEvent<T extends SessionEventType>(type: T, payload: Sessi
 }
 
 /** Event types the server persists; the rest (assistant_delta) are ephemeral. */
-export const PERSISTED_EVENT_TYPES: SessionEventType[] = ["user_message", "assistant_text", "thinking", "tool_call", "tool_result", "background_task", "permission_request", "permission_response", "status", "error", "usage", "init", "plan", "feedback", "handoff", "compacted", "context_reset", "access_changed", "space_made", "signin_filled", "moving", "moved", "move_failed", "summary", "prompt_hint", "turn_changes", "files_made"];
+export const PERSISTED_EVENT_TYPES: SessionEventType[] = ["user_message", "delegation_completed", "assistant_text", "thinking", "tool_call", "tool_result", "background_task", "permission_request", "permission_response", "status", "error", "usage", "init", "plan", "feedback", "handoff", "compacted", "context_reset", "access_changed", "space_made", "signin_filled", "moving", "moved", "move_failed", "summary", "prompt_hint", "design_edit", "turn_changes", "files_made", "turn_deliverables"];
 
 /**
  * `text` with `delta` joined on, where the delta starts at `at` in it. A delta the text already

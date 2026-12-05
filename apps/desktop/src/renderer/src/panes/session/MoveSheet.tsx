@@ -111,9 +111,9 @@ export function MoveSheet({ sessionId, to }: { sessionId: string; to: MoveTarget
           <button type="button" className="btn primary" disabled={!ready} onClick={() => move("now")}>Move</button>
         )}
       </>}>
-      {!options && !failure && <p className="share-sheet-reading"><Spinner size={14} /> Reading the session…</p>}
+      {!options && !failure && <p className="share-sheet-reading"><Spinner size={16} /> Reading the session…</p>}
       {options && (
-        <div className="move-sheet">
+        <div className="form move-sheet">
           <Ends from={options.from} to={to} options={options} />
           <section className="move-group" aria-label="Goes with it">
             <h4 className="move-group-head">Goes with it</h4>

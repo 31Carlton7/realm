@@ -38,7 +38,7 @@ struct MoveSheet: View {
             .softEdges(ground: Ground.grouped)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button("Close", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -47,7 +47,7 @@ struct MoveSheet: View {
                 if let options, options.blocked == nil {
                     buttons(options, working: working, pending: pending)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, Spacing.eight)
                         .background(Ground.grouped)
                 }
             }
@@ -80,7 +80,7 @@ struct MoveSheet: View {
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                    Hugeicon("alert")
                         .foregroundStyle(Tone.failed.agentColor)
                 }
                 .listRowBackground(Fill.card)
@@ -93,7 +93,7 @@ struct MoveSheet: View {
                     Text(MoveWords.destination(pending.to, in: options))
                         .foregroundStyle(Palette.ink)
                 } icon: {
-                    Image(systemName: "clock.arrow.circlepath")
+                    Hugeicon("timer")
                         .foregroundStyle(Palette.ink2)
                 }
                 .listRowBackground(Fill.card)
@@ -103,7 +103,7 @@ struct MoveSheet: View {
             Section(head: "Move to") {
                 destination(.worktree, title: "New worktree",
                             line: options.worktree.available ? "A new branch off \(options.from.branch ?? "this checkout"), with your changes" : options.worktree.reason.map(MoveWords.sentence),
-                            symbol: "arrow.triangle.branch", enabled: options.worktree.available)
+                            symbol: "branch", enabled: options.worktree.available)
                 ForEach(options.checkouts) { checkout in
                     destination(.checkout(environmentId: checkout.environmentId), title: checkout.name, line: MoveWords.detail(checkout),
                                 symbol: Self.symbol(checkout), enabled: true, mono: true)
@@ -151,14 +151,13 @@ struct MoveSheet: View {
 
     /// A worktree by its branch's glyph, any other checkout by a folder.
     private static func symbol(_ checkout: Checkout) -> String {
-        checkout.kind == .worktree ? "arrow.triangle.branch" : "folder"
+        checkout.kind == .worktree ? "branch" : "folder"
     }
 
     /// A checkout as the sheet draws it: its glyph, its name, and a line under it.
     private func place(title: String, line: String?, symbol: String, mono: Bool) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.body)
+            Hugeicon(symbol, .body)
                 .foregroundStyle(Palette.ink2)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
@@ -185,8 +184,7 @@ struct MoveSheet: View {
             HStack(spacing: 8) {
                 self.place(title: title, line: line, symbol: symbol, mono: mono)
                 Spacer(minLength: 0)
-                Image(systemName: "checkmark")
-                    .font(.body.weight(.semibold))
+                Hugeicon("check", .body)
                     .foregroundStyle(Palette.accent)
                     .opacity(target == place ? 1 : 0)
                     .accessibilityHidden(true)
@@ -219,7 +217,7 @@ struct MoveSheet: View {
             .font(.body.weight(.semibold))
         } else {
             let whens = MoveWords.whens(working: working, stopping: !(options.stops ?? []).isEmpty)
-            VStack(spacing: 10) {
+            VStack(spacing: Spacing.eight) {
                 ForEach(Array(whens.enumerated()), id: \.element) { index, when in
                     let button = Button {
                         move(when)

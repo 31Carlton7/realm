@@ -1,4 +1,3 @@
-import type { DictationCleaner } from "../dictation/clean";
 import { DAEMON_PROTOCOL, Methods, type MethodName, type MethodResult } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
@@ -112,7 +111,7 @@ export type Deps = {
   /** Called once when `daemon.drain` is accepted. `createApp` starts the quiescence watcher here —
    *  the watcher owns the clock and the close, this owns the refusals. */
   onDrain?: () => void;
-  profiles: ProfilesStore; spaces: SpacesStore; projects: ProjectsStore; environments: EnvironmentsStore; envService: EnvironmentService; items: ItemsStore; settings: SettingsStore; skills: SkillsService; themes: ThemesService; fonts: FontsService; mcp: McpService; hub: McpHub; gateway: McpGateway; oauth: McpOauth; calls: McpCallLogStore; memory: MemoryService; memoryRepos: MemoryRepoService; claudeBackfill: ClaudeMemoryBackfill | null; memoryLibrary: MemoryLibrary; terminals: TerminalService; browsers: BrowserService; machines: MachineService; simulators: SimulatorService; viewers: ViewerService; hiddenApps: HiddenApps; launcher: HiddenAppLauncher; goals: GoalService; eggs: EggService; browserBridge: BrowserHostBridge; documents: DocumentService; sessions: SessionService; quickChats: QuickChatEngines; liveAnswers: LiveAnswers; gitInfo: GitInfoService; gitDiff: GitDiffService; projectSearch: ProjectSearchService; mentionFiles: MentionFiles; tabContext: TabContextReader; gitWrite: GitWriteService; ships: ShipsStore; ports: PortAllocator; checkpoints: CheckpointService; notifications: NotificationsService; usage: UsageService; graphify: GraphifyService; runs: RunService; schedules: ScheduleService; team: TeammatesService; reviews: ReviewService; search: SearchService; artifacts: ArtifactsStore; forks: ForkService; failover: FailoverService; imports: ImportService; lectures: LectureService; meetingNotes: MeetingNotesService; plynn: PlynnService; modelCatalog: ModelCatalogService; computerAllowlist: ComputerAppAllowlist; signIn: SignInFlow; browserPermissions: BrowserPermissionBroker; cli: CliService; cliInstaller: CliInstaller; userCommands: UserCommandsService; scripts: ScriptService; keybindings: KeybindingsService; sandbox: ExecutionSandboxService; dictation: DictationCleaner;
+  profiles: ProfilesStore; spaces: SpacesStore; projects: ProjectsStore; environments: EnvironmentsStore; envService: EnvironmentService; items: ItemsStore; settings: SettingsStore; skills: SkillsService; themes: ThemesService; fonts: FontsService; mcp: McpService; hub: McpHub; gateway: McpGateway; oauth: McpOauth; calls: McpCallLogStore; memory: MemoryService; memoryRepos: MemoryRepoService; claudeBackfill: ClaudeMemoryBackfill | null; memoryLibrary: MemoryLibrary; terminals: TerminalService; browsers: BrowserService; machines: MachineService; simulators: SimulatorService; viewers: ViewerService; hiddenApps: HiddenApps; launcher: HiddenAppLauncher; goals: GoalService; eggs: EggService; browserBridge: BrowserHostBridge; documents: DocumentService; sessions: SessionService; quickChats: QuickChatEngines; liveAnswers: LiveAnswers; gitInfo: GitInfoService; gitDiff: GitDiffService; projectSearch: ProjectSearchService; mentionFiles: MentionFiles; tabContext: TabContextReader; gitWrite: GitWriteService; ships: ShipsStore; ports: PortAllocator; checkpoints: CheckpointService; notifications: NotificationsService; usage: UsageService; graphify: GraphifyService; runs: RunService; schedules: ScheduleService; team: TeammatesService; reviews: ReviewService; search: SearchService; artifacts: ArtifactsStore; forks: ForkService; failover: FailoverService; imports: ImportService; lectures: LectureService; meetingNotes: MeetingNotesService; plynn: PlynnService; modelCatalog: ModelCatalogService; computerAllowlist: ComputerAppAllowlist; signIn: SignInFlow; browserPermissions: BrowserPermissionBroker; cli: CliService; cliInstaller: CliInstaller; userCommands: UserCommandsService; scripts: ScriptService; keybindings: KeybindingsService; sandbox: ExecutionSandboxService;
   iconAssets: IconAssetsStore; iconGeneration: IconGenerationService; avatar: AvatarStore;
   planLimits: PlanLimitsService;
   delegation: DelegationEngine;
@@ -339,7 +338,6 @@ export function registerMethods(d: Deps): void {
   reg("accounts.rename", (p) => d.accounts.rename(p.id, p.label));
   reg("accounts.remove", async (p) => { await d.accounts.remove(p.id); return { ok: true as const }; });
   reg("settings.get", (p) => ({ value: d.settings.get(p.key) }));
-  reg("dictation.clean", (p) => d.dictation.clean(p.text));
   // A meeting's live answers are the app's alone: the owner's `token:<id>` socket on another machine
   // may not start an engine, cancel an answer or end the meeting here. Raw `rpc.register` for the
   // answer, like `browserHost.register`: it streams to the asking socket alone, so no other window,
@@ -834,10 +832,14 @@ export function registerMethods(d: Deps): void {
   // Deep search (Plan 16 W1). Profile-scoped server-side — the service's joins are the enforcement,
   // and the service itself checks the profile exists (a typo'd id should say so, not answer empty).
   reg("search.query", (p) => d.search.query(p.profileId, p.query, p.limit));
+  reg("search.sessions", (p) => d.search.querySessionsInSpace(p.spaceId, p.query, p.limit));
 
   // The Library's file browser. One indexed range scan and a count; no transcript is read, which is
   // the whole point of the `artifacts` index existing (see migration v25).
   reg("library.artifacts", (p) => ({ entries: d.artifacts.list(p), total: d.artifacts.count(p.spaceId, p.profileId ?? null, { sessionId: p.sessionId ?? null, perFile: p.perFile }) }));
+  reg("library.open", (p) => ({ seenSince: d.artifacts.open(p.profileId) }));
+  reg("library.browse", (p) => d.artifacts.browse(p));
+  reg("library.star", (p) => ({ starred: d.artifacts.star(p) }));
   reg("library.saved", (p) => d.savedTurns.list(p.profileId, p.limit));
   // Files a person adds to the Library: copied in under the profile, and listed beside the index.
   reg("library.add", (p) => d.libraryFiles.add(p));
@@ -850,6 +852,12 @@ export function registerMethods(d: Deps): void {
   // broadcasts its own items/spaces/memory/skills changes once at the end rather than per row.
   reg("import.scan", () => d.imports.scan());
   reg("import.apply", (p) => d.imports.apply(p));
+  reg("import.sessions.start", (p) => {
+    refuseWhileDraining("import past sessions");
+    return d.imports.startSessionImport(p.profileId);
+  });
+  reg("import.sessions.status", () => d.imports.sessionImportStatus());
+  reg("import.sessions.cancel", (p) => ({ ok: d.imports.cancelSessionImport(p.jobId) }));
 
   reg("items.list", (p) => d.items.list(p.spaceId));
   reg("items.listAll", () => d.items.listAll());
@@ -897,6 +905,13 @@ export function registerMethods(d: Deps): void {
   reg("browsers.get", (p) => d.browsers.get(p.browserId));
   reg("browsers.profile", (p) => d.browsers.profileOf(p.browserId, d.profiles));
   reg("browsers.update", (p) => { d.browsers.update(p.browserId, p); return { ok: true as const }; });
+  reg("browsers.designAsk", async (p) => {
+    await d.sessions.sendDesign(p.sessionId, d.browsers.get(p.browserId).spaceId, p.element, p.prompt);
+    return { ok: true as const };
+  });
+  reg("browsers.designVersions", (p) => d.checkpoints.designVersions(d.sessions.get(p.sessionId)));
+  reg("browsers.designRestore", async (p) => ({ restored: await d.sessions.restoreDesign(p.sessionId, p.direction) }));
+  reg("browsers.designRuns", () => d.sessions.designRuns());
   reg("browsers.close", (p) => { d.browsers.close(p.browserId); return { ok: true as const }; });
   reg("browsers.downloadDir", (p) => ({ dir: spaceDownloadDir(d.projects, d.spaces, p.spaceId) }));
   reg("browsers.screenshotDir", (p) => ({ dir: spaceScreenshotDir(d.spaces, p.spaceId) }));
@@ -1042,11 +1057,15 @@ export function registerMethods(d: Deps): void {
   reg("documents.listInSpace", async (p) => ({ entries: await d.documents.listInRoot(d.documents.rootForSpace(p.spaceId), p.dir) }));
   reg("documents.read", (p) => d.documents.read(p.documentsId, p.path));
   reg("documents.write", (p) => d.documents.write(p.documentsId, p.path, p.text, p.baseHash));
+  reg("documents.readInSpace", (p) => d.documents.readInSpace(p.spaceId, p.path));
+  reg("documents.writeInSpace", (p) => d.documents.writeInSpace(p.spaceId, p.path, p.text, p.baseHash));
   reg("documents.createFile", (p) => d.documents.createFile(p.documentsId, p.path, p.kind, p.title));
+  reg("documents.createFolder", (p) => d.documents.createFolder(p.documentsId, p.path));
   reg("documents.renameFile", (p) => d.documents.renameFile(p.documentsId, p.from, p.to));
   // Plan 22 — school workflows. Previews are a port+token the renderer builds frame URLs from;
   // openPath is the one "put this file on screen" call both the store and the docs_open tool use.
   reg("documents.previewInfo", () => d.documents.previewInfo());
+  reg("documents.viewUrl", (p) => d.documents.viewUrl(p.path));
   reg("documents.openPath", (p) => d.documents.openPath(p));
   reg("documents.progressRead", (p) => d.documents.progressRead(p.documentsId, p.path));
   reg("documents.progressRecord", (p) => d.documents.progressRecord(p));
@@ -1208,9 +1227,8 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.places", async (p) => ({ places: await d.codeReview.places(p.profileId) }));
   reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null }; });
   reg("codeReview.ask", (p) => d.codeReview.ask(p));
-  // Live registry state, not a table: the engine holds it in memory and it dies with the process, so
-  // a pane mounting mid-run has no other way to learn what its session is waiting on.
-  reg("delegation.running", (p) => ({ running: d.delegation.liveRuns(p.sessionId) }));
+  reg("delegation.running", (p) => ({ running: d.delegation.liveRuns(p.sessionId), groups: d.sessions.deferredGroups(p.sessionId) }));
+  reg("delegation.retry", (p) => { d.sessions.retryDeferredReports(p.sessionId, p.groupId); return { ok: true as const }; });
   // The tables' side of the same subject: every child a session ever started, settled ones included.
   reg("delegation.children", (p) => ({ ...d.children.list(p.sessionId, { limit: p.limit, before: p.before }), dismissed: d.teammates?.dismissed(p.sessionId) ?? [] }));
   reg("delegation.child", (p) => ({ child: d.children.one(p.sessionId, p.childId) }));
@@ -1288,12 +1306,10 @@ export function registerMethods(d: Deps): void {
   reg("sessions.create", (p) => { refuseWhileDraining("start a session"); return d.sessions.create({ ...p, dispatchedBy: p.userDispatched ? { kind: "user-dispatch", sessionId: null } : null }); });
   reg("sessions.startQuickChat", async (p) => { refuseWhileDraining("start a session"); return { session: await d.quickChats.start(p.spaceId) }; });
   reg("sessions.send", async (p) => {
-    // A teammate named in the message is passed it in its own chat first, so the message this agent
-    // reads already says it was (`TeammatesService.passMentioned`).
-    const woken = p.mentionRefs?.some((r) => r.kind === "role") ? await d.team.passMentioned(p.id, p.text, p.mentionRefs) : p.mentionRefs;
-    // And a sub-agent named in it is passed the message too, its chip told whether it was.
-    const mentionRefs = woken?.some((r) => r.kind === "agent") && d.teammates ? await d.teammates.passMentioned(p.id, p.text, woken) : woken;
-    await d.sessions.send(p.id, { text: p.text, attachments: p.attachments, mentions: p.mentions, elements: p.elements, sessionRefs: p.sessionRefs, mentionRefs, byPerson: true, ...(p.tabs?.length ? { tabRefs: p.tabs } : {}) }, p.delivery);
+    const message = { text: p.text, attachments: p.attachments, mentions: p.mentions, elements: p.elements,
+      sessionRefs: p.sessionRefs, mentionRefs: p.mentionRefs, byPerson: true, tabRefs: p.tabs };
+    if (p.afterGroupId) await d.sessions.sendAfterGroup(p.id, p.afterGroupId, message, p.deliveryId);
+    else await d.sessions.send(p.id, message, p.delivery, { forwardMentions: true });
     return { ok: true as const };
   });
   reg("sessions.dequeue", async (p) => { d.sessions.dequeue(p.id, p.queuedId); return { ok: true as const }; });
@@ -1316,7 +1332,7 @@ export function registerMethods(d: Deps): void {
   // made in process is Realm's own code, which may not answer Allow on a card kept for a person.
   reg("sessions.respondPermission", (p, ctx) => {
     const by = ctx.client !== null || ctx.principal.startsWith("phone:") ? "person" : "process";
-    d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by);
+    d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by, p.scope);
     return { ok: true as const };
   });
   // A model, level or mode picked on a teammate's chat is the teammate's from then on, and a mode

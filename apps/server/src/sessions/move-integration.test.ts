@@ -135,7 +135,9 @@ async function turn(c: Awaited<ReturnType<typeof client>>, id: string, text: str
 }
 const status = (cwd: string) => git(cwd, "status", "--porcelain").split("\n").filter(Boolean).sort();
 
-describe("sessions.move", () => {
+// Every case here boots a server on a real repository and waits on real git: the conflict case alone
+// runs over a hundred git processes, about a second idle and past 5 s on a loaded CI runner.
+describe("sessions.move", { timeout: 30_000 }, () => {
   it("moves a Claude session into a new worktree with its changes, its record and a one-time preface", async () => {
     const { c, repo, session, agent, claudeCfg, sp } = await setup("claude");
     const pid: string = session.providerSessionId;
@@ -372,7 +374,7 @@ describe("sessions.move", () => {
     expect(readFileSync(join(second.cwd, "a.txt"), "utf8")).toBe("two\n");
     const responses = (await eventsOf(c, session.id)).filter((e: Any) => e.type === "permission_response");
     expect(responses.at(-1).payload.decision).toBe("deny");
-  }, 30_000);
+  });
 
   it("runs one move when a second is asked for while the first stops the turn", async () => {
     const { c, session, sp, repo } = await setup("claude");
@@ -395,7 +397,7 @@ describe("sessions.move", () => {
       await c.call("sessions.move", { id: session.id, to: { kind: "environment", environmentId: session.environmentId } });
     }
     expect(git(repo, "worktree", "list").trim().split("\n")).toHaveLength(3);
-  }, 30_000);
+  });
 
   it("still makes a queued move when the person stops the turn, but leaves the message queue parked", async () => {
     const { c, session } = await setup("claude");
@@ -458,7 +460,7 @@ describe("sessions.move", () => {
     expect(new SessionEventsStore(app!.db).findDanglingPermissions(session.id)).toEqual([]);
     const responses = (await eventsOf(c, session.id)).filter((e: Any) => e.type === "permission_response");
     expect(responses.map((e: Any) => e.payload.decision)).toEqual(["deny"]);
- }, 30_000);
+  });
 
   it("refuses to stop the agent's background work unless asked to stop, and names what a stop ended", async () => {
     const { c, session, sp } = await setup("claude");
@@ -667,7 +669,7 @@ describe("sessions.move", () => {
     expect(existsSync(copy)).toBe(false);
     expect(new SettingsStore(app!.db).get(`move.inFlight:${session.id}`)).toBeNull();
     expect(failedNote(session.id)).not.toContain("still there");
-  }, 30_000);
+  });
 
   it("leaves a checkout someone worked in after the server stopped mid-move, and says so", async () => {
     const { session, target, made, restart } = await stoppedMidMove();
@@ -679,5 +681,5 @@ describe("sessions.move", () => {
     expect(existsSync(made.path)).toBe(false);
     expect(new SessionsStore(app!.db).get(session.id)).toMatchObject({ status: "idle", environmentId: session.environmentId });
     expect(failedNote(session.id)).toContain(`The changes it merged into ${target.path} are still there, since that checkout changed after they went in.`);
-  }, 30_000);
+  });
 });

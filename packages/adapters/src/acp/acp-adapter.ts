@@ -40,6 +40,12 @@ export type AcpAgentSpec = {
    * whose catalog was never checked for this.
    */
   catalogNamesDefault?: boolean;
+  /**
+   * A sign-in problem the agent only reports when a turn is sent. Antigravity starts sessions for any
+   * signed-in Google account and then refuses each prompt from a Workspace one ("Eligibility check
+   * failed"), so the turn's error is where the login hint has to go.
+   */
+  promptSignInError?: RegExp;
 };
 
 /** Copies ClaudeAdapter: app quit awaits every dispose(), so no dispose may depend on a healthy child. */
@@ -235,6 +241,13 @@ export function acpBootFailureMessage(e: unknown, spec: Pick<AcpAgentSpec, "labe
   return [head, detail, names.length ? `Sign-in methods it offers: ${names.join(", ")}.` : "", spec.loginHint].filter(Boolean).join(" ");
 }
 
+/** Copy for a rejected `session/prompt`: the agent's words, plus the login hint when they match `promptSignInError`. */
+export function acpPromptFailureMessage(e: unknown, spec: Pick<AcpAgentSpec, "loginHint" | "promptSignInError">): string {
+  const text = message(e);
+  const detail = e instanceof JsonRpcCallError ? str(obj(e.data).message) : "";
+  return spec.promptSignInError?.test(`${text} ${detail}`) ? `${text} ${spec.loginHint}` : text;
+}
+
 /**
  * The agent's own mode for a Realm mode wire value, or null when it advertises none.
  *
@@ -306,6 +319,16 @@ export class AcpAdapter implements AgentAdapter {
     let effortConfigId: string | null = null;
     let effortLevels: string[] = [];
     let effortDefault: string | null = null;
+    /** Levels can differ by model (agy's Gemini 3.1 Pro takes two, Gemini 4 Neon four), and the answer
+     *  to a model write carries the new model's `thought_level`. An answer with no `configOptions`
+     *  (`session/set_model`) says nothing. */
+    const levelsAfter = (answer: unknown) => {
+      if (!Array.isArray(obj(answer).configOptions)) return null;
+      const next = acpSessionConfig(answer);
+      effortConfigId = next.effortConfigId;
+      effortLevels = next.efforts.map((e) => e.id);
+      return next;
+    };
     /** The model the agent started on, before any pin — what a reset to Default writes back. */
     let modelDefault: string | null = null;
     /** `modes.currentModeId` at boot — `acpBuildMode`'s fallback when the agent has no `agent` id. */
@@ -582,12 +605,17 @@ export class AcpAdapter implements AgentAdapter {
         // not a dead session — the agent then runs its own default, and the init event below reports
         // the model the agent says it is on rather than the one we failed to set.
         let pinned = false;
+        let efforts = cfg.efforts;
         if (opts.model) {
           const [method, params] = modelConfigId
             ? ["session/set_config_option", { sessionId: id, configId: modelConfigId, value: opts.model }] as const
             : ["session/set_model", { sessionId: id, modelId: opts.model }] as const;
           try {
-            await ask(method, params, SESSION_TIMEOUT_MS);
+            const after = levelsAfter(await ask(method, params, SESSION_TIMEOUT_MS));
+            if (after) {
+              efforts = after.efforts;
+              effortDefault = after.currentEffort;
+            }
             pinned = true;
           } catch (e) {
             log(`${method} ${opts.model} failed (${message(e)}); staying on the agent's default`);
@@ -605,7 +633,7 @@ export class AcpAdapter implements AgentAdapter {
           tools: [],
           cwd: opts.cwd,
           ...(availableModes.length ? { availableModes } : {}),
-          ...(effortConfigId ? { efforts: cfg.efforts, ...(effortDefault ? { defaultEffort: effortDefault } : {}) } : {}),
+          ...(effortConfigId ? { efforts, ...(effortDefault ? { defaultEffort: effortDefault } : {}) } : {}),
           ...(opts.resume ? { resumeRequested: true } : {}),
           ...(resumeOutcome ? { resumeOutcome } : {}),
         }));
@@ -683,7 +711,7 @@ export class AcpAdapter implements AgentAdapter {
             if (carried !== null) contextOwed = true;
             for (const e of mapper.flush()) events.push(e);
             for (const c of mapper.closeOpenCalls(message(e))) events.push(c);
-            events.push(sessionEvent("error", { message: message(e) }));
+            events.push(sessionEvent("error", { message: acpPromptFailureMessage(e, spec) }));
             events.push(sessionEvent("status", { status: "idle" }));
           },
         );
@@ -701,7 +729,7 @@ export class AcpAdapter implements AgentAdapter {
         if (!rpc || !sessionId) return;
         const attempt = async (method: string, params: Bag) => {
           // Both calls are optional in ACP 0.4.5 (set_model is flagged unstable), so a rejection is a log line.
-          try { await rpc!.request(method, params); }
+          try { return await rpc!.request(method, params); }
           catch (e) { log(`${method} failed: ${message(e)}`); }
         };
         if (o.permissionMode !== undefined) {
@@ -718,7 +746,7 @@ export class AcpAdapter implements AgentAdapter {
         }
         const model = o.model === undefined ? undefined : o.model ?? modelDefault;
         if (model) {
-          if (modelConfigId) await attempt("session/set_config_option", { sessionId, configId: modelConfigId, value: model });
+          if (modelConfigId) levelsAfter(await attempt("session/set_config_option", { sessionId, configId: modelConfigId, value: model }));
           else await attempt("session/set_model", { sessionId, modelId: model });
         }
         // A reset writes the level the agent started on back by name; anything not on its list is not

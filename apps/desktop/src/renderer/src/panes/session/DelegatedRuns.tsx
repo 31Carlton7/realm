@@ -33,12 +33,13 @@ export type HarnessAgent = { id: string; label: string; startedAt: number; ended
 /**
  * Where a harness sub-agent stands. The harness reports no more than started, stopped and the
  * launching call's result, so it is one of four: still `working` (see `stillWorking`); `failed` where
- * the call came back an error; `done` where it came back or the background agent stopped; and
- * `stopped` for a blocking call whose session is no longer live — the turn was cut off under it and
- * no result will ever land, so calling it working would keep a clock running forever.
+ * the call came back an error; `done` where it came back or the background agent finished; and
+ * `stopped` for a background agent stopped before it finished (its process may have ended under it),
+ * or a blocking call whose session is no longer live — the turn was cut off under it and no result
+ * will ever land, so calling it working would keep a clock running forever.
  */
 export function harnessState(b: ToolBlock, live = true): SubagentState {
-  if (b.background !== undefined) return b.background === "running" ? "working" : "done";
+  if (b.background !== undefined) return b.background === "running" ? "working" : b.cutOff ? "stopped" : "done";
   if (b.result) return b.result.isError ? "failed" : "done";
   return live ? "working" : "stopped";
 }

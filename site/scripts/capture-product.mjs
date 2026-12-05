@@ -852,6 +852,10 @@ async function stage(ctx) {
   const dashboard = await space("Dashboard", "layout", "#38bdf8")
   const site = await space("Site", "globe2", "#3ddc97")
   const school = await space("School", "book", "#ffb454")
+  // Connections lists what a profile has connected, so the page is shot with seven apps added to every space.
+  for (const name of ["linear", "notion", "github", "slack", "sentry", "atlassian", "figma"]) {
+    await rpc.call("mcp.add", { spaceId: null, profileId: personal.id, name: `realm-${name}`, transport: "http", url: `https://mcp.${name}.example/mcp` })
+  }
   const work = await rpc.call("profiles.create", { name: "Client work", icon: "briefcase", color: "#f59e0b" })
   const atlas = await space("Atlas", "building", "#ff6b8b", work.id)
   const folder = async (s) => (await rpc.call("spaces.list", {})).find((x) => x.id === s.id)?.folderPath ?? s.folderPath
@@ -1392,26 +1396,24 @@ const scenes = [
       await park()
       const expect = `!!document.querySelector('.connections-page-pane') && !!document.querySelector('.page-overlay')`
       await shot("connections", expect)
-      // The page's head and its first six apps, two rows of three: a grid that ends where it is full,
-      // rather than seven cards with the last alone on a row of its own. The crop ends the gap a margin
-      // takes under the second row, where the top of the seventh card would be a sliver; it is hidden
-      // for the shot, and the caption says six.
-      const market = await evaluate(`(() => { const h1 = document.querySelector('.connections-page-pane h1'), market = document.querySelector('.connections-page-pane .market'); const m = market.getBoundingClientRect();
-        const sixth = document.querySelectorAll('.connections-page-pane .market-grid > li')[5].getBoundingClientRect();
+      // The page's head and its first six connections: one card of rows, which ends where it is full
+      // rather than on a half-shown seventh. The crop runs to the sixth row; the caption says six.
+      const box = await evaluate(`(() => { const h1 = document.querySelector('.connections-page-pane h1'), cx = document.querySelector('.connections-page-pane .cx-card'); const m = cx.getBoundingClientRect();
+        const sixth = document.querySelectorAll('.connections-page-pane .cxr')[5].getBoundingClientRect();
         const top = __capture.room(h1, "top", 22);
         return { x: m.left - 22, y: top, width: m.width + 44, height: sixth.bottom + 22 - top }; })()`)
-      await part("connections", `${expect} && document.querySelectorAll('.connections-page-pane .market-grid > li').length >= 7`, { box: market, radius: 12, hide: [".connections-page-pane .market-grid > li:nth-child(n+7)"] })
+      await part("connections", `${expect} && document.querySelectorAll('.connections-page-pane .cxr').length >= 7`, { box, radius: 12, hide: [".connections-page-pane .cxr:nth-child(n+7)"] })
       // For a phone, the page in a window a phone's width, where the apps stand in one column: its head
       // and the first three. The page's bar is no edge of drawn ground, so the margin stops under it.
       try {
         await viewport(500, 1000)
         await park()
-        const narrow = await evaluate(`(() => { const h1 = document.querySelector('.connections-page-pane h1'), market = document.querySelector('.connections-page-pane .market'); const m = market.getBoundingClientRect();
-          const third = document.querySelectorAll('.connections-page-pane .market-grid > li')[2].getBoundingClientRect();
+        const narrow = await evaluate(`(() => { const h1 = document.querySelector('.connections-page-pane h1'), cx = document.querySelector('.connections-page-pane .cx-card'); const m = cx.getBoundingClientRect();
+          const third = document.querySelectorAll('.connections-page-pane .cxr')[2].getBoundingClientRect();
           const floor = (document.querySelector('.page-overlay-bar')?.getBoundingClientRect().bottom ?? 0) + 2;
           const top = Math.max(__capture.room(h1, "top", 22), floor);
           return { x: m.left - 22, y: top, width: m.width + 44, height: third.bottom + 22 - top }; })()`)
-        await part("connections-phone", `${expect} && document.querySelectorAll('.connections-page-pane .market-grid > li').length >= 7`, { box: narrow, radius: 12, hide: [".connections-page-pane .market-grid > li:nth-child(n+4)"] })
+        await part("connections-phone", `${expect} && document.querySelectorAll('.connections-page-pane .cxr').length >= 7`, { box: narrow, radius: 12, hide: [".connections-page-pane .cxr:nth-child(n+4)"] })
       } finally {
         await viewport()
       }
@@ -1528,7 +1530,7 @@ const scenes = [
     name: "new-space",
     async run({ evaluate, home, click, press, park, shot, until, sleep }) {
       await home()
-      await click(".rail-new-space")
+      await click('.rail-spaces button[aria-label="New space"]')
       await until(() => evaluate(`!!document.querySelector('[role="dialog"][aria-label="New space"]')`), 8_000, "the New space sheet")
       await sleep(500)
       await evaluate(`(() => { const i = document.querySelector('[role="dialog"][aria-label="New space"] input[aria-label="Space name"]'); __capture.setInput(i, 'Garden journal'); return true; })()`)

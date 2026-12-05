@@ -3,6 +3,7 @@ import { parseSpaceIcon } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useMemo } from "react";
 import { useApp } from "../state/store";
+import { ShellGlyph } from "./ShellGlyph";
 
 /**
  * Renders a `Space.icon` string regardless of which of the four sources it names — built-in glyph,
@@ -14,16 +15,18 @@ import { useApp } from "../state/store";
  * that is the actual XSS boundary: a stored SVG is untrusted on the way back out just as much as it
  * was on the way in (see `validateGeneratedSvg` on the server, which is a sanity filter, not this).
  */
-export function SpaceIcon({ icon, size = 16, className }: { icon: string; size?: number; className?: string }) {
+export function SpaceIcon({ icon, size = 16, className, shell = false }: { icon: string; size?: number; className?: string; shell?: boolean }) {
   const ref = parseSpaceIcon(icon);
   // Looked up by id across every profile's fetched library, not just the active space's profile —
   // callers here (sidebar rows, the command palette) render spaces from any profile, and asset ids
   // are ULIDs (globally unique), so there is no ambiguity in searching all of them. A profile whose
   // library was never fetched this session just degrades to the folder glyph below, the same as a
   // deleted asset — `refreshIconAssets` is what actually populates a profile's entry.
-  const iconAssets = useApp((s) => s.iconAssets);
-  const asset = ref.kind === "asset" ? Object.values(iconAssets).flat().find((a) => a.id === ref.id) : undefined;
+  const asset = useIconAsset(ref);
 
+  if (shell && ref.kind === "hugeicon" && ref.name === "home-09") {
+    return <ShellGlyph name={ref.name} size={size} className={className} />;
+  }
   if (ref.kind === "hugeicon") return <Icon name={ref.name} size={size} className={className} />;
   if (ref.kind === "emoji") return <span className={className} style={{ fontSize: size, lineHeight: 1 }} role="img" aria-label="icon">{ref.char}</span>;
 
@@ -33,6 +36,26 @@ export function SpaceIcon({ icon, size = 16, className }: { icon: string; size?:
   if (asset.mime === "image/svg+xml") return <SanitizedSvg svg={asset.dataText} size={size} className={className} />;
   // eslint-disable-next-line jsx-a11y/alt-text -- decorative glyph, same posture as Icon's own svgs
   return <img src={asset.dataText} width={size} height={size} className={className} />;
+}
+
+/**
+ * The uploaded picture a space wears, when its icon is one. A tile with a picture is the picture,
+ * edge to edge, with no colour under it, so a caller drops the space's colour when this is set.
+ * A generated icon is a glyph, not a picture, and keeps the colour tile.
+ */
+export function useSpacePicture(icon: string): string | undefined {
+  const asset = useIconAsset(parseSpaceIcon(icon));
+  return asset?.kind === "image" && asset.mime !== "image/svg+xml" ? asset.dataText : undefined;
+}
+
+/** A space's picture filling the tile it is laid in, on the tile's own curve. */
+export function SpacePicture({ src }: { src: string }) {
+  return <img className="space-picture" src={src} alt="" draggable={false} />;
+}
+
+function useIconAsset(ref: ReturnType<typeof parseSpaceIcon>) {
+  const iconAssets = useApp((s) => s.iconAssets);
+  return ref.kind === "asset" ? Object.values(iconAssets).flat().find((a) => a.id === ref.id) : undefined;
 }
 
 function SanitizedSvg({ svg, size, className }: { svg: string; size: number; className?: string }) {

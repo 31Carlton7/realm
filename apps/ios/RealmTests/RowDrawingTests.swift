@@ -531,8 +531,12 @@ struct TranscriptLayoutTests {
 
     @Test func aFoldSaysHowMuchWorkItHolds() {
         let rows = [Self.said("p1"), Self.tool("t1", "Read"), Self.row("k1", .thinking(text: "Hmm")), Self.tool("t2", "Edit")]
-        #expect(FoldedWork.summary(rows) == "Worked · 3 steps")
-        #expect(FoldedWork.summary([Self.tool("t1", "Read")]) == "Worked · 1 step")
+        #expect(FoldedWork.summary(rows) == "Read 1 file, edited 1")
+        #expect(FoldedWork.summary([Self.tool("t1", "Read")]) == "Read 1 file")
+        let run = ["Read", "Bash", "Read", "Grep", "Bash", "Read"].enumerated().map { Self.tool("t\($0)", $1) }
+        #expect(FoldedWork.summary(run) == "Read 3 files, ran 2 commands, searched")
+        #expect(FoldedWork.summary([Self.tool("g1", "Grep"), Self.tool("g2", "Glob"), Self.tool("t", "Task")]) == "Searched 2 times, 1 more step")
+        #expect(FoldedWork.summary([Self.tool("t", "Task"), Self.row("k1", .thinking(text: "Hmm"))]) == "Worked · 2 steps")
     }
 }
 
@@ -887,7 +891,7 @@ struct ComposerActionTests {
         #expect(ComposerAction.Kind.queue.explanation(steerNote: note) == "Sends when this turn ends.")
         #expect(ComposerAction.Kind.steer.explanation(steerNote: note) == note)
         #expect(ComposerAction.Kind.stop.explanation(steerNote: note) == "Stops the agent's turn.")
-        #expect([ComposerAction.Kind.send, .stop, .queue, .steer].map(\.symbol) == ["arrow.up", "stop.fill", "list.number", "arrow.turn.left.up"])
+        #expect([ComposerAction.Kind.send, .stop, .queue, .steer].map(\.symbol) == ["arrowUp", "stopFilled", "list", "arrowRight"])
     }
 }
 
@@ -938,6 +942,13 @@ struct MarkTests {
         #expect(AgentMark.asset(kind: "acp:newcomer") == nil)
     }
 
+    /// Claude's mark is Claude orange and Codex's ChatGPT teal, from the engine tokens, as on the Mac.
+    @Test func theEnginesWearTheirOwnColours() {
+        #expect(AgentMark.color(icon: "claude") == Palette.claude)
+        #expect(AgentMark.color(icon: "openai") == Palette.codex)
+        #expect(AgentMark.color(icon: "noSuchMark") == nil)
+    }
+
     /// The desktop's own clamp, value for value: these are `spaceColor` in packages/ui/src/theme.ts.
     @Test func aSpaceColourReadsOnEachFaceAsOnTheMac() {
         let desktop: [(String, String, String)] = [
@@ -971,7 +982,7 @@ struct MarkTests {
         #expect(LinkStatus.Kind.asleep(since: nil).tone == .quiet)
         #expect(LinkStatus.Kind.connecting.tone == .quiet)
         #expect(LinkStatus.Kind.relayUnreachable.tone == .failed)
-        #expect(LinkStatus.Kind.asleep(since: nil).glyph == "moon.fill")
+        #expect(LinkStatus.Kind.asleep(since: nil).glyph == "moon")
     }
 }
 
@@ -1009,8 +1020,6 @@ struct AppResourceTests {
         }
     }
 
-    /// The transcript stands on the canvas in dark and on the page's grey in light, so a white card
-    /// on it still measures a step.
     @Test func theTranscriptGroundTakesEachFacesOwnRung() {
         let dark = UITraitCollection(userInterfaceStyle: .dark), light = UITraitCollection(userInterfaceStyle: .light)
         let ground = UIColor(Ground.transcript)

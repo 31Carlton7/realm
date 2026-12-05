@@ -29,7 +29,7 @@ async function mount(overrides: FakeData = {}) {
   const store = createAppStore(api);
   await store.getState().boot();
   const r = render(<StoreContext.Provider value={store}><LibraryPage item={pageItem("s1")} visible /></StoreContext.Provider>);
-  fireEvent.click(screen.getByRole("radio", { name: "Skills" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Skills" }));
   return { store, api, ...r };
 }
 

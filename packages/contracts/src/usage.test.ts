@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AgentKindSchema } from "./entities";
 import { SELECTABLE_AGENT_KINDS } from "./presets";
 import {
-  DEFAULT_USAGE_BUDGET, USAGE_REPORTING, bucketNext, bucketRange, bucketStart, defaultBucketFor,
+  CODEX_CREDIT_USD, DEFAULT_USAGE_BUDGET, USAGE_REPORTING, bucketNext, bucketRange, bucketStart, codexRateCardPrice, defaultBucketFor,
   estimateCostUsd, formatTokens, formatUsd, nextDayKey, normalizeThresholds, parseUsageBudget, skillUseName,
   sumDeltas, thresholdsCrossed, usageDeltas, usageSampleFromPayload, usageStreaks, type UsageSample,
 } from "./usage";
@@ -106,6 +106,52 @@ describe("usageDeltas — Claude's running-cost series", () => {
       ({ ts, costUsd: cost, inputTokens: input, outputTokens: output, numTurns: 1, cacheReadTokens: read, cumulativeTokens: true });
     const out = usageDeltas([cum(1, 1, 10, 1_000, 50), cum(2, 2, 15, 3_000, 80)], "running-cost");
     expect(sumDeltas(out)).toMatchObject({ inputTokens: 15, cacheReadTokens: 3_000, outputTokens: 80, costUsd: 2 });
+  });
+});
+
+describe("usageDeltas — sessions resumed day after day (realm.db, 2026-11-29 to 12-01)", () => {
+  /** What one window of deltas adds up to: everything after the first event, which is the baseline. */
+  const afterFirst = (samples: UsageSample[], series: "cumulative" | "running-cost") =>
+    sumDeltas(usageDeltas(samples, series).filter((d) => d.ts > samples[0]!.ts));
+
+  it("Codex: a resumed thread restarts the turn count but not its tokens, and is billed only for the new requests", () => {
+    // A scheduled Codex session Realm resumes each morning. Its adapter counts turns from zero again,
+    // while the thread's totals carry on. Reading that drop as a restart billed the thread's whole
+    // 110M-token history once a day. The rollout's own per-request records for the same span add up
+    // to exactly the differences below: 21 requests, 8,843,947 input of which 7,995,136 cached, 5,111 output.
+    const codex = (ts: number, input: number, cached: number, output: number, turns: number) =>
+      usageSampleFromPayload("codex", ts, { costUsd: 0, inputTokens: input, cacheReadTokens: cached, cacheWriteTokens: 0, outputTokens: output, numTurns: turns });
+    const samples = [
+      codex(1795882059567, 110_533_385, 103_835_520, 209_527, 0),
+      codex(1795882075105, 110_946_453, 103_835_520, 209_589, 1),
+      codex(1795882225459, 114_275_515, 107_159_680, 211_086, 1),
+      codex(1795968349434, 114_275_515, 107_159_680, 211_086, 0),
+      codex(1795968362224, 114_694_387, 107_159_680, 211_140, 1),
+      codex(1795968505355, 119_377_332, 111_830_656, 214_638, 1),
+    ];
+    expect(afterFirst(samples, "cumulative")).toEqual({
+      costUsd: 0, inputTokens: 8_843_947 - 7_995_136, cacheReadTokens: 7_995_136, cacheWriteTokens: 0, outputTokens: 5_111, turns: 2,
+    });
+  });
+
+  it("Claude: a resume that restores slightly stale token totals re-baselines them, as it does the cost", () => {
+    // One session's results, each restated with its context measurement. On 12-01 a resumed process
+    // restored totals just under the last ones. Billed whole, that re-counted 426M cache reads; the
+    // session's transcript shows 4.5M read over the same span.
+    const claude = (ts: number, cost: number, input: number, output: number, turns: number, read: number, write: number): UsageSample =>
+      ({ ts, costUsd: cost, inputTokens: input, outputTokens: output, numTurns: turns, cacheReadTokens: read, cacheWriteTokens: write, cumulativeTokens: true });
+    const samples = [
+      claude(1796023694378, 258.1663592999998, 215_478, 621_495, 6, 426_069_504, 19_963_665),
+      claude(1796120297781, 257.3041178999997, 15_580, 615_384, 4, 426_106_372, 19_965_423),
+      claude(1796153436379, 258.5904394999997, 15_616, 622_332, 18, 427_703_540, 20_068_896),
+      claude(1796156952651, 261.71892289999954, 115_747, 633_164, 21, 429_585_217, 20_335_769),
+      claude(1796157454520, 261.94271829999957, 115_759, 634_505, 5, 430_484_814, 20_337_895),
+    ];
+    const out = afterFirst(samples, "running-cost");
+    expect(out.cacheReadTokens).toBe(430_484_814 - 426_106_372);
+    expect(out.cacheWriteTokens).toBe(20_337_895 - 19_965_423);
+    expect(out.outputTokens).toBe(634_505 - 615_384);
+    expect(out.costUsd).toBeCloseTo(261.94271829999957 - 257.3041178999997, 9);
   });
 });
 
@@ -328,5 +374,35 @@ describe("skillUseName", () => {
 
   it("keeps another plugin's namespace, which is what tells two same-named skills apart", () => {
     expect(skillUseName("superpowers:brainstorming")).toBe("superpowers:brainstorming");
+  });
+});
+
+describe("codexRateCardPrice", () => {
+  /**
+   * Codex's usage dashboard for the paid workspace account, Dec 2 and 3 2026 (UTC days), against the
+   * rollouts' own `token_usage_record` lines for the same account and days. Credits are charged only
+   * once the plan's allowance is used up, so the tokens here are the requests made while the account's
+   * rate-limit snapshot read 100%: the rest of each day's tokens were covered by the plan.
+   */
+  const credits = (model: string, t: { input: number; cached: number; output: number }) =>
+    estimateCostUsd(t.input, t.output, codexRateCardPrice(model), { read: t.cached, write: 0 })! / CODEX_CREDIT_USD;
+
+  it("reproduces the dashboard's Codex credits from the rollouts' tokens", () => {
+    const dec2 = credits("gpt-6.2-sol", { input: 20_966_303, cached: 1_627_752_320, output: 3_199_117 })
+      + credits("gpt-6.1-sol", { input: 111_128, cached: 1_224_192, output: 7_890 });
+    const dec3 = credits("gpt-6.2-sol", { input: 1_802_099, cached: 124_584_064, output: 191_289 })
+      + credits("gpt-6.1-sol", { input: 9_644, cached: 66_304, output: 78 });
+    // Dashboard: 5,947.969 and 445.071 Codex credits. The split at the limit is read from snapshots
+    // taken after each request, so a request on either side of it can land on the wrong side.
+    expect(dec2 / 5_947.969 - 1).toBeGreaterThan(-0.012);
+    expect(dec2 / 5_947.969 - 1).toBeLessThan(0.012);
+    expect(dec3 / 445.071 - 1).toBeGreaterThan(-0.012);
+    expect(dec3 / 445.071 - 1).toBeLessThan(0.012);
+  });
+
+  it("prices in dollars at $0.05 a credit, charges no cache writes, and has no row for an unlisted model", () => {
+    expect(codexRateCardPrice("gpt-6.1-sol")).toEqual({ priceIn: 2.5, priceOut: 12.5, priceCacheRead: 0.125, priceCacheWrite: 0 });
+    expect(codexRateCardPrice("GPT-6.2 Sol")).toEqual(codexRateCardPrice("gpt-6.2-sol"));
+    expect(codexRateCardPrice("gpt-6-astra")).toBeNull();
   });
 });

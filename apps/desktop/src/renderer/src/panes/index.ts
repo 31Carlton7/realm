@@ -13,6 +13,8 @@ import { DocumentsPane } from "./documents/DocumentsPane";
 registerPane("documents", DocumentsPane);
 import { AgentsTab } from "./agents-tab/AgentsTab";
 registerPane("agents", AgentsTab);
+import { SessionOutputs } from "./library/SessionOutputs";
+registerPane("outputs", SessionOutputs);
 import { AppViewPane } from "./app-view/AppViewPane";
 registerPane("app-view", AppViewPane);
 import { ComputerPane } from "./teammate/ComputerPane";

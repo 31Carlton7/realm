@@ -26,6 +26,7 @@ struct RootView: View {
                                 case .usage: UsageView()
                                 case .saved: SavedView()
                                 case .team: TeamView()
+                                case .spaceTeam(let id): TeamView(spaceId: id)
                                 case .documents(let spaceId, let dir): FolderView(spaceId: spaceId, dir: dir)
                                 case .library: LibraryView()
                                 case .libraryFiles(let shelf): LibraryShelfView(shelf: shelf)
@@ -36,6 +37,17 @@ struct RootView: View {
                                 }
                             }
                             .backOnGround()
+                            .toolbar(.visible, for: .navigationBar)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button("Work") {
+                                        model.workTabShown = true
+                                        model.path.removeAll()
+                                    }
+                                    .accessibilityIdentifier("return-to-work")
+                                }
+                                .sharedBackgroundVisibility(.hidden)
+                            }
                         }
                 }
                 .renameSheet()
@@ -64,7 +76,7 @@ struct RootView: View {
                 }
                 // A link opened while a Mac is paired pairs over the top of it.
                 .sheet(isPresented: pairingOverTheTop) {
-                    NavigationStack { PairView(overTheTop: true) }
+                    PairView(presentation: .recovery)
                 }
                 // Before iOS asks, Realm says what the notifications are for.
                 .sheet(isPresented: notificationAsk) {
@@ -74,6 +86,9 @@ struct RootView: View {
                 }
             }
         }
+        .sheet(isPresented: whatsNewShown) {
+            WhatsNewSheet { model.closeWhatsNew() }
+        }
         // Chrome is monochrome, as iOS draws its own bars: a bar's glyphs and a menu's icons in ink, and
         // the accent kept for what it means — a selection, a link, a switch that is on, the one primary
         // action, the caret — each of which asks for it where it is drawn.
@@ -81,7 +96,13 @@ struct RootView: View {
         .labeledContentStyle(ValueInk())
         .overlay(alignment: .top) { ToastView() }
         // Over the top, the pairing sheet asks it instead: one sheet cannot present over another from here.
-        .pairConfirmation(shown: !pairingOverTheTop.wrappedValue)
+        .pairConfirmation(shown: !model.settingsShown && !pairingOverTheTop.wrappedValue)
+    }
+
+    private var whatsNewShown: Binding<Bool> {
+        Binding(get: { model.whatsNewShown }, set: { shown in
+            if !shown, model.whatsNewShown { model.closeWhatsNew() }
+        })
     }
 
     private var subagentsLead: Binding<ShownLead?> {
@@ -112,7 +133,7 @@ struct RootView: View {
     }
 
     private var pairingOverTheTop: Binding<Bool> {
-        Binding(get: { model.pairing != .idle || model.pairingRequested }, set: { shown in
+        Binding(get: { !model.settingsShown && (model.pairing != .idle || model.pairingRequested) }, set: { shown in
             guard !shown else { return }
             model.pairingRequested = false
             if !model.pairing.isBusy { model.pairing = .idle }
@@ -151,12 +172,12 @@ struct ToastView: View {
                     .touchTarget()
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, Spacing.twenty)
             // Undo's own 44 points stand in for the height the words are padded to.
             .padding(.vertical, toast.undo == nil ? 12 : 0)
-            .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
+            .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
             .floatingLift()
-            .padding(.horizontal, 24)
+            .padding(.horizontal, Spacing.twentyFour)
             .padding(.top, 8)
             .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             .task(id: toast.id) {

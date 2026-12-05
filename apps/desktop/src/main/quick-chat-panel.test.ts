@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QuickChatPanel, QuickChatShortcut, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw, type PanelWindow } from "./quick-chat-panel";
+import {
+  ASSISTANT_BAR, ASSISTANT_PANEL_SIZE, QUICK_CHAT_BAR, QUICK_CHAT_PANEL_INSET, QUICK_CHAT_PANEL_MAX_HEIGHT, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QuickChatPanel, QuickChatShortcut,
+  assistantPanelFit, assistantPanelPlace, assistantPanelTop, blurDismisses, captureOverlayUp, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw, type PanelWindow,
+} from "./quick-chat-panel";
 
 const DISPLAY = { x: 0, y: 25, width: 1440, height: 875 };
 
@@ -30,12 +33,25 @@ describe("the panel window's options", () => {
   it("is a frameless window that starts hidden and can take the keyboard", () => {
     expect(QUICK_CHAT_PANEL_OPTIONS).toMatchObject({ frame: false, show: false, focusable: true, skipTaskbar: true });
   });
+
+  it("is transparent and casts no shadow of its own, so the page's capsule is the only shape", () => {
+    expect(QUICK_CHAT_PANEL_OPTIONS).toMatchObject({ transparent: true, hasShadow: false, roundedCorners: false });
+  });
+
+  it("opens as ChatGPT's companion bar, 330 by 40, inside a margin that holds its shadow", () => {
+    expect(QUICK_CHAT_BAR).toEqual({ width: 330, height: 40 });
+    expect(QUICK_CHAT_PANEL_OPTIONS).toMatchObject({ width: 330 + 2 * QUICK_CHAT_PANEL_INSET, height: 40 + 2 * QUICK_CHAT_PANEL_INSET });
+  });
 });
 
 describe("quickChatPanelPlace", () => {
-  it("opens centred near the top of the display the pointer is on", () => {
+  const { width, height } = QUICK_CHAT_PANEL_SIZE;
+
+  it("opens in the bottom-right corner of the display the pointer is on, the bar 16 points in", () => {
     const second = { x: 1440, y: 0, width: 1920, height: 1080 };
-    expect(quickChatPanelPlace(null, [DISPLAY, second], second)).toEqual({ x: 1440 + (1920 - 380) / 2, y: 112 });
+    const at = quickChatPanelPlace(null, [DISPLAY, second], second);
+    expect(at).toEqual({ x: 1440 + 1920 - width - (16 - QUICK_CHAT_PANEL_INSET), y: 1080 - height - (16 - QUICK_CHAT_PANEL_INSET) });
+    expect(1440 + 1920 - (at.x + QUICK_CHAT_PANEL_INSET + QUICK_CHAT_BAR.width)).toBe(16);
   });
 
   it("opens where it was dragged to", () => {
@@ -43,9 +59,38 @@ describe("quickChatPanelPlace", () => {
     expect(quickChatPanelPlace(saved, [DISPLAY], DISPLAY)).toEqual({ x: 900, y: 300 });
   });
 
+  it("keeps a place saved while it was grown by its bottom edge, where the bar was", () => {
+    const saved = { x: 900, y: 300, width, height: 400, maximized: false, fullScreen: false };
+    expect(quickChatPanelPlace(saved, [DISPLAY], DISPLAY)).toEqual({ x: 900, y: 300 + 400 - height });
+  });
+
   it("forgets a place on a display that has gone", () => {
     const saved = { x: 4000, y: 300, ...QUICK_CHAT_PANEL_SIZE, maximized: false, fullScreen: false };
-    expect(quickChatPanelPlace(saved, [DISPLAY], DISPLAY)).toEqual({ x: 530, y: 96 });
+    expect(quickChatPanelPlace(saved, [DISPLAY], DISPLAY)).toEqual({ x: 1440 - width, y: 25 + 875 - height });
+  });
+});
+
+describe("quickChatPanelFit", () => {
+  const bar = { x: 1000, y: 800, ...QUICK_CHAT_PANEL_SIZE };
+  const bottom = bar.y + bar.height;
+
+  it("grows the window up out of the bar: the bottom edge and the left stay where they are", () => {
+    const grown = quickChatPanelFit(bar, 300, DISPLAY);
+    expect(grown).toEqual({ x: 1000, y: bottom - 300 - 2 * QUICK_CHAT_PANEL_INSET, width: bar.width, height: 300 + 2 * QUICK_CHAT_PANEL_INSET });
+    expect(quickChatPanelFit(grown, QUICK_CHAT_BAR.height, DISPLAY)).toEqual(bar);
+  });
+
+  it("never shrinks below the bar, nor grows past the ceiling", () => {
+    expect(quickChatPanelFit(bar, 0, DISPLAY)).toEqual(bar);
+    expect(quickChatPanelFit(bar, Number.NaN, DISPLAY)).toEqual(bar);
+    expect(quickChatPanelFit(bar, 5000, DISPLAY).height).toBe(QUICK_CHAT_PANEL_MAX_HEIGHT + 2 * QUICK_CHAT_PANEL_INSET);
+  });
+
+  it("stops at the top of the work area rather than leaving the display", () => {
+    const high = { ...bar, y: 200 };
+    const grown = quickChatPanelFit(high, QUICK_CHAT_PANEL_MAX_HEIGHT, DISPLAY);
+    expect(grown.y).toBe(DISPLAY.y);
+    expect(grown.y + grown.height).toBe(high.y + high.height);
   });
 });
 
@@ -369,5 +414,81 @@ describe("quickChatPanelStep", () => {
     const second = { x: 1440, y: 0, width: 1920, height: 1080 };
     expect(quickChatPanelStep(1440, second, 1)).toBe(1440 + Math.round((1920 - QUICK_CHAT_PANEL_SIZE.width) / 2));
     expect(quickChatPanelStep(3000, second, 1)).toBe(1440 + 1920 - QUICK_CHAT_PANEL_SIZE.width);
+  });
+});
+
+describe("the meeting assistant's place, which the quick chat's is not", () => {
+  const { width } = ASSISTANT_PANEL_SIZE;
+  const flat = { bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: DISPLAY };
+  const notched = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 } };
+
+  it("is a pill 440 by 40 in a margin at its sides and bottom, and the quick chat's bar is still ChatGPT's 330", () => {
+    expect(ASSISTANT_BAR).toEqual({ width: 440, height: 40 });
+    expect(ASSISTANT_PANEL_SIZE).toEqual({ width: 440 + 2 * QUICK_CHAT_PANEL_INSET, height: 40 + QUICK_CHAT_PANEL_INSET });
+    expect(QUICK_CHAT_BAR).toEqual({ width: 330, height: 40 });
+  });
+
+  it("opens centred at the top of the main display, over the menu bar when there is no notch", () => {
+    expect(assistantPanelPlace(null, [flat.bounds], flat)).toEqual({ x: (1440 - width) / 2, y: 6 });
+  });
+
+  it("hangs from the menu bar's lower edge under a notch, which draws nothing", () => {
+    expect(assistantPanelPlace(null, [notched.bounds], notched)).toEqual({ x: (1512 - width) / 2, y: 40 });
+    expect(assistantPanelTop(notched)).toBe(40);
+  });
+
+  it("keeps a place it was dragged to by its top edge, and comes back to the top when that is off every display", () => {
+    const saved = { x: 900, y: 300, ...ASSISTANT_PANEL_SIZE, height: 400, maximized: false, fullScreen: false };
+    expect(assistantPanelPlace(saved, [flat.bounds], flat)).toEqual({ x: 900, y: 300 });
+    expect(assistantPanelPlace({ ...saved, x: 9000 }, [flat.bounds], flat)).toEqual({ x: (1440 - width) / 2, y: 6 });
+  });
+
+  it("grows down out of the pill with its top held, and stops at the display's bottom", () => {
+    const pill = { x: 500, y: 6, ...ASSISTANT_PANEL_SIZE };
+    const area = { x: 0, y: 0, width: 1440, height: 900 };
+    expect(assistantPanelFit(pill, 300, area)).toEqual({ x: 500, y: 6, width, height: 300 + QUICK_CHAT_PANEL_INSET });
+    expect(assistantPanelFit(pill, 0, area)).toEqual(pill);
+    expect(assistantPanelFit(pill, 5000, area).height).toBe(QUICK_CHAT_PANEL_MAX_HEIGHT + QUICK_CHAT_PANEL_INSET);
+    const grown = assistantPanelFit({ ...pill, y: 700 }, QUICK_CHAT_PANEL_MAX_HEIGHT, area);
+    expect(grown.y + grown.height).toBe(900);
+  });
+
+  it("steps along its own width, so the right-hand stop keeps the pill on the display", () => {
+    const area = { x: 0, y: 0, width: 1440, height: 900 };
+    expect(quickChatPanelStep(0, area, 1, width)).toBe(Math.round((1440 - width) / 2));
+    expect(quickChatPanelStep(600, area, 1, width)).toBe(1440 - width);
+  });
+});
+
+describe("a blur while a screenshot is framed", () => {
+  /* The window list as `screencapture -i` left it on this Mac (measured 2026-12-04): its shield at
+     level 1498, the panel at the screen-saver level, and the Window Server's own at 24. */
+  const DESK = [{ owner: "Window Server", layer: 24 }, { owner: "Realm", layer: 1000 }];
+  const SHIELD = { owner: "screencapture", layer: 1498 };
+
+  it("sees macOS's capture overlay, CleanShot's, and any window above the panel's own level", () => {
+    expect(captureOverlayUp([...DESK, SHIELD], "Realm")).toBe(true);
+    expect(captureOverlayUp([...DESK, { owner: "screencaptureui", layer: 25 }], "Realm")).toBe(true);
+    expect(captureOverlayUp([...DESK, { owner: "CleanShot X", layer: 103 }], "Realm")).toBe(true);
+    expect(captureOverlayUp([...DESK, { owner: "Some Shield", layer: 2001 }], "Realm")).toBe(true);
+  });
+
+  it("does not take the desktop, the menu bar or the panel itself for one", () => {
+    expect(captureOverlayUp(DESK, "Realm")).toBe(false);
+    expect(captureOverlayUp([...DESK, { owner: "Realm", layer: 2001 }, { owner: "Safari", layer: 0 }], "Realm")).toBe(false);
+  });
+
+  it("is no dismissal while the overlay is up, and is one once nothing is framing the screen", async () => {
+    expect(await blurDismisses(async () => [...DESK, SHIELD], "Realm", 0)).toBe(false);
+    expect(await blurDismisses(async () => DESK, "Realm", 0)).toBe(true);
+  });
+
+  it("looks again a moment later, for an overlay ordered in after the keyboard left", async () => {
+    const reads = [DESK, [...DESK, SHIELD]];
+    expect(await blurDismisses(async () => reads.shift() ?? DESK, "Realm", 0)).toBe(false);
+  });
+
+  it("treats a window list it cannot read as no overlay, so Escape and a click away still work", async () => {
+    expect(await blurDismisses(() => Promise.reject(new Error("osascript")), "Realm", 0)).toBe(true);
   });
 });

@@ -31,6 +31,10 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   const passwordCbs = new Set<(m: PasswordPaneEvent) => void>();
   const foundCbs = new Set<(m: BrowserFindResult) => void>();
   const findRequestCbs = new Set<(m: { browserId: string }) => void>();
+  const devtoolsCbs = new Set<(m: { browserId: string; open: boolean }) => void>();
+  /** Main's DevTools for b1, as `DevToolsDock` keeps them, and the rects the pane gave their view. */
+  let devtoolsOpen = false;
+  const devtoolsBounds: { id: string; rect: { x: number; y: number; width: number; height: number }; visible: boolean }[] = [];
   /** What the next ⋯ menu is built from, and which row the "user" picks when it pops. */
   let menuState: BrowserMenuState = { zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [] };
   let menuChoice: string | null = null;
@@ -70,6 +74,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     onState: (cb) => { cbs.add(cb); return () => cbs.delete(cb); },
     pickElement: (id) => { calls.push(`pick:${id}`); return new Promise((resolve) => { pickResolve = resolve; }); },
     cancelPick: async (id) => { calls.push(`cancel-pick:${id}`); pickResolve?.(null); pickResolve = null; },
+    setDesignPending: async () => {},
     annotate: (id, accent, dir) => { calls.push(`annotate:${id}:${dir}`); return new Promise((resolve) => { annotateResolve = resolve; }); },
     cancelAnnotate: async (id) => { calls.push(`cancel-annotate:${id}`); annotateResolve?.({ outcome: "closed" }); annotateResolve = null; },
     setAccent: (accent) => { calls.push(`set-accent:${accent}`); },
@@ -87,6 +92,13 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     stopFind: async (id) => { calls.push(`stop-find:${id}`); },
     onFound: (cb) => { foundCbs.add(cb); return () => foundCbs.delete(cb); },
     onFindRequest: (cb) => { findRequestCbs.add(cb); return () => findRequestCbs.delete(cb); },
+    devtools: async (id, action) => {
+      calls.push(`devtools:${id}:${action}`);
+      if (action !== "state") devtoolsOpen = action === "open" || (action === "toggle" && !devtoolsOpen);
+      return devtoolsOpen;
+    },
+    setDevToolsBounds: (id, rect, _dpr, visible) => { devtoolsBounds.push({ id, rect, visible }); },
+    onDevTools: (cb) => { devtoolsCbs.add(cb); return () => devtoolsCbs.delete(cb); },
     zoom: async (id, step) => { calls.push(`zoom:${id}:${step}`); return 1; },
     print: async (id) => { calls.push(`print:${id}`); },
     setDevice: async (id, preset) => { calls.push(`set-device:${id}:${preset}`); },
@@ -136,6 +148,10 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
       for (const cb of foundCbs) cb(full);
     },
     requestFind: (browserId = "b1") => { for (const cb of findRequestCbs) cb({ browserId }); },
+    devtoolsBounds,
+    /** DevTools opened or closed in main by something this pane did not press: ⌥⌘I in the page, Inspect Element. */
+    devtoolsChanged: (open: boolean, browserId = "b1") => { if (browserId === "b1") devtoolsOpen = open; for (const cb of devtoolsCbs) cb({ browserId, open }); },
+    setDevToolsOpen: (open: boolean) => { devtoolsOpen = open; },
     setHistory: (h: BrowserHistoryPage[]) => { history = h; },
     setRecent: (p: BrowserHistoryPage[]) => { recentPages = p; },
     holdSuggestions: () => { holdSuggest = true; },
@@ -472,6 +488,26 @@ describe("BrowserPane", () => {
       await settle();
       await act(async () => { store.setState({ pageOverlay: { kind: "settings-page", refId: "settings", spaceId: "s1" } }); await settle(); });
       expect(sent.at(-1)).toEqual({ show: false, shown: true });
+    });
+
+    it("an empty space's Overview over another space's pane reports the pane hidden, and coming back shows it again", async () => {
+      // The window switches to a space with no sessions: its Overview fills the window over this pane,
+      // which belongs to s1. Nothing swaps the layout, so only the shown flag can tell main's idle clock.
+      const sent: { show: boolean; shown: boolean | undefined }[] = [];
+      const f = fakeBridges({ url: "https://example.com" });
+      f.bridges.host.setBounds = (_id, _rect, _dpr, show, shown) => { sent.push({ show, shown }); };
+      const { store } = mountWithStore(f);
+      await settle();
+      expect(sent.at(-1)).toEqual({ show: true, shown: true });
+      await act(async () => { store.setState({ pageOverlay: { kind: "space-page", refId: "s2", spaceId: "s2" } }); await settle(); });
+      expect(sent.at(-1)).toEqual({ show: false, shown: false });
+      await act(async () => { store.setState({ pageOverlay: { kind: "space-page", refId: "s1", spaceId: "s1" } }); await settle(); });
+      // Its own space's Overview is a page over the pane, like Settings: still the pane showing.
+      expect(sent.at(-1)).toEqual({ show: false, shown: true });
+      await act(async () => { store.setState({ pageOverlay: { kind: "space-page", refId: "s2", spaceId: "s2" } }); await settle(); });
+      expect(sent.at(-1)).toEqual({ show: false, shown: false });
+      await act(async () => { store.setState({ pageOverlay: null }); await settle(); });
+      expect(sent.at(-1)).toEqual({ show: true, shown: true });
     });
 
     it("shows it again when the page closes", async () => {
@@ -1020,7 +1056,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     // THE mutant: render the strip in the view host, floating. The view paints over it there.
     expect(host.contains(strip)).toBe(false);
     expect(host.querySelector(".browser-find, [role=search], input")).toBeNull();
-    expect(strip.parentElement).toBe(host.parentElement);
+    expect(strip.parentElement).toBe(host.closest(".browser-body")!.parentElement);
     expect(strip.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Find in page" })).toHaveFocus();
   });
@@ -1293,7 +1329,7 @@ describe("BrowserPane — address suggestions (Plan 26 W7c)", () => {
     const host = container.querySelector(".browser-view-host")!;
     // THE mutant: draw it floating in the view host. The native view paints over everything there.
     expect(host.contains(list)).toBe(false);
-    expect(list.parentElement).toBe(host.parentElement);
+    expect(list.parentElement).toBe(host.closest(".browser-body")!.parentElement);
     expect(list.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelector(".browser-chrome [aria-haspopup]")).toBeNull();
   });
@@ -1567,5 +1603,100 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
     render(<BrowserPane item={browserItem()} visible />);
     await settle();
     expect(screen.getByRole("button", { name: "Annotate" })).toBeDisabled();
+  });
+});
+
+describe("BrowserPane — DevTools", () => {
+  paneTestEnv();
+  beforeEach(() => { localStorage.clear(); });
+
+  async function mounted(f = fakeBridges({ url: "https://example.com" })) {
+    setBrowserBridgesForTests(f.bridges);
+    const view = render(<BrowserPane item={browserItem()} visible focused />);
+    await settle();
+    return { f, ...view };
+  }
+
+  it("has no page, has nothing to inspect", async () => {
+    const f = fakeBridges();
+    setBrowserBridgesForTests(f.bridges);
+    render(<BrowserPane item={browserItem()} visible />);
+    await settle();
+    expect(screen.getByLabelText("DevTools")).toBeDisabled();
+  });
+
+  it("the bar's button docks DevTools under the page and syncs their view beside it", async () => {
+    const { f, container } = await mounted();
+    const button = screen.getByLabelText("DevTools");
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(container.querySelector(".browser-devtools-host")).toBeNull();
+    await act(async () => { fireEvent.click(button); await vi.advanceTimersByTimeAsync(20); });
+    expect(f.calls).toContain("devtools:b1:toggle");
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(container.querySelector(".browser-stage")).toHaveAttribute("data-devtools", "bottom");
+    expect(container.querySelector(".browser-devtools-host")).not.toBeNull();
+    expect(screen.getByRole("separator", { name: "DevTools size" })).toHaveAttribute("aria-orientation", "horizontal");
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+    expect(f.devtoolsBounds.at(-1)).toMatchObject({ id: "b1", visible: true });
+    await act(async () => { fireEvent.click(button); await vi.advanceTimersByTimeAsync(20); });
+    expect(container.querySelector(".browser-devtools-host")).toBeNull();
+  });
+
+  it("asks main on mount, so DevTools left open on a tab are there when it comes back", async () => {
+    const f = fakeBridges({ url: "https://example.com" });
+    f.setDevToolsOpen(true);
+    const { container } = await mounted(f);
+    expect(f.calls).toContain("devtools:b1:state");
+    expect(container.querySelector(".browser-devtools-host")).not.toBeNull();
+  });
+
+  it("opens when main says so (Inspect Element, ⌥⌘I in the page) — and only for its own browser", async () => {
+    const { f, container } = await mounted();
+    act(() => f.devtoolsChanged(true, "b2"));
+    expect(container.querySelector(".browser-devtools-host")).toBeNull();
+    act(() => f.devtoolsChanged(true));
+    expect(container.querySelector(".browser-devtools-host")).not.toBeNull();
+    act(() => f.devtoolsChanged(false));
+    expect(container.querySelector(".browser-devtools-host")).toBeNull();
+  });
+
+  it("the dock button moves DevTools to the right and back, and the side is kept for the next pane", async () => {
+    const f = fakeBridges({ url: "https://example.com" });
+    f.setDevToolsOpen(true);
+    const { container, unmount } = await mounted(f);
+    fireEvent.click(screen.getByLabelText("Dock DevTools to the right"));
+    expect(container.querySelector(".browser-stage")).toHaveAttribute("data-devtools", "right");
+    expect(screen.getByRole("separator", { name: "DevTools size" })).toHaveAttribute("aria-orientation", "vertical");
+    expect(screen.getByLabelText("Dock DevTools to the bottom")).toBeInTheDocument();
+    unmount();
+    const again = await mounted(f);
+    expect(again.container.querySelector(".browser-stage")).toHaveAttribute("data-devtools", "right");
+  });
+
+  it("the split's arrows resize DevTools toward the page, keep the page its least, and save the size", async () => {
+    const f = fakeBridges({ url: "https://example.com" });
+    f.setDevToolsOpen(true);
+    const { container } = await mounted(f);
+    const split = screen.getByRole("separator", { name: "DevTools size" });
+    expect(split).toHaveAttribute("aria-valuenow", "320");
+    // The stage is 400 tall, so the page keeps 160 of it and DevTools take at most 240.
+    fireEvent.keyDown(split, { key: "ArrowDown" });
+    expect(split).toHaveAttribute("aria-valuenow", "240");
+    fireEvent.keyDown(split, { key: "ArrowDown" });
+    expect(split).toHaveAttribute("aria-valuenow", "224");
+    expect((container.querySelector(".browser-stage") as HTMLElement).style.getPropertyValue("--devtools-size")).toBe("224px");
+    expect(JSON.parse(localStorage.getItem("realm.browser.devtools")!)).toMatchObject({ side: "bottom", bottom: 224 });
+    for (let i = 0; i < 4; i++) fireEvent.keyDown(split, { key: "ArrowUp" });
+    expect(split).toHaveAttribute("aria-valuenow", "240");
+  });
+
+  it("⌥⌘I in the chrome toggles DevTools while this pane is the focused one", async () => {
+    const { f } = await mounted();
+    await act(async () => {
+      fireEvent.keyDown(screen.getByLabelText("Address"), { key: "ˆ", code: "KeyI", metaKey: true, altKey: true });
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(f.calls).toContain("devtools:b1:toggle");
+    expect(screen.getByLabelText("DevTools")).toHaveAttribute("aria-pressed", "true");
   });
 });

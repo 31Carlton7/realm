@@ -3,6 +3,7 @@ import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useApp } from "../../state/store";
 import { Menu } from "../Menu";
+import { ConfirmSheet } from "../ConfirmSheet";
 import { Sheet } from "../Sheet";
 import { draftFrom, emptyDraft, reorderedIds, validateScriptDraft, type ScriptDraft } from "./scripts-form";
 
@@ -152,7 +153,7 @@ function ScriptRow({ script, spaceName, rules, first, last, onEdit, onRemove, on
         {/* Mono, and deliberately: a column of chords down a list is an aligned comparison, which is
             the one place fixed advance widths help rather than hurt. */}
         {chords.map((chord) => (
-          <kbd key={chord} className="settings-chip" title={`${displayKeyChord(chord)} runs this script`}>{displayKeyChord(chord)}</kbd>
+          <kbd key={chord} className="chip-base settings-chip" title={`${displayKeyChord(chord)} runs this script`}>{displayKeyChord(chord)}</kbd>
         ))}
         <span className="settings-row-desc">
           <code className="env-path">{script.command}</code>
@@ -208,12 +209,10 @@ function RemoveScriptSheet({ script, rules, onCancel, onConfirm }: {
 }) {
   const chords = chordsFor(rules, script.id);
   return (
-    <Sheet title="Remove this script?" onClose={onCancel} width={460}>
+    <ConfirmSheet title="Remove this script?" width={460}
+      line={<>{script.name}<code className="env-path confirm-when">{script.command}</code></>}
+      cancelLabel="Cancel" confirmLabel="Remove" onCancel={onCancel} onConfirm={onConfirm}>
       <div className="form">
-        <div className="field">
-          <span>{script.name}</span>
-          <code className="env-path">{script.command}</code>
-        </div>
         {chords.length > 0 ? (
           <p className="settings-note" role="alert">
             <Icon name="alert" size={12} />{" "}
@@ -224,12 +223,8 @@ function RemoveScriptSheet({ script, rules, onCancel, onConfirm }: {
         ) : (
           <p className="settings-hint">No key is bound to this script.</p>
         )}
-        <div className="sheet-actions">
-          <button type="button" className="btn" onClick={onCancel}>Keep it</button>
-          <button type="button" className="btn destructive" onClick={onConfirm}>Remove</button>
-        </div>
       </div>
-    </Sheet>
+    </ConfirmSheet>
   );
 }
 

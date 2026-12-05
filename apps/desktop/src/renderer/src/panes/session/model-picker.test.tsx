@@ -43,7 +43,7 @@ const option = (name: string | RegExp) => screen.getByRole("option", { name });
 const active = () => document.querySelector(".mp-row[data-active]");
 
 describe("the current choice", () => {
-  it("opens on it: ticked, highlighted, and described in the strip under the list", () => {
+  it("opens on it: ticked, highlighted, and described in its tooltip", () => {
     mount();
     const opus = option("Claude Opus 5");
     expect(opus).toHaveAttribute("aria-selected", "true");
@@ -51,7 +51,9 @@ describe("the current choice", () => {
     expect(opus.querySelector(".mp-check")).not.toBeNull();
     // The vendor's word is the heading's and the mark's; the row says the model.
     expect(opus.querySelector(".mp-row-name")).toHaveTextContent(/^Opus 5$/);
-    expect(document.querySelector(".mp-about-note")).toHaveTextContent(MODEL_NOTES.get(canonicalModelKey("Claude Opus 5"))!);
+    expect(opus.getAttribute("title")).toContain(MODEL_NOTES.get(canonicalModelKey("Claude Opus 5"))!);
+    // The strip stays only where a pick needs a setup step.
+    expect(document.querySelector(".mp-about")).toBeNull();
   });
 
   it("ticks exactly one row", () => {
@@ -93,7 +95,6 @@ describe("no current choice", () => {
     const first = screen.getAllByRole("option")[0]!;
     expect(active()).toBe(first);
     expect(search()).toHaveAttribute("aria-activedescendant", first.id);
-    expect(document.querySelector(".mp-about-name")).toHaveTextContent(first.querySelector(".mp-row-name")!.textContent!);
     expect(picked).toEqual([]);
   });
 
@@ -113,7 +114,7 @@ describe("picking", () => {
     expect(picked).toEqual([["claude", "claude-sonnet-5"]]);
     await exited();
     expect(dialog()).toBeInTheDocument();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("is Enter on the highlighted row, after walking to it, and stays open", async () => {
@@ -122,7 +123,7 @@ describe("picking", () => {
     fireEvent.keyDown(search(), { key: "Enter" });
     expect(picked).toEqual([["claude", "claude-sonnet-5-5"]]); // the row after Opus 5
     await exited();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("is a favourite's ⌘-digit, and stays open", async () => {
@@ -130,7 +131,7 @@ describe("picking", () => {
     fireEvent.keyDown(search(), { key: "1", metaKey: true });
     expect(picked).toEqual([["claude", "claude-haiku-4-5"]]);
     await exited();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("is put away by a click outside it, by its chip, and by Escape", async () => {
@@ -428,7 +429,6 @@ describe("a session that has run and can hand over", () => {
     fireEvent.click(option(/^GPT-5\.5/));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("group", { name: "Switch to Cursor" })).toBeNull();
-    expect(document.querySelector(".mp-about")).not.toBeNull();
     fireEvent.keyDown(search(), { key: "Enter" });
     expect(screen.getByRole("group", { name: "Switch to Cursor" })).toBeInTheDocument();
     await act(async () => { fireEvent.keyDown(search(), { key: "Enter" }); });
@@ -477,9 +477,9 @@ describe("the account the agent runs on", () => {
     const { c } = control({ current: "work" });
     mount({ account: c });
     const head = within(accountRow()).getByRole("button", { expanded: false });
-    expect(head).toHaveTextContent("Workwork@example.com");
-    expect(accountRow()).toHaveTextContent(/^AccountWorkwork@example\.com$/);
-    expect(accountRow().querySelector(".mp-account-well")).toHaveTextContent(/^AccountWorkwork@example\.com$/);
+    expect(head).toHaveTextContent("AccountWork");
+    expect(accountRow()).toHaveTextContent(/^AccountWork$/);
+    expect(accountRow().querySelector(".mp-account-well")).toHaveTextContent(/^AccountWork$/);
     expect(screen.queryByRole("listbox", { name: "Accounts" })).toBeNull();
   });
 
@@ -591,22 +591,23 @@ describe("the account the agent runs on", () => {
   });
 });
 
-describe("the strip under the list", () => {
-  it("names the context and API price, with who bills for the harness a hover away", () => {
+describe("the tooltip on a row", () => {
+  it("names the context and API price, with who bills for the harness", () => {
     const key = canonicalModelKey("Claude Opus 5");
     mount({ info: { [key]: { key, label: "Claude Opus 5", vendor: "Anthropic", priceIn: 5, priceOut: 25, context: 200_000, efforts: [], blurb: null } } });
-    const specs = document.querySelector(".mp-about-specs")!;
-    expect(specs).toHaveTextContent("200K context · $5 in · $25 out per Mtok");
-    expect(specs.getAttribute("title")).toMatch(/Claude subscription/);
+    const opus = option("Claude Opus 5");
+    expect(opus.getAttribute("title")).toContain("200K context · $5 in · $25 out per Mtok");
+    expect(opus.getAttribute("title")).toMatch(/Claude subscription/);
+    // The context is also the row's own word, at its end.
+    expect(opus.querySelector(".meta")).toHaveTextContent("200K");
   });
 
-  it("sets a harness's commands as code, and keeps the tooltip plain", () => {
+  it("is plain text: a harness's commands are not marked up in it", () => {
     const rows = modelRows({ kind: "acp:openhands", model: null, canSwitchAgent: true, agentProbe: [] });
     mount({ rows, kind: "acp:openhands", model: null });
-    const note = document.querySelector(".mp-about-note")!;
-    expect([...note.querySelectorAll("code")].map((c) => c.textContent)).toEqual(["openhands", "/settings"]);
-    expect(note.textContent).not.toContain("`");
-    expect(note.getAttribute("title")).not.toContain("`");
+    const row = screen.getAllByRole("option")[0]!;
+    expect(row.getAttribute("title")).toContain("openhands");
+    expect(row.getAttribute("title")).not.toContain("`");
   });
 });
 
@@ -628,10 +629,9 @@ describe("a harness's setup command", () => {
     expect(writeText).toHaveBeenCalledWith(command);
   });
 
-  it("leaves a harness with no setup command its specs line", () => {
+  it("draws no strip for a harness with no setup command", () => {
     mount();
-    expect(document.querySelector(".mp-about .install-cmd")).toBeNull();
-    expect(document.querySelector(".mp-about-specs")).not.toBeNull();
+    expect(document.querySelector(".mp-about")).toBeNull();
   });
 });
 
@@ -660,21 +660,49 @@ describe("how it runs", () => {
   const fastMode = (over: Partial<FastMode> = {}): FastMode => ({ on: false, state: null, reason: null, requested: null, onChange: () => {},
     availability: { state: "unknown" }, tip: "Fast mode: faster responses, at a higher cost.", ...over });
 
-  it("carries Realm's light at a heavy level the session chose, and nothing at any other", () => {
-    /* The light is four small layers, mounted only where it means something. THE MUTANTS: mount them
-       at every level (a treatment every level wore says nothing about the one picked), or at a heavy
-       level the harness only defaulted to (nobody chose it). */
-    const HEAVY = [{ id: "high", label: "High" }, { id: "xhigh", label: "XHigh" }, { id: "max", label: "Max" }];
-    const lit = () => ["mp-track-facets", "mp-track-flow", "mp-track-core", "mp-track-shine"].filter((c) => document.querySelector(`.${c}`));
-    mount({ effort: { levels: HEAVY, value: "max", defaultId: "high", onChange: () => {} } });
-    expect(lit()).toEqual(["mp-track-facets", "mp-track-flow", "mp-track-core", "mp-track-shine"]);
-    expect(track()).toHaveAttribute("data-effort", "max");
-    cleanup();
-    mount({ effort: { levels: HEAVY, value: "high", defaultId: "high", onChange: () => {} } });
-    expect(lit()).toEqual([]);
-    cleanup();
-    mount({ effort: { levels: HEAVY, value: null, defaultId: "max", onChange: () => {} } });
-    expect(lit()).toEqual([]);
+  it("scales every effect by one energy level: still to Medium, High glows, Extra high sparks, Max, Ultra", () => {
+    /* THE MUTANTS: a level that does not set its class (the CSS half never answers it), or one whose
+       energy is off by a step (the canvas sparks at the wrong level). Energy is what effort-charge.ts
+       eases toward, so it is read here off the track. */
+    const ALL = ["low", "medium", "high", "xhigh", "max", "ultra"].map((id) => ({ id, label: id }));
+    const expected: Record<string, [string, string]> = {
+      low: ["lv-calm", "0"], medium: ["lv-calm", "0"], high: ["lv-high", "1"], xhigh: ["lv-xhigh", "1.4"], max: ["lv-max", "2"], ultra: ["lv-ultra", "3"],
+    };
+    for (const [id, [cls, energy]] of Object.entries(expected)) {
+      mount({ effort: { levels: ALL, value: id, defaultId: "medium", onChange: () => {} } });
+      expect(track()).toHaveClass(cls);
+      expect(track()).toHaveAttribute("data-energy", energy);
+      expect(track()).toHaveAttribute("data-effort", id);
+      // The spectrum and the energy canvas are the track's only canvases, mounted at every level.
+      expect(track().querySelectorAll("canvas")).toHaveLength(2);
+      cleanup();
+    }
+  });
+
+  it("draws the chip's own effects at Extra high, Max and Ultra, and the streaks while fast mode is on", () => {
+    const LV = ["high", "xhigh", "max", "ultra"].map((id) => ({ id, label: id === "xhigh" ? "Extra high" : id[0]!.toUpperCase() + id.slice(1) }));
+    const chipAt = (value: string, on = false) => (
+      <ModelPicker kind="claude" model="claude-opus-5" agentProbe={[]} effort={{ levels: LV, value, defaultId: "high", onChange: () => {} }} rows={rowsFor()} info={{}}
+        onToggleFavorite={() => {}} onPick={() => {}} fast={fastMode({ on })} />
+    );
+    const chip = () => screen.getByRole("button", { name: "Model" });
+    const { rerender } = render(chipAt("high"));
+    expect(chip().querySelector("canvas")).toBeNull();
+    rerender(chipAt("xhigh"));
+    expect(chip()).toHaveClass("xhigh");
+    expect(chip().querySelector('canvas[data-n="4"]')).not.toBeNull();
+    rerender(chipAt("max"));
+    expect(chip()).toHaveClass("max");
+    expect(chip().querySelector('canvas[data-n="12"]')).not.toBeNull();
+    expect(chip().querySelector(".chip-effort")).toHaveClass("shimmer");
+    rerender(chipAt("ultra", true));
+    expect(chip()).toHaveClass("ultra", "fast");
+    expect(chip().querySelector(".chip-effort")).toHaveClass("rainbow-text");
+    for (const part of [".rim", ".rglow", "canvas.burst", "canvas.streaks", ".scan"]) expect(chip().querySelector(part), part).not.toBeNull();
+    // A level below Extra high, with fast mode off, draws nothing on the chip.
+    rerender(chipAt("high"));
+    expect(chip().querySelector("canvas, .rim, .rglow, .scan")).toBeNull();
+    expect(chip()).not.toHaveClass("fast");
   });
 
   it("charges the bolt and runs a glint along the track when fast mode goes on, and is quiet when it goes off", () => {
@@ -684,7 +712,7 @@ describe("how it runs", () => {
       onToggleFavorite={() => {}} onPick={() => {}} fast={fastMode({ on })} />;
     const { rerender } = render(ui(false));
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
-    const bolt = screen.getByRole("button", { name: "Fast mode" });
+    const bolt = document.querySelector(".mp-bolt")!;
     expect(bolt).not.toHaveAttribute("data-charge");
     expect(document.querySelector(".mp-track-glint")).toBeNull();
     rerender(ui(true));
@@ -706,7 +734,6 @@ describe("how it runs", () => {
   it("names the level in force over the model it is for, and puts a dot for every level on the track", () => {
     mount({ effort: control(null).effort });
     expect(document.querySelector(".mp-run-level")).toHaveTextContent(/^Medium$/); // the model's default, by name
-    expect(document.querySelector(".mp-run-model")).toHaveTextContent("Opus 5");
     expect(track()).toHaveAttribute("aria-valuenow", "1");
     expect(track()).toHaveAttribute("aria-valuetext", "Medium");
     expect(track().querySelectorAll(".mp-track-dot")).toHaveLength(3);
@@ -726,7 +753,7 @@ describe("how it runs", () => {
     // Past the exit window, not just the key: a closing popover is still in the DOM for its fade.
     await exited();
     expect(dialog()).toBeInTheDocument();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("lands a press on the nearest dot", () => {
@@ -777,7 +804,8 @@ describe("how it runs", () => {
   it("draws no track where the harness takes no level", () => {
     mount({ fast: fastMode() });
     expect(screen.queryByRole("slider", { name: "Effort" })).toBeNull();
-    expect(document.querySelector(".mp-run-level")).toHaveTextContent("Fast mode");
+    expect(document.querySelector(".mp-run-level")).toBeNull();
+    expect(screen.getByRole("button", { name: "Fast mode" })).toBeInTheDocument();
   });
 
   it("draws no foot at all where the harness takes neither", () => {
@@ -791,7 +819,7 @@ describe("how it runs", () => {
     fireEvent.click(within(screen.getByRole("group", { name: "Permissions" })).getByRole("button", { name: "Accept edits" }));
     expect(chosen).toEqual(["acceptEdits"]);
     await exited();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("steps the level of a model just picked with ←/→ in the search, until the highlight moves on", () => {
@@ -831,7 +859,7 @@ describe("how it runs", () => {
     expect(flips).toEqual([true]);
     await exited();
     expect(dialog()).toBeInTheDocument();
-    expect(dialog()).not.toHaveAttribute("data-closing");
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("does not press a bolt on a model that cannot run it", () => {

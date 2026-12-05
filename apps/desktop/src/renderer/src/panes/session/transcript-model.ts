@@ -1,4 +1,4 @@
-import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade } from "@realm/contracts";
+import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type TurnDeliverables, type DelegationGroup } from "@realm/contracts";
 import { questionOf } from "@realm/view";
 
 export type PlanStep = NonNullable<SessionEventPayload<"plan">["steps"]>[number];
@@ -16,9 +16,12 @@ export type Block =
       /** A scheduled task's run began here (the event's `scheduled`). `text` is the task's instructions
        *  alone: the note Realm appended for the agent is taken out of it, and kept here. */
       scheduled?: { task: string; note: string; scheduleId?: string };
+      afterResults?: true;
       /** The `user_message` event this is, by its seq, when the log was read from the server: what a
        *  saved turn names (saved-turns.ts in contracts). Absent on a transcript built from bare events. */
       seq?: number; ts: number }
+  | { kind: "delegation_completed"; group: DelegationGroup; ts: number }
+  | { kind: "delegation_report"; ts: number }
   | { kind: "assistant"; messageId: string; text: string; streaming: boolean; ts: number }
   | { kind: "thinking"; messageId: string; text: string; ts: number }
   /** `parentToolUseId` is the Task/Agent call this one was made UNDER — Claude's
@@ -27,7 +30,8 @@ export type Block =
    *  absent throughout, so those transcripts nest nothing and read exactly as before. */
   /** `background` is set only on a call that launched a BACKGROUND sub-agent: `running` from the
    *   moment the launch result lands, `stopped` when the harness notifies. Absent on every ordinary
-   *   call, including a blocking sub-agent — whose "still going" is simply `result === null`. */
+   *   call, including a blocking sub-agent — whose "still going" is simply `result === null`.
+   *   `cutOff`: it stopped without finishing — the agent was stopped, or its process ended under it. */
   /** `toolKind` and `paths` are an ACP call's own account of itself (the `tool_call` event's `kind`
    *  and `paths`) — absent for every other agent, whose tool names say both. */
   /** `view` is the view an MCP server drew for this call (MCP Apps), carried by its result — absent
@@ -35,7 +39,7 @@ export type Block =
   /** `ranUnasked`: the agent's CLI asked about this call and Full access said Allow without a card
    *   (`permission_response.fullAccess`). Absent on every call nobody was asked about, and on every
    *   call a person answered. */
-  | { kind: "tool"; toolUseId: string; name: string; input: Record<string, unknown>; parentToolUseId?: string; result: { content: string; isError: boolean } | null; background?: "running" | "stopped";
+  | { kind: "tool"; toolUseId: string; name: string; input: Record<string, unknown>; parentToolUseId?: string; result: { content: string; isError: boolean; patch?: string } | null; background?: "running" | "stopped"; cutOff?: true;
       /** When the call stopped working: its result landing, or — for a background agent — the stop
        *  notification, which comes minutes after the result. What a finished sub-agent's elapsed
        *  time is measured to. */
@@ -79,6 +83,7 @@ export type Block =
    * agent with nothing. Written when a session that held a provider session id came back without it —
    * the provider was asked to continue and declined, or the build could not be asked at all.
    */
+  | { kind: "design_edit"; label: string; element?: { name: string; selector: string }; file?: string; changes?: { prop: string; from?: string; to: string }[]; ts: number }
   | { kind: "context_reset"; note: string; reason: "declined" | "unsupported"; ts: number }
   /**
    * A teammate's access changed from inside a chat (`access_changed`): the Lead's `team_set_access`,
@@ -129,7 +134,7 @@ export type Block =
    *  an Allow button for twenty minutes did not work for twenty minutes. `startedAt` rides along as
    *  the label's seed, so the settled line says "Cooked for 2m" under the "Cooking…" the reader was
    *  just watching (see run-label.ts). */
-  | { kind: "run"; ms: number; startedAt: number; ts: number;
+  | { kind: "run"; ms: number; startedAt: number; ts: number; runLabelPool?: number;
       /** The user pressed stop. The line says so instead of reporting the work as finished — and it
        *  is the only thing the transcript keeps about a cancelled turn, because the harness's own
        *  diagnostic for one is a fact about an API call, not about anything the reader did. */
@@ -181,11 +186,14 @@ export type Transcript = {
      *  which is what every engine but `claude` leaves it as — and what the prompter reads as "offer
      *  no switch" rather than as "no". */
     supportsFastMode?: boolean;
+    /** Claude's answer for this session's model: whether it can run Ultra, and whether it is. Both
+     *  undefined until Claude Code has said. */
+    ultracodeAvailable?: boolean; ultracodeApplied?: boolean;
     /** THIS session's own reasoning levels (an ACP `thought_level` option) and the one it started on. */
     efforts?: { id: string; label: string }[]; defaultEffort?: string } | null;
   /** The run in flight: when it started, and the permission-prompt time to take off its clock.
    *  `waitingSince` is the open half of that accounting. Null between runs. */
-  run: { startedAt: number; waitedMs: number; waitingSince: number | null } | null;
+  run: { startedAt: number; waitedMs: number; waitingSince: number | null; runLabelPool?: number } | null;
   /** What the reader made of each answer, keyed by `messageId`. Only rated messages appear: absent
    *  is "not judged", which is a different state from either verdict and must stay tellable. */
   feedback: Record<string, Rating>;
@@ -206,6 +214,9 @@ export type Transcript = {
   /** The media each turn left on disk (`files_made`), keyed the same way and for the same reason as
    *  `changes`. Nothing draws it yet; the documents home counts it to know the index has moved. */
   made?: Record<number, FilesMade>;
+  /** The ranked files each turn left (`turn_deliverables`), keyed like `changes`: the "Made in this
+   *  turn" row under the turn reads it. */
+  deliverables?: Record<number, TurnDeliverables>;
   /** Set while the log's start is still on the server. A long session opens on its newest turns and
    *  reads further back as the reader goes there (`prependTranscript`). Absent once — or because — it
    *  holds everything. */
@@ -282,6 +293,7 @@ export { goalTurnLabel } from "@realm/contracts";
 export const lastUserMessage = (t: Transcript): UserBlock | null => {
   for (let i = t.blocks.length - 1; i >= 0; i--) {
     const b = t.blocks[i]!;
+    if (b.kind === "delegation_report") return null;
     if (b.kind === "user" && !b.from) return b;
   }
   return null;
@@ -321,7 +333,7 @@ function unsettledTurn(blocks: readonly Block[]): { startedAt: number; lastTs: n
   for (let i = blocks.length - 1; i >= 0; i--) {
     const b = blocks[i]!;
     if (b.kind === "run") return null;
-    if (b.kind === "user") return last ? { startedAt: b.ts, lastTs: last.ts, failed: last.kind === "error" } : null;
+    if (b.kind === "user" || b.kind === "delegation_report") return last ? { startedAt: b.ts, lastTs: last.ts, failed: last.kind === "error" } : null;
     if (!last && AGENT_OUTPUT.has(b.kind)) last = b;
   }
   return null;
@@ -347,6 +359,9 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
   const blocks = t.blocks.slice(); const last = blocks.at(-1);
   if (markUnseen && !blocks.some((b) => b.kind === "unseen-mark")) blocks.push({ kind: "unseen-mark", ts: e.ts });
   switch (e.type) {
+    case "delegation_completed":
+      blocks.push({ kind: "delegation_completed", group: e.payload, ts: e.ts });
+      return { ...t, blocks };
     /* The hint is cleared here, and that is the whole of how a stale suggestion is prevented: it was
        written about the turn that had just ended, and the moment the user sends anything it is a
        suggestion about a turn that is no longer the last one. The prompter shows the deterministic
@@ -360,12 +375,20 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       // reader has already seen.
       const open = t.run ? null : unsettledTurn(t.blocks);
       if (open) blocks.splice(t.blocks.length, 0, derivedRun(open, open.lastTs));
+      if (e.payload.delegation?.kind === "reports") {
+        blocks.push({ kind: "delegation_report", ts: e.ts });
+        return { ...t, blocks, promptHint: null, summary: null };
+      }
       const scheduled = e.payload.scheduled;
-      blocks.push({ kind: "user", text: scheduled ? withoutNote(e.payload.text, scheduled.note) : e.payload.text, ...(e.payload.attachments.length ? { attachments: e.payload.attachments } : {}), ...(e.payload.from ? { from: e.payload.from } : {}), ...(e.payload.goal ? { goal: e.payload.goal } : {}), ...(e.payload.refs?.length ? { refs: e.payload.refs } : {}), ...(e.payload.tabs?.length ? { tabs: e.payload.tabs } : {}), ...(scheduled ? { scheduled } : {}), ...(seq !== undefined ? { seq } : {}), ts: e.ts });
+      blocks.push({ kind: "user", text: scheduled ? withoutNote(e.payload.text, scheduled.note) : e.payload.text, ...(e.payload.attachments.length ? { attachments: e.payload.attachments } : {}), ...(e.payload.from ? { from: e.payload.from } : {}), ...(e.payload.goal ? { goal: e.payload.goal } : {}), ...(e.payload.refs?.length ? { refs: e.payload.refs } : {}), ...(e.payload.tabs?.length ? { tabs: e.payload.tabs } : {}), ...(scheduled ? { scheduled } : {}), ...(e.payload.delegation?.kind === "follow-up" ? { afterResults: true } : {}), ...(seq !== undefined ? { seq } : {}), ts: e.ts });
       return { ...t, blocks, promptHint: null, summary: null };
     }
     case "assistant_delta": {
-      if (last?.kind === "assistant" && last.messageId === e.payload.messageId && last.streaming) blocks[blocks.length - 1] = { ...last, text: appendDelta(last.text, e.payload.delta, e.payload.at) };
+      const i = last?.kind === "delegation_completed"
+        ? findLast(blocks, (b) => b.kind !== "delegation_completed" && b.kind !== "unseen-mark")
+        : t.blocks.length - 1;
+      const open = blocks[i];
+      if (open?.kind === "assistant" && open.messageId === e.payload.messageId && open.streaming) blocks[i] = { ...open, text: appendDelta(open.text, e.payload.delta, e.payload.at) };
       else blocks.push({ kind: "assistant", messageId: e.payload.messageId, text: e.payload.delta, streaming: true, ts: e.ts });
       return { ...t, blocks };
     }
@@ -395,7 +418,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return ahead ? { ...t, blocks, allowedAhead: t.allowedAhead!.filter((id) => id !== e.payload.toolUseId) } : { ...t, blocks };
     }
     case "tool_result": {
-      const settle = (b: ToolBlock): ToolBlock => ({ ...b, result: { content: e.payload.content, isError: e.payload.isError }, ...(e.payload.view ? { view: e.payload.view } : {}),
+      const settle = (b: ToolBlock): ToolBlock => ({ ...b, result: { content: e.payload.content, isError: e.payload.isError, ...(e.payload.patch ? { patch: e.payload.patch } : {}) }, ...(e.payload.view ? { view: e.payload.view } : {}),
         // Never over a background agent's stop, which can land first: that is when it really ended.
         ...(b.endedAt === undefined ? { endedAt: e.ts } : {}) });
       const i = findLast(blocks, (b) => b.kind === "tool" && b.toolUseId === e.payload.toolUseId);
@@ -416,7 +439,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       // those arrive naming a real `tool_use_id` — the Bash call's. Marking that block `stopped`
       // would be recording an agent's end on a call that never had an agent behind it.
       const settle = (b: ToolBlock): ToolBlock => e.payload.status === "stopped" && b.background !== "running" ? b
-        : { ...b, background: e.payload.status, ...(e.payload.status === "stopped" ? { endedAt: e.ts } : {}) };
+        : { ...b, background: e.payload.status, ...(e.payload.status === "stopped" ? { endedAt: e.ts } : {}), ...(e.payload.outcome === "stopped" ? { cutOff: true as const } : {}) };
       const i = findLast(blocks, (b) => b.kind === "tool" && b.toolUseId === e.payload.toolUseId);
       const b = i >= 0 ? blocks[i] : undefined;
       if (!b || b.kind !== "tool") return settleEarlierAgent(t, e.payload.toolUseId, settle);
@@ -472,6 +495,8 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return { ...t, blocks: [...dropPending(blocks),
         { kind: "handoff", from: e.payload.from, to: e.payload.to, note: e.payload.note, attempt: e.payload.attempt,
           ...(e.payload.summaryPath ? { summaryPath: e.payload.summaryPath } : {}), ts: e.ts }] };
+    case "design_edit":
+      return { ...t, blocks: [...blocks, { kind: "design_edit", label: e.payload.label, element: e.payload.element, file: e.payload.file, changes: e.payload.changes, ts: e.ts }] };
     case "context_reset":
       return { ...t, blocks: [...dropPending(blocks),
         { kind: "context_reset", note: e.payload.note, reason: e.payload.reason, ts: e.ts }] };
@@ -521,6 +546,8 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return { ...t, changes: { ...t.changes, [e.payload.settledAt]: e.payload } };
     case "files_made":
       return { ...t, made: { ...t.made, [e.payload.settledAt]: e.payload } };
+    case "turn_deliverables":
+      return { ...t, deliverables: { ...t.deliverables, [e.payload.settledAt]: e.payload } };
     case "feedback": {
       const { [e.payload.messageId]: _prev, ...rest } = t.feedback;
       return { ...t, feedback: e.payload.rating ? { ...rest, [e.payload.messageId]: e.payload.rating } : rest };
@@ -574,13 +601,20 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
     // `??` and not `||`: `false` is an answer ("this model cannot"), and the switch stays hidden on
     // it just as it does on silence — but it must not be mistaken for "not stated" and re-inherited
     // from the model before it.
+    //
+    // Claude's two answers about Ultra arrive the same way, a `get_settings` round trip late, and are
+    // kept the same way.
     case "init": {
       const sameModel = t.init?.model === e.payload.model;
       const fast = e.payload.supportsFastMode ?? (sameModel ? t.init?.supportsFastMode : undefined);
+      const ultracodeAvailable = e.payload.ultracodeAvailable ?? (sameModel ? t.init?.ultracodeAvailable : undefined);
+      const ultracodeApplied = e.payload.ultracodeApplied ?? (sameModel ? t.init?.ultracodeApplied : undefined);
       return { ...t, init: { model: e.payload.model, tools: e.payload.tools, providerSessionId: e.payload.providerSessionId,
         ...(e.payload.availableModes ? { availableModes: e.payload.availableModes } : {}),
         ...(e.payload.efforts ? { efforts: e.payload.efforts, ...(e.payload.defaultEffort ? { defaultEffort: e.payload.defaultEffort } : {}) } : {}),
-        ...(fast === undefined ? {} : { supportsFastMode: fast }) } };
+        ...(fast === undefined ? {} : { supportsFastMode: fast }),
+        ...(ultracodeAvailable === undefined ? {} : { ultracodeAvailable }),
+        ...(ultracodeApplied === undefined ? {} : { ultracodeApplied }) } };
     }
     case "status": {
       const run = t.run;
@@ -588,7 +622,8 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
         // A second `running` inside an open run is ordinary — the user queued another message, or the
         // adapter re-announced it as the last permission cleared — and must NOT restart the clock.
         case "running":
-          if (!run) return { ...t, run: { startedAt: e.ts, waitedMs: 0, waitingSince: null } };
+          if (!run) return { ...t, run: { startedAt: e.ts, waitedMs: 0, waitingSince: null,
+            ...(e.payload.runLabelPool === undefined ? {} : { runLabelPool: e.payload.runLabelPool }) } };
           if (run.waitingSince === null) return t;
           return { ...t, run: { ...run, waitedMs: run.waitedMs + (e.ts - run.waitingSince), waitingSince: null } };
         case "waiting_permission":
@@ -611,6 +646,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
           // API call it cut short, and the reader pressed stop — that is what the line has to say.
           const failed = e.payload.status === "error" || last?.kind === "error";
           blocks.push({ kind: "run", ms: Math.max(0, e.ts - run.startedAt - waited), startedAt: run.startedAt, ts: e.ts,
+            ...(run.runLabelPool === undefined ? {} : { runLabelPool: run.runLabelPool }),
             ...(e.payload.interrupted ? { stopped: true } : failed ? { failed: true } : {}) });
           return { ...t, blocks, run: null };
         }

@@ -1,4 +1,4 @@
-import { ASSISTANT_CHORDS, type AssistantAction, type AssistantPageAction } from "@realm/contracts";
+import { ASSISTANT_CHORDS, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, type AssistantAction, type AssistantPageAction } from "@realm/contracts";
 import type { ListeningPage } from "./listening-mark";
 import type { ChordKey } from "./realm-keys";
 
@@ -18,17 +18,19 @@ export type AssistantKeysDeps = {
 /**
  * The assistant's chords (Settings ▸ Keys ▸ From anywhere), from the key to what it does.
  *
- * A key that puts something in the panel opens it first: show, listen, answer and type. Only type
- * gives it the keyboard; the rest leave typing with the app in front. One that works on what the
- * panel shows (scrolling, moving) does nothing while it is put away, and so does a Listen that would
- * stop a run, which needs nothing on screen.
+ * A key that puts something in the panel opens it first: show, listen, answer and type. Each gives
+ * it the keyboard, so nothing typed while it is open reaches the app in front; with "takes typing"
+ * off (`KEYS_ASSISTANT_TAKES_TYPING_KEY`) only type does, and the rest leave typing with that app.
+ * One that works on what the panel shows (scrolling, moving) does nothing while it is put away, and
+ * so does a Listen that would stop a run, which needs nothing on screen.
  *
- * The chords are registered only while the setting is on and the first-run sheet has been accepted.
+ * The chords are registered while the setting is on. Listen goes through the page's Start, which puts
+ * up the first-run sheet until it has been accepted, so a key never starts a run before that.
  */
 export class AssistantKeys {
   private returns: (() => void)[] = [];
   private on = false;
-  private consented = false;
+  private takesTyping = KEYS_ASSISTANT_TAKES_TYPING_DEFAULT;
 
   constructor(private readonly deps: AssistantKeysDeps) {}
 
@@ -41,16 +43,14 @@ export class AssistantKeys {
     this.sync();
   }
 
-  /** Whether the first-run sheet has been accepted (`MEETING_CONSENT_KEY`). */
-  setConsented(consented: boolean): void {
-    this.consented = consented;
-    this.sync();
+  /** Read from the setting at each connect, and from Settings' switch. */
+  setTakesTyping(on: boolean): void {
+    this.takesTyping = on;
   }
 
   private sync(): void {
-    const wanted = this.on && this.consented;
-    if (wanted === this.live) return;
-    if (wanted) this.returns = ASSISTANT_CHORDS.map(({ key, action }) => this.deps.register(key, () => this.press(action)));
+    if (this.on === this.live) return;
+    if (this.on) this.returns = ASSISTANT_CHORDS.map(({ key, action }) => this.deps.register(key, () => this.press(action)));
     else for (const give of this.returns.splice(0)) give();
   }
 
@@ -59,15 +59,15 @@ export class AssistantKeys {
     switch (action) {
       case "toggle":
         if (panel.isOpen() && this.deps.shown()) { panel.close(); return; }
-        panel.openInactive();
+        this.openPanel();
         this.deps.send(action);
         return;
       case "listen":
-        if (!this.deps.listening()) panel.openInactive();
+        if (!this.deps.listening()) this.openPanel();
         this.deps.send(action);
         return;
       case "answer":
-        panel.openInactive();
+        this.openPanel();
         this.deps.send(action);
         return;
       case "type":
@@ -83,6 +83,11 @@ export class AssistantKeys {
         if (panel.isOpen()) panel.move(action === "moveLeft" ? -1 : 1);
         return;
     }
+  }
+
+  private openPanel(): void {
+    if (this.takesTyping) this.deps.panel.open();
+    else this.deps.panel.openInactive();
   }
 
   /** The quick chat keys (its chord, a double-tap of Command): the panel on the chat, with the

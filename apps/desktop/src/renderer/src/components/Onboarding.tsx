@@ -1,21 +1,35 @@
-import { AGENT_CLI_COMMANDS, SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, pickSpaceColor, type AgentKind } from "@realm/contracts";
+import { AGENT_CLI_COMMANDS, SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type AgentSignIn as SignInState } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { FALLBACK_AGENT, folderName, useApp } from "../state/store";
 import { agentAvailability, type AgentAvailability } from "../state/agent-availability";
 import { capabilities } from "../platform";
 import { signInLive } from "./AccountSignIn";
 import { Spinner } from "./Spinner";
 import { useDissolve } from "./ScrollFades";
-import { DEFAULT_SPACE_ICON, SpaceFolderField, SpaceIdentityField } from "./space-fields";
+import { useFileDrop } from "./use-file-drop";
+import { useMadeFolder } from "./space-fields";
+import { IconPicker } from "./IconPicker";
+import { tildePath } from "../panes/documents/home-model";
+import { OnboardingAgentMark, OnboardingGlyph as Glyph } from "./OnboardingGlyph";
+import { SpaceIcon } from "./SpaceIcon";
+import { OnboardingArt } from "./OnboardingArt";
+import { OnboardingExtras } from "./OnboardingExtras";
+import { RadioMark } from "./Radio";
+import type { ThemePref } from "../theme/useTheme";
+import welcomeArt from "../assets/onboarding/welcome.jpg";
+import agentArt from "../assets/onboarding/agent.jpg";
+import spaceArt from "../assets/onboarding/space.jpg";
+import extrasArt from "../assets/onboarding/extras.jpg";
+import readyArt from "../assets/onboarding/ready.jpg";
 import markUrl from "../assets/realm-mark.svg";
 
 /** The name a space takes when the user types none: the folder's, else a plain word. */
-export const DEFAULT_SPACE_NAME = "Home";
-/** The colour the space wears until the user says otherwise. It and the icon (`DEFAULT_SPACE_ICON`)
- *  used to be written into `createSpace` at the call site, which meant the first screen decided a
- *  space's identity and never showed it. */
-export const DEFAULT_SPACE_COLOR = pickSpaceColor(0);
+const DEFAULT_SPACE_NAME = "Home";
+const SPACE_COLORS = ["#387ff2", "#7c5cf5", "#e5488f", "#c75f43", "#e9a23b", "#2fae6a", "#16a3a4", "#697780"] as const;
+const COLOR_NAMES = ["Blue", "Violet", "Pink", "Terracotta", "Amber", "Green", "Teal", "Slate"];
+export const DEFAULT_SPACE_COLOR = SPACE_COLORS[0];
+const DEFAULT_SPACE_ICON = "package";
 
 /**
  * The two agents first run leads with, as cards: the ones Realm carries end to end — memory into
@@ -25,8 +39,8 @@ export const DEFAULT_SPACE_COLOR = pickSpaceColor(0);
 export const LEAD_AGENTS = ["claude", "codex"] as const satisfies readonly AgentKind[];
 type LeadAgent = (typeof LEAD_AGENTS)[number];
 const LEAD_COPY: Record<LeadAgent, { name: string; by: string; signIn: string }> = {
-  claude: { name: "Claude", by: "Claude Code, by Anthropic", signIn: "Sign in with Claude" },
-  codex: { name: "Codex", by: "ChatGPT's coding agent, by OpenAI", signIn: "Sign in with ChatGPT" },
+  claude: { name: "Claude Code", by: "Anthropic", signIn: "Sign in with Claude" },
+  codex: { name: "Codex", by: "OpenAI", signIn: "Sign in with ChatGPT" },
 };
 const isLead = (k: AgentKind): k is LeadAgent => (LEAD_AGENTS as readonly AgentKind[]).includes(k);
 
@@ -52,33 +66,90 @@ function shortState(a: AgentAvailability, loggedIn: boolean | null | undefined):
   return loggedIn ? "Signed in" : "Installed";
 }
 
-/**
- * First run, as one page that reads top to bottom: what Realm is, the agent that will answer, and
- * the space it works in — then Start.
- *
- * It was a sheet over the app with thirteen equal radio rows on one side and a form on the other,
- * which answered "which of these CLIs is on this Mac" for someone who had not yet been told what any
- * of them were for. A first run is a decision, not an inventory (design.md), and for a person who has
- * never opened a terminal the decision is: which assistant, signed in with which account. So the two
- * agents Realm carries end to end are cards, and each card does what its state needs IN PLACE —
- * Install, Sign in with Claude, Sign in with ChatGPT — without a terminal, a command to copy, or a
- * space to exist first (`agentSignIn.*`, which runs the CLI's own login with no space around it).
- * Claude needs no install at all: Realm carries the binary its sessions run.
- *
- * Nothing here is required, as before. The agent is preselected (a previous run's, else the first
- * that works, else Claude), the folder is optional, the name defaults to the folder's or to "Home",
- * the icon and colour have defaults — so Start is live from the first frame and Enter finishes the
- * whole thing. An agent that is not ready yet is said so under the button, and its session asks
- * again, with the same Install and Sign in.
- *
- * One form, on purpose: the first text field in `.onboarding` is the space's name and the form's
- * submit makes the space and opens its session, which is the hook every live check boots through.
- *
- * Keyboard-complete: the name takes focus on mount (the agent already has an answer; the name is the
- * only thing anyone types), arrows move between the agent radios and between the swatches, Enter
- * starts. There is no dismiss — with zero spaces there is nothing behind it — and while it is up the
- * rail and the sidebar are away (`AppShell`), since nothing in them works before a space exists.
- */
+const SETUP_STEPS = [
+  { label: "Welcome", icon: "Home09", title: "Welcome to Realm", detail: "Run coding agents in spaces that keep your projects together." },
+  { label: "Agent", icon: "Cpu", title: "Choose your agent", detail: "Use an account you already have." },
+  { label: "Space", icon: "Cube", title: "Set up your space", detail: "A space keeps a project’s sessions, files and memory together." },
+  { label: "Appearance", icon: "Sun03", title: "Make Realm feel at home", detail: "Choose how Realm looks on this Mac." },
+  { label: "Extras", icon: "SmartPhone01", title: "Bring more with you", detail: "Both are available later in Settings." },
+  { label: "Ready", icon: "Tick02", title: "Your space is ready", detail: "" },
+] as const;
+
+const STEP_ART = [welcomeArt, agentArt, spaceArt, extrasArt, extrasArt];
+const THEME_CHOICES = { system: "System", light: "Light", dark: "Dark" } as const;
+
+type SpaceIdentity = { name: string; icon: string; color: string };
+
+function SpaceTile({ space, size, glyph }: { space: SpaceIdentity; size: number; glyph: number }) {
+  return <span className="onboarding-space-tile" style={{ width: size, height: size, background: space.color }}>
+    {space.icon === DEFAULT_SPACE_ICON ? <Glyph name="Cube" size={glyph} /> : <SpaceIcon icon={space.icon} size={glyph} />}
+  </span>;
+}
+
+function OnboardingProgress({ step }: { step: number }) {
+  return <div className="sidebar-setup">
+    <div className="ob-sidebar-label">Setup</div>
+    <ol className="onboarding-progress" aria-label="Setup progress">
+      {SETUP_STEPS.map(({ label, icon }, i) => (
+        <li key={label} className={i === step ? "sb-row on" : "sb-row quiet"} aria-current={i === step ? "step" : undefined}>
+          <Glyph name={i < step ? "Tick02" : icon} size={15} className={i < step ? "complete" : ""} /><span className="t">{label}</span>
+        </li>
+      ))}
+    </ol>
+  </div>;
+}
+
+export function OnboardingChrome({ space, ready, back, animate }: {
+  space: SpaceIdentity | null; ready?: boolean; back?: () => void; animate?: boolean;
+}) {
+  return <>
+    <div className="onboarding-chrome">
+      <button type="button" className="tb ob-btn icon sm ghost" style={{ left: 76 }} aria-label="Back a setup step" disabled={!back} onClick={back}><Glyph name="ArrowLeft01" /></button>
+      <span className="tb ob-btn icon sm ghost" style={{ left: 106 }} aria-hidden="true"><Glyph name="ArrowRight01" /></span>
+      {(["LayoutLeft", "Search01", "PencilEdit02"] as const).map((name, i) =>
+        <span key={name} className="tb tb-sb ob-btn icon sm ghost" style={{ left: 238 + i * 30 }} aria-hidden="true"><Glyph name={name} /></span>)}
+      <div className="ob-crumb">
+        <span className="onboarding-crumb">{ready && space ? <><SpaceTile space={space} size={18} glyph={12} /><span className="onboarding-space-title">{space.name}</span><Glyph name="ArrowRight01" size={14} /><b>New session</b></> : "Set up Realm"}</span>
+      </div>
+    </div>
+    <nav className="ob-rail" aria-hidden="true">
+      {["Home09", "Book02", "Plug01", "Clock01", "GitCompare"].map((name, i) =>
+        <span className={i === 0 ? "rail-slot sec" : "rail-slot"} key={name}><Glyph name={name} size={20} /></span>)}
+      <span className="divider" />
+      {space && <span className="rail-slot on onboarding-rail-space" data-animate={animate || undefined}><SpaceTile space={space} size={28} glyph={16} /></span>}
+      <span className="rail-slot"><Glyph name="Add01" size={20} /></span>
+      <div className="bottom">
+        <span className="rail-slot"><Glyph name="Gift" size={20} /></span>
+        <span className="rail-slot"><span className="avatar"><Glyph name="User" /></span></span>
+      </div>
+    </nav>
+  </>;
+}
+
+export function OnboardingSidebar({ step = SETUP_STEPS.length - 1, space, agent, folder }: {
+  step?: number; space: SpaceIdentity | null; agent?: AgentKind; folder?: string | null;
+}) {
+  const ready = step === SETUP_STEPS.length - 1;
+  const sidebar = useRef<HTMLElement>(null);
+  useDissolve(sidebar);
+  return <aside ref={sidebar} className="ob-sidebar" aria-label="Setup">
+    <div className="ob-sidebar-head">{space ? <><SpaceTile space={space} size={24} glyph={15} /><span data-space-title>{space.name}</span></>
+      : <><img src={markUrl} width={19} height={23} alt="" />Realm</>}</div>
+    {space && <>
+      <div className="ob-sidebar-label">Sessions</div>
+      <div className={ready ? "sb-row on" : "sb-row quiet"}><Glyph name="BubbleChat" /><span className="t">{ready ? "New session" : "No sessions yet"}</span></div>
+    </>}
+    {agent && !ready && <>
+      <div className="ob-sidebar-label">Default agent</div>
+      <div className="sb-row"><OnboardingAgentMark kind={agent} /><span className="t">{isLead(agent) ? LEAD_COPY[agent].name : AGENT_META[agent].label}</span></div>
+    </>}
+    <OnboardingProgress step={step} />
+    {space && !ready && <div className="sidebar-folder" title={folder ?? undefined}>
+      <Glyph name="Folder01" size={15} /><span>{folder ? tildePath(folder) : "Realm folder"}</span>
+    </div>}
+  </aside>;
+}
+
 export function Onboarding() {
   const agentProbe = useApp((s) => s.agentProbe);
   const agentsProbed = useApp((s) => s.agentsProbed);
@@ -88,128 +159,208 @@ export function Onboarding() {
   const refreshCliStatus = useApp((s) => s.refreshCliStatus);
   const setDefaultAgent = useApp((s) => s.setDefaultAgent);
   const completeOnboarding = useApp((s) => s.completeOnboarding);
+  const openDestinationPage = useApp((s) => s.openDestinationPage);
   const run = useApp((s) => s.run);
-  const nameRef = useRef<HTMLInputElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
-  useDissolve(stage);
+  const theme = useApp((s) => s.themePref);
+  const setTheme = useApp((s) => s.setThemePref);
+  const profileId = useApp((s) => s.activeProfileId ?? s.profiles[0]?.id ?? "");
+  const [step, setStep] = useState(0);
+  const [backwards, setBackwards] = useState(false);
+  const back = () => { setBackwards(true); setStep(step - 1); };
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<AgentKind | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
-  const [icon, setIcon] = useState(DEFAULT_SPACE_ICON);
+  const [icon, setIcon] = useState<string>(DEFAULT_SPACE_ICON);
   const [color, setColor] = useState<string>(DEFAULT_SPACE_COLOR);
-  const [showOthers, setShowOthers] = useState(false);
+  const [showOthers, setShowOthers] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  useDissolve(stage);
+  useEffect(() => {
+    for (const src of [agentArt, spaceArt, extrasArt, readyArt]) {
+      const image = new Image();
+      image.src = src;
+      void image.decode?.().catch(() => {});
+    }
+  }, []);
 
-  /* The two cards are asked on their own as well as in the whole probe. That one answers when every
-     agent has, and on a Mac with an ACP agent whose model listing takes half a minute, Claude and
-     Codex would say "Checking…" for all of it; each alone answers in a second or so. */
+  /* The full probe can wait on a slow model listing. Ask for the two lead agents in parallel. */
   useEffect(() => {
     run(() => probeAgents());
     for (const k of LEAD_AGENTS) run(() => probeAgent(k));
     run(() => refreshCliStatus());
   }, [probeAgents, probeAgent, refreshCliStatus, run]);
-  useEffect(() => { nameRef.current?.focus(); }, []);
 
-  const probed = agentsProbed || LEAD_AGENTS.every((k) => agentProbe.some((r) => r.kind === k));
   const availability = (k: AgentKind) => standing(k, agentProbe, agentsProbed);
   const others = SELECTABLE_AGENT_KINDS.filter((k) => !isLead(k));
-  // Until the user picks: whatever a previous run remembered, else the first agent that actually
-  // works, leads first, else Claude. The probe arrives after mount, so this is derived, not seeded.
   const firstReady = [...LEAD_AGENTS, ...others].find((k) => availability(k).state === "ready");
-  const agent: AgentKind = picked ?? lastAgentKind ?? firstReady ?? FALLBACK_AGENT;
-  const pick = (k: AgentKind) => { setPicked(k); run(() => setDefaultAgent(k)); };
-  // The pick is never hidden: an agent from the folded list that is the answer opens the fold.
-  const othersOpen = showOthers || !isLead(agent);
-
-  /* The profile the space goes into (`completeOnboarding`'s pick): the picker's upload tab files an
-     image under it, and the folder field asks where a space there would live. The server seeds
-     "Personal" on first boot, so there is one here before this page renders; the fallback keeps the
-     BUILT-IN icons working on the one path where there is not. */
-  const profileId = useApp((s) => s.activeProfileId ?? s.profiles[0]?.id ?? "");
+  const agent = picked ?? lastAgentKind ?? firstReady ?? FALLBACK_AGENT;
+  const othersOpen = showOthers ?? !isLead(agent);
+  const probed = agentsProbed || LEAD_AGENTS.every((k) => agentProbe.some((r) => r.kind === k));
+  const pick = (kind: AgentKind) => { setPicked(kind); run(() => setDefaultAgent(kind)); };
+  const signIn = useApp((s) => s.agentSignIns[agent]);
+  const signingIn = step === 1 && isLead(agent) && signInLive(signIn);
+  useEffect(() => {
+    if (step === 2) nameRef.current?.focus({ preventScroll: true });
+    else heading.current?.focus({ preventScroll: true });
+  }, [step, signingIn]);
 
   const suggested = folder ? folderName(folder) : DEFAULT_SPACE_NAME;
-  const submit = () => {
-    if (busy) return;
+  const spaceName = name.trim() || suggested;
+  const agentName = isLead(agent) ? LEAD_COPY[agent].name : AGENT_META[agent].label;
+  const page = SETUP_STEPS[step]!;
+  const space = { name: spaceName, icon, color };
+  const advance = (openLibrary = false) => {
+    if (busy || signingIn) return;
+    if (step === 1) setPicked(agent);
+    if (step < 4) {
+      setBackwards(false);
+      setStep(step + 1);
+      return;
+    }
     setBusy(true);
     run(async () => {
       try {
-        await completeOnboarding({ name: name.trim() || suggested, agentKind: agent, folder, icon, color });
+        await completeOnboarding({ name: spaceName, agentKind: agent, folder, icon, color });
+        if (openLibrary) await openDestinationPage("library-page");
       } finally { setBusy(false); }
     });
   };
 
-  const chosen = availability(agent);
-  const chosenName = isLead(agent) ? LEAD_COPY[agent].name : AGENT_META[agent].label;
-  const spaceName = name.trim() || suggested;
-  // What Start will do, in one line beside it — and, when the agent is not ready yet, what the
-  // session will ask for, so Start never reads as a promise the next screen breaks.
-  const summary = chosen.state === "missing"
-    ? `${chosenName} isn't installed yet — install it above, or from the session.`
-    : chosen.state === "logged_out"
-      ? `${chosenName} isn't signed in yet — sign in above, or from the session.`
-      : `Starts a ${chosenName} session in ${spaceName}.`;
-
   return (
-    <div className="onboarding-stage" ref={stage}>
-      <form className="onboarding" aria-labelledby="onboarding-title" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <header className="onboarding-hero">
-          {/* The product's own mark, once, at the size the page opens on; decorative, beside its name. */}
-          <img className="onboarding-mark" src={markUrl} alt="" width={40} height={48} draggable={false} />
-          <h1 id="onboarding-title">Welcome to Realm</h1>
-          <p className="onboarding-lead">One workspace for every coding agent, on your {capabilities().machine}.</p>
-        </header>
-
-        <fieldset className="onboarding-step" aria-busy={!probed || undefined}>
-          <legend className="onboarding-step-head"><span className="onboarding-step-n" aria-hidden="true">1</span>Choose your agent</legend>
-          <p className="onboarding-step-sub">It works in your files and answers in a session. Sign in once, with your own account.</p>
-          <div className="agent-cards">
-            {LEAD_AGENTS.map((k) => <AgentCard key={k} kind={k} selected={agent === k} onPick={() => pick(k)} />)}
+    <div className="onboarding-shell">
+      <OnboardingChrome space={step >= 3 ? space : null} back={step > 0 && !busy && !signingIn ? back : undefined} animate={step === 3 && !backwards} />
+      <div className="ob-frame">
+        <OnboardingSidebar step={step} space={step >= 3 ? space : null} agent={step >= 2 ? agent : undefined} folder={folder} />
+        <section className="ob-main" aria-labelledby="onboarding-title">
+          <div ref={stage} className="ob-stage">
+            <OnboardingArt src={STEP_ART[step]!} />
+            <form className="onboarding" data-step={signingIn ? "sign-in" : page.label.toLowerCase()} aria-labelledby="onboarding-title"
+              onSubmit={(e) => { e.preventDefault(); advance(); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && e.target === heading.current) {
+                  e.preventDefault();
+                  advance();
+                }
+              }}>
+              <header key={signingIn ? "sign-in" : step} className="onboarding-hero" data-animate={step > 0 || backwards || undefined}
+                style={backwards && !signingIn ? { "--ob-travel": "-6px" } as CSSProperties : undefined}>
+                {step === 0 && <img className="realm-mark onboarding-mark" src={markUrl} alt="" width={32} style={{ height: 38 }} draggable={false} />}
+                <h1 id="onboarding-title" tabIndex={-1} ref={heading}>{signingIn ? `Connect ${agentName}` : page.title}</h1>
+                <p>{signingIn ? `Finish signing in with ${agent === "codex" ? "ChatGPT" : agentName} in your browser.` : page.detail}</p>
+              </header>
+              <div className="step-body">
+                {step === 0 && <div className="space-anatomy">
+                  <span><Glyph name="BubbleChat" />Sessions</span>
+                  <span><Glyph name="Folder01" />Files</span>
+                  <span><Glyph name="Brain02" />Memory</span>
+                </div>}
+                {signingIn && isLead(agent) && <AgentSignIn kind={agent} signIn={signIn} />}
+                {step === 1 && !signingIn && (
+                  <fieldset className="onboarding-step" aria-label="Default agent" aria-busy={!probed || undefined}>
+                    {LEAD_AGENTS.map((kind) => <AgentCard key={kind} kind={kind} selected={agent === kind} onPick={() => pick(kind)} />)}
+                    <button type="button" className="ob-btn ghost more-agents" aria-expanded={othersOpen} onClick={() => setShowOthers(!othersOpen)}>
+                      <Glyph name="ArrowDown01" size={14} />{othersOpen ? "Fewer agents" : "More agents"}
+                    </button>
+                    {(othersOpen || !isLead(agent)) && (
+                      <div className="other-agents">
+                        {others.filter((kind) => othersOpen || kind === agent).map((kind) => (
+                          <label key={kind} className="ob-choice other-agent">
+                            <input type="radio" name="default-agent" value={kind} checked={agent === kind} onChange={() => pick(kind)} />
+                            <OnboardingAgentMark kind={kind} size={19} />
+                            <span className="row-copy"><strong>{AGENT_META[kind].label}</strong></span>
+                            <small>{shortState(availability(kind), agentProbe.find((p) => p.kind === kind)?.loggedIn)}</small>
+                            <RadioMark on={agent === kind} />
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </fieldset>
+                )}
+                {step === 2 && <SpaceFields folder={folder} onFolder={setFolder} profileId={profileId} nameRef={nameRef} name={name} onName={setName} suggested={suggested}
+                  space={space} onIcon={setIcon} onColor={setColor} />}
+                {step === 3 && <>
+                  <fieldset className="theme-choices" aria-label="Appearance">
+                    {(Object.keys(THEME_CHOICES) as ThemePref[]).map((pref) => (
+                      <label key={pref} className="ob-choice theme-choice">
+                        <input type="radio" name="appearance" checked={theme === pref} onChange={() => run(() => setTheme(pref))} />
+                        <span className={`theme-preview ${pref}`} aria-hidden="true">
+                          <span className="mini-rail"><i /><i /><i /></span>
+                          <span className="mini-side"><i /><i /><i /></span>
+                          <span className="mini-main"><i /><i /><b /></span>
+                        </span>
+                        <span>{THEME_CHOICES[pref]}</span><RadioMark on={theme === pref} />
+                      </label>
+                    ))}
+                  </fieldset>
+                  <p className="ob-hint">Wallpapers are in Settings › Appearance.</p>
+                </>}
+                <OnboardingExtras visible={step === 4} profileId={profileId} onOpenLibrary={() => advance(true)} />
+              </div>
+              {!signingIn && <footer className="ob-controls">
+                {step > 0 && <button type="button" className="ob-btn lg ghost" disabled={busy} onClick={back}>
+                  <Glyph name="ArrowLeft01" size={15} />Back
+                </button>}
+                <span className="control-gap" />
+                {(step === 1 || step >= 3) && <button type="button" className="ob-btn lg ghost" disabled={busy} onClick={() => advance()}>Skip</button>}
+                <button type="submit" className="ob-btn lg primary" disabled={busy}>
+                  {busy ? "Opening space…" : step === 0 ? "Get started" : "Continue"}
+                  <kbd className="ob-kbd return" aria-hidden="true">↵</kbd>
+                </button>
+              </footer>}
+            </form>
           </div>
-          <button type="button" className="onboarding-more" aria-expanded={othersOpen} onClick={() => setShowOthers((v) => !v)}>
-            <Icon name="chevronDown" size={12} />
-            {othersOpen ? "Fewer agents" : `${others.length} more agents`}
-          </button>
-          {othersOpen && (
-            <div className="onboarding-others">
-              {others.map((k) => {
-                const a = availability(k);
-                return (
-                  <label key={k} className="onboarding-other" data-selected={agent === k || undefined}>
-                    <input type="radio" name="default-agent" value={k} checked={agent === k} onChange={() => pick(k)} />
-                    <Icon name={AGENT_META[k].icon} size={16} colored />
-                    <span className="onboarding-other-name">{AGENT_META[k].label}</span>
-                    <span className="onboarding-other-state" data-tone={a.state}>{shortState(a, agentProbe.find((p) => p.kind === k)?.loggedIn)}</span>
-                  </label>
-                );
-              })}
-              <p className="onboarding-note">Each of these installs and signs in from its first session, or from Settings › Engines.</p>
-            </div>
-          )}
-        </fieldset>
-
-        {/* The space, whole. Name leads because it is the field that takes focus and the only one
-            anybody has to type, with how the space will look beside it; the folder sits next to it
-            because picking one is what fills the name's placeholder. The New space sheet is made of
-            the same two fields. */}
-        <fieldset className="onboarding-step onboarding-space">
-          <legend className="onboarding-step-head"><span className="onboarding-step-n" aria-hidden="true">2</span>Name your space</legend>
-          <p className="onboarding-step-sub">A space keeps one project's sessions, files and memory together. Add more any time.</p>
-          <div className="onboarding-space-row">
-            <SpaceIdentityField nameRef={nameRef} name={name} onName={setName} placeholder={suggested}
-              icon={icon} onIcon={setIcon} color={color} onColor={setColor} profileId={profileId} />
-            <SpaceFolderField className="field" folder={folder} onFolder={setFolder} profileId={profileId} name={spaceName} />
-          </div>
-        </fieldset>
-
-        <footer className="onboarding-foot">
-          <p className="onboarding-summary" data-tone={chosen.state === "missing" || chosen.state === "logged_out" ? "warn" : undefined}>{summary}</p>
-          <button type="submit" className="btn primary onboarding-start" disabled={busy} aria-busy={busy || undefined}>
-            {busy ? "Starting…" : "Start"}
-          </button>
-        </footer>
-      </form>
+        </section>
+      </div>
     </div>
   );
+}
+
+function SpaceFields({ folder, onFolder, profileId, nameRef, name, onName, suggested, space, onIcon, onColor }: {
+  folder: string | null; onFolder: (folder: string | null) => void; profileId: string;
+  nameRef: React.Ref<HTMLInputElement>; name: string; onName: (name: string) => void; suggested: string;
+  space: SpaceIdentity; onIcon: (icon: string) => void; onColor: (color: string) => void;
+}) {
+  const pickFolder = useApp((s) => s.pickFolder);
+  const pathForFile = useApp((s) => s.pathForFile);
+  const run = useApp((s) => s.run);
+  const drop = useFileDrop((files) => {
+    const path = files.map(pathForFile).find(Boolean);
+    if (path) onFolder(path);
+  }, true);
+  const made = useMadeFolder(profileId, folder ? "" : space.name);
+  const choose = () => run(async () => {
+    const path = await pickFolder();
+    if (path) onFolder(path);
+  });
+  return <div className="space-fields">
+    <div className="folder-field" {...drop.handlers}>
+      <span className="field-label">Project folder</span>
+      <div className="ob-field"><Glyph name="Folder01" size={18} />
+        <span className={folder ? "mono" : undefined}>{drop.dropping ? "Drop to use this folder" : folder ? tildePath(folder) : "Use a new Realm folder"}</span>
+        <button type="button" className="ob-btn lg ghost" onClick={choose}>{folder ? "Change…" : "Choose…"}</button>
+        {folder && <button type="button" className="ob-btn icon ghost remove-folder" aria-label="Remove folder" onClick={() => onFolder(null)}><Icon name="close" size={14} /></button>}
+      </div>
+    </div>
+    <div className="name-field">
+      <label className="field-label" htmlFor="onboarding-space-name">Space name</label>
+      <div className="identity">
+        <IconPicker variant="tile" tint={space.color} icon={space.icon} profileId={profileId} onPick={onIcon}
+          tile={<SpaceTile space={space} size={44} glyph={22} />} />
+        <input ref={nameRef} id="onboarding-space-name" className="ob-field" value={name} placeholder={suggested}
+          maxLength={52} spellCheck={false} autoComplete="off" onChange={(e) => onName(e.target.value)} />
+      </div>
+    </div>
+    <fieldset className="ob-swatches" aria-label="Space color">{SPACE_COLORS.map((color, i) =>
+      <label key={color} aria-label={COLOR_NAMES[i]}>
+        <input type="radio" name="space-color" value={color} checked={space.color === color} onChange={() => onColor(color)} />
+        <span style={{ "--swatch": color } as CSSProperties} />
+      </label>)}
+    </fieldset>
+    {!folder && <p className="ob-hint" title={made ?? undefined}>Realm creates a folder for this space on your Mac.</p>}
+  </div>;
 }
 
 /**
@@ -226,55 +377,14 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
   const signIn = useApp((s) => s.agentSignIns[kind]);
   const runCliAction = useApp((s) => s.runCliAction);
   const startAgentSignIn = useApp((s) => s.startAgentSignIn);
-  const sendAgentSignInCode = useApp((s) => s.sendAgentSignInCode);
-  const cancelAgentSignIn = useApp((s) => s.cancelAgentSignIn);
   const run = useApp((s) => s.run);
-  const [code, setCode] = useState("");
   const copy = LEAD_COPY[kind];
   const a = standing(kind, probe, probedAll);
   const loggedIn = probe.find((p) => p.kind === kind)?.loggedIn ?? null;
-  const live = signInLive(signIn) ? signIn : null;
-
-  const signInNow = () => { onPick(); setCode(""); run(() => startAgentSignIn(kind)); };
-  const sendCode = () => {
-    const c = code.trim();
-    if (c === "") return;
-    setCode("");
-    run(() => sendAgentSignInCode(kind, c));
-  };
+  const signInNow = () => { onPick(); run(() => startAgentSignIn(kind)); };
 
   let foot: ReactNode;
-  if (live) {
-    foot = (
-      <div className="agent-card-signin">
-        {/* Claude asks for a code in the same breath as it prints the page — but the browser tab it
-            opened itself finishes on its own, and only the page reached by "Open the page again"
-            shows a code. So the browser leads, and the field is there for whoever needs it. */}
-        <span className="agent-card-status" data-busy>
-          <Spinner size={12} />
-          {live.state === "starting" ? "Opening the sign-in page…" : "Finish signing in in your browser."}
-        </span>
-        {live.state === "code" && (
-          <>
-            <span className="agent-card-note">If the page shows a code, paste it here.</span>
-            <div className="agent-code-row">
-              {/* Enter would otherwise submit the whole page and start before the code went in. */}
-              <input className="agent-code" aria-label={`Code from ${copy.name}'s sign-in page`} value={code}
-                spellCheck={false} autoComplete="off" onChange={(e) => setCode(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); sendCode(); } }} />
-              <button type="button" className="btn primary" disabled={code.trim() === ""} onClick={sendCode}>Continue</button>
-            </div>
-          </>
-        )}
-        <span className="agent-card-actions">
-          {live.url && (
-            <button type="button" className="btn-quiet" onClick={() => window.open(live.url!, SYSTEM_BROWSER_FRAME)}>Open the page again</button>
-          )}
-          <button type="button" className="btn-quiet" onClick={() => run(() => cancelAgentSignIn(kind))}>Cancel</button>
-        </span>
-      </div>
-    );
-  } else if (job?.state === "running") {
+  if (job?.state === "running") {
     const tail = job.output.trimEnd().split("\n").at(-1) ?? "";
     foot = (
       <div className="agent-card-signin">
@@ -283,21 +393,19 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
       </div>
     );
   } else if (a.state === "unknown") {
-    foot = <span className="agent-card-status" data-busy><Spinner size={12} />Checking…</span>;
+    foot = <span className="ob-status" data-busy><Spinner size={12} />Checking…</span>;
   } else if (a.state === "ready" || signIn?.state === "done") {
     foot = (
-      <span className="agent-card-status" data-tone="ready">
-        <Icon name="checkCircle" size={14} />{loggedIn || signIn?.state === "done" ? "Signed in" : "Ready"}
+      <span className="ob-status done">
+        <Glyph name="Tick02" size={14} />{loggedIn || signIn?.state === "done" ? "Signed in" : "Ready"}
       </span>
     );
   } else if (a.state === "logged_out") {
     foot = (
-      <div className="agent-card-signin">
-        {signIn?.state === "failed" && <span className="agent-card-note" data-tone="danger" title={signIn.detail ?? undefined}>The sign-in didn't finish. Try again.</span>}
-        <button type="button" className="btn agent-card-action" onClick={signInNow}>
-          <Icon name={AGENT_META[kind].icon} size={14} colored />{copy.signIn}
-        </button>
-      </div>
+      <>
+        <span className="ob-status" data-error={signIn?.state === "failed" || undefined} title={signIn?.detail ?? undefined}>{signIn?.state === "failed" ? "The sign-in didn't finish. Try again." : "Detected"}</span>
+        <button type="button" className="ob-btn lg secondary" aria-label={copy.signIn} onClick={signInNow}>Connect</button>
+      </>
     );
   } else {
     // Missing. The server offers the install it can actually run; where it cannot (no npm on this
@@ -323,16 +431,56 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
   }
 
   return (
-    <div className="agent-card" data-selected={selected || undefined}>
-      <label className="agent-card-pick">
+    <div className="agent-card sq-lg" aria-live="polite">
+      <label className="ob-choice ob-agent-choice">
         <input type="radio" name="default-agent" value={kind} checked={selected} onChange={onPick} />
-        <span className="agent-card-mark"><Icon name={AGENT_META[kind].icon} size={20} colored /></span>
-        <span className="agent-card-text">
-          <span className="agent-card-name">{copy.name}</span>
-          <span className="agent-card-by">{copy.by}</span>
-        </span>
+        <span className="agent-mark"><OnboardingAgentMark kind={kind} size={23} /></span>
+        <span className="row-copy"><strong>{copy.name}</strong><small>{copy.by}</small></span>
+        <RadioMark on={selected} />
       </label>
-      <div className="agent-card-foot" aria-live="polite">{foot}</div>
+      {foot}
     </div>
+  );
+}
+
+function AgentSignIn({ kind, signIn: live }: { kind: LeadAgent; signIn: SignInState }) {
+  const copy = LEAD_COPY[kind];
+  const sendAgentSignInCode = useApp((s) => s.sendAgentSignInCode);
+  const cancelAgentSignIn = useApp((s) => s.cancelAgentSignIn);
+  const run = useApp((s) => s.run);
+  const [code, setCode] = useState("");
+  const sendCode = () => {
+    const value = code.trim();
+    if (!value) return;
+    setCode("");
+    run(() => sendAgentSignInCode(kind, value));
+  };
+  return (
+    <>
+      <div className="browser-card sq-lg">
+        <span className="agent-mark"><OnboardingAgentMark kind={kind} size={25} /></span>
+        <span className="row-copy"><strong>{kind === "codex" ? "ChatGPT account" : "Claude account"}</strong></span>
+        <span className="ob-status" role="status"><span className="waiting" />
+          {live.state === "starting" ? "Opening the sign-in page…" : "Waiting for browser"}
+        </span>
+      </div>
+      {live.state === "code" && (
+        <>
+          <span className="agent-card-note">If the page shows a code, paste it here.</span>
+          <div className="agent-code-row">
+            <input className="agent-code" aria-label={`Code from ${copy.name}'s sign-in page`} value={code}
+              spellCheck={false} autoComplete="off" onChange={(e) => setCode(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); sendCode(); } }} />
+            <button type="button" className="btn primary" disabled={code.trim() === ""} onClick={sendCode}>Continue</button>
+          </div>
+        </>
+      )}
+      <div className="browser-actions">
+        {live.url && (
+          <button type="button" className="ob-btn lg secondary" onClick={() => window.open(live.url!, SYSTEM_BROWSER_FRAME)}>Open the page again<Glyph name="ArrowUpRight01" size={15} /></button>
+        )}
+        <button type="button" className="ob-btn lg ghost" onClick={() => run(() => cancelAgentSignIn(kind))}>Cancel</button>
+      </div>
+    </>
   );
 }

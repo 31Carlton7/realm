@@ -224,7 +224,7 @@ struct ReviewsView: View {
         .softEdges(ground: Ground.transcript)
         .overlay {
             if let reviews, reviews.isEmpty {
-                EmptyState("Nothing to review", systemImage: "tray", description: ReviewWords.empty)
+                EmptyState("Nothing to review", icon: "review", description: ReviewWords.empty)
             } else if reviews == nil {
                 Unreached(what: "Review", working: model.isConnected && !model.work.unsupported)
             }
@@ -326,7 +326,7 @@ struct ReviewView: View {
         .overlay {
             if detail == nil {
                 if let problem {
-                    EmptyState("The review did not load", systemImage: "exclamationmark.triangle", description: problem)
+                    EmptyState("The review did not load", icon: "alert", description: problem)
                 } else {
                     Unreached(what: "This review", working: model.isConnected)
                 }
@@ -417,7 +417,7 @@ private struct ReviewDrafts: View {
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(Radius.cardPadding)
+                .padding(Spacing.sixteen)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .surface()
             }
@@ -446,11 +446,11 @@ private struct ReviewItemView: View {
             }
             if let title = item.title, !title.isEmpty {
                 Text(title)
-                    .font(.headline)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
             }
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Spacing.sixteen) {
                 if !item.body.isEmpty {
                     MarkdownView(item.body)
                         .environment(\.proseGround, .card)
@@ -459,7 +459,7 @@ private struct ReviewItemView: View {
                     ReviewPictures(files: item.files, reviewId: reviewId)
                 }
             }
-            .padding(Radius.cardPadding)
+            .padding(Spacing.sixteen)
             .frame(maxWidth: .infinity, alignment: .leading)
             .surface()
         }
@@ -506,7 +506,7 @@ private struct ReviewPictures: View {
                 .scrollClipDisabled()
             }
             ForEach(files.filter { !$0.isImage }) { file in
-                Label(file.name, systemImage: FileKind.symbol(file.name))
+                Label(file.name, hugeicon: FileKind.symbol(file.name))
                     .font(.footnote)
                     .foregroundStyle(Palette.ink2)
             }
@@ -581,10 +581,10 @@ private struct DecisionDock: View {
             }
             .buttonStyle(InkButtonStyle())
             ViewThatFits(in: .horizontal) {
-                EqualWidths(spacing: 10) {
+                EqualWidths(spacing: Spacing.eight) {
                     secondary
                 }
-                VStack(spacing: 10) {
+                VStack(spacing: Spacing.eight) {
                     secondary
                 }
             }
@@ -593,11 +593,10 @@ private struct DecisionDock: View {
         .buttonBorderShape(.capsule)
         .font(.body.weight(.semibold))
         .disabled(deciding)
-        .padding(Radius.cardPadding)
+        .padding(Spacing.sixteen)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
-        .shadow(color: .black.opacity(floating ? 0.08 : 0), radius: 2, y: 1)
-        .shadow(color: .black.opacity(floating ? 0.12 : 0), radius: 18, y: 8)
+        .background(floating ? Fill.floating : Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
+        .floatingLift(floating)
         .padding(.horizontal, floating ? 12 : 0)
         .padding(.bottom, floating ? 8 : 0)
     }
@@ -656,7 +655,7 @@ private struct DecisionNoteSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
@@ -694,7 +693,7 @@ struct Unreached: View {
         if working {
             ProgressView()
         } else {
-            EmptyState("\(what) is on your Mac", systemImage: "laptopcomputer", description: model.work.unsupported ? "Update Realm on your Mac to see it here." : "This iPhone shows it while your Mac is connected.")
+            EmptyState("\(what) is on your Mac", icon: "laptop", description: model.work.unsupported ? "Update Realm on your Mac to see it here." : "This iPhone shows it while your Mac is connected.")
         }
     }
 }

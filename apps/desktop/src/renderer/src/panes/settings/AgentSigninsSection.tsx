@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Icon } from "@realm/ui";
 import type { AgentFill, AgentSigninsStatus, SecurityCodesStatus, UnlockSessionHours } from "@realm/contracts";
 import { relativeTime } from "../../components/CheckpointsSheet";
 import { useApp } from "../../state/store";
 import { turnOnSignins } from "../../state/turn-on-signins";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 /**
  * Settings ▸ Sign-ins ▸ Let agents finish sign-ins: main's switch (`agent-signins.ts`) and, once it is
@@ -41,16 +41,15 @@ export function AgentSigninsSection({ profileId, profileName }: { profileId: str
 
   return (
     <>
-      <h3 className="settings-head" data-setting="agent-signins">Let agents finish sign-ins</h3>
-      <div className="settings-group agent-signins" data-no-agent="agent sign-ins">
-        <div className="settings-row" title="A fill on a page of another site still asks you every time, and Plan and Ask still refuse every fill.">
-          <div className="settings-row-main">
-            <span className="settings-row-name">Let agents finish sign-ins</span>
-            <span className="settings-row-desc">
+      <div className="sp-card group agent-signins" data-setting="agent-signins" data-no-agent="agent sign-ins" style={{ marginTop: 24 }}>
+        <div className="sp-row sp-set" title="A fill on a page of another site still asks you every time, and Plan and Ask still refuse every fill.">
+          <div className="txt">
+            <div className="lbl">Let agents finish sign-ins</div>
+            <div className="cap">
               {status.enabled
-                ? "Agents fill saved passwords on their own sites, and the codes sites send you, without asking."
-                : "Agents ask you before each password fill, and fill no codes."}
-            </span>
+                ? "Agents fill saved passwords and the codes sites send you, without asking."
+                : "Off: agents ask before each fill, and fill no codes"}
+            </div>
           </div>
           <input type="checkbox" role="switch" className="switch" aria-label="Let agents finish sign-ins"
             checked={status.enabled} disabled={busy} onChange={() => { void toggle(); }} />
@@ -81,8 +80,8 @@ function SigninGrants({ codes, setCodes, profileId, profileName }: {
   const turnOnCodes = () => { void api()?.setCodes?.(true).then((s) => { if (s) setCodes(s); }); };
   const fullDisk = (
     <>
-      <button type="button" className="btn-quiet" onClick={() => run(() => openMacAccessPane("fullDiskAccess"))}>Open System Settings</button>
-      <button type="button" className="btn-quiet" onClick={() => run(() => revealRealmApp())}>Show app in Finder</button>
+      <button type="button" className="sp-btn ghost sm" onClick={() => run(() => openMacAccessPane("fullDiskAccess"))}>Open System Settings</button>
+      <button type="button" className="sp-btn ghost sm" onClick={() => run(() => revealRealmApp())}><FileManagerMark size={14} fallback={null} />Show app in Finder</button>
     </>
   );
   const sources = codes?.enabled ? codes.sources : null;
@@ -92,7 +91,7 @@ function SigninGrants({ codes, setCodes, profileId, profileName }: {
 
   const codesGrant: Grant = !codes?.enabled
     ? { name: "Read sign-in codes from Messages and Mail", desc: "Lets agents fill the code a site texts or emails you. Realm finds the code and types it, and the agent never sees it.",
-        granted: false, state: "Off", actions: <button type="button" className="btn-quiet" onClick={turnOnCodes}>Turn on</button> }
+        granted: false, state: "Off", actions: <button type="button" className="sp-btn ghost sm" onClick={turnOnCodes}>Turn on</button> }
     : messages === "ok"
       ? { name: "Read sign-in codes from Messages and Mail", desc: "", granted: true, state: "Granted" }
       : messages === "missing" && mail === "ok"
@@ -116,7 +115,7 @@ function SigninGrants({ codes, setCodes, profileId, profileName }: {
     ? { name: "Use apps on this Mac for a sign-in", desc: "", granted: true, state: "Granted" }
     : { name: "Use apps on this Mac for a sign-in", desc: "Accessibility, needed only to read a code from a notification or iPhone Mirroring.", granted: false, state: "Not granted",
         actions: accessibility && (
-          <button type="button" className="btn-quiet" disabled={requesting !== null} title={accessibility.askExplanation ?? undefined}
+          <button type="button" className="sp-btn ghost sm" disabled={requesting !== null} title={accessibility.askExplanation ?? undefined}
             onClick={() => run(() => requestComputerAccess("accessibility"))}>
             {requesting === "accessibility" ? "Waiting for macOS…" : "Allow in System Settings"}
           </button>
@@ -131,28 +130,25 @@ function SigninGrants({ codes, setCodes, profileId, profileName }: {
   const unlockGrant: Grant = session
     ? { name: "Unlock passwords for agents", desc: `One Touch ID check lets agents fill ${profileName}'s passwords for ${session.hours} hours, while you're away too.`,
         granted: true, state: `For ${session.hours} hours`,
-        actions: <button type="button" className="btn-quiet" onClick={() => applyUnlock(null)}>Ask for Touch ID each time</button> }
+        actions: <button type="button" className="sp-btn ghost sm" onClick={() => applyUnlock(null)}>Ask for Touch ID each time</button> }
     : { name: "Unlock passwords for agents",
         desc: unlock?.policy.kind === "unattended"
           ? `Agents fill ${profileName}'s passwords without asking anyone.`
           : `Touch ID for each fill, so an agent waits for you while you're away.`,
         granted: unlock?.policy.kind === "unattended", state: unlock?.policy.kind === "unattended" ? "Without asking" : "Touch ID",
-        actions: unlock?.policy.kind !== "unattended" && <button type="button" className="btn-quiet" disabled={!unlock} onClick={() => applyUnlock(8)}>Unlock for 8 hours</button> };
+        actions: unlock?.policy.kind !== "unattended" && <button type="button" className="sp-btn ghost sm" disabled={!unlock} onClick={() => applyUnlock(8)}>Unlock for 8 hours</button> };
 
   return (
     <>
       {[codesGrant, notificationsGrant, appsGrant, unlockGrant].map((g) => (
-        <div key={g.name} className="settings-row tcc-row" aria-label={`${g.name}: ${g.state}`}>
-          <div className="settings-row-main">
-            <span className="settings-row-name">{g.name}</span>
-            <span className="tcc-state" data-state={g.granted ? "granted" : "unknown"}>
-              {g.granted && <Icon name="check" size={12} />}
-              {g.state}
-            </span>
-            {g.desc && <span className="settings-row-desc">{g.desc}</span>}
-            {g === unlockGrant && unlockError !== null && <span className="settings-row-desc" role="alert">{unlockError}</span>}
+        <div key={g.name} className="sp-row sp-set" aria-label={`${g.name}: ${g.state}`}>
+          <div className="txt">
+            <div className="lbl">{g.name}</div>
+            {g.desc && <div className="cap" title={g.desc}>{g.desc}</div>}
+            {g === unlockGrant && unlockError !== null && <div className="cap" role="alert">{unlockError}</div>}
           </div>
-          {g.actions && <div className="mac-row-actions">{g.actions}</div>}
+          <span className="state" data-state={g.granted ? "granted" : "unknown"}>{g.state}</span>
+          {g.actions && <div className="sp-actions">{g.actions}</div>}
         </div>
       ))}
     </>
@@ -166,17 +162,17 @@ function RecentFills({ fills }: { fills: AgentFill[] }) {
   const now = Date.now();
   return (
     <>
-      <h3 className="settings-head" data-setting="agent-fills">Recent agent fills</h3>
-      <ul className="settings-list">
+      <div className="sp-sec" data-setting="agent-fills"><span className="t">Recent agent fills</span></div>
+      <div className="sp-card group">
         {fills.map((f) => (
-          <li key={`${f.at}|${f.site}|${f.kind}`} className="settings-row">
-            <div className="settings-row-main">
-              <span className="settings-row-name">{f.site}</span>
-              <span className="settings-row-desc">{FILL_KIND[f.kind]} · {relativeTime(f.at, now)}</span>
+          <div key={`${f.at}|${f.site}|${f.kind}`} className="sp-row sp-set">
+            <div className="txt">
+              <div className="lbl">{f.site}</div>
+              <div className="cap">{FILL_KIND[f.kind]} · {relativeTime(f.at, now)}</div>
             </div>
-          </li>
+          </div>
         ))}
-      </ul>
+      </div>
     </>
   );
 }

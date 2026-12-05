@@ -35,9 +35,11 @@ function rowAgents(all: readonly SessionSubagent[], asked: readonly RowAgent[], 
   return orchestratorOrder([...stripAgents(all, blocks).filter((a) => !hidden.has(a.id)), ...asked], (a) => a.state);
 }
 
-/** The agents `sessionId`'s row shows (`rowAgents`), read from the store — what decides whether the
+/** The agents `lead`'s row shows (`rowAgents`), read from the store — what decides whether the
  *  prompter draws its over-strip at all, as well as what goes on it. */
-export function useRowAgents(sessionId: string): RowAgent[] {
+export function useRowAgents(lead: string | null): RowAgent[] {
+  // Null is a prompter with no session behind it yet: nothing to read, and nobody on the row.
+  const sessionId = lead ?? "";
   const all = useSessionSubagents(sessionId);
   const blocks = useApp((s) => s.transcripts[sessionId]?.t.blocks ?? NO_BLOCKS);
   const dismissed = useApp((s) => s.dismissedSubagents[sessionId] ?? NO_IDS);
@@ -50,11 +52,11 @@ export function useRowAgents(sessionId: string): RowAgent[] {
   const run = useApp((s) => s.run);
   // The list is otherwise read on demand (the Agents tab, a delegation line), and a sub-agent that
   // finished before a relaunch is still one the row owes the person until their next message.
-  useEffect(() => { if (!loaded) run(() => loadSubagents(sessionId)); }, [loaded, sessionId, loadSubagents, run]);
+  useEffect(() => { if (lead && !loaded) run(() => loadSubagents(lead)); }, [loaded, lead, loadSubagents, run]);
   // The runs in flight, which no table holds: the ones that began before this window connected — a
   // reload, a second window, a pane opened ten minutes into a delegation. Every later change arrives
   // on `delegation.changed`.
-  useEffect(() => { run(() => refreshDelegatedRuns(sessionId)); }, [sessionId, refreshDelegatedRuns, run]);
+  useEffect(() => { if (lead) run(() => refreshDelegatedRuns(lead)); }, [lead, refreshDelegatedRuns, run]);
   const asked = useMemo(() => runs.filter((r) => !r.owned).map((r): RowAgent => ({
     id: r.sessionId, source: "asked", title: (sessions[r.sessionId] ?? allSessions[r.sessionId])?.title ?? "Starting…",
     state: "working", startedAt: r.startedAt, endedAt: null,
@@ -156,7 +158,7 @@ function AgentChip({ leadId, d, onMessage }: { leadId: string; d: Described; onM
   const asked = agent.source === "asked";
   return (
     <>
-      <button type="button" className="ghost-chip active-agent" data-state={agent.state}
+      <button type="button" className="chip-base ghost-chip active-agent" data-state={agent.state}
         title={asked ? agentSummary(d) : `${agentSummary(d)}. Right-click for more.`}
         aria-label={asked ? `${agent.title}, asked a question. Opens the session` : `${agent.title}, ${STATE_LABEL[agent.state]}. Opens it in the Agents tab`}
         onClick={() => open(agent)}
@@ -180,7 +182,7 @@ function MoreChip({ leadId, agents }: { leadId: string; agents: Described[] }) {
   }));
   return (
     <>
-      <button ref={btn} type="button" className="ghost-chip active-agents-more" aria-haspopup="menu" aria-expanded={open}
+      <button ref={btn} type="button" className="chip-base ghost-chip active-agents-more" aria-haspopup="menu" aria-expanded={open}
         aria-label={`${agents.length} more ${agents.length === 1 ? "agent" : "agents"}`}
         title={agents.map((d) => `${d.agent.title} (${STATE_LABEL[d.agent.state].toLowerCase()})`).join(", ")}
         onClick={() => setOpen((v) => !v)}>

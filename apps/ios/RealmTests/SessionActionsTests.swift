@@ -184,7 +184,7 @@ struct RowActionsTests {
     @Test func eachSaysWhatItDoes() {
         let all: [RowAction] = [.pin, .unpin, .rename, .archive, .stop]
         #expect(all.map(\.title) == ["Pin", "Unpin", "Rename", "Archive", "Stop"])
-        #expect(all.map(\.symbol) == ["pin", "pin.slash", "pencil", "archivebox", "stop.fill"])
+        #expect(all.map(\.symbol) == ["pin", "unpin", "edit", "archive", "stopFilled"])
     }
 }
 

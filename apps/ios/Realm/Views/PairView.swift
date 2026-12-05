@@ -8,61 +8,111 @@ import VisionKit
 /// Realm is, the steps — the first of them saying where Realm for Mac comes from, for someone who has
 /// none yet — and the one action, live from the first frame below the scroller.
 struct PairView: View {
+    enum Presentation {
+        case onboarding, settings, recovery
+    }
+
+    var presentation: Presentation = .onboarding
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var scanning = false
     @State private var pasting = false
+    @State private var pairingText: String?
     @State private var cameraProblem: String?
     @State private var cameraSettings = false
-    /// Shown as a sheet over a paired Mac's sessions, rather than as the whole app.
-    var overTheTop = false
-
     var body: some View {
         Group {
-            switch model.pairing {
-            case .working(let text):
-                PairingProgress(text: text)
-            case .confirmOnMac(let macName):
-                ConfirmOnMac(macName: macName)
-            case .idle, .failed:
-                welcome
+            if presentation == .onboarding {
+                pairingContent.background(Ground.grouped)
+            } else {
+                pairingContent
+                    .fittedSheet(systemBackground: true)
+                    .interactiveDismissDisabled(model.pairing.isBusy)
             }
         }
-        .background(Ground.grouped)
         .animation(Motion.spring, value: model.pairing)
-        .toolbar {
-            if overTheTop {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
-                        .disabled(model.pairing.isBusy)
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
-        }
-        .fullScreenCover(isPresented: $scanning) {
+        .fullScreenCover(isPresented: $scanning, onDismiss: { submitPairing(fromScanner: true) }) {
             ScannerScreen { text in
+                pairingText = text
                 scanning = false
-                model.open(pairingText: text, fromScanner: true)
             }
         }
-        .sheet(isPresented: $pasting) {
-            PasteLinkSheet()
+        .sheet(isPresented: $pasting, onDismiss: { submitPairing() }) {
+            PasteLinkSheet { pairingText = $0 }
         }
-        .pairConfirmation(shown: overTheTop)
+        .pairConfirmation(shown: presentation != .onboarding)
+    }
+
+    @ViewBuilder private var pairingContent: some View {
+        switch model.pairing {
+        case .working(let text):
+            PairingProgress(text: text)
+        case .confirmOnMac(let macName):
+            ConfirmOnMac(macName: macName)
+        case .idle, .failed:
+            if presentation == .onboarding { welcome } else { deviceOptions }
+        }
+    }
+
+    private var deviceOptions: some View {
+        VStack(alignment: .leading, spacing: Spacing.twelve) {
+            HStack {
+                Text("Add a device")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Spacing.eight)
+                Button("Close", hugeicon: "close") { dismiss() }
+                    .labelStyle(.iconOnly)
+                    .touchTarget()
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+            }
+            Text("On your Mac, open Realm Settings ▸ Devices and choose Pair an iPhone.")
+                .font(.subheadline)
+                .foregroundStyle(Palette.ink2)
+            VStack(spacing: Spacing.eight) {
+                Button(action: startScanning) {
+                    Label("Scan a pairing code", hugeicon: "qrcode.viewfinder")
+                }
+                .buttonStyle(DeviceSheetButtonStyle(fill: Palette.accentFill, ink: .white))
+                .accessibilityIdentifier("scan")
+                Button {
+                    pasting = true
+                } label: {
+                    Label("Paste the link", hugeicon: "clipboard")
+                }
+                .buttonStyle(DeviceSheetButtonStyle())
+            }
+            if let name = model.store.pairedMac?.macName {
+                Text("This will replace \(name) on this iPhone.")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.ink2)
+            }
+            pairingError
+            cameraHelp
+        }
+    }
+
+    private func submitPairing(fromScanner: Bool = false) {
+        guard let pairingText else { return }
+        self.pairingText = nil
+        model.open(pairingText: pairingText, fromScanner: fromScanner, keepSettingsOpen: presentation == .settings)
     }
 
     private var welcome: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: Spacing.twenty) {
                     Image("RealmMarkShaded")
                         .resizable()
                         .scaledToFit()
                         .frame(width: 56, height: 67)
                         .accessibilityHidden(true)
                     Text("Pair with your Mac")
-                        .font(.largeTitle.bold())
+                        .font(.title.bold())
                         .foregroundStyle(Palette.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text("Realm runs your coding agents on your Mac. Pair this iPhone with it to see what they're doing, answer what they wait on, and send the next message.")
@@ -71,51 +121,21 @@ struct PairView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: 16) {
-                    // Over a paired Mac, Realm is already there.
-                    Step(number: 1, text: overTheTop ? "Open Realm on your Mac."
-                                                     : "Open Realm on your Mac. New to Realm? It's free at **[realm.computer](https://realm.computer)**.")
+                    Step(number: 1, text: "Open Realm on your Mac. New to Realm? It's free at **[realm.computer](https://realm.computer)**.")
                     // The arrow is held to the word before it, so no line starts with it, and the button's
                     // name is held whole.
                     Step(number: 2, text: "In Settings\u{00A0}▸ Devices, choose Pair\u{00A0}an\u{00A0}iPhone.")
                     Step(number: 3, text: "Scan the code it shows.")
                 }
-                if case .failed(let message) = model.pairing {
-                    Label {
-                        Text(message)
-                            .foregroundStyle(Palette.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Tone.failed.agentColor)
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .padding(Radius.cardPadding)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .surface()
-                    .transition(.opacity)
-                }
-                if let cameraProblem {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(cameraProblem)
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if cameraSettings {
-                            Button("Open Settings") {
-                                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                            }
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.capsule)
-                        }
-                    }
-                }
+                pairingError
+                cameraHelp
                 if dynamicTypeSize.isAccessibilitySize {
                     actions
                         .padding(.horizontal, -24)
                 }
             }
             .padding(.horizontal, 24)
-            .padding(.top, 32)
+            .padding(.top, Spacing.thirtyTwo)
             .padding(.bottom, 24)
             .frame(maxWidth: 540, alignment: .leading)
             .frame(maxWidth: .infinity)
@@ -129,13 +149,49 @@ struct PairView: View {
         }
     }
 
+    @ViewBuilder private var pairingError: some View {
+        if case .failed(let message) = model.pairing {
+            Label {
+                Text(message)
+                    .foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Hugeicon("alert")
+                    .foregroundStyle(Tone.failed.agentColor)
+            }
+            .font(.subheadline.weight(.medium))
+            .padding(Spacing.sixteen)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surface()
+            .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder private var cameraHelp: some View {
+        if let cameraProblem {
+            VStack(alignment: .leading, spacing: Spacing.eight) {
+                Text(cameraProblem)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if cameraSettings {
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                }
+            }
+        }
+    }
+
     /// Scan, Paste, and what pairing promises: the one action, live from the first frame.
     private var actions: some View {
         VStack(spacing: 12) {
             Button {
                 startScanning()
             } label: {
-                Label("Scan the code", systemImage: "qrcode.viewfinder")
+                Label("Scan the code", hugeicon: "qrcode.viewfinder")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(InkButtonStyle())
@@ -197,6 +253,24 @@ struct PairView: View {
     }
 }
 
+struct DeviceSheetButtonStyle: ButtonStyle {
+    var fill = Palette.inset
+    var ink = Palette.ink
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(ink)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, Spacing.twelve)
+            .padding(.vertical, Spacing.eight)
+            .frame(maxWidth: .infinity, minHeight: Spacing.fortyEight)
+            .surface(fill, radius: Radius.row)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
+    }
+}
+
 /// A numbered step, the number in the accent as Apple's own setup screens draw it. Its words are
 /// Markdown, so a step can carry a link, drawn in the accent as a link is.
 private struct Step: View {
@@ -205,7 +279,7 @@ private struct Step: View {
     @ScaledMetric(relativeTo: .body) private var disc: CGFloat = 28
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.sixteen) {
             Text("\(number)")
                 .font(.subheadline.weight(.bold))
                 .monospacedDigit()
@@ -246,17 +320,17 @@ private struct PairingProgress: View {
 private struct ConfirmOnMac: View {
     let macName: String
     @State private var arrived = false
+    @ScaledMetric(relativeTo: .title) private var glyph: CGFloat = 64
 
     var body: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "laptopcomputer.and.iphone")
-                .font(.system(size: 64, weight: .light))
-                .symbolRenderingMode(.hierarchical)
+        VStack(spacing: Spacing.twenty) {
+            Hugeicon("laptop", size: glyph, relativeTo: .title)
                 .foregroundStyle(Palette.accent)
-                .symbolEffect(.bounce, value: arrived)
+                .scaleEffect(arrived ? 1 : 0.94)
+                .animation(.spring, value: arrived)
                 .accessibilityHidden(true)
             Text("Confirm on your Mac")
-                .font(.title2.bold())
+                .font(.title3.bold())
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             Text("\(macName) is asking whether to pair with this iPhone. Choose Pair there.")
@@ -277,9 +351,10 @@ private struct ConfirmOnMac: View {
 
 /// The link, pasted: the system's Paste reads it without asking, and a field takes it typed.
 private struct PasteLinkSheet: View {
-    @Environment(AppModel.self) private var model
+    let submit: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var link = ""
+    @State private var rejectedLink: String?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -297,8 +372,16 @@ private struct PasteLinkSheet: View {
                         .listRowBackground(Fill.card)
                         .accessibilityLabel("Pairing link")
                 } footer: {
-                    Text("The link your Mac shows under the code, in Settings\u{00A0}▸ Devices.")
-                        .foregroundStyle(Palette.ink2)
+                    if rejectedLink == link {
+                        Label {
+                            Text("That is not a Realm pairing link.").foregroundStyle(Palette.ink)
+                        } icon: {
+                            Hugeicon("alert").foregroundStyle(Tone.failed.agentColor)
+                        }
+                    } else {
+                        Text("The link your Mac shows under the code, in Settings\u{00A0}▸ Devices.")
+                            .foregroundStyle(Palette.ink2)
+                    }
                 }
                 Section {
                     PasteButton(payloadType: String.self) { strings in
@@ -319,7 +402,7 @@ private struct PasteLinkSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", hugeicon: "close") { dismiss() }
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
@@ -333,7 +416,11 @@ private struct PasteLinkSheet: View {
     }
 
     private func pair() {
-        model.open(pairingText: link.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard (try? PairingLink.decode(link)) != nil else {
+            rejectedLink = link
+            return
+        }
+        submit(link)
         dismiss()
     }
 }
@@ -358,13 +445,13 @@ struct ScannerScreen: View {
             .ignoresSafeArea()
             VStack(spacing: 12) {
                 Label(notOurs ? "That code is not a Realm pairing code." : "Point the camera at the code on your Mac.",
-                      systemImage: notOurs ? "exclamationmark.triangle.fill" : "qrcode.viewfinder")
+                      hugeicon: notOurs ? "alert" : "qrcode.viewfinder")
                     .font(.body.weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 14)
-                    .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
+                    .padding(.horizontal, Spacing.twenty)
+                    .padding(.vertical, Spacing.sixteen)
+                    .background(Fill.floating, in: RoundedRectangle(cornerRadius: Radius.composer, style: .continuous))
                     .floatingLift()
                     .contentTransition(.opacity)
                 Button("Cancel") { dismiss() }

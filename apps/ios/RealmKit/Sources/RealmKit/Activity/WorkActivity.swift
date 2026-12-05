@@ -43,8 +43,7 @@ public struct WorkActivityContent: Codable, Hashable, Sendable {
         return Double(done) / Double(total)
     }
 
-    /// Amber is the activity's only colour, as it is the sidebar's: for needs you and failed.
-    public var isAmber: Bool { phase == .needsYou || phase == .failed }
+    public var showsStatusGlyph: Bool { phase == .needsYou || phase == .failed }
 
     /// The activity has ended on this state, and leaves the Lock Screen after `dismissal`.
     public var isFinal: Bool { endedAt != nil }

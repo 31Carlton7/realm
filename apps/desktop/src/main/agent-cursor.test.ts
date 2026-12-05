@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AGENT_CURSOR, AGENT_CURSOR_FORMS, AGENT_CURSOR_PALETTE, AGENT_MOTION, CURSOR_FORM_FOR_CSS, CursorSlots, cursorColour, cursorIdentity, FRAME_LABEL_JS, type CursorFormName } from "./agent-cursor";
 import { LINGER_MS } from "./computer-driving";
+import { readStyles, readTokens } from "../renderer/src/test-utils/read-styles";
 
 /** The page's own line-writer, evaluated here and never in the module: the renderer imports this
  *  module too, and its CSP (`script-src 'self'`) refuses `new Function`, which blanked the app. */
@@ -25,8 +26,8 @@ function repoFile(rel: string): string {
   for (let i = 0; i < 6; i++) { const p = join(dir, rel); if (existsSync(p)) return p; dir = dirname(dir); }
   throw new Error(`cannot locate ${rel} from ${process.cwd()}`);
 }
-const tokensCss = readFileSync(repoFile("apps/desktop/src/renderer/src/theme/tokens.css"), "utf8");
-const stylesCss = readFileSync(repoFile("apps/desktop/src/renderer/src/styles.css"), "utf8");
+const tokensCss = readTokens();
+const stylesCss = readStyles();
 
 describe("the agent cursor's number table", () => {
   /* Realm now has two indicators that coalesce a burst of agent acts into one continuous showing:
@@ -48,12 +49,11 @@ describe("the agent cursor's number table", () => {
     expect(travelled).toBeGreaterThanOrEqual(2);
   });
 
-  /* The mark SWAPS position, and the token that names that is `--dur-swap`. `--dur-move` is
+  /* The mark SWAPS position, and the token that names that is `--dur-pop`. `--dur-move` is
      "something travelling across the pane", and nothing travels: all three mouse events fire at the
      same point. Reaching for the longer duration would put the lie in the tokens rather than in the
      pixels, which is exactly the mutant this catches. */
   it("swaps rather than travels, and enters slower than it swaps", () => {
-    expect(AGENT_MOTION.swapMs).toBe(160);
     expect(AGENT_MOTION.swapMs).toBeLessThan(AGENT_MOTION.enterMs);
     expect(AGENT_MOTION.pressMs).toBeLessThan(AGENT_MOTION.swapMs);
   });
@@ -142,7 +142,7 @@ describe("the cursor forms", () => {
 /**
  * The mirror, kept honest.
  *
- * The marks are injected INTO a driven page, where `var(--dur-swap)` resolves to nothing at all — a
+ * The marks are injected INTO a driven page, where `var(--dur-pop)` resolves to nothing at all — a
  * `WebContentsView` composites above every pixel Realm's own stylesheet paints, so there is no way
  * to reach them from `styles.css`. `agent-cursor.ts` therefore copies the handful of values they
  * need, and copies drift: change a duration in `tokens.css` and the page keeps the old one silently
@@ -161,15 +161,14 @@ describe("the in-page marks mirror the app's motion ladder", () => {
 
   it("takes each duration from the token it is named after", () => {
     expect(AGENT_MOTION.pressMs).toBe(token("dur-press"));
-    expect(AGENT_MOTION.fastMs).toBe(token("dur-fast"));
-    expect(AGENT_MOTION.swapMs).toBe(token("dur-swap"));
+    expect(AGENT_MOTION.fastMs).toBe(token("dur-exit"));
+    expect(AGENT_MOTION.swapMs).toBe(token("dur-pop"));
     expect(AGENT_MOTION.enterMs).toBe(token("dur-enter"));
-    // `--dur-swap`, and emphatically not `--dur-move` — see the swap/travel test above.
     expect(AGENT_MOTION.swapMs).not.toBe(token("dur-move"));
   });
 
   it("takes the app's own ease-out, character for character", () => {
-    const m = tokensCss.match(/--ease-out-strong:\s*([^;]+);/);
+    const m = tokensCss.match(/--ease-out:\s*([^;]+);/);
     expect(m).toBeTruthy();
     expect(AGENT_MOTION.easeOutStrong).toBe(m![1]!.trim());
   });
@@ -180,7 +179,7 @@ describe("the in-page marks mirror the app's motion ladder", () => {
      viewport, and `styles.css` writes down why that difference decides the rate. */
   it("pulses at the in-flight ping's slow rate, not the 13px dot's", () => {
     expect(stylesCss).toContain(`--ring-rate: ${AGENT_MOTION.framePulseMs / 1000}s`);
-    expect(stylesCss).toMatch(/\.status-dot\[data-status="driving"\]::after \{ --ring: var\(--rl-accent\); --ring-rate: 0\.9s; \}/);
+    expect(stylesCss).toMatch(/\.status-dot\[data-status="driving"\]::after \{ --ring: var\(--accent\); --ring-rate: 0\.9s; \}/);
   });
 });
 

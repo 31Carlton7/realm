@@ -1,0 +1,290 @@
+
+
+/* ── Browser pane (Plan 11 W1) ─────────────────────────────────────────────
+   Chrome sits ABOVE the native WebContentsView; the view's bounds start below it. Every control is
+   an inline toolbar button — no DOM dropdowns (W2's no-overlay invariant starts here); the ⋯ menu is
+   the OS's, drawn by main above the window. */
+.browser-pane { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* No seam: below this sits a native view showing a page, which is white far more often than not.
+   A hairline between dark chrome and a white document is a line drawn along an edge that is already
+   the strongest tonal step in the window. */
+.browser-chrome { flex: none; display: flex; align-items: center; gap: 2px; height: 52px; padding: 0 8px 0 12px; }
+/* The mockup's compact ghost button (02 Browser new tab): a squircle that takes the raised edge under the pointer. */
+.browser-chrome .icon-btn { border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.browser-chrome .icon-btn:hover:not(:disabled) { box-shadow: var(--shadow-control); }
+.browser-address { position: relative; flex: 1; min-width: 0; display: flex; margin: 0 8px; }
+/* Focused, the field wears the app's accent ring (the global `:focus-visible`), not a recoloured
+   border: a 1px accent edge was one more way of drawing focus, and the only one in the window's chrome. */
+.browser-address-icon { position: absolute; inset-inline-start: 10px; top: 50%; translate: 0 -50%; color: var(--ink-3); pointer-events: none; }
+.browser-address input { flex: 1; min-width: 0; height: var(--h-md); padding: 0 10px 0 32px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); border: 0;
+  background: var(--fill-2); color: var(--ink); font-size: var(--t-body); line-height: var(--t-body-line); }
+.browser-address input:focus-visible { outline: none; box-shadow: var(--ring-focus-field); }
+.browser-address input::placeholder { color: var(--ink-3); }
+/* W4 action ticker: an inline strip in the chrome (never a dropdown — no-overlay rule). The text is
+   the permission card's wording; failures dim to danger. Capped so a long label never squeezes the
+   address bar out. */
+.browser-ticker { flex: none; display: flex; align-items: center; gap: 6px; margin-left: 8px; max-width: 40%; min-width: 0; }
+.browser-ticker-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-2); }
+.browser-ticker-text[data-failed] { color: var(--red); }
+.browser-ticker-time { flex: none; font-size: var(--t-micro); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* Plan 23 W4's blocked-download bar. A ROW between the chrome and the view host, never a floating
+   toast: the native view composites over anything inside its rectangle, so a toast there would be
+   invisible (W2's no-overlay invariant). Its height comes out of the view's, which the pane's
+   ResizeObserver already syncs. It has no fill of its own: it sits on the chrome's ground, like
+   `.browser-chrome` and `.browser-suggest`, so it reads as part of the toolbar track above it. */
+.browser-notice { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: var(--hairline-w) solid var(--line); }
+.browser-notice-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-2); }
+.browser-notice-text strong { font-weight: var(--t-weight-semibold); color: var(--ink); }
+/* Plan 26 W7b's find strip: the download bar's row, holding a field. A strip ABOVE the view like every
+   other one here, because nothing can be drawn over the page — the view gives up the strip's height.
+   Field, count and steps sit together, as in every find bar, rather than spread across the pane. */
+.browser-find { gap: 6px; padding: 4px 8px; }
+.browser-find-input { flex: 1; min-width: 0; max-width: 320px; height: 24px; padding: 0 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
+  border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); font-size: var(--t-small); }
+.browser-find-input::placeholder { color: var(--ink-3); }
+.browser-find-count { flex: none; min-width: 64px; font-size: var(--t-meta); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* Plan 26 W7c's suggestions: a strip under the address field and ABOVE the view, never a dropdown over
+   the page (W2.3) — the view gives up its height while the field is being typed in. Its rows hang from
+   the field's own edges (measured by the pane; the padding here is the fallback). In a row, the title
+   is what a person reads, so it keeps its width and the address beside it is the part that yields. */
+.browser-suggest { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 2px 8px 6px;
+  border-bottom: var(--hairline-w) solid var(--line); }
+.browser-suggest-row { display: flex; align-items: center; gap: 10px; min-width: 0; height: var(--h-md); padding: 0 10px;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); color: var(--ink); font-size: var(--t-body); line-height: var(--t-body-line); }
+.browser-suggest-row > svg { flex: none; color: var(--ink-2); }
+.browser-suggest-row[aria-selected="true"] { background: var(--fill-2); }
+.browser-suggest-q { color: var(--ink-2); }
+/* On a blank tab no page sits under the field, so the list is the mockup's popover hung from it. */
+.browser-suggest[data-float] { position: absolute; top: 46px; z-index: var(--z-local-overlay); gap: 0; padding: var(--sp-1-5); border-bottom: 0;
+  width: min(560px, 100%); background: var(--canvas); box-shadow: var(--shadow-float);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.browser-suggest-title { flex: 0 1 auto; max-width: 60%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.browser-suggest-search { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.browser-suggest-url { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+/* The placeholder the native view is bounds-synced onto. It paints NOTHING, so from the toolbar down
+   the pane is the session pane's ground — the one translucent sheet `.main` lays under every pane. It
+   was the opaque `--rl-panel` under a new tab, a device box and anything else with no page on it, and
+   beside the toolbar's translucent band that read as a lighter strip across the top of the pane on
+   every face, worst on a themed one. A page that has not drawn yet, or did not load, is not shown at
+   all (the view is hidden), so there is no blank white to match either.
+   While a page IS on screen it wears the view's own opaque white, so the sliver the view trails behind
+   during a resize never flashes the ground (research: do NOT debounce the sync; match the colours
+   instead). Pages are their own light world. At a device size (Plan 26 W7e) the view is narrower than
+   its host and white beside a white page would hide the device's edge, so the ground frames it. */
+.browser-view-host { position: relative; flex: 1; min-width: 0; min-height: 0; }
+.browser-view-host[data-page]:not([data-device]):not([data-yielded]) { background: #fff; }
+/* The strip the view gives up while the window's toasts hold its corner (`yieldViewTo`) shows the
+   pane's ground like the rest of the host: white under a toast would read as the page's foot, with
+   the toast stuck to it. */
+/* A blank tab's tools (NewTabPage): one column of rows, set high in the pane rather than centred in
+   it — the address field it continues is at the top, and a list floated to the middle of a tall
+   pane reads as an empty state rather than as the next thing to pick. Scrolls past a short pane. */
+.new-tab { position: absolute; inset: 0; overflow-y: auto; --fade-top-h: 24px; --fade-h: 28px; display: flex; flex-direction: column; align-items: center;
+  gap: 20px; padding: 98px 16px 24px; }
+.new-tab-section { width: min(360px, 100%); display: flex; flex-direction: column; }
+.new-tab-label { margin: 0; padding: var(--sp-1-5) 10px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); color: var(--ink-3); }
+.new-tab-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.new-tab-row { width: 100%; display: flex; align-items: center; gap: 10px; height: var(--h-md); padding: 0 10px;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-align: left;
+  transition: background-color var(--dur-hover) var(--ease-out-strong); }
+.new-tab-row > svg { flex: none; color: var(--ink-2); }
+.new-tab-row:hover:not(:disabled) { background: var(--fill-2); }
+.new-tab-row-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-tab-row > .new-tab-kbds { margin-left: auto; }
+.new-tab-kbds { display: inline-flex; gap: var(--sp-1); font-family: var(--font-ui); font-size: var(--t-body); line-height: var(--t-body-line); }
+.new-tab-kbd, .browser-suggest-end { font-family: var(--font-ui); display: inline-flex; align-items: center; justify-content: center; min-width: var(--h-xs); height: var(--h-xs); padding: 0 var(--sp-1-5);
+  font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-medium); letter-spacing: 0.01em; color: var(--ink-2); background: var(--fill-2); border-radius: var(--r-xs); }
+.browser-suggest-end { margin-left: auto; color: var(--ink-3); }
+/* A page that did not load (BrowserErrorPage), on the pane's ground like the new tab beside it, in the
+   shape every browser has taught: a glyph, what happened, why, what to try, the code, and Reload. One
+   left-aligned column at a reading measure, set a little above the middle of the pane — the address
+   that failed is already in the bar above it. Scrolls in a pane too short to hold it. Content, not
+   chrome: the code and the reason can be selected and copied. */
+.browser-error { position: absolute; inset: 0; overflow-y: auto; display: flex; --fade-top-h: 24px; --fade-h: 28px; container-type: inline-size; }
+.browser-error-body { margin: auto; width: min(480px, 100%); padding: 32px 24px 12%; display: flex; flex-direction: column; align-items: flex-start;
+  animation: rl-error-in var(--dur-enter) var(--ease-fade); }
+@keyframes rl-error-in { from { opacity: 0; } to { opacity: 1; } }
+.browser-error-title { margin: 20px 0 0; font-size: var(--t-title); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); color: var(--ink); text-wrap: balance; }
+.browser-error-reason { margin: 8px 0 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); text-wrap: pretty; }
+.browser-error-reason + .browser-error-reason { margin-top: 4px; }
+.browser-error-try { margin-top: 16px; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
+.browser-error-try p { margin: 0; }
+.browser-error-try ul { margin: 4px 0 0; padding-left: 20px; list-style: disc; }
+/* Mono, because it is machine state; the quiet tier, because it is for whoever wants to look it up. */
+.browser-error-code { margin: 16px 0 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-3); }
+.browser-error-reload { margin-top: 24px; }
+/* The runner under Reload (RunnerGame): the full column's width, its canvas on the pane's own ground
+   (the sky is left clear), its own words drawn on it while it is not running, and one row under it — Play,
+   the score, and Sound. Reload keeps the only filled button. Wider than the text's measure when the
+   pane has room — a runner sees further on a wider pane — centred under it. */
+.browser-runner { margin-top: 32px; width: min(720px, 100cqw - 48px); align-self: center; }
+.browser-runner-stage { position: relative; }
+/* A third as tall as it is wide, inside a band: the world is drawn to the height, so a wider pane
+   draws it bigger as well as further ahead. */
+.browser-runner-canvas { display: block; width: 100%; height: clamp(200px, calc(min(720px, 100cqw - 48px) / 3), 260px); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); touch-action: manipulation; }
+/* The ring says where the keys go while the game waits; a run in motion says it by itself. */
+.browser-runner-stage:not([data-state="running"]) .browser-runner-canvas:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+.browser-runner-canvas:focus-visible { outline: none; }
+.browser-runner-bar { margin-top: 12px; display: flex; align-items: center; gap: 12px; }
+.browser-runner-score { flex: 1; margin: 0; display: flex; gap: 12px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.browser-runner-best { color: var(--ink-3); }
+.browser-runner-sound[aria-pressed="false"] { color: var(--ink-2); }
+/* The first page on its way (BrowserConnecting): the mark, small, in the middle of the ground — held
+   back 600ms, a threshold rather than a rung (styles.test.ts names it), so that a page which answers
+   at once never shows it and the wait has to be one a person would notice before it says anything. */
+.browser-connecting { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 12%; pointer-events: none;
+  animation: rl-connecting-in var(--dur-fast) var(--ease-fade) 600ms both; }
+@keyframes rl-connecting-in { from { opacity: 0; } to { opacity: 1; } }
+/* The marks (BrowserErrorPage.tsx). Realm's flat mark is the accent's one appearance on the page; the
+   padlock is danger, because a certificate Realm will not trust is a state, not a mood. The mark fades
+   up once as it arrives. While a load is in flight it dims and a shimmer crosses it, looping until the
+   load settles, and the mark lights back up. The shimmer is the working label's (`.shimmer-text`):
+   quiet tone, full tone, and a core past it at the band's middle — the accent lifted toward white on
+   the dark face and taken deeper on the light one, where adding light to a pale mark on paper would
+   draw nothing. Only then: an error page can sit for hours, and a loop
+   that kept running under `opacity: 0` would spend a core on a pane nobody is looking at (the power
+   audit's finding, § Quiet). */
+.reach-mark, .lock-mark { flex: none; overflow: visible; }
+.lock-mark :is(path, rect) { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.reach-mark { color: var(--accent); --reach-shine: oklch(from var(--accent) .97 .04 h); }
+:root[data-mode="light"] .reach-mark { --reach-shine: oklch(from var(--accent) calc(l - .16) c h); }
+.reach-mark-shine { stop-color: var(--reach-shine); }
+.lock-mark { color: var(--red); }
+.reach-mark-shape { fill: currentColor; animation: rl-reach-in var(--dur-move) var(--ease-out-strong) backwards; transition: opacity var(--dur-swap) var(--ease-fade); }
+.reach-mark-glint { opacity: 0; }
+.reach-mark[data-busy] .reach-mark-shape { opacity: .35; }
+.reach-mark[data-busy] .reach-mark-glint { opacity: 1; animation: rl-reach-glint 1.4s linear infinite; }
+@keyframes rl-reach-in { from { opacity: 0; } }
+@keyframes rl-reach-glint { from { transform: translateX(0); } to { transform: translateX(64px); } }
+@media (prefers-reduced-motion: reduce) {
+  /* Simply drawn: nothing dims and nothing crosses it. The first page's mark goes altogether, since
+     a spinner frozen in place reads as a hang (A-L5) — the toolbar's Stop still says a load is on. */
+  .reach-mark[data-busy] .reach-mark-shape { opacity: 1; }
+  .reach-mark-glint, .browser-connecting { display: none; }
+}
+
+/* Socket down: slim fixed banner, above panes but below sheets/palette. */
+.conn-banner { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: var(--z-pane-popover); display: flex; align-items: center; gap: 12px;
+  padding: 5px 12px; border-radius: 0 0 var(--r-ctl) var(--r-ctl); corner-shape: var(--corner-sm);
+  background: color-mix(in srgb, var(--orange) 8%, var(--fill-1)); color: var(--orange); font-size: var(--t-meta); box-shadow: var(--shadow-float); -webkit-app-region: no-drag; }
+/* Something is wrong that waiting will not fix — a server that has given up, or one running the
+   wrong build. Danger rather than warning because the two ask for different things: warning means
+   hold on, danger means do something. */
+.conn-banner[data-tone="bad"] { background: color-mix(in srgb, var(--red) 8%, var(--fill-1)); color: var(--red); }
+/* The action keeps its words on one line; a long line beside it (a log's path) wraps instead. */
+.conn-banner button { flex: none; white-space: nowrap; color: inherit; font-weight: var(--t-weight-semibold); padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
+.conn-banner button:hover { background: var(--fill-2); }
+/* A system notice ARRIVES; it does not blink into being. The banner is drawn by something the user
+   did not ask for — the socket dropping — and a cut straight to a finished bar at the top of the
+   window reads as a repaint fault rather than as news. It enters on the transcript's own rung (§6:
+   --dur-enter, ease-out-strong), from the edge it hangs off, so the motion says where the thing came
+   from. Nothing fades OUT: the banner leaves because the condition cleared, and holding it on screen
+   to animate that would be the app lying for 180ms.
+   `translateX(-50%)` is the banner's own centring and has to be carried through every frame — a
+   keyframe that drops it slides the banner from the window's middle, which is the mutant here. */
+.conn-banner { animation: rl-notice-in var(--dur-enter) var(--ease-out-strong); }
+@keyframes rl-notice-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-6px); }
+  to { opacity: 1; transform: translateX(-50%); }
+}
+/* ── Design mode (50 Design mode): the toggle, the hairline under the bar, the inspector column ─────
+   The outline, handles, size tag and the glass path bar are drawn IN the page (browser-agent.ts), because
+   the native view composites over this DOM; only what sits beside the page lives here. */
+.browser-design-toggle { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2); font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); background: transparent; border: 0;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.browser-design-toggle:hover:not(:disabled) { color: var(--ink); box-shadow: var(--shadow-control); }
+.browser-design-toggle[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-tint); box-shadow: none; }
+.browser-design-toggle:disabled { opacity: .4; }
+.browser-chrome[data-design] { border-bottom: var(--hairline-w) solid var(--line); }
+.browser-body { flex: 1; display: flex; min-height: 0; }
+/* DevTools docked in the pane (DevToolsSplit; main's DevToolsDock draws them in a view of their own):
+   the page's host and DevTools' share the stage, at the foot or on the right. DevTools keep the size
+   they were left at, short of the page's least (`DOCK_MIN`), so a narrow pane still shows its page. */
+.browser-stage { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.browser-stage[data-devtools="right"] { flex-direction: row; }
+.browser-devtools-host { flex: 0 0 min(var(--devtools-size), calc(100% - 160px)); min-width: 0; min-height: 0; }
+/* The gutter between two native views is the pane's ground, the only place a press can land; the
+   pointer lights a hairline down its middle, as a pane divider lights. */
+.browser-devtools-split { position: relative; flex: 0 0 var(--sp-1); cursor: row-resize; outline-offset: -1px; }
+.browser-stage[data-devtools="right"] .browser-devtools-split { cursor: col-resize; }
+.browser-devtools-split::before { content: ""; position: absolute; inset: calc(50% - var(--hairline-w) / 2) 0 auto; height: var(--hairline-w); background: transparent;
+  transition: background-color var(--dur-hover) var(--ease-out-strong); }
+.browser-stage[data-devtools="right"] .browser-devtools-split::before { inset: 0 auto 0 calc(50% - var(--hairline-w) / 2); width: var(--hairline-w); height: auto; }
+.browser-devtools-split:hover::before { background: var(--line-strong); transition: none; }
+.dm-insp { width: 264px; flex: none; border-left: var(--hairline-w) solid var(--line); background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
+.dm-head { padding: 14px 16px 12px; }
+.dm-name { display: flex; align-items: center; gap: 8px; font: var(--t-weight-semibold) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+.dm-tagchip { font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); color: var(--accent-ink); background: var(--accent-tint); border-radius: var(--r-xs); padding: 3px 6px; }
+.dm-src { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-3); }
+.dm-sec { padding: 10px 16px 12px; border-top: var(--hairline-w) solid var(--line); }
+.dm-sec-t { display: flex; align-items: center; margin-bottom: 8px; font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.dm-r2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dm-r2 + .dm-r2, .dm-field + .dm-r2, .dm-r2 + .dm-field { margin-top: 6px; }
+.dm-field { display: flex; align-items: center; gap: 8px; height: var(--h-md); padding: 0 10px; min-width: 0; font-size: var(--t-small); color: var(--ink); background: var(--fill-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-field .hi { color: var(--ink-3); }
+.dm-k { width: 14px; text-align: center; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.dm-v { color: var(--ink); font-variant-numeric: tabular-nums; }
+.dm-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-quiet { color: var(--ink-2); }
+.dm-mono { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
+.dm-chev { margin-left: auto; color: var(--ink-3); }
+.dm-sw { width: 16px; height: 16px; flex: none; border-radius: var(--r-xs); box-shadow: var(--shadow-hairline); }
+.dm-sw[data-none] { background: repeating-conic-gradient(var(--fill-3) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
+.dm-note { margin-top: auto; padding: 12px 16px 14px; border-top: var(--hairline-w) solid var(--line); display: flex; align-items: center; gap: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.dm-note b { font-weight: var(--t-weight-medium); color: var(--ink-2); font-family: var(--font-mono); }
+.dm-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 0 24px; }
+.dm-tile { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-2); background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.dm-empty-title { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+.dm-empty-cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); max-width: 320px; }
+.dm-src, .dm-mono, .dm-note b { letter-spacing: normal; }
+
+/* Design mode, applying: the Ask box and versions bar docked under the page, and the running card. */
+.dm-dock { flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 12px; border-top: var(--hairline-w) solid var(--line); }
+.dm-ask { position: relative; width: 360px; max-width: 100%; display: block; background: var(--canvas); box-shadow: var(--shadow-raised);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+:root[data-mode="dark"] .dm-ask { background: linear-gradient(var(--fill-2), var(--fill-2)), var(--canvas); }
+.dm-ask-input { display: block; width: 100%; box-sizing: border-box; min-width: 0; padding: 12px 14px 2px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); background: transparent; border: 0; outline: 0; }
+.dm-ask-input::placeholder { color: var(--ink-3); }
+.dm-ask-ctl { display: flex; align-items: center; gap: 2px; padding: 4px 6px 6px; }
+.dm-ask-spacer { flex: 1; }
+.dm-target { display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 12px 0 10px; margin-left: 2px; font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--accent-ink); background: var(--accent-tint);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-send { width: var(--h-sm); height: var(--h-sm); display: flex; align-items: center; justify-content: center; gap: 6px; font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); padding: 0; border: 0; color: var(--on-media); background: var(--accent-fill); border-radius: var(--r-pill); corner-shape: round; }
+.dm-send:disabled { opacity: .4; }
+.dm-working { display: flex; align-items: center; gap: 8px; padding: 12px 14px 4px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.dm-working .spinner { color: var(--accent); }
+.dm-send.dm-stop { margin-left: auto; background: var(--ink); color: var(--canvas); }
+.dm-stopmark { width: 10px; height: 10px; border-radius: var(--r-xs); background: currentColor; }
+.dm-working-m { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.dm-model { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px; margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); background: var(--fill-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-said { padding: 2px 14px 12px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+/* Applying: the light sweep and dashed outline the page's own overlay draws are main's; the box carries the state here. */
+.dm-ask[data-applying] { outline: var(--hairline-w) solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: calc(var(--hairline-w) * -1); }
+.dm-versions { display: inline-flex; align-items: center; gap: 4px; padding: 4px; background: color-mix(in srgb, var(--canvas) 94%, transparent); box-shadow: var(--shadow-float);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+:root[data-mode="light"] .dm-versions { background: color-mix(in srgb, var(--canvas) 78%, transparent); }
+.dm-versions-lab { padding: 0 6px 0 8px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.dm-v-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-v-pill[data-on] { color: var(--ink); background: var(--fill-3); font-weight: var(--t-weight-medium); }
+.dm-v-pill .spinner { color: var(--accent); }
+.dm-v-btn { display: flex; align-items: center; justify-content: center; gap: 6px; font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-v-btn:disabled { opacity: .4; }
+.dm-v-rule { width: var(--hairline-w); height: 16px; margin: 0 2px; background: var(--line); }
+.dm-running { margin: 0 12px 12px; padding: 4px; background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.dm-running-h { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.dm-running-c { font-weight: var(--t-weight-regular); font-variant-numeric: tabular-nums; }
+.dm-ra { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-ra[data-on] { background: var(--accent-tint); }
+.dm-ra-b { flex: 1; min-width: 0; }
+.dm-ra-n { font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+.dm-ra-t { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-ra-m { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* One line per applied edit in the transcript, in the log's own register (mock: .dm-log .e). */
+.msg-design-edit { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 2px 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.msg-design-edit svg { color: var(--ink-3); flex: none; }
+.msg-design-edit b { font-weight: var(--t-weight-medium); color: var(--ink); }
+.msg-design-edit .was { color: var(--ink-3); text-decoration: line-through; }
+.msg-design-log { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 14px; }
+.msg-design-log .msg-design-edit { margin: 0; }

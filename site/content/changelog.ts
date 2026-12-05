@@ -21,6 +21,63 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v2-26-0",
+    title: "Realm v2.26.0",
+    date: "2026-12-01",
+    version: "v2.26.0",
+    area: "Release",
+    summary:
+      "Codex models that offer it now have an Ultra effort above Max in the model picker.",
+    short: "Ultra effort for Codex",
+    body: [
+      { kind: "p", text: "Codex models that offer it now have an Ultra effort above Max in the model picker." },
+      { kind: "h", text: "New" },
+      { kind: "ul", items: [
+        "**Ultra effort for Codex.** Codex lists a new level above max, ultra, on most of its models, and the effort slider in the model picker now offers it wherever a model's catalog does. GPT-6 Astra and GPT-5.6 Sol go up to Ultra, and GPT-6 Luna still stops at Max. Ultra wears Max's light: full heat, the faceted fill and the glowing knob. A teammate's effort can be set to Ultra too, and moving it from Ultra back to Max asks first, as any lowering does. Claude's models keep Low to Max, because Claude Code has no ultra effort. (#790)",
+      ] },
+      { kind: "h", text: "Improved" },
+      { kind: "ul", items: [
+        "Realm now runs the Claude Agent SDK 0.3.333, up from 0.3.322, with Claude Code 2.1.333 inside it. It adds no new model. (#789)",
+      ] },
+    ],
+  },
+  {
+    slug: "v2-25-2",
+    title: "Realm v2.25.2",
+    date: "2026-12-01",
+    version: "v2.25.2",
+    area: "Release",
+    summary:
+      "Settings ▸ Storage now counts only the Claude transcripts that belong to Realm.",
+    short: "Storage counts only Realm's transcripts",
+    body: [
+      { kind: "p", text: "Settings ▸ Storage now counts only the Claude transcripts that belong to Realm." },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "Settings ▸ Storage now counts only Realm's own Claude transcripts: those of its worktrees, its spaces' folders and the folders its Claude sessions ran in. Before, the row sized every Claude Code transcript on the Mac, from every project, so \"Realm keeps\" could name gigabytes that Realm never wrote. The row is now called \"Realm's Claude transcripts\". Its cleanup is unchanged and still deletes only the transcripts of worktrees Realm has removed. (#779)",
+      ] },
+    ],
+  },
+  {
+    slug: "v2-25-1",
+    title: "Realm v2.25.1",
+    date: "2026-12-01",
+    version: "v2.25.1",
+    area: "Release",
+    summary:
+      "The simulator pane takes taps and typing again, the quick chat opens on a double-tap of Option or Control, and a saved sign-in can be filled on the sign-in provider its site sends you to.",
+    short: "The simulator pane takes input again",
+    body: [
+      { kind: "p", text: "The simulator pane takes taps and typing again, the quick chat opens on a double-tap of Option or Control, and a saved sign-in can be filled on the sign-in provider its site sends you to." },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "The simulator pane no longer stays on \"Connecting the keyboard and touch\" with the picture drawing but no tap or key reaching the device. The latest serve-sim, which Realm runs to show the simulator, began refusing any connection that doesn't come from its own address, and Realm's window isn't one. Realm now gives that one connection serve-sim's own address, and only when Realm's own window opened it. A page or guide shown inside the window keeps its own address and is still refused. The bar goes to Live, and taps and typing reach the device. Realm now also runs one fixed serve-sim release, 0.1.49, the one this fix was checked on, so a new serve-sim release can't break the pane again without a change on Realm's side. (#780, #784, fixes #776)",
+        "Double-tapping Option or Control now opens the quick chat, on either side. Before, the double-tap could only be read on a Command key. The Right Option and Right Control choices in Settings ▸ Keys were on the \"Hold for assistant shortcuts\" row, which sets the assistant's shortcut key and never changed the double-tap. \"Key to double-tap\" is now a menu of seven: Left, Right or Either Command, and Left or Right Option or Control. Right Command already worked. (#782, fixes #777)",
+        "A saved sign-in can now be filled when its own site sends the browser pane on to a sign-in provider, like a school sign-in that goes to Microsoft. The providers are Microsoft, Google, Apple, JumpCloud, Okta, Duo and OneLogin. The card names the provider and the site that sent you there, and its second option reads \"Always allow on login.microsoftonline.com\", with the provider's own address. That answer is kept for that sign-in on that provider and shows in Settings ▸ Passwords. A fill into any other site's page is now refused before a card is shown. Before, the card could be approved and then nothing was filled. (#783, fixes #778)",
+      ] },
+    ],
+  },
+  {
     slug: "v2-25-0",
     title: "Realm v2.25.0",
     date: "2026-11-30",
