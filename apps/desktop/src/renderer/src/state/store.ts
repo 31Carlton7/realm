@@ -473,7 +473,7 @@ export type Api = TeammatesApi & {
   /** `cloud.*` — cloud machines (Settings ▸ Devices). Each answers the fresh status. */
   cloudStatus(): Promise<CloudStatus>;
   cloudChooseGcp(billingAccount: string, project: string | null): Promise<CloudStatus>;
-  cloudAddHost(provider: "gcp" | "blaxel", spaceId: string | null): Promise<CloudStatus>;
+  cloudAddHost(provider: "gcp" | "aws" | "blaxel", spaceId: string | null): Promise<CloudStatus>;
   cloudRemoveHost(id: string): Promise<CloudStatus>;
   layaStatus(): Promise<LayaStatus>;
   layaInstall(): Promise<LayaStatus>;
@@ -2511,7 +2511,7 @@ export type AppState = TeammatesSlice & {
   cloud: CloudStatus | null;
   loadCloud(): Promise<void>;
   chooseGcp(billingAccount: string, project: string | null): Promise<void>;
-  addCloudHost(provider: "gcp" | "blaxel"): Promise<void>;
+  addCloudHost(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
   removeCloudHost(id: string): Promise<void>;
   installLaya(): Promise<void>;
   setLayaMode(mode: LayaMode): Promise<void>;

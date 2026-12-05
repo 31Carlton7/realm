@@ -30,9 +30,9 @@ describe("CloudHostService", () => {
     expect(hosts.list()).toMatchObject([{ lastState: "failed", providerRef: null }]);
   });
 
-  it("refuses a provider this build cannot drive before writing anything", async () => {
+  it("refuses a provider it was not given before writing anything", async () => {
     const { hosts } = setup();
-    await expect(hosts.add("aws", null)).rejects.toThrow(/cannot run hosts on aws/);
+    await expect(hosts.add("blaxel", null)).rejects.toThrow(/cannot run hosts on blaxel/);
     expect(hosts.list()).toEqual([]);
   });
 

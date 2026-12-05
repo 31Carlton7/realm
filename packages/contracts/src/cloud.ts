@@ -134,6 +134,14 @@ export const CloudStatusSchema = z.object({
     spec: CloudHostSpecSchema,
     estimate: CloudEstimateSchema,
   }),
+  /** The account id the aws CLI is signed in to (null with `problem` saying why), and the shape and
+   *  price a new instance would have. */
+  aws: z.object({
+    account: z.string().nullable(),
+    problem: z.string().nullable(),
+    spec: CloudHostSpecSchema,
+    estimate: CloudEstimateSchema,
+  }),
   hosts: z.array(CloudHostSchema),
 });
 export type CloudStatus = z.infer<typeof CloudStatusSchema>;

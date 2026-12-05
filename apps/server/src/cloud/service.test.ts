@@ -1,9 +1,11 @@
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { describe, expect, it } from "vitest";
+import { CtlError } from "../ctl/errors";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { SettingsStore } from "../store/settings";
+import { AwsProvider, type Aws } from "./aws";
 import { BlaxelProvider } from "./blaxel";
 import { GcpProvider, type Gcloud } from "./gcp";
 import { CloudHostService } from "./hosts";
@@ -15,7 +17,7 @@ const ACCOUNTS = [
   { name: "billingAccounts/BBBBBB-222222-000000", displayName: "Old", open: false },
 ];
 
-function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null } = {}) {
+function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null } = {}) {
   const calls: string[] = [];
   const gcloud: Gcloud = async (args) => {
     const said = args.join(" ");
@@ -27,6 +29,20 @@ function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; f
     if (said.startsWith("compute instances create")) return [];
     throw new Error(`unexpected ${said}`);
   };
+  const awsCalls: string[] = [];
+  const aws: Aws = async (args) => {
+    const said = args.join(" ");
+    awsCalls.push(said);
+    if (said.startsWith("sts get-caller-identity")) {
+      if (answers.awsAccount === null) throw new CtlError("CLOUD_SIGNED_OUT", "Unable to locate credentials");
+      return { Account: answers.awsAccount ?? "000000000000" };
+    }
+    if (said.startsWith("ec2 describe-security-groups")) return { SecurityGroups: [{ GroupId: "sg-00000000000000001" }] };
+    if (said.startsWith("ec2 authorize-security-group-ingress")) return { Return: true };
+    if (said.startsWith("ec2 run-instances")) return { Instances: [{ InstanceId: "i-00000000000000001" }] };
+    throw new Error(`unexpected aws ${said}`);
+  };
+  const ec2 = new AwsProvider(aws);
   const db = openDatabase(join(tempDir("realm-cloud-"), "realm.db"));
   const settings = new SettingsStore(db);
   const gcp = new GcpProvider(gcloud, () => settings.get(GCP_PROJECT_KEY) as string | null);
@@ -38,8 +54,8 @@ function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; f
     return new Response(JSON.stringify(path.endsWith("/previews") ? { spec: { url: "https://h.preview.bl.run" } } : {}), { status: 200 });
   }) as typeof fetch;
   const blaxel = new BlaxelProvider(async () => ({ workspace: "ws-one", token: "tok" }), http);
-  const cloud = new CloudService({ gcloud, settings, gcp, blaxel, blaxelWorkspace, hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp, blaxel])) });
-  return { cloud, settings, calls, blaxelCalls };
+  const cloud = new CloudService({ gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp, ec2, blaxel])) });
+  return { cloud, settings, calls, blaxelCalls, awsCalls };
 }
 
 describe("CloudService", () => {
@@ -89,5 +105,19 @@ describe("CloudService", () => {
     const after = await cloud.add("blaxel", null);
     expect(after.hosts).toMatchObject([{ provider: "blaxel", lastState: "running", endpoint: { kind: "preview", url: "https://h.preview.bl.run" } }]);
     expect(blaxelCalls).toEqual(["POST /volumes", "POST /sandboxes", expect.stringMatching(/^POST \/sandboxes\/realm-[a-z0-9]+\/previews$/)]);
+  });
+
+  it("names the account the aws CLI is signed in to and the default instance's price, or says how to sign in", async () => {
+    const { cloud, awsCalls } = setup();
+    expect((await cloud.status()).aws).toMatchObject({ account: "000000000000", problem: null, spec: { size: "m7g.xlarge", diskGb: 100 }, estimate: { runningPerHour: 0.1682, pausedPerMonth: 8 } });
+    expect(awsCalls).toEqual(["sts get-caller-identity"]);
+    expect((await setup({ awsAccount: null }).cloud.status()).aws).toMatchObject({ account: null, problem: expect.stringMatching(/aws sso login/) });
+  });
+
+  it("adds an EC2 instance and lists it by region and instance id, with no endpoint until it joins the tailnet", async () => {
+    const { cloud, awsCalls } = setup();
+    const after = await cloud.add("aws", null);
+    expect(after.hosts).toMatchObject([{ provider: "aws", lastState: "running", providerRef: "us-east-1/i-00000000000000001", endpoint: null }]);
+    expect(awsCalls.filter((c) => c.startsWith("ec2"))).toEqual([expect.stringMatching(/^ec2 describe-security-groups/), expect.stringMatching(/^ec2 authorize-security-group-ingress/), expect.stringMatching(/^ec2 run-instances/)]);
   });
 });

@@ -73,6 +73,7 @@ import { createBrowserAgentProvider } from "./browsers/agent-tools";
 import { createComputerAgentProvider } from "./computer/agent-tools";
 import { DecisionLog } from "./laya/log";
 import { LayaService } from "./laya/service";
+import { aws, AwsProvider, type Aws } from "./cloud/aws";
 import { bl, blaxelAuth, BlaxelProvider, blaxelWorkspace, type BlaxelAuth } from "./cloud/blaxel";
 import { gcloud, GcpProvider, type Gcloud } from "./cloud/gcp";
 import { CloudHostService } from "./cloud/hosts";
@@ -931,6 +932,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   layaAutoInstall?: boolean;
   /** The gcloud that cloud machines are made through. Absent, the user's own `gcloud` on the PATH. */
   gcloud?: Gcloud;
+  /** The aws CLI that EC2 machines are made through. Absent, the user's own `aws` on the PATH. */
+  aws?: Aws;
   /** The Blaxel sign-in and API cloud sandboxes are made through. Absent, the user's own bl sign-in. */
   blaxel?: { auth: BlaxelAuth; workspace: () => string | null; http?: typeof fetch };
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
@@ -972,11 +975,13 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const gcloudCli = opts.gcloud ?? gcloud;
   const gcp = new GcpProvider(gcloudCli, () => { const p = settings.get(GCP_PROJECT_KEY); return typeof p === "string" ? p : null; });
   const cloudHosts = new CloudHostsStore(db);
+  const awsCli = opts.aws ?? aws;
+  const ec2 = new AwsProvider(awsCli);
   const blaxelWorkspaceOf = opts.blaxel?.workspace ?? (() => blaxelWorkspace());
   const blaxel = new BlaxelProvider(opts.blaxel?.auth ?? blaxelAuth(bl), opts.blaxel?.http);
   const cloud = new CloudService({
-    gcloud: gcloudCli, settings, gcp, blaxel, blaxelWorkspace: blaxelWorkspaceOf,
-    hosts: new CloudHostService(cloudHosts, new CloudProviders([gcp, blaxel])),
+    gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf,
+    hosts: new CloudHostService(cloudHosts, new CloudProviders([gcp, ec2, blaxel])),
   });
   const hostTokens = new HostTokens(opts.home);
   sessionsStore.catchUpReadMarksOnce(settings);
