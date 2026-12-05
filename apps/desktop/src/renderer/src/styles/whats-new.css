@@ -1,5 +1,5 @@
 /* What's new (components/WhatsNewSheet.tsx), ported from redesigns/56-whats-new.html + whats-new.css:
-   the deck layout's hero column, close, footer and buttons, with the release's own list on the right. */
+   the deck layout's hero column, close, footer and buttons, with the whole changelog as one list on the right. */
 .sheet-backdrop.wn-backdrop { backdrop-filter: blur(3px); }
 /* The mockup's light scrim (tokens.css --scrim, .32) is darker than the app's token, which every other sheet keeps. */
 :root[data-mode="light"] .sheet-backdrop.wn-backdrop { background: rgb(0 0 0 / .32); }
@@ -11,9 +11,7 @@
   grid-template-columns: 298px minmax(0, 1fr);
   width: min(1000px, calc(100vw - 48px));
   max-width: none;
-  height: fit-content;
-  min-height: min(652px, calc(100vh - 48px));
-  max-height: calc(100vh - 48px);
+  height: min(760px, calc(100vh - 48px));
   overflow: hidden;
   border-radius: var(--sq-xl);
   corner-shape: superellipse(var(--sq-k));
@@ -73,21 +71,22 @@
 }
 .wn button.wn-button:hover { background: color-mix(in srgb, var(--accent-fill) 80%, black); }
 
-.wn-body { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 72px var(--sp-8) var(--sp-6); }
-.wn-meta { margin: 0; color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line); font-variant-numeric: tabular-nums; }
-.wn-lede { margin-top: var(--sp-1); color: var(--ink-2); }
-.wn-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-top: var(--sp-4); }
-.wn-group + .wn-group { margin-top: var(--sp-4); }
-.wn-group h2 { margin: 0 0 var(--sp-1); font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); letter-spacing: -.018em; }
+.wn-body { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: var(--sp-12) var(--sp-8) var(--sp-6); }
+.wn-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.wn-notes + .wn-notes { margin-top: var(--sp-8); padding-top: var(--sp-8); border-top: .5px solid var(--line); }
+.wn-notes h2, .wn-notes h3, .wn-notes p { margin: 0; }
+.wn-notes-head h2 { font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
+.wn-notes-head time { display: block; color: var(--ink-3); font-size: var(--t-meta); line-height: var(--t-meta-line); }
+.wn-lede { margin-top: var(--sp-2); color: var(--ink-2); text-wrap: pretty; }
+.wn-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin-top: var(--sp-4); }
+.wn-card:first-child { grid-column: 1 / -1; }
+.wn-card h3 { margin-top: var(--sp-2); font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-semibold); }
+.wn-card p { color: var(--ink-2); font-size: var(--t-small); line-height: var(--t-small-line); }
+.wn-group { margin-top: var(--sp-4); }
+.wn-group h3 { margin-bottom: var(--sp-1); font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
 .wn-group ul { margin: 0; padding: 0; list-style: none; }
-.wn-group li {
-  padding: var(--sp-2);
-  border-radius: var(--sq-sm);
-  corner-shape: superellipse(var(--sq-k));
-  color: var(--ink-2);
-}
-.wn-group li > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.wn-group li:nth-child(odd) { background: var(--fill-1); }
+.wn-group li { padding-block: var(--sp-1-5); color: var(--ink-2); text-wrap: pretty; }
+.wn-group li > b { display: block; color: var(--ink); }
 .wn-group strong { font-weight: var(--t-weight-semibold); color: var(--ink); }
 .wn-group code { font-family: var(--font-mono); font-size: var(--t-small); }
 .wn-none { margin-top: var(--sp-4); color: var(--ink-2); }
@@ -95,6 +94,7 @@
 .wn .wn-footer a { color: var(--accent-ink); }
 
 @media (max-width: 940px) { .wn { grid-template-columns: minmax(190px, 29%) minmax(0, 1fr); } }
+@media (max-width: 760px) { .wn-cards { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 660px) {
   .wn { display: block; }
   .wn-hero { min-height: 188px; }
@@ -104,29 +104,17 @@
   .wn-body { padding: var(--sp-4); }
 }
 
-/* The paged product stages (components/whats-new-stages.tsx), ported from redesigns/whats-new.css. A release
-   with stages swaps the list column for .wn-deck; the mockup's font shorthands are written out here, since
-   the app's type tokens are sizes. */
+/* The product stages (components/whats-new-stages.tsx), ported from redesigns/whats-new.css: cards at the head
+   of a release with stages, and the tour. The mockup's font shorthands are written out here, since the app's
+   type tokens are sizes. */
 .wn { --wn-stage: color-mix(in srgb, var(--ink) 5%, var(--canvas)); --wn-ease: var(--dur-enter) var(--ease-out); }
 .wn button:focus-visible, .wn a:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
-.wn-deck h2, .wn-deck p, .wn-expanded h2, .wn-expanded p, .wn-film-caption h2, .wn-film-caption p { margin: 0; }
-.wn-deck h2, .wn-expanded h2, .wn-film-caption h2 { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: -.018em; }
-.wn-deck small { font-family: var(--font-ui); color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
-.wn-deck b { font-weight: var(--t-weight-semibold); }
+.wn-film-caption h2, .wn-film-caption p { margin: 0; }
+.wn-film-caption h2 { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: -.018em; }
 .wn-watch time { color: rgb(255 255 255 / .83); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
 .wn-end { margin-left: auto; color: var(--ink-2); }
 
-.wn-deck { min-width: 0; padding: 72px var(--sp-8) var(--sp-6); }
-.wn-slide { touch-action: pan-y; }
-.wn-caption { margin-top: var(--sp-4); }
 .wn-caption p { margin-top: var(--sp-1); color: var(--ink-2); }
-.wn-pager { display: flex; align-items: center; justify-content: center; gap: var(--sp-4); margin: var(--sp-4) 0 var(--sp-2); }
-.wn button.wn-icon:disabled { color: var(--ink-3); background: transparent; opacity: 1; }
-.wn-dots { display: flex; align-items: center; }
-.wn button.wn-dot { display: grid; width: 40px; height: var(--h-lg); place-items: center; border-radius: var(--r-pill); }
-.wn-dot i { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--ink-3); }
-.wn-dot[aria-current] i { width: 18px; background: var(--accent); }
-.wn-dot:hover i { background: var(--accent-ink); }
 
 .wn-stage {
   display: grid;
@@ -245,9 +233,9 @@
 .wn-filter-chip { background: var(--accent-tint); color: var(--accent-ink); }
 .wn-library-action b { color: var(--accent-ink); }
 
-/* The gallery (direction B) and the tour (direction C), ported from redesigns/whats-new.css. The base .wn above is
-   the deck's two columns; these two lay the sheet out as one. */
-.wn[data-layout="gallery"], .wn[data-layout="film"] { display: block; min-height: 0; }
+/* The tour (direction C), ported from redesigns/whats-new.css. The base .wn above is two columns; the tour lays
+   the sheet out as one. */
+.wn[data-layout="film"] { display: block; height: fit-content; max-height: calc(100vh - 48px); }
 .wn small { color: var(--ink-2); font-family: var(--font-ui); font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-regular); }
 .wn b { font-weight: var(--t-weight-semibold); }
 .wn time { font-variant-numeric: tabular-nums; }
@@ -264,47 +252,9 @@
 }
 .wn button.wn-watch { padding-inline: var(--sp-3); color: var(--on-media); background: rgb(7 18 39 / .71); border-radius: var(--r-pill); }
 .wn button.wn-watch:hover { background: rgb(7 18 39 / .86); }
-.wn[data-layout="gallery"] button.wn-icon[data-action="close"] { background: rgb(7 18 39 / .71); color: var(--on-media); }
 
-.wn[data-layout="gallery"] .wn-hero {
-  height: 160px;
-  background-position: 50% 46%;
-  background-image: linear-gradient(90deg, rgb(7 18 39 / .82), rgb(7 18 39 / 0) 78%), var(--wn-art);
-}
-.wn[data-layout="gallery"] .wn-release { padding: var(--sp-6); }
-.wn[data-layout="gallery"] .wn-release h1 { max-width: none; }
-.wn-gallery-body { padding: var(--sp-6); }
-.wn-gallery { display: grid; grid-template-columns: 1.16fr 1fr 1fr; gap: var(--sp-3); }
-.wn-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  text-align: left;
-  background: var(--fill-1);
-  border-radius: var(--sq-lg);
-  corner-shape: superellipse(var(--sq-k));
-}
-.wn-tile:hover { background: var(--fill-2); }
-.wn button.wn-tile-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-1);
-  min-height: var(--h-lg);
-  width: 100%;
-  height: 100%;
-  text-align: left;
-  padding: var(--sp-2) var(--sp-3);
-}
-.wn-tile-label::after { content: ""; position: absolute; inset: 0; }
-.wn-tile:has(.wn-tile-label:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
-.wn-tile-label .hi { color: var(--ink-2); }
-.wn-expanded .wn-stage { height: 352px; }
 .wn button.wn-back { width: fit-content; padding: 0 var(--sp-2); border-radius: var(--sq-sm); color: var(--accent-ink); }
 .wn button.wn-back:hover { background: var(--fill-2); }
-.wn-expanded .wn-back { margin-bottom: var(--sp-2); }
 
 .wn[data-layout="film"] { padding: var(--sp-6); }
 .wn-film-head { display: flex; align-items: center; min-height: var(--h-lg); margin-bottom: var(--sp-4); padding-right: var(--sp-12); }
@@ -347,10 +297,10 @@
 .wn button.wn-chapter[aria-current] { color: var(--accent-ink); background: var(--accent-tint); }
 .wn-tour-back { margin-top: var(--sp-2); }
 .wn-screen .wn-stage::before { content: none; }
-.wn-tile .wn-stage { flex: none; height: 176px; padding: var(--sp-2); border-radius: 0; }
-.wn-tile .wn-window { width: min(100%, 402px); zoom: .79; }
-.wn-tile:hover .wn-window { outline-color: var(--accent); }
-.wn-tile .wn-agent-report { display: none; }
+.wn-card .wn-stage { height: 176px; padding: var(--sp-2); }
+.wn-card:first-child .wn-stage { height: 240px; }
+.wn-card:not(:first-child) .wn-window { width: min(100%, 402px); zoom: .79; }
+.wn-card:not(:first-child) .wn-agent-report { display: none; }
 
 /* The tour's own animations: they play only while the tour does. */
 @media (prefers-reduced-motion: no-preference) {
@@ -376,11 +326,7 @@
 
 @media (prefers-reduced-motion: reduce) { .wn-stage .wn-window { animation: none; } }
 @media (max-width: 660px) {
-  .wn-deck { padding: var(--sp-4); }
   .wn-stage { height: 260px; }
   .wn-theater { grid-template-columns: minmax(0, 1fr); }
-  .wn-chapters, .wn-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wn-tile .wn-stage { height: 152px; }
-  .wn-pager { gap: var(--sp-1); }
-  .wn button.wn-dot { width: min(40px, calc((100vw - 168px) / var(--wn-stages))); }
+  .wn-chapters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

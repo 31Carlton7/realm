@@ -459,9 +459,11 @@ type UpdateState =
 interface UpdateStatus { version: string; state: UpdateState }
 /** Mirrors WhatsNew in main/whats-new.ts and ReleaseNotes in main/whats-new-notes.ts. */
 interface WhatsNewSpan { text: string; strong?: true; code?: true }
+interface WhatsNewRelease { version: string; date: string | null; groups: { title: string | null; items: WhatsNewSpan[][] }[]; tour?: string; image?: string; duration?: string; layout?: string }
 interface WhatsNew {
   version: string;
-  notes: { version: string; date: string | null; groups: { title: string | null; items: WhatsNewSpan[][] }[]; tour?: string; image?: string; duration?: string; layout?: string } | null;
+  notes: WhatsNewRelease | null;
+  earlier: WhatsNewRelease[];
   url: string;
 }
 /** Mirrors TccRow in main/tcc.ts — the Permissions tab's row payload. */

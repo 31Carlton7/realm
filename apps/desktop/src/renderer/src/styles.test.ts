@@ -1534,8 +1534,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       "--media-progress",
       // The tour's segment fill (components/whats-new-stages.tsx): how much of a chapter has played, set inline.
       "--progress",
-      // How many stages the What's new pager has a dot for (components/whats-new-stages.tsx), set inline.
-      "--wn-stages",
       // A space page's head tile (SpacePage.tsx): the space's colour, set inline beside `color`
       // because the painter cannot read `currentcolor`.
       "--space-tint",
@@ -6164,11 +6162,6 @@ describe("an MCP row's server name", () => {
     const dots = [...css.matchAll(/([^{}]*\.tool-server[^{}]*::after)\s*\{/g)].map((m) => m[1]!.trim());
     expect(dots).toEqual([".tool-server:not(:last-child)::after"]);
   });
-});
-
-/* THE mutant: a number written back into the divisor, which goes stale the next time a release's stages change. */
-it("shares a narrow window's width between the What's new dots by the number of stages there are", () => {
-  expect(bodiesFor(".wn button.wn-dot").join(" ")).toContain("width: min(40px, calc((100vw - 168px) / var(--wn-stages)))");
 });
 
 describe("the Schedule a task modal's fields", () => {

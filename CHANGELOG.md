@@ -30,7 +30,7 @@ Most of Realm is redrawn: a new window, prompter and transcript, with tool calls
 - **A new tab page in the browser pane.** It has a compact address field, a Tools list with each tool's keys, and suggestions that hang under the field.
 - **The meeting assistant at the notch.** The meeting assistant hangs from the top centre of the main display, dark and see-through. Show, Listen and Answer now open it with the keyboard, so what you type goes to the assistant and not to the app in front. Settings ▸ Keys ▸ From anywhere ▸ "Typing goes to the open assistant" turns that off.
 - **Quick chat as one capsule.** The quick chat opens as one small bar in the bottom-right corner of the display. An answer stands over the bar as a pill, and a conversation card grows up out of it.
-- **A new What's new.** After an update, a sheet shows the release as pages you can step through, with its list of changes and a tour you can play.
+- **A new What's new.** After an update, a sheet shows one list you scroll, with this release's changes at the top and every earlier release under them. This release also has a tour you can play.
 
 ### Improved
 
