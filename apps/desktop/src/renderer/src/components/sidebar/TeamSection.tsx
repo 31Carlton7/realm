@@ -81,26 +81,26 @@ function TeamGroup({ spaceId, name, members, drag }: { spaceId: string; name: st
   const said = `${name}, ${members.length} teammate${members.length === 1 ? "" : "s"}${waiting ? `, ${waiting} need${waiting === 1 ? "s" : ""} you` : ""}`;
   return (
     <>
-      <div className="item sb-row sb-team-group" data-actions="0" data-drag-over={over || undefined}
-        onDragOver={(e) => { if (drag.dragging) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); drag.drop({ group: name }); }}
-        onContextMenu={(e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); }}>
-        {renaming
-          ? <GroupNameInput name={name} onDone={rename} />
-          : (
-            <button type="button" className="item-row sb-caption" aria-expanded={!folded} aria-label={said} data-tip="clipped"
-              onClick={() => run(() => setTeamGroupFolded(spaceId, name, !folded))}>
-              <span className="item-title" data-tip-text>{name}</span>
-              <span className="sb-caret" data-open={!folded || undefined}><Icon name="chevronRight" size={12} /></span>
-              {folded && waiting > 0 && <span className="item-trail"><span className="status-dot item-status" data-status="waiting_permission" /></span>}
-            </button>
-          )}
-        {menuAt && <Menu at={menuAt} label={name} onClose={() => setMenuAt(null)} items={[
-          { label: "Rename group…", icon: <Icon name="edit" size={16} />, onSelect: () => setRenaming(true) },
-          { label: folded ? "Show its teammates" : "Fold it", onSelect: () => run(() => setTeamGroupFolded(spaceId, name, !folded)) },
-        ]} />}
-      </div>
-      {!folded && <div className="sb-team-members">{members.map((t) => <TeammateRow key={t.id} teammate={t} drag={drag} />)}</div>}
+        <div className="item sb-row sb-team-group" data-actions="0" data-drag-over={over || undefined}
+          onDragOver={(e) => { if (drag.dragging) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); drag.drop({ group: name }); }}
+          onContextMenu={(e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); }}>
+          {renaming
+            ? <GroupNameInput name={name} onDone={rename} />
+            : (
+              <button type="button" className="item-row sb-caption" aria-expanded={!folded} aria-label={said} data-tip="clipped"
+                onClick={() => run(() => setTeamGroupFolded(spaceId, name, !folded))}>
+                <span className="item-title" data-tip-text>{name}</span>
+                <span className="sb-caret" data-open={!folded || undefined}><Icon name="chevronRight" size={12} /></span>
+                {folded && waiting > 0 && <span className="item-trail"><span className="status-dot item-status" data-status="waiting_permission" /></span>}
+              </button>
+            )}
+          {menuAt && <Menu at={menuAt} label={name} onClose={() => setMenuAt(null)} items={[
+            { label: "Rename group…", icon: <Icon name="edit" size={16} />, onSelect: () => setRenaming(true) },
+            { label: folded ? "Show its teammates" : "Fold it", onSelect: () => run(() => setTeamGroupFolded(spaceId, name, !folded)) },
+          ]} />}
+        </div>
+        {!folded && <div className="sb-team-members">{members.map((t) => <TeammateRow key={t.id} teammate={t} drag={drag} />)}</div>}
     </>
   );
 }
