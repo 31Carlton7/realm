@@ -70,13 +70,15 @@ layer. Check the painted blur in the built app with detailed artwork behind it.
 - App icon: `resources/icon-src/`
 - The mark is a cube lying on its side with a doorway cut through its right wall
   (`resources/icon-src/mark.mjs`): a space, and the way into it. It is flat, drawn two ways. Where the
-  brand is the subject — the app icon, the boot mark, onboarding — it is three planes, the top
-  `#9cc1ff`, the left wall `#4f8cf5`, the right wall `#2457c4`, with the doorway knocked out so what is
-  behind the mark shows through. Everywhere small — a glyph, a loading state, the menu bar's template
-  image — it is the silhouette in one ink (`mark-flat.svg`, `currentColor`; `RealmMark.tsx` in the
-  renderer), because three tones blur into one at that size. A loading mark dims and a glint crosses
-  it, the boot mark's sweep at the same tempo; under Reduce motion it is simply drawn. Every drawing of
-  the mark is written from that one file.
+  brand is the subject — the app icon, the boot mark, onboarding, a pane waiting on its first answer —
+  it is three planes, the top `#9cc1ff`, the left wall `#4f8cf5`, the right wall `#2457c4`, with the
+  doorway knocked out so what is behind the mark shows through. Everywhere small — a glyph, the menu
+  bar's template image — it is the silhouette in one ink (`mark-flat.svg`, `currentColor`;
+  `RealmMark.tsx` in the renderer), because three tones blur into one at that size. While Realm or a
+  pane loads, a white glow crosses the blue mark (`LoadingMark.tsx`, and the boot mark's sweep at the
+  same tempo), clipped to it and blooming only where it crosses: a sweep at half strength read as a
+  paler blue rather than light (the owner, 12-05: "it's a blue shimmer… should be a white glow"). Under
+  Reduce motion the mark is simply drawn. Every drawing of the mark is written from that one file.
 - The app icon is the three-plane mark on a near-black body (`#15161a`), one look that holds in a
   light Dock and a dark one. It and its eight Dock alternates (the shaded mark in eight colourings)
   are one vector drawing (`resources/icon-src/icons.mjs`), rendered natively at every size. The body
@@ -1973,6 +1975,12 @@ state change.
   that lights while it narrows and says so as a chip by the tabs, undone from there: a list that is
   shorter than it should be has to say why. The toolbar rides under the page's head, in the column,
   and scrolls away with it.
+- A folder in a list of files opens in place, as the Finder opens one in its window, never by handing
+  it to the Finder (the owner, 12-05). The Library home shows the folder's folders and files where its
+  lists were, with Back and Forward through the folders shown and a crumb up to the Library; Show in
+  Finder stays in the menu for the folder on screen. That head is one row — where you are, a compact
+  search with its Filter and Sort, the view switch, the actions — and only a pane too narrow for it
+  gives the search a short row of its own (the owner, 12-05: the search was "far too wide").
 - A documents pane with nothing open is a home, not a void: what this session made and was given,
   then the space's meetings, then the Library's, under one search that also reaches the checkout's
   own names, and a New that

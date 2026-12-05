@@ -692,7 +692,7 @@ describe("the documents home's first look", () => {
   it("holds its scroller to the room the pane has, so the list and the grid scroll", async () => {
     // jsdom lays nothing out, so the cascade is read instead. THE MUTANT is the bug as shipped: the
     // Library page's `.library-items .lib-scroll { flex: 1 0 auto }` out-weighing the home's own rule,
-    // which grew the scroller to its content and left nothing to scroll. scroll-live.mjs measures it.
+    // which grew the scroller to its content and left nothing to scroll. docs-library-live.mjs measures it.
     const { store } = await mount({ artifacts: [art("a1", "lead", "plan.md", 100)] });
     for (const view of ["list", "grid"] as const) {
       await act(() => store.getState().setDocumentsView(view));

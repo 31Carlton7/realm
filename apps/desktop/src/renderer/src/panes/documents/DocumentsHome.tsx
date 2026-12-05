@@ -275,6 +275,8 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const folderFiles = useMemo(() => insideShown && shapeFiles(insideShown.files, browse), [insideShown, browse]);
   const folderFolders = insideShown && unnarrowed ? insideShown.folders : [];
 
+  /* Every file on screen, in the order it reads. */
+  const everyFile = inFolder ? folderFiles ?? [] : [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])];
   const attached = useMemo(() => new Set((pending ?? []).map((a) => a.path)), [pending]);
   const attach = (f: HomeFile) => (sessionId && f.abs ? {
     on: attached.has(f.abs),
@@ -295,8 +297,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const open = (f: HomeFile) => {
     if (opensHere(f)) { onOpen(paneTabOf(f)!); return; }
     if (!f.abs) return;
-    const listed = inFolder ? folderFiles ?? [] : [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])];
-    const beside = listed.filter((x) => x.abs && !opensHere(x));
+    const beside = everyFile.filter((x) => x.abs && !opensHere(x));
     openViewer({
       files: beside.map((x) => ({ path: x.abs!, name: x.name, from: x.from, inPane: inPane(x) })),
       index: Math.max(0, beside.findIndex((x) => x.key === f.key)), sessionId, spaceId,
@@ -399,7 +400,6 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
       </div>
     );
   };
-  const everyFile = inFolder ? folderFiles ?? [] : [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])];
   const count = everyFile.length + (inFolder ? folderFolders.length : folders.length);
   const fresh = everyFile.filter((f) => f.facts?.isNew).length;
   const unfiltered = inFolder ? insideShown?.files ?? [] : [...(sections?.session ?? []), ...(sections?.meetings ?? []), ...(sections?.library ?? []), ...(sections?.checkout ?? [])];
