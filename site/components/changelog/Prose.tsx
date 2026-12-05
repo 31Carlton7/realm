@@ -22,10 +22,10 @@ export function inline(text: string): ReactNode[] {
 
 /** An entry's body, block by block. Section heads carry the ids `outline` gives them, so a table of
  *  contents built from the same blocks links to them. */
-export function Prose({ blocks }: { blocks: Block[] }) {
+export function Prose({ blocks, story = false }: { blocks: Block[]; story?: boolean }) {
   const ids = new Map(outline(blocks).map((section) => [section.index, section.id]))
   return (
-    <div className={styles.prose}>
+    <div className={`${styles.prose} ${story ? styles.story : ""}`}>
       {blocks.map((block, key) => {
         switch (block.kind) {
           case "p":

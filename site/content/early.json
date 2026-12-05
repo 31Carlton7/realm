@@ -1,24 +1,4 @@
 {
-  "access": {
-    "w": 264,
-    "h": 274
-  },
-  "computer-phone": {
-    "w": 412,
-    "h": 935
-  },
-  "computer": {
-    "w": 778,
-    "h": 535
-  },
-  "lead-phone": {
-    "w": 394,
-    "h": 600
-  },
-  "lead": {
-    "w": 760,
-    "h": 545
-  },
   "session-phone": {
     "w": 401,
     "h": 355
@@ -27,40 +7,60 @@
     "w": 1083,
     "h": 380
   },
-  "phone": {
-    "w": 402,
-    "h": 486
+  "design-apply": {
+    "w": 1440,
+    "h": 901
   },
-  "picker": {
-    "w": 420,
-    "h": 502
-  },
-  "prompter-phone": {
-    "w": 339,
-    "h": 228
-  },
-  "prompter": {
-    "w": 504,
-    "h": 161
-  },
-  "library-phone": {
-    "w": 430,
-    "h": 684
+  "design-pick": {
+    "w": 1440,
+    "h": 901
   },
   "library": {
-    "w": 1068,
-    "h": 684
+    "w": 1200,
+    "h": 750
+  },
+  "phone": {
+    "w": 402,
+    "h": 874
   },
   "simulator": {
-    "w": 350,
-    "h": 790
+    "w": 1200,
+    "h": 751
   },
-  "subagents-phone": {
-    "w": 390,
-    "h": 318
+  "space": {
+    "w": 1200,
+    "h": 750
   },
   "subagents": {
-    "w": 735,
-    "h": 318
+    "w": 1200,
+    "h": 751
+  },
+  "design-apply-light": {
+    "w": 1440,
+    "h": 901
+  },
+  "design-pick-light": {
+    "w": 1440,
+    "h": 901
+  },
+  "library-light": {
+    "w": 1200,
+    "h": 750
+  },
+  "phone-light": {
+    "w": 402,
+    "h": 874
+  },
+  "simulator-light": {
+    "w": 1200,
+    "h": 751
+  },
+  "space-light": {
+    "w": 1200,
+    "h": 750
+  },
+  "subagents-light": {
+    "w": 1200,
+    "h": 751
   }
 }

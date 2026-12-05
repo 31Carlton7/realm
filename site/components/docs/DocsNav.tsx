@@ -15,8 +15,8 @@ export type NavGroup = { title: string; pages: { slug: string; title: string }[]
  * no column to give it, so it folds into one control at the head of the page that names where the
  * reader is and opens the whole map in place; following a link folds it again.
  *
- * The marking is the changelog's rail (components/changelog/Rail): a hairline down the list with the
- * accent's tick against the current row, so the site has one way of saying "you are here".
+ * It is set as the 3.0 design's "On this page" (components/changelog/Contents): a label in ink over
+ * quiet links, the current one in ink.
  */
 export function DocsNav({ groups }: { groups: NavGroup[] }) {
   const path = usePathname() ?? ""
@@ -34,7 +34,7 @@ export function DocsNav({ groups }: { groups: NavGroup[] }) {
           aria-expanded={open}
           aria-controls="docs-map"
           onClick={() => setOpenOn(open ? null : path)}
-          className="row-link flex min-h-12 w-full items-center justify-between gap-4 rounded-[12px] bg-canvas px-4 text-left [--row-hover:var(--color-surface)]"
+          className="row-link flex min-h-12 w-full items-center justify-between gap-4 rounded-[14px] bg-panel px-4 text-left [--row-hover:var(--color-surface)]"
         >
           <span className="min-w-0">
             <span className="block text-[13px] text-ink-2">Docs</span>
@@ -53,16 +53,16 @@ export function DocsNav({ groups }: { groups: NavGroup[] }) {
 function Map({ groups, current }: { groups: NavGroup[]; current: string }) {
   return (
     <div className="space-y-5">
-      <ol className="relative border-l border-line">
+      <ol>
         <Row href="/docs" label="Overview" here={current === ""} />
       </ol>
       {groups.map((group, index) => (
         <div key={group.title}>
           {/* Not a heading: the map comes before the page's h1, and its groups are labels for lists. */}
-          <p id={`docs-group-${index}`} className="mb-1 text-[13px] font-[500] text-ink">
+          <p id={`docs-group-${index}`} className="text-[14px] leading-[20px] font-[600] text-ink">
             {group.title}
           </p>
-          <ol aria-labelledby={`docs-group-${index}`} className="relative border-l border-line">
+          <ol aria-labelledby={`docs-group-${index}`} className="mt-1.5">
             {group.pages.map((doc) => (
               <Row key={doc.slug} href={`/docs/${doc.slug}`} label={doc.title} here={doc.slug === current} />
             ))}
@@ -75,12 +75,11 @@ function Map({ groups, current }: { groups: NavGroup[]; current: string }) {
 
 function Row({ href, label, here }: { href: string; label: string; here: boolean }) {
   return (
-    <li className="relative">
-      <span aria-hidden className={`absolute top-1/2 -left-px h-4 w-px -translate-y-1/2 bg-accent ${here ? "opacity-100" : "opacity-0"}`} />
+    <li>
       <Link
         href={href as Route}
         aria-current={here ? "page" : undefined}
-        className={`flex min-h-11 items-center py-1 pl-4 text-[15px] leading-[1.35] transition-colors duration-150 ease-out hover:text-ink hover:duration-220 hover:ease-spring lg:min-h-8 lg:text-[14px] ${here ? "text-ink" : "text-ink-2"}`}
+        className={`flex min-h-11 items-center text-[14px] leading-[1.35] hover:text-ink hover:underline lg:min-h-10 ${here ? "font-[500] text-ink" : "text-ink-2"}`}
       >
         <span className="min-w-0 text-pretty">{label}</span>
       </Link>

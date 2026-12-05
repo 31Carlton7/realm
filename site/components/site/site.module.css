@@ -1,0 +1,164 @@
+/* The 3.0 site's shared parts, ported from realm-3-0-design/site/common/site.css: the type steps, the
+   buttons, the header and foot, the column, the panels and the frame a capture sits in. The colours
+   are the tokens in app/globals.css. */
+
+/* Squircle at 60 % smoothing where the engine has corner-shape; a plain radius elsewhere. */
+.sqSm { border-radius: var(--r-sm); }
+.sqMd { border-radius: var(--r-md); }
+.sqLg { border-radius: var(--r-lg); }
+.sqXl { border-radius: var(--r-xl); }
+.sqPanel { border-radius: var(--r-panel); }
+@supports (corner-shape: superellipse(2)) {
+  .sqSm { border-radius: calc(var(--r-sm) * 1.6); corner-shape: superellipse(var(--sq-k)); }
+  .sqMd { border-radius: calc(var(--r-md) * 1.6); corner-shape: superellipse(var(--sq-k)); }
+  .sqLg { border-radius: calc(var(--r-lg) * 1.6); corner-shape: superellipse(var(--sq-k)); }
+  .sqXl { border-radius: calc(var(--r-xl) * 1.6); corner-shape: superellipse(var(--sq-k)); }
+  .sqPanel { border-radius: calc(var(--r-panel) * 1.6); corner-shape: superellipse(var(--sq-k)); }
+}
+
+/* ---------- Type ---------- */
+.display { font-weight: 600; font-size: clamp(44px, 5vw, 72px); line-height: 1.05; letter-spacing: -0.045em; text-wrap: balance; }
+.h2 { font-weight: 600; font-size: clamp(32px, 3.4vw, 48px); line-height: 1.1; letter-spacing: -0.035em; text-wrap: balance; }
+.h3 { font-weight: 550; font-size: 24px; line-height: 32px; letter-spacing: -0.025em; }
+.lede { font-size: 20px; line-height: 28px; letter-spacing: -0.015em; color: var(--ink-2); text-wrap: pretty; }
+.body { font-size: 16px; line-height: 24px; color: var(--ink-2); text-wrap: pretty; }
+.meta { font-size: 14px; line-height: 20px; color: var(--ink-3); }
+.mono { font-family: var(--font-mono); letter-spacing: 0; }
+
+/* ---------- Buttons: primary, secondary and ghost, at lg and md ---------- */
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px;
+  border: 0; cursor: pointer; white-space: nowrap; color: var(--ink); background: transparent;
+  font: 500 15px/20px var(--font-sans); letter-spacing: -0.01em;
+  transition: background-color var(--dur-press) var(--ease-out-strong), filter var(--dur-press) var(--ease-out-strong);
+}
+.btn svg { width: 16px; height: 16px; flex: none; }
+.primary { background: var(--accent-fill); color: #fff; box-shadow: var(--shadow-control-fill); }
+.primary:hover { filter: brightness(1.08); }
+.primary:active { filter: brightness(0.92); transition-duration: 0ms; }
+.secondary { background: var(--fill-2); box-shadow: var(--shadow-control); backdrop-filter: blur(16px) saturate(1.6); }
+.secondary:hover { background: var(--fill-3); }
+.ghost { color: var(--ink-2); padding: 0 12px; }
+.ghost:hover { background: var(--fill-2); color: var(--ink); }
+.md { height: 32px; padding: 0 12px; font-size: 14px; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Header ---------- */
+.siteHead {
+  position: fixed; inset: 0 0 auto 0; z-index: 20; height: 64px;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 32px;
+  color: var(--ink);
+  transition: background-color 200ms var(--ease-fade), box-shadow 200ms var(--ease-fade), backdrop-filter 200ms;
+}
+.siteHead[data-scrolled] { background: var(--header); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 0.5px 0 var(--line-strong); }
+.brand { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; font-size: 17px; letter-spacing: -0.02em; }
+.brandMark { width: 22px; height: 26px; flex: none; }
+.ver { font: 500 11px/20px var(--font-mono); letter-spacing: 0; color: var(--ink-2); background: var(--fill-2); padding: 0 6px; border-radius: var(--r-xs); }
+.siteNav { display: flex; align-items: center; gap: 4px; }
+.link { height: 44px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: var(--r-sm); color: var(--ink-2); font-size: 14px; font-weight: 500; transition: background-color var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
+.link:hover { background: var(--fill-2); color: var(--ink); transition-duration: 0ms; }
+.link[aria-current] { color: var(--ink); }
+.siteNav .btn { height: 44px; }
+.siteNav .primary { padding-inline: 14px; }
+.modeBtn { width: 44px; height: 44px; padding: 0; justify-content: center; margin: 0; }
+.moon { display: none; }
+:global([data-mode="dark"]) .modeBtn .sun { display: none; }
+:global([data-mode="dark"]) .modeBtn .moon { display: block; }
+
+/* ---------- The column, panels and captures ---------- */
+.wrap {
+  width: min(var(--column), calc(100% - 2 * var(--gutter)));
+  margin-inline: auto;
+}
+
+.panel {
+  position: relative;
+  margin: 0 var(--gutter) var(--gutter);
+  background: var(--panel);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.shot {
+  position: relative;
+  overflow: hidden;
+  background: var(--canvas);
+  margin: 0;
+}
+
+.shot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--line);
+  pointer-events: none;
+}
+
+.shot img { display: block; width: 100%; height: auto; }
+
+/* ---------- Foot ---------- */
+.siteFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 24px 40px;
+  padding-block: 42px;
+}
+
+.footLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+
+.footLinks a, .textLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.footLinks a:hover, .textLink:hover { color: var(--ink); text-decoration: underline; }
+.footLinks a:focus-visible, .textLink:focus-visible, .brand:focus-visible, .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 980px) {
+  .siteHead { height: 64px; padding-inline: 16px; }
+  .siteHead .brand { gap: 7px; }
+  .brandMark { width: 19px; height: 23px; }
+  .siteNav { gap: 0; }
+  .link { padding-inline: 8px; }
+  .navProduct, .navDocs { display: none !important; }
+  .siteFoot { padding-block: 26px; gap: 12px; }
+  .footLinks { width: 100%; }
+}
+
+@media (max-width: 520px) {
+  .siteHead .ver { display: none; }
+}
+@media (max-width: 365px) {
+  .siteNav:has(.navChangelog[aria-current]) .navBlog,
+  .siteNav .navChangelog:not([aria-current]) { display: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .siteHead[data-scrolled] { background: var(--ground); backdrop-filter: none; }
+  .secondary { backdrop-filter: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .siteHead, .link { transition: none; }
+}
+
+/* ---------- A page past the landing one ---------- */
+.subpage {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.subpage > footer { margin-top: auto; }
+
+/* An index (the changelog, the blog, a missing page) starts on a wash of blue that settles into the ground. */
+.wash {
+  background: linear-gradient(177deg, var(--index-wash), var(--ground) 480px);
+}

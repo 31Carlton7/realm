@@ -1,38 +1,36 @@
-import { inline } from "@/components/changelog/Prose"
+import u from "@/components/site/site.module.css"
 import { comparison } from "@/content/home"
 
 import s from "./landing.module.css"
 
-/** The same jobs done in Realm and in a terminal. On a phone each row stacks, and its cells name their column. */
+/** The same jobs done in Realm and in a terminal, one row each, the Realm column on a faint fill. */
 export function Compare() {
   return (
-    <section className={s.compare} aria-labelledby="compare-title">
-      <div className={s.column}>
-        <h2 className={s.h2} id="compare-title">
-          <span className={s.h2Quiet}>Realm and the terminal.</span> The same agents, with the work around them kept in one
-          place.
+    <section className={`${u.wrap} ${s.comparison}`} aria-labelledby="compare-title">
+      <div className={s.comparisonHead}>
+        <h2 className={u.h2} id="compare-title">
+          Realm and the terminal.
         </h2>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">
-                <span className="sr-only">Task</span>
-              </th>
-              <th scope="col">In Realm</th>
-              <th scope="col">In a terminal</th>
-            </tr>
-          </thead>
-          <tbody>
-            {comparison.map(({ task, realm, terminal }) => (
-              <tr key={task}>
-                <th scope="row">{task}</th>
-                <td data-label="In Realm:">{inline(realm)}</td>
-                <td data-label="In a terminal:">{inline(terminal)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <p className={u.lede}>The same coding agents, with two ways to work with them.</p>
       </div>
+      <table aria-labelledby="compare-title">
+        <thead>
+          <tr>
+            <th scope="col">Task</th>
+            <th scope="col">Realm</th>
+            <th scope="col">Direct CLI use</th>
+          </tr>
+        </thead>
+        <tbody>
+          {comparison.map(({ task, realm, terminal }) => (
+            <tr key={task}>
+              <th scope="row">{task}</th>
+              <td>{realm}</td>
+              <td>{terminal}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   )
 }
