@@ -143,3 +143,36 @@ describe("Terminal view", () => {
     expect(document.querySelector(".msg-assistant")).toBeTruthy();
   });
 });
+
+describe("Terminal view prints nothing a terminal would not", () => {
+  it("draws no closing summary card under a finished turn", () => {
+    const blocks: Block[] = [
+      { kind: "user", text: "Tidy the readme", ts: 0 },
+      tool("r1", "Read", { file_path: "/w/acme-api/README.md" }, "1\tacme", { ts: 1_000 }),
+      { kind: "assistant", messageId: "m1", text: "Done.", streaming: false, ts: 2_000 },
+      { kind: "run", ms: 2_000, startedAt: 0, ts: 3_000, derived: true },
+    ];
+    render(<Transcript transcript={model(blocks)} sessionStatus="idle" onDecide={() => {}} />);
+    expect(document.body.textContent).toContain("You asked");
+    cleanup();
+    terminal(blocks);
+    expect(document.body.textContent).not.toContain("You asked");
+  });
+
+  it("prints an answered question as who asked, then each question and its answer", () => {
+    terminal([{ kind: "question", requestId: "q1", input: {}, decision: "allow", answers: { db: "pg" }, ts: 0,
+      card: { asker: { kind: "agent", name: "Claude" }, mode: "question", questions: [{ id: "db", kind: "choice", prompt: "Which database?", options: [{ value: "pg", label: "Postgres" }] }] } as never }]);
+    expect(lines()).toEqual(["Claude asked", "⎿Which database? → Postgres"]);
+    expect(document.querySelector(".question-answered")).toBeNull();
+  });
+
+  it("prints a group of finished sub-agents as one line and a line each, each opening its sub-agent", () => {
+    const opened: string[] = [];
+    render(<Transcript face="terminal" onDecide={() => {}} sessionStatus="idle" onOpenSubagent={(id) => opened.push(id)} transcript={model([{ kind: "delegation_completed", ts: 0,
+      group: { id: "g1", elapsedMs: 42_000, members: [{ sessionId: "c1", title: "Survey the docs", outcome: "done" }, { sessionId: "c2", title: "Rename the flag", outcome: "failed" }] } as never }])} />);
+    expect(lines()).toEqual(["Sub-agents(2 reports)42s", "⎿Survey the docs · Done", "Rename the flag · Failed"]);
+    expect(document.querySelector(".delegation-group")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Rename the flag/ }));
+    expect(opened).toEqual(["c2"]);
+  });
+});

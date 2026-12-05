@@ -1,11 +1,14 @@
 import DOMPurify from "dompurify";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
-import { moveFailedSentence, movedSentence, type SessionStatus } from "@realm/contracts";
+import { Fragment, useContext, useMemo, useState, type ReactNode } from "react";
+import { moveFailedSentence, movedSentence, type AskAnswers, type AskCard, type DelegationGroup, type SessionStatus } from "@realm/contracts";
+import { useApp } from "../../state/store";
+import { OUTCOME_STATE, STATE_LABEL } from "../agents-tab/subagent-state";
+import { delegatedChildIds } from "./DelegatedRuns";
+import { LeadSessionContext } from "./DelegationLine";
 import { Markdown } from "./Markdown";
-import { AnsweredQuestion } from "./QuestionCard";
+import { askerLine } from "./QuestionCard";
 import { ToolCard } from "./ToolCard";
-import { DelegationGroupCard } from "./DelegationGroupCard";
-import { formatDuration, isHarnessLaunch, type ToolBlock, type ToolNode } from "./tool-group";
+import { formatDuration, isDelegationLine, isHarnessLaunch, type ToolBlock, type ToolNode } from "./tool-group";
 import { failureReason, resultPatch, toolSummary, toolVerb } from "./tool-summary";
 import { DRAW_LIMIT, splitExitCode, stripLineNumbers } from "./rich/tool-view";
 import { fileDiffsFor, parseUnifiedDiff, type DiffLine } from "./rich/diff";
@@ -58,7 +61,7 @@ export function resetTerminalFolds(): void { opened.clear(); }
 /** The word a call goes by in a terminal agent's ledger: its plain verb, with the two that read
  *  differently there named as a terminal names them. */
 function termName(b: ToolBlock): string {
-  if (isHarnessLaunch(b) || b.name === "Task" || b.name === "Agent") return "Sub-agent";
+  if (isHarnessLaunch(b) || isDelegationLine(b) || b.name === "Task" || b.name === "Agent") return "Sub-agent";
   const verb = toolVerb(b.name, b.toolKind);
   return verb === "Run" ? "Bash" : verb === "Find files" ? "Search" : verb;
 }
@@ -72,6 +75,7 @@ function termArg(b: ToolBlock, cwd: string | null): string {
     const pattern = str(b.input.pattern), path = str(b.input.path);
     if (pattern) return [`pattern: ${JSON.stringify(pattern)}`, path && `path: ${JSON.stringify(rel(path))}`].filter(Boolean).join(", ");
   }
+  if (isDelegationLine(b)) return (str(b.input.title) ?? str(b.input.goal) ?? "").replace(/\s+/g, " ").trim();
   const s = toolSummary(b.name, b.input).replace(/\s+/g, " ").trim();
   return s.startsWith("/") ? rel(s) : s;
 }
@@ -149,6 +153,8 @@ function editDiff(b: ToolBlock): { path: string; rows: DiffLine[]; add: number; 
   const files = patch ? parseUnifiedDiff(patch, str(b.input.file_path) ?? "") : fileDiffsFor(b.name, b.input);
   if (!files?.length) return null;
   const rows = files.flatMap((f) => f.hunks.flatMap((h) => h.lines));
+  // The newline a patch ends on is not a line of the file.
+  while (rows.length && rows.at(-1)!.kind === "ctx" && rows.at(-1)!.text === "") rows.pop();
   return { path: files[0]!.path, rows, add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0) };
 }
 
@@ -193,17 +199,34 @@ function ToolOut({ b, cwd }: { b: ToolBlock; cwd: string | null }) {
 function ToolLine({ node, cwd, waiting }: { node: { block: ToolBlock; nested: readonly ToolNode[] }; cwd: string | null; waiting: ReadonlySet<string> }) {
   const b = node.block;
   const agent = termName(b) === "Sub-agent";
-  const model = agent ? str(b.input.model) : null;
+  const realm = isDelegationLine(b);
+  const constraints = b.input.constraints as { model?: unknown } | undefined;
+  const model = agent ? str(b.input.model) ?? str(constraints?.model) : null;
   const state = dotState(b, waiting);
+  const lead = useContext(LeadSessionContext);
+  const child = realm ? delegatedChildIds(b)[0] ?? null : null;
+  const head = <><span className="name">{termName(b)}</span><span className="arg">({termArg(b, cwd)})</span>{model && <span className="who">{model}</span>}</>;
   return (
     <div className="t-block t-tool" data-agent={agent || undefined} title={b.name}>
       <span className="g dot" data-state={state} aria-label={state === "wait" ? "Waiting for you" : state === "run" ? "Running" : state === "err" ? "Failed" : "Done"}>●</span>
-      <div className="x"><span className="name">{termName(b)}</span><span className="arg">({termArg(b, cwd)})</span>{model && <span className="who">{model}</span>}</div>
+      {/* A Realm sub-agent is looked at in one place, its lead's Agents tab, as its chat line opens it. */}
+      {lead && child
+        ? <OpenSubagent lead={lead} child={child}>{head}</OpenSubagent>
+        : <div className="x">{head}</div>}
       {state === "wait" && <div className="out"><OutLine first>Waiting for you</OutLine></div>}
       {node.nested.length > 0 ? <Nested node={node} cwd={cwd} /> : !agent && <ToolOut b={b} cwd={cwd} />}
-      {agent && node.nested.length === 0 && b.result && <Finished b={b} />}
+      {realm && b.result && <div className="out"><OutLine first className="q">Started · its report lands here when it finishes</OutLine></div>}
+      {agent && !realm && node.nested.length === 0 && b.result && <Finished b={b} />}
     </div>
   );
+}
+
+/** A Realm sub-agent's line, as the control that opens it in its lead's Agents tab. Only a live
+ *  session's transcript has a lead to open it in, so the read-only mounts never reach the store here. */
+function OpenSubagent({ lead, child, children }: { lead: string; child: string; children: ReactNode }) {
+  const openAgentsTab = useApp((s) => s.openAgentsTab);
+  const run = useApp((s) => s.run);
+  return <button type="button" className="x t-open" title="Open it beside the transcript" onClick={() => run(() => openAgentsTab(lead, { childId: child }))}>{children}</button>;
 }
 
 /** A finished sub-agent's closing line: what it reported, and how long it took. */
@@ -322,7 +345,7 @@ export function TerminalHead({ cwd, agent, branch }: { cwd: string; agent: strin
  * The transcript's items as terminal lines. `blocks` is the whole drawn window, in order, which a
  * thought reads to know how long it took and a run line reads to count its turn's calls.
  */
-export function TerminalLines({ items, blocks, from, sessionStatus, busy, cwd, waiting, onPath, fileLinks, runText, editsFor, stamp, onOpenSubagent, onRetryReports, retryable }: {
+export function TerminalLines({ items, blocks, from, sessionStatus, busy, cwd, waiting, onPath, fileLinks, runText, editsFor, stamp, onOpenSubagent, onRetryReports, retryable, openError, onContinueOn }: {
   items: readonly TerminalItem[];
   blocks: readonly Block[];
   /** The index in `blocks` of the window's first block, so an item's key leads back to its block. */
@@ -339,14 +362,14 @@ export function TerminalLines({ items, blocks, from, sessionStatus, busy, cwd, w
   onOpenSubagent?: (childId: string) => void;
   onRetryReports?: (groupId: string) => void;
   retryable: (groupId: string) => boolean;
+  /** The error the last turn ended on, the one whose offer of another account still stands. */
+  openError: Block | null;
+  onContinueOn?: (accountId: string) => void;
 }) {
   const indexOf = new Map(blocks.map((b, i) => [b, i]));
   const tool = (n: { key: string; block: ToolBlock; nested: readonly ToolNode[] }) => {
-    // Realm's own delegation, a message to a teammate and a call that drew a view keep their own
-    // lines from Chat view: each opens something of its own, which a ledger line cannot.
-    if (!isHarnessLaunch(n.block) && n.block.name !== "Task" && n.block.name !== "Agent" && (n.block.view || /agent_(start|run|wait)$|team_message$/.test(n.block.name))) {
-      return <ToolCard key={n.key} block={n.block} sessionStatus={sessionStatus} nested={n.nested.map((x) => ({ ...x, enter: false, nested: [] }))} />;
-    }
+    // A call that drew a view keeps it: the view is what the call was for, and no line can hold it.
+    if (n.block.view) return <ToolCard key={n.key} block={n.block} sessionStatus={sessionStatus} nested={n.nested.map((x) => ({ ...x, enter: false, nested: [] }))} />;
     return <ToolLine key={n.key} node={n} cwd={cwd} waiting={waiting} />;
   };
   return (
@@ -391,7 +414,7 @@ export function TerminalLines({ items, blocks, from, sessionStatus, busy, cwd, w
                 </div>
               </div>
             );
-          case "question": return b.decision ? <AnsweredQuestion key={key} card={b.card} decision={b.decision} answers={b.answers} /> : null;
+          case "question": return b.decision ? <AnsweredLines key={key} card={b.card} decision={b.decision} answers={b.answers} /> : null;
           case "error":
             return (
               <div key={key} className="t-block t-error" role="alert">
@@ -401,6 +424,11 @@ export function TerminalLines({ items, blocks, from, sessionStatus, busy, cwd, w
                   <div className="out">
                     {b.message.includes("\n") && <OutLine first>{b.message.split("\n").slice(1).join("\n")}</OutLine>}
                     {b.fix?.command && <OutLine first={!b.message.includes("\n")}>$ {b.fix.command}</OutLine>}
+                  </div>
+                )}
+                {b.accounts && onContinueOn && b === openError && (
+                  <div className="out">
+                    {b.accounts.map((a, i) => <button key={a.id} type="button" className="l expander" onClick={() => onContinueOn(a.id)}>{i === 0 && <span className="elbow" aria-hidden="true">⎿</span>}Continue on {a.label}</button>)}
                   </div>
                 )}
               </div>
@@ -424,11 +452,56 @@ export function TerminalLines({ items, blocks, from, sessionStatus, busy, cwd, w
           case "retrying": return <Note key={key} text={b.attempt === 1 ? "Retrying…" : `Retrying (attempt ${b.attempt})…`} />;
           case "unseen-mark": return <div key={key} className="t-unseen" role="separator" aria-label="New since you were here"><span>New since you were here</span></div>;
           case "delegation_completed":
-            return <DelegationGroupCard key={key} group={b.group} onOpen={onOpenSubagent} onRetry={onRetryReports && retryable(b.group.id) ? () => onRetryReports(b.group.id) : undefined} />;
+            return <GroupLines key={key} group={b.group} onOpen={onOpenSubagent} onRetry={onRetryReports && retryable(b.group.id) ? () => onRetryReports(b.group.id) : undefined} />;
           case "delegation_report": return null;
         }
       })}
     </>
+  );
+}
+
+/** An answered question, as the lines a terminal prints: who asked, then each question and its answer. */
+function AnsweredLines({ card, decision, answers }: { card: AskCard; decision: "allow" | "allow_always" | "deny"; answers?: AskAnswers }) {
+  const skipped = decision === "deny" || !answers || Object.keys(answers).length === 0;
+  const outcome = card.refused ? "Declined by Realm" : skipped ? (card.mode === "question" ? "Skipped" : "Declined") : null;
+  const said = (q: AskCard["questions"][number], v: string | string[]) => {
+    const values = Array.isArray(v) ? v : [v];
+    if (q.secret) return "••••";
+    return values.map((x) => q.options?.find((o) => o.value === x)?.label ?? x).join(", ");
+  };
+  return (
+    <div className="t-block t-question">
+      <span className="g" aria-hidden="true">?</span>
+      <div className="x">{askerLine(card.asker, true)}{outcome && <span className="q"> · {outcome}</span>}</div>
+      <div className="out">
+        {card.refused
+          ? <OutLine first>{card.refused}</OutLine>
+          : card.questions.map((q, i) => (
+            <OutLine key={q.id} first={i === 0}>{q.prompt} <span className="q">→</span> {answers?.[q.id] === undefined ? <span className="q">Not answered</span> : <b>{said(q, answers[q.id]!)}</b>}</OutLine>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+/** A group of Realm sub-agents that have all reported: one line, then each one and how it ended. */
+function GroupLines({ group, onOpen, onRetry }: { group: DelegationGroup; onOpen?: (childId: string) => void; onRetry?: () => void }) {
+  return (
+    <div className="t-block t-tool" data-agent>
+      <span className="g dot" data-state="ok" aria-hidden="true">●</span>
+      <div className="x"><span className="name">Sub-agents</span><span className="arg">({plural(group.members.length, "report")})</span><span className="who">{formatDuration(group.elapsedMs)}</span></div>
+      <div className="out">
+        {group.members.map((m, i) => {
+          const state = m.outcome ? OUTCOME_STATE[m.outcome] : "working";
+          const label = m.outcome === "gone" ? "Unavailable" : STATE_LABEL[state];
+          const line = <>{i === 0 && <span className="elbow" aria-hidden="true">⎿</span>}{m.title} <span className="q">· {label}</span></>;
+          return onOpen && m.outcome !== "gone"
+            ? <button key={m.sessionId} type="button" className="l expander t-member" onClick={() => onOpen(m.sessionId)}>{line}</button>
+            : <div key={m.sessionId} className="l">{line}</div>;
+        })}
+        {onRetry && <button type="button" className="l expander" onClick={onRetry}>Try the reports again</button>}
+      </div>
+    </div>
   );
 }
 

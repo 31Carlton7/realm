@@ -35,6 +35,7 @@ import { useAsSubagent } from "../agents-tab/SubagentViewer";
 import { useSelectInRealm } from "../../app-pick/start";
 import { PathMenu, asRef } from "./PathMenu";
 import { SessionTui } from "./SessionTui";
+import { TerminalPrompter } from "./TerminalPrompter";
 import { moveTargetLabel } from "./move-place";
 import type { SlashCommand } from "./slash-commands";
 import { sessionAsker } from "./PendingRequest";
@@ -768,8 +769,28 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       }),
     })),
   ];
+  const send = (text: string, afterGroupId?: string) => {
+    if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {
+      run(() => sendMessage(id, text, afterGroupId));
+      return;
+    }
+    const block: UserBlock = {
+      kind: "user", ts: Date.now(), text: expandLinkChips(text, draftLinks),
+      attachments: attachments.length ? attachments : undefined,
+      refs: keepLiveRefs(text, draftRefs),
+      tabs: draftTabs.flatMap(({ card }) => card ? [card] : []),
+    };
+    const pending = { block, after: entry?.lastSeq ?? session.lastEventSeq };
+    setPendingPrompt(pending);
+    run(async () => {
+      try { await sendMessage(id, text); }
+      finally { setPendingPrompt((now) => now === pending ? null : now); }
+    });
+  };
   const ready = onboardingSession && hero && !peek;
   const terminalHead = { agent: AGENT_META[session.agentKind].label, branch: gitInfo?.branch ?? null };
+  /* Terminal view draws its own prompter, docked under the transcript even in an empty session. */
+  const terminal = view === "terminal" && !peek;
   const install = blocked && isBlocked(availability) ? (
     <InstallCard availability={availability} onRetry={reprobe}
       onOpenInTerminal={(command) => run(() => prefillTerminal(id, command))}
@@ -779,7 +800,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       onDismissJob={() => dismissCliJob(session.agentKind)} />
   ) : null;
   const body = (
-    <div ref={setPane} className="session-pane" data-visible={visible || undefined} data-focused={focused || undefined} data-composer={hero ? "hero" : "docked"}
+    <div ref={setPane} className="session-pane" data-visible={visible || undefined} data-focused={focused || undefined} data-composer={hero && !terminal ? "hero" : "docked"} data-view={terminal ? "terminal" : undefined}
       data-peek={peek || undefined} data-agents-beside={agentsBeside || undefined} data-onboarding-ready={ready || undefined} data-first-run-session={firstRunSession || undefined}
       data-dropping={fileDrop.dropping || undefined} {...(peek ? {} : fileDrop.handlers)}>
       {ready ? <OnboardingArt src={readyArt} ready />
@@ -815,6 +836,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       {peek
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
         : install && !ready ? install
+        : terminal ? <TerminalPrompter session={session} status={status} placeholder={teammate ? `Message ${teammate.name}` : undefined}
+            onSend={(text) => send(text)} onStop={() => run(() => interruptSession(id))} />
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
             teammate={teammate}
             placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The review keeps running." : repliedAfterResults ? "Reply" : undefined}
@@ -839,24 +862,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             }}
             delegationGroups={delegationGroups} waitSubagents={subagents} agentsBeside={agentsBeside}
             onOpenSubagent={(childId) => run(() => openAgentsTabFor(id, { childId }))}
-            onSend={(text, afterGroupId) => {
-              if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {
-                run(() => sendMessage(id, text, afterGroupId));
-                return;
-              }
-              const block: UserBlock = {
-                kind: "user", ts: Date.now(), text: expandLinkChips(text, draftLinks),
-                attachments: attachments.length ? attachments : undefined,
-                refs: keepLiveRefs(text, draftRefs),
-                tabs: draftTabs.flatMap(({ card }) => card ? [card] : []),
-              };
-              const pending = { block, after: entry?.lastSeq ?? session.lastEventSeq };
-              setPendingPrompt(pending);
-              run(async () => {
-                try { await sendMessage(id, text); }
-                finally { setPendingPrompt((now) => now === pending ? null : now); }
-              });
-            }}
+            onSend={send}
             onStop={() => run(() => interruptSession(id))}
             dictation={dictation}
             onOptions={(o) => run(() => setSessionOptions(id, o))}

@@ -1,8 +1,14 @@
-/* Terminal view (TerminalTranscript.tsx): the transcript drawn as a terminal agent's lines, ported
-   from the approved mockup (asks/2026-12-05/terminal-style, direction B). One glyph column, a line,
-   and what a call printed under a ⎿, all in the code font with its ligatures off, so `=>` and `!=`
-   read as typed. Prose leads at the body size on the reading line; tool lines sit a size down so the
-   ledger reads as a ledger. Every colour is a token, so every theme works as it is. */
+/* Terminal view (TerminalTranscript.tsx, TerminalPrompter.tsx): the transcript drawn as a terminal
+   agent's lines, ported from the approved mockup (asks/2026-12-05/terminal-style, direction B's lines
+   in direction A's full-width frame and prompter). One glyph column, a line, and what a call printed
+   under a ⎿, all in the code font with its ligatures off, so `=>` and `!=` read as typed. It draws
+   nothing a terminal would not print: no fills, boxes, chips or rounded panels, only text, colour in
+   the text, and the red and green rows a diff prints. Every colour is a token. */
+
+/* The width of the pane, like a terminal agent's TUI, with the transcript's own side padding only. */
+.session-pane .transcript-wrap[data-face="terminal"] .transcript-col { width: auto; max-width: none; margin: 0 24px; }
+/* No gutter held for a bar either side, so the prompter's rules can stand on the same two edges. */
+.session-pane[data-view="terminal"] .transcript { scrollbar-gutter: auto; }
 
 .terminal-view {
   --tv-lh: var(--t-read-line);
@@ -14,7 +20,7 @@
   font-synthesis: none;
 }
 .terminal-view * { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
-.terminal-view, .session-pane .terminal-view .t-md .md-code-lang { letter-spacing: normal; }
+.terminal-view, .terminal-prompter { letter-spacing: normal; }
 .terminal-view b, .terminal-view strong { font-weight: var(--t-weight-medium); color: var(--ink); }
 .terminal-view .q, .terminal-view .sep { color: var(--ink-3); }
 .terminal-view .ok, .terminal-view .add { color: var(--green); }
@@ -68,10 +74,7 @@
 .terminal-view .expander:hover { color: var(--accent-ink); }
 .terminal-view .expander:focus-visible { outline: var(--outline-focus); outline-offset: 2px; border-radius: var(--r-xs); }
 
-.terminal-view .diff {
-  margin: 6px 0 2px 3ch; padding: 6px 0; background: var(--stripe); overflow: hidden;
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
-}
+.terminal-view .diff { margin: 2px 0 0 3ch; overflow: hidden; }
 .terminal-view .dl { display: grid; grid-template-columns: 4ch 2ch minmax(0, 1fr); color: var(--ink-2); }
 .terminal-view .dl .ln { color: var(--ink-3); text-align: right; padding-right: 1ch; }
 .terminal-view .dl .sg { text-align: center; }
@@ -108,16 +111,16 @@
 .terminal-view .t-md a { color: var(--accent-ink); text-decoration: none; }
 .terminal-view .t-md a:hover { text-decoration: underline; }
 :root .session-pane .terminal-view .t-md .md-code {
-  position: relative; margin: 12px 0 0; padding: 12px 16px; background: var(--stripe); box-shadow: none; backdrop-filter: none;
-  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+  margin: 0; padding: 0; background: none; box-shadow: none; backdrop-filter: none; border-radius: 0;
 }
-.terminal-view .t-md .md-code + :is(p, ul, ol) { margin-top: 12px; }
-.session-pane .terminal-view .t-md .md-code-head { position: absolute; top: 8px; right: 6px; height: auto; padding: 0; gap: 4px; }
-.session-pane .terminal-view .t-md .md-code-lang { font: var(--t-weight-regular) var(--t-small)/var(--t-body-line) var(--font-mono); color: var(--ink-3); }
-.terminal-view .t-md .md-code-mark { display: none; }
-.terminal-view .t-md .md-code .md-copy { opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.terminal-view .t-md .md-code:is(:hover, :focus-within) .md-copy { opacity: 1; }
-.terminal-view .t-md .md-code pre { margin: 0; padding: 0; font: inherit; font-size: var(--t-small); line-height: var(--t-body-line); color: var(--syn-fg); }
+/* A blank line before a fence, as a terminal prints one; Markdown may wrap the fence in an .md-block. */
+.terminal-view .t-md :not(.md-block) > .md-code:not(:first-child), .terminal-view .t-md .md-block:not(:first-child) { margin-top: var(--tv-lh); }
+.session-pane .terminal-view .t-md .md-code-head { display: none; }
+.terminal-view .t-md .md-code pre { margin: 0; padding: 0; background: none; font: inherit; line-height: var(--tv-lh); color: var(--syn-fg); }
+/* A table keeps its columns and rules, and loses the card: no face, no curve. */
+:root .session-pane .terminal-view .t-md :is(.md-table, .md-table *) { background: none; box-shadow: none; backdrop-filter: none; border-radius: 0; }
+.terminal-view .t-md blockquote { margin: 0; padding-left: 2ch; border: 0; background: none; color: var(--ink-2); }
+.terminal-view .t-md blockquote::before { content: "│"; position: absolute; margin-left: -2ch; color: var(--ink-3); }
 /* Streaming prose grows in place with a block caret at its end. */
 .terminal-view .t-text[data-streaming] .t-md > div > :last-child::after {
   content: ""; display: inline-block; width: 1ch; height: 1lh; margin-left: 1px; vertical-align: top; background: var(--ink);
@@ -137,3 +140,26 @@
 .terminal-view.t-preview :is(.t-tool, .t-user) { line-height: var(--t-small-line); }
 .terminal-view.t-preview .out .l { color: var(--ink-3); }
 .terminal-view.t-preview .out .l b { font-weight: var(--t-weight-regular); color: var(--ink-3); }
+
+/* A line that opens something (a Realm sub-agent, a group's member) is still just its text. */
+.terminal-view .t-open { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+.terminal-view .t-open:hover .name, .terminal-view .t-member:hover { color: var(--accent-ink); }
+.terminal-view.t-working { padding: 0; }
+.terminal-view.t-working .t-run { margin-top: 20px !important; }
+
+/* The Compact prompter: a `>` line between two rules across the pane, and one quiet line under it. */
+.terminal-prompter {
+  flex: none; position: relative; z-index: var(--z-local-overlay); padding: 0 24px 10px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono);
+  color: var(--ink-2); font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0;
+}
+.terminal-prompter .tp-input { display: flex; align-items: flex-start; padding: 5px 0; border-block: var(--hairline-w) solid var(--line-strong); cursor: text; }
+.terminal-prompter .tp-input > .g { flex: none; width: 2ch; color: var(--ink-2); }
+.terminal-prompter textarea {
+  flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; outline: none; background: none; resize: none; overflow-y: auto; scrollbar-width: none;
+  font: inherit; color: var(--ink); caret-color: var(--ink); caret-shape: block;
+}
+.terminal-prompter textarea::placeholder { color: var(--ink-3); }
+.terminal-prompter .tp-status { display: flex; align-items: center; gap: 1ch; padding: 4px 0 0 2ch; white-space: nowrap; overflow: hidden; }
+.terminal-prompter .tp-status .spacer { flex: 1; }
+.terminal-prompter :is(.q, .sep) { color: var(--ink-3); }

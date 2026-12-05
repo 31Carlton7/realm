@@ -3219,6 +3219,7 @@ describe("every scroller dissolves", () => {
     // Editors keep their engines' scrolling, as they keep its rubber-banding (design.md).
     ".documents-rich-scroll": "the rich-text editor's page, where the caret can be on any line",
     ".documents-rich-surface pre": "a code block inside the rich-text editor",
+    ".terminal-prompter textarea": "Terminal view's prompt, where the caret can be on any line",
     // A selector whose elements are all held to it under their own classes above.
     ".tool-body pre": "the wells a tool's body holds — .tool-well, .term-out, .code-body — each held here by its own class",
   };

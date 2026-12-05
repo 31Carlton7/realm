@@ -896,7 +896,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             waiting={waiting} onPath={onPath} fileLinks={fileLinks} runText={(b) => runSummary(b, eggs, packLabels)}
             editsFor={(key) => edits?.cards.get(key)} stamp={(ts) => <time dateTime={new Date(ts).toISOString()} title={stampTitle(ts)}>{stampLabel(ts, now)}</time>}
             onOpenSubagent={onOpenSubagent} onRetryReports={onRetryReports}
-            retryable={(id) => delegationGroups.some((group) => group.id === id && group.status === "retry")} />
+            retryable={(id) => delegationGroups.some((group) => group.id === id && group.status === "retry")}
+            openError={openError} onContinueOn={onContinueOn} />
         </div>}
         {face === "chat" && renderTranscriptItems(transcriptItems, subagentLedger, (it, i) => {
           if (it.kind === "delegation-starts") {
@@ -1139,17 +1140,21 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             The word is this run's (run-label.ts), and `run.startedAt` holds it still: seeding it on
             anything that moves would re-roll the verb on every streaming delta. */}
         {sessionStatus === "moving" && transcript.move && <MoveProgress step={transcript.move.step} agent={agentLabel} onCancel={onCancelMove} />}
-        {workingLine && sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>}
+        {workingLine && sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && (face === "terminal"
+          ? <div className="terminal-view t-working"><div className="t-block t-run"><span className="g" aria-hidden="true">✻</span><div className="x shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</div></div></div>
+          : <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>)}
         {/* Last in the column, so it reads as the closing line of the session rather than as another
             message in it. Draws nothing while a turn is live, and nothing on a session with nothing
             to count. */}
-        {subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
+        {/* Terminal view says what the sub-agents are doing on their own lines, and prints no closing
+            card: a terminal has nowhere to draw one. */}
+        {face === "chat" && subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
           <DelegationWaitTray key={group.id} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
         ))}
-        {agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
+        {face === "chat" && agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
           <DelegationWaitInline key={group.id} group={group} />
         ))}
-        {!subagentLedger && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
+        {face === "chat" && !subagentLedger && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
         {afterMessages}
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>
