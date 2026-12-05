@@ -302,7 +302,7 @@ span.media-viewer-from { align-self: center; }
 /* The quick chat about the file: its exchange, where its questions go, and the prompter — on the
    prompter's own column, so the answer reads where the next question is typed. */
 /* Kept off the window's edges, as the session's prompter is (prompter.css): at the window's floor the
-   column is the frame's full width otherwise, and the card's rim meets the side panel. */
+   column is the frame's full width otherwise, and the card's rim meets the sidebar. */
 .media-viewer-chat { flex: none; display: flex; flex-direction: column; min-height: 0; width: min(var(--prompter-w), 100% - 32px); }
 .media-viewer-thread { display: flex; min-height: 0; max-height: 30vh; }
 /* The transcript's metrics are a pane's; this is a strip under a picture. The ramps shorten and the
