@@ -7,13 +7,17 @@ import { groupKey } from "../../state/teammates-slice";
 import { groupTeammates } from "../../panes/teammate/teammate-model";
 import { useTeammateMenu } from "../../panes/teammate/TeammateHead";
 import { Menu, type MenuItem } from "../Menu";
-import { SignalTrail } from "./SessionRows";
+import type { SessionRow } from "./model";
+import { ListRowView, SignalTrail } from "./SessionRows";
 import { usePrefetchOnHover } from "./prefetch";
 import { useNow, useOpenSpacePage } from "./use-sidebar-model";
 
 const TEAMMATE_DRAG_TYPE = "application/x-realm-teammate";
 
-export function TeamSection({ spaceId, pinned }: { spaceId: string; pinned: ReadonlySet<string> }) {
+/** Each teammate's own sessions, listed under its row ("Group sessions by › Teammate"). */
+type TeamSessions = { of: (teammateId: string) => SessionRow[]; onChanged: () => void };
+
+export function TeamSection({ spaceId, pinned, sessions }: { spaceId: string; pinned: ReadonlySet<string>; sessions?: TeamSessions }) {
   const all = useApp((s) => s.teammates[spaceId]);
   const reorderTeammates = useApp((s) => s.reorderTeammates);
   const openSheet = useApp((s) => s.openSheet);
@@ -35,7 +39,7 @@ export function TeamSection({ spaceId, pinned }: { spaceId: string; pinned: Read
     const order = [...rest.slice(0, at), { ...moved, group }, ...rest.slice(at)].map((t) => ({ id: t.id, group: t.group }));
     run(() => reorderTeammates({ spaceId, order }));
   };
-  const drag = { dragging, start: setDragging, drop };
+  const drag = { dragging, start: setDragging, drop, sessions };
   return (
     <div className="sb-team" role="group" aria-label="Team">
       <div className="sb-section-head">
@@ -52,7 +56,7 @@ export function TeamSection({ spaceId, pinned }: { spaceId: string; pinned: Read
   );
 }
 
-type Drag = { dragging: string | null; start: (id: string | null) => void; drop: (target: { before: string } | { group: string }) => void };
+type Drag = { dragging: string | null; start: (id: string | null) => void; drop: (target: { before: string } | { group: string }) => void; sessions?: TeamSessions };
 
 /**
  * A group the person made, as a caption over its teammates. A click folds it, and a folded group with
@@ -151,7 +155,7 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
   const signal = rowSignal(t.state, t.unread);
   const said = [`${t.name}${t.lead ? ", the Lead" : ""}`, signal.words, t.liveTask ? `on ${t.liveTask}` : ""].filter(Boolean).join(" — ");
   const onContextMenu = (e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); };
-  return (
+  const row = (
     <div className="item sb-row sb-teammate" data-session={t.homeSessionId ?? undefined} data-active={focused || undefined} data-unread={signal.unread || undefined}
       data-needs-you={signal.needsYou || undefined} data-actions="0" data-dragging={drag.dragging === t.id || undefined} data-drag-over={over || undefined} draggable
       onDragStart={(e: DragEvent) => { e.dataTransfer.setData(TEAMMATE_DRAG_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; drag.start(t.id); }}
@@ -169,5 +173,15 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
       </button>
       {menuAt && <Menu at={menuAt} label={t.name} onClose={() => setMenuAt(null)} items={pin ? [pin, { kind: "separator" }, ...menu] : menu} />}
     </div>
+  );
+  const sessions = drag.sessions?.of(t.id) ?? [];
+  if (sessions.length === 0) return row;
+  return (
+    <>
+      {row}
+      <div className="item-list sb-sessions sb-teammate-sessions" role="group" aria-label={`${t.name}'s sessions`}>
+        {sessions.map((r) => <ListRowView key={r.id} row={r} nestSubagents onChanged={drag.sessions!.onChanged} />)}
+      </div>
+    </>
   );
 }

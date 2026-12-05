@@ -23,7 +23,7 @@ export function SpaceTitle() {
   const space = useApp((s) => s.spaces.find((sp) => sp.id === s.activeSpaceId));
   const renaming = useApp((s) => !!space && s.renamingSpaceId === space.id);
   const renameSpaceInColumn = useApp((s) => s.renameSpaceInColumn);
-  const items = useSpaceMenu(space);
+  const items = useSpaceMenu(space, { grouping: true });
   const openSpacePage = useOpenSpacePage();
   const [menu, setMenu] = useState<{ at: { x: number; y: number } | null } | null>(null);
   const more = useRef<HTMLButtonElement>(null);
