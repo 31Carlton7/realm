@@ -60,7 +60,10 @@ arch=$(dpkg --print-architecture)
 if [ "$arch" != amd64 ]; then say "Realm has no Linux package for $arch yet"; exit 1; fi
 
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends ca-certificates curl git sudo xz-utils >/dev/null
+# Electron loads ALSA even as Node, and Realm's package does not depend on it. Ubuntu 24.04 renamed it.
+alsa=libasound2
+apt-cache show libasound2t64 >/dev/null 2>&1 && alsa=libasound2t64
+apt-get install -y -qq --no-install-recommends ca-certificates curl git sudo xz-utils "$alsa" >/dev/null
 
 # Node 22 runs the agent CLIs; Realm brings its own runtime.
 if ! node --version 2>/dev/null | grep -q '^v22[.]'; then
