@@ -1,6 +1,7 @@
 {
   "order": ["cobalt", "glacier", "midnight", "periwinkle", "lagoon", "violet", "orchid", "jade", "teal", "aurora", "moss", "citrus", "sand", "copper", "ember", "crimson", "rose", "silver"],
   "assign": {
+    "v3-0-0": "cobalt",
     "v2-26-0": "violet",
     "v2-25-2": "jade",
     "v2-25-1": "citrus",
