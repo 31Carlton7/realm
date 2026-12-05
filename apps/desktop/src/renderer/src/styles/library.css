@@ -811,7 +811,7 @@
 .library-items .li > .nd { position: absolute; left: 3px; top: 50%; margin-top: -4px; width: 6px; height: 6px; }
 .library-items .li .txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .library-items .gi .nm {
-  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); min-height: 36px; color: var(--library-ink);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
 }
 .library-items .li .nm { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -819,6 +819,10 @@
 .library-items .li .meta { display: block; text-overflow: ellipsis; }
 .library-items .li .meta .from, .library-items .gi .meta .detail-text { overflow: hidden; text-overflow: ellipsis; color: var(--library-ink-3); }
 .library-items .li .meta svg, .library-items .gi .meta svg { color: var(--library-ink-3); flex: none; }
+/* A tile's kind and size stand on the page's wallpaper with no card under them, where the quiet ink
+   measured 3.4:1 on the canvas and 1.8:1 over the starfield's glow; they are read to tell two files
+   apart, so they take the secondary ink, a rung under the name. */
+.library-items .gi .meta, .library-items .gi .meta .detail-text, .library-items .gi .meta svg { color: var(--library-ink-2); }
 .library-items .li .acts { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: none; gap: 2px; z-index: var(--z-local-control); }
 /* Under the pointer an item lifts on a tint of the ink, translucent in both views and over a page's
    wall too, where the resting fills go solid (the owner, 12-04: "the background should not be solid…
@@ -838,8 +842,10 @@
   box-shadow: var(--shadow-library-preview);
   border-radius: var(--library-sq-md); corner-shape: var(--library-corner);
 }
-.library-items .gi .tx { display: flex; flex-direction: column; gap: 3px; padding: 0 4px; }
-.library-items .gi .ft-line { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
+/* The kind and size sit right under the name, at the list row's gap, and the maker's line keeps to the
+   tile's foot, so a one-line name beside a two-line one leaves its air under the meta, not above it. */
+.library-items .gi .tx { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }
+.library-items .gi .ft-line { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px; }
 .library-items .gi .ft-line .when { margin-left: auto; }
 .library-items .gi .th > .nd { position: absolute; left: 8px; top: 8px; z-index: var(--z-local-control); box-shadow: var(--shadow-library-new-dot); }
 .library-items .gi .th > .sp { position: absolute; right: 8px; top: 8px; z-index: var(--z-local-control); width: 20px; height: 20px; border-radius: var(--library-preview-space-radius); box-shadow: var(--shadow-library-preview-space); }
