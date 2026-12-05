@@ -261,6 +261,8 @@ interface Window {
       fileManagerIcon?(): Promise<string | null>;
       /** Copy it where the user points; the saved path, or null when they cancelled. */
       saveCopy(path: string): Promise<string | null>;
+      /** A PNG drawn here (the viewer's marked copy), saved where the user points. Optional. */
+      saveImage?(bytes: Uint8Array, name: string): Promise<string | null>;
       /** Typeset it as a PDF and save that where the user points (main/print-pdf.ts). Optional. */
       savePdf?(path: string): Promise<string | null>;
       /** Quick Look, Share and drag-out (main/file-actions.ts). Optional, like every bridge. */
