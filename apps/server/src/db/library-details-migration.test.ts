@@ -11,6 +11,8 @@ it("adds file details and visits to a v74 Library and can replay the migration",
   before.exec(`
     CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
     INSERT INTO schema_version VALUES (74, 0);
+    CREATE TABLE sessions (id TEXT PRIMARY KEY, permission_mode TEXT NOT NULL DEFAULT 'default');
+    CREATE TABLE session_goals (session_id TEXT PRIMARY KEY, status TEXT NOT NULL);
     CREATE TABLE profiles (id TEXT PRIMARY KEY);
     INSERT INTO profiles VALUES ('work');
     CREATE TABLE library_stars (profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,

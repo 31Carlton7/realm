@@ -273,10 +273,10 @@ const PERMISSION_ICON: Record<(typeof PERMISSION_MODES)[number]["id"], IconName>
   default: "shieldCheck", acceptEdits: "shieldValidated", bypassPermissions: "shieldAlert",
 };
 const permissionIcon = (id: string): IconName => PERMISSION_ICON[id as keyof typeof PERMISSION_ICON] ?? "shieldQuestion";
-const MODE_LABEL: Record<SessionMode, string> = { build: "Build", plan: "Plan", ask: "Ask" };
+const MODE_LABEL: Record<SessionMode, string> = { build: "Build", plan: "Plan", ask: "Ask", goal: "Goal" };
 /** `search` for Ask, not the session bubble: the mode is reading and searching, and the bubble is
  *  already what a session row is. */
-const MODE_ICON: Record<SessionMode, IconName> = { build: "tool", plan: "plan", ask: "search" };
+const MODE_ICON: Record<SessionMode, IconName> = { build: "tool", plan: "plan", ask: "search", goal: "target" };
 /** A session's mode as the prompter's control draws it: the mode's name and mark for Plan and Ask,
  *  the permission's for Build — so a Full access sub-agent reads the same in its lead's Agents tab
  *  as in its own prompter. */
@@ -297,16 +297,18 @@ export function useBypassConfirm() {
   }, [armed]);
   return [armed, setArmed] as const;
 }
-/** A mode's glyph in the "+" menu, in the tone the card wears for it — Plan's and Ask's tints are the
- *  mode's ambient signal, and the row naming the mode is the one place it should match them. */
+/** A mode's glyph in the "+" menu, in the tone the card wears for it — Plan's, Ask's and Goal's tints
+ *  are the mode's ambient signal, and the row naming the mode is the one place it should match them. */
 const ModeMark = ({ mode }: { mode: SessionMode }) => <span className="mode-mark" data-mode={mode}><Icon name={MODE_ICON[mode]} size={16} /></span>;
 /** Each mode's line in the "+" menu: what it lets the agent do, in the fewest words that still
- *  separate the three. The row's title carries the per-agent detail (`modeMeaning`). */
+ *  separate them. The row's title carries the per-agent detail (`modeMeaning`). */
 const MODE_DETAIL: Record<SessionMode, string> = {
   build: "Edit files and run commands",
   plan: "Propose an approach, change nothing",
   ask: "Answer questions, change nothing",
+  goal: "Keep working toward an objective",
 };
+const GOAL_MODE_TITLE = "Goal works as Build does, and starts its own next turn until the objective is met. Your next message is the objective.";
 
 /** An environment's display name (under-strip selector, Plan 12 W1): the space's own name for the
  *  primary (the folder IS the space), the branch for a worktree, the folder's basename otherwise. */
@@ -344,11 +346,10 @@ export function connectorState(s: McpServer): { tone: "ok" | "warning" | "muted"
  *
  * Three sections. **Add** is what goes with the message or into the space: files (⌘U, bound in
  * the keymap in keys/ — the hint here is visual), a folder, a part of Realm itself (Select in Realm, the
- * in-app element picker — app-pick/), skills, and a goal, which arms the box with `/goal` rather
- * than opening anything. Skills opens the `SkillPicker`, which lists every skill on
- * the machine; priming the `@` popover could only ever offer the ones already on.
+ * in-app element picker — app-pick/) and skills. Skills opens the `SkillPicker`, which lists every
+ * skill on the machine; priming the `@` popover could only ever offer the ones already on.
  *
- * **Mode** is the session's Build / Plan / Ask, as rows to pick rather than a submenu to step into:
+ * **Mode** is the session's Build / Plan / Ask / Goal, as rows to pick rather than a submenu to step into:
  * the OS menu needed the step because it could not change under the pointer, and this one can. The
  * rows are only the modes this agent can be put INTO (the Composer filters them), each titled with
  * what that mode means for this agent; a session whose agent offers none still shows its one mode,
@@ -359,7 +360,7 @@ export function connectorState(s: McpServer): { tone: "ok" | "warning" | "muted"
  * Plugins section: Realm has no plugin system, and parity with Codex's menu is not a reason to
  * invent one.
  */
-function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkills, onGoal, onAddSubAgent, connectors, onOpened, onManageConnections, modeRows, resultsRows, btnRef, compact = false, addIcon }: {
+function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkills, onAddSubAgent, connectors, onOpened, onManageConnections, modeRows, resultsRows, btnRef, compact = false, addIcon }: {
   onAttachPick: () => void; onAddFolder: () => void;
   addIcon?: ReactNode;
   /** Point at a part of Realm and add it to this message, and the chord that does it too — the
@@ -373,9 +374,6 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
   /** Open the skill picker. Offered only when `canSkills` — an item that would silently do nothing
    *  (a Cursor session, a machine with no skills anywhere) is never grown. */
   onSkills: () => void; canSkills: boolean;
-  /** Arm the box with `/goal `, or null when this prompter has no goal command to arm — the gate is
-   *  the command list itself, so this row can never offer something the `/` picker does not. */
-  onGoal: (() => void) | null;
   /** Open the sub-agent picker, or null for a session that cannot take one — a sub-agent, which may
    *  not start agents of its own. */
   onAddSubAgent: (() => void) | null;
@@ -404,10 +402,6 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
     /* Not an agent's to press: a pick is the person pointing (`startAppPick`, which refuses its keys). */
     ...(selectInRealm ? [{ label: "Select in Realm", icon: <Icon name="select" size={16} />, detail: "Point at a part of the app", kbd: selectInRealm.kbd, noAgent: "element picker", onSelect: selectInRealm.onSelect } as MenuItem] : []),
     ...(canSkills ? [{ label: "Skills", icon: <Icon name="sparkles" size={16} />, detail: "Turn one on, or mention it", onSelect: onSkills } as MenuItem] : []),
-    /* A goal arms the box instead of opening anything — the objective is the argument, and there is
-       nothing to pick from — which is the same gesture `/goal` already is, reached by someone who
-       does not know the command exists. */
-    ...(onGoal ? [{ label: "Goal…", icon: <Icon name="target" size={16} />, detail: "Keep working toward an objective", onSelect: onGoal } as MenuItem] : []),
     ...(onAddSubAgent ? [{ label: "Add sub-agent…", icon: <Icon name="team" size={16} />, detail: "Another agent, to help this one", onSelect: onAddSubAgent } as MenuItem] : []),
   ];
   if (!compact) items.push(
@@ -433,7 +427,7 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
       {/* Toggle, mirroring ChipMenu: the Menu ignores pointerdown on its own anchor, so closing by a
           second click is this handler's job. Enter/Space come for free on a real button. */}
       <button ref={btn} type="button" className="icon-btn composer-attach" aria-label="Add"
-        title={compact ? "Add files" : "Add files, a folder, skills or a goal, and set the mode"} aria-haspopup="menu" aria-expanded={open}
+        title={compact ? "Add files" : "Add files, a folder or skills, and set the mode"} aria-haspopup="menu" aria-expanded={open}
         onClick={() => { if (!open) onOpened(); setOpen(!open); }}>
         {addIcon ?? <Icon name="add" size={16} />}
       </button>
@@ -460,7 +454,7 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
  * prompt, and its Ask cannot. An ACP agent's Plan or Ask is its own mode, described in its own words
  * where it offered any — Realm does not paraphrase an agent's mode into Realm's vocabulary.
  */
-function modeMeaning(mode: Exclude<SessionMode, "build">, kind: AgentKind, acpMode: AcpSessionMode | null): string {
+function modeMeaning(mode: "plan" | "ask", kind: AgentKind, acpMode: AcpSessionMode | null): string {
   const label = AGENT_META[kind].label;
   const name = MODE_LABEL[mode];
   if (acpMode) {
@@ -486,7 +480,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent, teammate = null }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent, teammate = null }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -661,9 +655,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
    *  node rather than the goal itself, for `hero`'s reason: everything it needs to DO belongs to the
    *  pane, and a Composer that took four goal callbacks would be a Composer that knows about goals. */
   goal?: React.ReactNode;
-  /** The session is pursuing a goal right now, so it will start its own next turns: the row says
-   *  "Goal". A paused, blocked or finished goal is the strip's to say. */
-  goalActive?: boolean;
+  /** Goal mode: `armed` waits for the objective, which the next send starts instead of sending a
+   *  message; `held` is a goal not yet finished, whose strip holds its ways out. Null outside it. */
+  goalMode?: "armed" | "held" | null;
+  /** Start the goal the armed box was waiting for, with what was typed as its objective. */
+  onStartGoal?: (objective: string) => void;
   /** Hero-greeting lines from an unlocked friend pack. Drawn only with the eggs on, like everything
    *  else a pack brings — the switch is the consent boundary and a pack is not a way around it. */
   packGreetings?: readonly string[];
@@ -714,9 +710,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // an agent offering one is not offering the other.
   const canAsk = isAcpKind ? acpAsk !== null : AGENT_SUPPORTS_ASK_MODE[kind];
   const acpModesPending = isAcpKind && acpModes === null && !canSwitchAgent && status !== "error" && status !== "ended";
-  const mode = sessionModeOf(session.permissionMode);
-  // Plan and Ask both REPLACE the permission axis rather than sitting beside it.
-  const inReadOnly = mode !== "build";
+  const mode: SessionMode = goalMode ? "goal" : sessionModeOf(session.permissionMode);
+  // Plan and Ask both REPLACE the permission axis rather than sitting beside it. Goal runs on it.
+  const inReadOnly = mode === "plan" || mode === "ask";
   const [confirmBypass, setConfirmBypass] = useBypassConfirm();
 
   /* The card CLAIMS a file drag from the session pane around it, which is also a drop target. Both
@@ -935,7 +931,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
    *  only, and not while dictating, when the box shows the words heard rather than the draft, which
    *  stays empty until they land. A single narrowed const rather than a boolean, so the ⇥ handler and
    *  the markup below both get the string itself out of the one check. */
-  const hint = promptHint && draft === "" && !dictate.live ? promptHint : null;
+  const hint = promptHint && draft === "" && !dictate.live && goalMode !== "armed" ? promptHint : null;
   const dictatedAt = dictate.live ? Math.min(dictate.live.at, draft.length) : 0;
   type Painted = Segment & { heard?: { settled: number }; settling?: true };
   const landed = dictate.landed?.draft === draft ? dictate.landed : null;
@@ -1067,6 +1063,13 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     if (!slashToken) return;
     const rest = draft.slice(slashToken.end).replace(/^\s+/, "");
     setSlashActive(0);
+    // `/goal` alone switches the mode: the token goes, and so does the picker.
+    if (c.takesArgument && !rest && c.onBare) {
+      onDraftChange("");
+      pendingSel.current = { start: 0, end: 0 };
+      c.onBare();
+      return;
+    }
     /* A command that needs an argument is ARMED rather than run: the picker is open, so nothing has
        been typed after it yet, and running now would run it on nothing. The box keeps the command
        and gains a space; Enter is what finishes the gesture (see `send`). */
@@ -1086,22 +1089,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /** The "+" menu's Skills item: prime the @-mention picker — insert `@` at the caret (led by a space
    *  when it would otherwise glue onto a word, a shape mentionQueryAt refuses as an email) and put the
    *  caret after it; the existing picker takes over. Deliberately not a second picker. */
-  /**
-   * The "+" menu's goal row: put the draft BEHIND `/goal `, so Enter starts it.
-   *
-   * The same armed shape `pickSlash` leaves for an argument-taking command, with one difference it
-   * has to have: `pickSlash` only ever fires on a draft that IS the token, so it can replace the
-   * whole box. This can be reached with a sentence already typed, and that sentence is almost
-   * always the objective — so it becomes the argument rather than being thrown away.
-   */
-  const armGoal = () => {
-    const typed = draft.trim();
-    const armed = typed.startsWith("/goal") ? draft : `/goal ${typed}`;
-    onDraftChange(armed);
-    // the [draft] layout effect focuses the textarea and puts the caret here
-    pendingSel.current = { start: armed.length, end: armed.length };
-  };
-
   /** Insert `@<id>` at the caret, the same shape `pickMention` leaves behind — so a skill added from
    *  the picker and one completed by typing `@` produce byte-identical drafts. */
   const insertMention = (id: string) => {
@@ -1180,12 +1167,18 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       return;
     }
     const text = draft.trim();
+    // Armed Goal mode: what was typed is the objective, and starting the goal sends it.
+    if (goalMode === "armed" && text && !afterGroupId) {
+      onDraftChange("");
+      onStartGoal?.(text);
+      return;
+    }
     if (!text && !deliverable) return;
     if (afterGroupId) onSend(text, afterGroupId);
     else onSend(text);
     onDraftChange("");
   };
-  const canDefer = !onboardingInstall && (!!draft.trim() || deliverable) && !slashCall;
+  const canDefer = !onboardingInstall && (!!draft.trim() || deliverable) && !slashCall && goalMode !== "armed";
   const resultsRows: MenuItem[] = waitingGroups.map((group) => ({
     label: waitingGroups.length === 1 ? "When results land" : group.members.map((member) => member.title).join(", "),
     detail: waitingGroups.length === 1 ? `After ${delegationGroupSize(group.members.length)} finish` : delegationGroupSize(group.members.length),
@@ -1304,21 +1297,20 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     if (submitKey === "enter" && e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); send(); }
   };
 
-  // Only the modes this agent can actually be put INTO. Build is always offered — it is the absence
-  // of the other two, not a capability — and a menu row for a mode nothing would enforce is the lie
-  // the per-kind tables exist to prevent. Each read-only row is titled with what that mode means for
-  // THIS agent, which is exactly what the user needs before choosing it.
-  const modeTitleFor = (m: SessionMode) => m === "build" ? MODE_DETAIL.build : modeMeaning(m, kind, m === "ask" ? acpAsk : acpPlan);
+  // Only the modes this agent can actually be put INTO. Build and Goal are always offered — Build is
+  // the absence of the others and Realm runs Goal itself — and a menu row for a mode nothing would
+  // enforce is the lie the per-kind tables exist to prevent. Each read-only row is titled with what
+  // that mode means for THIS agent, which is exactly what the user needs before choosing it.
+  const modeTitleFor = (m: SessionMode) => m === "build" ? MODE_DETAIL.build : m === "goal" ? GOAL_MODE_TITLE : modeMeaning(m, kind, m === "ask" ? acpAsk : acpPlan);
   const offeredModes = SESSION_MODES.filter((m) => (m.id === "plan" ? canPlan : m.id === "ask" ? canAsk : true));
-  /* A session whose agent has named no modes still has one, so the section keeps a row for it — a
-     static value, not a list of one to pick. While an ACP agent has not answered yet it says it is
-     waiting, which is a different fact from "offers none": one is a wait, the other an answer. */
-  const modeRows: MenuItem[] = canPlan || canAsk
-    ? offeredModes.map((m) => ({ label: m.label, icon: <ModeMark mode={m.id} />, detail: MODE_DETAIL[m.id],
-        title: modeTitleFor(m.id), checked: m.id === mode, onSelect: () => onMode(m.id) }))
-    : [{ label: MODE_LABEL[mode], icon: <ModeMark mode={mode} />, checked: true, disabled: true, onSelect: () => {},
-        detail: acpModesPending ? "Waiting for the agent's modes" : "The one mode this agent offers",
-        title: acpModesPending ? "Waiting for the agent's modes" : modeTitleFor(mode) }];
+  /* While an ACP agent has not named its modes yet the section is one static row that says so:
+     offering Plan before the agent has answered would be a guess, and so would offering Goal on a
+     session whose agent may not be able to start. */
+  const modeRows: MenuItem[] = acpModesPending
+    ? [{ label: MODE_LABEL[mode], icon: <ModeMark mode={mode} />, checked: true, disabled: true, onSelect: () => {},
+        detail: "Waiting for the agent's modes", title: "Waiting for the agent's modes" }]
+    : offeredModes.map((m) => ({ label: m.label, icon: <ModeMark mode={m.id} />, detail: MODE_DETAIL[m.id],
+        title: modeTitleFor(m.id), checked: m.id === mode, onSelect: () => onMode(m.id) }));
 
   const handsOver = !canSwitchAgent && !!onSwitchAgent;
   // Built HERE rather than inside ModelPicker so the chip, the list, the effort levels and the
@@ -1578,7 +1570,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
               <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
             </div>
           )}
-          <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : hero && placeholder === "Ask anything" ? "Ask anything, @ for files, / for skills" : placeholder} rows={1}
+          <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : goalMode === "armed" ? "Describe the goal to work toward" : hero && placeholder === "Ask anything" ? "Ask anything, @ for files, / for skills" : placeholder} rows={1}
             value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(0); setHotChip(null); }}
             onSelect={(e) => { setCaret(e.currentTarget.selectionStart ?? 0); setSelEnd(e.currentTarget.selectionEnd ?? 0); }}
             onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
@@ -1641,7 +1633,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 through the same handler the bare attach button used to call directly. */}
             {!bare && <PlusMenu onAttachPick={onAttachPick} onAddFolder={() => onAddFolder?.()} selectInRealm={selectInRealm}
               onSkills={() => setSkillPickerOpen(true)} canSkills={allSkills.length > 0}
-              onGoal={slashCommands.some((c) => c.id === "goal") ? armGoal : null}
               onAddSubAgent={session.dispatchedBy && CHILD_ORIGINS.has(session.dispatchedBy.kind) ? null : () => setSubAgentOpen(true)}
               connectors={connectors} onOpened={() => onConnectorsOpened?.()}
               onManageConnections={() => onManageConnections?.()}
@@ -1683,19 +1674,19 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
               </button>
             )}
             {/* The mode in words, beside the permission it sets aside: plain text in the row's ink, and
-                nothing at all in Build. A click on Plan or Ask is the "+" menu's Build row. A goal's
-                ways out are on its strip right above, so its word is only a word. */}
-            {!compact && inReadOnly && (
+                nothing at all in Build. A click on Plan, Ask or a Goal still waiting for its objective
+                goes back to Build. A running goal's ways out are on its strip right above, so its
+                word is only a word. */}
+            {!compact && mode !== "build" && (goalMode === "held" ? (
+              <span className="chip-base ghost-chip composer-mode-label" data-static="" data-mode="goal" title="Working toward a goal across turns">Goal</span>
+            ) : (
               <button type="button" className="chip-base ghost-chip composer-mode-label" data-mode={mode}
                 title={`${MODE_LABEL[mode]} mode. Click to go back to Build`}
                 onClick={() => onMode("build")}>
                 {/* "Ask mode", because the permission chip beside it says "Ask each time", and "Ask" narrow. */}
                 {mode === "ask" ? "Ask mode" : MODE_LABEL[mode]}
               </button>
-            )}
-            {!compact && goalActive && (
-              <span className="chip-base ghost-chip composer-mode-label" data-static="" data-mode="goal" title="Working toward a goal across turns">Goal</span>
-            )}
+            ))}
           </div>
           {/* The first dictation on a Mac waits for its speech model to come from Apple. */}
           {dictate.live?.fetching && (

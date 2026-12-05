@@ -1288,12 +1288,10 @@ describe("prompter mode, in the \"+\" menu (Build / Plan)", () => {
     // Cursor: ACP mode ids are agent-defined and Realm's are never transmitted, so a Plan chip there
     // would be a button that changes nothing.
     /* The section is always there — it is where the mode is READ, and a session always has one.
-       What the agent's capability decides is whether there is anything to PICK: a Cursor session
-       pre-handshake has nothing to switch to, so the section is its one mode as a static value. */
+       What the agent's capability decides is whether Plan is among what there is to PICK: a fresh
+       Cursor session has named no modes, so it has Build and Realm's own Goal. */
     const cursor = await mountKindFresh("acp:cursor");
-    const fixed = within(await openModes()).getAllByRole("menuitemcheckbox");
-    expect(fixed).toHaveLength(1);
-    expect(fixed[0]).toBeDisabled();
+    expect(modeNames(await openModes())).toEqual(["Build", "Goal"]);
     cursor.unmount();
     // Codex: codexPolicyFor("plan") really does start the thread read-only under untrusted approvals.
     await mountKindFresh("codex");
@@ -1385,7 +1383,7 @@ describe("ACP mode chip — per-session modes (Plan 14 W3)", () => {
   it("enables the chip once the init event carries a plan-equivalent, described in the agent's own words", async () => {
     await mountCursor([sessionEvent("user_message", { text: "go", attachments: [] }), initEvent(CURSOR_MODES)]);
     const group = await openModes();
-    expect(modeNames(group)).toEqual(["Build", "Plan", "Ask"]);
+    expect(modeNames(group)).toEqual(["Build", "Plan", "Ask", "Goal"]);
     const plan = within(group).getByRole("menuitemcheckbox", { name: "Plan" });
     expect(plan).not.toBeDisabled();
     expect(plan.title).toContain("Cursor's own Plan mode");
@@ -1403,7 +1401,7 @@ describe("ACP mode chip — per-session modes (Plan 14 W3)", () => {
     // The mutant: gating the section's choices on `canPlan`. An agent that offers only Ask would be
     // left with a static value, and its one read-only mode would be unreachable.
     // …and the section offers exactly Build and Ask: Plan has nothing to map onto here.
-    expect(modeNames(group)).toEqual(["Build", "Ask"]);
+    expect(modeNames(group)).toEqual(["Build", "Ask", "Goal"]);
     const ask = within(group).getByRole("menuitemcheckbox", { name: "Ask" });
     expect(ask).not.toBeDisabled();
     expect(ask.title).toContain("Cursor's own Ask mode");
@@ -2814,8 +2812,8 @@ describe("the '+' menu (Plan 12 W1)", () => {
     expect(within(menu).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Add", "Mode", "Connectors"]);
     const names = (group: string) => [...within(menu).getByRole("group", { name: group }).querySelectorAll('[role^="menuitem"]')]
       .map((b) => b.querySelector(".menu-label")!.textContent);
-    expect(names("Add")).toEqual(["Files…", "Folder…", "Select in Realm", "Skills", "Goal…", "Add sub-agent…"]);
-    expect(names("Mode")).toEqual(["Build", "Plan", "Ask"]);
+    expect(names("Add")).toEqual(["Files…", "Folder…", "Select in Realm", "Skills", "Add sub-agent…"]);
+    expect(names("Mode")).toEqual(["Build", "Plan", "Ask", "Goal"]);
     expect(names("Connectors")).toEqual(["Manage connections…"]);
     // The shortcut rides the name; the line is the row's DESCRIPTION, so a row is still found by
     // what it is called. THE mutant: the detail inside the label, which renames every row.
@@ -2858,7 +2856,7 @@ describe("the '+' menu (Plan 12 W1)", () => {
     const menu = screen.getByRole("menu", { name: "Add" });
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: /^Files…/ }));
     // From the last row of Add straight into Mode — the heads are not stops.
-    for (let i = 0; i < 6; i++) fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(within(menu).getByRole("menuitemcheckbox", { name: "Build" }));
     fireEvent.keyDown(document.activeElement!, { key: "End" });
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Manage connections…" }));
@@ -2878,33 +2876,6 @@ describe("the '+' menu (Plan 12 W1)", () => {
     openPlus();
     fireEvent.click(within(screen.getByRole("menu", { name: "Add" })).getByRole("menuitem", { name: /^Select in Realm/ }));
     expect(store.getState().appPick).toEqual({ sessionId: "se1" });
-  });
-
-  /* The goal row ARMS the box rather than opening anything: the objective is the argument, and
-     `/goal` with nothing after it has nothing to pursue. Anything already typed becomes that
-     objective instead of being thrown away, which is the one way this differs from picking the
-     command out of the `/` list. */
-  it("Goal… puts the draft behind /goal rather than starting an empty one", async () => {
-    const { api, store } = await mountPlus();
-    /* The menu holds an exit for §6's length, and it stays `open` through it — so a second press
-       inside that window reads as a CLOSE. Waiting for it to go is what makes "open it again" mean
-       that, here and in every other test that visits this menu twice. */
-    const armGoal = async () => {
-      await waitFor(() => expect(screen.queryByRole("menu", { name: "Add" })).toBeNull());
-      openPlus();
-      const menu = await screen.findByRole("menu", { name: "Add" });
-      fireEvent.click(within(menu).getByRole("menuitem", { name: "Goal…" }));
-    };
-    await armGoal();
-    await waitFor(() => expect(store.getState().drafts["se1"]).toBe("/goal "));
-    expect(api.calls.filter((c) => c.startsWith("goalStart:"))).toHaveLength(0);
-
-    store.getState().setDraft("se1", "ship the release notes");
-    await armGoal();
-    await waitFor(() => expect(store.getState().drafts["se1"]).toBe("/goal ship the release notes"));
-    // Twice does not nest: the draft is already the call it would build.
-    await armGoal();
-    await waitFor(() => expect(store.getState().drafts["se1"]).toBe("/goal ship the release notes"));
   });
 
   /* The bug: Folder… linked the folder to the space as a project, which nothing in the prompter draws,

@@ -948,12 +948,15 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   its own mark from one family (a shield that asks, one that has said yes, one that warns), the
   menu's rows wear the same marks, and only the rung that removes a gate keeps a tone: on its ink,
   never as a resting fill, because a wash under a warning is a second warning about one setting.
+- The prompter has four modes, Build, Plan, Ask and Goal, and exactly one is in force: a goal works,
+  so it runs on Build's permission, and Plan or Ask taking the session drops it (the owner, 12-04).
+  Each mode other than Build washes the card in its own state tone: Ask blue, Plan orange, Goal green.
 - A session in a mode other than the ordinary one says so in words beside the permission control:
   "Plan", "Ask mode", "Goal", plain text at body weight in the row's own ink, no pill and no glyph,
   and nothing at all in Build: a quiet label, never a loud badge. Ask carries its
-  noun because "Ask each time" is the word beside it. A word that has a way out already (Plan and Ask
-  back to Build) takes the click; a goal's word does not, because its strip holds Pause and Drop one
-  row up. On a narrow row these words yield before the model's name loses a letter, the goal's first,
+  noun because "Ask each time" is the word beside it. A word that has a way out already (Plan, Ask
+  and a Goal still waiting for its objective, back to Build) takes the click; a running goal's word
+  does not, because its strip holds Pause and Drop one row up. On a narrow row these words yield before the model's name loses a letter, the goal's first,
   since the card's tint and the strip still say the rest. That tint is the whole of the card's part:
   the state's tone washed over its ground, held over a picture, and nothing drawn round it. A ring in
   the mode's colour round the prompter and its tabs was the loudest edge in the window, and the owner found it ugly

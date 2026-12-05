@@ -16,7 +16,7 @@ import { createStore, useStore, type StoreApi } from "zustand";
 import { EMPTY_TRAIL, pushStop, settleStop, stepTarget, type WindowStop, type WindowTrail } from "./window-trail";
 import { parseSpaceScreens, sameScreen, screensSettingKey, type SpaceScreen, type SpaceScreens } from "./space-screens";
 import {
-  allItems, closeItem as layoutClose, closeLeaf as layoutCloseLeaf, emptyLayout, moveTab as layoutMoveTab, openInSidePane as layoutOpenInSidePane, equalizeSplit as layoutEqualize, findLeaf, findLeafOfItem, findPanel, itemIdOfLeaf, openItem as layoutOpen, sideTabsOf, tabOwner, updateSizes, AgentKindSchema, LayoutSchema, modeWireValue, sessionModeOf,
+  allItems, closeItem as layoutClose, closeLeaf as layoutCloseLeaf, emptyLayout, moveTab as layoutMoveTab, openInSidePane as layoutOpenInSidePane, equalizeSplit as layoutEqualize, findLeaf, findLeafOfItem, findPanel, itemIdOfLeaf, openItem as layoutOpen, sideTabsOf, tabOwner, updateSizes, AgentKindSchema, LayoutSchema, modeWireValue, sessionModeOf, holdsGoalMode,
   lectureWrapUpPrompt, localDateStamp, sessionEvent,
   groupsFromLayout, SpaceGroupsSchema,
   besidePane, clampPanelShare, columnOf, firstPaneLeaf, normalizeView, openBesideInView, parseStoredView, primaryLeaves, pruneView, rememberSidePane, showInView, splitEmptyInView, viewFromGroups, withoutItem, type BesideEdge, type Room, type StoredView, type WindowView,
@@ -1688,6 +1688,10 @@ export type AppState = TeammatesSlice & {
    *  Not persisted: after a restart a session already in Plan or Ask returns to `default`, which is
    *  the safe direction to be wrong in. */
   planReturn: Record<string, string>;
+  /** Sessions put in Goal mode with no objective yet, by session id: the next message sent becomes
+   *  the goal. Once a goal starts, the goal itself holds the mode (`holdsGoalMode`). Not persisted:
+   *  an empty Goal mode has nothing in it to lose. */
+  goalArmed: Record<string, true>;
   /** Git working-tree summaries by cwd; null = known non-repo. Refreshed event-driven only (session
    *  status transitions to idle/error, space activation, session open) — never polled. */
   gitInfo: Record<string, GitInfo | null>;
@@ -5277,7 +5281,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       laya: null,
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
-      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
+      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
@@ -6787,6 +6791,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async startGoal(sessionId, objective, tokenBudget = null) {
         const { goal } = await api.goalStart(sessionId, objective, tokenBudget);
         get().applyGoalChanged({ sessionId, goal });
+        const { [sessionId]: _started, ...goalArmed } = get().goalArmed;
+        set({ goalArmed });
       },
       async setGoalStatus(sessionId, status, note = null) {
         const { goal } = await api.goalSet(sessionId, status, note);
@@ -7425,7 +7431,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       async setSessionOptions(id, o) { mergeSession(await api.setSessionOptions(id, o)); },
       /**
-       * Build ⇄ Plan ⇄ Ask.
+       * Build ⇄ Plan ⇄ Ask ⇄ Goal, one at a time.
+       *
+       * Goal runs on Build's permission, so choosing it comes back from Plan or Ask the way Build
+       * does, and then waits for an objective (`goalArmed`). Leaving Goal drops an unfinished goal,
+       * exactly as the strip's Drop does: a goal that went on behind Plan would be two modes at once.
        *
        * The three are one axis in the prompter, but Plan and Ask still travel on the wire as
        * `permissionMode` (the only channel the adapters read the axis on). So a session in either has
@@ -7446,15 +7456,23 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setSessionMode(id, mode) {
         const s = get().sessions[id];
         if (!s) return;
+        const { [id]: wasArmed, ...goalArmed } = get().goalArmed;
+        if (mode === "goal") {
+          if (!holdsGoalMode(get().goals[id])) set({ goalArmed: { ...goalArmed, [id]: true } });
+        } else {
+          if (wasArmed) set({ goalArmed });
+          if (holdsGoalMode(get().goals[id])) await get().clearGoal(id);
+        }
+        const axis = mode === "goal" ? "build" : mode;
         const from = sessionModeOf(s.permissionMode);
-        if (from === mode) return;
+        if (from === axis) return;
         // The park is for agents whose read-only modes REPLACE a real permission axis (Claude, Codex —
         // the kinds Realm can set a permission mode on at all). An ACP agent's Plan and Ask are its
         // own modes: there is no chosen permission to preserve, so leaving returns the row to its
         // resting "default" — parking would fabricate Claude-shaped semantics on an agent that never
         // had them.
         const parks = AGENT_SUPPORTS_PERMISSION_MODES[s.agentKind];
-        const wire = modeWireValue(mode);
+        const wire = modeWireValue(axis);
         if (wire !== null) {
           // Only from Build is `s.permissionMode` a permission; from the other read-only mode it is
           // that mode's own wire value, and parking it would lose the real one.

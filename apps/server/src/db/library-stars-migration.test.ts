@@ -10,6 +10,8 @@ it("adds profile-scoped stars to an existing Library and can replay the migratio
   const before = new DatabaseSync(path);
   before.exec(`
     CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+    CREATE TABLE sessions (id TEXT PRIMARY KEY, permission_mode TEXT NOT NULL DEFAULT 'default');
+    CREATE TABLE session_goals (session_id TEXT PRIMARY KEY, status TEXT NOT NULL);
     CREATE TABLE profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL);
     CREATE TABLE library_files (
       id TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(id), path TEXT NOT NULL,

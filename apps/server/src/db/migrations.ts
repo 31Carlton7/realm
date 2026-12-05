@@ -1401,4 +1401,12 @@ export const migrations: string[] = [
     profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
     seen_at INTEGER NOT NULL);
   `,
+  // Goal became a mode beside Build, Plan and Ask, one at a time. A session saved in Plan or Ask with
+  // a goal not yet finished reopens in Goal, on the permission that asks each time. Idempotent: the
+  // second run finds no session left in a read-only mode with such a goal.
+  `
+  UPDATE sessions SET permission_mode = 'default'
+  WHERE permission_mode IN ('plan', 'ask')
+    AND id IN (SELECT session_id FROM session_goals WHERE status IN ('active', 'paused', 'blocked', 'budget_limited'));
+  `,
 ];
