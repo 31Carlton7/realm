@@ -15,6 +15,7 @@ import { MemoryDoc } from "../../components/settings/MemoryDoc";
 import { MemoryRepoRow } from "../../components/settings/MemoryRepoRow";
 import { MemoryLibraryRow } from "../../components/settings/MemoryPanel";
 import { MemoryLearningRow } from "../../components/settings/MemoryLearningRow";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -561,7 +562,7 @@ function ProfileMemoryTab({ profileId, profileName }: { profileId: string; profi
                 <span className="settings-row-name">Stored at</span>
                 <code className="env-path settings-row-desc">{stored.path}</code>
               </div>
-              {reveal && <button type="button" className="btn-quiet" onClick={() => { void reveal(stored.path); }}>Show in Finder</button>}
+              {reveal && <button type="button" className="btn-quiet" onClick={() => { void reveal(stored.path); }}><FileManagerMark size={14} fallback={null} />Show in Finder</button>}
             </div>
           </div>
         </>

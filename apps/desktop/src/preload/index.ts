@@ -278,9 +278,8 @@ contextBridge.exposeInMainWorld("realm", {
     /** The absolute path of what is there, read as an agent writes a path — `~/…`, relative to
      *  `base`, a `file://` URL, `out.ts:42` — or null when nothing is. */
     resolve: (path: string, base?: string): Promise<string | null> => ipcRenderer.invoke("files:resolve", path, base),
-    /** Finder's own icon as a data URL, for the menu item that names it. Takes no argument on
-     *  purpose — the bundle path is fixed in main. */
-    finderIcon: (): Promise<string | null> => ipcRenderer.invoke("files:finder-icon"),
+    /** The Finder's own icon (Explorer's on Windows) as a data URL; null where there is none. */
+    fileManagerIcon: (): Promise<string | null> => ipcRenderer.invoke("files:file-manager-icon"),
     /** Copy it where the user points; the saved path, or null when they cancelled. */
     saveCopy: (path: string): Promise<string | null> => ipcRenderer.invoke("files:save-copy", path),
     /** Typeset a text file the documents pane opens as a PDF, and save it where the user points; the
