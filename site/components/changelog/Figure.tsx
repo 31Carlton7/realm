@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 
 import u from "@/components/site/site.module.css"
 import { CAPTURE_DENSITY, sceneSrcSet, WINDOW } from "@/lib/frames"
+import { shotCorner } from "@/lib/pictures"
 
 import styles from "./prose.module.css"
 
@@ -16,24 +17,21 @@ const CUT_DENSITY = 2
  * An entry's figure is either a whole window (a scene, shot at the window's size, with a 1× copy) or a
  * crop of one, written at the capture's density (lib/frames.ts), so its size in the app is a third of
  * its pixels. One with a `phone` cut is an article's, at CUT_DENSITY, and a phone is shown that cut.
+ *
+ * Its frame has the window's corner at the capture's scale: round, as the 2.x window an entry's
+ * captures come from drew it, and a squircle for an article's, which are 3.0's.
  */
 export function Figure({ image, phone, alt, caption }: { image: StaticImageData; phone?: StaticImageData; alt: string; caption: ReactNode }) {
   const scene = image.width === WINDOW.width * CAPTURE_DENSITY ? /\/([a-z-]+)-\d+\.[^/]*$/.exec(image.src)?.[1] : undefined
   const density = phone ? CUT_DENSITY : CAPTURE_DENSITY
   const width = Math.round(image.width / density)
   const height = Math.round(image.height / density)
+  const cut = phone ? { src: phone.src, width: Math.round(phone.width / CUT_DENSITY), height: Math.round(phone.height / CUT_DENSITY) } : undefined
   return (
     <figure className={styles.media}>
-      <div className={`${u.shot} ${u.sqLg} ${styles.frame}`}>
+      <div className={`${u.shot} ${styles.frame}`} {...shotCorner({ width, height }, { shape: cut ? "squircle" : "circle", phone: cut })}>
         <picture>
-          {phone ? (
-            <source
-              media="(max-width: 639px)"
-              srcSet={phone.src}
-              width={Math.round(phone.width / CUT_DENSITY)}
-              height={Math.round(phone.height / CUT_DENSITY)}
-            />
-          ) : null}
+          {cut ? <source media="(max-width: 639px)" srcSet={cut.src} width={cut.width} height={cut.height} /> : null}
           <img
             src={image.src}
             srcSet={scene ? sceneSrcSet(scene) : undefined}

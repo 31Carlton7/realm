@@ -86,11 +86,38 @@
   margin: 0;
 }
 
+/* A capture's frame takes the capture's own corner (lib/pictures.ts shotCorner): its radius as a share
+   of its width, so the one curve on the page is the one the app drew, at any size. Percentages here
+   are of the frame's width across and its height down, so the height's share goes through the
+   frame's aspect. A frame that crops its picture says how: `--frame-aspect`, its own width over
+   height, and `--shot-zoom`, the picture's width over the frame's. */
+.shot:where([data-corner]) {
+  --corner: var(--corner-wide);
+  --corner-aspect: var(--frame-aspect, var(--aspect-wide));
+  --corner-x: calc(var(--corner) * var(--shot-zoom, 1) * 100%);
+  border-radius: var(--corner-x) / calc(var(--corner-x) * var(--corner-aspect));
+}
+@media (max-width: 639px) {
+  .shot:where([data-corner]) {
+    --corner: var(--corner-phone, var(--corner-wide));
+    --corner-aspect: var(--frame-aspect, var(--aspect-phone, var(--aspect-wide)));
+  }
+}
+@supports (corner-shape: superellipse(2)) {
+  .shot:where([data-corner="squircle"]) {
+    --corner-x: calc(var(--corner) * 1.6 * var(--shot-zoom, 1) * 100%);
+    corner-shape: superellipse(var(--sq-k));
+  }
+}
+
+/* The ring is on the clip's own curve: a squircle's ring traced as a circle is a second curve inside
+   every corner. */
 .shot::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  corner-shape: inherit;
   box-shadow: inset 0 0 0 1px var(--line);
   pointer-events: none;
 }

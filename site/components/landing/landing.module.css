@@ -90,7 +90,6 @@
   transform: translateY(-50%);
 }
 .scene[data-failed] + .heroFallback { display: block; }
-.heroFallback img { border-radius: var(--r-xl); }
 
 .worldLabels { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .worldLabels :global(span) {
@@ -194,9 +193,10 @@
 }
 .workspaceCopy .lede2 { max-width: 30ch; justify-self: end; }
 .workspace figure {
+  --frame-aspect: 1.95;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
-  aspect-ratio: 1.95;
+  aspect-ratio: var(--frame-aspect);
 }
 
 /* ---- Features: the words beside their capture, sides alternating ---- */
@@ -371,8 +371,8 @@
   .workspaceInner { width: calc(100% - 32px); }
   .workspaceCopy { display: block; }
   .workspaceCopy .lede2 { font-size: 17px; line-height: 25px; margin-top: 12px; }
-  .workspace figure { aspect-ratio: 1.4; }
-  .workspace figure img { max-width: none; width: 125%; }
+  .workspace figure { --frame-aspect: 1.4; --shot-zoom: 1.25; }
+  .workspace figure img { max-width: none; width: calc(var(--shot-zoom) * 100%); }
   .feature, .reverse { flex-direction: column; align-items: stretch; gap: 22px; }
   .featureCopy .body2 { margin-top: 10px; }
   .downloadInner { flex-direction: column; align-items: start; min-height: auto; }
