@@ -4632,8 +4632,11 @@ describe("narrow panes", () => {
     expect(hint).toContain("height: 1lh");
     expect(hint).toContain("overflow: hidden");
     expect(hint).not.toContain("text-overflow");
-    // The empty first item, so even the first key wraps away rather than being cut in a pane too narrow for it.
-    expect(bodiesFor(".terminal-prompter .tp-hint::before").join(" ")).toContain('content: ""');
+    // The empty first item, so even the first key wraps away rather than being cut in a pane too narrow
+    // for it. A line tall, or its line has no height and the wrapped key shows at the top of the clip.
+    const first = bodiesFor(".terminal-prompter .tp-hint::before").join(" ");
+    expect(first).toContain('content: ""');
+    expect(first).toContain("height: 1lh");
   });
 
   it("the question card's key hints flow whole onto a second line, never a column of keys over words", () => {
