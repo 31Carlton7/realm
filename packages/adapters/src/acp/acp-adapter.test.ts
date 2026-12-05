@@ -973,6 +973,25 @@ describe("AcpAdapter", () => {
       await handle.dispose();
     });
 
+    // agy's own answers: it starts on Gemini 3.1 Pro (low, high), and Gemini 4 Neon takes xhigh too.
+    const agy = { env: { FAKE_ACP_REPLAY: fileURLToPath(new URL("./fixtures/agy-api-key-session.json", import.meta.url)) } };
+    const neon = ["low", "medium", "high", "xhigh"];
+
+    it("checks a boot level against the pinned model's levels, and reports those", async () => {
+      const { handle, evs } = await booted({ model: "gemini-4-neon", effort: "xhigh" }, agy);
+      expect(of(evs, "init")[0]!.payload.efforts?.map((e) => e.id)).toEqual(neon);
+      expect(await writes(handle, evs)).toEqual(["xhigh"]);
+      await handle.dispose();
+    });
+
+    it("checks a mid-session level against the levels of the model just picked", async () => {
+      const { handle, evs } = await booted({}, agy);
+      await handle.setOptions({ effort: "xhigh" });
+      await handle.setOptions({ model: "gemini-4-neon", effort: "xhigh" });
+      expect(await writes(handle, evs)).toEqual(["xhigh"]);
+      await handle.dispose();
+    });
+
     it("never writes a level to an agent that offers no thought_level option", async () => {
       const { handle, evs } = await booted({ effort: "high" });
       await handle.setOptions({ effort: "low" });

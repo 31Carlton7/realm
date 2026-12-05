@@ -20,18 +20,19 @@ export type SlashCommand = {
   /**
    * Run it, with whatever the user had typed after the command.
    *
-   * `/goal ship the release notes` is the reason this takes an argument at all: a command that only
-   * knew its own name would make the objective a second step. Most commands ignore it and the
-   * prompter keeps it in the draft either way — `/plan look at the auth code` flips the mode and
-   * leaves the sentence ready to send.
+   * `/goal ship the release notes` is the reason this takes an argument at all: Enter on it starts
+   * the goal, where a command that only knew its own name would make the objective a second step.
+   * Most commands ignore it and the prompter keeps it in the draft either way — `/plan look at the
+   * auth code` flips the mode and leaves the sentence ready to send.
    */
   run: (rest: string) => void;
   /**
-   * This command is nothing without an argument — `/goal <objective>`.
+   * This command takes an argument — `/goal <objective>`, or a user command with an argument hint.
    *
-   * It changes both ends of the gesture. Picking it from the list ARMS the box (`/goal ` with the
-   * caret after it) instead of running on nothing, and Enter on a draft that starts with it runs the
-   * command on the rest of the line instead of sending the line to the agent.
+   * It changes both ends of the gesture. Picking it from the list ARMS the box (`/review ` with the
+   * caret after it) instead of running on nothing, unless `onBare` says what it does alone; and
+   * Enter on a draft that starts with it runs the command on the rest of the line instead of
+   * sending the line to the agent.
    *
    * The second half is the part that could not be done any other way: the picker closes as soon as
    * the caret leaves the token (`slashQueryAt`, deliberately), so by the time an objective has been
@@ -39,6 +40,9 @@ export type SlashCommand = {
    * argument-taking command it has to mean "run it".
    */
   takesArgument?: boolean;
+  /** For an argument-taking command that also means something alone: picking it with nothing typed
+   *  after it calls this instead of arming the box. `/goal` alone switches to Goal mode. */
+  onBare?: () => void;
 };
 
 /** The command a draft is a call to, and its argument — for Enter, which has no picker to consult.

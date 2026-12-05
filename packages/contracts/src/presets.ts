@@ -111,7 +111,8 @@ export const AGENT_MODELS = {
   // with `provider:model` ids, and says model-discovery probes deliberately leave no empty session
   // rows behind — which is Realm's throwaway probe session described from the other side.
   "acp:hermes": [],
-  // Probe-filled like Gemini's: agy 1.5.23 answers `session/new` with a `model` config option.
+  // Probe-filled like Gemini's: agy answers `session/new` with a `model` config option, and which
+  // models are in it depends on how the account signed in.
   "acp:antigravity": [],
   fake: [{ id: "fake", label: "Fake" }],
 } as const satisfies Record<import("./entities").AgentKind, readonly AgentModel[]>;
@@ -152,7 +153,7 @@ export const DEFAULT_MODEL_LABEL = {
   // "Default" for the ordinary reason: the model is whichever provider the user authenticated with
   // `hermes model`, which is a local config value and not a constant Realm could name.
   "acp:hermes": "Default",
-  "acp:antigravity": "Gemini 4 Hydrogen",
+  "acp:antigravity": "Default",
   fake: "Fake",
 } as const satisfies Record<import("./entities").AgentKind, string>;
 /**
@@ -401,16 +402,22 @@ export function fullAccessLogLine(input: Record<string, unknown>, why: string): 
   return `Full access ran a command without asking (${why}): ${String(input.command).slice(0, LOGGED_COMMAND_CHARS)}`;
 }
 
-/** Build/Plan/Ask, the mode axis. Build is the absence of the other two, not a value Realm transmits. */
-export const SESSION_MODES = [{ id: "build", label: "Build" }, { id: "plan", label: "Plan" }, { id: "ask", label: "Ask" }] as const;
+/**
+ * Build/Plan/Ask/Goal, the prompter's modes, one at a time. Build is the absence of the others, not a
+ * value Realm transmits. Plan and Ask travel on `permissionMode`; Goal runs on Build's permission and
+ * is held by the session's goal (`holdsGoalMode`), so it has no wire value of its own.
+ */
+export const SESSION_MODES = [{ id: "build", label: "Build" }, { id: "plan", label: "Plan" }, { id: "ask", label: "Ask" }, { id: "goal", label: "Goal" }] as const;
 export type SessionMode = (typeof SESSION_MODES)[number]["id"];
+/** The modes a stored `permissionMode` can name. */
+export type PermissionAxisMode = Exclude<SessionMode, "goal">;
 
-/** The wire value a mode travels on, or null for Build — which is the absence of one. */
+/** The wire value a mode travels on, or null for Build and Goal, which run on a permission instead. */
 export const modeWireValue = (mode: SessionMode): string | null =>
   mode === "plan" ? PLAN_PERMISSION_MODE : mode === "ask" ? ASK_PERMISSION_MODE : null;
 
 /** The mode a session's stored `permissionMode` puts it in. Anything else is a permission, so Build. */
-export const sessionModeOf = (permissionMode: string): SessionMode =>
+export const sessionModeOf = (permissionMode: string): PermissionAxisMode =>
   permissionMode === PLAN_PERMISSION_MODE ? "plan" : permissionMode === ASK_PERMISSION_MODE ? "ask" : "build";
 
 /** Modes in which the agent must not change anything — no edits, no commands, no page mutations.
@@ -563,8 +570,9 @@ export function acpAskMode(modes: readonly AcpSessionMode[] | null | undefined):
 /**
  * The modes THIS session can actually be put into.
  *
- * Build is always in the list — it is the absence of the other two rather than a capability — and
- * each of the others is here only where something would enforce it: a per-kind answer for a
+ * Build is always in the list — it is the absence of the others rather than a capability — and so is
+ * Goal, which Realm runs itself on any agent (a session without the goal tools ends it with a line of
+ * its reply). Plan and Ask are here only where something would enforce them: a per-kind answer for a
  * first-party agent, and the agent's own advertised mode ids for an ACP one.
  *
  * It lives here rather than in the prompter because two surfaces ask it now: the mode chip's menu,

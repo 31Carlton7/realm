@@ -140,7 +140,9 @@
 .composer-dictate[aria-pressed="true"] .dictate-mic, .composer-dictate[aria-pressed="false"] .dictate-live {
   opacity: 0; transform: scale(.25); filter: blur(4px); }
 
-/* Hover fills (§6): animate the background and text colour.
+/* Hover fills (§6): animate the background and text colour. Every hover is one translucent step up
+   the fill ladder on this timing (design.md, Controls and interaction), so a control written tomorrow
+   joins this list rather than writing a curve of its own.
    `--sq-fill` is the same declaration for the controls the worklet draws. Under `data-squircle` a
    painted control's `background` is `paint(rl-squircle)` — a value that does not interpolate — so
    `background-color` had nothing to animate and every one of those fills SNAPPED while its
@@ -149,7 +151,7 @@
    token streams do not interpolate. It rides these two rules rather than a third of its own so a
    control's fill has ONE timing however the fill is drawn; on the rows that never paint it names a
    property that never changes, which costs nothing. */
-.item-row, .item-close, .item-shelf, .item-disclose, .item-act, .icon-btn, .btn, .ghost-chip, .tool-row, .tool-group-row, .tool-copy, .msg-action,
+.item-row, .item-close, .item-shelf, .item-disclose, .item-act, .icon-btn, .btn, .sp-btn, .btn-quiet, .fc-more, .ghost-chip, .tool-row, .tool-group-row, .tool-copy, .msg-action,
 .delegation-row, .delegation-item, .rail-btn, .panel-crumb,
 .space-card, .palette-opt, .permission-option, .menu [role^="menuitem"],
 .question-option, .question-skip {
@@ -189,7 +191,7 @@
    highlight IS the current choice and a choice is never half-made. The fade-out above is for a
    button the pointer happens to pass; here the highlight follows the arrow keys as much as the
    pointer, and a trail behind it reads as a lag in the selection itself. */
-.palette-opt, .menu [role^="menuitem"], .mp-row, .mp-seg-opt, .seg-opt, .mention-row, .skill-picker-row { transition-duration: var(--dur-instant); }
+.palette-opt, .menu [role^="menuitem"], .mp-row, .seg-opt, .mention-row, .skill-picker-row { transition-duration: var(--dur-instant); }
 
 .drop-zone { transition: opacity var(--dur-drag) var(--ease-linear); }
 

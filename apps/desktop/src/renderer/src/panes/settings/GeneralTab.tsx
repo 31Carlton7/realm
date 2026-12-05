@@ -194,7 +194,7 @@ export function GeneralTab() {
                 ))}
               </fieldset>
               {confirmBypass && (
-                <button type="button" className="composer-chip bypass-confirm"
+                <button type="button" className="chip-base composer-chip bypass-confirm"
                   onClick={() => { setConfirmBypass(false); void run(() => setDefaultPermissionMode("bypassPermissions")); }}>
                   Every new session will run tools and edit files without asking first. Confirm Full access as the default
                 </button>

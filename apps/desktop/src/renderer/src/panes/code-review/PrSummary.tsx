@@ -14,7 +14,7 @@ import { ReviewerName, useReviewerName } from "./ReviewTools";
 export function StatePill({ detail }: { detail: Pick<PrDetail, "state" | "draft"> }) {
   const [icon, word] = detail.state === "merged" ? ["merged", "Merged"] : detail.state === "closed" ? ["prClosed", "Closed"]
     : detail.draft ? ["prDraft", "Draft"] : ["pullRequest", "Open"];
-  return <span className="cr-pill" data-state={detail.draft && detail.state === "open" ? "draft" : detail.state}><Icon name={icon} size={12} />{word}</span>;
+  return <span className="pill cr-pill" data-state={detail.draft && detail.state === "open" ? "draft" : detail.state}><Icon name={icon} size={12} />{word}</span>;
 }
 
 const FACT_ICON: Record<Fact["tone"], string> = { ok: "checkCircle", bad: "errorCircle", wait: "pending", quiet: "info" };

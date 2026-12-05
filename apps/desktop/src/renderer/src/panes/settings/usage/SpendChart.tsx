@@ -1,11 +1,13 @@
 import { useId, useState } from "react";
 import { axisGutter, bucketLabel, niceScale, tickIndices } from "./chart-model";
+import { useMeasuredWidth } from "./Charts";
 
 export type SpendSeries = { key: string; label: string; color: string; values: readonly number[] };
 
-/** The plot's box, as the mockup draws it: 680 wide inside a 16-padded card, a 34 gutter for the axis,
- *  which widens for a label such as "$0.0005" that would otherwise run off the card. */
-const W = 680, H = 170, GUTTER = 34, B = 20, T = 6;
+/** The plot's box, as the mockup draws it: 680 wide inside a 16-padded card (the card's own width once
+ *  measured, so a narrow pane draws every column), a 34 gutter for the axis, which widens for a label
+ *  such as "$0.0005" that would otherwise run off the card. */
+const H = 170, GUTTER = 34, B = 20, T = 6;
 
 /**
  * Spend (or tokens) over time, one stacked column per bucket. Port of 25-usage's plot: hairline grid,
@@ -23,6 +25,7 @@ export function SpendChart({ buckets, bucketKind, series, format, tickFormat, la
   label: string;
 }) {
   const [active, setActive] = useState(-1);
+  const [W, plotRef] = useMeasuredWidth(680, 200);
   const n = buckets.length;
   const sums = buckets.map((_, i) => series.reduce((a, s) => a + (s.values[i] ?? 0), 0));
   const { max, ticks } = niceScale(Math.max(0, ...sums));
@@ -63,7 +66,7 @@ export function SpendChart({ buckets, bucketKind, series, format, tickFormat, la
   const step = (to: number) => setActive(Math.max(0, Math.min(n - 1, to)));
 
   return (
-    <div className="plot" onMouseLeave={() => setActive(-1)}>
+    <div className="plot" ref={plotRef} onMouseLeave={() => setActive(-1)}>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}
         onMouseMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect();

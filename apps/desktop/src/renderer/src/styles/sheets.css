@@ -62,24 +62,29 @@
    alone (`--shadow-control-fill`). Every fill is `--fill`, so a state changes one property.
    A button is a ROW, not a block of text: inline-flex + nowrap + no shrink keeps an icon-plus-label
    button's glyph centred and its label from wrapping out of the box. */
-.btn { --btn-h: var(--h-md); height: var(--btn-h); padding: 0 var(--sp-3); border: 0;
+.btn { --btn-h: var(--h-md); --btn-r: var(--r-sm); height: var(--btn-h); padding: 0 var(--sp-3); border: 0;
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
   flex-shrink: 0; white-space: nowrap;
   font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
   --fill: var(--fill-2); background: var(--fill); color: var(--ink); box-shadow: var(--shadow-control); }
 .btn > svg { flex: none; }
+/* The file manager's own icon (FileManagerMark.tsx), beside words on a quiet button too. */
+.fm-mark { flex: none; }
+.btn-quiet:has(> .fm-mark) { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
 .btn.sm { --btn-h: var(--h-sm); padding: 0 var(--sp-2); }
-.btn.lg { --btn-h: var(--h-lg); padding: 0 var(--sp-4); border-radius: var(--sq-md); }
+.btn.lg { --btn-h: var(--h-lg); --btn-r: var(--r-md); padding: 0 var(--sp-4); border-radius: var(--sq-md); }
 .btn.icon { padding: 0; width: var(--btn-h); }
 .btn.primary { --fill: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
 .btn.primary:hover:not(:disabled) { --fill: var(--accent-fill-hover); }
 .btn.danger { --fill: var(--danger-fill); color: var(--on-danger); box-shadow: var(--shadow-control-fill); }
 .btn.danger:hover:not(:disabled) { --fill: var(--danger-fill-hover); }
 .btn.danger:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--danger-fill-press); }
-/* A ghost is bare at rest, like an unselected tab, and takes the raised edge once it has a fill. */
+/* A ghost is bare at rest, like an unselected tab. Under the pointer it only lightens, a fill and no
+   edge (the owner, 12-04: "the background should just get lighter instead of turning 3D"); chosen,
+   it takes the raised edge. */
 .btn.ghost { --fill: transparent; color: var(--ink-2); box-shadow: none; }
-.btn.ghost:hover:not(:disabled) { --fill: var(--fill-2); box-shadow: var(--shadow-control); }
+.btn.ghost:hover:not(:disabled) { --fill: var(--fill-2); }
 .btn.ghost:is(.on, [aria-pressed="true"]) { --fill: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
 /* Resting icon buttons stay flat, whatever their variant: only a hovered, pressed or chosen one is
    raised, so a toolbar never reads as a row of little boxes. */
@@ -164,6 +169,7 @@
 .space-card { position: relative; display: flex; align-items: center; gap: 9px; min-width: 0; padding: 10px 11px; border-radius: var(--r-panel); corner-shape: var(--corner-lg);
   background: var(--canvas); color: var(--ink); text-align: left; }
 .space-card-icon { display: grid; place-items: center; flex: none; }
+.space-card-icon > img { border-radius: var(--r-xs); outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 .space-card-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); }
 .space-card-badge { top: 7px; right: 7px; border-color: var(--canvas); }
 /* The keyboard cursor and the mouse share one treatment — two highlights on one grid would be a lie

@@ -3,7 +3,6 @@ import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
-import { DICTATION_MAX } from "./voice";
 import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
@@ -1033,6 +1032,20 @@ export const Methods = {
       z.object({ ok: z.literal(false), currentText: z.string(), currentHash: z.string() }),
     ]),
   },
+  /**
+   * A file under a space's folder, named by its absolute path, for the media viewer's Markdown editor:
+   * the viewer edits a file in place with no documents pane open on it. `BAD_PATH` when the file is
+   * outside the folder, which is the viewer's cue to stay read-only.
+   */
+  "documents.readInSpace": { params: z.object({ spaceId: IdSchema, path: z.string() }), result: z.object({ text: z.string(), hash: z.string() }) },
+  /** `documents.write` for the same file: the same lost-update guard, the same refusal outside the folder. */
+  "documents.writeInSpace": {
+    params: z.object({ spaceId: IdSchema, path: z.string(), text: z.string(), baseHash: z.string().nullable() }),
+    result: z.discriminatedUnion("ok", [
+      z.object({ ok: z.literal(true), hash: z.string() }),
+      z.object({ ok: z.literal(false), currentText: z.string(), currentHash: z.string() }),
+    ]),
+  },
   /** Create a new document from its kind's template and open it. Fails if the path already exists. */
   "documents.createFile": { params: z.object({ documentsId: IdSchema, path: z.string(), kind: DocumentKindSchema, title: z.string() }), result: z.object({ path: z.string(), hash: z.string() }) },
   /** Make an empty folder in the space's documents folder. Fails if the path already exists. */
@@ -1059,6 +1072,9 @@ export const Methods = {
    *  <documentsId>/<path>` frame URLs from this; the token is minted per server boot and scoped by
    *  path so a guide's relative assets (`img src="fig.png"`) resolve under the same prefix. */
   "documents.previewInfo": { params: z.object({}), result: z.object({ port: z.number().int(), token: z.string() }) },
+  /** The media viewer's frame URL for a page of HTML by its absolute path — a study guide in the Library
+   *  — or null when it may not frame it (not recorded by a session or the Library, or not on disk). */
+  "documents.viewUrl": { params: z.object({ path: z.string() }), result: z.object({ url: z.string().nullable() }) },
   /**
    * Surface ONE file in the documents pane: ensure the workspace over `environmentId` (the primary
    * checkout when omitted), add `path` to its tab strip as the active tab, and broadcast
@@ -1202,12 +1218,6 @@ export const Methods = {
   "accounts.remove": { params: z.object({ id: z.string() }), result: z.object({ ok: z.literal(true) }) },
   "settings.get": { params: z.object({ key: z.string() }), result: z.object({ value: z.unknown() }) },
   "settings.set": { params: z.object({ key: z.string(), value: z.unknown() }), result: z.object({ ok: z.literal(true) }) },
-  /** Tidy a dictated prompt (Settings ▸ Dictation ▸ Clean up dictation). Only the words: `.strict()`, so
-   *  nothing else, audio least of all, can ride along. Off, the server answers `off` and asks no model.
-   *  `kept` when the model's answer was not the same words tidied, `failed` when it did not answer;
-   *  both hand back the raw words. */
-  "dictation.clean": { params: z.object({ text: z.string().min(1).max(DICTATION_MAX) }).strict(),
-    result: z.object({ outcome: z.enum(["off", "cleaned", "kept", "failed"]), text: z.string(), reason: z.string().optional() }) },
 
   /** A meeting's live answer (`apps/server/src/meetings/live-answers.ts`). The transcript's last few
    *  minutes and the prompter's custom info go to the quick chat model, and nothing else does:

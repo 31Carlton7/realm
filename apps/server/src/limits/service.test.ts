@@ -1,11 +1,11 @@
 import { describe, expect, it, afterEach } from "vitest";
 import WebSocket from "ws";
 import { tempDir } from "@realm/test-utils";
-import { FakeAdapter } from "@realm/adapters";
+import { FakeAdapter, codexRateLimitsReading } from "@realm/adapters";
 import { createApp, type App } from "../app";
 import { PLAN_LIMIT_REPORTING, type AgentKind, type PlanLimits, type SessionEventPayload } from "@realm/contracts";
 import { PLAN_LIMITS_KEY, PlanLimitsService } from "./service";
-import { latestCodexRateLimits } from "./codex-rollout";
+import { camelSnapshot, latestCodexRateLimits } from "./codex-rollout";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openDatabase } from "../db/database";
@@ -170,6 +170,27 @@ describe("Codex's plan reading from its own rollouts", () => {
     svc.apply("codex", reading({ subscriptionType: "plus", windows: [win("primary", 80)] }), Date.parse("2026-09-06T00:00:00Z"));
     await svc.readLocal();
     expect(rowFor(svc.list(), "codex").windows[0]!.utilization).toBe(80);
+  });
+
+  it("takes each Codex snapshot whole, so a second account's plan and windows do not mix with the first's", () => {
+    // Both captured from rollouts on 2026-12-01 and 12-04: a workspace account whose plan reads
+    // "unknown", and a free account whose one allowance is monthly and sits in the same `primary` slot.
+    const paid = { limit_id: "codex", primary: { used_percent: 10.0, window_minutes: 300, resets_at: 1796418327 }, secondary: { used_percent: 93.0, window_minutes: 10080, resets_at: 1796573275 }, credits: { has_credits: true, unlimited: false, balance: null }, plan_type: "unknown", rate_limit_reached_type: null };
+    const free = { limit_id: "codex", primary: { used_percent: 11.0, window_minutes: 43200, resets_at: 1798781181 }, secondary: null, credits: { has_credits: false, unlimited: false, balance: null }, plan_type: "free", rate_limit_reached_type: null };
+    const { limits } = serviceWithBroadcasts();
+    const snapshot = (s: Record<string, unknown>) => codexRateLimitsReading(camelSnapshot(s))!;
+
+    limits.apply("codex", snapshot(free));
+    limits.apply("codex", snapshot(paid));
+    const row = rowFor(limits.list(), "codex");
+    expect(row.subscriptionType).toBeNull();
+    expect(row.windows).toEqual([
+      { id: "primary", label: "5-hour", utilization: 10, resetsAt: 1796418327 * 1000 },
+      { id: "secondary", label: "Weekly", utilization: 93, resetsAt: 1796573275 * 1000 },
+    ]);
+
+    limits.apply("codex", snapshot(free));
+    expect(rowFor(limits.list(), "codex").windows).toEqual([{ id: "primary", label: "30-day", utilization: 11, resetsAt: 1798781181 * 1000 }]);
   });
 
   it("finds nothing, quietly, in a home with no rollouts", async () => {

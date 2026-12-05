@@ -12,7 +12,7 @@ import {
   type ScheduledTask, type Screen, type ScreenFrame, type SearchHit, type SessionOptions, type SessionRow, type Subagent, type Teammate as PhoneTeammate, type WorkSection,
 } from "@realm/remote";
 import {
-  agentsAtWork, cadenceSentence, FALLBACK_AGENT, isChild, isLive, LAST_AGENT_SETTING, LAST_MODELS_SETTING, needsYou, nestChildren, QUICK_CHAT_SETTING, quickChatIdOf, subagentState, upcomingOrder, type NeedsYouState,
+  agentsAtWork, cadenceSentence, effortInForce, FALLBACK_AGENT, isChild, isLive, LAST_AGENT_SETTING, LAST_MODELS_SETTING, needsYou, nestChildren, QUICK_CHAT_SETTING, quickChatIdOf, subagentState, upcomingOrder, type NeedsYouState,
 } from "@realm/view";
 import { resolveDefaultPermissionMode } from "../sessions/service";
 import { tildify } from "../skills/discovery";
@@ -503,12 +503,21 @@ export class MobileApi {
     return (await this.probes(rpc)).find((p) => p.kind === kind) ?? await within(rpc.call("agents.probeOne", { kind }), AGENT_PROBE_WAIT_MS);
   }
 
-  /** What the session's newest handshake said that its options read. */
+  /** What the session's newest handshake said that its options read. Claude's answers about Ultra
+   *  arrive a `get_settings` round trip late, so a later handshake on the same model keeps them, as
+   *  the desktop's transcript does. */
   private async initOf(rpc: RpcPort, id: string): Promise<InitFacts | null> {
-    const ev = (await this.eventsOf(rpc, id, "init")).at(-1)?.event;
-    if (ev?.type !== "init") return null;
-    const { model, efforts, defaultEffort, availableModes } = ev.payload;
-    return { model, efforts, defaultEffort, availableModes };
+    const handshakes = (await this.eventsOf(rpc, id, "init")).map((e) => e.event);
+    return handshakes.reduce<InitFacts | null>((facts, ev) => {
+      if (ev.type !== "init") return facts;
+      const { model, efforts, defaultEffort, availableModes } = ev.payload;
+      const before = facts?.model === model ? facts : null;
+      return {
+        model, efforts, defaultEffort, availableModes,
+        ultracodeAvailable: ev.payload.ultracodeAvailable ?? before?.ultracodeAvailable,
+        ultracodeApplied: ev.payload.ultracodeApplied ?? before?.ultracodeApplied,
+      };
+    }, null);
   }
 
   private async shared(rpc: RpcPort): Promise<Shared> {
@@ -673,7 +682,7 @@ export class MobileApi {
     return {
       agent: agentOptions(session.agentKind, input, session.model),
       model: session.model, modelLabel: sessionModelLabel(session.agentKind, session.model, probeList(input), input.init?.model ?? null),
-      effort: session.effort, permissionMode: session.permissionMode, midTurn: shared.midTurn, attachments: { ...SEND_LIMITS },
+      effort: effortInForce(session.agentKind, session.effort, input.init), permissionMode: session.permissionMode, midTurn: shared.midTurn, attachments: { ...SEND_LIMITS },
     };
   }
 

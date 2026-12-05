@@ -4,7 +4,7 @@ import { DEFAULT_KEYBINDINGS, PAGE_REF_IDS, allItems, emptyLayout, itemIdOfLeaf 
 import { AppShell } from "../../App";
 import { Rail } from "./Rail";
 import { StoreContext, createAppStore } from "../../state/store";
-import { fakeApi, item, profile, session, space, type FakeData } from "../../state/store.test-fakes";
+import { fakeApi, iconAsset, item, profile, session, space, type FakeData } from "../../state/store.test-fakes";
 import { exited } from "../popover-exit.test-fakes";
 import { installTooltips, TIP_DELAY_MS } from "../../tooltips";
 
@@ -87,6 +87,36 @@ describe("the rail", () => {
         expect(store.getState().activeSpaceId).toBe("s1");
       }
       expect(api.calls.some((c) => c.startsWith("createSession:"))).toBe(false);
+    });
+
+    it("is lit whenever the sessions are what the window shows, however the window got there", async () => {
+      /* Home was lit only after a press of Home itself, in the space it was pressed in: the window
+         opened with nothing on the rail lit, and a page put away by its own rail button, or a change
+         of space, unlit it again (13). THE MUTANT: Home's light tied to anything but the page. */
+      const { store } = await mount({
+        items: { s2: [item("i-b", "s2", { kind: "session", refId: "b", title: "Bravo" })] },
+        sessions: [session("b", "s2", { title: "Bravo" })],
+      });
+      expect(home()).toHaveAttribute("aria-current", "page");
+      const library = () => within(rail()).getByRole("button", { name: "Library" });
+      fireEvent.click(library());
+      await waitFor(() => expect(store.getState().pageOverlay?.kind).toBe("library-page"));
+      expect(home()).not.toHaveAttribute("aria-current");
+      fireEvent.click(library());
+      await waitFor(() => expect(store.getState().pageOverlay).toBeNull());
+      expect(home()).toHaveAttribute("aria-current", "page");
+      await act(async () => { await store.getState().selectSpace("s2"); });
+      expect(store.getState().activeSpaceId).toBe("s2");
+      expect(store.getState().pageOverlay).toBeNull();
+      expect(home()).toHaveAttribute("aria-current", "page");
+    });
+
+    it("hands the light to the person at the rail's foot while Settings is up, so the rail always says where you are", async () => {
+      const { store } = await mount();
+      act(() => store.getState().openDestinationPage("settings-page"));
+      const lit = [...rail().querySelectorAll("button")].filter((b) => b.getAttribute("aria-current") === "page" || b.getAttribute("aria-pressed") === "true");
+      expect(lit.map((b) => b.className)).toContain("rail-btn rail-profile");
+      expect(home()).not.toHaveAttribute("aria-current");
     });
 
     it("lands on a fresh prompter when nothing was in front", async () => {
@@ -294,6 +324,23 @@ describe("the profile's spaces on the rail", () => {
     act(() => store.setState({ allSessions: { ...store.getState().allSessions, a: { ...store.getState().allSessions.a!, seenSeq: 1, lastEventSeq: 4 } } }));
     act(() => store.getState().applySessionStatus("a", "error"));
     expect(badge(/^Versed/)).toHaveTextContent("1");
+  });
+
+  it("fills a picture space's tile with its picture and no colour, and keeps the colour tile otherwise", async () => {
+    // THE MUTANTS: the picture shrunk onto the colour tile; a generated (SVG) icon taken for a picture.
+    const data = work();
+    data.spaces = [space("s1", "p1", "Versed", { color: "#7c6cff", icon: "asset:pic" }),
+      space("s2", "p1", "Homework", { color: "#f0883e", icon: "asset:gen" })];
+    const { store } = await mount(data);
+    act(() => store.setState({ iconAssets: { p1: [
+      iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,ZmFrZQ==" }),
+      iconAsset("gen", "p1", { kind: "generated", mime: "image/svg+xml", dataText: "<svg viewBox='0 0 1 1'></svg>" }),
+    ] } }));
+    const tile = (name: RegExp) => within(spaces()).getByRole("button", { name }).querySelector<HTMLElement>(".rail-space-tile")!;
+    expect(tile(/^Versed/).style.backgroundColor).toBe("");
+    expect(tile(/^Versed/).querySelector("img.space-picture")).toHaveAttribute("src", "data:image/png;base64,ZmFrZQ==");
+    expect(tile(/^Homework/).style.backgroundColor).not.toBe("");
+    expect(tile(/^Homework/).querySelector(".space-picture")).toBeNull();
   });
 
   it("opens New space from its + tile", async () => {

@@ -148,3 +148,45 @@ describe("a picture shown as it is", () => {
     });
   }
 });
+
+/* The greeting stands on the picture with no surface of its own (the owner, 12-04), so over a picture
+   the opposite of the ground it takes the ground's colour instead, before the picture is brought down
+   under it. THE mutants: the flip never tried (a bright sky dimmed toward a dark ground under light
+   words), or taken where it does not read (dark words on a night sky with the theme's ink in reach). */
+describe("the greeting's ink", () => {
+  const ground: Rgb = [0.11, 0.11, 0.12];
+  const ink: GuardSample["color"] = [0.95, 0.95, 0.96, 1];
+  const flip: GuardSample["color"] = [...ground, 1];
+  const flat = (rgb: [number, number, number]) => () => {
+    const px = new Uint8ClampedArray(40 * 4);
+    for (let i = 0; i < px.length; i += 4) px.set([...rgb, 255], i);
+    return px;
+  };
+  // Black and white side by side: one pixel buries each ink.
+  const stripes = () => {
+    const px = new Uint8ClampedArray(40 * 4);
+    for (let i = 0; i < px.length; i += 4) px.set([...(i % 8 ? [250, 250, 250] : [5, 5, 5]), 255], i);
+    return px;
+  };
+  const line: TextRun = { rect: { x: 0, y: 0, w: 40, h: 1 }, color: ink, need: 3, group: "greeting", flip };
+
+  it("takes the ground's colour over a bright picture, and leaves the picture whole", () => {
+    expect(guard([line], flat([230, 236, 245]), ground)).toEqual({ hushes: [], opacity: 1, flipped: ["greeting"] });
+  });
+
+  it("keeps the theme's ink over a dark picture", () => {
+    expect(guard([line], flat([20, 24, 40]), ground)).toEqual({ hushes: [], opacity: 1, flipped: [] });
+  });
+
+  it("keeps the theme's ink and brings the picture down where neither ink reads", () => {
+    const { hushes, flipped } = guard([line], stripes, ground);
+    expect(flipped).toEqual([]);
+    expect(hushes).toHaveLength(1);
+  });
+
+  it("never flips a run that has no other ink", () => {
+    const { hushes, flipped } = guard([{ ...line, flip: undefined }], flat([230, 236, 245]), ground);
+    expect(flipped).toEqual([]);
+    expect(hushes).toHaveLength(1);
+  });
+});

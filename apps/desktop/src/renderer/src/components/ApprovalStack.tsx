@@ -70,8 +70,9 @@ function useMinute(active: boolean): number {
  * pointer. A permission is answered on its card through the same respond call as the transcript's
  * (Deny, Allow always, Allow); a question or a plan opens its session.
  *
- * Fed by Needs you's model, so it lists what Needs you lists, and leaves out every request whose own
- * card is in view in this window (`useRequestsOnScreen`). Never times out and never answers on its
+ * Fed by Needs you's model, so it lists what Needs you lists plus each sub-agent's request (which
+ * Needs you says as a count on its lead's row), and leaves out every request whose own card is in
+ * view in this window (`useRequestsOnScreen`). Never times out and never answers on its
  * own; Escape only lets go of it. Off in Settings ▸ Notifications, the requests are where they were:
  * in their transcripts and under Needs you.
  *
@@ -82,7 +83,7 @@ function useMinute(active: boolean): number {
 export function ApprovalStack() {
   const enabled = useApp((s) => s.approvalPopups);
   const state = useSidebarState();
-  const rows = useMemo(() => needsYou(state).filter((r) => r.status === "waiting_permission"), [state]);
+  const rows = useMemo(() => needsYou(state, { foldAgents: false }).filter((r) => r.status === "waiting_permission"), [state]);
   const ids = useMemo(() => rows.map((r) => r.session.id), [rows]);
   const pending = usePending(ids);
   const onScreen = useRequestsOnScreen();
@@ -90,7 +91,7 @@ export function ApprovalStack() {
   const spaces = useApp((s) => s.spaces);
   const openSession = useApp((s) => s.openSession);
   const respondPermission = useApp((s) => s.respondPermission);
-  const revealSession = useApp((s) => s.revealSession);
+  const revealRequest = useApp((s) => s.revealRequest);
   const openSettingsPage = useApp((s) => s.openSettingsPage);
   const setApprovalFront = useApp((s) => s.setApprovalFront);
   const setReserve = useApp((s) => s.setToastReserve);
@@ -177,7 +178,7 @@ export function ApprovalStack() {
   if (!front) return null;
 
   const decide = (a: Approval, decision: PermissionDecision, scope?: AlwaysScope) => run(() => respondPermission(a.session.id, a.permission.requestId, decision, undefined, scope));
-  const open = (a: Approval) => run(() => revealSession(a.session.id, a.spaceId));
+  const open = (a: Approval) => run(() => revealRequest(a.session.id, a.spaceId));
   const openSettings = () => openSettingsPage("computer-use");
   const spaceOf = (a: Approval) => spaces.find((sp) => sp.id === a.spaceId);
 

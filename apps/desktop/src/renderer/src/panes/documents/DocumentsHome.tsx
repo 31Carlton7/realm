@@ -16,6 +16,7 @@ import { DEFAULT_BROWSE, HOME_DATES, readHomeBrowse, recallHomeBrowse, rememberH
 import {
   browseEntryOf, checkoutFileOf, folderName, homeFilesOf, identityOf, libraryDetail, matchRun, meetingFileOf, paneTabOf, planNewFile, sessionDetail, shapeFiles, withoutShown, type FileFacts, type HomeFile,
 } from "./home-model";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 /** Rows a section shows before folding the rest: enough to read the shape of a session's work in a
  *  side pane at a glance, few enough that the Library under it is still on the first screen. */
@@ -473,7 +474,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
           <NewMenu variant="more" folder={root ? folderName(root) : null}
             onNewKind={onNewKind} onNewFile={onNewFile} onOpenExisting={onBrowse} taken={taken}
             extra={[
-              ...(root && canReveal() ? [{ label: showInLabel(), icon: <Icon name="folder" size={16} />, onSelect: () => revealPath(root) }] : []),
+              ...(root && canReveal() ? [{ label: showInLabel(), icon: <FileManagerMark />, onSelect: () => revealPath(root) }] : []),
               { label: "Open the Library", icon: <Icon name="libraryBook" size={16} />, onSelect: () => openDestinationPage("library-page") },
             ]} />
         </div>

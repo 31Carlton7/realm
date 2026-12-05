@@ -1,4 +1,3 @@
-import type { DictationCleaner } from "../dictation/clean";
 import { DAEMON_PROTOCOL, Methods, type MethodName, type MethodResult } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
@@ -112,7 +111,7 @@ export type Deps = {
   /** Called once when `daemon.drain` is accepted. `createApp` starts the quiescence watcher here —
    *  the watcher owns the clock and the close, this owns the refusals. */
   onDrain?: () => void;
-  profiles: ProfilesStore; spaces: SpacesStore; projects: ProjectsStore; environments: EnvironmentsStore; envService: EnvironmentService; items: ItemsStore; settings: SettingsStore; skills: SkillsService; themes: ThemesService; fonts: FontsService; mcp: McpService; hub: McpHub; gateway: McpGateway; oauth: McpOauth; calls: McpCallLogStore; memory: MemoryService; memoryRepos: MemoryRepoService; claudeBackfill: ClaudeMemoryBackfill | null; memoryLibrary: MemoryLibrary; terminals: TerminalService; browsers: BrowserService; machines: MachineService; simulators: SimulatorService; viewers: ViewerService; hiddenApps: HiddenApps; launcher: HiddenAppLauncher; goals: GoalService; eggs: EggService; browserBridge: BrowserHostBridge; documents: DocumentService; sessions: SessionService; quickChats: QuickChatEngines; liveAnswers: LiveAnswers; gitInfo: GitInfoService; gitDiff: GitDiffService; projectSearch: ProjectSearchService; mentionFiles: MentionFiles; tabContext: TabContextReader; gitWrite: GitWriteService; ships: ShipsStore; ports: PortAllocator; checkpoints: CheckpointService; notifications: NotificationsService; usage: UsageService; graphify: GraphifyService; runs: RunService; schedules: ScheduleService; team: TeammatesService; reviews: ReviewService; search: SearchService; artifacts: ArtifactsStore; forks: ForkService; failover: FailoverService; imports: ImportService; lectures: LectureService; meetingNotes: MeetingNotesService; plynn: PlynnService; modelCatalog: ModelCatalogService; computerAllowlist: ComputerAppAllowlist; signIn: SignInFlow; browserPermissions: BrowserPermissionBroker; cli: CliService; cliInstaller: CliInstaller; userCommands: UserCommandsService; scripts: ScriptService; keybindings: KeybindingsService; sandbox: ExecutionSandboxService; dictation: DictationCleaner;
+  profiles: ProfilesStore; spaces: SpacesStore; projects: ProjectsStore; environments: EnvironmentsStore; envService: EnvironmentService; items: ItemsStore; settings: SettingsStore; skills: SkillsService; themes: ThemesService; fonts: FontsService; mcp: McpService; hub: McpHub; gateway: McpGateway; oauth: McpOauth; calls: McpCallLogStore; memory: MemoryService; memoryRepos: MemoryRepoService; claudeBackfill: ClaudeMemoryBackfill | null; memoryLibrary: MemoryLibrary; terminals: TerminalService; browsers: BrowserService; machines: MachineService; simulators: SimulatorService; viewers: ViewerService; hiddenApps: HiddenApps; launcher: HiddenAppLauncher; goals: GoalService; eggs: EggService; browserBridge: BrowserHostBridge; documents: DocumentService; sessions: SessionService; quickChats: QuickChatEngines; liveAnswers: LiveAnswers; gitInfo: GitInfoService; gitDiff: GitDiffService; projectSearch: ProjectSearchService; mentionFiles: MentionFiles; tabContext: TabContextReader; gitWrite: GitWriteService; ships: ShipsStore; ports: PortAllocator; checkpoints: CheckpointService; notifications: NotificationsService; usage: UsageService; graphify: GraphifyService; runs: RunService; schedules: ScheduleService; team: TeammatesService; reviews: ReviewService; search: SearchService; artifacts: ArtifactsStore; forks: ForkService; failover: FailoverService; imports: ImportService; lectures: LectureService; meetingNotes: MeetingNotesService; plynn: PlynnService; modelCatalog: ModelCatalogService; computerAllowlist: ComputerAppAllowlist; signIn: SignInFlow; browserPermissions: BrowserPermissionBroker; cli: CliService; cliInstaller: CliInstaller; userCommands: UserCommandsService; scripts: ScriptService; keybindings: KeybindingsService; sandbox: ExecutionSandboxService;
   iconAssets: IconAssetsStore; iconGeneration: IconGenerationService; avatar: AvatarStore;
   planLimits: PlanLimitsService;
   delegation: DelegationEngine;
@@ -339,7 +338,6 @@ export function registerMethods(d: Deps): void {
   reg("accounts.rename", (p) => d.accounts.rename(p.id, p.label));
   reg("accounts.remove", async (p) => { await d.accounts.remove(p.id); return { ok: true as const }; });
   reg("settings.get", (p) => ({ value: d.settings.get(p.key) }));
-  reg("dictation.clean", (p) => d.dictation.clean(p.text));
   // A meeting's live answers are the app's alone: the owner's `token:<id>` socket on another machine
   // may not start an engine, cancel an answer or end the meeting here. Raw `rpc.register` for the
   // answer, like `browserHost.register`: it streams to the asking socket alone, so no other window,
@@ -1059,12 +1057,15 @@ export function registerMethods(d: Deps): void {
   reg("documents.listInSpace", async (p) => ({ entries: await d.documents.listInRoot(d.documents.rootForSpace(p.spaceId), p.dir) }));
   reg("documents.read", (p) => d.documents.read(p.documentsId, p.path));
   reg("documents.write", (p) => d.documents.write(p.documentsId, p.path, p.text, p.baseHash));
+  reg("documents.readInSpace", (p) => d.documents.readInSpace(p.spaceId, p.path));
+  reg("documents.writeInSpace", (p) => d.documents.writeInSpace(p.spaceId, p.path, p.text, p.baseHash));
   reg("documents.createFile", (p) => d.documents.createFile(p.documentsId, p.path, p.kind, p.title));
   reg("documents.createFolder", (p) => d.documents.createFolder(p.documentsId, p.path));
   reg("documents.renameFile", (p) => d.documents.renameFile(p.documentsId, p.from, p.to));
   // Plan 22 — school workflows. Previews are a port+token the renderer builds frame URLs from;
   // openPath is the one "put this file on screen" call both the store and the docs_open tool use.
   reg("documents.previewInfo", () => d.documents.previewInfo());
+  reg("documents.viewUrl", (p) => d.documents.viewUrl(p.path));
   reg("documents.openPath", (p) => d.documents.openPath(p));
   reg("documents.progressRead", (p) => d.documents.progressRead(p.documentsId, p.path));
   reg("documents.progressRecord", (p) => d.documents.progressRecord(p));

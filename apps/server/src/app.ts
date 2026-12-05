@@ -1,4 +1,3 @@
-import { DictationCleaner, type DictationCleanup } from "./dictation/clean";
 import { agentBin } from "./cli/bins";
 import { CliService } from "./cli/service";
 import { CliInstaller } from "./cli/install";
@@ -55,7 +54,7 @@ import { homedir } from "node:os";
 import { MachinesStore } from "./store/machines";
 import { SimulatorsStore } from "./store/simulators";
 import { ImageStore } from "./machines/images";
-import { AGENT_LOGIN_HINTS, type BrowserActor, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, goalToolWireName, type GuestSpec } from "@realm/contracts";
+import { AGENT_LOGIN_HINTS, type BrowserActor, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, goalToolWireName, isReadOnlyMode, type GuestSpec } from "@realm/contracts";
 import { QemuManager } from "./machines/qemu-manager";
 import { createDocsAgentProvider } from "./documents/agent-tools";
 import { TextExtractor } from "./documents/text-extract";
@@ -877,10 +876,6 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *  on purpose so tests and live-check scripts never make one; the real server process (`main.ts`)
    *  passes `generateSessionTitle`. */
   titleGenerator?: (text: string) => Promise<string>;
-  /** Tidies a dictated prompt when Settings ▸ Dictation ▸ Clean up dictation is on (`dictation/clean.ts`).
-   *  A billed call, but one the person asks for by turning the switch on and talking, so `main.ts`
-   *  passes it even with the scripted agent on; a test passes a fake, or none. */
-  dictationCleanup?: DictationCleanup;
   /** A meeting's live answers. Unset, `meetings.answer` says they are not available. */
   liveAnswers?: LiveAnswerModel;
   /** One call answering BOTH of a settle's model-written fields — the summary and the prompter's
@@ -1090,7 +1085,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   // Plan 22: the preview listener guides and PDFs are framed from. Its root lookup is late-bound to
   // the service below (a workspace id → its checkout), which is the only thing it needs to know.
-  const preview = new DocumentPreviewServer({ rootOf: (id) => documents.rootOfWorkspace(id), readsOutside: (id, abs) => documents.readsOutside(id, abs) });
+  const preview = new DocumentPreviewServer({ rootOf: (id) => documents.rootOfWorkspace(id), readsOutside: (id, abs) => documents.readsOutside(id, abs),
+    viewerReads: (abs) => documents.viewerReads(abs) });
   const documents: DocumentService = new DocumentService({
     db, rpc, spaces, items, environments, documents: new DocumentsStore(db), preview,
     // Late-bound like `preview`: the index is built further down, and is asked only once a pane reads.
@@ -1499,6 +1495,13 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rpc, goals: new GoalsStore(db),
     deliver: (sessionId, text, tag) =>
       sessions.send(sessionId, { text, attachments: [], ...(tag === "goal-start" ? {} : { goal: tag === "goal-budget" ? "budget" as const : "continuation" as const }) }, tag === "goal-start" ? "auto" : "queue"),
+    // Goal mode runs on the permission new sessions get, the way leaving Plan from a phone does.
+    leaveReadOnly: async (sessionId) => {
+      const s = sessionsStore.get(sessionId);
+      if (s && isReadOnlyMode(s.permissionMode)) {
+        await sessions.setOptions(sessionId, { permissionMode: resolveDefaultPermissionMode(s.agentKind, settings.get(DEFAULT_PERMISSION_MODE_KEY)) });
+      }
+    },
     queued: (sessionId) => sessions.queuedFor(sessionId).length > 0,
     dropQueued: (sessionId) => sessions.dropGoalTurns(sessionId),
     // A goal started or resumed on a session whose agent connected before it: say the list changed,
@@ -1912,7 +1915,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   // Spend and activity for Settings → Usage, and the budget watcher behind it. Reads only; the one
   // thing it writes is the budget row, and the one thing it emits is a threshold notification.
-  usage = new UsageService({ db, settings, catalog: modelCatalog, notifications });
+  usage = new UsageService({ db, settings, catalog: modelCatalog, notifications,
+    codexHome: opts.codexHome ?? (opts.userHome ? join(opts.userHome, ".codex") : null) });
   // Session forks (Plan 16 W3). `createSession` is SessionService's own create — the fork's session
   // is a session like any other (item, broadcast, adapter check), just dispatched by "fork".
   forks = new ForkService({ adapters: adapterRegistry, checkpoints: new CheckpointsStore(db), environments, envService, worktrees,
@@ -2041,6 +2045,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // One fixed folder for every summary turn: an agent CLI remembers each folder it is started in.
     cwd: join(opts.home, "meeting-summary"),
   }) });
+  let drainTimer: ReturnType<typeof setInterval> | undefined;
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user,
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
@@ -2051,7 +2056,6 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     owner,
     appViews: new AppViewService({ views: appViews, hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
     codeReview,
-    dictation: new DictationCleaner({ settings, cleanup: opts.dictationCleanup }),
     memoryLearning: memoryLearner,
     summaries,
     /* A drain was accepted: watch for quiescence and close once it holds. The watcher owns the clock
@@ -2062,11 +2066,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const drain = new Drain({
         counts: () => ({ working: sessions.statusCounts().working, activeRuns: runs.activeCount() }),
         now: () => Date.now(),
-        close: () => { clearInterval(timer); void closeApp(); },
+        close: () => { clearInterval(drainTimer); void closeApp(); },
         log: (line) => console.error(line),
       });
-      const timer = setInterval(() => drain.tick(), DRAIN_TICK_MS);
-      timer.unref?.();
+      drainTimer = setInterval(() => drain.tick(), DRAIN_TICK_MS);
+      drainTimer.unref?.();
       drain.tick();
     },
   });
@@ -2232,6 +2236,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     remote.close();
     await access?.close();
     await rpc.close();
+    // After the socket, so no late `daemon.drain` can start another, and before the database closes.
+    clearInterval(drainTimer);
     // Again, for a probe that was already past `stopProbing` and still resolving its CLI then, and
     // spawned while the steps above ran.
     endProbes();

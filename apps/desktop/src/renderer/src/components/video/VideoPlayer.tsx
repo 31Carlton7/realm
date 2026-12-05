@@ -5,6 +5,7 @@ import { Menu, type MenuItem } from "../Menu";
 import { usePoster } from "../../panes/session/media/use-media";
 import { rememberPosition, rememberVolume, savedPosition, savedVolume } from "./video-memory";
 import { FRAME_SECONDS, bufferedSpans, clampTime, formatTime, videoKeyAction, type VideoKeyAction } from "./video-model";
+import { FileManagerMark } from "../FileManagerMark";
 
 /**
  * Realm's video player — the one every video in the app plays in: a message's clip, a tool's render,
@@ -228,7 +229,7 @@ export function VideoPlayer({ file, variant = "inline", autoFocus = false, onExp
             <button type="button" className="btn" onClick={() => { setFailure(null); setAttempt((n) => n + 1); }}>Try again</button>
           )}
           <button type="button" className="btn" onClick={openInApp}>Open in default app</button>
-          <button type="button" className="btn" onClick={reveal}>Reveal in Finder</button>
+          <button type="button" className="btn" onClick={reveal}><FileManagerMark fallback={null} />Reveal in Finder</button>
         </div>
       </div>
     );

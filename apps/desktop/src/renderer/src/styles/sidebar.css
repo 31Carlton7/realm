@@ -88,7 +88,7 @@
 :root { --frame-top: 40px; --frame-border: 1px; }
 .app::before {
   content: ""; position: absolute; inset: 0 0 auto; height: var(--frame-top);
-  background: var(--sidebar-ground); -webkit-app-region: drag;
+  background: var(--chrome-ground); -webkit-app-region: drag;
 }
 .workspace-frame { position: relative; display: flex; flex: 1; min-width: 0; padding-inline: var(--frame-border); }
 
@@ -98,7 +98,7 @@
    dark seam of whatever is behind the window along the corner. */
 .workspace-frame::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
-  border: var(--frame-border) solid var(--sidebar-ground); border-bottom: 0;
+  border: var(--frame-border) solid var(--chrome-ground); border-bottom: 0;
   border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
   box-shadow: var(--shadow-frame-ground); clip-path: inset(0); pointer-events: none;
 }
@@ -124,9 +124,8 @@
   background: var(--pane-ground); border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k));
 }
 .app[data-sidebar-folded] .main::before { border-top-left-radius: var(--sq-frame); }
-.panel[data-top-right]:not([data-tabbed]) > .panel-body, .panel[data-top-right][data-tabbed] > .panel-bar { border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
-.app[data-sidebar-folded] .panel[data-first-leaf]:not([data-tabbed]) > .panel-body,
-.app[data-sidebar-folded] .panel[data-first-leaf][data-tabbed] > .panel-bar { border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
+.panel[data-top-right] > .panel-body { border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
+.app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body { border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
 .resize-handle[data-top], .panel-edge { clip-path: inset(var(--frame-top) -4px 0 -4px); }
 /* A page over the panes hides them: its ground is the panes' own see-through sheet, so whatever they
    held would show through it, their bars through the page's clear bar as well. */
@@ -146,9 +145,10 @@
   clip-path: inset(0 0 0 calc(var(--lead-nav-end) - var(--rail-w) - var(--frame-border) + var(--sidebar-w) * (1 - var(--sidebar-open)))); }
 :root { --col-head-top: 17px; }
 .sb-title { flex: none; display: flex; align-items: center; margin-bottom: 4px; }
-.sb-space-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 8px; }
+.sb-space-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 0; }
 .sb-space-head { flex: 0 1 auto; min-width: 0; margin: 0; display: flex; }
-.sb-space-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0;
+/* The pill holds its tile as far from its sides as from its top and foot: (40 - 24) / 2 on every edge. */
+.sb-space-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 var(--sp-2);
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
 button.sb-space-open:hover { background: var(--fill-2); }
 .sb-space-name { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -205,8 +205,7 @@ input.sb-space-name { flex: 1; }
 /* A page the rail opened is headed by its name — the Library's drawn by the column (`.sb-page-title`,
    Sidebar.tsx), Scheduled's and Code review's by their own columns with a search or a ⋯ beside it — in
    one type, on the column's first row (`--col-head-top`, above). Its line is that row's 30px, so the
-   name centres where the profile and a Back do, with or without a control beside it — and at the same
-   place in the page, with the sidebar folded away, where a column keeps its own bottom. */
+   name centres where the profile and a Back do, with or without a control beside it. */
 .sb-page-head:has(> .sb-page-title), .sb-page-nav > :is(.sched-col, .cr-col) > :is(.sched-col-head, .cr-col-head) {
   padding: var(--col-head-top) 12px 0 24px; }
 .sched-col-title, .cr-col-title, .sb-page-title { flex: 1; min-width: 0; margin: 0; font-size: var(--t-title-s); letter-spacing: var(--t-tracking-title); line-height: var(--t-title-s-line);
@@ -259,7 +258,7 @@ input.sb-space-name { flex: 1; }
   --lead-end: calc(var(--lead-x) + 2 * 28px + 2px + 4px + 28px + 8px); }
 .app-rail { position: absolute; inset: var(--frame-top) auto 0 0; z-index: var(--z-local-control); width: var(--rail-w); min-height: 0;
   display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0;
-  background: var(--sidebar-ground);
+  background: var(--chrome-ground);
   -webkit-app-region: drag; }
 .app-rail + .workspace-frame { margin-left: var(--rail-w); }
 .app-rail button { -webkit-app-region: no-drag; }
@@ -290,6 +289,8 @@ input.sb-space-name { flex: 1; }
 .window-trail button { -webkit-app-region: no-drag; }
 .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px - var(--frame-border)); }
 .app:has(> .window-trail) .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px - var(--frame-border)); }
+/* The side panel's tabs share the row with the trail's two buttons, and stop a gap short of them. */
+.app:has(> .window-trail) .panel[data-top-right][data-tabbed] > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 8px); }
 /* ── Linux and Windows: the system's window controls (`data-window-controls`, platform.ts) ──
    No traffic lights at the left, so the lead starts at the trail's own 12px in. The system draws its
    minimise, maximise and close over the head row's right end (main/window-chrome.ts), and what sits
@@ -300,6 +301,7 @@ input.sb-space-name { flex: 1; }
 :root[data-window-controls="overlay"] .window-trail { right: calc(12px + var(--controls-w)); }
 :root[data-window-controls="overlay"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + var(--controls-w) - var(--frame-border)); }
 :root[data-window-controls="overlay"] .app:has(> .window-trail) .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px + var(--controls-w) - var(--frame-border)); }
+:root[data-window-controls="overlay"] .app:has(> .window-trail) .panel[data-top-right][data-tabbed] > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 8px + var(--controls-w)); }
 :root[data-window-controls="overlay"] .media-viewer-head { padding-right: calc(12px + var(--controls-w)); }
 .panel[data-first-leaf] > .panel-bar, .page-overlay-bar { transition: padding-left var(--dur-move) var(--ease-in-out-strong); }
 .app[data-sidebar-collapsed] .panel[data-first-leaf]:not([data-tabbed]) > .panel-bar, .app[data-sidebar-collapsed] .page-overlay-bar {
@@ -415,7 +417,6 @@ input.sb-space-name { flex: 1; }
    as a Finder sidebar does. A folded column's `initial` (below) still outranks this. */
 .space-body { -webkit-app-region: no-drag; }
 
-.pill { font-size: var(--t-micro); padding: 2px 8px; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); color: var(--ink-2); } /* W3: StatusPill neutral */
 /* The approved `.btn.icon.sm.ghost` (redesigns/tokens.css), under the class most of the app's icon
    buttons already carry: flat at rest, the fill and the control edge under the pointer. */
 .icon-btn { display: grid; place-items: center; width: var(--h-sm); --btn-h: var(--h-sm); height: var(--btn-h);

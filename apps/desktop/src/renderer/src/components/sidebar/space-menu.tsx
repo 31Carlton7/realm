@@ -3,6 +3,7 @@ import type { Space } from "@realm/contracts";
 import { spaceIsPlainFolder, useApp } from "../../state/store";
 import type { MenuItem } from "../Menu";
 import { useOpenSpacePage } from "./use-sidebar-model";
+import { FileManagerMark } from "../FileManagerMark";
 
 /**
  * What can be done about a space, from its rail tile or the "···" on the column's title: one list, so
@@ -37,7 +38,7 @@ export function useSpaceMenu(space: Space | undefined): MenuItem[] {
     { label: "All sessions by time", icon: <Icon name="activity" size={16} />, onSelect: () => run(() => setSidebarLens("recent")) },
     { label: "Archived sessions", icon: <Icon name="archive" size={16} />,
       onSelect: () => { setSpaceSessionsView(space.id, "archived"); openSpacePage(space.id, "sessions"); } },
-    ...(reveal ? [{ label: "Show in Finder", icon: <Icon name="folder" size={16} />, onSelect: () => { void reveal(space.folderPath); } }] : []),
+    ...(reveal ? [{ label: "Show in Finder", icon: <FileManagerMark />, onSelect: () => { void reveal(space.folderPath); } }] : []),
     { label: "Connections", icon: <Icon name="connections-page" size={16} />, onSelect: () => openSpacePage(space.id, "connections") },
     { label: "Memory", icon: <Icon name="context" size={16} />, onSelect: () => openSpacePage(space.id, "memory") },
     ...(plainFolder ? [] : [{ label: "Worktrees", icon: <Icon name="branch" size={16} />, onSelect: () => openSpacePage(space.id, "worktrees") }]),

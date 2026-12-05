@@ -58,6 +58,8 @@ enum LaunchOptions {
     static var hostingUnitTests: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
     static var diagnosticsSession: String? { UserDefaults.standard.string(forKey: "diagnosticsSession") }
     #if DEBUG
+    /// Opens What's new at launch whatever was seen, for captures.
+    static var whatsNew: Bool { UserDefaults.standard.bool(forKey: "whatsNew") }
     static var stagedPhoto: String? { UserDefaults.standard.string(forKey: "stagePhoto") }
     /// Reads every network as cellular, for a video's question about sending over one.
     static var costlyNetwork: Bool { UserDefaults.standard.bool(forKey: "costlyNetwork") }

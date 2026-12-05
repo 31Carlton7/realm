@@ -173,7 +173,7 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
     <>
       {/* The mark is the HARNESS's, in colour: the one fact the model's own name cannot carry, and the
           only place a session says which CLI is running it. */}
-      <button ref={btn} type="button" className={`ghost-chip model-chip${fx === "xhigh" || fx === "max" || fx === "ultra" ? ` ${fx}` : ""}${bolt ? " fast" : ""}`} aria-label="Model"
+      <button ref={btn} type="button" className={`chip-base ghost-chip model-chip${fx === "xhigh" || fx === "max" || fx === "ultra" ? ` ${fx}` : ""}${bolt ? " fast" : ""}`} aria-label="Model"
         title={chipTitle(fullName, kind, level, bolt)}
         aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen((v) => !v)}>
@@ -693,9 +693,9 @@ function Segments({ label, items }: { label: string; items: OverflowGroup["items
   return (
     <div className="mp-seg-group" role="group" aria-label={label}>
       <span className="mp-seg-label">{label}</span>
-      <div className="mp-seg">
+      <div className="seg mp-seg">
         {items.map((it, i) => (
-          <button key={i} type="button" className="mp-seg-opt" aria-pressed={!!it.checked} onClick={it.onSelect}>{it.label}</button>
+          <button key={i} type="button" className="seg-opt mp-seg-opt" aria-pressed={!!it.checked} onClick={it.onSelect}>{it.label}</button>
         ))}
       </div>
     </div>

@@ -38,21 +38,18 @@
 .cp-report { margin: 0; font-size: var(--t-meta); color: var(--ink-2); }
 .cp-stale, .cp-blocked { margin: 0; font-size: var(--t-meta); color: var(--orange); }
 .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.btn:disabled { opacity: .45; }
-/* A disabled primary or danger button must not wear its fill — 45% opacity on a filled blue button still reads as
-   THE action (caught in the W4 visual pass: "Commit, push & PR" looked live over "Nothing staged"). */
-/* …but it must still be a BUTTON. Its fill is the raised rung, and a sheet IS the raised rung, so in
-   the place a primary is most often disabled — a sheet's Create, waiting for a name — it lost its
-   fill, its ring and most of its label, and read as a stray word beside Cancel. A disabled default
-   button on a Mac keeps its bezel and greys its title; here that is the plain button's fill and edge. The faint
-   label IS the dimming, so the opacity every other disabled button takes is put back to 1: both at
-   once drew "Create" at about 1.5:1 on its sheet, a word that was barely there. */
-.btn:is(.primary, .danger):disabled { --fill: var(--fill-2); color: var(--ink-3); opacity: 1; box-shadow: var(--shadow-control); }
+/* A disabled button stays a solid button: no opacity, so nothing behind it shows through (the owner,
+   12-04: the dither came through "Scanning…" at 45%), a fill a step quieter, flat, and a quiet label.
+   The faint label IS the dimming. A primary or danger button gives up its fill as well, because a
+   blue fill reads as THE action however faint ("Commit, push & PR" looked live over "Nothing
+   staged"). The hairline keeps its shape where the quieter fill meets a sheet of the same tone. */
+.btn:disabled { color: var(--ink-3); opacity: 1; }
+.btn:not(.ghost, .icon):disabled { --fill: var(--fill-1); box-shadow: var(--shadow-button-edge); }
 /* Disabled-because-WORKING is not disabled-because-nothing-to-do. The rule above is for the latter,
    and applied to a busy control it erased the button the user had just pressed — "Generating…" came
    back as unfilled grey text at 45%, which reads as a dead surface, not as work in flight. A busy
    button keeps its fill, one step down in emphasis. */
-.btn:disabled[aria-busy="true"] { opacity: .7; }
+.btn:disabled[aria-busy="true"] { --fill: var(--fill-2); color: var(--ink-2); }
 .btn.primary:disabled[aria-busy="true"] { --fill: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
 
 /* ── Space settings: the space's checkouts (W1/W2 made visible in W3) ───── */
@@ -194,14 +191,13 @@
 
 /* ── Space settings, W5: the skills / connections / memory tabs ───────────── */
 /* Tabs are native radios in segmented-control clothing (the onboarding idiom: arrows move, one tab
-   stop, checked state for free). Selected ≠ outlined — §2.7's translucent fill + bright text. */
+   stop, checked state for free). The track and the chosen tab are the one segmented control's (controls.css). */
 .settings-tabs { --seg-h: 36px; display: flex; gap: 2px; margin: 0 0 12px; min-height: var(--seg-h); padding: var(--seg-pad); border: none;
   border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
 /* One line per option, always: a fieldset sizes to its min-content in a flex row, so a segment free to
    wrap broke "For 5 minutes" over two lines beside a label that had the room to give. */
 .settings-tab { flex: 1; text-align: center; padding: 6px 12px; border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: var(--t-small); white-space: nowrap; color: var(--ink-2); }
 .settings-tab:hover { color: var(--ink); }
-.settings-tab[data-selected] { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); }
 .settings-tab input { position: absolute; opacity: 0; pointer-events: none; }
 .settings-tab:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -482,7 +478,7 @@
 .settings-row-link:focus-visible { outline-offset: -2px; }
 /* An invalid skill is SHOWN, reason and all — the silence W1 designed against would start here. */
 .settings-row-problem { flex-basis: 100%; display: inline-flex; align-items: center; gap: 5px; font-size: var(--t-small); color: var(--orange); }
-.settings-chip { padding: 1px 7px; border-radius: var(--r-pill); corner-shape: round; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); background: var(--fill-2); white-space: nowrap; }
+.settings-chip { display: inline; padding: 1px 7px; border-radius: var(--r-pill); corner-shape: round; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); background: var(--fill-2); white-space: nowrap; }
 /* Laya's section (Settings ▸ Engines). The facts are machine state — a device, a checkpoint — so
    they are mono, and the numbers beside them are tabular so a latency that updates does not make
    the line jitter. A failure is the process's own words, verbatim, and reads as such. */

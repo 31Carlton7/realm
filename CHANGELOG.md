@@ -33,7 +33,7 @@ Most of Realm is redrawn: a new window, prompter and transcript, with tool calls
 - **Hot reload in the simulator.** With the new ios-hot-reload skill, an agent can reload a saved Swift file into an iOS app running in the simulator without rebuilding it. So far it has been tried on Realm Mobile only. It takes a one-time Debug setup in the Xcode project, and a change to a type's shape, like a new stored property, still needs a rebuild.
 - **The meeting assistant at the notch.** The meeting assistant hangs from the top centre of the main display, dark and see-through. Show, Listen and Answer now open it with the keyboard, so what you type goes to the assistant and not to the app in front. Settings ▸ Keys ▸ From anywhere ▸ "Typing goes to the open assistant" turns that off.
 - **Quick chat as one capsule.** The quick chat opens as one small bar in the bottom-right corner of the display. An answer stands over the bar as a pill, and a conversation card grows up out of it.
-- **A new What's new.** After an update, a sheet shows the release as pages you can step through, with its list of changes and a tour you can play. It fits inside a narrow window and scrolls when the window is short.
+- **A new What's new.** After an update, a sheet shows one list you scroll, with this release's changes at the top and every earlier release under them. This release also has a tour you can play. The sheet fits inside a narrow or short window.
 
 ### Improved
 
