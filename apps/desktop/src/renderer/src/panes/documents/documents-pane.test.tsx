@@ -62,6 +62,13 @@ describe("DocumentsPane", () => {
     expect(await screen.findByLabelText("Edit b.md")).toHaveValue("# B");
   });
 
+  it("marks each open file's tab with its kind, not one page glyph for all", async () => {
+    renderPane({ "notes.md": "# N", "server.ts": "export {}", "budget.csv": "a,b" }, ["notes.md", "server.ts", "budget.csv"], "notes.md");
+    await screen.findByRole("tab", { name: /^notes\b/ });
+    const marks = [...document.querySelectorAll(".documents-tab:not(.documents-home-tab) .file-mark")].map((m) => m.getAttribute("data-mark"));
+    expect(marks).toEqual(["markdown", "typescript", "table"]);
+  });
+
   it("switches tabs and shows the other document's text", async () => {
     renderPane({ "a.md": "# A", "b.md": "# B" }, ["a.md", "b.md"], "a.md");
     await useSource();
