@@ -204,6 +204,8 @@ export const liveApi = (): Api => ({
   sessionHarnessAgents: (id, beforeSeq) => rpc().call("sessions.harnessAgents", { id, beforeSeq }),
   sessionStreaming: (id) => rpc().call("sessions.streaming", { id }),
   openSessionTerminal: (id) => rpc().call("sessions.openTerminal", { id }),
+  openSessionTui: (id, cols, rows, face) => rpc().call("sessions.openTui", { id, cols, rows, face }),
+  closeSessionTui: async (id) => { await rpc().call("sessions.closeTui", { id }); },
   prefillTerminal: async (terminalId, command) => { await rpc().call("terminals.prefill", { terminalId, command }); },
   probeAgents: (force) => rpc().call("agents.probe", { force }),
   probeAgent: (kind) => rpc().call("agents.probeOne", { kind }),

@@ -3,6 +3,14 @@
 /* ── Session pane ──────────────────────────────────────────────────────── */
 /* A size container so the prompter's hero lift can be expressed in cqh (pane-height units). */
 .session-pane { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: transparent; container-type: size; }
+/* Terminal view (SessionTui.tsx): the agent's own TUI fills the pane where the transcript and the
+   prompter were, on the pane's ground, with a line under it when its process has ended. */
+.session-tui .terminal-pane { padding: 12px 16px; }
+.session-tui-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px 12px;
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.session-tui-bar > span { flex: 1; min-width: 0; }
+.session-tui-note { margin: auto; max-width: 44ch; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 24px; text-align: center; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
 /* A session's backdrop (HeroBackdrop.tsx): a picture printed in the theme's tones under the
    greeting and the prompter, and once the chat begins the same picture, softened, under the
    transcript. The pane isolates so the canvas can sit under its in-flow content without dropping
