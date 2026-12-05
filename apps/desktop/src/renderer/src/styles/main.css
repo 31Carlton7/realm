@@ -86,6 +86,7 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel-crumb-icon { flex: none; display: grid; place-items: center; width: 18px; height: 18px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: currentColor; }
 .panel-crumb-icon > * { color: white; }
+.panel-crumb-icon[data-picture] { background: none; }
 .panel-crumb-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-crumb-sep { flex: none; color: var(--ink-3); }
 .panel-crumb-sep > [aria-hidden] { display: flex; }
