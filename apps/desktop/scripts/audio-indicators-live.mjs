@@ -197,25 +197,32 @@ try {
 
   const tabClip = () => ev(`(() => { const r = ${tab("Radio")}.closest('.panel-bar').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
   const rowClip = () => ev(`(() => { const r = ${row}.getBoundingClientRect(); return { x: r.x - 8, y: r.y - 6, width: r.width + 16, height: r.height + 12 }; })()`);
-  const theme = async (label) => {
-    await ev(`(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
-    await until(() => ev(`!!document.querySelector(".palette input")`), 5000, "the palette");
-    await ev(`(() => { const input = document.querySelector(".palette input");
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${js(label)}); input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
-    await until(() => ev(`(() => { const hit = [...document.querySelectorAll(".palette-list [role=option]")].find((o) => o.querySelector(".palette-label")?.textContent.trim() === ${js(label)}); if (!hit) return null; hit.click(); return true; })()`), 3000, label);
-    await sleep(300);
-    await ev(`(() => { document.querySelector(".palette input")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
-    await until(() => ev(`!document.querySelector(".palette")`), 3000, "the palette closed").catch(() => null);
+  const theme = async (mode) => {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)}`), 5_000, `${mode} theme`);
     await sleep(900);
   };
+  // The ground is clear over the window's material, which a CDP capture does not hold: left clear, a
+  // dark frame shows whatever is behind the picture, so each one is laid over an opaque ground.
+  const flatten = (png) => ev(`(async () => {
+    const frame = await createImageBitmap(new Blob([Uint8Array.from(atob(${js(png)}), (c) => c.charCodeAt(0))], { type: "image/png" }));
+    const canvas = Object.assign(document.createElement("canvas"), { width: frame.width, height: frame.height });
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = document.documentElement.dataset.mode === "light" ? "rgb(246 246 246)" : "rgb(30 30 30)";
+    ctx.fillRect(0, 0, frame.width, frame.height);
+    ctx.drawImage(frame, 0, 0);
+    return canvas.toDataURL("image/png").split(",")[1];
+  })()`);
   const shoot = async (name, c) => {
+    const overlays = await ev(`[...document.querySelectorAll('.palette, [role=dialog], [aria-modal=true]')].map((e) => e.className)`);
+    check(`nothing is open over ${name}`, overlays.length === 0, overlays);
     const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { ...c, scale: 2 } });
     const file = path.join(OUT, `${name}.png`);
-    fs.writeFileSync(file, Buffer.from(data, "base64"));
+    fs.writeFileSync(file, Buffer.from(await flatten(data), "base64"));
     console.log(`SCREENSHOT ${file}`);
   };
-  for (const [face, label] of [["light", "Theme: Light"], ["dark", "Theme: Dark"]]) {
-    await theme(label);
+  for (const face of ["light", "dark"]) {
+    await theme(face);
     // Cut above the session's greeting, which names whoever the Mac's account belongs to.
     await shoot(`audio-${face}-top`, { x: 0, y: 0, width: WINDOW.width, height: 150 });
     await shoot(`audio-${face}-tabs`, await tabClip());
@@ -228,8 +235,8 @@ try {
     (await tabSound("Radio"))?.speaker === "Unmute Radio" && (await wcMuted()), { tab: await tabSound("Radio"), wcMuted: await wcMuted() });
   await until(async () => !(await rowSound()).speaker, 5_000, "the row's speaker gone").catch(() => null);
   check("…and the row's speaker goes, since nothing can be heard", !(await rowSound()).speaker, await rowSound());
-  for (const [face, label] of [["light", "Theme: Light"], ["dark", "Theme: Dark"]]) {
-    await theme(label);
+  for (const face of ["light", "dark"]) {
+    await theme(face);
     await shoot(`audio-${face}-muted-tabs`, await tabClip());
   }
 } finally {
