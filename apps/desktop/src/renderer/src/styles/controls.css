@@ -228,7 +228,7 @@
   --sq-radius-top: inherit; --sq-radius-bottom: inherit;
   background: paint(rl-squircle);
 }
-:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-dropping])::after {
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer::after {
   border-radius: var(--composer-radius);
   corner-shape: var(--composer-corner);
   background: var(--sq-fill);
@@ -437,7 +437,7 @@
   box-shadow: none;
 }
 :root[data-squircle] .composer[data-dropping] {
-  --sq-ring: var(--accent); --sq-ring-w: 2px;
+  --sq-ring: var(--accent); --sq-ring-w: var(--hairline-w);
   box-shadow: none;
 }
 /* The hint lies inset:0 over the card, so it takes the card's own radius or it would square off
