@@ -1,5 +1,6 @@
 import { AGENT_META, AddTeammateSchema, carriedTranscript, type AgentRunConstraints, type Goal, type MentionRef, type Session, type SessionEvent } from "@realm/contracts";
 import type { z } from "zod";
+import { TEAMMATE_CONTEXT_HEAD } from "@realm/view";
 import { clip } from "../mcp/tool-result";
 import type { SessionService } from "../sessions/service";
 import type { SessionEventsStore } from "../store/sessions";
@@ -88,7 +89,7 @@ export class Teammates {
     return [
       brief || "Help with the work in this session wherever you can.",
       "",
-      "# Joining as a teammate",
+      TEAMMATE_CONTEXT_HEAD,
       `The person running the Realm session "${lead.title}" added you to it, to help its agent (${AGENT_META[lead.agentKind].label}). `
         + "That agent leads the session: it is told you joined, it receives your final report, and it splits the work — so stay on what you were asked.",
       ...(goal && goal.status !== "complete" && goal.status !== "abandoned" ? ["", `The session's goal: ${clip(goal.objective.trim(), OBJECTIVE_MAX)}`] : []),
