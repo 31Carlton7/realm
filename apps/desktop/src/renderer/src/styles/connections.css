@@ -149,10 +149,10 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 @media (prefers-reduced-motion: reduce) {
   .composer-actions .composer-dictate, .composer-dictate > *, .dictate-bar { transition: none; }
 }
-/* Drop target (§4 focus-ring formula, at full strength so it reads through a dragged file's ghost).
+/* Drop target: one accent hairline and no glow (design.md, Controls and interaction).
    §6 forbids animating during an active drag, so this is a static swap — no transition here, and the
    card declares none. The hint is a label, not a scrim: pointer-events off, so the drop still lands. */
-.composer[data-dropping] { box-shadow: var(--shadow-selection), var(--shadow-card); }
+.composer[data-dropping] { box-shadow: var(--shadow-selection-hairline); }
 .composer-drop-hint { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
   border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--fill-1);
   font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink); }

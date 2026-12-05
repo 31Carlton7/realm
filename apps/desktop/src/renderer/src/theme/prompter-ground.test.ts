@@ -41,7 +41,7 @@ it("uses the approved Canvas fill for the lifted prompter", () => {
   expect(stylesCss).toContain(
     ':root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {\n  --composer-surface: var(--prompter-fill);',
   );
-  expect(stylesCss).toMatch(/:is\(\.composer:not\(\[data-dropping\]\), \.composer-status\) \{\s*background: var\(--composer-surface\);/);
+  expect(stylesCss).toMatch(/:is\(\.composer, \.composer-status, \.composer-wait > \.delegation-wait\) \{\s*background: var\(--composer-surface\);/);
   expect(stylesCss).toContain("--composer-picture-blur: blur(32px) saturate(1.15);");
   expect(stylesCss).toMatch(/\.composer-status \{[^}]*background: var\(--composer-surface\);/);
 });
@@ -234,7 +234,7 @@ describe("the prompter over a picture", () => {
     // the theme's ladder (a grey slab) or casts a box-shadow (a neutral glow).
     const theme = /var\(--(surface|canvas|page|inset|hover|rl-raised|rl-frame|rl-panel|rl-hover|prompter-strip|shadow-[\w-]+|prompter-lift)\)/;
     expect(overPicture.length).toBeGreaterThan(6);
-    const card = ':root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status)';
+    const card = ':root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait)';
     expect(rules.find((rule) => rule.sel.split(",\n").includes(card))?.body).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
     for (const r of overPicture.filter((rule) =>
       !rule.sel.includes(":root:not([data-clear-over-picture])") &&
