@@ -56,6 +56,8 @@ user=realm
 export DEBIAN_FRONTEND=noninteractive
 say() { echo "realm-bootstrap: $*" >&2; }
 
+# Realm's Linux package is a glibc Electron in a deb: Alpine (Blaxel's base image) cannot run it.
+if ! command -v apt-get >/dev/null; then say "Realm hosts need Debian or Ubuntu; this machine has no apt-get"; exit 1; fi
 arch=$(dpkg --print-architecture)
 if [ "$arch" != amd64 ]; then say "Realm has no Linux package for $arch yet"; exit 1; fi
 
