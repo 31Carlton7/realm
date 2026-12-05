@@ -5,6 +5,7 @@ import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
 import { Spinner } from "../../components/Spinner";
 import { CommandCopy } from "../../components/CommandCopy";
+import { Sheet } from "../../components/Sheet";
 import { agentAvailability, isBlocked, probeReasonSentence } from "../../state/agent-availability";
 import { useApp, type CliJob } from "../../state/store";
 import { EngineAccounts } from "./EngineAccounts";
@@ -42,14 +43,41 @@ function CliJobPanel({ job, onDismiss }: { job: CliJob; onDismiss: () => void })
   );
 }
 
-/** Engine rows in a fixed, honest order: every offerable kind, then anything else the server's adapter
- *  registry probes (the dev harness's fake, and any kind withheld from the picker).
- *
- *  Gemini used to be appended by hand here because it was registered but not offered. Plan 18 put it
- *  back in SELECTABLE_AGENT_KINDS — so the hand-append became a DUPLICATE row, which is exactly why
- *  this list is derived rather than restated. Anything withheld still shows up, through the probe tail
- *  below; nothing needs naming twice. */
+/** Engine tiles in a fixed, honest order: every offerable kind, then anything else the server's adapter
+ *  registry probes (the dev harness's fake, and any kind withheld from the picker). Derived rather than
+ *  restated, so a kind moving into SELECTABLE_AGENT_KINDS can never draw twice. */
 const ENGINE_ORDER: AgentKind[] = [...SELECTABLE_AGENT_KINDS];
+
+type EngineState = "unknown" | "unchecked" | "missing" | "logged_out" | "ready";
+const STATE_LABEL: Record<EngineState, string> = { unknown: "Checking…", unchecked: "Couldn't check", missing: "Not installed", logged_out: "Signed out", ready: "Ready" };
+
+/** Everything the tile and its sheet say about one engine, worked out once so the two cannot disagree. */
+function useEngine(kind: AgentKind) {
+  const agentProbe = useApp((s) => s.agentProbe);
+  const cli = useApp((s) => s.cliStatus).find((r) => r.kind === kind);
+  const job = useApp((s) => s.cliJobs[kind]);
+  const p = agentProbe.find((x) => x.kind === kind);
+  const a = agentAvailability(kind, agentProbe);
+  // "unchecked": the CLI is there but crashed or hung on its probe, and the server is leaving it alone
+  // for a while. Saying "Not installed" would send the user to install what they already have.
+  const state: EngineState = !p ? "unknown" : p.crashed ? "unchecked" : !p.available ? "missing" : p.loggedIn === false ? "logged_out" : "ready";
+  /* The one command a click would run, and its label. The server decided both, so a button can never
+     offer something the server would refuse. An update with a known newer version names it; one where
+     nothing newer is known is the CLI's own updater, which goes and looks, and says so. */
+  const offer = cli && cli.action !== "none" && cli.command
+    ? {
+        command: cli.command,
+        action: cli.action as "install" | "update",
+        label: cli.action === "install" ? "Install"
+          : cli.updateAvailable && cli.latest ? `Update to ${engineVersionLabel(cli.latest)}`
+          : "Run its updater",
+      }
+    : null;
+  const latest = cli?.updateAvailable && cli.latest ? engineVersionLabel(cli.latest) : null;
+  const version = p?.available && p.version ? engineVersionLabel(p.version) : null;
+  const offered = (SELECTABLE_AGENT_KINDS as readonly AgentKind[]).includes(kind);
+  return { p, a, cli, job, state, offer, latest, version, offered, blocked: isBlocked(a) && kind !== "fake" };
+}
 
 export function EnginesTab() {
   const agentProbe = useApp((s) => s.agentProbe);
@@ -60,40 +88,33 @@ export function EnginesTab() {
   const run = useApp((s) => s.run);
   /** Which check is in flight, so its own button can say so and neither can be double-fired. */
   const [checking, setChecking] = useState<"updates" | "models" | null>(null);
+  const [open, setOpen] = useState<AgentKind | null>(null);
   // Mount rides both server caches — the 30s probe and the six-hour version sweep. Only the buttons
   // force past them, and only the buttons reach the network.
   useEffect(() => { void run(() => probeAgents(false)); void run(() => refreshCliStatus(false)); }, [run, probeAgents, refreshCliStatus]);
   const kinds: AgentKind[] = [...ENGINE_ORDER, ...agentProbe.map((p) => p.kind).filter((k) => !ENGINE_ORDER.includes(k))];
-  /* The page's one primary: every update Realm found and can apply, in one press. Each card keeps its
-     own plain button, so three cards behind were three accent buttons in one viewport. */
+  /* The page's one primary: every update Realm found and can apply, in one press. Each sheet keeps its
+     own plain button, so three engines behind are never three accent buttons. */
   const cliStatus = useApp((s) => s.cliStatus);
   const cliJobs = useApp((s) => s.cliJobs);
   const runCliAction = useApp((s) => s.runCliAction);
   const behind = cliStatus.filter((c) => c.action === "update" && c.updateAvailable && c.command && cliJobs[c.kind]?.state !== "running").map((c) => c.kind);
   return (
-    <div className="form">
-      {/* No lede. "The agent CLIs Realm can run" is what the tab is called and what the cards below
-          plainly are; a sentence restating a page's own name is the chrome this pass removed
-          everywhere else. */}
+    <div className="form sp-engines-page">
       <div className="engines-head" data-setting="engine-checks">
-        {/* The named mutant: a cached answer shown as fresh. Both are forced, so what renders after
-            a click is what a child process and a registry just reported — never the caches the mount
-            ride uses. The probe is forced alongside the status because the two answer different
-            halves of a row: the status knows versions, only the probe knows sign-in. */}
+        {/* Both are forced, so what renders after a click is what a child process and a registry just
+            reported, never the caches the mount rides. The probe goes with the status because the two
+            answer different halves of a tile: the status knows versions, only the probe knows sign-in. */}
         <button type="button" className="btn" disabled={checking === "updates"}
           onClick={() => run(async () => {
             setChecking("updates");
             try { await Promise.all([probeAgents(true), refreshCliStatus(true)]); }
             finally { setChecking(null); }
           })}>
-          {/* The button says what it is doing while it does it. Both calls shell out to child
-              processes and a registry, which on a cold machine is seconds — long enough that a
-              button which only ever looked idle read as one that had not registered the click. */}
           {checking === "updates" && <Spinner size={12} />}
           {checking === "updates" ? "Checking…" : "Check for updates"}
         </button>
-        {/* Nothing here is a new list Realm made up: it re-asks each provider for the catalog it
-            reports live, and refetches the public price rows. */}
+        {/* Re-asks each provider for the catalog it reports live, and refetches the public price rows. */}
         <button type="button" className="btn" disabled={checking === "models"}
           onClick={() => run(async () => {
             setChecking("models");
@@ -118,15 +139,15 @@ export function EnginesTab() {
       )}
       {agentProbe.length === 0
         ? <p className="env-empty">Checking the installed CLIs…</p>
-        : <ul className="engines-list">{kinds.map((k) => <EngineCard key={k} kind={k} />)}</ul>}
-      {/* Directly under the engine list, because it is a statement ABOUT that list: which of these
-          may take over when the one a session is on cannot finish. */}
-      <h3 className="settings-head" data-setting="failover">Failover</h3>
+        : <ul className="sp-engines" aria-label="Engines">{kinds.map((k) => <EngineTile key={k} kind={k} onOpen={() => setOpen(k)} />)}</ul>}
+      {open && <EngineSheet kind={open} onClose={() => setOpen(null)} />}
+      {/* Directly under the tiles, because it is a statement ABOUT them: which of these may take over
+          when the one a session is on cannot finish. */}
+      <div className="sp-sec" data-setting="failover"><span className="t" role="heading" aria-level={2}>Failover</span></div>
       <FailoverPanel />
-      {/* A model Realm runs itself, beside the ones it runs agents on: installed, started and watched
-          from here, and — unlike every engine above — never handed a turn. */}
+      {/* A model Realm runs itself, beside the ones it runs agents on, and never handed a turn. */}
       {capabilities().laya && <>
-        <h3 className="settings-head" data-setting="laya">Laya (local decisions)</h3>
+        <div className="sp-sec" data-setting="laya"><span className="t" role="heading" aria-level={2}>Laya</span><span className="n">Local decisions</span></div>
         <LayaSection />
       </>}
     </div>
@@ -134,132 +155,116 @@ export function EnginesTab() {
 }
 
 /**
- * One engine, as a card.
- *
- * It was a flat row that flattened four different questions into one run-on sentence — "Installed ·
- * 0.146.0 · signed in · v0.153.4 available" — and then, for anything not ready, stacked a command
- * block and up to three explanatory paragraphs underneath it. With twelve engines and most of them
- * not installed, that is the wall of text this page was.
- *
- * Two changes carry the redesign. The facts are separate words on a line under the name — the state
- * as a dot and its word, the version, the sign-in — so "is it there", "which version" and "am I
- * signed in" are things you can find rather than one sentence you have to parse, without a pill for
- * each. And the prose — install commands, login hints, probe reasons — folds behind a disclosure,
- * opened by default only when the engine needs something from you.
+ * One engine, as a tile: its mark, its state as a dot and a word, its version and, when there is a
+ * newer one, a badge. Everything else (accounts, the probe's reasons, the commands) is one click away
+ * in its sheet, so twelve engines read as a grid rather than as twelve cards of prose.
  */
-function EngineCard({ kind }: { kind: AgentKind }) {
-  const agentProbe = useApp((s) => s.agentProbe);
-  const cli = useApp((s) => s.cliStatus).find((r) => r.kind === kind);
-  const job = useApp((s) => s.cliJobs[kind]);
+function EngineTile({ kind, onOpen }: { kind: AgentKind; onOpen: () => void }) {
+  const meta = AGENT_META[kind];
+  const { state, version, latest, job, offered } = useEngine(kind);
+  return (
+    <li className="sp-engine" aria-label={`${meta.label}: ${STATE_LABEL[state]}`} data-state={state}
+      data-setting={offered ? `engine:${kind}` : undefined}>
+      <button type="button" className="sp-engine-open" aria-haspopup="dialog" onClick={onOpen}>
+        <span className="top">
+          <Icon name={meta.icon} size={28} colored />
+          {job?.state === "running"
+            ? <Spinner size={12} />
+            : latest && <span className="sp-badge" title={`${latest} is available`}>Update</span>}
+        </span>
+        <span className="nm">{meta.label}</span>
+        <span className="st">
+          <span className="sp-dot" data-state={state} aria-hidden="true" />
+          <span>{STATE_LABEL[state]}</span>
+          {version && <span className="v">{version}</span>}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * An engine opened: its update, the accounts it can run on, its health and what to run when it needs
+ * repairing. Each card is drawn only when it has something to say.
+ */
+function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }) {
+  const meta = AGENT_META[kind];
   const runCliAction = useApp((s) => s.runCliAction);
   const dismissCliJob = useApp((s) => s.dismissCliJob);
+  const probeAgents = useApp((s) => s.probeAgents);
+  const refreshCliStatus = useApp((s) => s.refreshCliStatus);
   const run = useApp((s) => s.run);
-  const p = agentProbe.find((x) => x.kind === kind);
-  const meta = AGENT_META[kind];
-  const a = agentAvailability(kind, agentProbe);
+  const { p, a, cli, job, state, offer, latest, version, offered, blocked } = useEngine(kind);
+  const [checking, setChecking] = useState(false);
   const { install, login } = AGENT_CLI_COMMANDS[kind];
-  // The one command a click would run, and the label for the click. The server decided both; the
-  // card only renders them, so a button can never offer something the server would refuse.
-  /* Three offers, not two. An update with a known newer version NAMES it. An update where nothing
-     newer is known is the CLI's own updater — five of them ship one, and it resolves latest against
-     the vendor's channel rather than the npm registry Realm watches, which is the only channel
-     cursor-agent has at all. That one says what it really does: it runs the updater, which goes and
-     looks. Calling it "Update" would promise an update nobody has found, and "Check for updates" is
-     the page's own button, which only asks. */
-  const offer = cli && cli.action !== "none" && cli.command
-    ? {
-        command: cli.command,
-        action: cli.action,
-        label: cli.action === "install" ? "Install"
-          : cli.updateAvailable && cli.latest ? `Update to ${engineVersionLabel(cli.latest)}`
-          : "Run its updater",
-      }
-    : null;
-  const offered = (SELECTABLE_AGENT_KINDS as readonly AgentKind[]).includes(kind);
-  const blocked = isBlocked(a) && kind !== "fake";
-  // "unchecked": the CLI is there but crashed or hung on its probe, and the server is leaving it alone
-  // for a while. Saying "Not installed" would send the user to install what they already have.
-  const state = !p ? "unknown" : p.crashed ? "unchecked" : !p.available ? "missing" : p.loggedIn === false ? "logged_out" : "ready";
-  const STATE_LABEL = { unknown: "Checking…", unchecked: "Couldn't check", missing: "Not installed", logged_out: "Signed out", ready: "Ready" };
-
-  /* The facts after the state. Each is a separate answer, and only the ones there is an answer FOR
-     are drawn — an engine that is not installed has no version, and a probe that could not tell
-     whether you are signed in (Claude's keychain, every ACP agent) says nothing rather than guessing. */
-  const facts: string[] = [];
-  if (p?.available && p.version) facts.push(engineVersionLabel(p.version));
-  if (p?.loggedIn === true) facts.push("Signed in");
-  if (!offered && kind !== "fake") facts.push("Not offered for new sessions");
-  /* An update Realm can APPLY gets the button in the head. One it cannot — a Homebrew or a
-     hand-built install, where running npm would leave a second copy on the PATH — gets a button too,
-     because "there is a newer version" with no affordance beside it reads as a dead end. That one
-     opens the card's own details, which hold the command and the reason. */
-  const update = cli?.updateAvailable && cli.latest ? engineVersionLabel(cli.latest) : null;
-
-  // Everything wordy. Open by default only when the engine needs something FROM YOU — a job in
-  // flight, or a block to clear. Deliberately not a refusal: "there is a newer version and Realm
-  // will not install it for you" is worth knowing and not worth two sentences of your attention
-  // unprompted, and the chip above already says a newer version exists.
-  const [openDetails, setOpenDetails] = useState(false);
-  const details = [
-    offer ? "offer" : null,
-    !offer && a.state === "missing" && install ? "install" : null,
-    a.state === "logged_out" && login ? "login" : null,
-    cli?.refusal ? "refusal" : null,
-    blocked ? "hint" : null,
-    p && !p.available && p.reason ? "reason" : null,
-  ].filter(Boolean);
-  const wantsYou = Boolean(job) || blocked;
-
+  const facts = [version, p?.loggedIn === true ? "Signed in" : null, !offered && kind !== "fake" ? "Not offered for new sessions" : null].filter((f): f is string => f !== null);
+  // Signing in is never Realm's to run: it is a browser flow or an API key, and a command that would
+  // sit waiting on a prompt Realm has closed. So repair is the commands to copy, and a fresh check.
+  const repairCommand = a.state === "logged_out" && login ? login : !offer && a.state === "missing" && install ? install : null;
+  const reason = p && !p.available && p.reason ? probeReasonSentence(p.reason) : null;
   return (
-    <li className="engine-card" aria-label={`${meta.label}: ${STATE_LABEL[state]}`} data-state={state}
-      data-setting={offered ? `engine:${kind}` : undefined}>
-      <div className="engine-head">
-        <span className="engine-mark"><Icon name={meta.icon} size={20} colored /></span>
-        <span className="engine-title">
-          <span className="engine-name">{meta.label}</span>
-          <span className="engine-facts">
-            <span className="engine-state" data-state={state}>{STATE_LABEL[state]}</span>
-            {facts.map((f) => <span key={f} className="engine-fact">{f}</span>)}
+    <Sheet title={meta.label} onClose={onClose} width={480}>
+      <div className="sp-engine-sheet">
+        <div className="sp-engine-sum">
+          <Icon name={meta.icon} size={32} colored />
+          <span className="txt">
+            <span className="st"><span className="sp-dot" data-state={state} aria-hidden="true" />{STATE_LABEL[state]}</span>
+            {facts.length > 0 && <span className="facts">{facts.join(" · ")}</span>}
           </span>
-        </span>
-        {offer ? (
-          <button type="button" className="btn engine-run" disabled={job?.state === "running"}
-            onClick={() => run(() => runCliAction(kind, offer.action as "install" | "update"))}>
-            {job?.state === "running" && <Spinner size={12} />}
-            {job?.state === "running" ? "Working…" : offer.label}
-          </button>
-        ) : update ? (
-          <button type="button" className="btn engine-run" onClick={() => setOpenDetails(true)}>
-            Update to {update}
-          </button>
-        ) : null}
-      </div>
-      {/* The logins it can run on, where its CLI keeps one per folder and is here to sign one in. */}
-      {hasAccounts(kind) && p?.available && <EngineAccounts kind={kind} />}
-      {details.length > 0 && (
-        <details className="engine-details" open={wantsYou || openDetails || undefined}
-          onToggle={(e) => setOpenDetails((e.currentTarget as HTMLDetailsElement).open)}>
-          <summary><Icon name="chevronRight" size={12} className="disclosure-mark" />{blocked ? "What to do" : "Details"}</summary>
-          <div className="engine-details-body">
+        </div>
+
+        {(offer || latest || job) && <>
+          <div className="sp-sub">{offer?.action === "install" ? "Install" : "Update"}</div>
+          <div className="sp-card sp-pad sp-engine-card">
+            <div className="sp-engine-line">
+              <span className="txt">{offer?.action === "install" ? "Not installed" : latest ? `${latest} is available` : "No newer version known"}</span>
+              {offer && (
+                <button type="button" className="btn" disabled={job?.state === "running"}
+                  onClick={() => run(() => runCliAction(kind, offer.action))}>
+                  {job?.state === "running" && <Spinner size={12} />}
+                  {job?.state === "running" ? "Working…" : offer.label}
+                </button>
+              )}
+            </div>
             {offer && <CommandCopy command={offer.command} />}
-            {!offer && a.state === "missing" && install && <CommandCopy command={install} />}
-            {/* Signing in is never Realm's to run — it is a browser flow or an API key, and a command
-                that would sit waiting on a prompt Realm has closed. */}
-            {a.state === "logged_out" && login && <CommandCopy command={login} />}
-            {/* An update Realm found but will not apply says why, with the copy it is talking about —
+            {/* An update Realm found but will not apply says why, with the copy it is talking about:
                 "which one?" is the next question for anyone with two of something on their PATH. */}
             {cli?.refusal && <p className="settings-hint">{cli.refusal}{cli.binPath ? ` (${cli.binPath})` : ""}</p>}
-            {/* The login hint on ANY blocked card, not just un-offered ones. It used to hang off
-                `!offered`, which held only while every kind with something awkward to explain was
-                also withheld. Gemini broke that when it was offered again: `login` is null for it
-                (it needs an API key, Vertex credentials, or a gateway), so the card would have gone
-                from a full explanation to nothing but "Not installed". */}
-            {blocked && <p className="settings-hint">{withCode(AGENT_LOGIN_HINTS[kind])}</p>}
-            {p && !p.available && p.reason && <p className="settings-hint">{probeReasonSentence(p.reason)}</p>}
+            {job && <CliJobPanel job={job} onDismiss={() => dismissCliJob(kind)} />}
           </div>
-        </details>
-      )}
-      {job && <CliJobPanel job={job} onDismiss={() => dismissCliJob(kind)} />}
-    </li>
+        </>}
+
+        {/* The logins it can run on, where its CLI keeps one per folder and is here to sign one in. */}
+        {hasAccounts(kind) && p?.available && <>
+          <div className="sp-sub">Accounts</div>
+          <div className="sp-card sp-pad sp-engine-card"><EngineAccounts kind={kind} /></div>
+        </>}
+
+        <div className="sp-sub">Health</div>
+        <div className="sp-card sp-pad sp-engine-card">
+          <div className="sp-engine-line">
+            <span className="txt">{reason ?? (state === "ready" ? "The CLI answered its last check." : STATE_LABEL[state])}</span>
+            <button type="button" className="btn" disabled={checking}
+              onClick={() => run(async () => {
+                setChecking(true);
+                try { await Promise.all([probeAgents(true), refreshCliStatus(true)]); } finally { setChecking(false); }
+              })}>
+              {checking && <Spinner size={12} />}
+              {checking ? "Checking…" : "Check again"}
+            </button>
+          </div>
+        </div>
+
+        {(repairCommand || blocked) && <>
+          <div className="sp-sub">Repair</div>
+          <div className="sp-card sp-pad sp-engine-card">
+            {repairCommand && <CommandCopy command={repairCommand} />}
+            {/* The login hint on any blocked engine: Gemini has no login command (an API key, Vertex
+                credentials or a gateway), so this sentence is the whole of what it can be told. */}
+            {blocked && <p className="settings-hint">{withCode(AGENT_LOGIN_HINTS[kind])}</p>}
+          </div>
+        </>}
+      </div>
+    </Sheet>
   );
 }
