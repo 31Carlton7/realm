@@ -79,6 +79,15 @@ try {
   fs.mkdirSync(path.join(folder, "readings", "archive"), { recursive: true });
   for (let i = 1; i <= 40; i++) fs.writeFileSync(path.join(folder, "readings", `reading ${String(i).padStart(2, "0")}.md`), `# Reading ${i}\n`);
   fs.writeFileSync(path.join(folder, "readings", "archive", "old.md"), "# Old\n");
+  // And files in the Library itself, so the home is a Library with things in it rather than its welcome.
+  const added = path.join(scratchHome, "added");
+  fs.mkdirSync(added);
+  const picked = ["brief.md", "budget.csv", "kickoff notes.md", "roadmap.md", "research summary.md", "launch plan.md"].map((name) => {
+    fs.writeFileSync(path.join(added, name), `# ${name}\n`);
+    return path.join(added, name);
+  });
+  const profile = (await api.call("profiles.list", {}))[0];
+  await api.call("library.add", { profileId: profile.id, paths: picked });
 
   const theme = async (face) => {
     await page.eval(`(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
@@ -232,6 +241,7 @@ try {
 } catch (e) {
   console.error("FAIL", e.stack ?? e.message);
   process.exitCode = 1;
+  await app.screenshot(path.join(SHOTS, `${TAG}-failure.png`)).catch(() => {});
 } finally {
   await app.stop();
   fs.rmSync(scratchHome, { recursive: true, force: true });
