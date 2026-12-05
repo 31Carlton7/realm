@@ -29,8 +29,8 @@ import {
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
   type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
-import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
-import { SHEET_MIN_WIDTH, boundsOf, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { boundsOf, type Rect } from "./no-overlay";
 import { pushToast, type Toast, type ToastInput } from "./toasts";
 import { libraryAddNotices } from "./library-add";
 import { libraryRemoveNotice, libraryRestoreNotice } from "./library-remove";
@@ -1408,6 +1408,9 @@ export type AppState = TeammatesSlice & {
   sheet: Sheet | null;
   /** Every visible browser view's rect, reference-stable between real changes (W2). */
   browserRects: BrowserRect[];
+  /** How many modals are up (`useModalLayer`). While any is, every browser pane shows a still of its
+   *  page in place of its view, so the modal's scrim dims the page with the rest of the window. */
+  modalLayers: number;
   /** W4: recent settled agent actions per browserId (ring, newest last, `BROWSER_ACTIONS_MAX` deep) —
    *  the pane chrome's ticker. Kept across space switches like sessionStatus: broadcasts fire for
    *  every space and a ticker that forgets on switch would lie by omission. */
@@ -1439,9 +1442,6 @@ export type AppState = TeammatesSlice & {
    *  answer for every machine nobody has changed it for. Renderer state: a scale is about the pane
    *  in front of you, not about the machine. */
   machineScale: Record<string, "fit" | "actual">;
-  /** W2.4: the pre-snap layout while a sheet forced the browser leaf to a ≤50% split. Non-null
-   *  exactly while a snap is active; the layout to restore when the sheet actually closes. */
-  sheetSnap: { saved: Layout } | null;
   /** The sessions of every space of the active profile, by id — plus the quick chat's and a peek's,
    *  which may be another profile's. */
   sessions: Record<string, Session>;
@@ -2347,6 +2347,8 @@ export type AppState = TeammatesSlice & {
   /** Each browser pane reports the rect its native view paints; null when it stops (unmount, no
    *  page). The registration point for W2's no-overlay invariant. */
   setBrowserRect(itemId: string, rect: { x: number; y: number; width: number; height: number } | null): void;
+  /** A modal is up until the returned function is called. */
+  openModalLayer(): () => void;
   /** W4 broadcasts: one settled action for the ticker's ring buffer / the driving flag flip. */
   applyBrowserAction(p: { browserId: string; text: string; ok: boolean; ts: number }): void;
   applyBrowserDriving(p: { browserId: string; driving: boolean }): void;
@@ -3881,14 +3883,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     };
     const persist = async () => {
       if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
-      const { activeProfileId: pid, view, sheetSnap, peek } = get();
+      const { activeProfileId: pid, view, peek } = get();
       if (!pid || !view || !layoutHydrated) return;
-      // While W2.4's sheet-snap is active the on-screen layout is temporary by definition; what
-      // persists is the layout the user actually built (restored on close anyway — a crash mid-sheet
-      // must not cement the snap). A peek is never saved: what persists is the view without its tab,
-      // and the focus it had goes to the session it was opened beside.
-      const built = sheetSnap ? { ...view, layout: sheetSnap.saved } : view;
-      const kept = peek ? withoutItem(built, peek.item.id) : built;
+      // A peek is never saved: what persists is the view without its tab, and the focus it had goes
+      // to the session it was opened beside.
+      const kept = peek ? withoutItem(view, peek.item.id) : view;
       // Focus rides along as the ITEM, not the leaf: the same pane rebuilt into a new split gets a new
       // leaf, so a stored leaf id would restore focus to nothing the first time a divider moved.
       const focusedItem = itemIdOfLeaf(get().layout, get().focusedLeafId);
@@ -4627,35 +4626,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       return ids;
     };
     /**
-     * W2.4 — the degenerate case, entry side. Every sheet-opening path calls this: when browser
-     * views leave the widest non-browser column too narrow for a sheet (SHEET_MIN_WIDTH), the
-     * LAYOUT moves instead of the sheet overlaying — every browser leaf snaps to a ≤50% split for
-     * the sheet's lifetime. Lives in the store, not any Sheet component, so it survives re-renders
-     * and cannot double-apply: while a snap is active a second openSheet keeps the ORIGINAL saved
-     * layout. The snapped layout never persists (see persist()).
-     */
-    const maybeSnapForSheet = (): Partial<AppState> => {
-      if (get().sheetSnap) return {};
-      const { browserRects, layout } = get();
-      if (browserRects.length === 0 || !layout) return {};
-      const win = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
-      if (complementOf(win, browserRects).width >= SHEET_MIN_WIDTH) return {};
-      const browserIds = new Set(get().items.filter((i) => i.kind === "browser").map((i) => i.id));
-      const snapped = snapBrowserLeaves(layout, browserIds);
-      if (snapped === layout) return {};
-      // Written as it is, not through `writeView`: the snap may add an empty pane beside a browser,
-      // and a temporary arrangement is not something to hold to the view's two-pane shape.
-      return { view: { ...viewNow(), layout: snapped }, layout: snapped, sheetSnap: { saved: layout } };
-    };
-    /** W2.4, exit side: restore EXACTLY the pre-snap layout — keyed to the sheet actually closing
-     *  in the STORE (closeSheet / palette takeover / confirm flows), never to a Sheet component
-     *  unmounting (remounts race). Items deleted while the sheet was open are re-pruned. */
-    const restoreSnap = (): Partial<AppState> => {
-      const snap = get().sheetSnap;
-      if (!snap) return {};
-      return writeLayout(reconcileLayout(snap.saved, [...get().items, ...(get().peek ? [get().peek!.item] : [])]), { sheetSnap: null });
-    };
-    /**
      * Focus the pane holding this item full-screen.
      *
      * Skipped when the item is the ONLY pane: a view with one leaf looks identical focused and not,
@@ -5042,9 +5012,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await get().refreshProjects(space.id);
       }
       if (stopped()) return;
-      /* The sheet that asked closes once the session is made and BEFORE it is opened: closing unwinds
-         the snap a wide browser pane was given for it (W2.4), and unwound after the landing it would
-         lay the old arrangement back over the session. `fork` closes its sheet first for the same reason. */
+      // The sheet that asked closes once the session is made and before it is opened.
       await openFirstSession(space.id, projectId, input, { stopped, beforeOpen: () => { if (get().sheet?.kind === "new-space") get().closeSheet(); } });
     };
     /** A new space's first session, opened with the keyboard: where the New space sheet lands, and
@@ -5110,7 +5078,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       holding = new Map();
       set({
         activeProfileId: pid, heldSpaces: [], items: [], projects: [], environments: {}, sessions: keepQuickChatSession({}),
-        view: null, layout: null, focusedLeafId: null, peek: null, viewer: null, sheetSnap: null, offscreenBrowsers: [],
+        view: null, layout: null, focusedLeafId: null, peek: null, viewer: null, offscreenBrowsers: [],
         // Diffs and patches are keyed by checkout path, and every pane that could show one belongs to
         // the profile being left.
         diffs: {}, diffLoading: {}, patches: {},
@@ -5306,7 +5274,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       connectionState: "connected",
       appPick: null,
       libraryRevision: 0,
-      keybindings: DEFAULT_KEYBINDINGS, paletteOpen: false, paletteMode: "all", documentsAsk: null, peek: null, spacesOpen: false, lastSpaceByProfile: {}, sheet: null, browserRects: [], sheetSnap: null, browserActions: {}, browserDriving: {}, terminalDriving: {}, machineState: {}, simulatorState: {}, goals: {}, machineGrab: {}, machineImageProgress: {}, machineScale: {},
+      keybindings: DEFAULT_KEYBINDINGS, paletteOpen: false, paletteMode: "all", documentsAsk: null, peek: null, spacesOpen: false, lastSpaceByProfile: {}, sheet: null, browserRects: [], modalLayers: 0, browserActions: {}, browserDriving: {}, terminalDriving: {}, machineState: {}, simulatorState: {}, goals: {}, machineGrab: {}, machineImageProgress: {}, machineScale: {},
       failover: null,
       laya: null,
       cloud: null,
@@ -6703,7 +6671,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async removeScript(spaceId, id) { await api.removeScript(spaceId, id); await get().refreshScripts(spaceId); },
       async reorderScripts(spaceId, ids) { await api.reorderScripts(spaceId, ids); await get().refreshScripts(spaceId); },
       setPaletteOpen(open, mode = "all") {
-        set(open ? { paletteOpen: true, paletteMode: mode, spacesOpen: false, sheet: null, ...restoreSnap() } : { paletteOpen: false, paletteMode: "all" });
+        set(open ? { paletteOpen: true, paletteMode: mode, spacesOpen: false, sheet: null } : { paletteOpen: false, paletteMode: "all" });
       },
       async findInDocuments() {
         // ⌘P from inside ⌘⇧P's field is the same question put to the other surface, so that one goes.
@@ -6748,10 +6716,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await replaceNewTab(sid, itemId, made.itemId);
       },
       // Same one-slot rule the palette and the sheets keep: two overlays are never on screen at once.
-      setSpacesOpen(open) { set(open ? { spacesOpen: true, paletteOpen: false, sheet: null, ...restoreSnap() } : { spacesOpen: false }); },
-      openSheet(sheet) { set({ sheet, paletteOpen: false, spacesOpen: false, ...maybeSnapForSheet() }); },
+      setSpacesOpen(open) { set(open ? { spacesOpen: true, paletteOpen: false, sheet: null } : { spacesOpen: false }); },
+      openSheet(sheet) { set({ sheet, paletteOpen: false, spacesOpen: false }); },
       async loadHosts() { set({ hosts: await api.listHosts() }); },
-      closeSheet() { set({ sheet: null, ...restoreSnap() }); },
+      closeSheet() { set({ sheet: null }); },
       // Reference-stable: an unchanged rect never produces a new array, so the popover/palette/
       // sheet subscribers only re-place on real movement, not on every rAF echo.
       setBrowserRect(itemId, rect) {
@@ -6765,6 +6733,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (prev && prev.x === rect.x && prev.y === rect.y && prev.width === rect.width && prev.height === rect.height) return;
         const next: BrowserRect = { itemId, x: rect.x, y: rect.y, width: rect.width, height: rect.height };
         set({ browserRects: idx === -1 ? [...cur, next] : cur.map((b, i) => (i === idx ? next : b)) });
+      },
+      openModalLayer() {
+        set({ modalLayers: get().modalLayers + 1 });
+        let open = true;
+        return () => { if (open) { open = false; set({ modalLayers: get().modalLayers - 1 }); } };
       },
       applyBrowserAction({ browserId, text, ok, ts }) {
         const cur = get().browserActions[browserId] ?? [];
@@ -9541,12 +9514,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (!(await checkoutIsRepo(sid))) { await get().newSessionInWorktree(null, sid); return; }
         const branches = await api.listBranches(sid);
         set({ worktreeBranches: { ...get().worktreeBranches, [sid]: branches },
-          sheet: { kind: "new-worktree", spaceId: sid }, paletteOpen: false, ...maybeSnapForSheet() });
+          sheet: { kind: "new-worktree", spaceId: sid }, paletteOpen: false });
       },
       async askRemoveWorktree(environmentId) {
         const status = await api.worktreeStatus(environmentId);
         set({ worktreeStatuses: { ...get().worktreeStatuses, [environmentId]: status }, worktreeAckStale: null,
-          sheet: { kind: "remove-worktree", environmentId }, paletteOpen: false, ...maybeSnapForSheet() });
+          sheet: { kind: "remove-worktree", environmentId }, paletteOpen: false });
       },
       /**
        * The acknowledgement is read HERE, not taken from what the sheet is displaying.
@@ -9579,7 +9552,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         }
         await api.removeWorktree(environmentId, { dirtyFiles: fresh.dirtyFiles, unpushedCommits: fresh.unpushedCommits }, deleteBranch);
         const { [environmentId]: _gone, ...worktreeStatuses } = get().worktreeStatuses;
-        set({ worktreeStatuses, worktreeAckStale: null, sheet: null, ...restoreSnap() });
+        set({ worktreeStatuses, worktreeAckStale: null, sheet: null });
         // The environment is gone; so is anything keyed to its checkout.
         const { [fresh.path]: _d, ...diffs } = get().diffs;
         set({ diffs });
@@ -9592,7 +9565,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({
           checkpoints: { ...get().checkpoints, [environmentId]: list },
           checkpointPreview: null, checkpointAckStale: false, restoreResult: null,
-          sheet: { kind: "checkpoints", environmentId, sessionId }, paletteOpen: false, ...maybeSnapForSheet(),
+          sheet: { kind: "checkpoints", environmentId, sessionId }, paletteOpen: false,
         });
       },
       async refreshCheckpoints(environmentId, sessionId) {
@@ -9709,9 +9682,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           mergeSession(session);
           set({ environments: { ...get().environments, [environment.id]: environment } });
         }
-        // Close the sheet BEFORE adopting: adoptItem rewrites the layout, and the W2.4 snap must be
-        // unwound off the pre-sheet layout, not the post-adopt one.
-        set({ sheet: null, ...restoreSnap() });
+        set({ sheet: null });
         await adoptItem(session.spaceId, itemId, null);
         await get().openSession(session.id);
       },
@@ -9980,6 +9951,12 @@ export function useAppStoreMaybe(): StoreApi<AppState> | null {
   return useContext(StoreContext);
 }
 const NO_RECTS: BrowserRect[] = [];
+/** Holds a modal layer while the calling modal is mounted (`modalLayers`). Every modal goes through
+ *  this, so every one of them dims a browser pane's page with the rest of the window. */
+export function useModalLayer(): void {
+  const store = useContext(StoreContext);
+  useEffect(() => store?.getState().openModalLayer(), [store]);
+}
 /** `browserRects[]` for the two floating-surface primitives; [] outside the provider (bare unit
  *  tests) — which reproduces the pre-W2 placement exactly. */
 export function useBrowserRects(): BrowserRect[] {

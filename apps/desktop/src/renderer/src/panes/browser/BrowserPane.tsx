@@ -468,6 +468,16 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   );
   const overlayRef = useRef(pageOverlay);
   overlayRef.current = pageOverlay;
+  /* A modal (`useModalLayer`) centres in the whole window and its scrim dims all of it, but a native
+     view paints over the scrim. So while one is up the view steps aside and a still of its page stands
+     in, here in the pane's own DOM, where the scrim reaches it. The still is taken before the view
+     hides, so the page never blanks out behind the modal. */
+  const modalOpen = useSyncExternalStore(
+    useCallback((cb: () => void) => store?.subscribe(cb) ?? (() => {}), [store]),
+    useCallback(() => (store?.getState().modalLayers ?? 0) > 0, [store]),
+  );
+  const [still, setStill] = useState<string | null>(null);
+  const coveredRef = useRef(false);
   /* Another space's Overview over this pane: the window has gone to a space with no session, which
      swaps no layout, so this pane is still mounted in a leaf that reads as visible. It is not the
      pane showing any more — the window is on a different space — and main's idle discard must count
@@ -557,6 +567,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     const sync = () => {
       if (!created || disposed) return;
       const r = el.getBoundingClientRect();
+      const hidden = overlayRef.current || coveredRef.current;
       // DevTools, when docked: a second view beside the page, shown and hidden by the page's own
       // verdicts but for the page's load — DevTools have something to show while a page is on its way.
       const dt = devtoolsRef.current?.getBoundingClientRect() ?? null;
@@ -564,13 +575,13 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         const dtBounds = yieldViewTo({ x: dt.x, y: dt.y, width: dt.width, height: dt.height }, reserveRef.current);
         devtoolsRef.current!.toggleAttribute("data-yielded", dtBounds.height < dt.height);
         host.setDevToolsBounds(browserId, dtBounds, window.devicePixelRatio,
-          visibleRef.current && !overlayRef.current && !flags.dragging && flags.settled);
+          visibleRef.current && !hidden && !flags.dragging && flags.settled);
       }
       const bounds = yieldViewTo({ x: r.x, y: r.y, width: r.width, height: r.height }, reserveRef.current);
       // The strip given up shows the pane's ground rather than the placeholder's page white (styles.css).
       el.toggleAttribute("data-yielded", bounds.height < r.height);
       host.setBounds(browserId, bounds, window.devicePixelRatio,
-        shouldShowView({ paneVisible: visibleRef.current, pageOverlay: overlayRef.current,
+        shouldShowView({ paneVisible: visibleRef.current, pageOverlay: hidden,
           dragging: flags.dragging, settled: flags.settled, hasUrl: flags.hasUrl, ready: flags.ready, failed: flags.failed }),
         // The pane itself, whatever covers it for the moment: what main's idle discard counts from.
         visibleRef.current && !otherSpaceRef.current);
@@ -586,7 +597,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       const painted = dt
         ? { x: Math.min(r.x, dt.x), y: Math.min(r.y, dt.y), width: Math.max(r.right, dt.right) - Math.min(r.x, dt.x), height: Math.max(r.bottom, dt.bottom) - Math.min(r.y, dt.y) }
         : { x: r.x, y: r.y, width: r.width, height: r.height };
-      store?.getState().setBrowserRect(item.id, visibleRef.current && !overlayRef.current && flags.hasUrl ? painted : null);
+      store?.getState().setBrowserRect(item.id, visibleRef.current && !hidden && flags.hasUrl ? painted : null);
     };
     let raf = 0;
     const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; sync(); }); };
@@ -691,6 +702,26 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
    * brought back — the pane settles before its view does, as it does when it mounts.
    */
   useEffect(() => { syncRef.current?.(); }, [pageOverlay, otherSpace, toastReserve]);
+  // Not on `showsPage`: the still is the page as it stood when the modal opened.
+  useEffect(() => {
+    if (!modalOpen) {
+      coveredRef.current = false;
+      syncRef.current?.();
+      // Taken down a frame later, once the view is back over it.
+      const raf = requestAnimationFrame(() => setStill(null));
+      return () => cancelAnimationFrame(raf);
+    }
+    let live = true;
+    const cover = (url: string | null) => {
+      if (!live) return;
+      setStill(url);
+      coveredRef.current = true;
+      syncRef.current?.();
+    };
+    if (showsPage) getBrowserBridges().host.still(browserId).then(cover, () => cover(null));
+    else cover(null);
+    return () => { live = false; };
+  }, [modalOpen, browserId]);
   /* DevTools' host comes and goes with them, and moves with the split: watched on its own, and synced
      through the same frame as the page's view so the two never stand a frame apart. */
   useEffect(() => {
@@ -1070,6 +1101,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         {blank && <NewTabPage itemId={item.id} recent={recent} onVisit={visit} />}
         {loadError && <BrowserErrorPage error={loadError} busy={state?.loading === true} onReload={() => nav("reload")} />}
         {hasUrl && !loadError && !ready && state?.loading === true && <BrowserConnecting />}
+        {still && <img className="browser-still" src={still} alt="" />}
       </div>
       {devtools.open && (
         <>

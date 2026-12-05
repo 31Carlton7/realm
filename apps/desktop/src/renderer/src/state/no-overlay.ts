@@ -1,5 +1,3 @@
-import { newId, type Layout, type LayoutLeaf } from "@realm/contracts";
-
 /**
  * Plan 11 W2 — the no-overlay layout, as pure geometry.
  *
@@ -11,7 +9,8 @@ import { newId, type Layout, type LayoutLeaf } from "@realm/contracts";
  *
  *   - anchored surfaces (menus, pickers): `placeAnchored` — preferred side, flip, slide along the
  *     anchor edge, and only then a complement-centered fallback;
- *   - centered surfaces (palette, sheets): `centerOverComplement` — the widest non-browser column;
+ *   - centered surfaces (palette, sheets) need none of this: they are modals, and every browser
+ *     view steps aside for a modal (`useModalLayer`);
  *   - the toast stack: `placeToastStack`, along the window's foot (and `yieldViewTo` where nothing
  *     along it is clear); the tooltip: `placeTooltip`, beside its anchor or not at all.
  *
@@ -22,10 +21,6 @@ import { newId, type Layout, type LayoutLeaf } from "@realm/contracts";
 
 export type Rect = { x: number; y: number; width: number; height: number };
 export type Size = { width: number; height: number };
-
-/** The narrowest sheet the app opens. A complement column narrower than this triggers W2.4's
- *  snap (the layout moves instead of the sheet overlaying). */
-export const SHEET_MIN_WIDTH = 420;
 
 export function intersects(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -156,25 +151,6 @@ export function listCap(room: { above: number; below: number }, placement: "down
   return preferred >= floor ? preferred : Math.max(room.above, room.below);
 }
 
-/**
- * Where a centered surface (palette, sheet) goes while browser rects exist: horizontally centered
- * over the widest non-browser column, width capped to that column. Null when there are no rects —
- * callers keep their plain CSS centering (zero behavior change without a browser pane).
- *
- * The 120px floor is a last-resort degrade: a layout whose complement is geometrically too narrow
- * for anything (W2.4's snap did not or could not widen it) yields a squeezed surface at the
- * column, never an invisible zero-width one.
- */
-export function centerOverComplement(
-  win: Size, avoid: readonly Rect[], preferredWidth: number, pad = 12,
-): { left: number; width: number } | null {
-  if (avoid.length === 0) return null;
-  const col = complementOf({ x: 0, y: 0, width: win.width, height: win.height }, avoid);
-  const width = Math.max(120, Math.min(preferredWidth, win.width - 2 * pad, col.width - 2 * pad));
-  const left = Math.max(0, Math.min(col.x + (col.width - width) / 2, win.width - width));
-  return { left, width };
-}
-
 /** `[lo, hi]` with every blocked span taken out of it, left to right. */
 function freeSpans(lo: number, hi: number, blocked: readonly (readonly [number, number])[]): [number, number][] {
   const out: [number, number][] = [];
@@ -289,43 +265,4 @@ export function placeTooltip(i: {
     if (clear(left, top)) return { left, top, side };
   }
   return null;
-}
-
-/**
- * W2.4 — the degenerate case. Cap every browser leaf at half of every row split on its path (the
- * freed share is redistributed to the other children in proportion), and wrap a browser leaf that
- * sits under NO row split (i.e. spans the full pane-host width) in a fresh [50,50] row split with
- * an empty sibling. Returns the SAME reference when nothing needed to change, so callers can tell
- * "snap happened" from "nothing to snap".
- */
-export function snapBrowserLeaves(layout: Layout, browserItemIds: ReadonlySet<string>): Layout {
-  const isBrowserLeaf = (n: Layout): boolean => n.type === "leaf" && n.itemId !== null && browserItemIds.has(n.itemId);
-  const containsBrowser = (n: Layout): boolean => (n.type === "leaf" ? isBrowserLeaf(n) : n.children.some(containsBrowser));
-
-  function walk(n: Layout, underRow: boolean): Layout {
-    if (n.type === "leaf") {
-      if (!underRow && isBrowserLeaf(n)) {
-        const empty: LayoutLeaf = { type: "leaf", id: newId(), itemId: null };
-        return { type: "split", id: newId(), dir: "row", sizes: [50, 50], children: [n, empty] };
-      }
-      return n;
-    }
-    const children = n.children.map((c) => walk(c, underRow || n.dir === "row"));
-    let sizes = n.sizes;
-    if (n.dir === "row") {
-      const capped = n.children.map((c, idx) => containsBrowser(c) && (n.sizes[idx] ?? 0) > 50);
-      if (capped.some(Boolean)) {
-        const excess = n.sizes.reduce((acc, s, idx) => acc + (capped[idx] ? s - 50 : 0), 0);
-        const freeTotal = n.sizes.reduce((acc, s, idx) => acc + (capped[idx] ? 0 : s), 0);
-        const freeCount = capped.filter((c) => !c).length;
-        sizes = n.sizes.map((s, idx) => {
-          if (capped[idx]) return 50;
-          return freeTotal > 0 ? s + (excess * s) / freeTotal : s + (freeCount > 0 ? excess / freeCount : 0);
-        });
-      }
-    }
-    const changed = sizes !== n.sizes || children.some((c, idx) => c !== n.children[idx]);
-    return changed ? { ...n, sizes, children } : n;
-  }
-  return walk(layout, false);
 }

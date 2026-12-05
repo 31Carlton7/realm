@@ -111,6 +111,9 @@ export type BrowserHostBridge = {
   /** Plan 26 W7e: the page at a device preset's width, or (null) fitting the pane again. */
   setDevice(id: string, preset: "phone" | "tablet" | "desktop" | null): Promise<void>;
   screenshot(id: string, dir: string): Promise<BrowserScreenshotSaved>;
+  /** The page as it is on screen, as a data URL, for the pane to show while a modal is up; null when
+   *  there is no page to take. */
+  still(id: string): Promise<string | null>;
   /** Confirms in main first; clears the pane's PROFILE's partition and resolves whether it did, and
    *  whose — the history to forget is that profile's. */
   clearData(id: string): Promise<{ cleared: boolean; profileId: string | null }>;
