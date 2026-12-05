@@ -102,8 +102,7 @@ describe("app-level pages over the workspace", () => {
     const side = within(screen.getByRole("complementary"));
     fireEvent.click(screen.getByRole("button", { name: "Library" }));
     await screen.findByRole("dialog", { name: "Library" });
-    fireEvent.click(await side.findByRole("button", { name: "Library sections" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Skills" }));
+    fireEvent.click(await side.findByRole("radio", { name: "Skills" }));
     const skills = await side.findByRole<HTMLInputElement>("radio", { name: "Skills" });
     expect(skills).toBeChecked();
     const groupName = skills.name;
