@@ -3,6 +3,7 @@ import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
+import { HostSchema } from "./hosts";
 import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, LOCAL_HOST, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
@@ -1675,6 +1676,8 @@ export const Methods = {
    *  and a port, and both can lie — a pid is reused, a port is answered by somebody else. Asking the
    *  socket for the id minted at ITS boot and comparing is the only test that settles it. `protocol`
    *  is the same question about the wire, for an app that did not start the daemon it found. */
+  /** The computers a session can run on: this Mac, then every cloud host this Mac has a record of. */
+  "hosts.list": { params: z.object({}), result: z.object({ hosts: z.array(HostSchema) }) },
   "system.info": { params: z.object({}), result: z.object({ realmHome: z.string(), version: z.string(), machineName: z.string(), userName: z.string(), bootId: z.string(), protocol: z.number(),
     /** When the last window went away, or null while one is attached. The notifications page reads it
      *  to draw a "While you were away" line: with a daemon running headless, "what happened since I
