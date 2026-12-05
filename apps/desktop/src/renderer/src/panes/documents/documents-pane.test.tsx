@@ -211,6 +211,15 @@ describe("DocumentsPane — making a document", () => {
     fireEvent.click(strip ?? await screen.findByRole("button", { name: "More" }));
   };
 
+  it("marks each row of the folder picker with its file's kind", async () => {
+    renderPane({ "shot.png": "", "server.ts": "export {}" });
+    await addMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /A file in this folder/ }));
+    await screen.findByRole("button", { name: "server.ts" });
+    const marks = [...document.querySelectorAll(".documents-picker-list .file-mark")].map((m) => m.getAttribute("data-mark"));
+    expect(marks).toEqual(["image", "typescript"]);
+  });
+
   it("creates and opens a document from one menu pick — no name asked for", async () => {
     const { api } = renderPane({});
     await addMenu();
