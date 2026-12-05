@@ -287,12 +287,6 @@
    `overflow: hidden` still clips a square, which costs nothing here: the only child is a `<pre>`
    with no background of its own, so there is nothing at the corners for the square clip to reveal. */
 :root[data-squircle] .md-code { --sq-fill: var(--fill-1); box-shadow: none; }
-/* A table is a card in a message: the card rung's curve, the ink's tint for its fill, and no lift.
-   The clip stays at half the curve, which holds the painted one. In a document, which has no wrapper
-   and does not scroll, the head's tint and the stripes round with that clip. */
-:root[data-squircle] .md-table, :root[data-squircle] .documents-rich-surface table { border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: paint(rl-squircle);
-  --sq-fill: var(--fill-1); --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
-:root[data-squircle] .md-table { background: var(--md-table-head-band), var(--md-table-foot-band), paint(rl-squircle); }
 /* A tool call's panel is a fenced block's panel on the card rung, painted the same way. */
 :root[data-squircle] .tool-panel { --sq-fill: var(--page); box-shadow: none;
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
@@ -421,18 +415,22 @@
 :root[data-mode="light"]:not([data-squircle]) .mode-card:not([data-selected]) { background: var(--fill-3); }
 :root[data-squircle] .scope-doc-row:has(.memory-doc:focus) {
   --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); box-shadow: none; }
-/*
- * Buttons declare the curve but are NOT painted, and that is deliberate.
- *
- * The worklet draws a surface's fill, which is why every painted rule supplies `--sq-fill`. A button
- * has four of them — resting, hover, primary, danger — and they change under the pointer. Routing
- * that through a paint would mean re-declaring every state as a worklet input, and a state anyone
- * forgot would come out as an invisible button.
- *
- * Declaring is enough: `corner-shape` fits the curve in Chromium, so a button takes the
- * curve with no paint at all. The signature is the 36px surfaces, where the paint was worth its
- * complexity before the declaration drew anything.
- */
+/* A raised button paints its face: the fill, its edge as one stroke on the curve, and the lit top
+   fading round the corners, with only the short fall left to a box-shadow. As box-shadows the edge
+   was two half-pixel rings either side of the fitted corner, which parted round the curve and read
+   as a choppy arc (the owner, 12-04: "make corner radii and borders very smooth"). The box keeps its
+   fitted corner, so the fall and the focus ring still follow the curve.
+
+   Only buttons that are raised in every state are painted. A ghost and an icon button are flat at
+   rest and raised only when chosen, and a disabled one is flat, so they keep the box-shadow edge
+   their own state rules switch; a painted ring would have to be switched in step, rule for rule.
+   Every state sets `--fill`, never `background`, so no state can out-specify the paint. */
+:root[data-squircle] :is(.btn:not(.ghost, .icon), .sp-btn.secondary):not(:disabled) {
+  background: paint(rl-squircle); --sq-fill: var(--fill); --sq-radius-top: var(--btn-r); --sq-radius-bottom: var(--btn-r);
+  --sq-ring: var(--control-ring); --sq-ring-w: var(--hairline-w); --sq-light: var(--control-light); box-shadow: var(--control-drop); }
+:root[data-squircle] .sp-btn.secondary:not(:disabled) { --sq-fill: var(--fill-2); }
+:root[data-squircle] .btn:is(.primary, .danger):not(:disabled) {
+  --sq-ring: var(--control-fill-ring); --sq-light: var(--control-fill-light); box-shadow: var(--control-fill-drop); }
 /* Focus is still PromptBar's border-brighten, now traced on the curve instead of around it. */
 :root[data-squircle] .composer:focus-within, :root[data-squircle] .commit-card:focus-within {
   --sq-ring: var(--line-strong); --sq-ring-w: var(--hairline-w);
@@ -545,9 +543,9 @@
 .switch {
   appearance: none; position: relative; flex: none; width: 32px; height: 20px; margin: 0;
   border-radius: var(--r-pill); corner-shape: round; background: var(--fill-3);
-  /* The track's fill is hover feedback and rides the hover rung; the knob below is a state change
-     and rides the toggle. */
-  transition: background var(--dur-hover) var(--ease-out-strong);
+  /* The track's fill is hover feedback and rides the hover timing every control's fill does
+     (motion.css); the knob below is a state change and rides the toggle. */
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 .switch:hover:not(:disabled) { background: var(--line-strong); }
 .switch::after {
@@ -595,14 +593,15 @@
 /* A pill: a capsule of meta-sized words, `.new-msgs-pill` and `.cr-pill`. */
 .pill { align-items: center; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-meta); }
 
-/* A segmented control: one row of radios wearing a shared track — the same track and the same lit
-   segment as Settings' `.settings-tabs`, so a control is drawn one way wherever it stands. Usage once
-   ringed its own in a hairline on the frame's fill, a third skin on the page that has two. A track's
-   height is a floor, not a size: its labels scale with the UI text size, and at 18px a fixed 26px track
-   left them hanging out of their segments. Its corner is still worked out from the floor. The segment
-   holds the floor too: a fieldset's min-height does not reach the box its segments are laid out in, so
-   an icon-only segment (Library, Documents home) would shrink to its glyph. The model picker's rows of
-   levels are this control too, laid out in equal columns (`.mp-seg`). */
+/* A segmented control: one row of radios wearing a shared track. Four classes draw it (`.seg`,
+   Settings' `.settings-tabs`, and the pages' `.sp-seg` and `.sf-seg`) and each states only its size;
+   the chosen segment is drawn here, once, so a control looks the same wherever it stands
+   (the owner, 12-04: "same function, two designs"). A track's height is a floor, not a size: its
+   labels scale with the UI text size, and at 18px a fixed 26px track left them hanging out of their
+   segments. Its corner is still worked out from the floor. The segment holds the floor too: a
+   fieldset's min-height does not reach the box its segments are laid out in, so an icon-only segment
+   (Library, Documents home) would shrink to its glyph. The model picker's rows of levels are this
+   control too, laid out in equal columns (`.mp-seg`). */
 .seg { --seg-h: 26px; display: inline-flex; gap: var(--sp-0-5); margin: 0; min-height: var(--seg-h); padding: var(--seg-pad); border: none;
   border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
 /* No transition: a segment is a choice, and a choice changes instantly both ways (design.md). */
@@ -612,8 +611,22 @@
 }
 .seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
 .seg-opt:hover { color: var(--ink); }
-.seg-opt[data-selected] { background: var(--fill-3); color: var(--ink); }
 .seg-opt:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
+/* The chosen segment is raised, the plain button's edge and lit top on a step of its own (the owner,
+   12-04: "I like the 3D design… change any flat switchers to the 3D design"): a step up from its track
+   in dark, the paper itself in light, where a step toward the ink reads as pressed. The fill is named
+   here rather than as a token on :root, because a token there would resolve the fill before a wall's
+   solid fills (main.css, "Over a wall") could reach it. */
+.seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], :is(.sp-seg, .sf-seg) > label[data-on] {
+  --seg-chosen: var(--fill-3); background: var(--seg-chosen); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
+:root[data-mode="light"] :is(.seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], :is(.sp-seg, .sf-seg) > label[data-on]) {
+  --seg-chosen: var(--canvas); }
+/* Painted, the edge is one stroke on the segment's own curve and the lit top fades round its corners.
+   As box-shadows, half a pixel out and half a pixel in, the two edges parted round the fitted corner
+   and read as a choppy arc (12-04). */
+:root[data-squircle] :is(.seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], :is(.sp-seg, .sf-seg) > label[data-on]) {
+  background: paint(rl-squircle); --sq-fill: var(--seg-chosen); --sq-radius-top: var(--r-sm); --sq-radius-bottom: var(--r-sm);
+  --sq-ring: var(--control-ring); --sq-ring-w: var(--hairline-w); --sq-light: var(--control-light); box-shadow: var(--control-drop); }
 /* On a page a segment is read beside 14px labels, so it takes the page's scale. */
 .page .seg { --seg-h: 30px; }
 .page .seg-opt { padding: var(--sp-1) 10px; font-size: var(--t-small); line-height: var(--t-small-line); }

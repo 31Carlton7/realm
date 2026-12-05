@@ -3,8 +3,8 @@
    Codex's layout. The page's own column — the tasks, their runs, the suggestions — and beside it what
    is selected: a run's session in the real session pane, with the task's card docked at the top
    right. The column is the sidebar's while the page is up (`.sb-page-nav`, above); these are its
-   rules wherever it is, and the ground and edge below are what it wears in the page, with the sidebar
-   folded away. It wears the sidebar's row anatomy (rows 8px in from a 16px inset, the active fill once
+   rules wherever it is, and the ground and edge below are what it wears in the page, outside the
+   overlay. It wears the sidebar's row anatomy (rows 8px in from a 16px inset, the active fill once
    chosen, nothing lit under a passing pointer). */
 .schedules-page { flex-direction: row; }
 .sched-col { flex: none; width: 272px; min-height: 0; display: flex; flex-direction: column;

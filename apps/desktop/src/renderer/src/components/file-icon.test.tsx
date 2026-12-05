@@ -26,6 +26,15 @@ describe("fileMarkId", () => {
     expect(fileMarkId("mystery.qqq")).toBeNull();
   });
 
+  it("tells each kind of file a documents tab can hold by its own mark", () => {
+    const marks = Object.fromEntries(["shot.png", "clip.mov", "paper.pdf", "take.mp3", "server.ts", "main.rs",
+      "budget.csv", "bundle.zip", "notes.md", "log.txt"].map((p) => [p, fileMarkId(p)]));
+    expect(marks).toEqual({
+      "shot.png": "image", "clip.mov": "video", "paper.pdf": "pdf", "take.mp3": "audio", "server.ts": "typescript",
+      "main.rs": "rust", "budget.csv": "table", "bundle.zip": "zip", "notes.md": "markdown", "log.txt": "document",
+    });
+  });
+
   it("every mark the tables can name is a file in the vendored set", () => {
     const have = new Set(Object.keys(VENDORED).map((p) => p.split("/").pop()!.replace(/\.svg$/, "")));
     expect(FILE_MARK_IDS.filter((id) => !have.has(id))).toEqual([]);

@@ -109,6 +109,52 @@ describe("usageDeltas — Claude's running-cost series", () => {
   });
 });
 
+describe("usageDeltas — sessions resumed day after day (realm.db, 2026-11-29 to 12-01)", () => {
+  /** What one window of deltas adds up to: everything after the first event, which is the baseline. */
+  const afterFirst = (samples: UsageSample[], series: "cumulative" | "running-cost") =>
+    sumDeltas(usageDeltas(samples, series).filter((d) => d.ts > samples[0]!.ts));
+
+  it("Codex: a resumed thread restarts the turn count but not its tokens, and is billed only for the new requests", () => {
+    // A scheduled Codex session Realm resumes each morning. Its adapter counts turns from zero again,
+    // while the thread's totals carry on. Reading that drop as a restart billed the thread's whole
+    // 110M-token history once a day. The rollout's own per-request records for the same span add up
+    // to exactly the differences below: 21 requests, 8,843,947 input of which 7,995,136 cached, 5,111 output.
+    const codex = (ts: number, input: number, cached: number, output: number, turns: number) =>
+      usageSampleFromPayload("codex", ts, { costUsd: 0, inputTokens: input, cacheReadTokens: cached, cacheWriteTokens: 0, outputTokens: output, numTurns: turns });
+    const samples = [
+      codex(1795882059567, 110_533_385, 103_835_520, 209_527, 0),
+      codex(1795882075105, 110_946_453, 103_835_520, 209_589, 1),
+      codex(1795882225459, 114_275_515, 107_159_680, 211_086, 1),
+      codex(1795968349434, 114_275_515, 107_159_680, 211_086, 0),
+      codex(1795968362224, 114_694_387, 107_159_680, 211_140, 1),
+      codex(1795968505355, 119_377_332, 111_830_656, 214_638, 1),
+    ];
+    expect(afterFirst(samples, "cumulative")).toEqual({
+      costUsd: 0, inputTokens: 8_843_947 - 7_995_136, cacheReadTokens: 7_995_136, cacheWriteTokens: 0, outputTokens: 5_111, turns: 2,
+    });
+  });
+
+  it("Claude: a resume that restores slightly stale token totals re-baselines them, as it does the cost", () => {
+    // One session's results, each restated with its context measurement. On 12-01 a resumed process
+    // restored totals just under the last ones. Billed whole, that re-counted 426M cache reads; the
+    // session's transcript shows 4.5M read over the same span.
+    const claude = (ts: number, cost: number, input: number, output: number, turns: number, read: number, write: number): UsageSample =>
+      ({ ts, costUsd: cost, inputTokens: input, outputTokens: output, numTurns: turns, cacheReadTokens: read, cacheWriteTokens: write, cumulativeTokens: true });
+    const samples = [
+      claude(1796023694378, 258.1663592999998, 215_478, 621_495, 6, 426_069_504, 19_963_665),
+      claude(1796120297781, 257.3041178999997, 15_580, 615_384, 4, 426_106_372, 19_965_423),
+      claude(1796153436379, 258.5904394999997, 15_616, 622_332, 18, 427_703_540, 20_068_896),
+      claude(1796156952651, 261.71892289999954, 115_747, 633_164, 21, 429_585_217, 20_335_769),
+      claude(1796157454520, 261.94271829999957, 115_759, 634_505, 5, 430_484_814, 20_337_895),
+    ];
+    const out = afterFirst(samples, "running-cost");
+    expect(out.cacheReadTokens).toBe(430_484_814 - 426_106_372);
+    expect(out.cacheWriteTokens).toBe(20_337_895 - 19_965_423);
+    expect(out.outputTokens).toBe(634_505 - 615_384);
+    expect(out.costUsd).toBeCloseTo(261.94271829999957 - 257.3041178999997, 9);
+  });
+});
+
 describe("usageSampleFromPayload", () => {
   it("takes Codex's cached input out of its inclusive input count", () => {
     const s = usageSampleFromPayload("codex", 1, { costUsd: 0, inputTokens: 39_563_487, cacheReadTokens: 38_949_888, outputTokens: 45_556, numTurns: 9 });

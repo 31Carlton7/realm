@@ -120,6 +120,20 @@ export class DocumentService {
     return ws !== null && ws !== undefined && isAbsolute(abs) && this.mayRead(ws, abs);
   }
 
+  /** Whether the media viewer may frame this path: a file a session or the Library recorded, never one
+   *  that exists to hold a secret. */
+  viewerReads(abs: string): boolean {
+    return isAbsolute(abs) && !isSecretPath(abs) && this.d.recorded?.(abs) === true;
+  }
+
+  /** A frame URL for a page of HTML the media viewer shows, or null when it may not frame that file or
+   *  it is not there: the viewer then shows macOS's picture of it instead. */
+  async viewUrl(path: string): Promise<{ url: string | null }> {
+    if (!/\.html?$/i.test(path) || !this.viewerReads(path)) return { url: null };
+    const st = await stat(path).catch(() => null);
+    return { url: st?.isFile() && this.d.preview ? this.d.preview.viewerUrlFor(path) : null };
+  }
+
   /** A guide's quiz history from its sidecar; a missing or unreadable sidecar is simply empty. */
   async progressRead(documentsId: string, path: string): Promise<GuideProgress> {
     const ws = this.get(documentsId);

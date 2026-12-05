@@ -62,6 +62,15 @@ function clipOutsideCard(ctx, width, height, seat, radius, inset) {
   ctx.clip("evenodd");
 }
 
+/* The same colour at no alpha, so a fade toward it keeps its hue the whole way out (canvas blends
+ * stops unpremultiplied, and a fade to `transparent` passes through grey). Null when the colour is
+ * already clear or is not an rgb() this can read. */
+function cleared(color) {
+  const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)%?)?\s*\)$/.exec(color);
+  if (!m || (m[4] !== undefined && parseFloat(m[4]) === 0)) return null;
+  return `rgba(${m[1]}, ${m[2]}, ${m[3]}, 0)`;
+}
+
 function traceOpenTop(ctx, width, height, top, bottom) {
   ctx.beginPath();
   ctx.moveTo(width, top.extent);
@@ -74,7 +83,7 @@ registerPaint(
   "rl-squircle",
   class {
     static get inputProperties() {
-      return ["--sq-fill", "--sq-ring", "--sq-ring-w", "--sq-ring-open", "--sq-radius-top", "--sq-radius-bottom",
+      return ["--sq-fill", "--sq-light", "--sq-ring", "--sq-ring-w", "--sq-ring-open", "--sq-radius-top", "--sq-radius-bottom",
         "--sq-seat", "--sq-seat-radius", "--sq-seat-inset"];
     }
 
@@ -98,7 +107,24 @@ registerPaint(
         ctx.fill();
       }
 
+      /* A control's lit top edge, on the same curve as its fill: a half-pixel line just inside the ring
+       * that fades out as the corner turns down, where an inset box-shadow stopped dead at the corner.
+       * Stroked before the ring and half a pixel wider, so the ring keeps the outermost edge. */
       const ringW = px(props.get("--sq-ring-w"));
+      const light = String(props.get("--sq-light")).trim();
+      const clear = cleared(light);
+      if (clear) {
+        const fade = ctx.createLinearGradient(0, 0, 0, Math.max(1, top.extent));
+        fade.addColorStop(0, light);
+        fade.addColorStop(1, clear);
+        ctx.save();
+        ctx.clip();
+        ctx.lineWidth = 2 * (Math.max(0, ringW) + 0.5);
+        ctx.strokeStyle = fade;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       const ring = String(props.get("--sq-ring")).trim();
       if (ringW > 0 && ring) {
         /* Clip first, then stroke at double width: a stroke straddles its path, and the outer half
