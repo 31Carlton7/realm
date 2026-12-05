@@ -1900,6 +1900,28 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".sb-space-name").join(" ")).toContain("font: var(--t-weight-semibold) var(--t-read)/var(--t-body-line)");
   });
 
+  it("holds the space title's tile an even inset inside its hover pill, on every side", () => {
+    /* The pill was 40 tall round a 24px tile with no side padding: 8 above and below, 0 beside the tile
+       and 0 past the name (the owner, 12-04). THE mutants: the pill's padding back to 0, or the column
+       keeping its own 8px so the tile slides in and the pill's left edge no longer starts the row. */
+    const px = (name: string) => Number(tokensCss.match(new RegExp(`--${name}:\\s*(\\d+)px;`))?.[1]);
+    const open = bodiesFor(".sb-space-open").join(" ");
+    const pillH = Number(/height: (\d+)px/.exec(open)?.[1]);
+    const tileH = Number(/height: (\d+)px/.exec(bodiesFor(".sb-space-icon").join(" "))?.[1]);
+    const side = /padding: 0 var\(--([\w-]+)\)/.exec(open)?.[1];
+    expect(side).toBeDefined();
+    expect(px(side!)).toBe((pillH - tileH) / 2);
+    expect(bodiesFor(".sb-space-title").join(" ")).toMatch(/padding: 0 \S+ 0 0/);
+  });
+
+  it("keeps a message's actions on their own row while a sub-agent wait sits under it", () => {
+    /* Laid out absolutely, the hovered copy and thumbs came up over "Waiting on 1 sub-agent" (the
+       owner, 12-04). THE mutant: any rule under the wait taking the actions out of flow again. */
+    const waiting = RULES.filter((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")));
+    expect(waiting.length).toBeGreaterThan(0);
+    for (const rule of waiting) expect(rule.body).not.toMatch(/position:\s*(absolute|fixed)/);
+  });
+
   it("aligns the page navigation headers under the title bar", () => {
     const px = (body: string, re: RegExp) => Number(re.exec(body)?.[1]);
     const root = RULES.filter((r) => r.selectors.includes(":root") && r.body.includes("--col-head-top")).map((r) => r.body).join(" ");
