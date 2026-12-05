@@ -62,6 +62,8 @@ const EFFECT_LAYERS = [
 ];
 /** Not effects: a surface's own face or lift, painted on a layer under its content. */
 const SURFACE_LAYERS = [
+  ".ap-a .ap-card.b1",
+  ".ap-a .ap-card.b2",
   ":root[data-squircle] .composer::before",
   ":root[data-squircle] .install-card::before",
   ":root[data-squircle] .commit-card::before",
@@ -116,8 +118,7 @@ const WALLS: { mountedBy: string; host: string; scopes: string[]; surfaces: Surf
     host: `${SOLID} .page-wall-host:has(> .hero-backdrop)`,
     scopes: [LIBRARY, `${SOLID} .page-wall-host:has(> .hero-backdrop) ${LIBRARY}`],
     surfaces: [".settings-row", ".sp-card", ".sf-card", ".library-tile", ".library-offer", ".search-field",
-      ".filter-chip", ".sched-card", ".cx-card", ".dcard", ".tilec", ".cx-field", ".gi", ".th",
-      { cls: ".search-glass", rule: `${SOLID} .page-wall-host:has(> .hero-backdrop) :is(.libpage, .docs-lib) :is(.search-glass, .search-action)` }],
+      ".sched-card", ".cx-card", ".dcard", ".tilec", ".cx-field", ".gi", ".th", ".search-glass"],
   },
   {
     mountedBy: "panes/session/HeroBackdrop.tsx",
@@ -154,6 +155,9 @@ function resolve(value: string, scope: Map<string, string>, root: Map<string, st
     return resolve(inherited, root, root, depth + 1);
   });
 }
+/** States the owner asked to stay see-through over a wall: a Library item under the pointer lifts on a
+ *  tint rather than going solid (12-04: "the background should not be solid… a little transparent"). */
+const SEE_THROUGH_ASKED = new Set([".library-items :is(.li, .gi):is(.hover, :hover)"]);
 const SEE_THROUGH = [/\btransparent\b/, /\/\s*[\d.]+%?\s*\)/, /#[0-9a-f]{8}\b/i, /#[0-9a-f]{4}\b/i, /\b(?:rgba|hsla)\(/];
 /** A background is as solid as its bottom layer: a tint laid over an opaque colour is still opaque. */
 const seeThrough = (background: string) => SEE_THROUGH.some((re) => re.test(splitTop(background, /,/).at(-1)!));
@@ -183,6 +187,7 @@ describe("a card over a wall stands on a solid ground", () => {
             : [{ selector: surface.rule, property: "background-color", value: declared(RULES, surface.rule).get("background-color")! }];
           expect(fills.length, `${cls} draws a fill`).toBeGreaterThan(0);
           for (const { selector, property, value } of fills) {
+            if (SEE_THROUGH_ASKED.has(selector)) continue;
             const colour = resolve(value, scope, TOKENS[mode]);
             expect(seeThrough(colour), `${selector} { ${property}: ${value} } is ${colour}`).toBe(false);
           }
@@ -225,7 +230,7 @@ describe("a card over a wall stands on a solid ground", () => {
     const walls = [".page-wall-host:has(> .hero-backdrop)", '.session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript'];
     const grounds = RULES.flatMap((r) => r.selectors.filter((sel) => walls.some((w) => sel.includes(w)) &&
       [...r.decls].some(([k, v]) => /-solid\)/.test(v) || (k === "background" && v === "var(--canvas)") || (k === "background-color" && /canvas/.test(v)))));
-    expect(grounds.length, "the solid grounds over a wall").toBeGreaterThanOrEqual(6);
+    expect(grounds.length, "the solid grounds over a wall").toBeGreaterThanOrEqual(5);
     for (const sel of grounds) expect(sel.startsWith(`${SOLID} `), sel).toBe(true);
   });
 });

@@ -1,22 +1,42 @@
 
 
+/* ── Popover and ListRow: the surface and the row every picker and menu is drawn on ── */
+/* 10-model-picker's two primitives. A popover is the menus' rung on the painter's curve, one gap of
+   padding round its rows, opaque canvas and the floating lift. Its entrance and its 70 ms exit are
+   `.popover.enter` / `.popover.leave` in motion.css; a leaving one is pointer-dead for the fade. */
+.popover { z-index: var(--z-popover); box-sizing: border-box; padding: var(--sp-1-5); color: var(--ink);
+  background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.popover.leave { pointer-events: none; }
+/* The skill picker's search and its footer run edge to edge (skills.css); its list carries the gap. */
+.popover.skill-picker { padding: 0; }
+/* A row is 32 tall on the menu row's rung, concentric with the popover round it. */
+.list-row { display: flex; align-items: center; gap: 10px; height: var(--h-md); padding: 0 10px; box-sizing: border-box; width: 100%; border: 0; background: none;
+  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-align: left; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.list-row[data-lines="many"] { height: auto; min-height: var(--h-md); }
+.list-row[data-active] { background: var(--fill-2); }
+.list-row .hi { color: var(--ink-2); }
+.list-row .end { margin-left: auto; }
+.list-row .info { color: var(--ink-3); display: grid; place-items: center; }
+.list-row .info[data-tone="warning"] { color: var(--orange); }
+.list-row .meta { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
+.list-row .tick { color: var(--accent); }
+.list-head { padding: var(--sp-1-5) 10px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
+
 /* ── Menus / overlays (raised) ─────────────────────────────────────────── */
 /* max-height + scroll: positioning clamps `top` to the viewport, so a menu taller than the screen
    would otherwise run off the bottom edge with no way to reach its last items. */
-.menu { z-index: var(--z-popover); min-width: 160px; max-height: min(60vh, calc(100vh - 24px)); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--canvas); color: var(--ink); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
+.menu { min-width: 160px; max-height: min(60vh, calc(100vh - 24px)); display: flex; flex-direction: column; overflow: hidden; }
 /* The rows scroll INSIDE the surface, so the dissolve at their ends fades rows and never the card's
    own corner and fill. Its band is the pickers' depth, and the scroll padding is the same, so a row
    the arrows bring into view lands clear of it. */
-.menu-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px; display: flex; flex-direction: column;
+.menu-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
   --fade-h: 24px; --fade-top-h: 24px; scroll-padding-block: 24px; }
 .menu-section { display: flex; flex-direction: column; }
 .menu-section + .menu-section { margin-top: 4px; }
-/* A section's name: sentence case at the caption rung, the quietest ink on the surface, set on the
-   rows' own left edge so it reads as the head of the column under it. */
-.menu-head { padding: 7px 11px 4px; font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); color: var(--ink-3); }
-.menu [role="menuitem"], .menu [role="menuitemcheckbox"] { flex: none; text-align: left; padding: 7px 11px; border-radius: var(--r-md); corner-shape: var(--corner-md); display: flex; align-items: center; gap: 8px;
-  font-size: var(--t-body); line-height: var(--t-body-line); }
+/* A section's name is the list's head (`.list-head`): sentence case at the caption rung, the quietest
+   ink on the surface, set on the rows' own left edge so it reads as the head of the column under it.
+   The rows are ListRows. */
+.menu [role="menuitem"], .menu [role="menuitemcheckbox"] { flex: none; }
 /* ONE highlight: the focused row. The pointer moves the focus (Menu.tsx), so a hover fill of its own
    was a second lit row wherever the arrows had left the focus. Roving focus moves programmatically,
    which browsers don't always mark :focus-visible — use :focus. A menu a press opened is `resting`
@@ -63,15 +83,11 @@
 /* ── Mention picker (prompter, W4): @-completion over the space's enabled skills ── */
 /* Same raised-surface language as .menu; rows echo .mp-row but focus never enters — the highlight is
    driven from the textarea's own keyboard, so there is no :focus styling to define. */
-.mention-picker { z-index: var(--z-popover); width: var(--picker-w); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--canvas); color: var(--ink); border-radius: var(--r-panel); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float); }
+.mention-picker { width: var(--picker-w); display: flex; flex-direction: column; overflow: hidden; }
 /* The rows scroll INSIDE the surface, so the dissolve at their ends fades rows and never the card
    (`usePickerScroller`). The skill picker's depth, for the reason it has the model picker's. */
-.mention-list { flex: 1; min-height: 0; max-height: min(40vh, 280px); overflow-y: auto; padding: 6px;
+.mention-list { flex: 1; min-height: 0; max-height: min(40vh, 280px); overflow-y: auto;
   --fade-h: 28px; --fade-top-h: 28px; scroll-padding-block: 28px; }
-.mention-row { display: flex; align-items: center; gap: 8px; min-height: var(--picker-row-h); padding: 0 8px; line-height: var(--t-meta-line); --btn-h: var(--picker-row-h); border-radius: var(--r-md); corner-shape: var(--corner-md);
-  transition: background-color var(--dur-hover) var(--ease-out); }
-.mention-row[data-active] { background: var(--fill-2); }
 /* The `@` list's rows (mention-sources.ts): a mark — an app's own icon, a file's type, a skill's
    spark, @Mac's Apple mark — then the name, then the quiet line, Codex's grammar for this list. The
    mark is centred on the row and holds its 16px box while an app's icon is on its way, so the name
@@ -82,5 +98,4 @@
 .mention-row[data-kind="mac"] .mention-row-mark { color: var(--ink); }
 .mention-row-name { flex: none; max-width: 62%; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mention-head { padding: 7px 8px 4px; font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); color: var(--ink-3); }
 .mention-head:not(:first-child) { margin-top: 4px; }

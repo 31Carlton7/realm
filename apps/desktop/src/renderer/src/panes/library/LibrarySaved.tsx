@@ -43,8 +43,7 @@ export function LibrarySaved({ spaceId }: { spaceId: string }) {
   if (list.entries.length === 0) {
     return (
       <EmptyState icon="saved" title="Nothing saved yet">
-        Point at a tick on the track down a session's left edge and press the bookmark on its card, or press
-        S while the track has the keyboard.
+        Press the bookmark on a turn's card, or S on a session's track.
       </EmptyState>
     );
   }

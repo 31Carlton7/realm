@@ -3618,13 +3618,13 @@
         {
           "kind": "acp:antigravity",
           "name": "Antigravity",
-          "mark": "gemini",
+          "mark": "antigravity",
           "available": true,
           "note": null,
           "models": [
             {
               "id": null,
-              "label": "Gemini 4 Hydrogen"
+              "label": "Default"
             }
           ],
           "efforts": [],

@@ -85,7 +85,7 @@ describe("PERMISSION_MODES", () => {
     // Splitting the axes was a UI change; the transport did not move.
     expect(PLAN_PERMISSION_MODE).toBe("plan");
     expect(ASK_PERMISSION_MODE).toBe("ask");
-    expect(SESSION_MODES.map((m) => m.id)).toEqual(["build", "plan", "ask"]);
+    expect(SESSION_MODES.map((m) => m.id)).toEqual(["build", "plan", "ask", "goal"]);
     expect(PERMISSION_MODES.map((m) => m.id)).not.toContain(ASK_PERMISSION_MODE);
   });
   it("calls the `default` rung `Ask each time`, so it cannot be mistaken for the Ask MODE", () => {
@@ -189,7 +189,7 @@ describe("SELECTABLE_AGENT_KINDS", () => {
     expect(order.indexOf("acp:antigravity")).toBeLessThan(order.indexOf("acp:gemini"));
     expect(AGENT_CLI_COMMANDS["acp:antigravity"].login).toBe("agy");
     expect(AGENT_LOGIN_HINTS["acp:antigravity"]).toMatch(/personal Google account/);
-    expect(AGENT_META["acp:antigravity"]).toEqual({ label: "Antigravity", icon: "gemini" });
+    expect(AGENT_META["acp:antigravity"]).toEqual({ label: "Antigravity", icon: "antigravity" });
   });
 
   it("offers every ACP agent whose handshake was verified, and each is on the generic ACP adapter", () => {
@@ -220,13 +220,17 @@ describe("AGENT_SUPPORTS_ASK_MODE", () => {
 });
 
 describe("the mode axis on the permissionMode wire", () => {
-  it("round-trips every mode through the field it travels on", () => {
-    for (const m of SESSION_MODES) {
+  it("round-trips every mode on that field through it", () => {
+    for (const m of SESSION_MODES.filter((m) => m.id !== "goal")) {
       const wire = modeWireValue(m.id);
-      // Build is the ABSENCE of a wire value; the other two are their own strings.
+      // Build is the ABSENCE of a wire value; Plan and Ask are their own strings.
       expect(sessionModeOf(wire ?? "default")).toBe(m.id);
     }
     expect(modeWireValue("build")).toBeNull();
+  });
+  it("sends Goal as Build's permission, since a goal works rather than reads", () => {
+    // The mutant: giving Goal a wire value, which every adapter would read as an unknown permission.
+    expect(modeWireValue("goal")).toBeNull();
   });
   it("reads a permission as Build, so a session on `acceptEdits` is not in some mode of its own", () => {
     for (const p of PERMISSION_MODES) expect(sessionModeOf(p.id)).toBe("build");

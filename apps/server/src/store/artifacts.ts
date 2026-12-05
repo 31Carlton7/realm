@@ -147,8 +147,12 @@ export class ArtifactsStore {
   // Repeated writes collapse within each facet, so the newest write in a space names its maker.
   browse(input: LibraryBrowse): LibraryBrowseResult {
     const q = LibraryBrowseSchema.parse(input);
-    const sources = sourcesFor({ profileId: q.profileId, spaceId: null, sessionId: null, kind: null });
+    // One session's outputs are the Sessions facet narrowed to that session, so the facet counts
+    // describe what the tab shows rather than the whole profile.
+    const session = q.filter.by === "session" ? q.filter.sessionId : null;
+    const sources = sourcesFor({ profileId: q.profileId, spaceId: null, sessionId: session, kind: session === null ? null : "output" });
     for (const src of sources) narrow(src, { type: null, query: q.query });
+    const facet = session === null ? libraryFilterKey(q.filter) : "sessions";
 
     const order = q.sort === "modified" ? "DESC" : "ASC";
     const comparison = order === "DESC" ? "<" : ">";
@@ -196,7 +200,7 @@ export class ArtifactsStore {
           'detail', json(d.detail), 'progress', d.progress) ORDER BY sort_key ${order}, page.id ${order})
           FROM page LEFT JOIN library_file_details d USING (path)
           LEFT JOIN library_files f ON page.kind = 'added' AND f.id = page.id) AS entries
-    `).get(q.profileId, ...argsOf(sources), libraryFilterKey(q.filter), ...cursor, q.limit + 1) as {
+    `).get(q.profileId, ...argsOf(sources), facet, ...cursor, q.limit + 1) as {
         counts: string; days: string; total: number; entries: string;
       };
     const rows = JSON.parse(browse.entries) as BrowseRow[];

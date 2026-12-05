@@ -62,21 +62,27 @@ describe("the prompter names the session's mode beside the permission chip", () 
     expect(labels()).toEqual(["Plan"]);
   });
 
-  it("says Goal only while a goal is being pursued, as a word and not a control", async () => {
+  it("says Goal while a goal is unfinished, as a word and not a control", async () => {
     const { store } = await mount();
     expect(labels()).toEqual([]);
-    act(() => store.getState().applyGoalChanged({ sessionId: "se1", goal: goal("active") }));
-    expect(labels()).toEqual(["Goal"]);
+    for (const status of ["active", "paused", "blocked", "budget_limited"] as const) {
+      act(() => store.getState().applyGoalChanged({ sessionId: "se1", goal: goal(status) }));
+      expect(labels(), status).toEqual(["Goal"]);
+    }
     expect(screen.queryByRole("button", { name: "Goal" })).toBeNull();
-    for (const status of ["paused", "blocked", "budget_limited", "complete", "abandoned"] as const) {
+    for (const status of ["complete", "abandoned"] as const) {
       act(() => store.getState().applyGoalChanged({ sessionId: "se1", goal: goal(status) }));
       expect(labels(), status).toEqual([]);
     }
   });
 
-  it("says both when a session pursues a goal in Plan", async () => {
+  it("says Goal while Goal mode waits for its objective, and a click goes back to Build", async () => {
     const { store } = await mount("plan");
-    act(() => store.getState().applyGoalChanged({ sessionId: "se1", goal: goal("active") }));
-    expect(labels()).toEqual(["Plan", "Goal"]);
+    await act(() => store.getState().setSessionMode("se1", "goal"));
+    // One mode at a time: Goal took the session out of Plan.
+    expect(labels()).toEqual(["Goal"]);
+    expect(store.getState().sessions.se1?.permissionMode).toBe("default");
+    fireEvent.click(screen.getByRole("button", { name: "Goal" }));
+    await waitFor(() => expect(labels()).toEqual([]));
   });
 });

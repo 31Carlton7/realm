@@ -6,6 +6,8 @@
  * routing and nothing about what is painted. Here ⌘F goes in as a real key event, the matches are
  * read off `CSS.highlights`, a step is checked to move the transcript, and the bar is captured in
  * both faces. Escape is the way out: the bar goes, its highlight with it, and the keyboard goes back.
+ * Widened to All sessions, the space's other sessions are listed from the server's index, and a pick
+ * opens that session with its own bar finding the same words.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -98,6 +100,15 @@ try {
     await api.call("sessions.send", { id: first.id, text: `turn ${n}: what should the retry budget be for the ${["ingest", "export", "billing", "search"][n % 4]} queue?` });
     await until(() => ev(`[...document.querySelectorAll('.msg-assistant')].some((m) => m.textContent.includes(${js(`Turn ${n}.`)}))`), 20_000, `turn ${n}`);
   }
+  // A second session in the space that says the phrase too, and one in another space that must not
+  // be listed.
+  const { session: other } = await api.call("sessions.create", { spaceId: first.spaceId, agentKind: "fake", title: "Queue tuning" });
+  await api.call("sessions.send", { id: other.id, text: "turn 3: and the retry budget for the nightly export?" });
+  const space = (await api.call("spaces.list", {})).find((x) => x.id === first.spaceId);
+  const elsewhere = await api.call("spaces.create", { profileId: space.profileId, name: "Elsewhere", icon: "folder" });
+  const { session: outside } = await api.call("sessions.create", { spaceId: elsewhere.id, agentKind: "fake", title: "Somewhere else" });
+  await api.call("sessions.send", { id: outside.id, text: "turn 4: the retry budget over there" });
+  await until(async () => (await api.call("sessions.events", { id: outside.id, afterSeq: 0, limit: 100 })).length > 2 || null, 20_000, "the other space's turn");
   await sleep(800);
 
   for (const theme of ["dark", "light"]) {
@@ -125,12 +136,39 @@ try {
       && stepped.currentTop >= stepped.view.top && stepped.currentTop <= stepped.view.bottom, { before: before.count, after: stepped.count, top: stepped.currentTop, view: stepped.view });
     await shot(app, path.join(outDir, `find-session-stepped-${theme}.png`));
 
+    // One click widens it to every session in the space.
+    await ev(`(() => { [...document.querySelectorAll('.find-scope label')].find((l) => l.textContent === 'All sessions').click(); return true; })()`);
+    const listed = await until(() => ev(`(() => { const rows = [...document.querySelectorAll('.find-hit')]; return rows.length ? rows.map((r) => r.querySelector('.find-hit-name').textContent) : null; })()`), 10_000, "the space's hits");
+    const widened = await state();
+    check(`${theme}: All sessions lists this space's sessions and no other space's`, listed.length === 2 && listed.includes("Queue tuning") && !listed.includes("Somewhere else"), listed);
+    check(`${theme}: widened, the transcript's highlight is put away`, widened.painted === 0 && widened.count === "2 sessions", widened);
+    await shot(app, path.join(outDir, `find-all-sessions-${theme}.png`));
+    // Back to this session for the next steps.
+    await ev(`(() => { [...document.querySelectorAll('.find-scope label')].find((l) => l.textContent === 'This session').click(); return true; })()`);
+
     await ev(`(() => { document.querySelector('.find-bar input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
     await sleep(300);
     const closed = await state();
     check(`${theme}: Escape closes the bar, clears the highlight and hands the prompter back the keyboard`,
       !closed.bar && closed.painted === 0 && closed.focused !== "Find in session", closed);
   }
+
+  // A pick opens the other session, its own bar already finding the words.
+  await ev(`(() => { document.querySelector('.composer textarea')?.focus(); return true; })()`);
+  await press("f");
+  await until(async () => (await state()).focused === "Find in session" || null, 5_000, "the bar again");
+  await ev(`(() => { [...document.querySelectorAll('.find-scope label')].find((l) => l.textContent === 'All sessions').click(); return true; })()`);
+  await until(() => ev(`document.querySelectorAll('.find-hit').length === 2`), 10_000, "the hits again");
+  await ev(`(() => { [...document.querySelectorAll('.find-hit')].find((r) => r.textContent.includes('Queue tuning')).click(); return true; })()`);
+  const opened = await until(async () => {
+    const s = await ev(`(() => ({ crumb: document.querySelector('.session-pane[data-focused] .find-bar') ? document.title : null,
+      query: document.querySelector('.session-pane[data-focused] .find-bar input')?.value ?? null,
+      count: document.querySelector('.session-pane[data-focused] .find-count')?.textContent ?? null,
+      text: document.querySelector('.session-pane[data-focused] .transcript-col')?.textContent ?? '' }))()`);
+    return s.query && s.text.includes("nightly export") ? s : null;
+  }, 10_000, "the picked session with its bar").catch(() => null);
+  check("a pick opens that session finding the same words", opened?.query === "retry budget" && /^1 of 3$/.test(opened?.count ?? ""), opened && { query: opened.query, count: opened.count });
+  await shot(app, path.join(outDir, "find-picked-session-light.png"));
   console.log(`captures in ${outDir}`);
 } finally {
   api?.close();

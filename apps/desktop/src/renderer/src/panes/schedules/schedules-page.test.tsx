@@ -154,6 +154,12 @@ describe("the Schedule a task modal", () => {
     return screen.findByRole("dialog", { name: "Schedule a task" });
   };
 
+  it("stacks its fields as a Sheet's shared form body", async () => {
+    await mount();
+    const dialog = await open();
+    expect(dialog.querySelector(":scope > .sheet-body > form.form.sched-modal")).not.toBeNull();
+  });
+
   it("keeps Create off until the task has a name, instructions and a first run", async () => {
     await mount();
     const dialog = await open();
@@ -163,7 +169,7 @@ describe("the Schedule a task modal", () => {
     expect(create).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText("Instructions"), { target: { value: "Sweep the inbox." } });
     expect(create).toBeEnabled();
-    expect(within(dialog).getByText("First run tomorrow at 9:00 am.")).toBeInTheDocument();
+    expect(within(dialog).getByText("First run tomorrow at 9:00 AM.")).toBeInTheDocument();
     // A hand-written expression that never fires says so and turns the button back off.
     fireEvent.change(within(dialog).getByLabelText("Repeat"), { target: { value: "custom" } });
     fireEvent.change(within(dialog).getByLabelText("Cron expression"), { target: { value: "0 9 30 2 *" } });
@@ -415,10 +421,11 @@ describe("the column, in the sidebar's place", () => {
     expect(await screen.findByRole("dialog", { name: "Schedule a task" })).toBeInTheDocument();
   });
 
-  it("stands in the page while the sidebar is folded away, where it can still be reached", async () => {
-    // THE MUTANT: a column portalled into a sidebar that is off the window and inert.
+  it("stays in the sidebar's column while the sidebar is folded away, and out of the page", async () => {
+    // THE MUTANT: the column redrawn in the page once the sidebar is closed.
     await mountInWindow({ settings: { "ui.sidebarCollapsed": true } });
-    expect(within(page()).getByRole("navigation", { name: "Scheduled tasks" })).toBeInTheDocument();
-    expect(sidebar().querySelector(".sb-page")).toBeNull();
+    expect(sidebar().querySelector(".sb-page-nav .sched-col")).not.toBeNull();
+    expect(sidebar()).toHaveAttribute("inert");
+    expect(page().querySelector(".sched-col")).toBeNull();
   });
 });

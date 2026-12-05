@@ -28,8 +28,9 @@ const realFs: WhatsNewFs = {
   write: (p, d) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, d); },
 };
 
-/** What the build bakes in: the running version and its notes (null when the changelog has none). */
-export type WhatsNewBuild = { version: string; notes: ReleaseNotes | null };
+/** What the build bakes in: the running version, its notes (null when the changelog has none), and the
+ *  releases before it, newest first. */
+export type WhatsNewBuild = { version: string; notes: ReleaseNotes | null; earlier: ReleaseNotes[] };
 /** What the renderer is handed: that, and where the whole changelog is read. */
 export type WhatsNew = WhatsNewBuild & { url: string };
 

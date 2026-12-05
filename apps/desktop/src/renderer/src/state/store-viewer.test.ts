@@ -161,10 +161,50 @@ describe("asking about the file", () => {
     expect(made).toHaveLength(1);
     const sid = viewer(store).started!;
     expect(store.getState().sessions[sid]?.spaceId).toBe("s2");
-    expect(api.calls).toContain("listItems:s2"); // its row, for the sidebar
     await store.getState().sendFromViewer("And again?");
     expect(api.calls.filter((c) => c.startsWith("createSession:"))).toHaveLength(1);
     expect(api.sent.map((m) => m.id)).toEqual([sid, sid]);
+  });
+
+  it("makes that session unlisted, and takes it away with a look that never saved it", async () => {
+    // THE MUTANTS: create it listed (a question becomes a sidebar row nobody asked to keep), or leave
+    // it behind on close (an unlisted session no list can reach).
+    const { api, store } = await mount();
+    store.getState().openViewer({ files: [{ path: "/x/a.png" }], spaceId: "s2" });
+    await store.getState().sendFromViewer("What is this?");
+    const sid = viewer(store).started!;
+    expect(viewer(store).saved).toBe(false);
+    expect(store.getState().items.some((i) => i.refId === sid)).toBe(false);
+    store.getState().closeViewer();
+    await settle();
+    expect(api.calls).toContain(`deleteSession:${sid}`);
+  });
+
+  it("saves that session to its space and stays on the file, and keeps it when the viewer closes", async () => {
+    // THE MUTANTS: close the viewer on save (the jump the owner asked to be rid of), or delete a saved
+    // session on close.
+    const { api, store } = await mount();
+    store.getState().openViewer({ files: [{ path: "/x/a.png" }], spaceId: "s2" });
+    await store.getState().sendFromViewer("What is this?");
+    const sid = viewer(store).started!;
+    await store.getState().saveViewerSession(false);
+    expect(api.calls).toContain(`keepSession:${sid}=s2`);
+    expect(viewer(store)).toMatchObject({ saved: true, started: sid });
+    expect(store.getState().items.some((i) => i.refId === sid)).toBe(true);
+    store.getState().closeViewer();
+    await settle();
+    expect(api.calls).not.toContain(`deleteSession:${sid}`);
+  });
+
+  it("opens it as a session only when asked, keeping it first", async () => {
+    const { api, store } = await mount();
+    store.getState().openViewer({ files: [{ path: "/x/a.png" }], spaceId: "s2" });
+    await store.getState().sendFromViewer("What is this?");
+    const sid = viewer(store).started!;
+    await store.getState().saveViewerSession(true);
+    expect(api.calls).toContain(`keepSession:${sid}=s2`);
+    expect(store.getState().viewer).toBeNull();
+    expect(api.calls).not.toContain(`deleteSession:${sid}`);
   });
 
   it("starts that session on the agent and model picked in the viewer's own prompter", async () => {

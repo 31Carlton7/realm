@@ -5,7 +5,7 @@ import { useApp, useProfileSpaces } from "../../state/store";
 import { Avatar } from "../Avatar";
 import { useDissolve } from "../ScrollFades";
 import { Menu } from "../Menu";
-import { SpaceIcon } from "../SpaceIcon";
+import { SpaceIcon, SpacePicture, useSpacePicture } from "../SpaceIcon";
 import { needsYou, profileWaiting, reorderWithin } from "./model";
 import { ShellGlyph } from "../ShellGlyph";
 import { RailRecording } from "./RailRecording";
@@ -18,7 +18,8 @@ const SPACE_DRAG_TYPE = "application/x-realm-space";
 /** Every bare glyph on the rail is drawn at one size; a disc (the avatar, Laya, an update) holds its own. */
 const RAIL_GLYPH = 20;
 
-const isProfilePage = (kind: string | undefined) => kind === "profile-page" || kind === "you-page";
+/** The pages reached from the person at the rail's foot, which stays lit while one is up. */
+const isProfilePage = (kind: string | undefined) => kind === "profile-page" || kind === "you-page" || kind === "settings-page";
 
 /**
  * The rail: the app's destinations as a column of icons at the window's left edge (Plan 27), then the
@@ -61,7 +62,7 @@ export function Rail() {
 
 function RailHome() {
   const goHome = useApp((s) => s.goHome);
-  const active = useApp((s) => !s.pageOverlay && s.activeSpaceId !== null && s.activeSpaceId === s.homeRailSpaceId);
+  const active = useApp((s) => !s.pageOverlay && s.activeSpaceId !== null);
   const run = useApp((s) => s.run);
   return (
     <button type="button" className="rail-btn rail-destination" aria-current={active ? "page" : undefined} aria-label="Home" title="Back to your sessions" onClick={() => run(() => goHome())}>
@@ -180,6 +181,7 @@ function RailSpace({ space, waiting, draggable, over, onDragStart, onDragEnd, on
   const readSpace = useApp((s) => s.readSpace);
   const run = useApp((s) => s.run);
   const menu = useSpaceMenu(space);
+  const picture = useSpacePicture(space.icon);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const said = waiting > 0 ? `${space.name}, ${waiting} ${waiting === 1 ? "needs" : "need"} you` : space.name;
   const onContextMenu = (e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); };
@@ -192,7 +194,9 @@ function RailSpace({ space, waiting, draggable, over, onDragStart, onDragEnd, on
         onContextMenu={onContextMenu} onClick={() => run(() => selectSpace(space.id))}
         // Started on the way to a click, so a space the background pass has not reached is read sooner.
         onPointerEnter={() => void readSpace(space.id).catch(() => {})}>
-        <span className="rail-space-tile" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={16} shell /></span>
+        {picture
+          ? <span className="rail-space-tile"><SpacePicture src={picture} /></span>
+          : <span className="rail-space-tile" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={16} shell /></span>}
         {waiting > 0 && <span className="sb-badge" aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span>}
       </button>
       {menuAt && <Menu at={menuAt} label={space.name} onClose={() => setMenuAt(null)} items={menu} />}

@@ -1,10 +1,10 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
 import { documentKindFor } from "@realm/contracts";
+import { ViewerMarkdown } from "./ViewerMarkdown";
 
-/* The documents pane's own editors, read-only, and split out the way the pane splits them: a look at a
-   picture must never pay for CodeMirror or ProseMirror. */
+/* The documents pane's own code editor, read-only, and split out the way the pane splits it: a look at
+   a picture must never pay for CodeMirror. */
 const CodeEditor = lazy(() => import("../../panes/documents/CodeEditor").then((m) => ({ default: m.CodeEditor })));
-const RichTextEditor = lazy(() => import("../../panes/documents/RichTextEditor").then((m) => ({ default: m.RichTextEditor })));
 
 /** How the viewer draws a file as text: Markdown rendered, anything else as highlighted source. */
 export type TextView = "markdown" | "code";
@@ -32,18 +32,29 @@ export function textViewFor(path: string): TextView | "try" | null {
 const NOOP = () => {};
 
 /**
- * A text file on the viewer's stage, drawn by the documents pane's own renderers — rendered Markdown,
- * highlighted source with its line numbers — on a sheet of the app's surface, so it reads in the
- * theme and the face the rest of the window is in. Read-only: the viewer is a look, and the pane is
- * one click away in the head for an edit.
+ * A text file on the viewer's stage. Markdown is read as a page (`ViewerMarkdown.tsx`); source is the
+ * documents pane's code editor, highlighted with its line numbers, on a sheet of the app's surface so
+ * it reads in the theme and the face the rest of the window is in, read-only.
  *
  * `fallback` is what the stage shows when the file is not text after all (a binary with no
  * extension, a file past the pane's ceiling) or when there is no bridge to read it through: the
  * picture macOS makes of it, as before.
  */
-export function ViewerText({ path, view, version, onBackdrop, fallback }: {
+export function ViewerText({ path, view, version, spaceId = null, onWarn, onBackdrop, fallback }: {
   path: string;
   view: TextView | "try";
+  version: number | null;
+  spaceId?: string | null;
+  onWarn?: (text: string) => void;
+  onBackdrop: () => void;
+  fallback: ReactNode;
+}) {
+  if (view === "markdown") return <ViewerMarkdown path={path} version={version} spaceId={spaceId} onWarn={onWarn} fallback={fallback} />;
+  return <ViewerCode path={path} version={version} onBackdrop={onBackdrop} fallback={fallback} />;
+}
+
+function ViewerCode({ path, version, onBackdrop, fallback }: {
+  path: string;
   version: number | null;
   onBackdrop: () => void;
   fallback: ReactNode;
@@ -59,14 +70,11 @@ export function ViewerText({ path, view, version, onBackdrop, fallback }: {
   }, [path, key]);
   if (!read || read.key !== key) return <div className="media-viewer-stage" onClick={onBackdrop} />;
   if (read.text === null) return <>{fallback}</>;
-  const shown: TextView = view === "try" ? "code" : view;
   return (
     <div className="media-viewer-stage media-viewer-text" onClick={(e) => { if (e.target === e.currentTarget) onBackdrop(); }}>
-      <div className="media-viewer-doc" data-view={shown}>
+      <div className="media-viewer-doc" data-view="code">
         <Suspense fallback={null}>
-          {shown === "markdown"
-            ? <RichTextEditor key={key} text={read.text} onChange={NOOP} readOnly />
-            : <CodeEditor key={key} path={path} text={read.text} onChange={NOOP} readOnly blinkCaret={false} />}
+          <CodeEditor key={key} path={path} text={read.text} onChange={NOOP} readOnly blinkCaret={false} />
         </Suspense>
       </div>
     </div>

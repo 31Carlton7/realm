@@ -266,13 +266,13 @@ describe("provenance", () => {
   /** The palettes drawn here rather than ported from somewhere. Everything else in THEMES arrived
    *  from a project that has a name and a licence, and owes it a line. Adding to this list is how a
    *  palette says it has no upstream — which is a claim someone has to make on purpose. */
-  const OWN: ThemeName[] = ["realm", "phosphor"];
+  const OWN: ThemeName[] = ["realm", "quiet", "phosphor"];
 
   it("every vendored palette credits its upstream and its licence", () => {
     for (const theme of THEMES) {
       if (OWN.includes(theme.name)) { expect(theme.credit, theme.name).toBeNull(); continue; }
-      // Codex's palette is OpenAI's, read off its app rather than taken from a licensed package.
-      if (theme.name === "codex") { expect(theme.credit).toMatch(/© OpenAI/); continue; }
+      // The Codex app's two are OpenAI's, read off the app rather than taken from a licensed package.
+      if (theme.name === "codex" || theme.name === "absolutely") { expect(theme.credit).toMatch(/© OpenAI/); continue; }
       expect(theme.credit, theme.name).toMatch(/MIT ©/);
     }
   });

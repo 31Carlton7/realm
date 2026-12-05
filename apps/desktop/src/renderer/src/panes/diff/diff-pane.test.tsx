@@ -49,6 +49,15 @@ async function mount(data: FakeData = {}, diffs: Record<string, DiffSummary | nu
 const rowFor = (path: string) => screen.getByText(path.split("/").pop()!).closest(".diff-file") as HTMLElement;
 
 describe("DiffPane", () => {
+  it("opens the row of the file it was asked for, the longest path the asked one ends in, and only once", async () => {
+    const { store } = await mount({}, { [CWD]: summary([file("a.ts"), file("src/a.ts")]) });
+    await screen.findByRole("button", { name: "Expand src/a.ts" });
+    act(() => { void store.getState().openDiffAt("env1", `${CWD}/src/a.ts`); });
+    expect(await screen.findByRole("button", { name: "Collapse src/a.ts" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Expand a.ts" })).toBeInTheDocument();
+    expect(store.getState().diffAsked).toEqual({});
+  });
+
   it("leads with what changed in plain words, each file saying what happened to it, with its counts", async () => {
     await mount({}, { [CWD]: summary([file("src/a.ts", { additions: 3, deletions: 1 }), file("README.md", { status: "untracked", additions: 0 })]) });
     expect(screen.getByRole("heading", { level: 2, name: "Changed 2 files" })).toBeInTheDocument();

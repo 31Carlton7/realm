@@ -87,10 +87,10 @@ describe("the Library's Memory section", () => {
     expect(within(list()).getByText("Claude Code loads it in every session.")).toBeInTheDocument();
     await screen.findByRole("heading", { name: "House rules", level: 2 });
     // One lit row in the column: the source, not the section above it.
-    expect(screen.getByRole("radio", { name: "Memory" }).closest("label")).not.toHaveAttribute("data-selected");
+    expect(screen.getByRole("radio", { name: "Memory" }).closest("label")).not.toHaveClass("on");
     fireEvent.click(screen.getByRole("radio", { name: "Memory" }));
     expect(await screen.findByRole("heading", { name: "Memory", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Memory" }).closest("label")).toHaveAttribute("data-selected");
+    expect(screen.getByRole("radio", { name: "Memory" }).closest("label")).toHaveClass("on");
   });
 
   it("names an index by its folder once, and shows a file's path from the home folder with the whole of it a hover away", async () => {

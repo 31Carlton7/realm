@@ -3,8 +3,8 @@
    Codex's layout. The page's own column — the tasks, their runs, the suggestions — and beside it what
    is selected: a run's session in the real session pane, with the task's card docked at the top
    right. The column is the sidebar's while the page is up (`.sb-page-nav`, above); these are its
-   rules wherever it is, and the ground and edge below are what it wears in the page, with the sidebar
-   folded away. It wears the sidebar's row anatomy (rows 8px in from a 16px inset, the active fill once
+   rules wherever it is, and the ground and edge below are what it wears in the page, outside the
+   overlay. It wears the sidebar's row anatomy (rows 8px in from a 16px inset, the active fill once
    chosen, nothing lit under a passing pointer). */
 .schedules-page { flex-direction: row; }
 .sched-col { flex: none; width: 272px; min-height: 0; display: flex; flex-direction: column;
@@ -65,8 +65,7 @@
    rim the rung lighter than both — and docked rather than floating, so it casts nothing. As tall as
    what it holds, capped at the view it stands in. */
 .sched-card { flex: none; align-self: flex-start; width: 300px; max-height: calc(100% - 24px); overflow-y: auto; margin: 12px 12px 12px 0;
-  padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px;
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); box-shadow: var(--card-lift); }
+  padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px; }
 .sched-card-head { display: flex; align-items: flex-start; gap: 2px; margin: -4px -8px -6px 0; }
 .sched-card-name { flex: 1; min-width: 0; margin: 4px 0 0; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium);
   color: var(--ink); overflow-wrap: anywhere; }

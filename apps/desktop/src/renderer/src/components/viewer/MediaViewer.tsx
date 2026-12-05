@@ -1,16 +1,16 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { basenameOf, formatAttachmentSize, isOpenableArtifact, isOpenablePath } from "@realm/contracts";
 import { useApp } from "../../state/store";
-import { VIEWER_SLOT, type FileProvenance, type ViewerState } from "../../state/viewer";
+import { type FileProvenance, type ViewerState } from "../../state/viewer";
 import { Menu, type MenuItem } from "../Menu";
 import { SpaceIcon } from "../SpaceIcon";
 import { canQuickLook, canShare, quickLook, shareFile } from "../file-actions";
 import { downloadPdfItems, removeFromLibraryItem } from "../file-menu";
-import { useFileDrop } from "../use-file-drop";
 import { ViewerChat } from "./ViewerChat";
 import { ViewerStage, typingIn } from "./ViewerStage";
+import { FileManagerMark } from "../FileManagerMark";
 
 /** What main said about the file on show. `null` is "not there"; facts of null are a renderer with no
  *  bridge to ask, which shows the file rather than calling it gone. */
@@ -40,7 +40,6 @@ export function MediaViewer() {
 function ViewerWindow({ viewer }: { viewer: ViewerState }) {
   const file = viewer.files[viewer.index]!;
   const name = file.name ?? basenameOf(file.path);
-  const count = viewer.files.length;
   const closeViewer = useApp((s) => s.closeViewer);
   const stepViewer = useApp((s) => s.stepViewer);
   const ref = useRef<HTMLDivElement>(null);
@@ -83,6 +82,8 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
            answers in mount order). Capture, so it is caught before a request card in the exchange
            could take it as Deny — here Escape is the way out and never an answer. */
         if (root.querySelector('[aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]')) return;
+        // So do the words being typed onto the picture: Escape there drops them, not the viewer.
+        if (e.target instanceof Element && e.target.matches(".media-viewer-text-mark")) return;
         e.preventDefault(); e.stopPropagation();
         const m = marking.current;
         if (m?.drawing) setViewerMarks(m.marks.length > 0 ? { ...m, drawing: false } : null);
@@ -121,41 +122,33 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
   /* A file dropped anywhere on the viewer goes with the next question — a reference picture, the
      palette to match — the way the quick chat's whole window takes one: the prompter is the bottom
      strip of a window that is otherwise the file, and aiming at it with a file in hand is a chore. */
-  const attachFiles = useApp((s) => s.attachFiles);
-  const run = useApp((s) => s.run);
-  const fileDrop = useFileDrop((files) => run(() => attachFiles(VIEWER_SLOT, files)));
+  /* The prompter floats over the stage, so the stage is told how tall it is: a picture fits above it,
+     and anything else stops short of it. */
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = body.current, chat = el?.querySelector<HTMLElement>(".media-viewer-chat");
+    if (!el || !chat) return;
+    const measure = () => el.style.setProperty("--viewer-chat-h", `${chat.offsetHeight}px`);
+    measure();
+    if (typeof ResizeObserver === "undefined") return; // jsdom
+    const ro = new ResizeObserver(measure);
+    ro.observe(chat);
+    return () => ro.disconnect();
+  }, []);
 
   return createPortal(
-    <div ref={ref} className="media-viewer" role="dialog" aria-modal="true" aria-label={name} tabIndex={-1}
-      data-dropping={fileDrop.dropping || undefined} {...fileDrop.handlers}>
+    <div ref={ref} className="media-viewer" role="dialog" aria-modal="true" aria-label={name} tabIndex={-1}>
       <ViewerCrumb viewer={viewer} name={name} />
       <ViewerHead viewer={viewer} facts={facts} pixels={pixels?.path === file.path ? pixels : null} onClose={closeViewer} />
-      <div className="media-viewer-body">
+      <div ref={body} className="media-viewer-body">
         <div className="media-viewer-stagewrap">
           {facts !== undefined && (
             <ViewerStage key={file.path} file={file} gone={facts === null} version={facts?.mtimeMs ?? null} onBackdrop={closeViewer}
               onNatural={(size) => setPixels({ path: file.path, ...size })} />
           )}
-          {count > 1 && (
-            <>
-              <button type="button" className="media-viewer-step" data-dir="prev" aria-label="Previous file" title="Previous (←)"
-                disabled={viewer.index === 0} onClick={() => stepViewer(-1)}>
-                <Icon name="chevronLeft" size={16} />
-              </button>
-              <button type="button" className="media-viewer-step" data-dir="next" aria-label="Next file" title="Next (→)"
-                disabled={viewer.index === count - 1} onClick={() => stepViewer(1)}>
-                <Icon name="chevronRight" size={16} />
-              </button>
-            </>
-          )}
         </div>
-        <ViewerChat viewer={viewer} file={file} size={facts ? facts.size ?? 0 : null} onSettled={settled} />
+        <ViewerChat viewer={viewer} file={file} onSettled={settled} />
       </div>
-      {fileDrop.dropping && (
-        <div className="session-drop media-viewer-drop" aria-hidden="true">
-          <span className="quick-chat-drop-label"><Icon name="attach" size={14} />Drop files to send with your question</span>
-        </div>
-      )}
     </div>,
     // The frame's own content box: the rail and the title bar stay, so the person still sees which space this is.
     document.querySelector("main.main") ?? document.body,
@@ -212,6 +205,7 @@ function useFacts(path: string, beat: number): Facts | undefined {
  */
 function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; facts: Facts | undefined; pixels: { w: number; h: number } | null; onClose: () => void }) {
   const file = viewer.files[viewer.index]!;
+  const stepViewer = useApp((s) => s.stepViewer);
   const name = file.name ?? basenameOf(file.path);
   const sessions = useApp((s) => s.sessions);
   const openDocumentPath = useApp((s) => s.openDocumentPath);
@@ -248,6 +242,18 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
 
   return (
     <header className="media-viewer-head">
+      {/* Back and forward through the files it was opened with, by the name they change, on the row
+          that holds the close (the owner, 12-04: "in line with the X button"). */}
+      <div className="media-viewer-nav">
+        <button type="button" className="icon-btn" aria-label="Previous file" title="Previous (←)"
+          disabled={viewer.index === 0} onClick={() => stepViewer(-1)}>
+          <Icon name="chevronLeft" size={16} />
+        </button>
+        <button type="button" className="icon-btn" aria-label="Next file" title="Next (→)"
+          disabled={viewer.index === viewer.files.length - 1} onClick={() => stepViewer(1)}>
+          <Icon name="chevronRight" size={16} />
+        </button>
+      </div>
       <div className="media-viewer-title">
         <span className="media-viewer-name" title={file.path}>{name}</span>
         <span className="media-viewer-detail">
@@ -268,11 +274,9 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
                 <Icon name="focusPane" size={16} />
               </button>
             )}
-            {/* Realm's folder, at the weight of the glyphs beside it. Finder's own icon is a full-colour
-                face, and in a row of quiet marks it was the one that shouted. */}
             <button type="button" className="icon-btn" aria-label="Reveal in Finder" title="Reveal in Finder"
               onClick={() => { void window.realm?.files?.reveal?.(file.path); }}>
-              <Icon name="folder" size={16} />
+              <FileManagerMark />
             </button>
             <button type="button" className="icon-btn" aria-label="Save a copy…" title="Save a copy…"
               onClick={() => { void window.realm?.files?.saveCopy?.(file.path); }}>

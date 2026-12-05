@@ -8,6 +8,7 @@ import { Menu } from "../../components/Menu";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
 import { capabilities } from "../../platform";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 /**
  * Settings ▸ Passwords' Realm 2.3 parts: Show, Copy and Edit on a row, Import, the login keychain, the
@@ -36,7 +37,7 @@ export function UnreadablePasswordsNotice() {
   return (
     <div className="settings-alert passwords-unreadable" role="status" data-setting="passwords-unreadable">
       <p>Realm couldn't read your saved passwords, so it kept the file aside at {notice.path} and started fresh. Nothing was deleted.</p>
-      <button type="button" className="sp-btn ghost sm" onClick={() => { void api()?.revealUnreadable?.(); }}>Show in {capabilities().fileManager}</button>
+      <button type="button" className="sp-btn ghost sm" onClick={() => { void api()?.revealUnreadable?.(); }}><FileManagerMark size={14} fallback={null} />Show in {capabilities().fileManager}</button>
       <button type="button" className="icon-btn" aria-label="Dismiss" title="Dismiss"
         onClick={() => { setNotice(null); void api()?.dismissUnreadable?.(); }}>
         <Icon name="close" size={12} />

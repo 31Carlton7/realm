@@ -28,15 +28,13 @@ export function whenLabel(ts: number, now = Date.now()): string {
 }
 
 /**
- * The same moment inside a sentence: "Next tomorrow at 9:00 am", "Next Sep 30 at 1:00 pm".
+ * The same moment inside a sentence: "Next tomorrow at 9:00 AM", "Next Sep 30 at 1:00 PM".
  *
  * Only the relative words are lowered. A blanket `toLowerCase()` reads fine while every next run is
  * within a day — which is what a cron schedule's always is — and turns into "next sep 30" the moment
- * a one-shot is armed a fortnight out, because a month and a weekday are proper nouns. The meridiem
- * goes down either way, which is the ordinary typographic form and keeps the two branches matching.
+ * a one-shot is armed a fortnight out, because a month and a weekday are proper nouns.
  */
-export const whenPhrase = (ts: number, now = Date.now()): string =>
-  lowerRelative(whenLabel(ts, now).replace(/\b(AM|PM)\b/g, (m) => m.toLowerCase()));
+export const whenPhrase = (ts: number, now = Date.now()): string => lowerRelative(whenLabel(ts, now));
 
 /** "Yesterday 4:01 PM" as the middle of a sentence — the relative word lowered, nothing else. */
 export const lowerRelative = (label: string): string =>

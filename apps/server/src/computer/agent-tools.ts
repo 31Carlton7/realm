@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  COMPUTER_FORBIDDEN_BUNDLE_IDS, COMPUTER_KEY_NAMES, COMPUTER_MODIFIERS, COMPUTER_PROVIDER_NAME, ComputerActionSchema, ComputerSnapshotScopeSchema, fenceUntrusted,
+  COMPUTER_ACCESSIBILITY_CARD, COMPUTER_ACCESSIBILITY_TITLE, COMPUTER_FORBIDDEN_BUNDLE_IDS, COMPUTER_KEY_NAMES, COMPUTER_MODIFIERS, COMPUTER_PROVIDER_NAME, ComputerActionSchema, ComputerSnapshotScopeSchema, fenceUntrusted,
   type ComputerAction, type ComputerActResult, type ComputerAppsResult, type ComputerElement, type ComputerSnapshotResult,
 } from "@realm/contracts";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
@@ -246,9 +246,15 @@ function outOfScope(scope: Scope, bundleId: string | undefined): CallToolResult 
 type Handler = (d: Deps, ctx: ProviderCallContext, args: unknown) => Promise<CallToolResult>;
 
 const HANDLERS: Record<string, Handler> = {
-  computer_list_apps: async (d) => {
-    const result = (await d.bridge.call("computerListApps", {})) as ComputerAppsResult;
-    if (!result.accessibility) return err(NO_ACCESSIBILITY);
+  computer_list_apps: async (d, ctx) => {
+    let result = (await d.bridge.call("computerListApps", {})) as ComputerAppsResult;
+    // No grant: the person is asked to turn it on, and the apps are listed again once they say they
+    // have. Asked in every mode, Full access included — only a person can grant it.
+    if (!result.accessibility) {
+      const gate = await d.broker.gate(ctx.sessionId, COMPUTER_ACCESSIBILITY_CARD, COMPUTER_ACCESSIBILITY_TITLE, {}, COMPUTER_ACCESSIBILITY_CARD, { alwaysPrompt: true });
+      if (gate.allowed) result = (await d.bridge.call("computerListApps", {})) as ComputerAppsResult;
+      if (!result.accessibility) return err(NO_ACCESSIBILITY);
+    }
     const scope = d.scope;
     // A mention-scoped session sees the apps it was given and no others — the rest of what is
     // running on this Mac is not this session's to know about, let alone to snapshot.

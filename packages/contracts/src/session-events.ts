@@ -70,7 +70,9 @@ const P = {
    *  (MCP Apps), and Realm is showing that server's views. The server writes it, never an adapter:
    *  the agent's harness reports only the text, and the gateway is what saw the call carry a view.
    *  Optional, so every result ever persisted still parses. */
-  tool_result: z.object({ toolUseId: z.string(), content: z.string(), isError: z.boolean(), view: AppViewRefSchema.optional() }),
+  /** `patch` is the unified diff of what a file edit changed, with the file's own line numbers, where
+   *  the agent reported one. */
+  tool_result: z.object({ toolUseId: z.string(), content: z.string(), isError: z.boolean(), view: AppViewRefSchema.optional(), patch: z.string().optional() }),
   /**
    * A sub-agent the HARNESS is running in its own process, started or stopped.
    *
@@ -426,7 +428,15 @@ const P = {
    * message steered into a running turn and a capture that failed have no "before", so they get no
    * event rather than a guess, and the transcript falls back to what the tool calls said.
    */
-  design_edit: z.object({ checkpointId: IdSchema, label: z.string() }),
+  design_edit: z.object({
+    checkpointId: IdSchema, label: z.string(),
+    /** The element the edit was scoped to: the name the transcript shows, and the selector that finds it. */
+    element: z.object({ name: z.string(), selector: z.string() }).optional(),
+    /** The source file the element came from, when the page told us. */
+    file: z.string().optional(),
+    /** One line per property the edit changed, drawn under the "Selected" line. */
+    changes: z.array(z.object({ prop: z.string(), from: z.string().optional(), to: z.string() })).optional(),
+  }),
   turn_changes: z.object({
     /** The `turn` checkpoint captured in front of the turn — the "before", and what Undo restores. */
     checkpointId: z.string(),
@@ -592,6 +602,7 @@ export const TURN_CHANGES_MAX_FILES = 200;
 
 /** One turn's media (`files_made`). */
 export type FilesMade = z.infer<(typeof P)["files_made"]>;
+export type TurnDeliverables = z.infer<(typeof P)["turn_deliverables"]>;
 
 /** The most files one `files_made` event lists, for the same reason as TURN_CHANGES_MAX_FILES. */
 export const TURN_MEDIA_MAX = 200;
