@@ -247,13 +247,12 @@ html[data-mode="dark"] .model-picker {
 .ultra .bolt, .bolt.rb { animation: rl-fx-huewalk 1.2s linear infinite; }
 :root[data-mode="dark"] .ultra .bolt, :root[data-mode="dark"] .bolt.rb { filter: drop-shadow(0 0 4px currentColor); }
 
-/* ---------- The chip ---------- */
-.model-chip { position: relative; isolation: isolate; }
+/* ---------- The chip ----------
+   It stands on a fill, never a ring (the owner, 12-04): `--model-chip-fill` at rest and
+   `--model-chip-fill-on` under the pointer or while the picker is open, read by the prompter's chip rules. */
+.model-chip { position: relative; isolation: isolate; --model-chip-fill: var(--fill-2); --model-chip-fill-on: var(--fill-3); }
 .model-chip canvas { position: absolute; pointer-events: none; z-index: var(--z-effect); }
 .model-chip .clip { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; corner-shape: inherit; z-index: var(--z-effect); pointer-events: none; }
-/* The chip stands on a fill, never a ring (the owner, 12-04): `--model-chip-fill` at rest and
-   `--model-chip-fill-on` under the pointer or while the picker is open, read by the prompter's chip rules. */
-.model-chip { --model-chip-fill: var(--fill-2); --model-chip-fill-on: var(--fill-3); }
 /* Max: charged. A neon fill, a slow breathing glow round it, a light that runs through the word,
    sparks rising. */
 .model-chip.max { --model-chip-fill: color-mix(in srgb, var(--neon-3) 14%, transparent); --model-chip-fill-on: var(--model-chip-fill); background: var(--model-chip-fill); }
@@ -267,8 +266,8 @@ html[data-mode="dark"] .model-picker {
 :root[data-mode="light"] .model-chip .shimmer, :root[data-mode="light"] .eff-head .shimmer { background-image: linear-gradient(100deg, var(--neon-4) 0%, var(--neon-3) 30%, #0aa8e0 45%, #3fd0ff 50%, #0aa8e0 55%, var(--neon-3) 72%, var(--neon-4) 100%); }
 .model-chip:is(.max, .xhigh) canvas { inset: -14px -10px -4px -10px; width: calc(100% + 20px); height: calc(100% + 18px); }
 /* Extra high: a few sparks rise off the chip, about a third of Max's, and nothing else. */
-/* Ultra: explosive. A spectrum rim that whips round, a spectrum glow at full strength that cycles hue, the
-   word cycling through every colour, a sheen every 1.4 s and rainbow sparks bursting off the edge.
+/* Ultra: explosive. A spectrum rim that whips round, a spectrum glow at full strength that cycles
+   hue, the word cycling through every colour, a sheen every 1.4 s and rainbow sparks bursting off the edge.
    Everything that loops runs on transform, opacity or filter; only the spark canvas paints. */
 .model-chip.ultra { --model-chip-fill: transparent; --model-chip-fill-on: transparent; background: none; }
 /* A plate under the word keeps it readable; the glow only shows round the chip's edge as a halo. */
