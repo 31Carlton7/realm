@@ -41,7 +41,9 @@ const PANES = (title) => `const panels = [...document.querySelectorAll('.panehos
 export async function openSideTool(c, title, tool) {
   const how = await evaluate(c, `(() => { ${PANES(title)}
     if (!pane) return null;
-    if (side) { side.querySelector('.pane-tabs-add').click(); return "plus"; }
+    // A side pane with one tab draws no strip, so no "+": the shortcut adds the next tab there too.
+    const add = side?.querySelector('.pane-tabs-add');
+    if (add) { add.click(); return "plus"; }
     // The keyboard in the session, and out of its prompter, where ⌘⇧B would be typing.
     pane.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     document.activeElement?.blur?.();

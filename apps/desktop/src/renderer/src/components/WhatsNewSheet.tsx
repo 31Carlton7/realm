@@ -3,14 +3,15 @@ import { Icon } from "@realm/ui";
 import { useApp, useAppStore } from "../state/store";
 import { Sheet } from "./Sheet";
 import { useDissolve } from "./ScrollFades";
-import { STAGES, StageDeck, StageFilm, StageGallery, stageLayout, tourLength, useStageTour } from "./whats-new-stages";
+import { STAGES, StageCards, StageFilm, stageLayout, tourLength, useStageTour, type Stage } from "./whats-new-stages";
 import markUrl from "../assets/realm-mark.svg";
 
 /**
- * What's new in the Realm that is running: its version, and its part of the changelog as a
- * list, with the whole changelog one click away (main/whats-new.ts, which bakes the notes in at build
- * time). Opens on its own once after an update, and again from the rail, Help ▸ What's New or the
- * palette. Closing it — Continue, the ×, Escape or a click outside — marks this version's notes as seen.
+ * What's new in the Realm that is running: the whole changelog as one list to scroll, this version's
+ * release first and every release before it under that (main/whats-new.ts, which bakes the notes in
+ * at build time). Opens on its own once after an update, and again from the rail, Help ▸ What's New
+ * or the palette. Closing it — Continue, the ×, Escape or a click outside — marks this version's notes
+ * as seen.
  */
 export function WhatsNewSheet() {
   const closeSheet = useApp((s) => s.closeSheet);
@@ -30,14 +31,9 @@ export function WhatsNewSheet() {
 function Notes({ news, close }: { news: WhatsNew; close: () => void }) {
   const list = useRef<HTMLDivElement>(null);
   useDissolve(list);
-  const { version, notes, url } = news;
+  const { version, notes, earlier, url } = news;
   const stages = STAGES[version];
   const tour = useStageTour(stages ?? [], stageLayout(notes?.layout));
-  /* The changelog's opening line, the one before any heading, is the lede; the rest is the list. */
-  const [first, ...rest] = notes?.groups ?? [];
-  const lede = first && first.title === null && first.items.length > 0 ? first.items[0] : null;
-  const groups = lede && first ? [{ ...first, items: first.items.slice(1) }, ...rest] : notes?.groups ?? [];
-  const listed = groups.filter((g) => g.items.length > 0);
   const title = `What’s new in Realm ${version}`;
   const art = notes?.image ? ({ "--wn-art": `url("${notes.image}")` } as CSSProperties) : undefined;
   const footer = (
@@ -47,7 +43,7 @@ function Notes({ news, close }: { news: WhatsNew; close: () => void }) {
     </footer>
   );
   return (
-    <Sheet title="What's new" onClose={close} width={tour.layout === "deck" ? 1000 : tour.layout === "gallery" ? 1040 : 1060} panelClass="wn" layout={stages ? tour.layout : undefined} playing={tour.playing}>
+    <Sheet title="What's new" onClose={close} width={tour.layout === "film" ? 1060 : 1000} panelClass="wn" layout={tour.layout} playing={tour.playing}>
       {stages && tour.layout === "film" ? <StageFilm stages={stages} tour={tour} title={title} mark={markUrl} footer={footer} /> : <>
       <header className="wn-hero" style={art}>
         <div className="wn-release">
@@ -60,30 +56,64 @@ function Notes({ news, close }: { news: WhatsNew; close: () => void }) {
         </div>
         <img className="wn-mark" src={markUrl} alt="" draggable={false} />
       </header>
-      {stages ? (tour.layout === "gallery" ? <StageGallery stages={stages} tour={tour} footer={footer} /> : <StageDeck stages={stages} tour={tour} footer={footer} />) : (
-        <section className="wn-body">
-          <p className="wn-meta">Realm {version}{notes?.date && <> · {releaseDate(notes.date)}</>}</p>
-          <p className="wn-lede">{lede ? lede.map((s, k) => <Span key={k} span={s} />) : "What changed since your last update."}</p>
-          <div className="wn-list" ref={list}>
-            {listed.length > 0 ? listed.map((g, i) => (
-              <section key={i} className="wn-group" aria-label={g.title ?? undefined}>
-                {g.title && <h2>{g.title}</h2>}
-                <ul>
-                  {g.items.map((item, j) => (
-                    <li key={j}><span>{item.map((s, k) => <Span key={k} span={s} />)}</span></li>
-                  ))}
-                </ul>
-              </section>
-            )) : (
+      <section className="wn-body">
+        <div className="wn-list" ref={list}>
+          {notes ? <Release notes={notes} stages={stages} fallback="What changed since your last update." /> : (
+            <section className="wn-notes" aria-label={`Realm ${version}`}>
+              <ReleaseHead version={version} date={null} />
               <p className="wn-none">The notes for this version are in the full changelog.</p>
-            )}
-          </div>
-          {footer}
-        </section>
-      )}
+            </section>
+          )}
+          {earlier.map((r) => <Release key={r.version} notes={r} />)}
+        </div>
+        {footer}
+      </section>
       </>}
       <button type="button" className="wn-icon" data-action="close" aria-label="Close" onClick={close}><Icon name="close" size={18} className="hi" /></button>
     </Sheet>
+  );
+}
+
+const ReleaseHead = ({ version, date }: { version: string; date: string | null }) => (
+  <header className="wn-notes-head">
+    <h2>Realm {version}</h2>
+    {date && <time dateTime={date}>{releaseDate(date)}</time>}
+  </header>
+);
+
+/** One release: its heading, the changelog's opening line as the lede, its stages when it has them, and its groups. */
+function Release({ notes, stages, fallback }: { notes: WhatsNewRelease; stages?: readonly Stage[]; fallback?: string }) {
+  const [first, ...rest] = notes.groups;
+  const lede = first && first.title === null && first.items.length > 0 ? first.items[0] : null;
+  const groups = (lede && first ? [{ ...first, items: first.items.slice(1) }, ...rest] : notes.groups).filter((g) => g.items.length > 0);
+  return (
+    <section className="wn-notes" aria-label={`Realm ${notes.version}`}>
+      <ReleaseHead version={notes.version} date={notes.date} />
+      {(lede || fallback) && <p className="wn-lede">{lede ? lede.map((s, k) => <Span key={k} span={s} />) : fallback}</p>}
+      {stages && <StageCards stages={stages} />}
+      {groups.map((g, i) => (
+        <section key={i} className="wn-group" aria-label={g.title ?? undefined}>
+          {g.title && <h3>{g.title}</h3>}
+          <ul>{g.items.map((item, j) => <li key={j}><Feature item={item} /></li>)}</ul>
+        </section>
+      ))}
+    </section>
+  );
+}
+
+/** A change whose bold lead is a sentence ("**A new window.** The frame…") is that title over its body;
+ *  any other is one line, its bold kept where it falls. */
+function Feature({ item }: { item: WhatsNewSpan[] }) {
+  const [lead, ...body] = item;
+  if (!lead?.strong || lead.code || !/[.!?]$/.test(lead.text) || body.length === 0) {
+    return <p>{item.map((s, k) => <Span key={k} span={s} />)}</p>;
+  }
+  const [head, ...tail] = body;
+  return (
+    <>
+      <b>{lead.text.replace(/\.$/, "")}</b>
+      <p><Span span={{ ...head!, text: head!.text.trimStart() }} />{tail.map((s, k) => <Span key={k} span={s} />)}</p>
+    </>
   );
 }
 

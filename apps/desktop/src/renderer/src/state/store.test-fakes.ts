@@ -40,7 +40,7 @@ export const emptyUsageSummary = (extra: Partial<UsageSummary> = {}): UsageSumma
   sessions: [],
   activity: { toolCalls: 0, userMessages: 0, errors: 0, mcpCalls: 0, mcpFailures: 0, mcpMedianMs: 0, topTools: [], topMcpServers: [] },
   budget: { budget: { monthlyUsd: null, thresholds: [0.5, 0.8, 1], includeEstimated: true }, monthSpendUsd: 0, monthStart: 0, projectedUsd: null },
-  unmeasuredKinds: [], unpricedModels: [], unsplitTokens: 0, mainLoopOnlySessions: 0,
+  unmeasuredKinds: [], unpricedModels: [], unsplitTokens: 0, mainLoopOnlySessions: 0, outside: null,
   ...extra,
 });
 
@@ -1279,6 +1279,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         ...(env ? { environmentId: env.id, cwd: env.path } : {}) });
       data.sessions.push(s);
       calls.push(`createSession:${input.agentKind}`);
+      // Mirrors the server: an unlisted session has no item until it is kept.
+      if (input.unlisted) return { session: s, itemId: null as unknown as string };
       const it = item(`i${++n}`, input.spaceId, { kind: "session", title: s.title, refId: s.id }); (data.items[input.spaceId] ??= []).push(it);
       return { session: s, itemId: it.id };
     },

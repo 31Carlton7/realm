@@ -33,8 +33,7 @@ async function mount() {
   const store = createAppStore(api);
   await store.getState().boot();
   render(<StoreContext.Provider value={store}><LibraryPage item={pageItem("s1")} visible /></StoreContext.Provider>);
-  fireEvent.click(screen.getByRole("button", { name: "Library sections" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Saved" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Saved" }));
   await screen.findByRole("heading", { name: "Saved", level: 1 });
   return { api, store };
 }

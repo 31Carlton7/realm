@@ -1,18 +1,19 @@
 import { basenameOf, isOpenablePath, isPlayablePath, mimeForPath, sessionModeOf, type SessionStatus } from "@realm/contracts";
-import { Icon } from "@realm/ui";
+import { Icon, TeammateIcon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "../../panes/session/Composer";
 import { draftRun, draftSession as draftAsSession } from "../../panes/session/draft-run";
 import { Transcript } from "../../panes/session/Transcript";
 import { useMediaFiles } from "../../panes/session/media/use-media";
 import { FALLBACK_AGENT, useApp, type PickedAttachment } from "../../state/store";
-import { VIEWER_SLOT, bandOf, exchangeResults, exchangeStart, ownerOf, type ViewerFile, type ViewerState } from "../../state/viewer";
-import { formatDuration } from "../../panes/session/tool-group";
+import { teammateOfHome } from "../../state/teammates-slice";
+import { VIEWER_SLOT, exchangeResults, exchangeStart, ownerOf, type ViewerFile, type ViewerState } from "../../state/viewer";
 import { ListRow } from "../ListRow";
 import { PopoverSurface } from "../Popover";
-import { Spinner } from "../Spinner";
+import { AnswerInPlace } from "../AnswerInPlace";
 import { composeMarks, markedName } from "./markup";
 import { ViewerShowContext } from "./open";
+import { textViewFor } from "./ViewerText";
 
 const NO_ATTACHMENTS: PickedAttachment[] = [];
 const NOOP = () => {};
@@ -75,6 +76,7 @@ export function ViewerChat({ viewer, file, size, onSettled }: {
   const respondPermission = useApp((s) => s.respondPermission);
   const toggleModelFavorite = useApp((s) => s.toggleModelFavorite);
   const closeViewer = useApp((s) => s.closeViewer);
+  const saveViewerSession = useApp((s) => s.saveViewerSession);
   const revealSession = useApp((s) => s.revealSession);
   const setViewerMarks = useApp((s) => s.setViewerMarks);
   const toast = useApp((s) => s.toast);
@@ -147,8 +149,11 @@ export function ViewerChat({ viewer, file, size, onSettled }: {
   }, [viewer.detached, file.path, file.mime, file.name, size, extras]);
 
   const name = file.name ?? basenameOf(file.path);
+  // A session the first question made is the viewer's until it is saved; any other was already kept.
+  const home = ownerId && ownerId === viewer.started ? (viewer.saved ? "saved" : "unsaved") : "kept";
   const openOwner = () => {
     if (!ownerId) return;
+    if (home !== "kept") { run(() => saveViewerSession(true)); return; }
     closeViewer();
     run(() => revealSession(ownerId, sessionSpace[ownerId] ?? null));
   };
@@ -158,7 +163,7 @@ export function ViewerChat({ viewer, file, size, onSettled }: {
       <section className="media-viewer-chat" aria-label={`Ask about ${name}`}>
         {exchange ? (
           <>
-            <ExchangeBand blocks={exchange.blocks} busy={busy} onOpen={openOwner} />
+            <AnswerInPlace blocks={exchange.blocks} busy={busy} home={home} onSave={() => run(() => saveViewerSession(false))} onOpen={openOwner} />
             {/* A request waiting on the person, or a failure, is the transcript's to draw: the card has
                 no answer to give for either. */}
             {(status === "waiting_permission" || exchange.blocks.some((x) => x.kind === "error")) && (
@@ -174,8 +179,8 @@ export function ViewerChat({ viewer, file, size, onSettled }: {
           // until it goes out there is nothing of this exchange's to draw.
           <p className="media-viewer-waiting">{owner ? `Your question goes to ${owner.title} when the turn it is on ends.` : "Your question goes out when the current turn ends."}</p>
         )}
-        <Composer compact session={session} status={status} gitInfo={null} hero={false} spaceName=""
-          placeholder={`Ask about ${name}, or ask for a change`}
+        <Composer compact unsaved={!owner} session={session} status={status} gitInfo={null} hero={false} spaceName=""
+          placeholder={textViewFor(file.path) === "markdown" ? `Ask about ${name} and where it came from, or ask for an edit` : `Ask about ${name}, or ask for a change`}
           onOpenDiff={NOOP} draft={draft} onDraftChange={(t) => setDraft(VIEWER_SLOT, t)}
           attachments={attachments}
           onAttachPick={() => run(() => attachFromPicker(VIEWER_SLOT))}
@@ -233,41 +238,13 @@ function useWrittenFiles(paths: readonly string[]): string[] {
   return found;
 }
 
-/** The turn card above the prompter: the question, one line of how the turn is going, the answer. */
-function ExchangeBand({ blocks, busy, onOpen }: { blocks: readonly import("../../panes/session/transcript-model").Block[]; busy: boolean; onOpen: () => void }) {
-  const band = useMemo(() => bandOf(blocks, busy), [blocks, busy]);
-  const initial = useApp((s) => s.userName.trim().charAt(0).toUpperCase() || "Y");
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [busy]);
-  if (!band) return null;
-  const elapsed = formatDuration(Math.max(0, (band.endedAt ?? now) - band.startedAt));
-  return (
-    <div className="media-viewer-band" data-state={busy ? "working" : "done"}>
-      <div className="media-viewer-ask"><span className="media-viewer-you" aria-hidden="true">{initial}</span><span className="media-viewer-ask-text">{band.ask}</span></div>
-      <div className="media-viewer-run">
-        {busy ? <Spinner size={12} /> : <Icon name="checkCircle" size={16} className="media-viewer-run-ok" />}
-        <span>{busy ? "Working" : "Done"}</span>
-        <span className="media-viewer-run-meta">· {elapsed}</span>
-        {band.step && <span className="media-viewer-run-step">· {band.step}</span>}
-        <button type="button" className="media-viewer-run-open" title="Opens the session; the viewer closes" onClick={onOpen}>
-          Open session<Icon name="external" size={14} />
-        </button>
-      </div>
-      {!busy && band.answer && <div className="media-viewer-answer">{band.answer}</div>}
-    </div>
-  );
-}
-
 /** "Sending to <session>" in the prompter's foot, and the list that changes it: the session the viewer
  *  was opened from, the one that made the file, or a new session in the file's space. */
 function TargetPicker({ viewer, file, ownerId, spaceName }: { viewer: ViewerState; file: ViewerFile; ownerId: string | null; spaceName: string }) {
   const sessions = useApp((s) => s.sessions);
   const sessionSpace = useApp((s) => s.sessionSpace);
   const setViewerTarget = useApp((s) => s.setViewerTarget);
+  const mate = useApp((s) => (ownerId ? teammateOfHome(s.teammates, ownerId) : null));
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -294,7 +271,7 @@ function TargetPicker({ viewer, file, ownerId, spaceName }: { viewer: ViewerStat
     <>
       <button ref={button} type="button" className="media-viewer-target" aria-haspopup="menu" aria-expanded={open} data-hover={open || undefined}
         onClick={() => setOpen((o) => !o)} title="Where your question goes">
-        <Icon name="chat" size={14} />
+        {mate ? <TeammateIcon icon={mate.icon} size={16} lead={mate.lead} /> : <Icon name="chat" size={14} />}
         Sending to <b>{ownerId ? title(ownerId) : `New session in ${spaceName}`}</b>
         <Icon name="chevronDown" size={12} />
       </button>

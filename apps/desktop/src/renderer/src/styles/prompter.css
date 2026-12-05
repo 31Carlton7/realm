@@ -26,16 +26,12 @@
   margin-block-end: max(var(--composer-dock-inset), env(safe-area-inset-bottom));
   transition: transform var(--dur-wallpaper) var(--spring-smooth);
 }
-.session-pane[data-agents-beside] .composer-dock[data-layout="lifted"] {
-  --composer-dock-inset: 12px;
-  width: min(var(--prompter-w), 100% - 32px);
-}
+/* No rule here keys on `data-agents-beside`: which tab the side pane shows is no reason for the
+   prompter to move. One that narrowed its inset and swapped its centring made it jump sideways on
+   every switch to and from Sub-agents, and only there (`subagents-tab-shift-live.mjs`). */
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) {
   --composer-dock-inset: 10px;
   --composer-dock-height: 0px;
-}
-.session-pane[data-composer="docked"][data-agents-beside] {
-  --composer-dock-inset: 12px;
 }
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) > .composer-position > .composer-dock[data-layout="lifted"] {
   position: absolute;
@@ -44,14 +40,6 @@
   transform: translateX(-50%);
   z-index: var(--z-local-floating);
   margin: 0;
-}
-.session-pane[data-composer="docked"][data-agents-beside]:not([data-dock-pinned], [data-dock-bottom]) > .composer-position > .composer-dock[data-layout="lifted"] {
-  left: 16px;
-  right: 16px;
-  width: auto;
-  max-width: var(--prompter-w);
-  margin-inline: auto;
-  transform: none;
 }
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]):has(> .composer-position > .composer-dock[data-layout="lifted"]) > .transcript-wrap {
   margin-block-end: calc(var(--composer-dock-height) + var(--composer-dock-inset) + 8px);
@@ -151,13 +139,13 @@
 .composer:focus-within {
   box-shadow: var(--shadow-card-focus-edge), var(--shadow-card-lift); }
 /* ── The prompter wears its mode ─────────────────────────────────────────
-   Ask and Plan both mean "the agent will not change anything on disk", which is the single most
-   consequential fact about the next send. The row says it in words beside the permission chip; the
-   card says it under them, as a wash of the state's tone, so the mode is still there when a narrow
-   row has given the word up.
+   Ask and Plan both mean "the agent will not change anything on disk", and Goal means it will keep
+   going by itself: each is the single most consequential fact about the next send. The row says it
+   in words beside the permission chip; the card says it under them, as a wash of the state's tone,
+   so the mode is still there when a narrow row has given the word up.
 
-   Green for Ask and orange for Plan, from the state ramp: these ARE states, which is the one job
-   colour has here. Build is the default and stays exactly as it was: a colour that is always on is
+   Blue for Ask, orange for Plan and green for Goal (the owner, 12-04): these ARE states, which is
+   the one job colour has here. Ask's blue is the accent, so a theme's own accent carries it. Build is the default and stays exactly as it was: a colour that is always on is
    a colour that says nothing.
 
    The wash is the ~6% the app uses everywhere it tints a surface by state, and nothing runs round
@@ -165,14 +153,17 @@
    ugly (11-18). The tone is mixed in AFTER the card's own alpha, so
    it stays the same 6% of the state's colour over a pane thinned to nothing and over a picture, where
    the card has no fill of its own to carry it. */
-.composer[data-mode="ask"] { background: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--green) 6%); }
+.composer[data-mode="ask"] { background: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--accent) 6%); }
 .composer[data-mode="plan"] { background: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--orange) 6%); }
+.composer[data-mode="goal"] { background: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--green) 6%); }
 /* The painted card reads its fill from a custom property, not from `background`, so the worklet path
    needs the same tones or the tint would vanish the moment the squircle gate turns on. */
 :root[data-squircle] .composer[data-mode="ask"] {
-  --sq-fill: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--green) 6%); }
+  --sq-fill: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--accent) 6%); }
 :root[data-squircle] .composer[data-mode="plan"] {
   --sq-fill: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--orange) 6%); }
+:root[data-squircle] .composer[data-mode="goal"] {
+  --sq-fill: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--green) 6%); }
 /* The provider's limit warning, above the queue: it is about whether the next message will be
    served at all, which outranks what is already waiting to go. Wears the attachment note's shape
    rather than a card — it is one sentence, and a bordered box for it would shout. */
@@ -184,14 +175,14 @@
    attachments because it is what happens NEXT, while the attachments belong to the message still
    being typed.
 
-   A tray in the prompter's own card, not a stack of fields above it: a head that says what this is
-   and when it goes, the messages as plain lines of the card's own ink with nothing filled behind
-   them, and a hairline under the lot where the box being typed in begins. Quiet by default — a queue
-   is a held intention, not an alert — and lighter than the prompter it belongs to: the gray bars it
-   replaced read as disabled text fields, two of them as one thing said twice. */
+   Each message is laid out as the approved queued-message card draws it: the words in the card's own
+   ink, the files going with them as the prompter's chips, then one line with when it goes on the left
+   and Edit, Remove and Send now on the right. One message carries its own "Sends when this turn
+   ends"; two or more share a head that says how many and in what order. Quiet by default — a queue
+   is a held intention, not an alert. */
 .composer-queue { margin: 0 12px; padding: 10px 0 8px; border-bottom: var(--hairline-w) solid var(--line);
   animation: rl-fade-in var(--dur-enter) var(--ease-out-strong); }
-.composer-queue .queue-head { display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px; padding: 0 2px 0 4px;
+.composer-queue .queue-head { display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px; padding: 0 var(--sp-1) 0 calc(var(--sp-2) + var(--sp-0-5));
   font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .composer-queue .queue-head-glyph { flex: none; color: var(--ink-3); }
 .composer-queue .queue-head-title { flex: none; font-weight: var(--t-weight-medium); color: var(--ink); }
@@ -209,90 +200,77 @@
 
 /* A move waiting on the turn: the head's own grammar, its Cancel where Show all would be. */
 .composer-queue .queue-move + .queue-head { margin-top: 4px; }
-.composer-queue .queue-list { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none; }
+.composer-queue .queue-head + .queue-list { margin-top: 4px; }
+.composer-queue .queue-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 /* A grid of one row so the row can fold to nothing and back: `grid-template-rows` animates where
-   `height: auto` cannot. The body clips while it folds; the tip the attachment tile hangs outside
-   itself is not drawn here (the name is on the chip), so the clip costs nothing. */
+   `height: auto` cannot. The body clips while it folds. */
 .composer-queue-item { position: relative; display: grid; grid-template-rows: 1fr; min-width: 0;
   animation: rl-queue-in var(--dur-enter) var(--ease-out-strong); }
 .composer-queue-item[data-leaving] { animation: rl-queue-out var(--dur-swap) var(--ease-fade) forwards; pointer-events: none; }
 @keyframes rl-queue-in { from { grid-template-rows: 0fr; opacity: 0; } }
 @keyframes rl-queue-out { to { grid-template-rows: 0fr; opacity: 0; } }
-.composer-queue-item .queue-item-body { display: flex; align-items: flex-start; gap: 6px; min-width: 0; min-height: 0; overflow: hidden;
-  padding: 5px 2px 5px 4px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
-/* A message held by an edit, here or in another window, sits on the card's field fill: it is the one
-   row that is not simply waiting. */
+/* The row's corner is the card's less the card's padding, so the two stay concentric; with that
+   padding its words start where the prompter's draft does. */
+.composer-queue-item .queue-item-body { min-width: 0; min-height: 0; overflow: hidden;
+  padding: var(--sp-2) var(--sp-1-5) var(--sp-1-5) calc(var(--sp-2) + var(--sp-0-5)); border-radius: var(--r-lg); corner-shape: var(--corner-lg);
+  transition: background var(--dur-hover) var(--ease-out-strong), box-shadow var(--dur-hover) var(--ease-out-strong); }
+/* Held by an edit, here or in another window: the one row that is not simply waiting sits on the
+   field fill. */
 .composer-queue-item[data-held] .queue-item-body { background: var(--fill-2); }
+/* Being edited here: the same fill, raised by the control edge, which is the focus. An accent ring
+   around the words read as an alarm on a message that is only being corrected. */
+.composer-queue-item[data-editing] .queue-item-body { box-shadow: var(--shadow-control); }
 .composer-queue-item[data-dragging] .queue-item-body { opacity: .4; }
 /* Where a dragged message would land: a line in the accent on the edge it would land against. */
 .composer-queue-item[data-drop="before"] .queue-item-body { box-shadow: var(--shadow-drop-top); }
 .composer-queue-item[data-drop="after"] .queue-item-body { box-shadow: var(--shadow-drop-bottom); }
 
 /* The handle, only once there is an order to change, and only under a pointer that can drag it. It
-   hangs in the card's gutter, left of the text, so every message starts on the head's own edge
-   whether or not the handle is showing. */
-.composer-queue-item .queue-grip { position: absolute; left: -12px; top: 5px; display: flex; align-items: center; justify-content: center; width: 12px; height: 18px;
+   hangs in the card's gutter, left of the words, so every message starts on the same edge whether
+   or not the handle is showing. */
+.composer-queue-item .queue-grip { position: absolute; left: calc(-1 * var(--sp-1-5)); top: var(--sp-2); display: flex; align-items: center; justify-content: center; width: var(--sp-3); height: 20px;
   color: var(--ink-3); cursor: grab; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
 .composer-queue-item:is(:hover, :focus-within) .queue-grip { opacity: 1; transition-duration: 0s; }
 
-.composer-queue-item .queue-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-/* The message itself: the card's secondary ink at the small rung, two lines, and the rest on a click
-   — all of it: it is the user's own message, and they asked. A button, so the keyboard reaches it and ⌥↑ / ⌥↓ have a place
-   in the row to start from. */
+.composer-queue-item .queue-main { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1-5); }
+/* The message itself: the user's own words in the card's ink, two lines, and the rest on a click —
+   all of it: it is their message, and they asked. A button, so the keyboard reaches it and ⌥↑ / ⌥↓
+   have a place in the row to start from. */
 .composer-queue-item .queue-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  margin: 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: var(--t-small); line-height: var(--t-small-line);
-  color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--r-xs); }
+  margin: 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: var(--t-body); line-height: var(--t-body-line);
+  color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--r-xs); }
 .composer-queue-item .queue-text[data-long] { display: block; -webkit-line-clamp: none; }
-.composer-queue-item .queue-text:hover { color: var(--ink); }
 .composer-queue-item .queue-text-empty { font-style: italic; color: var(--ink-3); }
 .composer-queue-item[data-held]:not([data-editing]) .queue-text { color: var(--ink-3); }
 
 /* The model, level or fast mode the message runs on where the session has moved off them since it
-   was queued: the held line's rung in the message's own ink, one line, and the first thing in the row
-   to give way — it ends in an ellipsis rather than taking width from the words or the actions. */
+   was queued: one line under the words, and the first thing in the row to give way. */
 .composer-queue-item .queue-runs { display: flex; min-width: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
-.composer-queue-item .queue-deferred { align-items: center; gap: 4px; }
 .composer-queue-item .queue-runs > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Says why Send now is off — the message is being written, not waiting — and, for the field open
-   here, the two keys that close it. */
-.composer-queue-item .queue-held { display: flex; align-items: center; gap: 5px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
-.composer-queue-item[data-editing] .queue-held { color: var(--ink-2); }
-.composer-queue-item .queue-held-keys { color: var(--ink-3); }
+.composer-queue-item .queue-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.composer-queue-item .queue-file { display: flex; min-width: 0; }
 
-/* The files going with it, as the prompter's own tile in miniature with the name beside it — a count
-   said how many, never which. */
-.composer-queue-item .queue-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 0; padding: 0; list-style: none; }
-.composer-queue-item .queue-file { display: inline-flex; align-items: center; gap: 6px; max-width: 200px; min-width: 0;
-  padding: 2px 8px 2px 2px; --btn-h: 24px; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
-  background: var(--fill-2); box-shadow: var(--shadow-hairline); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
-.composer-queue-item .queue-file .attach-tile { --attach-tile: 20px; }
-.composer-queue-item .queue-file :is(.attach-ext, .attach-tip) { display: none; }
-.composer-queue-item .queue-file .attach-glyph, .composer-queue-item .queue-file .attach-glyph img { width: 12px; height: 12px; }
-.composer-queue-item .queue-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* The row's actions, on its first line and always on screen: Edit, Send now and Remove are what a
+/* The row's last line: its state on the left — when it goes, that it is held, or that it waits on
+   results — and its actions on the right, always on screen: Edit, Remove and Send now are what a
    queued message is FOR, so none of them waits for a hover. Only the steps of a reorder do, beside a
-   pointer that can drag — and stay out where there is no hover to find them by. */
-.composer-queue-item .queue-actions { flex: none; display: flex; align-items: center; gap: 2px; margin: -2px 0; }
-.composer-queue-item .queue-steps { display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
+   pointer that can drag, and stay out where there is no hover to find them by. */
+.composer-queue-item .queue-foot { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: var(--h-sm); }
+.composer-queue-item .queue-status { display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; overflow: hidden; white-space: nowrap;
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.composer-queue-item .queue-status > svg { flex: none; color: var(--ink-3); }
+.composer-queue-item .queue-held-keys { color: var(--ink-3); }
+.composer-queue-item .queue-actions { flex: none; display: flex; align-items: center; gap: var(--sp-0-5); margin-left: auto; }
+.composer-queue-item .queue-steps { display: flex; gap: var(--sp-0-5); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
 .composer-queue-item:is(:hover, :focus-within) .queue-steps { opacity: 1; transition-duration: 0s; }
 @media (hover: none) {
   .composer-queue-item .queue-steps { opacity: 1; }
   .composer-queue-item .queue-grip { display: none; }
 }
-.composer-queue-item .queue-icon { flex: none; display: flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: transparent;
-  color: var(--ink-3); transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
-.composer-queue-item .queue-icon:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); transition-duration: 0s; }
-.composer-queue-item .queue-send { flex: none; display: flex; align-items: center; height: 22px; padding: 0 8px; border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  background: transparent; color: var(--ink-2); font-size: var(--t-meta); font-weight: var(--t-weight-medium);
-  transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
-.composer-queue-item .queue-send:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); transition-duration: 0s; }
+.composer-queue-item .queue-send { margin-left: var(--sp-1); }
 .composer-queue-item .queue-send-glyph { display: none; }
-.composer-queue-item :is(.queue-icon, .queue-send):disabled { opacity: .4; }
 @container (max-width: 420px) {
-  .composer-queue-item .queue-send { justify-content: center; width: 22px; padding: 0; }
+  .composer-queue-item .queue-send { width: var(--btn-h); padding: 0; }
   .composer-queue-item .queue-send-glyph { display: block; }
   .composer-queue-item .queue-send-label { display: none; }
   .composer-queue .queue-head-when, .composer-queue-item .queue-held-keys { display: none; }
@@ -305,17 +283,13 @@
   }
 }
 
-/* A message being edited: the row's text grown into a field — the same size and ink, wrapping instead
-   of clamping, and only as tall as what is typed (up to six lines, then it scrolls). Its text opens
-   4px right of the resting line: the row's 4px inset is all the room the ring has, and holding the
-   text still would grow the row's held fill past the head's edge. */
-.composer-queue-item .queue-edit { min-width: 0; margin: -2px 0 0 -2px; padding: 2px 6px; resize: none;
-  field-sizing: content; min-height: 22px; max-height: calc(6 * 18px + 4px);
-  font: inherit; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink);
-  background: var(--fill-1); border: 0; border-radius: var(--r-xs); /* concentric with the row's 2px inset */
-  box-shadow: var(--shadow-hairline); outline: none; }
-/* Focused, it is a field like the others: their ring, not a hairline in the accent. */
-.composer-queue-item .queue-edit:focus { box-shadow: var(--ring-focus-field); }
+/* A message being edited: the row's words grown into a field, at the same size, ink and place, and
+   only as tall as what is typed (up to six lines, then it scrolls). The row around it carries the
+   focus, so the field itself draws nothing. */
+.composer-queue-item .queue-edit { display: block; width: 100%; min-width: 0; margin: 0; padding: 0; resize: none;
+  field-sizing: content; min-height: var(--t-body-line); max-height: calc(6 * var(--t-body-line));
+  font: inherit; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); caret-color: var(--caret);
+  background: transparent; border: 0; border-radius: 0; box-shadow: none; outline: none; }
 
 /* Row 1 — pending attachments (Ara refresh §3: the context chips left this row for the control row;
    attachments stay ABOVE the textarea inside the card), wrapping, because a chip row that clips is a
@@ -660,9 +634,15 @@
    chips under the card is cut to, which is what makes the pill read as one of them rather than as a
    squarer cousin. `clone` gives a chip that wraps its own corners on both lines. */
 .composer-highlight { --chip-spread: 1.5px; --chip-r: var(--r-chip); }
+/* At rest a chip is its mark and its name in its tone, with no fill (the owner, 12-04, after ChatGPT's:
+   no background, a little bolder than the text round it, a leading icon, its own colour). The
+   pill is drawn only when the chip is selected, which is when the textarea's own selection steps aside
+   for it. A heavier face would move the glyphs off the caret, so the extra weight is a stroke round
+   each glyph, which paints outside the outline and changes no advance. */
 .ch-mention, .ch-mention-stale, .ch-element, .ch-slash {
-  --chip-fill: var(--chip-tint);
+  --chip-fill: transparent;
   color: var(--chip-ink); background: var(--chip-fill);
+  -webkit-text-stroke: 0.35px currentColor;
   border-radius: calc(var(--chip-r) - var(--chip-spread));
   box-shadow: var(--shadow-inline-chip);
   -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -684,10 +664,15 @@
    underline is what says "this will not resolve" without colour alone saying it. */
 .ch-mention-stale { --chip-ink: var(--orange); --chip-tone: var(--orange); --chip-tint: var(--orange-tint); --chip-dx: 0.75px; --chip-mark-x: 0.75px;
   text-decoration: underline dotted; text-underline-offset: 2px; }
-.ch-mention .chip-sigil, .ch-mention-stale .chip-sigil, .ch-element .chip-sigil { color: transparent; }
-/* Under the pointer the tint lifts toward its own tone — the pointer is over a mirror that takes no
-   clicks, so a fill is the one affordance this layer can wear (an underline would promise a link). */
-:is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash)[data-hot] { --chip-fill: color-mix(in oklab, var(--chip-tint), var(--chip-tone) 10%); }
+:is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash) .chip-sigil { color: transparent; }
+/* A command's `/` is narrower than its mark. A command only ever opens the draft, so both layers
+   indent the first line and the mark sits in that room, starting where every other line does. The
+   indent is the mark and the 3px before the name, less the slash the name already sits after. On
+   BOTH layers or on neither: an indent on one alone moves every glyph of the first line off the
+   caret. */
+.composer-editor { --command-indent: calc(15px - 0.3em); }
+.composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input) { text-indent: var(--command-indent); }
+.ch-slash { --chip-mark-x: calc(-1 * var(--command-indent)); }
 /* Selected whole — a click on it, or a range that is exactly it. The textarea's own selection steps
    aside for that range (`.composer-input[data-chip-selected]`), and the chip lights in its own shape:
    a deeper tint, and the bright ink, which is what keeps the name legible on it. Only while the
@@ -711,10 +696,11 @@
 /* A hovered chip's mark gives its place to the × (`.chip-remove`, a button over the textarea, since
    the mirror takes no pointer events): at once, as a hover arrives, and back on the shared swap's
    rung when the pointer lets go (`.icon-swap`'s transition list carries the mark). */
-:is(.ch-mention, .ch-mention-stale, .ch-element)[data-hot] .chip-mark { opacity: 0; transition-duration: 0s; }
+:is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash)[data-hot] .chip-mark { opacity: 0; transition-duration: 0s; }
 .chip-remove { position: absolute; z-index: var(--z-local-control); display: grid; place-items: center; width: 16px; height: 16px; padding: 0;
   border: none; border-radius: var(--r-pill); corner-shape: round; background: transparent; color: var(--accent-ink); }
 .chip-remove[data-kind="mention-stale"] { color: var(--orange); }
+.chip-remove[data-kind="slash"] { color: var(--green); }
 .chip-remove:hover { color: var(--ink); }
 /* The same chip in the log wears the same mark and the same pill (`.msg-chip`). */
 .msg-chip-mark { flex: none; margin-right: 4px; }
@@ -771,7 +757,7 @@
 
 .composer-dock[data-layout="lifted"] .composer-queue {
   margin: 0;
-  padding: 6px 12px;
+  padding: var(--sp-2);
   border-bottom: 0;
   border-radius: var(--r-xl);
   background: var(--fill-1);
@@ -781,52 +767,69 @@
   margin-bottom: 0;
   padding-bottom: 6px;
 }
-.composer-dock[data-layout="lifted"] .composer:not([data-dropping]) { box-shadow: var(--shadow-raised); }
+.composer-dock[data-layout="lifted"] .composer { box-shadow: var(--shadow-raised); }
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer {
   box-shadow: none;
-}
-:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-dropping]) {
   --sq-ring-w: 0px;
+}
+/* A file over the card keeps the card as it is and adds one accent hairline round it: a drop state
+   wears no glow (the owner, 12-04). The edge is an outline because the card's box-shadow is its lift,
+   and an outline follows the card's fitted corner. No transition: nothing animates during a drag. */
+.composer-dock[data-layout="lifted"] .composer[data-dropping] {
+  outline: var(--hairline-w) solid var(--accent);
+  outline-offset: calc(-1 * var(--hairline-w));
 }
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer::before {
   box-shadow: var(--shadow-raised);
   clip-path: none;
 }
-:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not([data-dropping], .session-pane:has(> .hero-backdrop) *),
-:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer:not([data-dropping]),
-.composer-dock[data-layout="lifted"] .composer:not([data-dropping]),
-:root[data-squircle] .composer-dock[data-layout="lifted"] .composer:not([data-dropping])::before {
+:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not(.session-pane:has(> .hero-backdrop) *),
+:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer,
+.composer-dock[data-layout="lifted"] .composer,
+:root[data-squircle] .composer-dock[data-layout="lifted"] .composer::before {
   border-radius: var(--composer-radius);
   corner-shape: var(--composer-corner);
 }
 
 /* Canvas and the default wallpaper treatment share the approved card and status surfaces. */
-:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status):not(.session-pane:has(> .hero-backdrop) *),
-:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer:not([data-dropping]), .composer-status) {
+:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait):not(.session-pane:has(> .hero-backdrop) *),
+:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait) {
   background: var(--composer-surface);
   backdrop-filter: var(--composer-picture-blur, var(--composer-blur));
   box-shadow: var(--shadow-raised);
 }
-:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not([data-dropping], .session-pane:has(> .hero-backdrop) *)::before,
+:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer:not(.session-pane:has(> .hero-backdrop) *)::before,
 :root[data-squircle]:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer::before {
   content: none;
 }
-:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping], .session-pane:has(> .hero-backdrop) *)::after,
-:root[data-squircle]:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not([data-dropping])::after {
+:root[data-squircle]:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]:not(.session-pane:has(> .hero-backdrop) *)::after,
+:root[data-squircle]:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer[data-mode="build"]::after {
   content: none;
 }
 
+/* The draft's box is inset at both ends by the attachments row's own top padding (the owner, 12-04:
+   "the same amount of top padding as our attachments… the bottom padding as well"), and those insets
+   are where a draft past the cap leaves: the mask takes the glyphs' alpha across them, and the mirror,
+   which draws the glyphs, wears the edge blur over the same depth while there is more that way
+   (`useEdgeBlur` on `.composer-highlight`, Composer.tsx). A draft that fits never reaches either band. */
 .composer-dock[data-layout="lifted"] .composer-editor {
-  --composer-text-top: 14px;
+  --composer-text-inset: 12px;
   flex-direction: row; align-items: center; gap: 8px;
   min-height: 24px;
-  mask-image: none;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--composer-text-inset), #000 calc(100% - var(--composer-text-inset)), transparent 100%);
   font-weight: var(--t-weight-regular);
 }
 .composer-dock[data-layout="lifted"] .composer-attachments { padding: 12px 12px 0; }
-.composer-dock[data-layout="lifted"] .composer-attachments ~ .composer-editor { --composer-text-top: 10px; }
 .composer-dock[data-layout="lifted"] :is(.composer-highlight, .composer-input, .composer-hint) {
-  padding: var(--composer-text-top) 18px 4px;
+  padding: var(--composer-text-inset) 18px;
+}
+.composer-dock[data-layout="lifted"] .composer-highlight {
+  --fade-top-h: var(--composer-text-inset); --fade-h: var(--composer-text-inset);
+  filter: var(--edge-blur, none);
+}
+:root[data-quiet="always"] .composer-dock[data-layout="lifted"] .composer-highlight { filter: none; }
+@media (prefers-reduced-transparency: reduce) {
+  .composer-dock[data-layout="lifted"] .composer-highlight { filter: none; }
 }
 .composer-dock[data-layout="lifted"] .composer-hint { align-items: center; font-weight: var(--t-weight-medium); }
 .composer-dock[data-layout="lifted"] .composer-input::placeholder { font-weight: var(--t-weight-medium); }
@@ -991,14 +994,16 @@
   --composer-picture-fill: color-mix(in srgb, var(--canvas) 84%, transparent);
   --composer-picture-blur: blur(32px) saturate(1.15);
 }
-:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.hero-greeting > span, .composer-understrip) {
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-understrip {
   background: var(--composer-picture-fill);
   backdrop-filter: var(--composer-picture-blur);
 }
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .hero-greeting > span {
-  padding: 8px 18px;
-  border-radius: var(--r-pill);
-}
+/* The greeting stands on the picture with nothing behind it (the owner, 12-04: "don't put a background
+   here"). The backdrop's contrast guard reads the picture under the line: where the theme's ink reads
+   it keeps that ink; where it would need the picture brought down and the ground's own colour reads in
+   full instead (a bright sky in the dark face, a night in the light one), the line takes the ground's
+   colour (`data-ink-flip`, HeroBackdrop.tsx), and only failing both does the picture come down. */
+.session-pane[data-composer="hero"] .hero-greeting[data-ink-flip] { color: rgb(from var(--canvas) r g b); }
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
 .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip {
   border-radius: var(--r-pill);
@@ -1023,6 +1028,9 @@
 .composer-wait-queue:empty { display: none; }
 .composer-wait-queue { display: flex; flex-direction: column; }
 .composer-wait > .delegation-wait { margin-inline: 16px; }
+/* The tray is part of the prompter, so it takes the card's own surface in every mode; where the card
+   is the picture, blurred, the shared rule above gives the tray the same blur. */
+.composer-dock[data-layout="lifted"] .composer-wait > .delegation-wait { background: var(--composer-surface); }
 
 .delegation-wait {
   position: relative;
@@ -1230,7 +1238,7 @@
   .deferred-prompt-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-reduced-transparency: no-preference) {
-  .composer-wait .delegation-wait, .composer-wait .deferred-prompt-pill {
+  .composer-wait .deferred-prompt-pill {
     backdrop-filter: blur(24px) saturate(1.4);
   }
 }

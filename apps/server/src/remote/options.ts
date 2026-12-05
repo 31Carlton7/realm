@@ -106,7 +106,9 @@ export function agentOptions(kind: AgentKind, input: OptionsInput, pinned: strin
   return {
     kind, name: AGENT_META[kind].label, mark: AGENT_META[kind].icon, ...availability(input.probe), models,
     efforts: own?.levels ?? [], ...(own && own.levels.length > 0 ? { defaultEffort: own.defaultId } : {}),
-    modes: offeredModes(kind, input.init?.availableModes).map((id) => ({ id, label: SESSION_MODES.find((m) => m.id === id)!.label })),
+    // Not Goal yet: the phone sets a goal from its own sheet, and a mode it cannot draw would be
+    // offered back to it as Build.
+    modes: offeredModes(kind, input.init?.availableModes).filter((id) => id !== "goal").map((id) => ({ id, label: SESSION_MODES.find((m) => m.id === id)!.label })),
     permissions: AGENT_SUPPORTS_PERMISSION_MODES[kind] ? PERMISSION_MODES.map(({ id, label }) => ({ id, label })) : [],
     steerNote: steerNote(kind),
   };

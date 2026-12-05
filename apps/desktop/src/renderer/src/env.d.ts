@@ -8,7 +8,7 @@ interface PickedFile { path: string; mime: string; name: string; size: number }
 type NativeMenuItem =
   | { type: "separator" }
   | { separator: true }
-  | { id?: string; label: string; enabled?: boolean; checked?: boolean; accelerator?: string; toolTip?: string; icon?: string; submenu?: NativeMenuItem[] };
+  | { id?: string; label: string; enabled?: boolean; checked?: boolean; accelerator?: string; toolTip?: string; icon?: string; iconColor?: boolean; submenu?: NativeMenuItem[] };
 interface Window {
   realm: {
     port: number; home: string;
@@ -256,8 +256,8 @@ interface Window {
       /** What is there, absolute, read as an agent writes a path (`~/…`, relative to `base`, a
        *  `file://` URL, `out.ts:42`); null when nothing is. Optional: a late bridge. */
       resolve?(path: string, base?: string): Promise<string | null>;
-      /** Finder's own icon as a data URL, read off this machine. Null when it cannot be read. */
-      finderIcon(): Promise<string | null>;
+      /** The file manager's own icon as a data URL; null where there is none. Optional: a late bridge. */
+      fileManagerIcon?(): Promise<string | null>;
       /** Copy it where the user points; the saved path, or null when they cancelled. */
       saveCopy(path: string): Promise<string | null>;
       /** Typeset it as a PDF and save that where the user points (main/print-pdf.ts). Optional. */
@@ -459,9 +459,11 @@ type UpdateState =
 interface UpdateStatus { version: string; state: UpdateState }
 /** Mirrors WhatsNew in main/whats-new.ts and ReleaseNotes in main/whats-new-notes.ts. */
 interface WhatsNewSpan { text: string; strong?: true; code?: true }
+interface WhatsNewRelease { version: string; date: string | null; groups: { title: string | null; items: WhatsNewSpan[][] }[]; tour?: string; image?: string; duration?: string; layout?: string }
 interface WhatsNew {
   version: string;
-  notes: { version: string; date: string | null; groups: { title: string | null; items: WhatsNewSpan[][] }[]; tour?: string; image?: string; duration?: string; layout?: string } | null;
+  notes: WhatsNewRelease | null;
+  earlier: WhatsNewRelease[];
   url: string;
 }
 /** Mirrors TccRow in main/tcc.ts — the Permissions tab's row payload. */

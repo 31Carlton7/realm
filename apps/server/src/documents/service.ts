@@ -120,6 +120,20 @@ export class DocumentService {
     return ws !== null && ws !== undefined && isAbsolute(abs) && this.mayRead(ws, abs);
   }
 
+  /** Whether the media viewer may frame this path: a file a session or the Library recorded, never one
+   *  that exists to hold a secret. */
+  viewerReads(abs: string): boolean {
+    return isAbsolute(abs) && !isSecretPath(abs) && this.d.recorded?.(abs) === true;
+  }
+
+  /** A frame URL for a page of HTML the media viewer shows, or null when it may not frame that file or
+   *  it is not there: the viewer then shows macOS's picture of it instead. */
+  async viewUrl(path: string): Promise<{ url: string | null }> {
+    if (!/\.html?$/i.test(path) || !this.viewerReads(path)) return { url: null };
+    const st = await stat(path).catch(() => null);
+    return { url: st?.isFile() && this.d.preview ? this.d.preview.viewerUrlFor(path) : null };
+  }
+
   /** A guide's quiz history from its sidecar; a missing or unreadable sidecar is simply empty. */
   async progressRead(documentsId: string, path: string): Promise<GuideProgress> {
     const ws = this.get(documentsId);
@@ -315,6 +329,28 @@ export class DocumentService {
     // teach the watcher a lie and suppress the very next real change.
     if (outcome.ok) this.watcher.noteWrite(abs, outcome.hash);
     return outcome;
+  }
+
+  /** A file under the space's folder by its absolute path (`documents.readInSpace`). */
+  async readInSpace(spaceId: string, path: string): Promise<{ text: string; hash: string }> {
+    const abs = this.inSpaceFolder(spaceId, path);
+    const r = await readDocument(abs, { refuseBinary: true });
+    this.watcher.noteWrite(abs, r.hash);
+    return r;
+  }
+
+  async writeInSpace(spaceId: string, path: string, text: string, baseHash: string | null): Promise<WriteOutcome> {
+    const abs = this.inSpaceFolder(spaceId, path);
+    const outcome = await writeDocument(abs, text, baseHash);
+    if (outcome.ok) this.watcher.noteWrite(abs, outcome.hash);
+    return outcome;
+  }
+
+  private inSpaceFolder(spaceId: string, path: string): string {
+    const root = this.rootForSpace(spaceId);
+    const rel = isAbsolute(path) ? relInRoot(root, path) : null;
+    if (rel === null) throw new RpcError("BAD_PATH", `not a file in the space's folder: ${path}`);
+    return resolveInRoot(root, rel);
   }
 
   /**

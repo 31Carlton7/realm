@@ -6,6 +6,8 @@ import { useMediaFile } from "../../panes/session/media/use-media";
 import { useApp } from "../../state/store";
 import type { Mark, ViewerFile } from "../../state/viewer";
 import { MARK_SCREEN_WIDTH, pointsAttr } from "./markup";
+import { EmptyState } from "../EmptyState";
+import { ViewerGuide, isGuidePath } from "./ViewerGuide";
 import { ViewerText, textViewFor } from "./ViewerText";
 import { MAX_ZOOM, MIN_ZOOM, anchoredScroll, clampZoom, scaleOf, stepZoom, zoomLabel, type Size, type Zoom } from "./zoom";
 
@@ -20,7 +22,8 @@ export function typingIn(target: EventTarget | null): boolean {
  * What the viewer shows of one file, at the size the window gives it.
  *
  * In falling order of how much it says: a picture main confirms is on disk is that picture, which
- * zooms; a video or a sound is the transcript's own player; a text file is the documents pane's own
+ * zooms; a video or a sound is the transcript's own player; a page of HTML is rendered, as a study
+ * guide in the documents pane is (`ViewerGuide.tsx`); a text file is the documents pane's own
  * view of it (`ViewerText.tsx`); anything else is macOS's render of it —
  * a PDF's first page, a document, a sheet — which zooms as a picture does; and a file macOS cannot
  * draw either is its name, said plainly, rather than an empty frame. `version` is the file's
@@ -39,7 +42,19 @@ export function ViewerStage({ file, gone, version, onBackdrop, onNatural }: {
   // Only a path the media scheme could serve is put to main as media — a PDF never reaches media:stat.
   const media = useMediaFile(isPlayablePath(file.path) ? file.path : null);
   const v = version === null ? "" : `?v=${version}`;
-  if (gone) return <StageNote onBackdrop={onBackdrop}>This file is no longer on disk.</StageNote>;
+  // The space whose folder a Markdown file may be edited in: the one it was made in, else the viewer's.
+  const spaceId = useApp((s) => file.from?.spaceId ?? s.viewer?.spaceId ?? s.activeSpaceId ?? null);
+  const toast = useApp((s) => s.toast);
+  const warn = useCallback((text: string) => { toast({ tone: "warning", text }); }, [toast]);
+  if (gone) {
+    return (
+      <div className="media-viewer-stage" onClick={(e) => { if (e.target === e.currentTarget) onBackdrop(); }}>
+        <EmptyState icon="artifact" title="No longer on disk" path={file.path}>
+          It was moved or deleted after it was listed here.
+        </EmptyState>
+      </div>
+    );
+  }
   if (media === undefined) return <div className="media-viewer-stage" onClick={onBackdrop} />;
   if (media?.kind === "image") return <ZoomPicture key={file.path} src={mediaUrl(media.path) + v} alt={name} onBackdrop={onBackdrop} markPath={file.path} onNatural={onNatural} />;
   if (media) {
@@ -51,8 +66,9 @@ export function ViewerStage({ file, gone, version, onBackdrop, onNatural }: {
     );
   }
   const picture = <DocumentPicture path={file.path} name={name} version={version} onBackdrop={onBackdrop} />;
+  if (isGuidePath(file.path)) return <ViewerGuide path={file.path} version={version} fallback={picture} />;
   const text = textViewFor(file.path);
-  if (text) return <ViewerText path={file.path} view={text} version={version} onBackdrop={onBackdrop} fallback={picture} />;
+  if (text) return <ViewerText path={file.path} view={text} version={version} spaceId={spaceId} onWarn={warn} onBackdrop={onBackdrop} fallback={picture} />;
   return picture;
 }
 

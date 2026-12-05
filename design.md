@@ -441,7 +441,13 @@ Rules:
   gap, so a pane's content starts where the sidebar's list does, and the strip and its corners belong
   to the window rather than to the panel, so a panel that closes leaves no band behind. The lines
   between sheets (the column's seam, a divider between panes side by side, the panel's edge) start
-  at the rim: a line through the strip is chrome ruled off from more chrome. A pane in a rounded
+  at the rim: a line through the strip is chrome ruled off from more chrome. Where one pane's strip
+  meets the next in that row, a short hairline the height of a tab's label stands on the seam
+  instead, so the eye can tell whose controls are whose without a rule cutting the row in two (the
+  owner, 12-04: "small dividers between the pane upper strips"). The side panel's tabs are in the row
+  itself, beside the window's toggles, and what the tab shows (a document's head, a page's toolbar)
+  starts right under the rim; a row of tabs of their own under the strip was a row of chrome paid
+  for twice. A pane in a rounded
   corner rounds its content to it; a native view there still draws square. Move the CHROME a step,
   not the sheet: the grounds are the ones the translucency controls are calibrated on. The rim is
   the rung lighter than both sides of it, as Codex's is (chrome 60, sheet 47, rim 65, measured).
@@ -615,7 +621,9 @@ Rules:
   owner, 12-01). Whatever the look, it is under the same two rules: the prompter stands on the
   picture, blurred or clear as the rule above says, and a guard measures every run of text against
   the worst pixel behind it and lowers the picture there until the greeting holds 3:1 and every
-  other run holds what it had on the plain ground. A busy picture costs the picture, never the
+  other run holds what it had on the plain ground. The greeting has no surface of its own (the owner,
+  12-04: "I don't like having a background"), so before the picture comes down under it the guard
+  tries the ground's own colour as its ink, and keeps that where it reads in full. A busy picture costs the picture, never the
   words. The picture fills the pane to its bottom edge with no fade there (the owner, 11-11: "this
   image should expand towards the bottom"): the pane's edge ends it the way the top edge does, and a
   fade partway down only leaves a band of plain ground that reads as the picture running out. The
@@ -676,10 +684,13 @@ Lift has one order. From low to high: a card, which has none; the selected tab i
   takes the same shape one step deeper.
 - A button with a fill carries the tab's feel one step quieter (`--shadow-control`): a faint rim and
   a lit top edge. Primary and destructive buttons take the highlight alone, and send keeps its plain
-  fill.
+  fill. Where the painter draws it, the rim is one stroke on the button's own curve and the lit top
+  fades as the corner turns (`--control-*`): as half-pixel box-shadows either side of a fitted corner,
+  the two edges parted round the curve and read as choppy (the owner, 12-04).
 - An icon button is flat at rest, ghost or secondary: in the title bar, among a turn's actions, in
-  the prompter, in a pane's toolbar. It lifts only when hovered, pressed or chosen, or when it is
-  the primary. A row of raised icon boxes reads as clutter (the owner, 12-01).
+  the prompter, in a pane's toolbar. A secondary one lifts when hovered, pressed or chosen, a ghost
+  one only when chosen, and the primary always. A row of raised icon boxes reads as clutter (the
+  owner, 12-01).
 - Moved to another ground, a shade keeps its depth in levels, not its alpha: the dark rail is
   lighter than the panes, so the same depth takes less black there. Measure it on solid grounds,
   where a capture is what the screen shows.
@@ -714,7 +725,11 @@ holds fields on `--r-md`, and a card on `--r-lg` holds a well on `--r-md` or, wi
 row on `--r-sm`.
 
 A segmented control stands on that ladder twice: its track on `--r-md` and its chosen segment on
-`--r-sm`, the track's corner less the gap between them. A glass segment's corner is a blur, which
+`--r-sm`, the track's corner less the gap between them. There is one segmented control, whatever
+family of markup draws it: a fill track and a RAISED chosen segment, the plain button's edge and lit
+top on a step of its own (the owner, 12-04, on two looks for one control: "I like the 3D design").
+One rule in `controls.css` draws the chosen segment for every family, and a family states only its
+size. A glass segment's corner is a blur, which
 only its own border box can cut, so there Chromium draws the curve (a `corner-shape` fitted to the
 painter's), and the rim takes the curve along with the radius. With the radius alone the rim traced
 a circle round the squircle, lit unevenly and doubled at each corner, inside a track whose corner
@@ -933,12 +948,15 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   its own mark from one family (a shield that asks, one that has said yes, one that warns), the
   menu's rows wear the same marks, and only the rung that removes a gate keeps a tone: on its ink,
   never as a resting fill, because a wash under a warning is a second warning about one setting.
+- The prompter has four modes, Build, Plan, Ask and Goal, and exactly one is in force: a goal works,
+  so it runs on Build's permission, and Plan or Ask taking the session drops it (the owner, 12-04).
+  Each mode other than Build washes the card in its own state tone: Ask blue, Plan orange, Goal green.
 - A session in a mode other than the ordinary one says so in words beside the permission control:
   "Plan", "Ask mode", "Goal", plain text at body weight in the row's own ink, no pill and no glyph,
   and nothing at all in Build: a quiet label, never a loud badge. Ask carries its
-  noun because "Ask each time" is the word beside it. A word that has a way out already (Plan and Ask
-  back to Build) takes the click; a goal's word does not, because its strip holds Pause and Drop one
-  row up. On a narrow row these words yield before the model's name loses a letter, the goal's first,
+  noun because "Ask each time" is the word beside it. A word that has a way out already (Plan, Ask
+  and a Goal still waiting for its objective, back to Build) takes the click; a running goal's word
+  does not, because its strip holds Pause and Drop one row up. On a narrow row these words yield before the model's name loses a letter, the goal's first,
   since the card's tint and the strip still say the rest. That tint is the whole of the card's part:
   the state's tone washed over its ground, held over a picture, and nothing drawn round it. A ring in
   the mode's colour round the prompter and its tabs was the loudest edge in the window, and the owner found it ugly
@@ -970,7 +988,9 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   Check the painted size because a CSS override can change the stroke on an SVG even when the glyph
   data matches.
 - A disabled control is still a control. Greying the label is the state; losing the shape is a
-  different claim. A primary whose fill matches the sheet under it keeps the plain button's ring.
+  different claim. A disabled button stays opaque: a fill a step quieter, flat, a hairline round it
+  and a quiet label, never an opacity, because whatever is behind a see-through button reads as lying
+  on it (12-04: the dither through "Scanning…"). A primary gives up its accent there too.
 - An action with its options is ONE control with a second target on it, as Codex draws Review with
   Codex: the body is the button — its fill, ring and curve — and a chevron sits in its far end past a
   hairline seam, a small control whose own disc is all that lights under the pointer. Two halves each
@@ -991,6 +1011,12 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A press TRACKS the pointer: drag off a held button and it lets go at once, drag back and it lights
   again, which is how a person sees that releasing out there will not click. Chromium drops `:active`
   for good when a held pointer leaves, so the press is marked up (`press-tracking.ts`), not inferred.
+- Hover is one rule, everywhere: what is under the pointer lightens by one translucent step up the
+  fill ladder (a bare control takes `--fill-2`), and nothing else changes. It rides the one hover
+  timing in `styles/motion.css`. Hover never adds a bevel, an edge or a lift: a text button that
+  turned raised under the pointer read as a different control (the owner, 12-04: "the background
+  should just get lighter instead of turning 3D"). The raised edge belongs to a filled button and to
+  what is chosen or pressed. A segment's hover is its ink alone, because its fill is the choice.
 - Hover and press ARRIVE instantly and only a hover's release fades. A highlight that eases in is the
   window making the pointer wait, which no Mac control does; the fade on the way out is what keeps a
   sweep across a row of buttons from strobing.
@@ -1127,15 +1153,17 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   name (a thread's timestamp, an issue key, a page title). Only where Realm can name the link — a
   wrong name on a chip is worse than the URL, which at least says what it is. The agent is sent
   the link itself, as a markdown link, because its connection to that app is what opens it. The
-  chip is the SAME chip as a mention, a picked element or the command opening a draft: a pill on
-  the chip rung, a quiet tint of its kind's tone, its mark and its name — the accent for what
-  reaches the agent, the success hue for a command that runs here, the warning tone for a skill that
-  will go as plain text. Bare accent text with no shape of its own was what a click turned into the
+  chip is the SAME chip as a mention, a picked element or the command opening a draft: its mark and
+  its name in its kind's tone, with no fill at rest, a touch bolder than the words round it, as
+  ChatGPT draws them (the owner, 12-04) — the accent for what reaches the agent, the success hue for
+  a command that runs here, the warning tone for a skill that will go as plain text. The pill on the
+  chip rung is drawn only when the chip is selected. The extra weight is a stroke round the glyphs,
+  never a heavier face, which would move every glyph after it off the caret. Bare accent text with no shape of its own was what a click turned into the
   textarea's square selection; a chip with a shape is selected, hovered and removed as one thing —
   a selection that is exactly a chip is the chip's to draw, and under the pointer its mark becomes
   its ×. The icon says which kind of thing it is (a skill's spark, a picked element's target, an
-  app's mark), drawn over the token's opening sigil, and the pill is a shadow outside the glyphs, so
-  the painted run keeps every character's width. The sent message wears the same pill. Links in
+  app's mark, a command's own mark from the `/` list), drawn over the token's opening sigil, and the
+  pill is a shadow outside the glyphs, so the painted run keeps every character's width. The sent message wears the same pill. Links in
   prose are colour and weight, no underline; hover restores it.
 - A vendor that issues no client on the fly gets the user's own app, asked for BEFORE the sign-in
   and with the one fact nobody guesses right (the redirect URL) printed in the steps. A Connect that
@@ -1178,6 +1206,11 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A surface that takes dropped files lights as a whole, its glow inset from its own edge as a pane's
   is — never round a column inside it, whose content runs to its edges: the Library's ring, drawn round
   its column of files, went through the page's title and its first tile.
+- A drop state and a tray attached to the prompter wear no glow (the owner, 12-04). A file over the
+  prompter leaves the card exactly as it was and adds one accent hairline on its curve; a 2px ring
+  round a card that also swapped its face read as a purple halo. The tray that holds a session's
+  wait on its sub-agents is part of the prompter, so it takes the card's own surface variable in
+  every mode, never a copy of its value, and over a picture it is the card's blur.
 - Two overlays that both answer Escape answer it in MOUNT order, not stacking order, because both
   listen on the window. The one underneath was registered first and wins, so `stopPropagation` from
   the top surface cannot save it: expanding a picture out of a sheet closed the sheet too. A full
@@ -1249,7 +1282,10 @@ between Free and Pro installs cannot change it.
 
 - Play and pause are always filled, never outlined.
 - A space's icon is a filled tile in the space's colour holding a white solid glyph, so a space is
-  recognised at sidebar size, which a grey outline folder never was.
+  recognised at sidebar size, which a grey outline folder never was. A space with a picture of its
+  own is that picture, edge to edge on the tile's curve with the picture edge and no colour under it:
+  shrunk onto the colour tile, the colour read as a ring with no meaning (the owner, 12-04). A
+  generated icon is a glyph and keeps the colour tile.
 - A vendor's mark (Claude, Codex, an app) stays the vendor's own drawing. A logo is not ours to
   redraw.
 - A missing glyph fails the build. It never draws a folder in its place, which is how a fallback hid
@@ -1418,7 +1454,11 @@ state change.
   Then each tab gives up its title down to its glyph before the strip scrolls: a scrolled strip puts
   its first tab under the dissolve as a bare "…". A hidden tab's close lies over its end and shows
   only under the pointer, so it takes none of the title's width; the tab showing keeps its close and
-  the start of its name. The agents still working
+  the start of its name. A tab closes on an ×, whatever its close does, as a browser's tabs do; its
+  name and tooltip say whether it deletes (the owner, 12-04). A tab that arrives settles in; one
+  dragged along the strip opens its place as it goes, its neighbours sliding aside as Chrome's do,
+  rather than an accent bar marking a gap that is not there yet. A page's tab spins while it loads,
+  and a right-click is the tab's own menu. The agents still working
   are chips over the session's prompter, and a click on one previews it; a tab dragged to an edge is
   how something becomes part of the user's own layout.
 - A split holds as many panes as the person makes, split right or down and nested as they were made
@@ -1491,6 +1531,9 @@ state change.
   count.
 - The sidebar answers where the user is and what else is available. Keep primary destinations,
   spaces, open items, and contextual actions visually separate.
+- Closing the sidebar closes whatever its column holds, a page's own sections included, and the
+  toggle brings that column back. Redrawing the sections inside the page puts a second sidebar where
+  the closed one was.
 - A control under a space's list acts on that space. "Show all 10" under a space's Sessions opened
   Activity, every space's sessions by time, so the count named one list and the click showed another;
   it now lists the rest of the space's own sessions in place, and Activity keeps its own toggle. For
@@ -1519,6 +1562,11 @@ state change.
   something else, and the page they leave behind is a centred column. Where there is no column to
   take — the sidebar collapsed — the rail stays in the page, where it can still be reached
   (`components/page-nav.tsx`).
+- The Library's column is the same on every section: its name, then its sections pinned under it,
+  then what the section shown narrows by (Files' filters, Memory's sources) under labels of their
+  own. A section behind a ⋯ is a section nobody finds (the owner, 12-04: "I shouldn't have to hit the
+  three dots"). A click in that column while a file is open in the viewer closes the viewer and goes
+  there, because a click that changes only what the viewer covers reads as a dead control.
 - A destination page is left the way it was reached — Home or the lit rail button, a session in the
   sidebar, the column's Back — or with Escape, which goes back to where you were. Its bar is its name
   and nothing else (the owner, 10-05): a × at the bar's far end was one more way out, away from the
@@ -1785,14 +1833,22 @@ state change.
   small code"). A table, inline code, a fenced block, a drawn block and a callout each fill with the
   ink at low alpha (`--stripe`), so the pane under them shows through at whatever the person set it
   to, and over their picture; a surface colour there is a patch of another ground on a pane they
-  thinned. A table is a card in the reading: the card rung's painted curve, no ring, its head and
-  every other row the same tint again, rules between rows. A row's tint that meets the card's edge
-  runs on into its curve: where the scroller stands in from the corner, the band it leaves wears the
-  tint of the row beside it, because a square tint inside a rounded card reads as square corners
-  (the owner, 11-17: "Fix the corners on the tables here"). Its pinned head is the one place the
-  pane's own canvas goes under the tint, and only while rows are scrolled up beneath it, because a
-  tint over passing rows lets them read through. A document's code block is the transcript's panel,
-  its language and copy over the code and the same theme colours, so a fence reads alike in both.
+  thinned. A table is the one exception: it is one card wherever it is
+  drawn, in the transcript, in a document and across Expand's sheet, on the transcript's own face
+  (42-transcript-elements), because a table read beside a code block and a changed-files card is a
+  peer of theirs. Its corner and its clip are one curve, so what scrolls is cut where the face is
+  drawn; its head is a `--fill-2` band and its rows are hairlines inset from both ends, never
+  stripes. The scroller stands half the curve in from the card's top and foot, so its bars never
+  reach a corner, and the band it leaves wears the head's tint. The pinned head is the card's face
+  at full strength under that tint, because a row passing under a see-through head reads through it
+  (the owner, 12-04: the head "overlaps" a row). No word in a head or a cell is ever broken, not at a
+  hyphen either: a short cell such as a time or a region stays on one line, prose wraps between its
+  words, columns grow to fit, and a table too wide for its column scrolls sideways. A row's rule is
+  drawn by its cells, never by a pseudo-element on the row, which the table lays out as one more cell
+  and shifts the body a column right. Its toolbar (Expand, Copy as Markdown or CSV) shows under the
+  pointer in the head's corner, and the last head keeps its width clear so a column's name is never
+  under it. A document's code block is the transcript's panel, its language and copy over the code
+  and the same theme colours, so a fence reads alike in both.
   `styles.test.ts` fails a markdown rule that fills with an opaque token.
 - Charts exist only when a relationship is faster to see than read. Direct-label when possible and
   keep exact values available nearby.
@@ -1828,6 +1884,13 @@ state change.
   the whole file: a picture's thumbnail, a PDF's first page from the pieces of it that page needs,
   the top of a text file, and the mark for anything else. Rows or cards is one choice, remembered, and
   rows are the default, since the pane is most often a narrow column beside a session.
+- A Library item under the pointer lifts on a tint of the ink, not a solid step, in the grid and the
+  list alike and over a page's wall too, where its resting fills go solid (the owner, 12-04: "the
+  background should not be solid… a little transparent"). The dither showing through a hovered item
+  for as long as the pointer is there is the price he chose; at rest the wall rule holds.
+- A list a person re-sorts travels to its new order: each item moves from where it stood to where it
+  lands, on the move token and its spring, and one that was not on screen fades in (the owner, 12-04:
+  "lists of items should animate"). Under Reduce motion the new order is a cut.
 - A file's mark is its own logo, the one a developer already reads a file tree by (Material Icon
   Theme's, vendored in `assets/file-icons`): a `.ts` is the blue TS square, a `package.json` Node's
   hexagon, by the name first and then the extension, and Realm's coarse glyph only where the set has
@@ -1836,10 +1899,16 @@ state change.
   a state, which with a teammate's icon is the only place a hue from the state palette may stand
   for something else.
 - A text file is looked at as text. QuickLook's picture of a page of source is black type on a grey
-  sheet in both faces; the viewer draws it with the documents pane's own read-only editors instead —
-  Markdown rendered, source highlighted with its line numbers — on a sheet as tall as the file. Code
-  and plain text never soft-wrap: they scroll sideways under a gutter that stays put. Prose wraps, and
-  a fence inside it scrolls on its own.
+  sheet in both faces; the viewer draws it with the documents pane's own editors instead. Source is
+  highlighted with its line numbers on a sheet as tall as the file; code and plain text never
+  soft-wrap, and scroll sideways under a gutter that stays put. Markdown is read as a page, not as a
+  card in a pane (the owner, 12-04: "having a card and displaying the rich markdown here is not it"):
+  a column at a reading measure on the stage's own ground, the whole stage scrolling it, and its
+  front-matter folded into one quiet line over the title instead of a fenced block of YAML. A file in
+  the space's folder edits where it is read: a small bar of the six tools a reader reaches for
+  floats over selected text, and the file is written back after a pause through the same lost-update
+  guard as the documents pane. The pane's fixed formatting bar is for a page that is written first;
+  a reader's page shows no tools until there is a selection to act on.
 - In the prompter a file that has no picture is named — its mark, its name, its kind and size — and
   a picture stays the square it was, since there the picture says it is the right file.
 - A browser of files leads with what KIND of thing a file is, as tabs, because that is the first
@@ -1858,6 +1927,11 @@ state change.
   system Share menu. Each is offered only where the desktop bridge has it — a Space that swallows the
   key, or a drag into nothing, is a promise the app would be breaking — and every path is re-gated in
   main, because it comes from the renderer.
+- A control that sends you to the file manager wears the file manager's own icon: the Finder's face,
+  Explorer's folder, read off the machine (`FileManagerMark.tsx`), and Realm's folder only where there
+  is none to read. It is the one full-colour mark in a row of quiet glyphs on purpose: it names the
+  app you are about to be handed to (the owner, 12-04). In a menu it goes on the row that reveals, and
+  in the OS's menu it keeps its colours rather than being inked as a template.
 - A picture of a file earns its place where the picture IS the file. A screenshot, a mockup and a
   frame of video say more than any glyph; a page of source rendered into a 44px square says less
   than the four letters of its extension. The line is also a cost line, and that is not a detail to
@@ -1871,7 +1945,12 @@ state change.
   answer names lands on the stage with the original one step back. Marks drawn on a picture go as a
   copy with the marks in its pixels, so the agent sees what was circled rather than reading where. A
   file nobody can be asked about starts a session in its space at the first question, never at the
-  look. The ground is opaque: at 97% every label in the window ghosted beside the file's name, which
+  look, and that session stays off the space's list until the answer's Save as a session keeps it;
+  a look closed unsaved takes it away. The answer always lands on the surface it was asked from:
+  going to the session is a button, never a jump (the owner, 12-04: "keeping us where we're at").
+  A page of HTML is rendered, not photographed: a study guide fills the stage as the documents pane
+  frames it. Back and forward through the files sit in the head beside the name, on the row that
+  holds the close. The ground is opaque: at 97% every label in the window ghosted beside the file's name, which
   reads as noise rather than context.
 - Measure what every source can report. A metric only some sources emit becomes a chart of which
   source reports it rather than of the thing it names — and where a figure genuinely cannot be

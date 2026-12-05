@@ -1,3 +1,12 @@
+// Goal became a mode beside Build, Plan and Ask, one at a time. A session saved in Plan or Ask with
+// a goal not yet finished reopens in Goal, on the permission that asks each time. Idempotent: the
+// second run finds no session left in a read-only mode with such a goal.
+const goalModeMigration = `
+  UPDATE sessions SET permission_mode = 'default'
+  WHERE permission_mode IN ('plan', 'ask')
+    AND id IN (SELECT session_id FROM session_goals WHERE status IN ('active', 'paused', 'blocked', 'budget_limited'));
+`;
+
 export const migrations: string[] = [
   // v1
   `
@@ -1401,6 +1410,7 @@ export const migrations: string[] = [
     profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
     seen_at INTEGER NOT NULL);
   `,
+  goalModeMigration,
   // Cloud hosts: a machine Realm made on the user's own cloud account (GCP, AWS or Blaxel) to run a
   // headless realm-server for cloud sessions. A row is the only record on this Mac that a billed
   // resource exists, so losing one leaves a host running that nothing will ever stop: deleting a
@@ -1426,3 +1436,10 @@ export const migrations: string[] = [
   CREATE UNIQUE INDEX IF NOT EXISTS cloud_hosts_ref ON cloud_hosts(provider, provider_ref) WHERE provider_ref IS NOT NULL;
   `,
 ];
+
+/** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
+ *  database that lacks one. `openDatabase` records it as applied without running it: SQL alone cannot
+ *  skip a statement that names a missing column. */
+export const migrationReads = new Map<string, [string, string][]>([
+  [goalModeMigration, [["sessions", "permission_mode"], ["session_goals", "status"]]],
+]);

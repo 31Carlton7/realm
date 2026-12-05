@@ -11,6 +11,8 @@ declare const CSS: {
  *  and canvas can parse neither. */
 const PAINT_INPUTS: readonly PropertyDefinition[] = [
   { name: "--sq-fill", syntax: "<color>", initialValue: "transparent", inherits: false },
+  /* A raised control's lit top edge (squircle-paint.js): drawn on the curve, fading round the corners. */
+  { name: "--sq-light", syntax: "<color>", initialValue: "transparent", inherits: false },
   { name: "--sq-ring", syntax: "<color>", initialValue: "transparent", inherits: false },
   { name: "--sq-ring-w", syntax: "<length>", initialValue: "0px", inherits: false },
   /* `top` leaves the ring's top edge out — a tab stacked under another, whose top is a join inside

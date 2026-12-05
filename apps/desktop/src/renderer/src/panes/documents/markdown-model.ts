@@ -78,7 +78,7 @@ export const DocumentImage = Image.extend<ImageOptions & { resolveSrc: (src: str
  */
 export const TABLE_EXTENSIONS = [
   Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
-];
+] as const;
 
 export const docSchema: Schema = getSchema([StarterKit, Image.configure({ inline: true }), ...TABLE_EXTENSIONS, RawBlock]);
 

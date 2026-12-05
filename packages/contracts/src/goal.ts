@@ -24,9 +24,10 @@ import { IdSchema } from "./entities";
  * What is NOT carried over: Codex's wording. The prose below is Realm's own, and the templates say
  * what Realm's agents need to hear rather than what another product's model was tuned against.
  *
- * Goal mode is orthogonal to the Build/Plan/Ask axis, and deliberately so: a goal is an objective,
- * not a permission. A session can pursue one in any mode, and `permissionMode` is untouched by all
- * of this — which is also why the goal is its own row rather than another value on that field.
+ * Goal is one of the prompter's modes, beside Build, Plan and Ask, and only one of them is ever in
+ * force: a goal works, so it runs on Build's permission, and Plan or Ask taking the session drops it.
+ * The goal is still its own row rather than a value of `permissionMode`, because what it holds is an
+ * objective and a budget, not a permission.
  */
 
 /**
@@ -55,6 +56,11 @@ export type GoalStatus = z.infer<typeof GoalStatusSchema>;
 /** The statuses a resume can lift. Terminal ones are not on the list: a completed goal is finished,
  *  and an abandoned one is a decision rather than a pause. */
 export const RESUMABLE_GOAL_STATUSES: readonly GoalStatus[] = ["paused", "blocked", "budget_limited"];
+
+/** Whether this goal keeps its session in Goal mode: any goal that is not finished, so a paused or
+ *  blocked one still owns the prompter until it is resumed, marked done or dropped. */
+export const holdsGoalMode = (goal: { status: GoalStatus } | null | undefined): boolean =>
+  !!goal && (goal.status === "active" || RESUMABLE_GOAL_STATUSES.includes(goal.status));
 
 export const GoalSchema = z.object({
   sessionId: IdSchema,

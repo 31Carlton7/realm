@@ -16,7 +16,7 @@ import { createStore, useStore, type StoreApi } from "zustand";
 import { EMPTY_TRAIL, pushStop, settleStop, stepTarget, type WindowStop, type WindowTrail } from "./window-trail";
 import { parseSpaceScreens, sameScreen, screensSettingKey, type SpaceScreen, type SpaceScreens } from "./space-screens";
 import {
-  allItems, closeItem as layoutClose, closeLeaf as layoutCloseLeaf, emptyLayout, moveTab as layoutMoveTab, openInSidePane as layoutOpenInSidePane, equalizeSplit as layoutEqualize, findLeaf, findLeafOfItem, findPanel, itemIdOfLeaf, openItem as layoutOpen, sideTabsOf, tabOwner, updateSizes, AgentKindSchema, LayoutSchema, modeWireValue, sessionModeOf,
+  allItems, closeItem as layoutClose, closeLeaf as layoutCloseLeaf, emptyLayout, moveTab as layoutMoveTab, openInSidePane as layoutOpenInSidePane, equalizeSplit as layoutEqualize, findLeaf, findLeafOfItem, findPanel, itemIdOfLeaf, openItem as layoutOpen, sideTabsOf, tabOwner, updateSizes, AgentKindSchema, LayoutSchema, modeWireValue, sessionModeOf, holdsGoalMode,
   lectureWrapUpPrompt, localDateStamp, sessionEvent,
   groupsFromLayout, SpaceGroupsSchema,
   besidePane, clampPanelShare, columnOf, firstPaneLeaf, normalizeView, openBesideInView, parseStoredView, primaryLeaves, pruneView, rememberSidePane, showInView, splitEmptyInView, viewFromGroups, withoutItem, type BesideEdge, type Room, type StoredView, type WindowView,
@@ -82,7 +82,10 @@ export type UpdateItemInput = { id: string; title?: string; pinned?: boolean; ar
 export type CreateSessionInput = { spaceId: string; agentKind: AgentKind; projectId?: string | null; environmentId?: string | null; model?: string | null; effort?: string | null; permissionMode?: string; title?: string;
   /** Plan 13 W2 (⌘⇧↩): record `dispatchedBy: { kind: "user-dispatch" }` on the row — the Tasks
    *  lens's seam. The only origin a client may claim; the agent origins are server-recorded. */
-  userDispatched?: boolean };
+  userDispatched?: boolean;
+  /** No item in the space's list until it is kept (`keepSession`): the quick chat's and the media
+   *  viewer's question sessions. */
+  unlisted?: boolean };
 
 /** `mcp.add` params, minus the wire's own defaulting — undefined fields simply aren't sent. */
 export type AddMcpServerInput = {
@@ -1685,6 +1688,10 @@ export type AppState = TeammatesSlice & {
    *  Not persisted: after a restart a session already in Plan or Ask returns to `default`, which is
    *  the safe direction to be wrong in. */
   planReturn: Record<string, string>;
+  /** Sessions put in Goal mode with no objective yet, by session id: the next message sent becomes
+   *  the goal. Once a goal starts, the goal itself holds the mode (`holdsGoalMode`). Not persisted:
+   *  an empty Goal mode has nothing in it to lose. */
+  goalArmed: Record<string, true>;
   /** Git working-tree summaries by cwd; null = known non-repo. Refreshed event-driven only (session
    *  status transitions to idle/error, space activation, session open) — never polled. */
   gitInfo: Record<string, GitInfo | null>;
@@ -2376,6 +2383,10 @@ export type AppState = TeammatesSlice & {
    *  window to that profile first. False when its space holds no item for that session, so a caller
    *  with a fallback can take it. */
   revealSession(sessionId: string, spaceId: string | null): Promise<boolean>;
+  /** Bring a session's request into view: a sub-agent's on its card in its lead's Agents tab, where
+   *  the count on the lead's row also goes; anything else, or a sub-agent whose lead this window does
+   *  not hold, in its own pane. False when neither landed. */
+  revealRequest(sessionId: string, spaceId: string | null): Promise<boolean>;
   /** Load (or catch up) a session's transcript. A first open reads from the end (`transcript-paging.ts`):
    *  the last screenful first, drawn as soon as it lands, then the rest of the tail in front of it,
    *  which is when the promise settles. After that, events after the last known seq are fetched and
@@ -2845,6 +2856,9 @@ export type AppState = TeammatesSlice & {
   detachViewerFile(path: string): void;
   /** Aim the viewer's prompter at a session, or at "new": a session its next send makes. */
   setViewerTarget(target: string | null): void;
+  /** Keep the session the viewer's first question made in its space's list, where it was unlisted;
+   *  with `open`, close the viewer and go to it. The viewer stays up otherwise. */
+  saveViewerSession(open: boolean): Promise<void>;
   /** The agent and model the viewer's prompter will make a session with, while it has none. */
   pickViewerAgent(agentKind: AgentKind, model: string | null): void;
   /** The level, fast mode or permission set on the viewer's prompter while it has no session: held
@@ -2990,6 +3004,9 @@ export type AppState = TeammatesSlice & {
   /** A view an MCP server drew for one of the session's tool calls, as a tab of the session's side
    *  pane — the one it has, or a new one. Never a split: a view is the session's, not the layout's. */
   openAppView(sessionId: string, view: AppViewRef): Promise<void>;
+  /** Everything the session made, as a Library tab of its side pane narrowed to it: the session
+   *  summary's See all. One tab per session, found by its refId. */
+  openSessionOutputs(sessionId: string): Promise<void>;
   /** A teammate's page: its chat (the home session, made now when it has none) wherever it is, with
    *  its computer beside it the first time it is opened. */
   openTeammate(id: string): Promise<void>;
@@ -3970,6 +3987,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const holdViewerSession = () => {
       const id = viewerOwner();
       if (id && !get().transcripts[id]) get().run(() => get().openSession(id));
+    };
+    /** A look that ends with its question's session never saved takes the session with it, as a quick
+     *  chat closed unkept does: it has no item to be found by, and keeping it would be litter. */
+    const discardUnsavedViewerSession = (v: ViewerState) => {
+      if (v.started && v.saved === false) void api.deleteSession(v.started).catch(() => {});
     };
     /** The quick chat's row, and the peek's for the same reason: a peek may be another profile's. The
      *  viewer's too — the Library's files come from every space, and its prompter asks the session one
@@ -5229,6 +5251,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       trailHeld++;
       try { return await fn(); } finally { if (--trailHeld === 0) { noteStop(); queueScreenNote(); } }
     };
+    /** A sub-agent's request, opened on its card in its lead's Agents tab. False for a session that is
+     *  nobody's sub-agent, or whose lead this window does not hold. */
+    const revealLead = async (sessionId: string): Promise<boolean> => {
+      const child = get().sessions[sessionId] ?? get().allSessions[sessionId];
+      const leadId = child?.dispatchedBy && CHILD_ORIGINS.has(child.dispatchedBy.kind) ? child.dispatchedBy.sessionId : null;
+      const lead = leadId ? get().sessions[leadId] ?? get().allSessions[leadId] : undefined;
+      if (!lead || !await get().revealSession(lead.id, lead.spaceId)) return false;
+      await get().openAgentsTab(lead.id, { childId: sessionId });
+      return true;
+    };
 
     /** Toast ids, per window: the id is what a toast's timer and its exit are keyed to. */
     let toastSeq = 0;
@@ -5252,7 +5284,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       laya: null,
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
-      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
+      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
@@ -6762,6 +6794,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async startGoal(sessionId, objective, tokenBudget = null) {
         const { goal } = await api.goalStart(sessionId, objective, tokenBudget);
         get().applyGoalChanged({ sessionId, goal });
+        const { [sessionId]: _started, ...goalArmed } = get().goalArmed;
+        set({ goalArmed });
       },
       async setGoalStatus(sessionId, status, note = null) {
         const { goal } = await api.goalSet(sessionId, status, note);
@@ -7400,7 +7434,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       async setSessionOptions(id, o) { mergeSession(await api.setSessionOptions(id, o)); },
       /**
-       * Build ⇄ Plan ⇄ Ask.
+       * Build ⇄ Plan ⇄ Ask ⇄ Goal, one at a time.
+       *
+       * Goal runs on Build's permission, so choosing it comes back from Plan or Ask the way Build
+       * does, and then waits for an objective (`goalArmed`). Leaving Goal drops an unfinished goal,
+       * exactly as the strip's Drop does: a goal that went on behind Plan would be two modes at once.
        *
        * The three are one axis in the prompter, but Plan and Ask still travel on the wire as
        * `permissionMode` (the only channel the adapters read the axis on). So a session in either has
@@ -7421,15 +7459,23 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setSessionMode(id, mode) {
         const s = get().sessions[id];
         if (!s) return;
+        const { [id]: wasArmed, ...goalArmed } = get().goalArmed;
+        if (mode === "goal") {
+          if (!holdsGoalMode(get().goals[id])) set({ goalArmed: { ...goalArmed, [id]: true } });
+        } else {
+          if (wasArmed) set({ goalArmed });
+          if (holdsGoalMode(get().goals[id])) await get().clearGoal(id);
+        }
+        const axis = mode === "goal" ? "build" : mode;
         const from = sessionModeOf(s.permissionMode);
-        if (from === mode) return;
+        if (from === axis) return;
         // The park is for agents whose read-only modes REPLACE a real permission axis (Claude, Codex —
         // the kinds Realm can set a permission mode on at all). An ACP agent's Plan and Ask are its
         // own modes: there is no chosen permission to preserve, so leaving returns the row to its
         // resting "default" — parking would fabricate Claude-shaped semantics on an agent that never
         // had them.
         const parks = AGENT_SUPPORTS_PERMISSION_MODES[s.agentKind];
-        const wire = modeWireValue(mode);
+        const wire = modeWireValue(axis);
         if (wire !== null) {
           // Only from Build is `s.permissionMode` a permission; from the other read-only mode it is
           // that mode's own wire value, and parking it would lose the real one.
@@ -8256,6 +8302,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (files.length === 0) return;
         const sessionId = input.sessionId && reachableSession(input.sessionId) ? input.sessionId : null;
         const focused = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const before = get().viewer;
+        if (before) discardUnsavedViewerSession(before);
         set({ viewer: {
           look: ++looks,
           files: [...files], index: Math.max(0, Math.min(input.index ?? 0, files.length - 1)),
@@ -8272,7 +8320,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         else set({ viewer: { ...v, files: [...v.files.slice(0, v.index + 1), file, ...v.files.slice(v.index + 1)], index: v.index + 1, detached: null, marking: null } });
         holdViewerSession();
       },
-      closeViewer() { if (get().viewer) set({ viewer: null }); },
+      closeViewer() {
+        const v = get().viewer;
+        if (!v) return;
+        set({ viewer: null });
+        discardUnsavedViewerSession(v);
+      },
       async loadVoicePrefs() { set({ voicePrefs: readVoicePrefs(await api.getSetting(VOICE_PREFS_KEY)) }); },
       async setVoicePrefs(patch) {
         const next = readVoicePrefs({ ...get().voicePrefs, ...patch });
@@ -8305,6 +8358,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       setViewerMarks(marking) { const v = get().viewer; if (v) set({ viewer: { ...v, marking } }); },
       detachViewerFile(path) { const v = get().viewer; if (v) set({ viewer: { ...v, detached: path } }); },
       setViewerTarget(target) { const v = get().viewer; if (v) set({ viewer: { ...v, target } }); },
+      async saveViewerSession(open) {
+        const v = get().viewer;
+        const id = v?.started, spaceId = v?.spaceId;
+        if (!v || !id || !spaceId) return;
+        if (!v.saved) {
+          const { session } = await api.keepSession(id, spaceId);
+          mergeSession(session);
+          const now = get().viewer;
+          if (now?.look === v.look) set({ viewer: { ...now, saved: true } });
+          if (inProfile(spaceId)) await loadSpaceItems(spaceId);
+        }
+        if (!open) return;
+        get().closeViewer();
+        await get().revealSession(id, spaceId);
+      },
       pickViewerAgent(agentKind, model) {
         const v = get().viewer;
         if (v) set({ viewer: { ...v, pick: { ...(v.pick ?? draftRun(agentKind)), agentKind, model } } });
@@ -8326,7 +8394,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const sid = home && get().spaces.some((sp) => sp.id === home) ? home : get().activeSpaceId;
           if (!sid) return;
           const agentKind = v.pick?.agentKind ?? get().lastAgentKind ?? FALLBACK_AGENT;
-          const created = await api.createSession({ spaceId: sid, agentKind, model: v.pick?.model ?? null, effort: v.pick?.effort ?? null,
+          const created = await api.createSession({ spaceId: sid, agentKind, model: v.pick?.model ?? null, effort: v.pick?.effort ?? null, unlisted: true,
             ...(v.pick?.permissionMode ? { permissionMode: v.pick.permissionMode } : {}) });
           // Fast mode is a column a session is made without: set before the send starts the agent, which
           // reads the row, so the first answer is already a fast one.
@@ -8337,8 +8405,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // The viewer's own from here — of this file and of every other with nobody to ask — and held
           // at once, so a second send while the first is in flight asks the same session.
           const now = get().viewer;
-          if (now) set({ viewer: { ...now, started: sessionId, spaceId: sid, target: now.target === "new" ? sessionId : now.target } });
-          await loadSpaceItems(sid);
+          if (now) set({ viewer: { ...now, started: sessionId, saved: false, spaceId: sid, target: now.target === "new" ? sessionId : now.target } });
         }
         if (!get().transcripts[sessionId]) await get().openSession(sessionId);
         const kind = get().sessions[sessionId]?.agentKind ?? v.pick?.agentKind ?? FALLBACK_AGENT;
@@ -8721,6 +8788,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const created = await api.createItem(sid, "app-view", `${view.serverName} · ${view.tool}`, view.viewId);
           itemId = created.id;
         }
+        if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
+        await adoptItem(sid, itemId, null, { sessionId });
+      },
+      async openSessionOutputs(sessionId) {
+        const sid = get().sessions[sessionId]?.spaceId ?? get().allSessions[sessionId]?.spaceId;
+        if (!sid) return;
+        let itemId = get().items.find((i) => i.kind === "outputs" && i.refId === sessionId)?.id;
+        if (!itemId) itemId = (await api.createItem(sid, "outputs", "Outputs", sessionId)).id;
         if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
         await adoptItem(sid, itemId, null, { sessionId });
       },
@@ -9226,18 +9301,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ keyboardFor: { sessionId, n: (get().keyboardFor?.n ?? 0) + 1 } });
         return true;
       }); },
+      async revealRequest(sessionId, spaceId) {
+        return await revealLead(sessionId) || await get().revealSession(sessionId, spaceId);
+      },
       async openNotificationTarget(n) {
         // Read first, before anything moves: the row is read because the user clicked it, not because
         // a landing turned out to be reachable.
         if (n.readAt === null) await get().markNotificationsRead([n.id]);
         // A row that names a session is about that session's pane; `permission` goes through
         // jumpToPermission because putting the pane in the focused leaf is what pops its card open.
-        // A sub-agent's request is answered on its card in its lead's Agents tab, where the sidebar's
-        // count on the lead's row also goes. A lead this window does not hold leaves the child's own pane.
-        const child = n.category === "permission" && n.sessionId !== null ? get().sessions[n.sessionId] ?? get().allSessions[n.sessionId] : undefined;
-        const leadId = child?.dispatchedBy && CHILD_ORIGINS.has(child.dispatchedBy.kind) ? child.dispatchedBy.sessionId : null;
-        const lead = leadId ? get().sessions[leadId] ?? get().allSessions[leadId] : undefined;
-        if (lead && await get().revealSession(lead.id, lead.spaceId)) { await get().openAgentsTab(lead.id, { childId: child!.id }); return; }
+        // A sub-agent's request goes to its lead's Agents tab (`revealRequest`).
+        if (n.category === "permission" && n.sessionId !== null && await revealLead(n.sessionId)) return;
         const landed = n.sessionId !== null && (n.category === "permission"
           ? await get().jumpToPermission(n.sessionId)
           : await get().revealSession(n.sessionId, n.spaceId));

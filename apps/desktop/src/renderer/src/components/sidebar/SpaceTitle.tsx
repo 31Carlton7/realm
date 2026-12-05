@@ -44,6 +44,7 @@ export function SpaceTitle() {
       ) : (
         <h2 className="sb-space-head" aria-label={space.name}>
           <button type="button" className="sb-space-open" aria-label={`Open ${space.name}`} title={`Open the page for ${space.name}`}
+            data-tip-start
             onClick={() => openSpacePage(space.id)}>
             {icon}
             <span className="sb-space-name">{space.name}</span>

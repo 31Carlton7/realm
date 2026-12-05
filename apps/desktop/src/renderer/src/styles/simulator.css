@@ -187,7 +187,7 @@
 .sim-live { display: flex; align-items: center; gap: 8px; max-width: 100%; margin: 0; padding: 2px 2px 2px 12px;
   color: var(--ink-2); font-size: var(--t-meta); line-height: var(--t-meta-line); }
 /* A `btn sm` in the pill takes the pill's curve, so the two corners stay concentric. */
-:is(.sim-live, .sim-recording) > .btn { flex: none; border-radius: var(--r-pill); corner-shape: round; }
+:is(.sim-live, .sim-recording) > .btn { --btn-r: var(--r-pill); flex: none; border-radius: var(--r-pill); corner-shape: round; }
 /* ── Recording the device for Laya ──
    Under the device, the toolbar's counterpart (LayaRecord.tsx). What it records is the person's use of
    the app on the device, so it sits with the device, where it has the room to say so in words — the

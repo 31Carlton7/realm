@@ -135,7 +135,10 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
     step,
   }), [itemId, step]);
 
-  useEffect(() => { setActive(0); }, [hits]);
+  // New hits start at the first row. Reset during render: an effect runs after the rows are drawn,
+  // and would take back an arrow pressed on them in between.
+  const [activeHits, setActiveHits] = useState(hits);
+  if (activeHits !== hits) { setActiveHits(hits); setActive(0); }
 
   const pickHit = (hit: SessionSearchHit) => {
     if (hit.sessionId === sessionId) { setScope("session"); setFocusTick((n) => n + 1); return; }
