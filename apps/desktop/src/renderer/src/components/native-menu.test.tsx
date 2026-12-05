@@ -114,6 +114,8 @@ describe("Menu as an OS menu", () => {
       { id: "1", label: "Show", enabled: true, icon: face, iconColor: true },
     ]);
     expect(await rows(null)).toEqual([{ id: "0", label: "Reveal", enabled: true }, { id: "1", label: "Show", enabled: true }]);
+    // No picture, no `icon` on a bare row at all: the drawn menu holds a column open for any.
+    expect(fileManagerRowIcon()).toEqual({});
     resetFileManagerIcon();
   });
 
