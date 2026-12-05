@@ -24,8 +24,11 @@ import { TableCard, TableWords } from "./table-card";
  * (measured at 72% of lines on this repo's own docs). Replacing the document with the parsed nodes
  * themselves keeps identity intact, so only edited blocks are ever re-serialized.
  */
-export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = false, root = null, path = "" }: {
+export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = false, root = null, path = "", toolbar = "bar" }: {
   text: string; onChange: (markdown: string) => void;
+  /** The pane's formatting bar over the page, or a small bar floating over selected text for a page
+   *  that is read first and edited second (the media viewer's Markdown). */
+  toolbar?: "bar" | "floating";
   /** The space folder and the document's path under it, which a relative picture is drawn from. */
   root?: string | null; path?: string;
   /** Drawn the same, taking no edits and offering no toolbar: a file outside the space. */
@@ -109,7 +112,8 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
   if (!editor) return <div className="documents-rich" ref={host} />;
   return (
     <div className="documents-rich" ref={host}>
-      {!readOnly && <RichToolbar editor={editor} root={root} path={path} />}
+      {!readOnly && toolbar === "bar" && <RichToolbar editor={editor} root={root} path={path} />}
+      {!readOnly && toolbar === "floating" && <FloatingToolbar editor={editor} />}
       {/* The class is load-bearing, not decorative. `EditorContent` renders a plain wrapper div
           between this flex column and the ProseMirror element that actually scrolls, and a wrapper
           with no `flex`/`min-height` sizes to its CONTENT — so the scroller inside it was never
@@ -128,6 +132,15 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
 
 type Ed = NonNullable<ReturnType<typeof useEditor>>;
 
+/** Wraps the selection in the link, edits the one under the caret, or writes the address as its own link. An empty address removes a link. */
+function applyLink(editor: Ed, href: string): boolean {
+  const chain = editor.chain().focus();
+  if (href === "") return chain.extendMarkRange("link").unsetLink().run();
+  if (editor.isActive("link")) return chain.extendMarkRange("link").setLink({ href }).run();
+  if (!editor.state.selection.empty) return chain.setLink({ href }).run();
+  return chain.insertContent({ type: "text", text: href, marks: [{ type: "link", attrs: { href } }] }).run();
+}
+
 function RichToolbar({ editor, root, path }: { editor: Ed; root: string | null; path: string }) {
   const linkButton = useRef<HTMLButtonElement>(null);
   /** The address the link field opens on: the link under the caret, or empty. Null while it is closed. */
@@ -138,14 +151,6 @@ function RichToolbar({ editor, root, path }: { editor: Ed; root: string | null; 
       <Icon name={icon} size={16} />
     </button>
   );
-  /** Wraps the selection in the link, edits the one under the caret, or writes the address as its own link. An empty address removes a link. */
-  const applyLink = (href: string): boolean => {
-    const chain = editor.chain().focus();
-    if (href === "") return chain.extendMarkRange("link").unsetLink().run();
-    if (editor.isActive("link")) return chain.extendMarkRange("link").setLink({ href }).run();
-    if (!editor.state.selection.empty) return chain.setLink({ href }).run();
-    return chain.insertContent({ type: "text", text: href, marks: [{ type: "link", attrs: { href } }] }).run();
-  };
   /** The picture is linked where it is, relative to this document; nothing is copied into the space. */
   const insertPicture = async () => {
     const picked = (await window.realm.pickFiles()).find((f) => f.mime.startsWith("image/"));
@@ -176,7 +181,94 @@ function RichToolbar({ editor, root, path }: { editor: Ed; root: string | null; 
         <Icon name="image" size={16} />
       </button>
       {btn("Code block", "terminal", editor.isActive("codeBlock"), () => editor.chain().toggleCodeBlock().run())}
-      {linking !== null && <LinkPopover anchorRef={linkButton} initial={linking} onApply={applyLink} onClose={() => setLinking(null)} />}
+      {linking !== null && <LinkPopover anchorRef={linkButton} initial={linking} onApply={(href) => applyLink(editor, href)} onClose={() => setLinking(null)} />}
+    </div>
+  );
+}
+
+/** The heading the floating bar's H button moves the block to next: none, then 1, 2, 3, and back. */
+export function nextHeadingLevel(current: number | null): 1 | 2 | 3 | null {
+  if (current === null) return 1;
+  return current >= 3 ? null : (current + 1) as 2 | 3;
+}
+
+/**
+ * A small bar over selected text: bold, italic, heading, list, link and code, edited where the words
+ * are. It shows while there is a selection in the focused editor (or its link field is open), and sits
+ * above the selection's first line, inside the editor's own box, so it moves with the page.
+ * Its buttons take the press without taking focus, so the selection they act on is still there.
+ */
+function FloatingToolbar({ editor }: { editor: Ed }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const linkButton = useRef<HTMLButtonElement>(null);
+  const [linking, setLinking] = useState<string | null>(null);
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  /** Where the bar last stood: the link field takes focus from the editor, and the bar stays put under it. */
+  const lastAt = useRef<{ left: number; top: number } | null>(null);
+  if (at) lastAt.current = at;
+  // Re-rendered on every transaction, so the pressed state follows the caret.
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    // Against the editor TipTap destroys across a commit (see the load effect above), nothing here.
+    if (editor.isDestroyed) return;
+    const place = () => {
+      setTick((n) => n + 1);
+      const { selection } = editor.state;
+      const host = bar.current?.parentElement;
+      // The selection is read first: the view exists once there is one to read, not before.
+      if (!host || selection.empty || !editor.isFocused) { setAt(null); return; }
+      const start = editor.view.coordsAtPos(selection.from);
+      const end = editor.view.coordsAtPos(selection.to);
+      const box = host.getBoundingClientRect();
+      const width = bar.current?.offsetWidth ?? 0;
+      const mid = start.top === end.top ? (start.left + end.right) / 2 : start.left + width / 2;
+      const left = Math.min(Math.max(mid - box.left - width / 2, 8), box.width - width - 8);
+      setAt({ left, top: start.top - box.top - (bar.current?.offsetHeight ?? 0) - 8 });
+    };
+    editor.on("transaction", place);
+    editor.on("focus", place);
+    editor.on("blur", place);
+    // Whatever scrolls the page under the bar — the editor's own scroller or one around it.
+    window.addEventListener("scroll", place, { capture: true, passive: true });
+    return () => {
+      editor.off("transaction", place);
+      editor.off("focus", place);
+      editor.off("blur", place);
+      window.removeEventListener("scroll", place, { capture: true });
+    };
+  }, [editor]);
+
+  const heading = ([1, 2, 3] as const).find((level) => editor.isActive("heading", { level })) ?? null;
+  const btn = (label: string, icon: Parameters<typeof Icon>[0]["name"], active: boolean, run: () => void) => (
+    <button type="button" className="icon-btn" aria-label={label} aria-pressed={active} title={label}
+      onMouseDown={(e) => e.preventDefault()} onClick={run}>
+      <Icon name={icon} size={16} />
+    </button>
+  );
+  const place = at ?? (linking !== null ? lastAt.current : null);
+  return (
+    <div ref={bar} className="documents-float-toolbar" role="toolbar" aria-label="Formatting" aria-hidden={!place}
+      data-shown={place ? true : undefined} style={place ? { left: place.left, top: place.top } : undefined}>
+      {btn("Bold", "bold", editor.isActive("bold"), () => editor.chain().focus().toggleBold().run())}
+      {btn("Italic", "italic", editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run())}
+      <button type="button" className="icon-btn documents-h" aria-label="Heading" aria-pressed={heading !== null} title="Heading"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          const next = nextHeadingLevel(heading);
+          if (next === null) editor.chain().focus().setParagraph().run();
+          else editor.chain().focus().setHeading({ level: next }).run();
+        }}>
+        {heading === null ? "H" : `H${heading}`}
+      </button>
+      {btn("Bulleted list", "list", editor.isActive("bulletList"), () => editor.chain().focus().toggleBulletList().run())}
+      <button ref={linkButton} type="button" className="icon-btn" aria-label="Link" aria-pressed={editor.isActive("link")} title="Link"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setLinking((editor.getAttributes("link").href as string | undefined) ?? "")}>
+        <Icon name="link" size={16} />
+      </button>
+      {btn("Code", "sourceCode", editor.isActive("code"), () => editor.chain().focus().toggleCode().run())}
+      {linking !== null && <LinkPopover anchorRef={linkButton} initial={linking} onApply={(href) => applyLink(editor, href)} onClose={() => setLinking(null)} />}
     </div>
   );
 }

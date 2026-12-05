@@ -43,7 +43,7 @@ describe("ViewerText", () => {
   it("renders Markdown as the pane's rich view", async () => {
     vi.stubGlobal("realm", { files: { readText: vi.fn(async () => ({ ok: true, text: "# Atlas\n\nA line.\n" })) } });
     const { container } = render(<ViewerText path="/x/README.md" view="markdown" version={1} onBackdrop={() => {}} fallback={<p>picture</p>} />);
-    await waitFor(() => expect(container.querySelector(".media-viewer-doc .documents-rich-surface h1")?.textContent).toBe("Atlas"), { timeout: 4000 });
+    await waitFor(() => expect(container.querySelector(".viewer-md .documents-rich-surface h1")?.textContent).toBe("Atlas"), { timeout: 4000 });
   });
 
   it("shows the picture when the file is not text after all", async () => {

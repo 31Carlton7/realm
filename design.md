@@ -1888,10 +1888,16 @@ state change.
   a state, which with a teammate's icon is the only place a hue from the state palette may stand
   for something else.
 - A text file is looked at as text. QuickLook's picture of a page of source is black type on a grey
-  sheet in both faces; the viewer draws it with the documents pane's own read-only editors instead —
-  Markdown rendered, source highlighted with its line numbers — on a sheet as tall as the file. Code
-  and plain text never soft-wrap: they scroll sideways under a gutter that stays put. Prose wraps, and
-  a fence inside it scrolls on its own.
+  sheet in both faces; the viewer draws it with the documents pane's own editors instead. Source is
+  highlighted with its line numbers on a sheet as tall as the file; code and plain text never
+  soft-wrap, and scroll sideways under a gutter that stays put. Markdown is read as a page, not as a
+  card in a pane (the owner, 12-04: "having a card and displaying the rich markdown here is not it"):
+  a column at a reading measure on the stage's own ground, the whole stage scrolling it, and its
+  front-matter folded into one quiet line over the title instead of a fenced block of YAML. A file in
+  the space's folder edits where it is read: a small bar of the six tools a reader reaches for
+  floats over selected text, and the file is written back after a pause through the same lost-update
+  guard as the documents pane. The pane's fixed formatting bar is for a page that is written first;
+  a reader's page shows no tools until there is a selection to act on.
 - In the prompter a file that has no picture is named — its mark, its name, its kind and size — and
   a picture stays the square it was, since there the picture says it is the right file.
 - A browser of files leads with what KIND of thing a file is, as tabs, because that is the first

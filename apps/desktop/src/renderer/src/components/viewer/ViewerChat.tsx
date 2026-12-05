@@ -13,6 +13,7 @@ import { PopoverSurface } from "../Popover";
 import { AnswerInPlace } from "../AnswerInPlace";
 import { composeMarks, markedName } from "./markup";
 import { ViewerShowContext } from "./open";
+import { textViewFor } from "./ViewerText";
 
 const NO_ATTACHMENTS: PickedAttachment[] = [];
 const NOOP = () => {};
@@ -179,7 +180,7 @@ export function ViewerChat({ viewer, file, size, onSettled }: {
           <p className="media-viewer-waiting">{owner ? `Your question goes to ${owner.title} when the turn it is on ends.` : "Your question goes out when the current turn ends."}</p>
         )}
         <Composer compact unsaved={!owner} session={session} status={status} gitInfo={null} hero={false} spaceName=""
-          placeholder={`Ask about ${name}, or ask for a change`}
+          placeholder={textViewFor(file.path) === "markdown" ? `Ask about ${name} and where it came from, or ask for an edit` : `Ask about ${name}, or ask for a change`}
           onOpenDiff={NOOP} draft={draft} onDraftChange={(t) => setDraft(VIEWER_SLOT, t)}
           attachments={attachments}
           onAttachPick={() => run(() => attachFromPicker(VIEWER_SLOT))}

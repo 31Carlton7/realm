@@ -67,8 +67,8 @@
   /* Code review: the page's column, a request's summary, its diffs and its tree, and the line
      comments waiting in Submit review */
   .cr-col-body, .cr-summary, .cr-diffs, .cr-tree-rows, .cr-pending,
-  /* the media viewer's zoomed picture, whose bars are where it is in the picture */
-  .media-viewer-canvas[data-pans],
+  /* the media viewer's zoomed picture, whose bars are where it is in the picture, and its Markdown page */
+  .media-viewer-canvas[data-pans], .media-viewer-read,
   /* the Library's memory: its list, and the memory being read */
   .memory-rows, .memory-reader-scroll
 ) { scrollbar-width: thin; }

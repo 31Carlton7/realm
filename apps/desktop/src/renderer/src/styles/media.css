@@ -184,20 +184,44 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-note { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 46ch;
   text-align: center; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .media-viewer-glyph { color: var(--ink-3); }
-/* A text file: the documents pane's own view of it — rendered Markdown, highlighted source with its
-   line numbers — on a sheet of the app's surface, under the object's edge and shadow (a file is a thing
-   picked up). As tall as the file and capped at the stage, where its own editor scrolls; source takes
-   the stage's width, prose a reading measure. */
+/* Source: the documents pane's code editor on a sheet of the app's surface, under the object's edge
+   and shadow (a file is a thing picked up), as tall as the file and capped at the stage, where its own
+   editor scrolls. */
 .media-viewer-text { justify-content: center; padding: 0 24px 12px; }
 .media-viewer-doc { display: flex; flex-direction: column; width: min(100%, 1240px); min-height: 0; max-height: 100%;
   overflow: hidden; border-radius: var(--r-float); corner-shape: var(--corner-xl); background: var(--canvas);
   box-shadow: var(--rl-object-shadow); }
-.media-viewer-doc[data-view="markdown"] { width: min(100%, 820px); }
-.media-viewer-doc :is(.documents-code, .documents-rich) { display: flex; flex-direction: column; height: auto; min-height: 0; }
+.media-viewer-doc .documents-code { display: flex; flex-direction: column; height: auto; min-height: 0; }
 .media-viewer-doc .documents-code .cm-editor { flex: 0 1 auto; height: auto; min-height: 0; }
 .media-viewer-doc .documents-code .cm-scroller { min-height: 0; }
-.media-viewer-doc .documents-rich-scroll { flex: 0 1 auto; }
-.media-viewer-doc .documents-rich-surface { padding: 24px 32px 28px; }
+
+/* Markdown, read as a page (31-documents-pane .doc): no sheet, a column on the stage's own ground
+   (design.md: rendered Markdown stands on tints of the ink, never on a surface), and the whole stage
+   scrolls it, so the wheel works over the margins too. The editor's own scroller gives way to it. */
+.media-viewer-read { justify-content: flex-start; align-items: stretch; overflow-y: auto; overscroll-behavior: contain; }
+.viewer-md { box-sizing: content-box; width: 100%; max-width: 68ch; margin: 0 auto; padding: var(--sp-8) var(--sp-8) var(--sp-12);
+  font-size: var(--t-read); }
+.viewer-md .documents-rich { position: relative; height: auto; }
+.viewer-md .documents-rich-scroll { overflow: visible; }
+.viewer-md .documents-rich-surface { padding: 0; }
+.viewer-md .documents-rich-surface > * + * { margin-top: 0.85em; }
+.viewer-md .documents-rich-surface h1 { margin-bottom: var(--sp-1); }
+.viewer-md .documents-rich-surface :is(h2, h3) { margin-top: 1.6em; }
+.viewer-md .documents-rich-surface :is(h1, h2, h3) + * { margin-top: 0.5em; }
+/* The front-matter's one line, over the title: the fields a reader may skip, on one row that ends in
+   an ellipsis, all of it in the tooltip. */
+.viewer-md-meta { margin: 0 0 var(--sp-5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.viewer-md-field + .viewer-md-field::before { content: "·"; margin: 0 var(--sp-2); color: var(--ink-3); }
+.viewer-md-key { color: var(--ink-3); }
+
+/* The bar over selected text: a popover's face and lift, its icon buttons on the control rung inside
+   a corner one gap rounder. */
+.documents-float-toolbar { position: absolute; z-index: var(--z-local-control); display: flex; align-items: center; gap: var(--sp-0-5);
+  padding: var(--sp-1); background: var(--canvas); box-shadow: var(--shadow-float);
+  border-radius: var(--r-md); corner-shape: var(--corner-md); visibility: hidden; opacity: 0; pointer-events: none; }
+.documents-float-toolbar[data-shown] { visibility: visible; opacity: 1; pointer-events: auto;
+  animation: rl-popover-in var(--dur-menu) var(--ease-out) both; }
 
 /* A study guide: the stage's whole width and height, as the documents pane frames one. */
 .media-viewer-guide { align-items: stretch; justify-content: stretch; }
