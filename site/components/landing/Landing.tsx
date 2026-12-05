@@ -26,12 +26,12 @@ const shot = (name: string, alt: string, phone?: string): Shot => ({
 
 /**
  * The landing page: round three's hero, deep navy space over a new session in the app, then the 3.0
- * design's home page (realm-3-0-design/site/home) section for section, with its dark captures. The
- * page is always dark, whatever the reader's mode.
+ * design's home page (realm-3-0-design/site/home) section for section, with its captures in the
+ * reader's light or dark.
  */
 export function Landing({ downloads, version, changelog }: { downloads: Downloads; version: string; changelog: string }) {
   return (
-    <main className={s.page} data-mode="dark">
+    <main className={s.page}>
       <Hero
         downloads={downloads}
         version={version}
@@ -166,22 +166,31 @@ export function Landing({ downloads, version, changelog }: { downloads: Download
 }
 
 /**
- * A capture from the app at 2x (`<name>.webp`) and scaled to 1x (`<name>-1x.webp`), sized in points
- * by content/early.json.
+ * A capture from the app in light and dark, each at 2x (`<name>.webp`, `<name>-light.webp`) and scaled
+ * to 1x (`-1x`), sized in points by content/early.json. The mode the reader is not in is hidden, and
+ * lazy, so it is never fetched.
  */
 function Capture({ name, alt, sizes, className }: { name: string; alt: string; sizes?: string; className?: string }) {
-  const capture = picture(name)
   return (
-    <img
-      className={className}
-      src={capture.src}
-      srcSet={srcSet(capture)}
-      sizes={sizes ?? "(max-width: 740px) 100vw, 760px"}
-      width={capture.w}
-      height={capture.h}
-      alt={alt}
-      decoding="async"
-    />
+    <>
+      {[
+        { capture: picture(`${name}-light`), mode: s.forLight },
+        { capture: picture(name), mode: s.forDark },
+      ].map(({ capture, mode }) => (
+        <img
+          key={capture.src}
+          className={`${className ?? ""} ${mode}`}
+          src={capture.src}
+          srcSet={srcSet(capture)}
+          sizes={sizes ?? "(max-width: 740px) 100vw, 760px"}
+          width={capture.w}
+          height={capture.h}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+        />
+      ))}
+    </>
   )
 }
 

@@ -1,19 +1,33 @@
 /* The landing page. The hero is round three's: centred copy over the WebGL sky and a new session from
    the app. Past it, the sections are the 3.0 design's (realm-3-0-design/site/home/home.css): panels on
-   the dark ground, features with their capture beside the words, the comparison, the cover gallery and
-   the download. The page is always dark; its colours are the tokens in app/globals.css. */
+   ground, features with their capture beside the words, the comparison, the cover gallery and the
+   download. The page follows the reader's light or dark; its colours are the tokens in app/globals.css,
+   and each capture is shown in the mode it was taken in (.forLight, .forDark). */
 
 .page {
   --navy: #03060f;
+  --hero-ground: var(--ground);
   --lift:
-    0 1px 2px oklch(0 0 0 / 0.3),
-    0 18px 40px -14px oklch(0.04 0.03 265 / 0.7),
-    0 60px 120px -40px oklch(0.04 0.04 265 / 0.85);
+    0 1px 2px oklch(0 0 0 / 0.08),
+    0 18px 40px -14px oklch(0.3 0.04 265 / 0.22),
+    0 60px 120px -40px oklch(0.3 0.05 265 / 0.26);
   background: var(--ground);
   color: var(--ink);
   font-family: var(--font-sans);
   font-synthesis: none;
 }
+
+:global([data-mode="dark"]) .page {
+  --hero-ground: var(--navy);
+  --lift:
+    0 1px 2px oklch(0 0 0 / 0.3),
+    0 18px 40px -14px oklch(0.04 0.03 265 / 0.7),
+    0 60px 120px -40px oklch(0.04 0.04 265 / 0.85);
+}
+
+.page img.forDark,
+:global([data-mode="dark"]) .page img.forLight { display: none; }
+:global([data-mode="dark"]) .page img.forDark { display: block; }
 
 .sky {
   position: absolute;
@@ -24,6 +38,10 @@
   pointer-events: none;
 }
 
+/* The sky is the dark hero's. In light the hero stands on the page's own ground, as the design's light
+   home page does, with the new session's picture as its one colour. */
+:global([data-mode="light"]) .hero .sky { display: none; }
+
 /* ---- Hero ---- */
 
 /* Above every section after it, so the fixed header it holds stays on top as the page scrolls. */
@@ -33,7 +51,7 @@
   overflow: hidden;
   isolation: isolate;
   padding-top: 64px;
-  background: var(--navy);
+  background: var(--hero-ground);
 }
 
 /* The sky's navy settles into the page's ground under the session. */
@@ -152,9 +170,11 @@
 /* ---- The workspace panel: the first section, on a wash of the accent ---- */
 
 .workspace {
-  --workspace-wash: #1b263c;
+  --workspace-wash: #e2eaf8;
   background: linear-gradient(160deg, var(--panel) 10%, var(--workspace-wash));
 }
+
+:global([data-mode="dark"]) .workspace { --workspace-wash: #1b263c; }
 
 .workspaceInner { padding-top: clamp(48px, 7vw, 104px); }
 .workspaceCopy {
@@ -270,9 +290,10 @@
 /* ---- Realm on your iPhone ---- */
 
 .phonePanel {
-  --phone-wash: #233450;
+  --phone-wash: #dce8f7;
   background: radial-gradient(ellipse at 76% 82%, var(--phone-wash), transparent 60%), var(--panel);
 }
+:global([data-mode="dark"]) .phonePanel { --phone-wash: #233450; }
 .phoneInner {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -320,6 +341,9 @@
 .download .body2 { margin-top: 10px; }
 .downloadActions { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
 #product, #download { scroll-margin-top: 78px; }
+.otherPlatforms { margin-top: 18px; }
+.otherPlatforms a { color: var(--ink-2); border-bottom: 1px solid var(--line-strong); transition: color var(--dur-hover) var(--ease-out-strong); }
+.otherPlatforms a:hover { color: var(--ink); }
 
 /* ---- Foot ---- */
 
@@ -393,5 +417,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .galleryArt img, .release, .demoWindow img { transition: none; }
+  .galleryArt img, .release, .otherPlatforms a, .demoWindow img { transition: none; }
 }
