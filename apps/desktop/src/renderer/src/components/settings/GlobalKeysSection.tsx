@@ -1,7 +1,7 @@
 import {
   ASSISTANT_CHORDS, DOUBLE_TAP_MODIFIERS, DOUBLE_TAP_MODIFIER_DEFAULT, DOUBLE_TAP_MODIFIER_LABEL, HOLD_KEYS, HOLD_KEY_DEFAULT, HOLD_KEY_LABEL, KEYS_ASSISTANT_DEFAULT,
-  KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, MEETING_CONSENT_KEY, isDoubleTapModifier,
-  isHoldKey, meetingConsentAccepted, type DoubleTapModifier, type GlobalKeysState, type HoldKey,
+  KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, isDoubleTapModifier,
+  isHoldKey, type DoubleTapModifier, type GlobalKeysState, type HoldKey,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useState, type ReactNode } from "react";
@@ -40,8 +40,6 @@ export function GlobalKeysRows({ before, afterDoubleTap }: { before?: ReactNode;
   const [hold, setHold] = useState<HoldKey>(HOLD_KEY_DEFAULT);
   const [chords, setChords] = useState(KEYS_ASSISTANT_DEFAULT);
   const [takesTyping, setTakesTyping] = useState(KEYS_ASSISTANT_TAKES_TYPING_DEFAULT);
-  /** Null until read. Main registers the chords only once the assistant's first-run sheet was accepted. */
-  const [consented, setConsented] = useState<boolean | null>(null);
   const [state, setState] = useState<GlobalKeysState | null>(null);
   const [doubleTapSeen, setDoubleTapSeen] = useState(false);
   const [doubleTapLit, setDoubleTapLit] = useState(false);
@@ -57,7 +55,6 @@ export function GlobalKeysRows({ before, afterDoubleTap }: { before?: ReactNode;
       void client.call("settings.get", { key: KEYS_HOLD_KEY }).then((s) => { if (alive && isHoldKey(s.value)) setHold(s.value); }).catch(() => {});
       void client.call("settings.get", { key: KEYS_ASSISTANT_KEY }).then((s) => { if (alive && typeof s.value === "boolean") setChords(s.value); }).catch(() => {});
       void client.call("settings.get", { key: KEYS_ASSISTANT_TAKES_TYPING_KEY }).then((s) => { if (alive && typeof s.value === "boolean") setTakesTyping(s.value); }).catch(() => {});
-      void client.call("settings.get", { key: MEETING_CONSENT_KEY }).then((s) => { if (alive) setConsented(meetingConsentAccepted(s.value)); }).catch(() => {});
     } catch {
       // No socket in this host: the rows show the defaults, as the shortcuts list shows its loading state.
     }
@@ -154,9 +151,6 @@ export function GlobalKeysRows({ before, afterDoubleTap }: { before?: ReactNode;
           title="While this is on, each of these keys pressed with the held key goes to the meeting assistant and not to the app in front.">
           <div className="txt">
             <div className="lbl">Assistant shortcuts</div>
-            {chords && consented === false && (
-              <div className="cap">They start working after your first Start in the meeting assistant.</div>
-            )}
           </div>
           <input type="checkbox" role="switch" className="switch" aria-label="Assistant shortcuts"
             checked={chords} onChange={(e) => changeChords(e.target.checked)} />
