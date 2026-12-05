@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { AsyncQueue, type AgentAdapter, type AgentHandle, type StartOptions } from "@realm/adapters";
-import { sessionEvent, type AgentKind, type Environment, type SessionEvent } from "@realm/contracts";
+import { sessionEvent, withIndexLink, type AgentKind, type Environment, type SessionEvent } from "@realm/contracts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createApp, type App } from "../app";
@@ -259,6 +259,9 @@ describe("frozen through a session's restarts, end to end", () => {
     // A first start names the space's folder; the index is written into it after.
     await startOn((await c.call("sessions.create", { spaceId: space.id, agentKind: "codex" })).result.session.id, "hello");
     writeFileSync(join(repo, "spaces", "a", "MEMORY.md"), `${index.join("\n")}\n`);
+    // A server's boot sweep links an uncommitted space index from the root one, racing the restarted
+    // session's first start below. Linked already, the sweep changes nothing whenever it finishes.
+    writeFileSync(join(repo, "MEMORY.md"), withIndexLink(readFileSync(join(repo, "MEMORY.md"), "utf8"), "spaces/a/MEMORY.md"));
     const { session } = (await c.call("sessions.create", { spaceId: space.id, agentKind: "codex" })).result;
 
     const first = await startOn(session.id, "notarization keeps failing on the keychain");
