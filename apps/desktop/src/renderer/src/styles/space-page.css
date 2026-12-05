@@ -38,9 +38,6 @@
 .sheet .mcp-row .env-path { word-break: normal; overflow-wrap: anywhere; }
 /* A page of several sections (Environment, Sessions): each under its own heading. */
 .space-merged-section + .space-merged-section { margin-top: 32px; }
-.space-merged-head { margin: 0 0 8px; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
-.space-page-pane .env-row { background: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
-.page-lede { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
 .page-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .page-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; text-align: left;
   border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--ink-2); font-size: var(--t-small); }

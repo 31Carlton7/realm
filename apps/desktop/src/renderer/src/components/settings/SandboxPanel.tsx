@@ -52,9 +52,8 @@ export function SandboxPanel({ spaceId }: { spaceId: string }) {
   const { prefs, inherited, policy, available, unavailableReason } = state;
 
   return (
-    <div className="form settings-panel">
-      <h3>{EXECUTION_SANDBOX_SECTION_COPY.label}</h3>
-      <p className="muted">{EXECUTION_SANDBOX_SECTION_COPY.detail}</p>
+    <div className="space-sandbox">
+      <p className="sf-lede-note space-sandbox-lede"><b>{EXECUTION_SANDBOX_SECTION_COPY.label}.</b> {EXECUTION_SANDBOX_SECTION_COPY.detail}</p>
 
       {/* Availability first: with Seatbelt missing, two of the three choices below refuse to start a
           session, and a picker that offered them without saying so would be lying by omission. */}
@@ -64,46 +63,45 @@ export function SandboxPanel({ spaceId }: { spaceId: string }) {
         </p>
       )}
 
-      <div className="field"><span>Posture</span>
-        <div className="sandbox-choice" role="radiogroup" aria-label="Sandbox posture">
-          {ExecutionSandboxPostureSchema.options.map((posture: ExecutionSandboxPosture) => (
-            <label key={posture} className="sandbox-posture" data-selected={prefs.posture === posture || undefined}>
-              <Radio
-                name={`sandbox-${spaceId}`} value={posture}
-                checked={prefs.posture === posture}
-                /* Every posture stays selectable when Seatbelt is missing — including the ones that
-                   will refuse. Disabling them would hide the choice behind a state whose reason the
-                   user cannot see; the alert above says what happens if they pick one. */
-                onChange={() => write({ ...prefs, posture })}
-              />
-              <span className="sandbox-posture-name">{EXECUTION_SANDBOX_COPY[posture].label}</span>
-              <span className="sandbox-posture-detail">{EXECUTION_SANDBOX_COPY[posture].detail}</span>
-            </label>
-          ))}
-        </div>
+      <div className="sf-card group space-sandbox-choice" role="radiogroup" aria-label="Sandbox posture">
+        {ExecutionSandboxPostureSchema.options.map((posture: ExecutionSandboxPosture) => (
+          <label key={posture} className="sf-row sf-set" data-selected={prefs.posture === posture || undefined}>
+            <Radio
+              name={`sandbox-${spaceId}`} value={posture}
+              checked={prefs.posture === posture}
+              /* Every posture stays selectable when Seatbelt is missing — including the ones that
+                 will refuse. Disabling them would hide the choice behind a state whose reason the
+                 user cannot see; the alert above says what happens if they pick one. */
+              onChange={() => write({ ...prefs, posture })}
+            />
+            <div className="txt">
+              <div className="lbl">{EXECUTION_SANDBOX_COPY[posture].label}</div>
+              <div className="cap space-wrap">{EXECUTION_SANDBOX_COPY[posture].detail}</div>
+            </div>
+          </label>
+        ))}
       </div>
 
       {prefs.posture !== "off" && (
-        <div className="field"><span>Network</span>
-          <label className="sandbox-network">
-            <input type="checkbox" className="checkbox" checked={prefs.network} onChange={(e) => write({ ...prefs, network: e.target.checked })} />
-            Allow network access
+        <div className="sf-card group space-sandbox-more">
+          <label className="sf-row sf-set">
+            <div className="txt">
+              <div className="lbl">Allow network access</div>
+              <div className="cap space-wrap">Off blocks every socket, which most agent CLIs cannot run without: they reach their own API over it.</div>
+            </div>
+            <input type="checkbox" role="switch" className="switch" aria-label="Allow network access" checked={prefs.network} onChange={(e) => write({ ...prefs, network: e.target.checked })} />
           </label>
-          <p className="muted">
-            Off blocks every socket, which most agent CLIs cannot run without — they reach their own API over it.
-          </p>
+          {/* The claim, in the only form that can be checked against the machine. */}
+          {policy.writableRoots.length > 0 && (
+            <details className="sf-row sandbox-roots">
+              <summary>Writable roots ({policy.writableRoots.length})</summary>
+              <ul>{policy.writableRoots.map((p) => <li key={p}><code>{p}</code></li>)}</ul>
+            </details>
+          )}
         </div>
       )}
 
-      {/* The claim, in the only form that can be checked against the machine. */}
-      {prefs.posture !== "off" && policy.writableRoots.length > 0 && (
-        <details className="sandbox-roots">
-          <summary>Writable roots ({policy.writableRoots.length})</summary>
-          <ul>{policy.writableRoots.map((p) => <li key={p}><code>{p}</code></li>)}</ul>
-        </details>
-      )}
-
-      <p className="settings-note">
+      <p className="sf-lede-note">
         {inherited
           ? <>Inherited from the default. {EXECUTION_SANDBOX_SECTION_COPY.defaultNote}</>
           : <>
@@ -117,7 +115,7 @@ export function SandboxPanel({ spaceId }: { spaceId: string }) {
       {prefs.posture !== "off" && (
         <p className="settings-note"><Icon name="alert" size={14} /> {EXECUTION_SANDBOX_SECTION_COPY.codexNote}</p>
       )}
-      <p className="muted settings-note">{EXECUTION_SANDBOX_SECTION_COPY.deprecationNote}</p>
+      <p className="sf-lede-note">{EXECUTION_SANDBOX_SECTION_COPY.deprecationNote}</p>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen, act, fireEvent, waitFor, within } from "@testing-library/react";
 import { SpacePage } from "./SpacePage";
 import { StoreContext, createAppStore } from "../../state/store";
-import { fakeApi, checkpoint, item, runAttempt, runRow, session, shipRow, teammate, type FakeData } from "../../state/store.test-fakes";
+import { fakeApi, checkpoint, externalSkillRow, item, runAttempt, runRow, session, shipRow, skillRow, teammate, type FakeData } from "../../state/store.test-fakes";
 import type { Environment } from "@realm/contracts";
 
 /** The page pane as PaneHost mounts it: an item whose refId is the SPACE id (Plan 12 W3). */
@@ -104,7 +104,7 @@ describe("SpacePage · General", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Connections" }));
     expect(await screen.findByText(/stored in plain text in Realm's database/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Memory" }));
-    expect(await screen.findByRole("textbox", { name: "Space memory document" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Write a standing instruction" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
     expect(screen.getByText("No sessions in Versed yet.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Tasks" }));
@@ -662,7 +662,7 @@ describe("the History tab", () => {
     });
     fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
     await screen.findByText("the middle ship");
-    const titles = [...document.querySelectorAll(".page-row-title")].map((el) => el.textContent);
+    const titles = [...document.querySelectorAll(".history-title")].map((el) => el.textContent);
     expect(titles).toEqual(["newest turn", "the middle ship", "older turn"]);
   });
 
@@ -722,6 +722,41 @@ describe("the Memory tab (standing-instruction framing)", () => {
     // The named mutant: the CTA/save path writing to the wrong space's document.
     await waitFor(() => expect(api.data.memoryDocs.s1).toBe("always run the linter"));
     expect(api.data.memoryDocs.s2).toBe("another space's memory");
+  });
+});
+
+describe("SpacePage · Skills", () => {
+  const skills = { s1: [
+    skillRow("ours", { scope: { kind: "space", spaceId: "s1" } }),
+    skillRow("shared"),
+    externalSkillRow("found"),
+  ] };
+
+  it("groups the skills in cards by where they are defined, this space first, then each installed folder", async () => {
+    await mount({ skills });
+    fireEvent.click(screen.getByRole("radio", { name: "Skills" }));
+    await screen.findByRole("button", { name: "ours" });
+    const groups = [...document.querySelectorAll(".space-skills section")].map((g) => g.getAttribute("aria-label"));
+    expect(groups).toEqual(["This space", "Everywhere", "~/.agents/skills"]);
+    expect(within(screen.getByRole("region", { name: "This space" })).getByRole("button", { name: "ours" })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "~/.agents/skills" })).getByRole("switch", { name: "Skill found in this space" })).not.toBeChecked();
+  });
+
+  it("flips THIS space's switch, and its name opens the Library's skill viewer", async () => {
+    const { api, store } = await mount({ skills });
+    fireEvent.click(screen.getByRole("radio", { name: "Skills" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Skill shared in this space" }));
+    await waitFor(() => expect(api.calls).toContain("setSkillEnabled:s1:shared=false"));
+    fireEvent.click(screen.getByRole("button", { name: "shared" }));
+    await waitFor(() => expect(store.getState().librarySkill.s1).toBe("shared"));
+  });
+
+  it("narrows to what the search names", async () => {
+    await mount({ skills });
+    fireEvent.click(screen.getByRole("radio", { name: "Skills" }));
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Search skills" }), { target: { value: "our" } });
+    expect(screen.getByRole("button", { name: "ours" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "shared" })).toBeNull();
   });
 });
 

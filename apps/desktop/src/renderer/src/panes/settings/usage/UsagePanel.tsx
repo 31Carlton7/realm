@@ -542,7 +542,7 @@ function ActivityCard({ data }: { data: UsageSummary }) {
   const a = data.activity;
   const failRate = a.mcpCalls > 0 ? (a.mcpFailures / a.mcpCalls) * 100 : 0;
   return (
-    <section className="usage-card" aria-label="Activity">
+    <section className="sp-card pad usage-block" aria-label="Activity">
       <header className="usage-card-head">
         <h3>Activity</h3>
         <span className="usage-card-sub">Counted by Realm, so every engine is measured the same way.</span>
