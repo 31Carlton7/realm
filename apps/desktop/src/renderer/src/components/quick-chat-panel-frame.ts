@@ -16,15 +16,15 @@ const PANEL_MAX_HEIGHT = 520;
 export const PANEL_ROOMY = ".menu, .model-picker, .mention-picker, .toast, .sheet-backdrop";
 
 /** The shapes the material is cut to, top to bottom, and the outline of each: a capsule's ends are
- *  half circles, and the card wears the card rung on the painter's curve. */
+ *  half circles, and the card wears the sheet's rung on the painter's curve. */
 const PANEL_SHAPES: readonly (readonly [selector: string, outline: "capsule" | "card"])[] = [
   [".quick-chat-card", "card"],
   [".quick-chat-answer", "capsule"],
   [".quick-chat-foot .composer", "capsule"],
   [".quick-chat-tools", "capsule"],
 ];
-/** The card rung (`--r-squircle-card`). */
-const CARD_RADIUS = 20;
+/** The card's rung (`--r-xl`). */
+const CARD_RADIUS = 28;
 /** How much of a shape's right end shows at the start of its way in, and at the end of its way out. */
 const REVEAL_FROM = 120;
 
@@ -76,9 +76,9 @@ export function panelShapes(root: ParentNode, reveal = 1, leaving = false): Pane
     const shown = Math.min(rect.width, REVEAL_FROM + reveal * Math.max(0, rect.width - REVEAL_FROM));
     shapes.push({
       x: assistantUp() ? rect.x + (rect.width - shown) / 2 : rect.x + rect.width - shown, y: rect.y, width: shown, height: rect.height,
-      radius: outline === "card" ? CARD_RADIUS : rect.height / 2, squircle: outline === "card",
-      // The assistant's card is painted with the smooth curve, so its material is cut to that one.
-      smooth: outline === "card" && assistantUp(),
+      // The card is painted with the smooth curve, so its material is cut to that one: cut to any
+      // other, the frost showed past the painted corners.
+      radius: outline === "card" ? CARD_RADIUS : rect.height / 2, squircle: outline === "card", smooth: outline === "card",
       alpha: (leaving ? reveal : 0.4 + 0.6 * reveal) * (assistantUp() ? ASSISTANT_MATERIAL_ALPHA : 1),
     });
   }
