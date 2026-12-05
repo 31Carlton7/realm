@@ -46,7 +46,7 @@ it("uses the approved Canvas fill for the lifted prompter", () => {
   expect(stylesCss).toMatch(/\.composer-status \{[^}]*background: var\(--composer-surface\);/);
 });
 
-describe("the Match pane prompter fill follows Pane translucency", () => {
+describe("the thinned prompter tones follow Pane translucency", () => {
   it("has no floor: it runs on down with the pane to slider 0, and the card and its tabs wear it", () => {
     // THE mutants: a floor put back (the card a solid slab over the window material at 0), or a rule
     // back on the opaque `--prompter-ground` / `--page`.

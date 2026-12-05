@@ -14,7 +14,6 @@
   --composer-gap: 6px;
   --composer-dock-inset: 10px;
   --composer-foot-height: 24px;
-  --composer-surface: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent);
   --composer-blur: blur(24px) saturate(1.4);
   --composer-radius: calc(var(--r-xl) * 1.6);
   --composer-tile-radius: calc(var(--r-sm) * 1.6);
