@@ -1420,10 +1420,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".session-pane[data-onboarding-ready] .composer-understrip",
     ]);
     const prompterFace = ':is(.composer, .composer-status, .composer-wait > .delegation-wait)';
-    const prompter = new Set([
-      `:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}:not(.session-pane:has(> .hero-backdrop) *)`,
-      `:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] ${prompterFace}`,
-    ]);
+    const prompter = new Set([`:root:root .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}`]);
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
@@ -3912,7 +3909,7 @@ describe("light mode", () => {
     [".sp-appearance", "the mode cards' fixed shadows"], [".sp-mode .w.d .pr", "a picture of the dark window"],
     [".sp-mode .w.d .sp-win", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
     [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .sp-win", "a picture of the light window"],
-    [".radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
+    [".radio::after", "the dot is white on the accent"],
     [".ap-head .space-tile", "white glyph on the space's own colour"],
     [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both

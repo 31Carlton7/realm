@@ -1,6 +1,6 @@
 import { SearchField } from "../../components/SearchField";
 import { useDissolve } from "../../components/ScrollFades";
-import { AppIconPicker, canChooseAppIcon } from "../../components/settings/AppIconPicker";
+import { AppIconPicker, canChooseAppIcon, useAppIcon } from "../../components/settings/AppIconPicker";
 import { BackgroundMotionRow, PictureCredits, PicturePicker, YourImages } from "../../components/settings/BackgroundPicker";
 import { FoldedList } from "../../components/settings/FoldedList";
 import { CaretSettings } from "../../components/settings/CaretSettings";
@@ -502,12 +502,9 @@ export function AppearanceTab() {
   const setPaneAlpha = useApp((s) => s.setPaneAlpha);
   const reduceMotion = useApp((s) => s.reduceMotion);
   const setReduceMotion = useApp((s) => s.setReduceMotion);
-  const prompterFollowsPane = useApp((s) => s.prompterFollowsPane);
-  const setPrompterFollowsPane = useApp((s) => s.setPrompterFollowsPane);
   const themeBubble = useApp((s) => s.themeBubble);
   const setThemeBubble = useApp((s) => s.setThemeBubble);
-  const clearOverPicture = useApp((s) => s.clearOverPicture);
-  const setClearOverPicture = useApp((s) => s.setClearOverPicture);
+  const appIcon = useAppIcon();
   const run = useApp((s) => s.run);
 
   // The face on screen. Both slots are always editable — the point of two is that you set the one
@@ -607,12 +604,8 @@ export function AppearanceTab() {
           alpha={paneAlpha} range={PANE_ALPHA_RANGE} fallback={DEFAULT_PANE_ALPHA} material={material}
           onChange={(v) => run(() => setPaneAlpha(v))}
           title="How much of the desktop behind the window shows through the panes, all the way to none of the pane at all. Realm starts at the see-through end; over a bright or busy desktop, move it toward opaque to keep text easy to read. Reduce Transparency makes the panes opaque as well." />
-        {sliderRow("prompter-ground", "Prompter on plain panes", tabs("Prompter on plain panes", "settings-prompter-ground", prompterFollowsPane,
-          [[false, "Canvas"], [true, "Match pane"]], setPrompterFollowsPane, "Choose the prompter's fill on panes without wallpaper. Match pane follows the Pane translucency slider."))}
         {sliderRow("your-messages", "Your messages", tabs("Your messages", "settings-your-messages", themeBubble,
           [[false, "See-through"], [true, "Theme colour"]], setThemeBubble, "See-through follows Pane translucency and over a background shows the picture. Theme colour keeps the theme's solid bubble."))}
-        {sliderRow("prompter-over-picture", "Prompter over a picture", tabs("Prompter over a picture", "settings-prompter-over-picture", clearOverPicture,
-          [[false, "Blur"], [true, "Clear"]], setClearOverPicture, "Blur shows the picture behind the prompter softened and dimmed so its words read. Clear shows the picture as it is."))}
         <BackgroundMotionRow />
         {/* The app's one motion mechanism is the system's `prefers-reduced-motion`, and this is an
             answer to that same question rather than a second one: main has the window report the
@@ -636,12 +629,12 @@ export function AppearanceTab() {
         {/* Offered only where main can put it on a Dock. The sentence is the one fact the tiles cannot
             say: a running app can change its own Dock tile and nothing else, so the Finder keeps the
             bundle's icon (main/app-icon.ts). */}
-        {canChooseAppIcon() && moreRow("app-icon", <span className="sp-space-tile"><Icon name="cube" size={16} /></span>, "App icon", null, (
+        {canChooseAppIcon() && moreRow("app-icon", <img className="sp-app-icon" src={appIcon.icon.src} alt="" draggable={false} />, "App icon", null, (
           <div className="settings-row" data-stack>
             <div className="settings-row-main">
               <span className="settings-row-desc">Shown in the Dock while Realm is open. The Finder and Launchpad keep the standard icon.</span>
             </div>
-            <AppIconPicker />
+            <AppIconPicker {...appIcon} />
           </div>
         ))}
         {moreRow("", <span className="sp-tile28"><Icon name="note02" size={16} /></span>, "Text", `${FONT_FACES.ui.find((f) => f.id === fonts.ui)?.label ?? fonts.ui} · ${fonts.uiSize} px`, <TextSettings />)}

@@ -218,6 +218,13 @@ button.panel-title:hover { background: var(--fill-2); }
 /* The summary panel's measuring point, left in the bar whether or not its button is (SessionSummary
    .tsx). Zero-size and out of the a11y tree: it is a coordinate, not a control. */
 .panel-anchor { width: 0; height: 0; }
+/* Settings ▸ Keys: "Shortcuts" heads the groups under it, so it takes the page-title rung over their
+   section names, and its search field keeps a field's width in that row. */
+.sp-sec.sp-sec-page .t { margin: 0; font: var(--t-weight-semibold) var(--t-title)/var(--t-title-line) var(--font-ui); letter-spacing: var(--t-tracking-title); }
+.sp-sec.sp-sec-page .search-field { width: 220px; }
+/* Settings ▸ Appearance ▸ App icon's row wears the icon the Dock is wearing. The art carries the Mac
+   grid's own margin, so it overhangs the row's 28px glyph box by that much. */
+.sp-app-icon { flex: none; width: 32px; height: 32px; margin: -2px; }
 /* Browser panes (W2.3): the header's actions are inline buttons, never a dropdown. The two-step
    delete confirm swaps the trash icon for a small labelled button in place. */
 .panel-actions .icon-btn.danger:hover { color: var(--red); }
@@ -234,13 +241,12 @@ button.panel-title:hover { background: var(--fill-2); }
    dither through, and the dots read as lying on the words. Over a wall each fill is the same step laid
    on the canvas as one solid colour, which is what the wall's own ground is, so a card looks as it
    does without one. The transcript over a session's wall is held to the same; the prompter keeps its
-   own rules over a picture. The documents pane is a page of writing and takes the canvas whole.
-   Prompter over a picture set to Clear asks to see the picture as it is, so none of this applies. */
-:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop),
-:root:not([data-clear-over-picture]) .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript {
+   own rules over a picture. The documents pane is a page of writing and takes the canvas whole. */
+:root:root .page-wall-host:has(> .hero-backdrop),
+:root:root .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript {
   --fill-1: var(--fill-1-solid); --fill-2: var(--fill-2-solid); --fill-3: var(--fill-3-solid); }
-:root:not([data-clear-over-picture]) .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript { --tx-face: var(--tx-face-solid); }
-:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) .documents-pane { background: var(--canvas); }
+:root:root .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript { --tx-face: var(--tx-face-solid); }
+:root:root .page-wall-host:has(> .hero-backdrop) .documents-pane { background: var(--canvas); }
 .pane-placeholder { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; color: var(--ink-2); }
 /* An empty page or pane (`EmptyState`): a 44 tile holding the glyph, a title of five words or fewer,
    a caption of two lines at most and one action, centred in whatever it fills. The tile is a card's

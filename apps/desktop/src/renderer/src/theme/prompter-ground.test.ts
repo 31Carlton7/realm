@@ -39,7 +39,7 @@ it("uses the approved Canvas fill for the lifted prompter", () => {
   expect(stylesCss).toContain("--composer-blur: blur(24px) saturate(1.4);");
   expect(tokensCss).toContain(`--prompter-fill: linear-gradient(var(--fill-1), var(--fill-1)), ${canvas};`);
   expect(stylesCss).toContain(
-    ':root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] {\n  --composer-surface: var(--prompter-fill);',
+    ':root:root .session-pane .composer-dock[data-layout="lifted"] {\n  --composer-surface: var(--prompter-fill);',
   );
   expect(stylesCss).toMatch(/:is\(\.composer, \.composer-status, \.composer-wait > \.delegation-wait\) \{\s*background: var\(--composer-surface\);/);
   expect(stylesCss).toContain("--composer-picture-blur: blur(32px) saturate(1.15);");
@@ -206,8 +206,6 @@ describe("the prompter over a picture", () => {
     // The bubble's veil is the same step as a fill: pure black or white at the same share.
     expect(token("--picture-veil")).toBe("rgb(0 0 0 / var(--picture-dim))");
     expect(token("--picture-veil", light)).toBe("rgb(255 255 255 / var(--picture-dim))");
-    // Clear drops the blur and the dim, and nothing else.
-    expect(prompterBlock).toContain(":root[data-clear-over-picture] { --picture-ground: none; --picture-veil: transparent; }");
   });
 
   it("keeps the picture's own ground under the prompter's tabs", () => {
@@ -229,16 +227,15 @@ describe("the prompter over a picture", () => {
     expect(rules.filter((r) => r.sel === `${scope} :is(.composer-goal, .composer-todos, .composer-overstrip)`).map((r) => r.body).join(" ")).toContain("clip-path: inset(-24px -24px var(--tuck) -24px);");
   });
 
-  it("keeps the picture clear on request", () => {
+  it("lays no theme fill or glow on the picture", () => {
     // THE mutant this exists for: any rule scoped to a pane with a picture that fills or shades with
     // the theme's ladder (a grey slab) or casts a box-shadow (a neutral glow).
     const theme = /var\(--(surface|canvas|page|inset|hover|rl-raised|rl-frame|rl-panel|rl-hover|prompter-strip|shadow-[\w-]+|prompter-lift)\)/;
     expect(overPicture.length).toBeGreaterThan(6);
-    const card = ':root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait)';
+    const card = ':root:root .session-pane .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait)';
     expect(rules.find((rule) => rule.sel.split(",\n").includes(card))?.body).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
     for (const r of overPicture.filter((rule) =>
-      !rule.sel.includes(":root:not([data-clear-over-picture])") &&
-      !rule.sel.includes('[data-composer="hero"]'))) {
+      !rule.sel.includes(":root:root") && !rule.sel.includes('[data-composer="hero"]'))) {
       const fills = r.body.split(";").filter((d) => /^\s*(background|--sq-fill|box-shadow|filter)\s*:/.test(d));
       for (const decl of fills) {
         expect(decl, r.sel).not.toMatch(theme);
