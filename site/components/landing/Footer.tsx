@@ -2,7 +2,6 @@ import Link from "next/link"
 
 import backdrops from "@/content/backdrops.json"
 import s from "@/components/site/site.module.css"
-import { articles } from "@/lib/blog"
 import { latestRelease } from "@/lib/changelog"
 import { site } from "@/lib/site"
 
@@ -34,7 +33,7 @@ export function Footer({ credits = false }: { credits?: boolean }) {
         </a>
         <nav className={s.footLinks} aria-label="More">
           <Link href="/#product">Product</Link>
-          {articles.length > 0 ? <Link href="/blog">Blog</Link> : null}
+          <Link href="/blog">Blog</Link>
           <Link href="/changelog">Changelog</Link>
           <Link href="/docs">Docs</Link>
           <Link href="/#download">Download</Link>

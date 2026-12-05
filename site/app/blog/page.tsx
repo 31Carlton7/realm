@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
 
 import { ArticleCard } from "@/components/blog/ArticleCard"
 import b from "@/components/blog/blog.module.css"
@@ -14,10 +13,12 @@ export const metadata: Metadata = {
   description: BLOG_SUMMARY,
 }
 
-/** The blog: the newest article large, any others under it, then the newest releases. */
+/**
+ * The blog: the newest article large, any others under it, then the newest releases. Until an article
+ * is published it says so, and the releases stand in for it.
+ */
 export default function BlogPage() {
   const [newest, ...others] = articles
-  if (!newest) notFound()
 
   return (
     <Subpage current="blog" wash>
@@ -26,10 +27,10 @@ export default function BlogPage() {
           <h1 className={u.display} id="blog-title">
             Blog
           </h1>
-          <p className={u.lede}>{BLOG_SUMMARY}</p>
+          <p className={u.lede}>{newest ? BLOG_SUMMARY : "Nothing is published here yet."}</p>
         </div>
 
-        <ArticleCard item={newest} variant="featured" />
+        {newest ? <ArticleCard item={newest} variant="featured" /> : null}
 
         {others.length > 0 ? (
           <div className={`${b.recent} ${b.relatedGrid}`}>

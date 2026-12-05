@@ -25,11 +25,11 @@ const MOON = (
 
 /**
  * The header on every page: the mark, the name and the newest version, then the site's links, the
- * light and dark switch where a page has both, and the download. It is fixed, and takes the header's
- * glass once the page has scrolled under it. The brand and the links are `data-clear` blocks, so the
- * landing page's sky keeps its stars off them.
+ * light and dark switch, and the download. It is fixed, and takes the header's glass once the page has
+ * scrolled under it. The brand and the links are `data-clear` blocks, so the landing page's sky keeps
+ * its stars off them.
  */
-export function SiteHead({ current, blog, version, modes }: { current?: Section; blog: boolean; version: string; modes: boolean }) {
+export function SiteHead({ current, version }: { current?: Section; version: string }) {
   const [scrolled, setScrolled] = useState(false)
   const [dark, setDark] = useState(true)
 
@@ -64,30 +64,26 @@ export function SiteHead({ current, blog, version, modes }: { current?: Section;
         <Link className={`${s.link} ${s.navProduct}`} href="/#product">
           Product
         </Link>
-        {blog ? (
-          <Link className={`${s.link} ${s.navBlog}`} href="/blog" aria-current={here("blog")}>
-            Blog
-          </Link>
-        ) : null}
+        <Link className={`${s.link} ${s.navBlog}`} href="/blog" aria-current={here("blog")}>
+          Blog
+        </Link>
         <Link className={`${s.link} ${s.navChangelog}`} href="/changelog" aria-current={here("changelog")}>
           Changelog
         </Link>
         <Link className={`${s.link} ${s.navDocs}`} href="/docs" aria-current={here("docs")}>
           Docs
         </Link>
-        {modes ? (
-          <button
-            className={`${s.btn} ${s.ghost} ${s.md} ${s.sqSm} ${s.modeBtn}`}
-            type="button"
-            aria-label="Dark mode"
-            aria-pressed={dark}
-            title="Toggle dark mode"
-            onClick={toggle}
-          >
-            {SUN}
-            {MOON}
-          </button>
-        ) : null}
+        <button
+          className={`${s.btn} ${s.ghost} ${s.md} ${s.sqSm} ${s.modeBtn}`}
+          type="button"
+          aria-label="Dark mode"
+          aria-pressed={dark}
+          title="Toggle dark mode"
+          onClick={toggle}
+        >
+          {SUN}
+          {MOON}
+        </button>
         <a className={`${s.btn} ${s.primary} ${s.md} ${s.sqSm}`} href="/#download">
           Download
         </a>
