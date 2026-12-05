@@ -119,8 +119,8 @@ describe("the meeting assistant's ground", () => {
     expect(rule).toContain("--panel-rim: rgb(255 255 255 / 0.12);");
   });
 
-  it("rounds the card's shadow box as the painted curve is, for the assistant only", () => {
-    expect(styles).toMatch(/:root\[data-surface="quick-chat"\]\[data-squircle\]\[data-assistant\] \.quick-chat-card::before \{\s*border-radius: var\(--r-xl\); corner-shape: var\(--corner-xl\); \}/);
+  it("rounds the card's shadow box as the painted curve is, so no corner of the lift shows past it", () => {
+    expect(styles).toMatch(/:root\[data-surface="quick-chat"\]\[data-squircle\] \.quick-chat-card::before \{[^}]*border-radius: var\(--r-xl\); corner-shape: var\(--corner-xl\);/);
   });
 
   it("leaves the quick chat's ground alone", () => {

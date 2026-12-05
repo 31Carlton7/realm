@@ -31,12 +31,12 @@ describe("extractPathFromEnvOutput", () => {
   });
 });
 
-describe("mergePath", () => {
+describe("mergePath on macOS", () => {
   it("login PATH leads, current entries it lacks follow, duplicates collapse", () => {
     expect(mergePath("/usr/bin:/bin", "/opt/homebrew/bin:/usr/bin")).toBe("/opt/homebrew/bin:/usr/bin:/bin");
   });
   it("fallback dirs already present are not duplicated", () => {
-    expect(mergePath("/opt/homebrew/bin:/usr/bin", null)).toBe(`/opt/homebrew/bin:/usr/bin:/usr/local/bin:${LOCAL_BIN}`);
+    expect(mergePath("/opt/homebrew/bin:/usr/bin", null, "darwin")).toBe(`/opt/homebrew/bin:/usr/bin:/usr/local/bin:${LOCAL_BIN}`);
   });
   it("undefined current with a login answer is just the login PATH", () => {
     expect(mergePath(undefined, "/a:/b")).toBe("/a:/b");
@@ -46,7 +46,7 @@ describe("mergePath", () => {
   });
   it("a login shell that could not be asked still yields the real ~/.local/bin, where uv and pipx install tools", () => {
     // Kills dropping ~/.local/bin from the fallback list, and resolving it against anything but os.homedir().
-    expect(mergePath("/usr/bin:/bin", null)).toBe(`/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:${LOCAL_BIN}`);
+    expect(mergePath("/usr/bin:/bin", null, "darwin")).toBe(`/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:${LOCAL_BIN}`);
   });
 });
 

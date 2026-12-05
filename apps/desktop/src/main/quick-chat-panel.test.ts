@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ASSISTANT_BAR, ASSISTANT_PANEL_SIZE, QUICK_CHAT_BAR, QUICK_CHAT_PANEL_INSET, QUICK_CHAT_PANEL_MAX_HEIGHT, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QuickChatPanel, QuickChatShortcut,
-  assistantPanelFit, assistantPanelPlace, assistantPanelTop, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw, type PanelWindow,
+  assistantPanelFit, assistantPanelPlace, assistantPanelTop, blurDismisses, captureOverlayUp, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw, type PanelWindow,
 } from "./quick-chat-panel";
 
 const DISPLAY = { x: 0, y: 25, width: 1440, height: 875 };
@@ -457,5 +457,38 @@ describe("the meeting assistant's place, which the quick chat's is not", () => {
     const area = { x: 0, y: 0, width: 1440, height: 900 };
     expect(quickChatPanelStep(0, area, 1, width)).toBe(Math.round((1440 - width) / 2));
     expect(quickChatPanelStep(600, area, 1, width)).toBe(1440 - width);
+  });
+});
+
+describe("a blur while a screenshot is framed", () => {
+  /* The window list as `screencapture -i` left it on this Mac (measured 2026-12-04): its shield at
+     level 1498, the panel at the screen-saver level, and the Window Server's own at 24. */
+  const DESK = [{ owner: "Window Server", layer: 24 }, { owner: "Realm", layer: 1000 }];
+  const SHIELD = { owner: "screencapture", layer: 1498 };
+
+  it("sees macOS's capture overlay, CleanShot's, and any window above the panel's own level", () => {
+    expect(captureOverlayUp([...DESK, SHIELD], "Realm")).toBe(true);
+    expect(captureOverlayUp([...DESK, { owner: "screencaptureui", layer: 25 }], "Realm")).toBe(true);
+    expect(captureOverlayUp([...DESK, { owner: "CleanShot X", layer: 103 }], "Realm")).toBe(true);
+    expect(captureOverlayUp([...DESK, { owner: "Some Shield", layer: 2001 }], "Realm")).toBe(true);
+  });
+
+  it("does not take the desktop, the menu bar or the panel itself for one", () => {
+    expect(captureOverlayUp(DESK, "Realm")).toBe(false);
+    expect(captureOverlayUp([...DESK, { owner: "Realm", layer: 2001 }, { owner: "Safari", layer: 0 }], "Realm")).toBe(false);
+  });
+
+  it("is no dismissal while the overlay is up, and is one once nothing is framing the screen", async () => {
+    expect(await blurDismisses(async () => [...DESK, SHIELD], "Realm", 0)).toBe(false);
+    expect(await blurDismisses(async () => DESK, "Realm", 0)).toBe(true);
+  });
+
+  it("looks again a moment later, for an overlay ordered in after the keyboard left", async () => {
+    const reads = [DESK, [...DESK, SHIELD]];
+    expect(await blurDismisses(async () => reads.shift() ?? DESK, "Realm", 0)).toBe(false);
+  });
+
+  it("treats a window list it cannot read as no overlay, so Escape and a click away still work", async () => {
+    expect(await blurDismisses(() => Promise.reject(new Error("osascript")), "Realm", 0)).toBe(true);
   });
 });
