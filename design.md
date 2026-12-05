@@ -1161,7 +1161,12 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   a selection that is exactly a chip is the chip's to draw, and under the pointer its mark becomes
   its ×. The icon says which kind of thing it is (a skill's spark, a picked element's target, an
   app's mark, a command's own mark from the `/` list), drawn over the token's opening sigil, and the
-  pill is a shadow outside the glyphs, so the painted run keeps every character's width. The sent message wears the same pill. Links in
+  pill is a shadow outside the glyphs, so the painted run keeps every character's width. In the log,
+  in your message, a teammate's or a reply, the same thing is the chip at rest and never a card: its
+  mark and name in the tone, a weight up from the words round it, no fill (the owner, 12-05). One that
+  opens something (a skill's page, a file, a session, a sub-agent) underlines its name under the
+  pointer or the keyboard, and that line grows in on the hover rung rather than arriving, because he
+  asked for it quick but not instant; a token with nothing to open has no underline and no hand. Links in
   prose are colour and weight, no underline; hover restores it.
 - A vendor that issues no client on the fly gets the user's own app, asked for BEFORE the sign-in
   and with the one fact nobody guesses right (the redirect URL) printed in the steps. A Connect that

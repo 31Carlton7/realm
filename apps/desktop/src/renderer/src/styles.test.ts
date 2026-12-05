@@ -1024,23 +1024,37 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor(".ch-code").join(" ")).toContain("border-radius: var(--r-xs)");
   });
 
-  it("a chip is the same chip once the message is SENT — one pill, one tone, no per-kind fill", () => {
-    /* `.msg-chip[data-kind="element"]` once took `--fill-1` under bright ink: 1.05:1 on the bubble,
-       a chip that existed only as text with a smudge behind it. Then the fill went altogether and the
-       log's chip stopped matching the prompter's the moment the prompter's grew a shape. What is held
-       is the SAMENESS: the prompter's accent chips and the log's wear one tint, one ink and one corner.
-       THE mutant: re-add a `[data-kind]` rule with a fill in it, or let the two corners part. */
-    const chip = bodiesFor(".msg-chip").join(" ");
-    expect(chip).toContain("background: var(--accent-tint)");
-    expect(chip).toContain("color: var(--accent-ink)");
-    expect(bodiesFor(".ch-element").join(" ")).toContain("--chip-tint: var(--accent-tint)");
-    expect(bodiesFor(".ch-element").join(" ")).toContain("--chip-ink: var(--accent-ink)");
-    expect(chip).toContain("border-radius: var(--r-chip)");
+  it("a chip is the prompter's chip at rest once the message is SENT — a token, its tone and a weight up, no pill", () => {
+    /* The owner, 12-05: in the log, what the prompter draws as a chip is drawn as the prompter draws it
+       at rest — the accent ink, a little bolder, no background — rather than a tinted card. THE mutants:
+       put a fill or padding back on the token, give it a per-kind fill, or let its ink part from the
+       prompter's accent chip. */
+    const token = bodiesFor(".msg-token").join(" ");
+    expect(token).toContain("color: var(--accent-ink)");
+    expect(token).toContain("font-weight: var(--t-weight-medium)");
+    expect(token).not.toMatch(/(?:^|[;\s])(?:background(?:-color)?|padding|border-radius|box-shadow):/);
+    expect(bodiesFor(".ch-mention").join(" ")).toContain("--chip-ink: var(--accent-ink)");
     const variants = RULES.flatMap((rule) => rule.selectors.map((sel) => ({ sel, body: rule.body })))
-      .filter(({ sel }) => /^\.msg-chip\[/.test(sel))
+      .filter(({ sel }) => /^\.msg-token\[/.test(sel))
       .filter(({ body }) => /(?:^|[;\s])(?:background(?:-color)?|color):/.test(body))
       .map(({ sel }) => sel);
     expect(variants).toEqual([]);
+  });
+
+  it("a token that opens something underlines its name on the hover and exit rungs, and one that opens nothing does not", () => {
+    /* The underline grows in rather than arriving (the owner, 12-05: "very quick and snappy, not
+       instant"), and leaves faster than it came, as every exit does. It is keyed to a token that is a
+       link: one with no target has no underline to offer. THE mutants: an instant underline, a
+       duration written as a number, or the underline on every token. */
+    const name = bodiesFor(":is(.msg-token-name, .md-file-name)").join(" ");
+    expect(name).toContain("background: linear-gradient(currentColor, currentColor) no-repeat 0 calc(100% - 1px) / 0 1px");
+    expect(name).toContain("transition: background-size var(--dur-exit) var(--ease-out)");
+    const lit = ':is(a.msg-token, .msg-token[role="link"], .md .md-file):is(:hover, :focus-visible) :is(.msg-token-name, .md-file-name)';
+    expect(bodiesFor(lit).join(" ")).toContain("background-size: 100% 1px");
+    expect(bodiesFor(lit).join(" ")).toContain("transition-duration: var(--dur-hover)");
+    const underlined = RULES.flatMap((rule) => rule.selectors.filter(() => /background-size: 100%/.test(rule.body)))
+      .filter((sel) => /msg-token/.test(sel));
+    expect(underlined).toEqual([lit]);
   });
 
   /* The chip GROUP is gone. The session mode moved into the "+" menu, and a group of one segment was
@@ -6242,7 +6256,7 @@ describe("ink over a picture behind the chat", () => {
     expect(bodiesFor(":root").join(" ")).toContain("--ink-2-over-picture: color-mix(in oklab, var(--ink) 50%, var(--ink-2))");
     expect(bodiesFor(':root[data-mode="light"]').join(" ")).toContain("--link-over-picture: var(--accent-ink)");
     expect(bodiesFor(':root[data-mode="dark"]').join(" ")).toContain("--link-over-picture: color-mix(in oklab, var(--accent) 50%, var(--ink))");
-    expect(bodiesFor(scope + " .md a:not(.msg-chip, [data-footnote-ref], [data-footnote-backref])").join(" "))
+    expect(bodiesFor(scope + " .md a:not(.msg-token, [data-footnote-ref], [data-footnote-backref])").join(" "))
       .toContain("color: var(--chat-link, var(--accent))");
   });
 

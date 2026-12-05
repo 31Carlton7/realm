@@ -720,9 +720,7 @@
 .chip-remove[data-kind="mention-stale"] { color: var(--orange); }
 .chip-remove[data-kind="slash"] { color: var(--green); }
 .chip-remove:hover { color: var(--ink); }
-/* The same chip in the log wears the same mark and the same pill (`.msg-chip`). */
-.msg-chip-mark { flex: none; margin-right: 4px; }
-.msg-chip-app { width: 14px; height: 14px; }
+/* The same chip in the log is its token (`.msg-token`, session.css). */
 
 /* The session status and target sit outside the message card. */
 .composer-dock[data-layout="lifted"] .composer-overstrip {
