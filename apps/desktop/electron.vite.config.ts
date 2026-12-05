@@ -8,7 +8,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { hasHugeiconsPro, hugeiconsAlias } from "../../packages/ui/src/hugeicons-pack";
 import { scaleTextSizes } from "./src/renderer/src/theme/text-scale";
-import { allReleaseNotes } from "./src/main/whats-new-notes";
+import { allReleaseNotes, releaseNotes } from "./src/main/whats-new-notes";
 
 /** KaTeX ships each of its 20 faces three times — woff2, woff and truetype — and Vite emits every
  *  file the stylesheet names, so importing it unchanged puts 60 font files and ~1.1MB in the bundle
@@ -68,9 +68,10 @@ const pdfjsAssets = (): Plugin => ({
  *  sheet (main/whats-new.ts). Read here so the sheet is the build's own notes and needs no network. */
 const here = dirname(fileURLToPath(import.meta.url));
 const appVersion = (JSON.parse(readFileSync(join(here, "package.json"), "utf8")) as { version: string }).version;
-const releases = allReleaseNotes(readFileSync(join(here, "../../CHANGELOG.md"), "utf8"));
-const running = releases.findIndex((r) => r.version === appVersion);
-const whatsNew = { version: appVersion, notes: releases[running] ?? null, earlier: releases.slice(running + 1) };
+const changelog = readFileSync(join(here, "../../CHANGELOG.md"), "utf8");
+const releases = allReleaseNotes(changelog);
+const earlier = releases.slice(releases.findIndex((r) => r.version === appVersion) + 1);
+const whatsNew = { version: appVersion, notes: releaseNotes(changelog, appVersion), earlier };
 /** The glyphs are the Hugeicons Pro pack's where the owner's registry token installed it, and the free
  *  pack's, under the same names, everywhere else (packages/ui/src/hugeicons.ts). The build says which,
  *  because a token that has lapsed fails nothing: pnpm skips a pack it can no longer fetch. */

@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9235), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8795);
@@ -98,7 +99,7 @@ async function launch() {
   fs.writeFileSync(wrapper, WRAPPER);
   // The window opens behind whatever is in front; without these Chromium stops laying it out.
   electron = spawnLiveElectron([wrapper, "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"], {
-    env: { ...process.env, REALM_HOME: path.join(scratch, "home"), REALM_ENABLE_FAKE_AGENT: "1", REALM_HTML_MENUS: "1",
+    env: { ...process.env, REALM_HOME: path.join(scratch, "home"), REALM_ENABLE_FAKE_AGENT: "1", REALM_FAKE_STANDS_IN: "claude,codex", REALM_NO_LAYA_AUTO_INSTALL: "1", REALM_HTML_MENUS: "1",
       REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
       LIVE_USER_DATA: userData, LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js") },
@@ -115,6 +116,10 @@ async function launch() {
   await evalIn(c, `(() => { const root = document.documentElement; root.removeAttribute('data-window-inactive');
     new MutationObserver(() => root.hasAttribute('data-window-inactive') && root.removeAttribute('data-window-inactive'))
       .observe(root, { attributes: true, attributeFilter: ['data-window-inactive'] }); return true; })()`);
+  // The page capture cannot see the window's native material, so paint the ground under it.
+  await evalIn(c, `(() => { const style = document.createElement('style');
+    style.textContent = 'html[data-mode=dark] { background: rgb(23, 24, 26) } html[data-mode=light] { background: rgb(246, 246, 246) }';
+    document.head.append(style); return true; })()`);
   return c;
 }
 
@@ -162,11 +167,7 @@ async function main() {
 
   // 1. A brand-new install: first run, then the workspace — and no sheet.
   let c = await launch();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30000, "onboarding");
-  await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Realm');
-    input.dispatchEvent(new Event('input', { bubbles: true })); input.closest('form').requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30000, "composer");
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Realm");
   await sleep(1500);
   check("a new install does not open the sheet", !(await sheetUp(c)));
   check("a new install records its version silently", seen() === version, seen());
