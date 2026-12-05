@@ -1928,6 +1928,15 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(RULES.some((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")))).toBe(true);
   });
 
+  it("lightens a hovered message action with a fill and no raised edge", () => {
+    /* The thumbs-up lifted on --shadow-control under the pointer, which read as a hard ring (the owner,
+       12-05). Hover is one step up the fill ladder and nothing else. THE mutant: the lift back. */
+    const hovered = RULES.filter((r) => partsOf(r).some((sel) => /\.msg-action:hover/.test(sel)));
+    expect(hovered.length).toBeGreaterThan(0);
+    for (const rule of hovered) expect(rule.body).not.toMatch(/box-shadow|outline|border/);
+    expect(hovered.map((r) => r.body).join(" ")).toContain("background: var(--fill-2)");
+  });
+
   it("aligns the page navigation headers under the title bar", () => {
     const px = (body: string, re: RegExp) => Number(re.exec(body)?.[1]);
     const root = RULES.filter((r) => r.selectors.includes(":root") && r.body.includes("--col-head-top")).map((r) => r.body).join(" ");
