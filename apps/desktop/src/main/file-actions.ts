@@ -79,7 +79,7 @@ export function registerFileActions({ gate, openWith = openWithApp, platform = p
  * The icon of the app "Show in …" opens, as a 32px PNG data URL (16pt at 2x), or null where there is
  * none to read and the caller keeps its own glyph. On a Mac it is Quick Look's picture of the bundle:
  * `app.getFileIcon` answers the same pale generic square for every app on the sealed system volume.
- * Linux has no one file manager and no call that names the default one's icon.
+ * Nothing is read on Linux: Electron has no call for the default file manager's icon.
  */
 async function readFileManagerIcon(platform: string): Promise<string | null> {
   try {

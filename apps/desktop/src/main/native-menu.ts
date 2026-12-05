@@ -70,7 +70,7 @@ export function clipMenuLabel(label: string): string {
 
 const isSeparator = (row: Record<string, unknown>): boolean => row.type === "separator" || row.separator === true;
 
-/** 2x and a template image: 16pt in the menu's own ink, not a 32pt black glyph. */
+/** 2x: 16pt, not 32. A glyph is a template image, drawn in the menu's own ink rather than black. */
 function menuIcon(dataUrl: string, template: boolean): NativeImage {
   const image = nativeImage.createFromBuffer(Buffer.from(dataUrl.slice(ICON_PREFIX.length), "base64"), { scaleFactor: 2 });
   image.setTemplateImage(template);
