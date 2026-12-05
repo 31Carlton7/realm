@@ -896,7 +896,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    segment is, and its mark keeps the state's shape, so the strip reads without colour. */
 .subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--canvas); }
 .subagent-view-head { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 10px; flex: none;
-  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); box-shadow: var(--subagent-head-edge); }
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .subagent-view-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
 .subagent-view-parent { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
 .subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis;
@@ -930,12 +930,16 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-view-prose { font-size: var(--t-small); color: var(--ink-2); }
 .subagent-view-result .subagent-view-prose { font-size: var(--t-body); color: var(--ink); }
 :root .subagent-view .subagent-view-result[data-viewer] { position: relative; max-height: none; margin: 12px 0 16px; padding: 4px 0 6px;
-  background: var(--tx-face); backdrop-filter: var(--tx-blur); box-shadow: var(--tx-edge);
+  background: var(--fill-1); box-shadow: none;
   border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .subagent-view-result-bar { flex: none; }
 .subagent-view [data-viewer] .subagent-view-result-bar { display: flex; align-items: center; gap: 8px; height: 40px;
   padding: 0 12px 0 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
-.subagent-view [data-viewer] .subagent-view-result-toggle { gap: 8px; width: auto; margin: 0; padding: 0; font: inherit; }
+/* The report's first line is the one part of the bar with no end, so it gives way first: the head
+   shrinks to the room past "sent to the parent" and Copy, and the line ends in an ellipsis. */
+.subagent-view [data-viewer] .subagent-view-result-head { flex: 0 1 auto; min-width: 0; }
+.subagent-view [data-viewer] .subagent-view-result-toggle { gap: 8px; width: auto; max-width: 100%; margin: 0; padding: 0; font: inherit; }
+.subagent-view [data-viewer] .subagent-view-result-to { flex: none; white-space: nowrap; }
 .subagent-view [data-viewer]:not([data-error]) .subagent-view-result-toggle > svg:first-child { color: var(--green); }
 .subagent-view [data-viewer] .subagent-view-result-name { font-weight: var(--t-weight-medium); color: var(--ink); }
 .subagent-view [data-viewer] .subagent-view-result-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; }

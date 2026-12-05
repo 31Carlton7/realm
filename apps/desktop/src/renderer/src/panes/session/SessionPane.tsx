@@ -251,9 +251,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const agentsBeside = useApp((s) => visibleAgentsSession(s) === id);
   const retryDelegationReports = useApp((s) => s.retryDelegationReports);
   const interruptSession = useApp((s) => s.interruptSession);
-  const cleanDictation = useApp((s) => s.cleanDictation);
   const appStore = useAppStore();
-  const dictation = useMemo(() => (capabilities().dictation ? desktopDictation({ clean: cleanDictation, microphone: () => appStore.getState().voicePrefs.microphone }) : null), [cleanDictation, appStore]);
+  const dictation = useMemo(() => (capabilities().dictation ? desktopDictation(() => appStore.getState().voicePrefs.microphone) : null), [appStore]);
   const queued = useApp((s) => s.sessionQueues[id]);
   const queueTurn = useApp((s) => s.queueTurns[id] ?? null);
   const midTurnMode = useApp((s) => s.midTurnMode);

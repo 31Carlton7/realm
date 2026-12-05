@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AgentKindSchema } from "./entities";
 import { SELECTABLE_AGENT_KINDS } from "./presets";
 import {
-  DEFAULT_USAGE_BUDGET, USAGE_REPORTING, bucketNext, bucketRange, bucketStart, defaultBucketFor,
+  CODEX_CREDIT_USD, DEFAULT_USAGE_BUDGET, USAGE_REPORTING, bucketNext, bucketRange, bucketStart, codexRateCardPrice, defaultBucketFor,
   estimateCostUsd, formatTokens, formatUsd, nextDayKey, normalizeThresholds, parseUsageBudget, skillUseName,
   sumDeltas, thresholdsCrossed, usageDeltas, usageSampleFromPayload, usageStreaks, type UsageSample,
 } from "./usage";
@@ -374,5 +374,35 @@ describe("skillUseName", () => {
 
   it("keeps another plugin's namespace, which is what tells two same-named skills apart", () => {
     expect(skillUseName("superpowers:brainstorming")).toBe("superpowers:brainstorming");
+  });
+});
+
+describe("codexRateCardPrice", () => {
+  /**
+   * Codex's usage dashboard for the paid workspace account, Dec 2 and 3 2026 (UTC days), against the
+   * rollouts' own `token_usage_record` lines for the same account and days. Credits are charged only
+   * once the plan's allowance is used up, so the tokens here are the requests made while the account's
+   * rate-limit snapshot read 100%: the rest of each day's tokens were covered by the plan.
+   */
+  const credits = (model: string, t: { input: number; cached: number; output: number }) =>
+    estimateCostUsd(t.input, t.output, codexRateCardPrice(model), { read: t.cached, write: 0 })! / CODEX_CREDIT_USD;
+
+  it("reproduces the dashboard's Codex credits from the rollouts' tokens", () => {
+    const dec2 = credits("gpt-6.2-sol", { input: 20_966_303, cached: 1_627_752_320, output: 3_199_117 })
+      + credits("gpt-6.1-sol", { input: 111_128, cached: 1_224_192, output: 7_890 });
+    const dec3 = credits("gpt-6.2-sol", { input: 1_802_099, cached: 124_584_064, output: 191_289 })
+      + credits("gpt-6.1-sol", { input: 9_644, cached: 66_304, output: 78 });
+    // Dashboard: 5,947.969 and 445.071 Codex credits. The split at the limit is read from snapshots
+    // taken after each request, so a request on either side of it can land on the wrong side.
+    expect(dec2 / 5_947.969 - 1).toBeGreaterThan(-0.012);
+    expect(dec2 / 5_947.969 - 1).toBeLessThan(0.012);
+    expect(dec3 / 445.071 - 1).toBeGreaterThan(-0.012);
+    expect(dec3 / 445.071 - 1).toBeLessThan(0.012);
+  });
+
+  it("prices in dollars at $0.05 a credit, charges no cache writes, and has no row for an unlisted model", () => {
+    expect(codexRateCardPrice("gpt-6.1-sol")).toEqual({ priceIn: 2.5, priceOut: 12.5, priceCacheRead: 0.125, priceCacheWrite: 0 });
+    expect(codexRateCardPrice("GPT-6.2 Sol")).toEqual(codexRateCardPrice("gpt-6.2-sol"));
+    expect(codexRateCardPrice("gpt-6-astra")).toBeNull();
   });
 });
