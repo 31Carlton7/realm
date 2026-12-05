@@ -7,6 +7,7 @@ import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, Resourc
 import { TEAMMATE_CLOCK_PROMPT, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
 /** Zeroed usage totals — the shape every row of a `UsageSummary` carries. */
@@ -319,6 +320,9 @@ export type FakeData = {
   /** Laya's status. Defaults to what a fresh install on a Mac with Homebrew's 3.13 says: not
    *  installed, and off. */
   laya?: LayaStatus;
+  /** Cloud machines. Defaults to a gcloud signed in with one open billing account, two projects
+   *  billed to it, none chosen, and no machines. */
+  cloud?: CloudStatus;
   /** The code editors `editors.list` reports as installed. None by default — a test that wants the
    *  path menu's editor item says which. */
   editors?: InstalledEditor[];
@@ -635,6 +639,15 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     tabCards: overrides.tabCards ?? {},
     appIcons: overrides.appIcons ?? {},
     workspaceFiles: overrides.workspaceFiles ?? {},
+    cloud: overrides.cloud ?? {
+      gcp: {
+        account: "you@example.com", problem: null,
+        billingAccounts: [{ id: "000000-AAAAAA-000000", name: "Credits", open: true }], billingAccount: "000000-AAAAAA-000000",
+        projects: ["realm-hosts", "side-project"], project: null,
+        spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" },
+      },
+      hosts: [],
+    },
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
     cliStatus: overrides.cliStatus ?? [],
     // The model catalog the picker's detail pane reads. Empty by default because that is the state
@@ -1645,6 +1658,28 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const s = { ...data.sessions[i]!, ...o }; data.sessions[i] = s; return s;
     },
     failoverGet: async (spaceId) => { calls.push(`failoverGet:${spaceId}`); return data.failover; },
+    cloudStatus: async () => { calls.push("cloudStatus"); return data.cloud; },
+    cloudChooseGcp: async (billingAccount, project) => {
+      calls.push(`cloudChooseGcp:${billingAccount}:${project}`);
+      data.cloud = { ...data.cloud, gcp: { ...data.cloud.gcp, billingAccount, project } };
+      return data.cloud;
+    },
+    cloudAddHost: async (spaceId) => {
+      calls.push(`cloudAddHost:${spaceId}`);
+      const n = data.cloud.hosts.length + 1;
+      const host: CloudHost = {
+        id: `01J0000000000000000000000${n}`, provider: "gcp", spaceId, name: `realm-host${n}`, region: "us-central1", spec: DEFAULT_CLOUD_HOST_SPECS.gcp,
+        providerRef: `projects/${data.cloud.gcp.project}/zones/us-central1-a/instances/realm-host${n}`, endpoint: null, realmVersion: null,
+        lastState: "running", lastStateAt: 1, createdAt: 1, updatedAt: 1,
+      };
+      data.cloud = { ...data.cloud, hosts: [...data.cloud.hosts, host] };
+      return data.cloud;
+    },
+    cloudRemoveHost: async (id) => {
+      calls.push(`cloudRemoveHost:${id}`);
+      data.cloud = { ...data.cloud, hosts: data.cloud.hosts.filter((h) => h.id !== id) };
+      return data.cloud;
+    },
     layaStatus: async () => { calls.push("layaStatus"); return data.laya; },
     layaInstall: async () => {
       calls.push("layaInstall");
