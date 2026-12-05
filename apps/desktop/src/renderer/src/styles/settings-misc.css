@@ -55,6 +55,7 @@
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .sm-rows > li + li::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: var(--line); }
 .sm-check { display: flex; flex: none; align-items: center; }
+.sm-rows > li > svg { flex: none; }
 .sm-title { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .sm-meta { flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
 .sm-desc { flex: 1 1 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -101,9 +102,9 @@
 .sm-cat .ram-parts { padding: 0 10px 6px 50px; }
 .sm-foot { margin-top: 12px; }
 
-@container (max-width: 520px) {
+@container (max-width: 640px) {
   .sm-rows > li { flex-wrap: wrap; row-gap: 2px; }
-  .sm-title { flex-basis: calc(100% - 40px); }
+  .sm-title { flex-basis: calc(100% - 64px); }
   .sm-why { width: auto; text-align: left; }
   .sm-group > summary { flex-wrap: wrap; }
   .sm-disk-head { flex-direction: column; align-items: flex-start; }
