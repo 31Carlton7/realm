@@ -21,6 +21,9 @@ export function extentMeasurer(bin: string): Measurer {
       child.stdout.on("data", (b: Buffer) => { out += b.toString("utf8"); });
       child.stderr.on("data", (b: Buffer) => { err += b.toString("utf8"); });
       child.on("error", reject);
+      // A helper that exits before reading its queries makes the write fail with EPIPE, an uncaught
+      // exception in the server without a listener. Its exit code is reported on close.
+      child.stdin.on("error", () => {});
       child.on("close", (code) => {
         if (code !== 0) { reject(new Error(`diskusage exited ${code}: ${err.trim()}`)); return; }
         try { resolve((JSON.parse(out) as { results: DiskMeasure[] }).results); } catch (e) { reject(e); }

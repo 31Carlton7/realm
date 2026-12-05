@@ -232,6 +232,12 @@ describe("background sub-agents the harness is running, on the row", () => {
     // minutes ago still working on the row.
     await waitFor(() => expect(states()).toEqual(["Agent 2 (working)", "Agent 1 (done)"]));
   });
+
+  it("are stopped, not done, when their process ended under them", async () => {
+    // The server's word when the engine went with the agent still in it (#997).
+    await mountWith([...launch("t1", "Agent 1"), sessionEvent("background_task", { toolUseId: "t1", status: "stopped", outcome: "stopped" })]);
+    await waitFor(() => expect(states()).toEqual(["Agent 1 (stopped)"]));
+  });
 });
 
 /**

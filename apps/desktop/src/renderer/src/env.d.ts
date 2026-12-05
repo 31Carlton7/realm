@@ -39,6 +39,7 @@ interface Window {
       fit(height: number): void;
       shapes(payload: { shapes: { x: number; y: number; width: number; height: number; radius: number; squircle?: boolean; alpha?: number }[]; width: number; height: number }): void;
       opening(): Promise<boolean>;
+      blurDismisses?(): Promise<boolean>;
       onShown(cb: () => void): () => void;
       shortcut(): Promise<import("@realm/contracts").QuickChatShortcutState>;
       setShortcut(chord: string | null): Promise<import("@realm/contracts").QuickChatShortcutState>;
@@ -260,6 +261,8 @@ interface Window {
       fileManagerIcon?(): Promise<string | null>;
       /** Copy it where the user points; the saved path, or null when they cancelled. */
       saveCopy(path: string): Promise<string | null>;
+      /** A PNG drawn here (the viewer's marked copy), saved where the user points. Optional. */
+      saveImage?(bytes: Uint8Array, name: string): Promise<string | null>;
       /** Typeset it as a PDF and save that where the user points (main/print-pdf.ts). Optional. */
       savePdf?(path: string): Promise<string | null>;
       /** Quick Look, Share and drag-out (main/file-actions.ts). Optional, like every bridge. */
