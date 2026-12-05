@@ -5,7 +5,7 @@
  *   pnpm build && node apps/desktop/scripts/modal-over-web-live.mjs
  *
  * Boots the built app quietly on a scratch home, opens a local page in the session's side pane, then
- * opens What's new in light and in dark. Each face passes when main reports the page's view hidden
+ * opens What's new from the palette in light and in dark. Each face passes when main reports the page's view hidden
  * while the sheet is up and shown again once it closes, the pane draws the page's still in its place,
  * and the sheet's centre is the window's. With the view hidden the page's DOM capture is the whole
  * picture, so light.png and dark.png show what is on screen. Rows go to results.json in LIVE_OUT_DIR
@@ -96,9 +96,14 @@ try {
     await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(face)}`), 5_000, `${face} mode`);
     await sleep(400);
     const before = await viewShown();
-    const opened = await page.eval(`(() => { const b = document.querySelector('[aria-label="What\\'s new"]'); b?.click();
-      return b ? true : [...document.querySelectorAll('.rail button')].map((e) => e.getAttribute('aria-label')); })()`);
-    if (opened !== true) throw new Error(`no What's new button; the rail has ${JSON.stringify(opened)}`);
+    // From the palette: a new session's ready space has no rail, and so no What's new button.
+    for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, modifiers: 4, key: "k", code: "KeyK", windowsVirtualKeyCode: 75 });
+    await until(() => page.eval(`!!document.querySelector('.palette input')`), 5_000, "the palette");
+    await page.eval(`(() => { const input = document.querySelector('.palette input');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "What's new");
+      input.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await until(() => page.eval(`(() => { const o = [...document.querySelectorAll('.palette [role=option]')].find((e) => e.textContent.includes("What's new"));
+      o?.click(); return !!o; })()`), 5_000, "What's new in the palette");
     await until(sheetUp, 5_000, "the sheet");
     await sleep(800);
     const over = { view: await viewShown(), ...(await placed()) };
