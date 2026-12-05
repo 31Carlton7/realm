@@ -1203,6 +1203,11 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A surface that takes dropped files lights as a whole, its glow inset from its own edge as a pane's
   is — never round a column inside it, whose content runs to its edges: the Library's ring, drawn round
   its column of files, went through the page's title and its first tile.
+- A drop state and a tray attached to the prompter wear no glow (the owner, 12-04). A file over the
+  prompter leaves the card exactly as it was and adds one accent hairline on its curve; a 2px ring
+  round a card that also swapped its face read as a purple halo. The tray that holds a session's
+  wait on its sub-agents is part of the prompter, so it takes the card's own surface variable in
+  every mode, never a copy of its value, and over a picture it is the card's blur.
 - Two overlays that both answer Escape answer it in MOUNT order, not stacking order, because both
   listen on the window. The one underneath was registered first and wins, so `stopPropagation` from
   the top surface cannot save it: expanding a picture out of a sheet closed the sheet too. A full

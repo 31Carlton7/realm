@@ -149,7 +149,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 @media (prefers-reduced-motion: reduce) {
   .composer-actions .composer-dictate, .composer-dictate > *, .dictate-bar { transition: none; }
 }
-/* Drop target: one accent hairline and no glow, as every tray and drop state (design.md).
+/* Drop target: one accent hairline and no glow (design.md, Controls and interaction).
    §6 forbids animating during an active drag, so this is a static swap — no transition here, and the
    card declares none. The hint is a label, not a scrim: pointer-events off, so the drop still lands. */
 .composer[data-dropping] { box-shadow: var(--shadow-selection-hairline); }
