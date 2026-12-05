@@ -3,12 +3,11 @@ import { Fragment, type CSSProperties, type ReactNode } from "react"
 import { DownloadButton } from "@/components/Buttons"
 import u from "@/components/site/site.module.css"
 import type { Downloads } from "@/lib/release"
+import { site } from "@/lib/site"
 
 import { Header } from "./Header"
 import { Worlds } from "./Worlds"
 import s from "./landing.module.css"
-
-const TITLE = "A space for every project."
 
 /**
  * The 3.0 design's Worlds hero (realm-3-0-design/site/hero-2-worlds): the copy over a turning row of
@@ -23,7 +22,7 @@ export function Hero({ downloads, fallback }: { downloads: Downloads; fallback: 
       <Worlds fallback={fallback} />
       <div className={s.heroCopy} data-clear>
         <h1 className={`${u.display} ${s.display}`} id="home-title" data-words>
-          {TITLE.split(" ").map((word, i) => (
+          {site.headline.split(" ").map((word, i) => (
             <Fragment key={i}>
               {i > 0 ? " " : null}
               <span className={s.w} style={{ "--wi": i } as CSSProperties}>

@@ -7,6 +7,8 @@ export const site = {
   name: "Realm",
   domain: "realm.computer",
   tagline: "One workspace for every coding agent, on your computer.",
+  /** The landing page's headline, which its title repeats. */
+  headline: "A space for every project.",
   description:
     "Realm gives your coding agents a place to work on your computer, on Mac, Windows or Linux. Every space is a click away on the rail, sessions sit side by side with what their agents open, and one MCP gateway keeps your credentials away from the agent.",
   repo: process.env.NEXT_PUBLIC_REPO_URL ?? "https://github.com/31Carlton7/realm",
