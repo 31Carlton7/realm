@@ -38,6 +38,7 @@ import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, Delegate
 import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema, SessionSearchHitSchema } from "./search";
 import { ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
+import { CLOUD_CREDIT_PROVIDERS, CloudSpendSnapshotSchema } from "./cloud-spend";
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
 import { PlanLimitsSchema } from "./plan-limits";
 import { AccountSchema } from "./accounts";
@@ -2099,6 +2100,20 @@ export const Methods = {
   "usage.activeDays": {
     params: z.object({ from: z.number().int(), to: z.number().int() }),
     result: z.array(UsageDaySchema),
+  },
+  /**
+   * Settings ▸ Usage ▸ Cloud: spend per cloud account and the machines up on them. Answered from the
+   * server's cache; `refresh` re-reads the free calls (machine lists, AWS Budgets, Blaxel billing)
+   * but never brings a metered read (AWS Cost Explorer, GCP's BigQuery export) forward.
+   */
+  "cloud.spend": {
+    params: z.object({ refresh: z.boolean().default(false) }),
+    result: CloudSpendSnapshotSchema,
+  },
+  /** The credit the user has on a cloud account, typed into the Cloud card; null clears it. */
+  "cloud.setCredit": {
+    params: z.object({ provider: z.enum(CLOUD_CREDIT_PROVIDERS), amount: z.number().nonnegative().finite().nullable() }),
+    result: z.object({ ok: z.literal(true) }),
   },
   /** Write the monthly ceiling and its alert thresholds. Answers the STORED budget (thresholds
    *  normalized), so the client renders what was actually saved rather than what it sent. */
