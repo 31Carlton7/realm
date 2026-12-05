@@ -281,6 +281,25 @@ describe("documents RPC — a file outside the space the session recorded", () =
     c.close();
   });
 
+  it("gives the media viewer a frame URL for a recorded page of HTML, and none for anything else", async () => {
+    const { app, c, space } = await setup();
+    const dir = tempDir("realm-guide-");
+    const guide = join(dir, "ch3.html");
+    await writeFile(guide, "<h1>Ch3</h1>");
+    await writeFile(join(dir, "stray.html"), "<p>stray</p>");
+    const { session } = (await c.call("sessions.create", { spaceId: space.id, agentKind: "claude" })).result;
+    app.db.prepare("INSERT INTO artifacts (id, session_id, seq, kind, path, name, ext, ts) VALUES (?, ?, 1, 'output', ?, 'ch3.html', 'html', ?)")
+      .run(`${session.id}:1:${guide}`, session.id, guide, Date.now());
+    const view = async (path: string) => (await c.call("documents.viewUrl", { path })).result?.url ?? null;
+    const url = await view(guide);
+    expect(url).toMatch(/\/p\/[^/]+\/_viewer\/\/.*ch3\.html$/);
+    expect((await fetch(url!)).status).toBe(200);
+    // THE MUTANTS: frame any file on disk, or one no session or Library recorded.
+    expect(await view(join(dir, "stray.html"))).toBeNull();
+    expect(await view(join(dir, "missing.html"))).toBeNull();
+    c.close();
+  });
+
   /** The boundary: the pane reads a recorded outside file, and never writes, makes or renames one. */
   it("never writes, creates or renames outside the space, recorded or not", async () => {
     const { app, c, space, documentsId } = await setup();

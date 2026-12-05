@@ -1059,6 +1059,9 @@ export const Methods = {
    *  <documentsId>/<path>` frame URLs from this; the token is minted per server boot and scoped by
    *  path so a guide's relative assets (`img src="fig.png"`) resolve under the same prefix. */
   "documents.previewInfo": { params: z.object({}), result: z.object({ port: z.number().int(), token: z.string() }) },
+  /** The media viewer's frame URL for a page of HTML by its absolute path — a study guide in the Library
+   *  — or null when it may not frame it (not recorded by a session or the Library, or not on disk). */
+  "documents.viewUrl": { params: z.object({ path: z.string() }), result: z.object({ url: z.string().nullable() }) },
   /**
    * Surface ONE file in the documents pane: ensure the workspace over `environmentId` (the primary
    * checkout when omitted), add `path` to its tab strip as the active tab, and broadcast

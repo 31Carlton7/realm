@@ -1279,6 +1279,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         ...(env ? { environmentId: env.id, cwd: env.path } : {}) });
       data.sessions.push(s);
       calls.push(`createSession:${input.agentKind}`);
+      // Mirrors the server: an unlisted session has no item until it is kept.
+      if (input.unlisted) return { session: s, itemId: null as unknown as string };
       const it = item(`i${++n}`, input.spaceId, { kind: "session", title: s.title, refId: s.id }); (data.items[input.spaceId] ??= []).push(it);
       return { session: s, itemId: it.id };
     },

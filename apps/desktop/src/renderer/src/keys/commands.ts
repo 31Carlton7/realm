@@ -131,7 +131,7 @@ export function appCommands(store: StoreApi<AppState>): Readonly<Record<string, 
       const front = s.approvalFront;
       if (!front) return;
       if (front.kind === "permission") s.run(() => s.respondPermission(front.sessionId, front.requestId, "allow"));
-      else s.run(() => s.revealSession(front.sessionId, front.spaceId));
+      else s.run(() => s.revealRequest(front.sessionId, front.spaceId));
     },
     "terminal.toggle": withSession((s, id) => s.run(() => s.showSessionTerminal(id))),
 

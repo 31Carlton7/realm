@@ -331,7 +331,7 @@ async function main() {
   const behind = await evalIn(c, `(() => {
     const b = document.querySelector('.app .media-strip video').getBoundingClientRect();
     const ground = (x, y) => { const top = document.elementsFromPoint(x, y)[0];
-      return !!top && top.closest('.media-viewer') && !top.closest('img, video, .media-controls, .media-play, .media-viewer-chat, .media-viewer-tools, .media-viewer-step, .media-viewer-head'); };
+      return !!top && top.closest('.media-viewer') && !top.closest('img, video, .media-controls, .media-play, .media-viewer-chat, .media-viewer-tools, .media-viewer-head'); };
     for (let y = b.top + 6; y < b.bottom - 12; y += 6) for (let x = b.left + 6; x < b.right - 12; x += 6) {
       if ([[0, 0], [8, 0], [0, 8], [8, 8], [4, 4]].every(([dx, dy]) => ground(x + dx, y + dy))) return { x: Math.round(x), y: Math.round(y), w: 8, h: 8 };
     }
