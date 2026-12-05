@@ -18,7 +18,6 @@
  * Ports: LIVE_SERVER_PORT (8793), LIVE_CDP_PORT (9233). Screenshots go to LIVE_OUT_DIR. Kills only what
  * listens on its own ports.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
@@ -27,7 +26,7 @@ import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -114,14 +113,6 @@ function rpc(port, token) {
     }),
     close: () => ws.close(),
   };
-}
-
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
 }
 
 /** A React-controlled field, filled the way typing fills it. */
@@ -288,7 +279,7 @@ async function teardown() {
   electron?.kill("SIGKILL");
   await sleep(500);
   await stopDaemons(home);
-  for (const p of [SERVER_PORT, CDP_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT]) reapPort(p);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 

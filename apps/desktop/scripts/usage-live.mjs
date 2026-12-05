@@ -15,14 +15,13 @@
  * Ports: LIVE_SERVER_PORT (8837), LIVE_CDP_PORT (9277). Touches only a scratch dir. Nothing is billed:
  * no message is sent to any session, and the server runs with the fake agent enabled.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -158,15 +157,6 @@ async function shootPage(c, tag, width) {
   console.log(`SCREENSHOT ${tag} ${file}`);
 }
 
-/** Whatever is listening on a port this script started. Never a name match. */
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
-}
-
 async function boot() {
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
   ownsPorts = true;
@@ -267,7 +257,7 @@ async function teardown() {
   electron?.kill("SIGKILL");
   await sleep(500);
   await stopDaemons(home);
-  if (ownsPorts) for (const p of [SERVER_PORT, CDP_PORT]) killPort(p);
+  if (ownsPorts) for (const p of [SERVER_PORT, CDP_PORT]) reapPort(p);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 

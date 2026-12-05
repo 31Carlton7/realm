@@ -44,6 +44,11 @@ How quiet mode works, and what it records instead of showing (`quietWindowsLog`)
 - The calendar is never read. The launcher points `REALM_MEETINGWATCH_BIN` at a stand-in that
   says access was never asked for, on the seen paths too. A check of the helper itself passes its
   own (`meeting-watch-live.mjs`).
+- The machine is called "MacBook Pro" (`REALM_MACHINE_NAME`), because captures are posted and the
+  real ComputerName names its owner. A check that wants another name passes its own.
+- A script kills by port only with `reapPort`, which leaves alone any port that somebody held before
+  the run took it. `spawnLiveElectron` takes the app's ports; take any other with `claimPorts`
+  before starting what listens on it.
 - `Page.captureScreenshot` is the DOM only. For a native pane, capture the view's own
   `webContents.capturePage()` through `app.main`.
 

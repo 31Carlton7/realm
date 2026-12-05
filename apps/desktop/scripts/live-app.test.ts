@@ -59,6 +59,13 @@ describe("live scripts start Electron through lib/live-app.mjs", () => {
     expect(own.filter((f) => !/require\("\.\/lib\/quiet-electron\.cjs"\)/.test(code(f)) && !/live-app: visible — \S/.test(source(f)))).toEqual([]);
   });
 
+  it("no script kills by port on its own: lib/live-app.mjs's reapPort leaves a peer's listener alone", () => {
+    // These two only read what is listening.
+    const reads = ["laya-live.mjs", "viewer-layers-live.mjs"];
+    expect(scripts.filter((f) => /\blsof\b/.test(code(f)) && !reads.includes(f))).toEqual([]);
+    expect(siteScripts.filter((f) => /\blsof\b/.test(siteCode(f)))).toEqual([]);
+  });
+
   it("a check seen on screen gives its reason", () => {
     const bare = scripts.filter((f) => /\bvisible:\s*(true|""|''|1)\b/.test(code(f)));
     expect(bare).toEqual([]);

@@ -35,7 +35,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -153,21 +153,6 @@ function rpc(port, token) {
     }),
     close: () => ws.close(),
   };
-}
-
-/** Kill what listens on `port`, but only a process this checkout started. */
-function killPort(port) {
-  let pids = [];
-  try {
-    pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-  } catch { return; }
-  for (const pid of pids) {
-    let command = "";
-    try { command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" }); } catch { continue; }
-    if (!command.includes(repoRoot)) { note("left alone", { port, pid, command: command.slice(0, 120) }); continue; }
-    try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
-  }
 }
 
 const git = (cwd, ...args) => execFileSync("git", ["-c", "user.email=live@example.com", "-c", "user.name=Live", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8" });
@@ -592,7 +577,7 @@ async function teardown() {
   electron?.kill("SIGKILL");
   await sleep(500);
   await stopDaemons(home);
-  for (const p of [SERVER_PORT, CDP_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT]) reapPort(p);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 

@@ -15,13 +15,12 @@
  * .verify/nov02/teams-ui/home. Ports: LIVE_SERVER_PORT (8792), LIVE_CDP_PORT (9232),
  * LIVE_MAIN_INSPECT_PORT (9242). Stops its daemon and kills only what it started.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const verify = path.resolve(repoRoot, "../.verify/nov02/teams-ui");
@@ -117,19 +116,6 @@ function rpc(port, token) {
     }),
     close: () => ws.close(),
   };
-}
-
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    // Only a process this check started: its command line names this worktree's build or its scratch home.
-    for (const pid of pids) {
-      const cmd = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" });
-      const env = execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" });
-      if (cmd.includes(repoRoot) || env.includes(home)) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
-    }
-  } catch { /* nothing listening */ }
 }
 
 const HELPERS = `
@@ -360,7 +346,7 @@ async function teardown() {
   electron?.kill("SIGKILL");
   await sleep(600);
   await stopDaemons(home);
-  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) reapPort(p);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 

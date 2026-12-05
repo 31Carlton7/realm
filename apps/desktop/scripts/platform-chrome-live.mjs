@@ -15,13 +15,12 @@
  * billed: every session is moved to the fake agent and nothing is typed into a composer. The window
  * cannot take focus (REALM_LIVE_SCRATCH). Kills only what listens on its own ports.
  */
-import { execSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9239), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8799);
@@ -187,12 +186,7 @@ async function reap() {
   try { api?.close(); } catch {}
   await stopDaemons(home).catch(() => {});
   electron?.kill("SIGKILL");
-  for (const port of [SERVER_PORT, CDP_PORT]) {
-    try {
-      const out = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t || true`, { encoding: "utf8" }).trim();
-      for (const pid of out.split("\n").filter(Boolean)) { try { process.kill(Number(pid), "SIGKILL"); } catch {} }
-    } catch {}
-  }
+  for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 

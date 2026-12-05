@@ -20,14 +20,13 @@
  * billed. Ports are env-overridable; it touches only its own scratch directory and stops only the
  * processes it started.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import { request } from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9249), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8809);
@@ -370,5 +369,5 @@ main()
     electron?.kill("SIGKILL");
     await stopDaemons(path.join(scratch, "home"));
     // Anything still listening on the two ports is this run's, started under its scratch home.
-    try { execFileSync("bash", ["-c", `lsof -nP -tiTCP:${SERVER_PORT},${CDP_PORT} -sTCP:LISTEN | xargs kill -9 2>/dev/null || true`]); } catch { /* nothing left */ }
+    for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
   });

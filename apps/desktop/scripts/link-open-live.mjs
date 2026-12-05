@@ -15,7 +15,6 @@
  * Screenshots the settings row in both faces into LIVE_SHOTS. Ports: env-overridable. Touches only a
  * scratch dir; stops only what it started.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import http from "node:http";
 import fs from "node:fs";
@@ -23,7 +22,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9270);
@@ -152,17 +151,6 @@ async function click(c, { x, y }, { meta = false, button = "left" } = {}) {
   await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, modifiers });
   await sleep(60);
   for (const type of ["mousePressed", "mouseReleased"]) await c.send("Input.dispatchMouseEvent", { type, x, y, button, clickCount: 1, modifiers });
-}
-
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) {
-      const cmd = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" });
-      if (cmd.includes(scratch) || cmd.includes(path.join(repoRoot, "node_modules/.pnpm/electron@"))) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
-    }
-  } catch { /* nothing listening */ }
 }
 
 async function shot(c, tag) {
@@ -329,7 +317,7 @@ async function teardown() {
   electron?.kill("SIGKILL");
   await sleep(500);
   await stopDaemons(home);
-  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) reapPort(p);
   site?.close();
   fs.rmSync(scratch, { recursive: true, force: true });
 }

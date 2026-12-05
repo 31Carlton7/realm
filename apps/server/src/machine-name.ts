@@ -9,8 +9,12 @@ import { hostname } from "node:os";
  * MacBook Pro"), which only `scutil --get ComputerName` reports. `os.hostname()` is the fallback —
  * a DNS-shaped rendering of the same name ("Carltons-MacBook-Pro.local"), cleaned of the mDNS
  * suffix — for non-macOS hosts and for the (sandboxed, scutil-less) environments tests run in.
+ *
+ * `REALM_MACHINE_NAME` replaces both. Live captures set it, so a posted screenshot names no one.
  */
 export function machineName(): Promise<string> {
+  const override = process.env.REALM_MACHINE_NAME?.trim();
+  if (override) return Promise.resolve(override);
   return new Promise((resolve) => {
     execFile("scutil", ["--get", "ComputerName"], { timeout: 2000 }, (err, stdout) => {
       const name = err ? "" : stdout.trim();

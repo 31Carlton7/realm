@@ -29,7 +29,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { awayGate, electronBinary, noCalendarHelper, quietEnv } from "./lib/live-app.mjs";
+import { awayGate, electronBinary, noCalendarHelper, quietEnv, reapPort, claimPorts, STUB_MACHINE_NAME } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9377), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8944);
@@ -169,7 +169,7 @@ async function launch() {
     REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
     REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"), LIVE_CMD_PORT: String(CMD_PORT),
     LIVE_USER_DATA: path.join(scratch, "userData"), LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js") };
-  const env = process.env.LIVE_FRONT === "1" ? { ...base, REALM_MEETINGWATCH_BIN: noCalendarHelper() } : quietEnv(base);
+  const env = process.env.LIVE_FRONT === "1" ? { ...base, REALM_MACHINE_NAME: STUB_MACHINE_NAME, REALM_MEETINGWATCH_BIN: noCalendarHelper() } : quietEnv(base);
   const app = path.resolve(electronBinary(), "../../..");
   execSync(`open -n ${process.env.LIVE_FRONT === "1" ? "" : "-g "}-a ${JSON.stringify(app)} ${Object.entries(env).map(([k, v]) => `--env ${k}=${JSON.stringify(v)}`).join(" ")} --args ${JSON.stringify(wrapper)}`);
   await until(async () => !(await portFree(CMD_PORT)), 30000, "command port");
@@ -228,6 +228,7 @@ async function main() {
   fs.rmSync(shots, { recursive: true, force: true });
   fs.mkdirSync(shots, { recursive: true });
   for (const p of [CDP_PORT, SERVER_PORT, CMD_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
+  claimPorts([CDP_PORT, SERVER_PORT, CMD_PORT]);
   // Something real to look at and to share.
   const doc = path.join(scratch, "Release notes.md");
   fs.writeFileSync(doc, "# Release notes\n\n- Arc-style app icon, and eight more in Settings\n- One type ladder\n- Icons at the weight of their text\n");
@@ -316,12 +317,7 @@ async function main() {
 
 function reap() {
   electron?.kill();
-  for (const port of [SERVER_PORT, CDP_PORT, CMD_PORT]) {
-    try {
-      const out = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t || true`, { encoding: "utf8" }).trim();
-      for (const pid of out.split("\n").filter(Boolean)) { try { process.kill(Number(pid)); } catch {} }
-    } catch {}
-  }
+  for (const port of [SERVER_PORT, CDP_PORT, CMD_PORT]) reapPort(port);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 
