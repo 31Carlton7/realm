@@ -6,10 +6,10 @@ import { mapDesignSource, reactCreationFrame } from "./browser-design-source";
  * (filled from CDP events from the moment of first attach), the download-block notes, and the
  * previous snapshot's fingerprint index that `*[new]` markers diff against.
  */
-import { ActTurns, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
+import { ActTurns, DESIGN_EDIT_PROPS, type DesignAsk, type DesignEdit, type DesignPending, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
 import { isAbsolute } from "node:path";
 import { missedCodeError, type CodeWait } from "./security-codes";
-import { CLEAR_DESIGN_SELECTION_JS, designPendingScript, designSelectionScript, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
+import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, designEditScript, designPendingScript, designSelectionScript, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
 import type { CredentialAuditEntry } from "./secret-store";
 import { credentialSiteMatch } from "./password-match";
 import { handoffAllows, isIdentityProvider, sentBy } from "./identity-providers";
@@ -279,7 +279,18 @@ type Attached = {
   annotateGen: number;
   /** File-chooser interception state for this view — see `FileChooserState`. */
   chooser: FileChooserState;
+  /** Resolver for the renderer waiting on the page's design Ask — see `waitDesignAsk`. */
+  designAsk?: ((ask: DesignAsk | null) => void) | null;
 };
+
+function parseDesignAsk(payload: string): DesignAsk | null {
+  try {
+    const v = JSON.parse(payload) as { action?: unknown; prompt?: unknown };
+    if (v.action === "stop") return { action: "stop" };
+    if ((v.action === "apply" || v.action === "prompter") && typeof v.prompt === "string" && v.prompt.trim() && v.prompt.length <= 32_768) return { action: v.action, prompt: v.prompt.trim() };
+  } catch { /* not the Ask's */ }
+  return null;
+}
 
 /**
  * What this pane knows about file choosers.
@@ -455,7 +466,7 @@ export class BrowserAgentHost {
    * One pick at a time per view — re-arming settles the previous one empty, so a double-press of the
    * toolbar button leaves exactly one live promise rather than two racing for the same click.
    */
-  async pickElement(browserId: string, accent?: string, design?: DesignTheme): Promise<BrowserPickedElement | null> {
+  async pickElement(browserId: string, accent?: string, design?: DesignTheme, model?: string): Promise<BrowserPickedElement | null> {
     if (!this.d.hasView(browserId)) return null;
     const entry = this.ensure(browserId);
     const gen = ++entry.pickGen;
@@ -476,7 +487,8 @@ export class BrowserAgentHost {
     // down, and the selection is a separate host that stays until the next pick or `cancelPick`.
     if (design && picked?.inspection && picked.selector) {
       const name = picked.selector.split(" > ").pop()!.replace(/:nth-of-type\(\d+\)/, "").replace(/^\[.*\]$/, "element");
-      await entry.binding.send("Runtime.evaluate", { expression: designSelectionScript({ selector: picked.selector, name, parents: picked.inspection.parents, theme: design }) }).catch(() => {});
+      await entry.binding.send("Runtime.addBinding", { name: DESIGN_ASK_BINDING }).catch(() => {});
+      await entry.binding.send("Runtime.evaluate", { expression: designSelectionScript({ selector: picked.selector, name, parents: picked.inspection.parents, theme: design, model }) }).catch(() => {});
     }
     return picked;
   }
@@ -633,10 +645,38 @@ export class BrowserAgentHost {
     };
   }
 
-  /** Dash the page-side selection and sweep light across it while an agent applies an edit to it. */
-  setDesignPending(browserId: string, pending: boolean): void {
+  /** Dash the page-side selection, sweep light across it, and turn its Ask box into the running edit. */
+  setDesignPending(browserId: string, pending: DesignPending | null): void {
     const entry = this.attached.get(browserId);
     if (entry) void entry.binding.send("Runtime.evaluate", { expression: designPendingScript(pending) }).catch(() => {});
+  }
+
+  /**
+   * The next thing the user does in the page's design Ask box: a prompt to apply or to hand to the
+   * main prompter, or a stop. Null when the selection goes (`cancelPick`, a navigation) or another
+   * wait takes over. Off the agent bridge for `pickElement`'s reason.
+   */
+  waitDesignAsk(browserId: string): Promise<DesignAsk | null> {
+    const entry = this.attached.get(browserId);
+    if (!entry) return Promise.resolve(null);
+    entry.designAsk?.(null);
+    return new Promise((resolve) => { entry.designAsk = resolve; });
+  }
+
+  /** An inspector edit, applied to the live page. False when the element is gone or nothing is attached. */
+  async designEdit(browserId: string, selector: string, edits: DesignEdit[]): Promise<boolean> {
+    const entry = this.attached.get(browserId);
+    const allowed = new Set<string>(DESIGN_EDIT_PROPS);
+    const clean = edits.filter((e) => (e.prop === "text" || allowed.has(e.prop)) && typeof e.value === "string" && e.value.length <= 4096);
+    if (!entry || clean.length === 0) return false;
+    const r = await entry.binding.send("Runtime.evaluate", { expression: designEditScript(selector, clean), returnByValue: true }).catch(() => null) as { result?: { value?: unknown } } | null;
+    return r?.result?.value === true;
+  }
+
+  private settleDesignAsk(entry: Attached, ask: DesignAsk | null): void {
+    const resolve = entry.designAsk;
+    entry.designAsk = null;
+    resolve?.(ask);
   }
 
   /** Take the picker down without a pick. The armed promise resolves null and the caller un-arms. */
@@ -646,6 +686,7 @@ export class BrowserAgentHost {
     const resolve = entry.pick;
     entry.pick = null;
     resolve?.(null);
+    this.settleDesignAsk(entry, null);
     void disarmElementPick(entry.binding.send);
     void entry.binding.send("Runtime.evaluate", { expression: CLEAR_DESIGN_SELECTION_JS }).catch(() => {});
   }
@@ -1335,6 +1376,9 @@ export class BrowserAgentHost {
         entry.pickPoint = parsePickPoint(String(p.payload ?? ""));
         void resolvePickedNode(entry.binding.send).then((ref) => this.settlePick(entry, ref));
       }
+    } else if (method === "Runtime.bindingCalled" && p.name === DESIGN_ASK_BINDING) {
+      const ask = parseDesignAsk(String(p.payload ?? ""));
+      if (ask && entry.designAsk) this.settleDesignAsk(entry, ask);
     } else if (method === "Runtime.bindingCalled" && p.name === ANNOTATE_BINDING) {
       this.onAnnotate(entry, String(p.payload ?? ""));
     } else if (method === "Page.fileChooserOpened") {
@@ -1353,6 +1397,7 @@ export class BrowserAgentHost {
       // Settling it empty is what keeps the toolbar button from staying lit over a page it can no
       // longer pick from; the user presses it again on the new page.
       this.settlePick(entry, null);
+      this.settleDesignAsk(entry, null);
       // The same for annotate, except that it says so: the pins went with the page they were on.
       if (entry.annotate) this.finishAnnotate(entry, { outcome: "left" });
       // The same navigation took any pending file chooser's node with it. Forgotten rather than

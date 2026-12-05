@@ -1,6 +1,6 @@
 import type { DesignElement } from "@realm/contracts";
 
-const WEIGHTS: Record<string, string> = {
+export const WEIGHTS: Record<string, string> = {
   "100": "Thin", "200": "Extra light", "300": "Light", "400": "Regular", "500": "Medium",
   "600": "Semibold", "700": "Bold", "800": "Extra bold", "900": "Black",
 };

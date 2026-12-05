@@ -1,29 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StoreApi } from "zustand";
-import type { DesignElement, DesignTheme } from "@realm/contracts";
+import type { BrowserPickedElement, DesignAsk, DesignEdit, DesignElement, DesignTheme } from "@realm/contracts";
 import type { IconName } from "@realm/ui";
+import { modelLabel } from "@realm/view";
 import type { AppState } from "../../../state/store";
 import { getBrowserBridges } from "../browser-client";
 import { sessionForPick } from "../pick-target";
 
-export interface DesignSelection { sessionId: string; element: DesignElement }
+export interface DesignSelection { sessionId: string; element: DesignElement; picked: BrowserPickedElement }
 
-/** The window's own colours, resolved, for the page-side glass bar (see `designSelectionScript`). */
+/** One inspector edit kept for the change request: what the field read before, and what it says now. */
+export interface DesignChange { label: string; from: string; to: string; edits: DesignEdit[] }
+
+/** The window's own colours, resolved, for what the page draws (see `designSelectionScript`). */
 function readTheme(): DesignTheme {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string) => style.getPropertyValue(name).trim();
   const light = document.documentElement.dataset.mode === "light";
-  return { canvas: read("--canvas"), bar: `color-mix(in srgb, ${read("--canvas")} ${light ? 78 : 94}%, transparent)`, ink: read("--ink"), ink2: read("--ink-2"), fill2: read("--fill-2"), line: read("--line") };
+  const canvas = read("--canvas"), fill2 = read("--fill-2");
+  return {
+    canvas, bar: `color-mix(in srgb, ${canvas} ${light ? 78 : 94}%, transparent)`, ink: read("--ink"), ink2: read("--ink-2"), ink3: read("--ink-3"), fill2, line: read("--line"),
+    accent: read("--accent-fill"), accentTint: read("--accent-tint"), accentInk: read("--accent-ink"), onAccent: read("--on-media"),
+    askFill: light ? canvas : `linear-gradient(${fill2}, ${fill2}), ${canvas}`, raised: read("--shadow-raised"),
+    radius: `${(parseFloat(read("--r-lg")) || 12) * 1.6}px`,
+  };
 }
 
 /**
  * Design mode as a mode: on, every hover outlines and every click selects, and the picker re-arms for
- * the next one until Escape, the toggle, or a navigation ends it. The selection stays drawn on the
- * page (main owns that) and comes back here as the element the inspector reads.
+ * the next one until Escape, the toggle, or a navigation ends it. Option-click, and anything inside
+ * the page's Ask box, reaches the page instead. The selection stays drawn on the page with its Ask box
+ * under it (main owns both); what is typed there comes back through `onAsk`. Inspector edits apply to
+ * the live page as they are made and are kept, per selection, for a change request.
  */
-export function useDesignMode(browserId: string, store: StoreApi<AppState> | null, say: (text: string, icon?: IconName) => void) {
+export function useDesignMode(browserId: string, store: StoreApi<AppState> | null, say: (text: string, icon?: IconName) => void,
+  onAsk: (ask: DesignAsk, selection: DesignSelection) => void) {
   const [on, setOn] = useState(false);
   const [selection, setSelection] = useState<DesignSelection | null>(null);
+  const [changes, setChanges] = useState<Record<string, DesignChange>>({});
   const run = useRef(0);
 
   const end = useCallback(() => {
@@ -35,26 +49,62 @@ export function useDesignMode(browserId: string, store: StoreApi<AppState> | nul
 
   const onRef = useRef(false);
   onRef.current = on;
-  useEffect(() => () => { if (onRef.current) void getBrowserBridges().host.cancelPick(browserId).catch(() => {}); }, [browserId]);
+  useEffect(() => {
+    const { host } = getBrowserBridges();
+    return () => { if (onRef.current) void host.cancelPick(browserId).catch(() => {}); };
+  }, [browserId]);
 
   const toggle = useCallback(async () => {
     if (onRef.current) { end(); return; }
     const id = ++run.current;
     setOn(true);
     while (run.current === id) {
-      let picked = null;
-      try { picked = await getBrowserBridges().host.pickElement(browserId, undefined, readTheme()); }
-      catch { say("Realm could not take control of this page.", "alert"); break; }
-      if (run.current !== id || !picked) break;
       const state = store?.getState();
       const target = state ? sessionForPick(state.items, state.layout, state.focusedLeafId) : null;
+      const session = target && state ? state.sessions[target.refId] : undefined;
+      const model = session && state ? modelLabel(session.agentKind, session.model ?? null, state.agentProbe ?? []) : undefined;
+      let picked = null;
+      try { picked = await getBrowserBridges().host.pickElement(browserId, undefined, readTheme(), model || undefined); }
+      catch { say("Realm could not take control of this page.", "alert"); break; }
+      if (run.current !== id || !picked) break;
       if (!target) { say("Open a session pane in this group first."); break; }
       if (!picked.inspection || !picked.selector || picked.device) { say("Realm could not inspect this element.", "alert"); continue; }
       const { selector, text, rect, url } = picked;
-      setSelection({ sessionId: target.refId, element: { ...picked.inspection, selector, text, rect, url } });
+      setChanges({});
+      setSelection({ sessionId: target.refId, element: { ...picked.inspection, selector, text, rect, url }, picked });
     }
     if (run.current === id) end();
   }, [browserId, store, say, end]);
 
-  return { on, selection, toggle, end };
+  // The page's Ask box, for as long as this selection is drawn.
+  const onAskRef = useRef(onAsk);
+  onAskRef.current = onAsk;
+  useEffect(() => {
+    if (!selection) return;
+    let live = true;
+    const { host } = getBrowserBridges();
+    void (async () => {
+      while (live) {
+        const ask = await host.waitDesignAsk(browserId).catch(() => null);
+        if (!live || !ask) return;
+        onAskRef.current(ask, selection);
+      }
+    })();
+    return () => { live = false; };
+  }, [browserId, selection]);
+
+  /** One field's edit, applied to the live page now. `key` names the field, so a second edit to it
+   *  replaces the first; `from` is what the page read when the element was picked. */
+  const edit = useCallback((key: string, change: DesignChange) => {
+    if (!selection) return;
+    setChanges((prev) => {
+      const next = { ...prev };
+      if (change.to === change.from) delete next[key];
+      else next[key] = change;
+      return next;
+    });
+    void getBrowserBridges().host.designEdit(browserId, selection.element.selector, change.edits).catch(() => false);
+  }, [browserId, selection]);
+
+  return { on, selection, toggle, end, changes: Object.values(changes), edited: new Set(Object.keys(changes)), edit };
 }

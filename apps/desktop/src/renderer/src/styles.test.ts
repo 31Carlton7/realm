@@ -3913,13 +3913,13 @@ describe("one card", () => {
    a device box, which beside the translucent band read as a lighter strip. THE mutants: a `background`
    back on the host's own rule, or on the chrome. Only the page's white, and only while the page shows. */
 describe("the browser pane is one ground", () => {
-  it("paints nothing behind its chrome or in the view's rectangle, but the page's white while a page shows", () => {
+  it("paints nothing behind its chrome or in the view's rectangle", () => {
     for (const sel of [".browser-pane", ".browser-chrome", ".browser-view-host", ".new-tab", ".browser-error", ".browser-connecting"]) {
       for (const body of RULES.filter((r) => partsOf(r).includes(sel)).map((r) => r.body)) expect(body, sel).not.toMatch(/(^|;|\s)background(-color)?:/);
     }
+    // Not white under a page either: the view trailing its host by a pixel showed it as a ring round the page.
     const painted = RULES.filter((r) => /(^|;|\s)background(-color)?:/.test(r.body)).flatMap(partsOf).filter((s) => s.includes(".browser-view-host"));
-    // Not while the window's toasts hold the view's foot either: the strip it gives up is the ground.
-    expect(painted).toEqual([".browser-view-host[data-page]:not([data-device]):not([data-yielded])"]);
+    expect(painted).toEqual([]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { logUncaught } from "./uncaught";
 import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor, webContents } from "electron";
-import { BrowserCredentialInputSchema, DesignThemeSchema, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
+import { BrowserCredentialInputSchema, DesignThemeSchema, type DesignEdit, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { spawn, execFileSync } from "node:child_process";
@@ -1465,8 +1465,16 @@ ipcMain.handle("browser:share-signin", async (e, id: unknown, toProfileId: unkno
  * pending for as long as a person takes to aim. Kept off the agent bridge on purpose — see
  * `BrowserAgentHost.pickElement`.
  */
-ipcMain.handle("browser:pick-element", (_e, id: string, accent?: string, design?: unknown) => agentHost.pickElement(String(id), typeof accent === "string" ? accent : undefined, DesignThemeSchema.safeParse(design).data));
-ipcMain.handle("browser:design-pending", (_e, id: string, pending: boolean) => { agentHost.setDesignPending(String(id), pending === true); });
+ipcMain.handle("browser:pick-element", (_e, id: string, accent?: string, design?: unknown, model?: unknown) =>
+  agentHost.pickElement(String(id), typeof accent === "string" ? accent : undefined, DesignThemeSchema.safeParse(design).data, typeof model === "string" ? model.slice(0, 80) : undefined));
+ipcMain.handle("browser:design-pending", (_e, id: string, pending: unknown) => {
+  const p = pending as Record<string, unknown> | null;
+  const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+  agentHost.setDesignPending(String(id), p && typeof p === "object" ? { file: text(p.file, 300), model: text(p.model, 80), elapsed: text(p.elapsed, 20), said: text(p.said, 2000) } : null);
+});
+ipcMain.handle("browser:design-wait-ask", (_e, id: string) => agentHost.waitDesignAsk(String(id)));
+ipcMain.handle("browser:design-edit", (_e, id: string, selector: unknown, edits: unknown) =>
+  typeof selector === "string" && Array.isArray(edits) ? agentHost.designEdit(String(id), selector.slice(0, 4096), edits as DesignEdit[]) : false);
 ipcMain.handle("browser:cancel-pick", (_e, id: string) => { agentHost.cancelPick(String(id)); });
 
 /**

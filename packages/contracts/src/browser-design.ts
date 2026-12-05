@@ -30,9 +30,21 @@ export const DesignElementSchema = BrowserInspectionSchema.extend({
 });
 export type DesignElement = z.infer<typeof DesignElementSchema>;
 
-/** The window's own colours, handed to the page so design mode's glass bar matches the app. */
-export const DesignThemeSchema = z.object({ canvas: css, bar: css, ink: css, ink2: css, fill2: css, line: css });
+/** The window's own colours, handed to the page so design mode's glass bar and Ask box match the app. */
+export const DesignThemeSchema = z.object({
+  canvas: css, bar: css, ink: css, ink2: css, ink3: css, fill2: css, line: css,
+  accent: css, accentTint: css, accentInk: css, onAccent: css, askFill: css, raised: css, radius: css,
+});
 export type DesignTheme = z.infer<typeof DesignThemeSchema>;
+
+/** The CSS properties an inspector edit may set on the selected element. */
+export const DESIGN_EDIT_PROPS = ["font-family", "font-size", "font-weight", "line-height", "color", "background-color", "padding-top", "padding-bottom", "padding-left", "padding-right", "border-radius"] as const;
+/** One inspector edit to the live page; `text` replaces the element's text when it has no children. */
+export type DesignEdit = { prop: (typeof DESIGN_EDIT_PROPS)[number] | "text"; value: string };
+/** What the page's Ask box shows while an agent applies an edit to the selection. */
+export type DesignPending = { file: string; model: string; elapsed: string; said: string };
+/** What the user did in the page's Ask box. */
+export type DesignAsk = { action: "apply" | "prompter"; prompt: string } | { action: "stop" };
 
 export const DesignPromptSchema = z.string().trim().min(1).max(32_768);
 export const DesignDirectionSchema = z.enum(["undo", "redo"]);
