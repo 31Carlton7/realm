@@ -150,19 +150,17 @@
 
 /* Commit dock: the prompter's card as a session wears it (prompter.css, the lifted dock): its face,
    its corner and raised lift, no ring at rest or in focus, its own inks rather than the thinned ones,
-   and its text a rung up from the interface's. Like the prompter it follows the pane only when
-   Appearance says so, and goes solid under Reduce Transparency. The painter takes one colour, so the
-   face is `--prompter-fill` as one: dark lays fill-1 over the canvas, light the canvas alone. No fill
-   behind the dock and no rule above it: the list already dissolves into it. The field has no
-   auto-resize behind it, so it keeps its scrollbar: at a fixed two rows that bar is the only sign the
-   message runs on. */
+   and its text a rung up from the interface's. Like the prompter it goes solid under Reduce
+   Transparency. The painter takes one colour, so the face is `--prompter-fill` as one: dark lays
+   fill-1 over the canvas, light the canvas alone. No fill behind the dock and no rule above it: the
+   list already dissolves into it. The field has no auto-resize behind it, so it keeps its scrollbar:
+   at a fixed two rows that bar is the only sign the message runs on. */
 .diff-commit { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1-5) var(--sp-3) var(--sp-3); }
 .commit-card { --commit-face: color-mix(in srgb, var(--fill-1-solid) 96%, transparent);
   --ink-2: var(--ink-2-base); --ink-3: var(--ink-3-base);
   display: flex; flex-direction: column; border-radius: var(--r-xl); corner-shape: var(--corner-xl); letter-spacing: var(--t-tracking-body);
   background: var(--commit-face); box-shadow: var(--shadow-raised); }
 :root[data-mode="light"] .commit-card { --commit-face: color-mix(in srgb, var(--canvas) 96%, transparent); }
-:root[data-prompter-follows-pane] .commit-card { --commit-face: color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent); }
 @media (prefers-reduced-transparency: reduce) {
   :root[data-mode] .commit-card { --commit-face: var(--canvas); }
 }
