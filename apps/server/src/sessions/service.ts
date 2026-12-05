@@ -389,8 +389,8 @@ export class SessionService {
      *  the real server process passes one, and it is `void`ed off the settle rather than awaited. */
     /** The settle's model-written fields — the summary and the prompter's hint, from one call. */
     summaries?: { onSettled(sessionId: string): Promise<void>; onEnded(sessionId: string): Promise<void>; forget(sessionId: string): void };
-    /** Where a `rate_limit` reading goes. Per agent KIND, not per session — see PlanLimitsService. */
-    planLimits?: { apply(kind: AgentKind, reading: SessionEventPayload<"rate_limit">): void };
+    /** Where a `rate_limit` reading goes. Per account, not per session — see PlanLimitsService. */
+    planLimits?: { apply(kind: AgentKind, reading: SessionEventPayload<"rate_limit">, o: { accountId: string | null }): void };
     /** Goal mode (`GoalService`), which is the one thing here that can start a turn nobody asked
      *  for. Optional and absent in most tests, exactly like the two above: a suite that never
      *  mentions goals must not have a session continue itself behind its back. */
@@ -3191,8 +3191,8 @@ export class SessionService {
     }
     this.noteTurnSeen(id, ev);
     // Not persisted and not this session's: the reading describes the ACCOUNT behind every session on
-    // this agent, so it is folded into per-kind state and never into the transcript.
-    if (ev.type === "rate_limit") this.d.planLimits?.apply(before.agentKind, ev.payload);
+    // that account, so it is folded into per-account state and never into the transcript.
+    if (ev.type === "rate_limit") this.d.planLimits?.apply(before.agentKind, ev.payload, { accountId: before.accountId ?? null });
     // A goal's budget is spent by tokens rather than by turns, and this event is where a turn's cost
     // is reported. Counted even on a turn that errored: the tokens were still spent.
     if (ev.type === "usage") this.d.goals?.onUsage(id, ev.payload);
