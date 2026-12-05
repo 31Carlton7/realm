@@ -1,6 +1,10 @@
 // Goal became a mode beside Build, Plan and Ask, one at a time. A session saved in Plan or Ask with
 // a goal not yet finished reopens in Goal, on the permission that asks each time. Idempotent: the
 // second run finds no session left in a read-only mode with such a goal.
+/** The computer a session's turns run on (`Session.host`): 'local' for this Mac, or a cloud host's id.
+ *  Every session before it ran here. */
+const sessionHostMigration = "ALTER TABLE sessions ADD COLUMN host TEXT NOT NULL DEFAULT 'local';";
+
 const goalModeMigration = `
   UPDATE sessions SET permission_mode = 'default'
   WHERE permission_mode IN ('plan', 'ask')
@@ -1421,12 +1425,20 @@ export const migrations: string[] = [
   `,
   goalModeMigration,
   dropDictationCleanUpMigration,
+  sessionHostMigration,
 ];
+
+/** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
+ *  must skip rather than fail on: SQLite has no ADD COLUMN IF NOT EXISTS. */
+export const migrationAdds = new Map<string, [string, string]>([
+  [sessionHostMigration, ["sessions", "host"]],
+]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
  *  database that lacks one. `openDatabase` records it as applied without running it: SQL alone cannot
  *  skip a statement that names a missing column. */
 export const migrationReads = new Map<string, [string, string][]>([
   [goalModeMigration, [["sessions", "permission_mode"], ["session_goals", "status"]]],
+  [sessionHostMigration, [["sessions", "id"]]],
   [dropDictationCleanUpMigration, [["settings", "value_json"]]],
 ]);

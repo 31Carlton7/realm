@@ -3,7 +3,7 @@ import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
-import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
+import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, LOCAL_HOST, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
 import { LayoutSchema } from "./layout";
@@ -60,6 +60,8 @@ import { AskAnswersSchema } from "./ui-ask";
 import { ALWAYS_SCOPES } from "./always-scope";
 import { TerminalProgramSchema, TerminalStatusSchema } from "./terminal-programs";
 import { MAX_TAB_REFS, TAB_KINDS, TabCardSchema, TabRefSchema } from "./tab-context";
+
+const TreeShaSchema = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/);
 
 export const RpcRequestSchema = z.object({ id: z.string(), method: z.string(), params: z.unknown() });
 export const RpcErrorSchema = z.object({ code: z.string(), message: z.string() });
@@ -516,13 +518,15 @@ export const Methods = {
    */
   "checkpoints.restore": { params: z.object({ id: IdSchema, acknowledge: RestoreAckSchema }), result: RestoreResultSchema },
   /**
-   * One file's patch across one turn, for the transcript's Review: this checkpoint's tree against the
-   * `afterTree` the turn's `turn_changes` event recorded. Paths relative to the checkout root, the
-   * rename's source in `oldPath`. Refused with TREE_GONE once either tree has left the repository —
+   * One file's patch across one turn, for the transcript's Review: the turn's `turn_changes` event's
+   * `beforeTree` (this checkpoint's tree when it has none) against its `afterTree`. Paths relative to
+   * the checkout root, the rename's source in `oldPath`. Refused with TREE_GONE once either tree has left the repository —
    * a pruned checkpoint, or an after-tree a `git gc` collected — rather than diffing something else.
    */
   "checkpoints.turnDiff": {
-    params: z.object({ id: IdSchema, afterTree: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/), path: z.string(), oldPath: z.string().nullable().default(null) }),
+    params: z.object({
+      id: IdSchema, beforeTree: TreeShaSchema.optional(), afterTree: TreeShaSchema, path: z.string(), oldPath: z.string().nullable().default(null),
+    }),
     result: FileDiffSchema,
   },
 
@@ -2010,20 +2014,21 @@ export const Methods = {
   "codeReview.reviewGet": { params: z.object({ ref: PrRefSchema }), result: z.object({ review: PrReviewSchema.nullable() }) },
   /** Every space of the profile and its projects, with the GitHub repository each checkout pushes to. */
   "codeReview.places": { params: z.object({ profileId: IdSchema }), result: z.object({ places: z.array(PrPlaceSchema) }) },
-  /** The session this request's questions went to, while it still exists. */
-  "codeReview.thread": { params: z.object({ ref: PrRefSchema }), result: z.object({ sessionId: IdSchema.nullable(), spaceId: IdSchema.nullable() }) },
+  /** The session this request's questions went to, while it still exists, and whether it has been
+   *  kept in its space's list (`sessions.keep`) or is still the page's own. */
+  "codeReview.thread": { params: z.object({ ref: PrRefSchema }), result: z.object({ sessionId: IdSchema.nullable(), spaceId: IdSchema.nullable(), kept: z.boolean() }) },
   /**
    * Ask about this pull request: the question goes to the request's session in the chosen place,
    * continuing it while it lives there; otherwise a new session starts with the request's context —
    * its link and summary, its diff as an attached file, and the checkout when the place has the
-   * repository.
+   * repository. A new session is unlisted until it is kept (`sessions.keep`); `kept` says which.
    */
   "codeReview.ask": { params: z.object({ ref: PrRefSchema, spaceId: IdSchema, projectId: IdSchema.nullable().default(null), agentKind: AgentKindSchema, model: z.string().nullable().default(null), effort: z.string().nullable().default(null),
     /** How the session a first question starts runs, as the prompter's card and permission chip set it
      *  before there was a session to set it on. Ignored for a thread that is carried on. */
     fastMode: z.boolean().default(false), permissionMode: z.string().nullable().default(null), text: z.string().trim().min(1),
     /** Files the person attached in the prompter, beside the request's own. */
-    attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]) }), result: z.object({ sessionId: IdSchema, itemId: IdSchema.nullable() }) },
+    attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]) }), result: z.object({ sessionId: IdSchema, kept: z.boolean() }) },
 
   /** Live runs and durable groups still waiting to deliver their report turn. Delivered reports
    *  remain in the session log as `delegation_completed` events. */
@@ -2274,7 +2279,7 @@ export const Methods = {
    *
    * `itemId` is null for exactly those, and for nothing else.
    */
-  "sessions.create": { params: z.object({ spaceId: IdSchema, agentKind: AgentKindSchema, projectId: IdSchema.nullable().default(null), environmentId: IdSchema.nullable().default(null), model: z.string().nullable().default(null), effort: z.string().nullable().default(null), permissionMode: z.string().nullable().default(null), title: z.string().optional(), userDispatched: z.boolean().default(false), unlisted: z.boolean().default(false) }), result: z.object({ session: SessionSchema, itemId: IdSchema.nullable() }) },
+  "sessions.create": { params: z.object({ spaceId: IdSchema, agentKind: AgentKindSchema, projectId: IdSchema.nullable().default(null), environmentId: IdSchema.nullable().default(null), model: z.string().nullable().default(null), effort: z.string().nullable().default(null), permissionMode: z.string().nullable().default(null), title: z.string().optional(), userDispatched: z.boolean().default(false), unlisted: z.boolean().default(false), host: z.string().default(LOCAL_HOST) }), result: z.object({ session: SessionSchema, itemId: IdSchema.nullable() }) },
   /** A new quick chat in `spaceId`: an unlisted session on the engine and model the Quick chat model
    *  setting names, whose engine is often already started (`QuickChatEngines`). Always a session that
    *  has never had a message. */
@@ -2450,6 +2455,13 @@ export const Methods = {
   /** Get-or-create the session's terminal side panel (W4), at the session's cwd. Idempotent: the pty is
    *  spawned on the FIRST call and only then — a session whose panel is never opened never has one. */
   "sessions.openTerminal": { params: z.object({ id: IdSchema }), result: z.object({ terminalId: IdSchema, itemId: IdSchema }) },
+  /** Terminal view (`SESSION_VIEW_KEY`): stop Realm's engine for the session and run the agent's own
+   *  TUI on the same conversation, in a terminal no listing shows. Idempotent while it runs. Refused
+   *  mid-turn, and for an agent with no TUI that can resume it. `face` is the window's light or dark,
+   *  which picks the agent's theme that draws in the terminal's sixteen colours — Realm's. */
+  "sessions.openTui": { params: z.object({ id: IdSchema, cols: z.number().int().default(80), rows: z.number().int().default(24), face: z.enum(["light", "dark"]).optional() }), result: z.object({ terminalId: IdSchema }) },
+  /** Back to Chat view: end the TUI, so the next prompt resumes the conversation on Realm's engine. */
+  "sessions.closeTui": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /**
    * "Fork from here" (Plan 16 W3): a NEW worktree restored to this checkpoint's captured tree, plus a
    * NEW session pinned to it, `dispatchedBy: { kind: "fork", sessionId: <ancestor> }`. The ancestor

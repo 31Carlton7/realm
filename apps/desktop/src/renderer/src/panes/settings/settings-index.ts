@@ -146,6 +146,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "pane-translucency", tab: "appearance", label: "Pane translucency", terms: "transparency transparent vibrancy material opacity window" },
   { id: "your-messages", tab: "appearance", label: "Your messages", terms: "bubble chat transparency see-through theme colour color solid" },
   { id: "reduce-motion", tab: "appearance", label: "Reduce motion", terms: "animation movement accessibility" },
+  { id: "session-view", tab: "appearance", label: "Session view", terms: "terminal view chat tui claude codex cli" },
   { id: "app-icon", tab: "appearance", label: "App icon", terms: "dock logo alternate custom realm",
     available: () => capabilities().dockIcons && typeof window.realm?.appIcon?.set === "function" },
   { id: "background", tab: "appearance", section: "Background", label: "New sessions", terms: "background backdrop wallpaper picture image gallery dither halftone shuffle off" },

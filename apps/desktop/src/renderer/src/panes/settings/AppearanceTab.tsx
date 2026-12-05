@@ -4,7 +4,7 @@ import { AppIconPicker, canChooseAppIcon, useAppIcon } from "../../components/se
 import { BackgroundMotionRow, PictureCredits, PicturePicker, YourImages } from "../../components/settings/BackgroundPicker";
 import { FoldedList } from "../../components/settings/FoldedList";
 import { CaretSettings } from "../../components/settings/CaretSettings";
-import { type ReducedMotionPref } from "@realm/contracts";
+import { SESSION_VIEW_COPY, SESSION_VIEWS, type ReducedMotionPref } from "@realm/contracts";
 import { CONTRAST_RANGE, DEFAULT_GROUND_ALPHA, FONT_FACES, FONT_WEIGHTS, GROUND_ALPHA_RANGE, Icon, REALM_SEED, THEMES, contrastMisses, derivationFor, exportTheme, importTheme, isHexColour, isOverridden, overrideKey, allThemes, paletteFor, seedFor, themeModes, themeSwatches, type FontId, type FontRole, type FontWeight, type Mode, type ThemeName, type ThemeOverride, LEADING_RANGE, CODE_SIZE_RANGE, DEFAULT_PANE_ALPHA, PANE_ALPHA_RANGE, UI_SIZE_RANGE } from "@realm/ui";
 import { type EditorTheme, type ThemeSeed } from "@realm/contracts";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -517,6 +517,8 @@ export function AppearanceTab() {
 
   /** A row of the Window card: its label, then its control. */
   const caret = useApp((s) => s.caret);
+  const sessionView = useApp((s) => s.sessionViewDefault);
+  const setSessionViewDefault = useApp((s) => s.setSessionViewDefault);
   const mine = useYourBackgrounds() ?? [];
   const sliderRow = (id: string, label: string, control: React.ReactNode) => (
     <div className="sp-row sp-set" data-setting={id}><div className="txt"><div className="lbl">{label}</div></div>{control}</div>
@@ -622,6 +624,12 @@ export function AppearanceTab() {
             ))}
           </fieldset>
         ))}
+      </div>
+
+      <div className="sp-sec"><span className="t">Sessions</span></div>
+      <div className="sp-card group">
+        {sliderRow("session-view", SESSION_VIEW_COPY.label, tabs(SESSION_VIEW_COPY.label, "settings-session-view", sessionView,
+          SESSION_VIEWS.map((v) => [v, SESSION_VIEW_COPY.options[v]] as const), setSessionViewDefault, SESSION_VIEW_COPY.detail))}
       </div>
 
       <div className="sp-sec"><span className="t">More</span></div>

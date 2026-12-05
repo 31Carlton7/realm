@@ -21,7 +21,6 @@
  * Ports: LIVE_SERVER_PORT (8801), LIVE_CDP_PORT (9241). Scratch under LIVE_SCRATCH_DIR (os.tmpdir()).
  * Kills only what is listening on its own ports.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
@@ -29,7 +28,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -109,14 +108,6 @@ async function evalIn(c, expr) {
   const r = await c.send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
   if (r.exceptionDetails) throw new Error(`page exception: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
   return r.result.value;
-}
-
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
 }
 
 /** The terminal's pane filling the window (⌘⇧F, pane focus), shot, and put back: the reference's frame. */
@@ -442,6 +433,6 @@ main()
     try { electron?.kill("SIGKILL"); } catch {}
     await sleep(200);
     await stopDaemons(home);
-    for (const p of [CDP_PORT, SERVER_PORT]) killPort(p);
+    for (const p of [CDP_PORT, SERVER_PORT]) reapPort(p);
     fs.rmSync(scratch, { recursive: true, force: true });
   });

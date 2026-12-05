@@ -809,7 +809,7 @@
 }
 
 /* Canvas and the default wallpaper treatment share the approved card and status surfaces. */
-:root:root .session-pane .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .composer-wait > .delegation-wait) {
+:root:root .session-pane .composer-dock[data-layout="lifted"] :is(.composer, .composer-status) {
   background: var(--composer-surface);
   backdrop-filter: var(--composer-picture-blur, var(--composer-blur));
   box-shadow: var(--shadow-raised), var(--composer-listening-glow);
@@ -902,6 +902,14 @@
   font-size: var(--t-body);
   line-height: var(--t-body-line);
   font-weight: var(--t-weight-regular);
+}
+/* The model chip is the row's one selector, told apart by a fill rather than the ring the other chips
+   take under the pointer (the owner, 12-04): its level's fill at rest, a step deeper while pointed at
+   or open (model-picker.css). */
+.composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip { --fill: var(--model-chip-fill); }
+.composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip:not([data-static]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible)) {
+  --fill: var(--model-chip-fill-on);
+  box-shadow: none;
 }
 .composer-dock[data-layout="lifted"] .model-chip :is(.chip-effort, .chip-caret) { color: inherit; }
 .composer-dock[data-layout="lifted"] .model-chip .chip-caret { width: 14px; height: 14px; }
@@ -1039,9 +1047,6 @@
 .composer-wait-queue:empty { display: none; }
 .composer-wait-queue { display: flex; flex-direction: column; }
 .composer-wait > .delegation-wait { margin-inline: 16px; }
-/* The tray is part of the prompter, so it takes the card's own surface in every mode; where the card
-   is the picture, blurred, the shared rule above gives the tray the same blur. */
-.composer-dock[data-layout="lifted"] .composer-wait > .delegation-wait { background: var(--composer-surface); }
 
 .delegation-wait {
   position: relative;
@@ -1249,7 +1254,7 @@
   .deferred-prompt-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-reduced-transparency: no-preference) {
-  .composer-wait .deferred-prompt-pill {
+  .composer-wait .delegation-wait, .composer-wait .deferred-prompt-pill {
     backdrop-filter: blur(24px) saturate(1.4);
   }
 }

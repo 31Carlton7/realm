@@ -140,7 +140,8 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-usage .lim .l span:last-child { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sp-usage .lim .who { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); margin-top: 14px; display: flex; align-items: center; gap: 6px; }
 .sp-usage .lim .who:first-child { margin-top: 0; }
-.sp-usage .lim .who .dot { width: 8px; height: 8px; border-radius: var(--sp-0-5); }
+.sp-usage .lim .who .dot { width: 8px; height: 8px; flex: none; border-radius: var(--sp-0-5); }
+.sp-usage .lim .who .acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--t-weight-regular); color: var(--ink-2); }
 .sp-usage .lim .sp-meter > span { background: var(--s1); }
 .sp-usage .lim .sp-meter.c2 > span { background: var(--s2); }
 .sp-usage .split { display: flex; height: 12px; gap: 2px; margin: 6px 0 14px; }

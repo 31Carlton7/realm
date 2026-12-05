@@ -34,6 +34,7 @@ import { orchestratorOrder } from "../agents-tab/subagent-state";
 import { useAsSubagent } from "../agents-tab/SubagentViewer";
 import { useSelectInRealm } from "../../app-pick/start";
 import { PathMenu, asRef } from "./PathMenu";
+import { SessionTui } from "./SessionTui";
 import { moveTargetLabel } from "./move-place";
 import type { SlashCommand } from "./slash-commands";
 import { sessionAsker } from "./PendingRequest";
@@ -181,17 +182,23 @@ export function SessionPanelActions({ item, keep }: { item: Item; keep: number }
 export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
   const actions = useSessionActions(item);
   const shareSession = useApp((s) => s.shareSession);
+  const terminalView = useApp((s) => (s.sessionViewOverrides[item.refId] ?? s.sessionViewDefault) === "terminal");
+  const setSessionView = useApp((s) => s.setSessionView);
+  const run = useApp((s) => s.run);
   return useMemo(() => {
     if (item.kind !== "session") return [];
     /* Beside Rename: like it, an act on the session itself rather than on the pane showing it. */
     const share: MenuItem = { label: "Share as web page…", icon: <Icon name="browser" size={14} />, onSelect: () => shareSession(item.refId) };
+    const view: MenuItem = { label: "Terminal view", icon: <Icon name="terminal" size={14} />, checked: terminalView,
+      onSelect: () => run(() => setSessionView(item.refId, terminalView ? "chat" : "terminal")) };
     const overflow = actions.slice(keep);
-    if (overflow.length === 0) return [share];
+    if (overflow.length === 0) return [share, view];
     /* Fenced on both sides: these are the bar's cluster, continued, and without the leading rule they
        read as a continuation of Rename instead — one list of five unrelated things at the top of the
        menu. */
     return [
       share,
+      view,
       { kind: "separator" },
       ...overflow.map((a): MenuItem => ({
         label: a.label,
@@ -202,7 +209,7 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
       })),
       { kind: "separator" },
     ];
-  }, [actions, keep, item.kind, item.refId, shareSession]);
+  }, [actions, keep, item.kind, item.refId, shareSession, terminalView, setSessionView, run]);
 }
 
 /**
@@ -289,6 +296,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const planReturn = useApp((s) => s.planReturn[id] ?? null);
   /* Looked at, not opened: a peek keeps the transcript and its cards and gives up the prompter. */
   const peek = useApp((s) => s.peek?.item.id === item.id);
+  const terminalView = useApp((s) => (s.sessionViewOverrides[id] ?? s.sessionViewDefault) === "terminal");
   const activeSpaceId = useApp((s) => s.activeSpaceId);
   const openPeek = useApp((s) => s.openPeek);
   const run = useApp((s) => s.run);
@@ -923,6 +931,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       )}
     </div>
   );
+  // A peek answers cards and nothing more, so it keeps the transcript whichever view the session is in.
+  if (terminalView && !peek) return <SessionTui sessionId={id} agentKind={session.agentKind} title={terminalTitle(session.cwd)} visible={visible} />;
   // What this pane shows — its transcript's media, its prompter's chips — is asked about in this session.
   return <MediaSessionContext.Provider value={id}>{body}</MediaSessionContext.Provider>;
 }

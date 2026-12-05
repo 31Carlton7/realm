@@ -17,14 +17,13 @@
  * reaches github.com or api.githubcopilot.com: the GitHub row is switched off in the space before it
  * is given a token, so no session's gateway ever dials it. Ports are env-overridable.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import { createServer } from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.REALM_DEVTOOLS_PORT ?? 9234), SERVER_PORT = Number(process.env.REALM_PORT ?? 8794);
@@ -303,6 +302,6 @@ main()
     electron?.kill("SIGKILL");
     fake?.server.close();
     await stopDaemons(path.join(scratch, "home"));
-    try { execFileSync("bash", ["-c", `lsof -nP -tiTCP:${SERVER_PORT},${CDP_PORT} -sTCP:LISTEN | xargs kill -9 2>/dev/null || true`]); } catch { /* nothing left */ }
+    for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
     fs.rmSync(scratch, { recursive: true, force: true });
   });

@@ -24,7 +24,7 @@
  * window goes to apps/desktop/.verify/needs-you-live (or LIVE_OUT). Touches only its scratch
  * directory, and stops only the processes it started.
  */
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { connect } from "node:net";
 import fs from "node:fs";
@@ -32,7 +32,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort, claimPorts } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9433);
@@ -196,6 +196,7 @@ const desktopRows = (c) => evalIn(c, `[...document.querySelectorAll('section.sb-
 
 async function main() {
   for (const p of [CDP_PORT, SERVER_PORT, RELAY_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
+  claimPorts([CDP_PORT, SERVER_PORT, RELAY_PORT]);
   if (!fs.existsSync(path.join(repoRoot, "apps/desktop/out/main/index.js")) || !fs.existsSync(path.join(repoRoot, "apps/server/dist/main.js"))) throw new Error("build first: pnpm build");
   // A server from before Needs you was shared reads the quick chat's setting nowhere.
   check("the build is this tree's: its server reads the quick chat's setting", fs.readFileSync(path.join(repoRoot, "apps/server/dist/main.js"), "utf8").includes("ui.quickChat"));
@@ -384,7 +385,7 @@ main()
     electron?.kill("SIGKILL");
     await stopDaemons(home);
     // Anything still listening on the three ports is this run's, started under its scratch home.
-    try { execFileSync("bash", ["-c", `lsof -nP -tiTCP:${SERVER_PORT},${CDP_PORT},${RELAY_PORT} -sTCP:LISTEN | xargs kill -9 2>/dev/null || true`]); } catch { /* nothing left */ }
+    for (const port of [SERVER_PORT, CDP_PORT, RELAY_PORT]) reapPort(port);
     fs.rmSync(scratch, { recursive: true, force: true });
   });
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { rig?.child.kill("SIGKILL"); electron?.kill("SIGKILL"); process.exit(1); });

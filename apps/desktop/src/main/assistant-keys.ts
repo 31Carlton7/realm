@@ -100,6 +100,13 @@ export class AssistantKeys {
   }
 }
 
+/** Whether the page turns to the assistant on this action: all but the chat and scrolling
+ *  (renderer/meeting/assistant.ts's `key`). Main protects the panel from captures before the page
+ *  has drawn the assistant, rather than on its word afterwards. */
+export function pageShowsAssistant(action: AssistantPageAction): boolean {
+  return action !== "chat" && action !== "scrollDown" && action !== "scrollUp";
+}
+
 /**
  * The keys for a page that has not said it listens yet: one made on the key press is still loading.
  * Only the last is kept, as the page would have ended up on it anyway.

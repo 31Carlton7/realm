@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MODEL_EFFORTS_KEY, PAGE_REF_IDS, type FileDiff, type GhStatus, type PrDetail, type PrFiles, type PrPage, type PrReview, type PrSummary, type ReviewerPick } from "@realm/contracts";
+import { MODEL_EFFORTS_KEY, PAGE_REF_IDS, sessionEvent, type FileDiff, type GhStatus, type PrDetail, type PrFiles, type PrPage, type PrReview, type PrSummary, type ReviewerPick } from "@realm/contracts";
 
 /** The page's calls, answered from what each test sets, and every one kept. Nothing reaches a socket
  *  — and so nothing reaches gh, or GitHub. */
@@ -11,6 +11,7 @@ let detail: PrDetail;
 let review: PrReview | null = null;
 let instructions = "";
 let reviewerPick: ReviewerPick | null = null;
+let thread: { sessionId: string | null; spaceId: string | null; kept: boolean } = { sessionId: null, spaceId: null, kept: false };
 vi.mock("../../rpc/client", () => ({
   rpc: () => ({
     on: () => () => {},
@@ -26,8 +27,9 @@ vi.mock("../../rpc/client", () => ({
         case "codeReview.reviewGet": return { review };
         case "codeReview.pins": return { pins: [] };
         case "codeReview.places": return { places: [{ spaceId: "s1", projectId: null, name: "Versed", path: "/tmp/versed", repo: null, branch: null }] };
-        case "codeReview.thread": return { sessionId: null, spaceId: null };
-        case "codeReview.ask": return { sessionId: "01HQ000000000000000000ASK1", itemId: null };
+        case "codeReview.thread": return thread;
+        case "codeReview.ask": return { sessionId: ASK, kept: thread.kept };
+        case "sessions.keep": return { session: { id: params.id }, itemId: "i-ask" };
         case "codeReview.instructions": return { text: instructions };
         case "codeReview.setInstructions": instructions = params.text; return { text: params.text };
         case "codeReview.reviewerPick": return { pick: reviewerPick };
@@ -48,7 +50,7 @@ import { forgetHeld } from "./held";
 import { unloadRefusal } from "../../unload-guard";
 import { exited } from "../../components/popover-exit.test-fakes";
 import { StoreContext, createAppStore } from "../../state/store";
-import { fakeApi, item, type FakeData } from "../../state/store.test-fakes";
+import { fakeApi, item, session, type FakeData } from "../../state/store.test-fakes";
 /* The overlay draws its page through the registry, which the panes fill by side effect. */
 import "../index";
 import { PageNavProvider } from "../../components/page-nav";
@@ -60,6 +62,8 @@ import { loadLazyComponents } from "../../lazy-component";
 beforeAll(loadLazyComponents);
 
 const ref = { owner: "acme", repo: "widgets", number: 42 };
+/** The session the first question starts. */
+const ASK = "01HQ000000000000000000ASK1";
 const T = Date.UTC(2026, 9, 3);
 const row = (n: number, title = `Change ${n}`): PrSummary => ({ ref: { ...ref, number: n }, title, url: `https://github.com/acme/widgets/pull/${n}`,
   state: "open", draft: false, author: "mara", createdAt: T, updatedAt: T });
@@ -98,6 +102,7 @@ beforeEach(() => {
   review = null;
   instructions = "";
   reviewerPick = null;
+  thread = { sessionId: null, spaceId: null, kept: false };
 });
 afterEach(() => cleanup());
 
@@ -514,6 +519,78 @@ describe("Ask about this pull request", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(called("codeReview.ask")).toHaveLength(1));
     expect(called("codeReview.ask")[0]!.params).toMatchObject({ effort: "max", fastMode: true, permissionMode: null, model: null });
+  });
+});
+
+describe("Ask about this pull request — the answer stays on the page", () => {
+  /** Mount with the request's session known to the store, ask, and answer as the agent would. The
+   *  page's ways out are spies: going to a session is what these tests are about. */
+  async function askAndAnswer() {
+    const mounted = await mount({ sessions: [session(ASK, "s1", { title: "acme/widgets#42 Stream the tokenizer" })] });
+    const { store } = mounted;
+    const closePageOverlay = vi.fn();
+    const revealSession = vi.fn(async () => true);
+    store.setState({ closePageOverlay, revealSession });
+    await openRequest();
+    const region = screen.getByRole("region", { name: "Ask about this pull request" });
+    const box = within(region).getByRole("textbox", { name: /message/i });
+    fireEvent.change(box, { target: { value: "Is the stream right?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(called("codeReview.ask")).toHaveLength(1));
+    await waitFor(() => expect(store.getState().transcripts[ASK]).toBeDefined());
+    act(() => {
+      store.getState().applySessionEvent({ seq: 1, sessionId: ASK, ephemeral: false,
+        event: sessionEvent("user_message", { text: "About pull request acme/widgets#42 (attached): Is the stream right?", attachments: [] }) });
+      store.getState().applySessionEvent({ seq: 2, sessionId: ASK, ephemeral: false, event: sessionEvent("assistant_text", { messageId: "m1", text: "It carries the partial token." }) });
+    });
+    const band = await waitFor(() => { const b = region.querySelector<HTMLElement>(".answer-band"); expect(b?.textContent).toContain("It carries the partial token."); return b!; });
+    return { ...mounted, region, band, closePageOverlay, revealSession };
+  }
+
+  it("draws the answer on the page, under the person's own question, and goes nowhere", async () => {
+    // THE BUG the owner hit (12-04): asking here took him to a new session. THE MUTANTS: reveal the
+    // session on send, or draw the line the first question went out with as the question.
+    const { band, closePageOverlay, revealSession } = await askAndAnswer();
+    expect(closePageOverlay).not.toHaveBeenCalled();
+    expect(revealSession).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 2, name: "Stream the tokenizer" })).toBeInTheDocument();
+    expect(band.querySelector(".answer-band-ask-text")).toHaveTextContent(/^Is the stream right\?$/);
+    expect(band.textContent).toContain("Not saved");
+    expect(within(band).getByRole("button", { name: /Save as a session/ })).toBeInTheDocument();
+    expect(within(band).getByRole("button", { name: /Open in new session/ })).toBeInTheDocument();
+  });
+
+  it("Save keeps the session in its space and stays on the request", async () => {
+    // THE MUTANT: save without keeping, which says Saved over a session no list will ever show.
+    const { band, region, closePageOverlay, revealSession } = await askAndAnswer();
+    fireEvent.click(within(band).getByRole("button", { name: /Save as a session/ }));
+    await waitFor(() => expect(called("sessions.keep").map((c) => c.params)).toEqual([{ id: ASK, spaceId: "s1" }]));
+    await waitFor(() => expect(within(region).getByText("Saved")).toBeInTheDocument());
+    expect(within(region).queryByRole("button", { name: /Save as a session/ })).toBeNull();
+    expect(within(region).getByRole("button", { name: /Open session/ })).toBeInTheDocument();
+    expect(closePageOverlay).not.toHaveBeenCalled();
+    expect(revealSession).not.toHaveBeenCalled();
+  });
+
+  it("Open in new session keeps the session, then goes to it", async () => {
+    // THE MUTANT: go without keeping, which lands on a session that is in no list.
+    const { band, closePageOverlay, revealSession } = await askAndAnswer();
+    fireEvent.click(within(band).getByRole("button", { name: /Open in new session/ }));
+    await waitFor(() => expect(revealSession).toHaveBeenCalledWith(ASK, "s1"));
+    expect(called("sessions.keep").map((c) => c.params)).toEqual([{ id: ASK, spaceId: "s1" }]);
+    expect(closePageOverlay).toHaveBeenCalled();
+  });
+
+  it("a session already kept has nothing to save, and one way to it", async () => {
+    // THE MUTANT: treat every thread as unsaved, offering Save on a session already in the list.
+    thread = { sessionId: ASK, spaceId: "s1", kept: true };
+    const { band, closePageOverlay, revealSession } = await askAndAnswer();
+    expect(band.textContent).not.toContain("Not saved");
+    expect(within(band).queryByRole("button", { name: /Save as a session/ })).toBeNull();
+    fireEvent.click(within(band).getByRole("button", { name: /Open session/ }));
+    await waitFor(() => expect(revealSession).toHaveBeenCalledWith(ASK, "s1"));
+    expect(closePageOverlay).toHaveBeenCalled();
+    expect(called("sessions.keep")).toEqual([]);
   });
 });
 

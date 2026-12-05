@@ -23,7 +23,7 @@ import {
   forgetNavItems, navEntry, pushNav, reconcileNav, stepNav,
   SETTING_ACTIVE_SPACE, SETTING_SIDE_PANES_HIDDEN, viewSettingKey, SETTING_THEME, SETTING_SUBMIT_KEY, AGENT_SETTINGS,
   AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, annotationChipLabel, basenameOf, elementChipLabel, elementChipToken, formatAttachmentSize, keepLiveChips, MAX_ELEMENT_CHIPS, MAX_ATTACHMENT_BYTES, mentionIds, mimeForPath, PAGE_REF_IDS,
-  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
+  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, isSessionView, sessionViewOverrides, SESSION_VIEW_DEFAULT, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, type SessionView, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
@@ -60,6 +60,7 @@ import { draftRun, withOptions } from "../panes/session/draft-run";
 import { usableModel } from "../panes/session/model-catalog";
 import { allowlistKey, getBrowserBridges, parseAllowlist } from "../panes/browser/browser-client";
 import { SIDEBAR_WIDTH, clampSidebarWidth } from "../components/sidebar/sidebar-width";
+import { isSessionGrouping, type SessionGrouping } from "../components/sidebar/session-grouping";
 import type { SettingsTab } from "../panes/settings/settings-index";
 import { DEFAULT_VOICE_PREFS, VOICE_PREFS_KEY, readVoicePrefs, type VoicePrefs } from "../voice/voice-prefs";
 import type { AskAnswers } from "@realm/contracts";
@@ -505,6 +506,10 @@ export type Api = TeammatesApi & {
   /** `sessions.openTerminal` — get-or-create the session's terminal side panel. The FIRST call is what
    *  spawns the pty, so this must only ever be called when the panel is actually being shown. */
   openSessionTerminal(sessionId: string): Promise<{ terminalId: string; itemId: string }>;
+  /** `sessions.openTui` — Terminal view: the agent's own TUI on this session, Realm's engine stopped. */
+  openSessionTui(sessionId: string, cols: number, rows: number, face: "light" | "dark"): Promise<{ terminalId: string }>;
+  /** `sessions.closeTui` — back to Chat view; the next prompt resumes the same conversation. */
+  closeSessionTui(sessionId: string): Promise<void>;
   /** Type a command into a terminal once its shell goes quiet; never appends a newline. */
   prefillTerminal(terminalId: string, command: string): Promise<void>;
   /** `force` bypasses the server's probe cache (the install card's retry / focus refresh). */
@@ -701,7 +706,7 @@ export type Api = TeammatesApi & {
   /** `checkpoints.restore`. The acknowledgement must equal what the server re-reads, or it refuses. */
   restoreCheckpoint(id: string, acknowledge: { filesChanged: number; commitsRolledBack: number }): Promise<RestoreResult>;
   /** `checkpoints.turnDiff` — one file's patch across one turn, for the edit card's Review. */
-  turnDiff(id: string, afterTree: string, path: string, oldPath: string | null): Promise<FileDiff>;
+  turnDiff(id: string, afterTree: string, path: string, oldPath: string | null, beforeTree?: string): Promise<FileDiff>;
   /** `mcp.list` — every server Realm knows about, carrying this space's own enable flag + allowlist. */
   listMcpServers(spaceId: string): Promise<{ servers: McpServer[]; secretNote: string }>;
   addMcpServer(input: AddMcpServerInput): Promise<McpServer>;
@@ -1263,8 +1268,11 @@ export type AppState = TeammatesSlice & {
   /** Which lens the sidebar's list wears: the space on screen, or every session of the profile by time
    *  (`ui.sidebarLens`). */
   sidebarLens: "spaces" | "recent";
+  /** What the space's sessions are grouped by under the column's title (`ui.sidebarGroupBy`). */
+  sessionGrouping: SessionGrouping;
   hydrateSidebarPrefs(): Promise<void>;
   setSidebarLens(lens: "spaces" | "recent"): Promise<void>;
+  setSessionGrouping(grouping: SessionGrouping): Promise<void>;
   /** The space whose name the column's title is being edited for, from a tile's Rename… or the
    *  title's own menu. Null when nothing is being renamed. */
   renamingSpaceId: string | null;
@@ -3228,6 +3236,16 @@ export type AppState = TeammatesSlice & {
   /** Which edge of a session pane its terminal (⌘J) docks to (Settings ▸ General ▸ Terminals). */
   terminalDock: TerminalDockEdge;
   setTerminalDock(edge: TerminalDockEdge): Promise<void>;
+  /** How a session pane shows its session unless the session says otherwise (Settings ▸ Appearance). */
+  sessionViewDefault: SessionView;
+  setSessionViewDefault(view: SessionView): Promise<void>;
+  /** Each session's own choice from its ••• menu, which beats the default. */
+  sessionViewOverrides: Record<string, SessionView>;
+  setSessionView(sessionId: string, view: SessionView): Promise<void>;
+  /** A session in Terminal view: the terminal its TUI runs in, or why it could not start one. */
+  sessionTui: Record<string, { terminalId: string } | { error: string }>;
+  /** Start (or find) the session's TUI. Called by the pane that shows it, never ahead of that. */
+  openSessionTui(sessionId: string): Promise<void>;
   /** Keep the Mac awake while a session works (Settings ▸ General ▸ Power). Off by default. */
   preventSleep: boolean;
   setPreventSleep(on: boolean): Promise<void>;
@@ -3995,6 +4013,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      *  callers JOIN the in-flight call instead of returning early, so `prefillTerminal` (which races the
      *  drawer's own restore effect) still has a terminal id to write into when it resumes. */
     const ensuringTerminal = new Map<string, Promise<void>>();
+    /** End a session's TUI and forget its terminal, so the pane draws the transcript again. */
+    const closeTui = async (sessionId: string) => {
+      const { [sessionId]: _gone, ...rest } = get().sessionTui;
+      set({ sessionTui: rest });
+      await api.closeSessionTui(sessionId);
+    };
     /** In-flight `agents.probe` calls, kept apart by force: a forced probe must never be satisfied by a
      *  cheap one already in flight (that one may predate the install the user just ran). */
     const probing: { plain: Promise<void> | null; forced: Promise<void> | null } = { plain: null, forced: null };
@@ -5279,7 +5303,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
-      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
+      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, sessionViewDefault: SESSION_VIEW_DEFAULT, sessionViewOverrides: {}, sessionTui: {}, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
 
       activeSpace() { const id = get().activeSpaceId; return id ? get().spaces.find((s) => s.id === id) : undefined; },
       profileSpaces() { const pid = get().activeProfileId; return pid === null ? [] : get().spaces.filter((s) => s.profileId === pid); },
@@ -5404,13 +5428,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // fifteen round trips in a row ahead of it.
         const read = (key: string) => api.getSetting(key).catch(() => null);
         const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn, terminalHistory, retention, cursorBlink,
-          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups] = await Promise.all([
+          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides] = await Promise.all([
           read(NOTIFICATIONS_DESKTOP_KEY), read(NOTIFICATIONS_SOUND_KEY), read(NOTIFICATIONS_SOUND_VOLUME_KEY),
           read(NOTIFICATIONS_IMESSAGE_KEY), read(NOTIFICATIONS_SLACK_WEBHOOK_KEY), read(NOTIFICATIONS_IPHONE_KEY),
           read(MID_TURN_MODE_KEY), read(TERMINALS_HISTORY_KEY), read(EVENT_RETENTION_DAYS_KEY),
           read(TERMINALS_CURSOR_BLINK_KEY), read(TERMINALS_CURSOR_STYLE_KEY), read(CARET_KEY), read(TERMINALS_COLORS_KEY),
           read(TERMINALS_DOCK_KEY), read(POWER_PREVENT_SLEEP_KEY), read(MEETINGS_OPEN_KEY), read(MEETING_AUTO_START_KEY),
           read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []), read(NOTIFICATIONS_APPROVAL_POPUPS_KEY),
+          read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY),
         ]);
         // Defaulted the OTHER way: a preference nobody could read must not switch scrollback ON,
         // because what it keeps is whatever a shell printed.
@@ -5428,6 +5453,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ caret: parseCaretPrefs(caret, { editorBlink }) });
         set({ terminalColors: isTerminalColorScheme(colorScheme) ? colorScheme : TERMINALS_COLORS_DEFAULT });
         set({ terminalDock: isTerminalDockEdge(dockEdge) ? dockEdge : TERMINALS_DOCK_DEFAULT });
+        set({ sessionViewDefault: isSessionView(view) ? view : SESSION_VIEW_DEFAULT, sessionViewOverrides: sessionViewOverrides(viewOverrides) });
         // Only an explicit `true` keeps a Mac awake: an unset key and a failed read both mean nobody
         // asked, and the battery is not ours to spend on a guess.
         set({ preventSleep: awake === true });
@@ -5898,16 +5924,23 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       sidebarLens: "spaces",
       renamingSpaceId: null,
       renameSpaceInColumn(spaceId) { set({ renamingSpaceId: spaceId }); },
+      sessionGrouping: "project",
       async hydrateSidebarPrefs() {
         const before = get().sidebarLens;
-        const lens = await api.getSetting("ui.sidebarLens");
-        // Anything but the two words reads as the resting state. A choice made while the setting was
-        // being read wins over what it said.
+        const beforeGrouping = get().sessionGrouping;
+        const [lens, grouping] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy")]);
+        // Anything but the words it knows reads as the resting state. A choice made while the setting
+        // was being read wins over what it said.
         if (get().sidebarLens === before) set({ sidebarLens: lens === "recent" ? "recent" : "spaces" });
+        if (get().sessionGrouping === beforeGrouping) set({ sessionGrouping: isSessionGrouping(grouping) ? grouping : "project" });
       },
       async setSidebarLens(lens) {
         set({ sidebarLens: lens });
         await api.setSetting("ui.sidebarLens", lens);
+      },
+      async setSessionGrouping(grouping) {
+        set({ sessionGrouping: grouping });
+        await api.setSetting("ui.sidebarGroupBy", grouping);
       },
       // ——— end Plan 27 ———
       async setConfirmDelete(v) {
@@ -6243,6 +6276,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           await holdSpace(where);
           if (epoch !== profileEpoch) return false;
         }
+        // A sub-agent has one viewer, its lead's Agents tab: looking at it is opening it there.
+        if (await revealLead(sessionId)) return true;
         // A session of this profile has its row once its space is read; another profile's is asked for.
         const item = inProfile(where)
           ? get().items.find((i) => i.kind === "session" && i.refId === sessionId)
@@ -9367,6 +9402,31 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ terminalDock: edge });
         await api.setSetting(TERMINALS_DOCK_KEY, edge);
       },
+      async setSessionViewDefault(view) {
+        const was = get().sessionViewDefault;
+        set({ sessionViewDefault: view });
+        await api.setSetting(SESSION_VIEW_KEY, view);
+        // Sessions following the default that leave Terminal view hand their session back now.
+        if (was === "terminal" && view === "chat") {
+          const overrides = get().sessionViewOverrides;
+          await Promise.all(Object.keys(get().sessionTui).filter((id) => !overrides[id]).map((id) => closeTui(id).catch(() => {})));
+        }
+      },
+      async setSessionView(sessionId, view) {
+        const overrides = { ...get().sessionViewOverrides, [sessionId]: view };
+        set({ sessionViewOverrides: overrides });
+        await api.setSetting(SESSION_VIEW_OVERRIDES_KEY, overrides);
+        if (view === "chat") await closeTui(sessionId);
+      },
+      async openSessionTui(sessionId) {
+        try {
+          const face = document.documentElement.dataset.mode === "light" ? "light" : "dark";
+          const { terminalId } = await api.openSessionTui(sessionId, 100, 30, face);
+          set({ sessionTui: { ...get().sessionTui, [sessionId]: { terminalId } } });
+        } catch (e) {
+          set({ sessionTui: { ...get().sessionTui, [sessionId]: { error: e instanceof Error ? e.message : String(e) } } });
+        }
+      },
       async setLinksOpenIn(pref) {
         set({ linksOpenIn: pref });
         api.setLinksOpenIn(pref);
@@ -9534,7 +9594,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async loadTurnPatch(changes, path, oldPath) {
         const key = turnPatchKey(changes, path);
         if (get().turnPatches[key]) return;
-        const patch = await api.turnDiff(changes.checkpointId, changes.afterTree, path, oldPath);
+        const patch = await api.turnDiff(changes.checkpointId, changes.afterTree, path, oldPath, changes.beforeTree);
         set({ turnPatches: { ...get().turnPatches, [key]: patch } });
       },
       async refreshShips(spaceId) {

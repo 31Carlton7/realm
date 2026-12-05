@@ -17,14 +17,13 @@
  * Ports: LIVE_SERVER_PORT (8795), LIVE_CDP_PORT (9235). Touches only a scratch dir under
  * LIVE_SCRATCH_ROOT. Bills nothing: Claude and Codex are the scripted agent, onboarding's session too.
  */
-import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { connect } from "node:net";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -101,17 +100,6 @@ function rpc(port, token) {
     }),
     close: () => ws.close(),
   };
-}
-
-function killPort(port) {
-  try {
-    const out = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" }).trim();
-    for (const pid of out.split("\n").filter(Boolean)) {
-      // Only ours: a process whose command line names this scratch dir or this worktree's bundle.
-      const cmd = execFileSync("ps", ["-o", "command=", "-p", pid], { encoding: "utf8" });
-      if (cmd.includes(repoRoot) || cmd.includes(scratch)) { try { process.kill(Number(pid), "SIGKILL"); } catch { /* gone */ } }
-    }
-  } catch { /* nothing listening */ }
 }
 
 async function shoot(c, tag) {
@@ -309,7 +297,7 @@ async function teardown() {
   page?.close();
   await sleep(500);
   await stopDaemons(home);
-  for (const p of [SERVER_PORT, CDP_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT]) reapPort(p);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 

@@ -332,10 +332,10 @@ describe("Ask about this pull request", () => {
   it("starts a session with the request attached, then carries the next question on in it", async () => {
     const { rpc, space } = await boot();
     const first = await rpc.call("codeReview.ask", { ref, spaceId: space.id, agentKind: "fake", text: "What does this change?" });
-    expect(first.itemId).toEqual(expect.any(String));
+    expect(first.kept).toBe(false);
     // Nothing chosen on the card is the model's own level, at its own speed.
     expect(app!.sessions.get(first.sessionId)).toMatchObject({ effort: null, fastMode: false });
-    expect(await rpc.call("codeReview.thread", { ref })).toEqual({ sessionId: first.sessionId, spaceId: space.id });
+    expect(await rpc.call("codeReview.thread", { ref })).toEqual({ sessionId: first.sessionId, spaceId: space.id, kept: false });
     const second = await rpc.call("codeReview.ask", { ref, spaceId: space.id, agentKind: "fake", text: "And the tests?" });
     expect(second.sessionId).toBe(first.sessionId);
     await waitFor(() => app!.sessions.events(first.sessionId, 0, 100).filter((e) => e.event.type === "user_message").length === 2);
@@ -349,6 +349,18 @@ describe("Ask about this pull request", () => {
     expect(context).toContain("Why: speed.");
     expect(context).toContain("+++ b/src/a.ts");
     expect(context).toContain("is not a checkout of acme/widgets");
+  });
+
+  it("starts the session out of the space's list, and says it is kept once it has been saved", async () => {
+    // Asking from the page keeps the person on the page (the owner, 12-04). THE MUTANT: a listed
+    // session, which lands in the sidebar and opens as a tab before anyone chose to keep it.
+    const { rpc, space } = await boot();
+    const asked = await rpc.call("codeReview.ask", { ref, spaceId: space.id, agentKind: "fake", text: "What does this change?" });
+    expect((await rpc.call("items.list", { spaceId: space.id })).some((i: { refId: string | null }) => i.refId === asked.sessionId)).toBe(false);
+    await rpc.call("sessions.keep", { id: asked.sessionId, spaceId: space.id });
+    expect(await rpc.call("codeReview.thread", { ref })).toMatchObject({ sessionId: asked.sessionId, kept: true });
+    const again = await rpc.call("codeReview.ask", { ref, spaceId: space.id, agentKind: "fake", text: "And the tests?" });
+    expect(again).toEqual({ sessionId: asked.sessionId, kept: true });
   });
 
   it("starts the session at the level, speed and permission the prompter's card was set to", async () => {
