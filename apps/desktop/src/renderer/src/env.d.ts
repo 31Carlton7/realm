@@ -39,6 +39,7 @@ interface Window {
       fit(height: number): void;
       shapes(payload: { shapes: { x: number; y: number; width: number; height: number; radius: number; squircle?: boolean; alpha?: number }[]; width: number; height: number }): void;
       opening(): Promise<boolean>;
+      blurDismisses?(): Promise<boolean>;
       onShown(cb: () => void): () => void;
       shortcut(): Promise<import("@realm/contracts").QuickChatShortcutState>;
       setShortcut(chord: string | null): Promise<import("@realm/contracts").QuickChatShortcutState>;

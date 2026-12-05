@@ -9,14 +9,14 @@ vi.mock("./rpc/client", () => ({ rpc: () => ({ on: () => () => {}, onStatusChang
 import { QuickChatPanelApp } from "./QuickChatPanelApp";
 
 /** Main, as the panel's page sees it: it can be asked to put the panel away, and says when it opened. */
-function mount(overrides: FakeData = {}, { opening = true } = {}) {
+function mount(overrides: FakeData = {}, { opening = true, blurDismisses }: { opening?: boolean; blurDismisses?: () => Promise<boolean> } = {}) {
   api = fakeApi(overrides);
   const hide = vi.fn();
   const fit = vi.fn();
   let shown = () => {};
   let changed = () => {};
   (window as any).realm = { surface: "quick-chat", quickChatPanel: {
-    hide, fit, chatChanged: () => {}, opening: async () => opening,
+    hide, fit, chatChanged: () => {}, opening: async () => opening, blurDismisses,
     onShown: (cb: () => void) => { shown = cb; return () => {}; },
     onChatChanged: (cb: () => void) => { changed = cb; return () => {}; },
   } };
@@ -119,6 +119,31 @@ describe("the quick chat panel's page", () => {
     fireEvent.blur(window);
     await waitFor(() => expect(main.hide).toHaveBeenCalledTimes(1));
     expect(deleted()).toBe(0);
+  });
+
+  it("keeps the empty bar up while a screenshot is framed over it, and still goes on a real dismissal", async () => {
+    let capturing = true;
+    const asked = vi.fn(async () => !capturing);
+    const main = mount({}, { blurDismisses: asked });
+    await screen.findByRole("dialog", { name: "Quick chat" });
+    fireEvent.blur(window);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(main.hide).not.toHaveBeenCalled();
+    capturing = false;
+    fireEvent.blur(window);
+    await waitFor(() => expect(main.hide).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps the bar when the keyboard comes back before main has answered", async () => {
+    let answer: (v: boolean) => void = () => {};
+    const main = mount({}, { blurDismisses: () => new Promise((resolve) => { answer = resolve; }) });
+    await screen.findByRole("dialog", { name: "Quick chat" });
+    fireEvent.blur(window);
+    fireEvent.focus(window);
+    await act(async () => { answer(true); });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(main.hide).not.toHaveBeenCalled();
   });
 
   it("stays up to say why, in a home with no space to run a chat in", async () => {
