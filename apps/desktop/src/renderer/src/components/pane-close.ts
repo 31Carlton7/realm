@@ -13,6 +13,8 @@ export const PAGE_KINDS: ReadonlySet<Item["kind"]> = new Set<Item["kind"]>([
   ...(Object.keys(PAGE_REF_IDS) as Item["kind"][]), "space-page", "agents",
   // A space's Review, a view of its team's reviews, has nothing of its own under it.
   "review",
+  // A session's Outputs, a view of the Library narrowed to that session.
+  "outputs",
 ]);
 
 /**

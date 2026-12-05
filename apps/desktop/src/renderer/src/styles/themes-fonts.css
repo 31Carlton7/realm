@@ -225,12 +225,14 @@
 .bd-bar-caption { font-size: var(--t-micro); color: var(--ink-3); white-space: nowrap; }
 
 /* ——— tables: every chart's twin, and the relief channel the light palette owes ——— */
+.usage-table-scroll { overflow-x: auto; }
 .usage-table { width: 100%; border-collapse: collapse; font-size: var(--t-meta); }
 .usage-table caption { text-align: left; }
 .usage-table th, .usage-table td { padding: 6px 8px; text-align: left; border-bottom: var(--hairline-w) solid var(--line); }
 .usage-table thead th { font-weight: var(--t-weight-medium); font-size: var(--t-meta); color: var(--ink-2); }
 .usage-table tbody th { font-weight: var(--t-weight-medium); color: var(--ink); white-space: nowrap; }
 .usage-table td { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.usage-table .muted { white-space: nowrap; }
 .usage-table tbody tr:last-child th, .usage-table tbody tr:last-child td { border-bottom: none; }
 .usage-swatch { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: var(--r-xs); vertical-align: baseline; }
 .usage-error { margin: 0; font-size: var(--t-small); color: var(--red); }

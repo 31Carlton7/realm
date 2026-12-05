@@ -390,4 +390,13 @@ describe("the helper's failures", () => {
     chmodSync(bin, 0o755);
     await expect(extentMeasurer(bin).measure([{ targets: ["/x"], keep: [] }])).rejects.toThrow("diskusage exited 3: cannot read");
   });
+
+  it("rejects, and throws nothing past the promise, when the helper exits before reading its queries", async () => {
+    const bin = join(tempDir("realm-storage-bin-"), "diskusage");
+    writeFileSync(bin, '#!/bin/sh\necho "no queries read" >&2\nexit 4\n');
+    chmodSync(bin, 0o755);
+    // Larger than a pipe's buffer, so the write is still pending when the helper is gone.
+    const targets = Array.from({ length: 20_000 }, (_, i) => `/x/${i}`.padEnd(64, "x"));
+    await expect(extentMeasurer(bin).measure([{ targets, keep: [] }])).rejects.toThrow("diskusage exited 4: no queries read");
+  });
 });

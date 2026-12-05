@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { platformCapabilities, type DictationCleanResult, type GitInfo } from "@realm/contracts";
+import { platformCapabilities, type GitInfo } from "@realm/contracts";
 import { searchSettings, visibleSettingsGroups } from "../panes/settings/settings-index";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, session } from "../state/store.test-fakes";
@@ -12,14 +12,12 @@ import type { DictationEvents } from "./dictation";
 import type { VoiceAudio } from "./audio-io";
 import type { HelperEvent, HelperStart, SpeechHelper } from "./protocol";
 import type { DictationPort } from "./use-dictation";
-import { DEFAULT_VOICE_PREFS, VOICE_PREFS_KEY, readVoicePrefs } from "./voice-prefs";
+import { VOICE_PREFS_KEY, readVoicePrefs } from "./voice-prefs";
 
 /** The recogniser, held by the test: what it hears is whatever the test says it heard. */
 const mic = vi.hoisted(() => ({
   events: null as DictationEvents | null,
   stops: 0,
-  cleaned: [] as unknown[][],
-  clean: null as null | ((raw: string) => Promise<DictationCleanResult>),
   /** When set, dictation is the real `Dictation` over this helper, so its first-use download runs. */
   helper: null as null | SpeechHelper,
 }));
@@ -29,18 +27,17 @@ vi.mock("./use-dictation", async (actual) => {
   const { Dictation } = await import("./dictation");
   return {
     ...real,
-    desktopDictation: (deps: { clean: DictationPort["clean"] }): DictationPort => ({
+    desktopDictation: (): DictationPort => ({
       open: (events) => {
         mic.events = events;
         if (mic.helper) return new Dictation({ helper: mic.helper, audio: { start: async () => {}, stop: () => {} } as unknown as VoiceAudio, events });
         return { start: async () => events.partial("", 0), stop: () => { mic.stops += 1; }, cancel: () => {} };
       },
-      clean: (...args: [string]) => { mic.cleaned.push(args); return mic.clean ? mic.clean(args[0]) : deps.clean(...args); },
     }),
   };
 });
 
-afterEach(() => { cleanup(); mic.events = null; mic.stops = 0; mic.cleaned = []; mic.clean = null; mic.helper = null; });
+afterEach(() => { cleanup(); mic.events = null; mic.stops = 0; mic.helper = null; });
 
 /** A helper still getting this Mac's speech model from Apple: ready only once `ready` is called. */
 function downloadingHelper() {
@@ -59,13 +56,12 @@ function downloadingHelper() {
 }
 
 /** `gitInfo` is the session's working tree (cwd /tmp in the fakes); a dirty one earns the box a hint. */
-async function mount(cleanUp = false, gitInfo: GitInfo | null = null) {
+async function mount(gitInfo: GitInfo | null = null) {
   const api = fakeApi({
     sessions: [session("se1", "s1", { status: "idle", agentKind: "claude", model: "claude-opus-5-5" })],
     items: { s1: [item("i9", "s1", { kind: "session", refId: "se1", title: "s" })] },
     gitInfo: { "/tmp": gitInfo },
   });
-  if (cleanUp) api.data.settings[VOICE_PREFS_KEY] = { cleanUp: true };
   const store = createAppStore(api);
   await store.getState().boot();
   store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } } });
@@ -113,7 +109,7 @@ describe("on a Mac whose macOS the speech helper cannot run on", () => {
     await mount();
     expect(screen.getByRole("button", { name: "Dictate" })).toBeTruthy();
     expect(dictationTab()).toBe(true);
-    expect(searchSettings("clean up dictation").map((e) => e.id)).toContain("dictation-clean-up");
+    expect(searchSettings("dictation").map((e) => e.id)).toEqual(["dictation-microphone"]);
   });
 });
 
@@ -140,7 +136,7 @@ describe("dictating into the prompter", () => {
   });
 
   it("hides the suggested prompt while it listens, before the first word, and gives it back when nothing was heard", async () => {
-    const { store } = await mount(false, { branch: "main", additions: 0, deletions: 0, dirty: 3, ahead: 0, behind: 0 });
+    const { store } = await mount({ branch: "main", additions: 0, deletions: 0, dirty: 3, ahead: 0, behind: 0 });
     const hint = () => document.querySelector(".composer-hint")?.textContent ?? null;
     await waitFor(() => expect(hint()).toContain("Review my changes."));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Dictate" })); await new Promise((res) => setTimeout(res, 0)); });
@@ -242,7 +238,7 @@ describe("dictating into the prompter", () => {
   const settle = () => act(async () => { await new Promise((res) => setTimeout(res, 0)); });
 
   it("lands what was heard, as heard, with the problem, when the helper breaks minutes in", async () => {
-    const { store } = await mount(true);
+    const { store } = await mount();
     typeAt("Then: ", 6);
     const helper = await listening();
     helper.emit({ t: "partial", turn: 1, text: "run the build" });
@@ -251,8 +247,7 @@ describe("dictating into the prompter", () => {
     helper.emit({ t: "error", message: "Transcription stopped: boom" });
     await settle();
     expect(store.getState().drafts["se1"]).toBe("Then: run the build um and the tests");
-    // No clean-up pass on words a broken dictation hands over, even with Clean up dictation on.
-    expect(mic.cleaned).toEqual([]);
+    // No clean-up pass on words a broken dictation hands over: the filler stays.
     expect(screen.getByRole("status").textContent).toContain("Transcription stopped: boom");
     expect(dictating()).toBeNull();
     expect(box().readOnly).toBe(false);
@@ -292,66 +287,50 @@ describe("dictating into the prompter", () => {
     expect(screen.getByRole("button", { name: "Dictate" }).getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("with Clean up dictation off, which it is until turned on, asks no model and lands the raw words", async () => {
-    expect(DEFAULT_VOICE_PREFS.cleanUp).toBe(false);
-    expect(readVoicePrefs({ rate: 1.2 }).cleanUp).toBe(false);
+  it("takes out fillers and stutters as the words land, on this Mac, and says so quietly", async () => {
     const { api, store } = await mount();
-    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
-    await finished("um fix the uh test");
-    expect(api.calls.filter((c) => c.startsWith("cleanDictation"))).toEqual([]);
-    expect(store.getState().drafts["se1"]).toBe("um fix the uh test");
-    expect(screen.queryByText("Cleaned")).toBeNull();
-  });
-
-  it("with it on, lands the cleaned words, sends only the words, and says so quietly", async () => {
-    const { store } = await mount(true);
-    mic.clean = async () => ({ outcome: "cleaned", text: "Fix the test." });
     typeAt("Then: ", 6);
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
-    await finished("um fix the uh test");
-    expect(mic.cleaned).toEqual([["um fix the uh test"]]);
-    expect(store.getState().drafts["se1"]).toBe("Then: Fix the test.");
+    await finished("Um, so I I think we should fix the, uh, login test.");
+    expect(store.getState().drafts["se1"]).toBe("Then: So I think we should fix the login test.");
     expect(screen.getByRole("status").textContent).toContain("Cleaned");
+    expect(api.calls.filter((c) => /dictation/i.test(c))).toEqual([]);
   });
 
-  it("goes through the store's switch to the server when the fake is not standing in", async () => {
-    const { api } = await mount(true);
+  it("lands words with nothing to take out as heard, with no note", async () => {
+    const { store } = await mount();
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
-    await finished("um fix it");
-    expect(api.calls.filter((c) => c.startsWith("cleanDictation"))).toEqual(["cleanDictation:um fix it"]);
+    await finished("Uh-huh, rewrite it in Erlang.");
+    expect(store.getState().drafts["se1"]).toBe("Uh-huh, rewrite it in Erlang.");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("says it is cleaning up while the model answers, and keeps the words drawn as not yet typed", async () => {
-    const { store } = await mount(true);
-    let answer: (r: DictationCleanResult) => void = () => {};
-    mic.clean = () => new Promise((res) => { answer = res; });
+  it("lands nothing when only a filler was heard", async () => {
+    const { store } = await mount();
+    typeAt("Fix it", 6);
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
-    await finished("um fix it");
-    expect(screen.getByRole("status").textContent).toBe("Cleaning up…");
-    expect(dictating()).toBe("um fix it");
-    expect(store.getState().drafts["se1"] ?? "").toBe("");
-    await act(async () => { answer({ outcome: "cleaned", text: "Fix it." }); await new Promise((res) => setTimeout(res, 0)); });
-    expect(store.getState().drafts["se1"]).toBe("Fix it.");
+    await finished("Um.");
+    expect(store.getState().drafts["se1"]).toBe("Fix it");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("Undo puts back exactly what was heard", async () => {
-    const { store } = await mount(true);
-    mic.clean = async () => ({ outcome: "cleaned", text: "Fix the test." });
+    const { store } = await mount();
     typeAt("Then: ", 6);
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
     await finished("um fix the uh test");
+    expect(store.getState().drafts["se1"]).toBe("Then: fix the test");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(store.getState().drafts["se1"]).toBe("Then: um fix the uh test");
     expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("⌘Z puts back exactly what was heard, once", async () => {
-    const { store } = await mount(true);
-    mic.clean = async () => ({ outcome: "cleaned", text: "Fix the test." });
+    const { store } = await mount();
     typeAt("Then: and ship", 6);
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
     await finished("um  fix the, uh, test");
-    expect(store.getState().drafts["se1"]).toBe("Then: Fix the test. and ship");
+    expect(store.getState().drafts["se1"]).toBe("Then: fix the test and ship");
     fireEvent.keyDown(box(), { key: "z", metaKey: true });
     expect(store.getState().drafts["se1"]).toBe("Then: um  fix the, uh, test and ship");
     // The note is gone, so the next ⌘Z is the box's own again.
@@ -361,15 +340,14 @@ describe("dictating into the prompter", () => {
   });
 
   it("the note goes when the draft is typed into, or put away", async () => {
-    const { store } = await mount(true);
-    mic.clean = async () => ({ outcome: "cleaned", text: "Fix it." });
+    const { store } = await mount();
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
     await finished("um fix it");
-    fireEvent.change(box(), { target: { value: "Fix it. now" } });
+    fireEvent.change(box(), { target: { value: "fix it now" } });
     expect(screen.queryByRole("status")).toBeNull();
     // Gone with it: ⌘Z no longer reaches back past the edit.
     fireEvent.keyDown(box(), { key: "z", metaKey: true });
-    expect(store.getState().drafts["se1"]).toBe("Fix it. now");
+    expect(store.getState().drafts["se1"]).toBe("fix it now");
 
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
     await finished("um and more");
@@ -377,22 +355,51 @@ describe("dictating into the prompter", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("says when the raw words were kept because the clean-up drifted", async () => {
-    const { store } = await mount(true);
-    mic.clean = async (raw) => ({ outcome: "kept", text: raw, reason: "drifted" });
-    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
-    await finished("rename the helper");
-    expect(store.getState().drafts["se1"]).toBe("rename the helper");
-    expect(screen.getByRole("status").textContent).toContain("Kept as heard: the clean-up changed too much");
-  });
-
   it("leaves the session's model alone", async () => {
-    const { api, store } = await mount(true);
-    mic.clean = async () => ({ outcome: "cleaned", text: "Fix it." });
+    const { api, store } = await mount();
     fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
     await finished("um fix it");
     expect(store.getState().sessions["se1"]?.model).toBe("claude-opus-5-5");
     expect(api.calls.some((c) => /setOptions|setAgent|setModel/.test(c))).toBe(false);
+  });
+
+  it("keeps no Clean up dictation switch: a saved one is dropped on the next write", async () => {
+    expect(readVoicePrefs({ cleanUp: true, microphone: "usb-mic" })).toEqual({ microphone: "usb-mic" });
+    const { api, store } = await mount();
+    api.data.settings[VOICE_PREFS_KEY] = { cleanUp: true };
+    await store.getState().loadVoicePrefs();
+    await store.getState().setVoicePrefs({ microphone: "usb-mic" });
+    expect(api.data.settings[VOICE_PREFS_KEY]).toEqual({ microphone: "usb-mic" });
+  });
+
+  it("marks the prompter as listening from the click until the words land", async () => {
+    await mount();
+    const composer = () => document.querySelector(".composer")!;
+    expect(composer().hasAttribute("data-listening")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    expect(composer().hasAttribute("data-listening")).toBe(true);
+    heard("fix the");
+    expect(composer().hasAttribute("data-listening")).toBe(true);
+    await finished("fix the login");
+    expect(composer().hasAttribute("data-listening")).toBe(false);
+  });
+
+  it("never stops on its own through minutes of silence, only when the mic is clicked", async () => {
+    await mount();
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+      heard("run the build");
+      for (let s = 0; s < 600; s++) { act(() => mic.events!.level(0)); act(() => { vi.advanceTimersByTime(1000); }); }
+      // THE MUTANT: a silence timer that ends dictation, which the owner asked never to have.
+      expect(mic.stops).toBe(0);
+      expect(screen.getByRole("button", { name: "Stop dictation" }).getAttribute("aria-pressed")).toBe("true");
+      expect(dictating()).toBe("run the build");
+      fireEvent.click(screen.getByRole("button", { name: "Stop dictation" }));
+      expect(mic.stops).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("draws each word on its own, quiet until the recogniser has it final, and settles the rest as they land", async () => {
