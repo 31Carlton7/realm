@@ -20,6 +20,8 @@ async function mount(overrides: FakeData = {}) {
   await store.getState().boot();
   render(<StoreContext.Provider value={store}><SettingsPage item={pageItem} visible /></StoreContext.Provider>);
   fireEvent.click(screen.getByRole("radio", { name: "Engines" }));
+  // Accounts live in the engine's sheet, opened from its tile.
+  fireEvent.click(within(await screen.findByRole("listitem", { name: /^Claude:/ })).getByRole("button"));
   const accounts = await screen.findByRole("group", { name: "Claude accounts" });
   return { store, api, accounts };
 }
