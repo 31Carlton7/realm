@@ -38,6 +38,8 @@
 @import "./session-files.css";
 @import "./teammates.css";
 @import "./settings-pages.css";
+@import "./settings-usage.css";
+@import "./settings-ram.css";
 @import "./whats-new.css";
 @import "./find.css";
 @import "./terminal-view.css";

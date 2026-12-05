@@ -178,7 +178,7 @@ export function ActivityCalendar() {
   const today = dayKey(now);
 
   return (
-    <section className="usage-card">
+    <section className="sp-card pad usage-block">
       <header className="usage-card-head">
         <h3>Days you used Realm</h3>
         <span className="usage-card-sub">
