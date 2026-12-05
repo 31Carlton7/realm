@@ -20,7 +20,7 @@ async function mount(props: Props = {}) {
   const wrapper = ({ children }: { children: ReactNode }) => <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
   const view = render(<TerminalPrompter session={store.getState().sessions.se1!} status="idle" onSend={onSend} onStop={onStop} {...props} />, { wrapper });
   const field = screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
-  const type = (value: string) => { fireEvent.change(field, { target: { value } }); field.setSelectionRange(value.length, value.length); fireEvent.select(field); };
+  const type = (value: string, at = value.length) => { fireEvent.change(field, { target: { value } }); field.setSelectionRange(at, at); fireEvent.select(field); };
   return { store, onSend, onStop, field, type, view };
 }
 
@@ -42,6 +42,7 @@ it("removes an attachment by its ×, or the last one with Backspace on an empty 
   fireEvent.keyDown(field, { key: "Backspace" });
   expect(onRemoveAttachment).toHaveBeenLastCalledWith("/att/notes.pdf");
   type("x");
+  field.setSelectionRange(0, 0);
   fireEvent.keyDown(field, { key: "Backspace" });
   expect(onRemoveAttachment).toHaveBeenCalledTimes(2);
   const pasted = new File(["png"], "shot.png", { type: "image/png" });
@@ -80,11 +81,11 @@ it("lists / commands under the prompt, steps them with the arrows, runs the pick
 
 it("completes an @ mention from the list into the draft's own token", async () => {
   const { field, type, store } = await mount({ mentionSkills: [skillRow("deploy")] });
-  type("ship it @dep");
+  type("ship it @dep now", "ship it @dep".length);
   const list = screen.getByRole("listbox", { name: "Mentions" });
   expect(within(list).getByText("@deploy")).toBeTruthy();
   fireEvent.keyDown(field, { key: "Enter" });
-  expect(store.getState().drafts.se1).toBe("ship it @deploy ");
+  expect(store.getState().drafts.se1).toBe("ship it @deploy  now");
   expect(screen.queryByRole("listbox")).toBeNull();
 });
 
