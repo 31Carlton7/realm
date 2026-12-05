@@ -25,8 +25,9 @@ export type DictationNote =
 /**
  * Dictation in the prompter. The words being heard are not in the draft until dictation stops; the
  * prompter draws them at the caret meanwhile. Then the words land at the caret with their fillers
- * and stutters taken out (`cleanDictation`), and that clean-up can be taken back to exactly what was heard for as long as the draft is the
- * one it landed in: typing or sending ends that, and the note with it.
+ * and stutters taken out (`cleanDictation`), and that clean-up can be taken back to exactly what
+ * was heard for as long as the draft is the one it landed in: typing or sending ends that, and the
+ * note with it.
  */
 export function useDictation({ port, draft, onDraftChange, caret, select, level }: {
   port: DictationPort | null;
