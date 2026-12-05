@@ -18,6 +18,7 @@ import { markFileRefs, useFileLinks, type FileLinkContext } from "./file-links";
 import { NO_ARRIVALS, arrivalLength, markArrivals, noteArrival, type Arrivals } from "./arrival-fade";
 import { blockFenceAttrs, parkUiBlock, useUiBlockPortals } from "./rich/ui-block-md";
 import { fileCardFence, useFileCardPortals } from "./rich/file-card-md";
+import { TABLE_TOOLS_HTML, keepTableWords, useTableTools } from "../../components/table-tools";
 
 marked.setOptions({ gfm: true, breaks: false });
 /* Fenced code is tokenised here rather than left as plain text (Plan 24 W1). It happens BEFORE
@@ -146,7 +147,7 @@ function markCitations(doc: Document, cite: readonly string[]): void {
  *  DOMPurify-clean, and everything added here is our own static markup):
  *  - A-M1: a wide table must scroll inside its own container instead of stretching the transcript.
  *    The card is a second box around that scroller, so the scroller's bars can sit clear of the
- *    card's rounded corners.
+ *    card's rounded corners, and it holds the table's toolbar, which stays put while the rows scroll.
  *  - Plan 9 W2 (BUI CodeBlock): each fenced block becomes an editor panel — a header naming the
  *    fence's language beside a copy control, the <pre> as the body. The button is inert HTML;
  *    the Markdown component below wires it up by delegation. */
@@ -175,11 +176,13 @@ function decorate(html: string, cite: readonly string[]): string {
   for (const table of Array.from(doc.body.querySelectorAll("table"))) {
     const card = doc.createElement("div");
     card.className = "md-table";
+    card.innerHTML = TABLE_TOOLS_HTML;
     const wrap = doc.createElement("div");
     wrap.className = "md-scroll";
     table.replaceWith(card);
     card.appendChild(wrap);
     wrap.appendChild(table);
+    keepTableWords(table);
   }
   for (const pre of Array.from(doc.body.querySelectorAll("pre"))) {
     const lang = /language-([\w+-]+)/.exec(pre.querySelector("code")?.className ?? "")?.[1] ?? "";
@@ -256,6 +259,7 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
   const media = useMediaPortals(body, html);
   const blocks = useUiBlockPortals(body, html);
   const cards = useFileCardPortals(body, html, files);
+  const tableTools = useTableTools(body);
   // After `useMediaPortals`, whose layout effect writes the markup this one marks: a component's
   // layout effects run in the order its hooks were called.
   useArrivalFade(body, html, arrive);
@@ -329,6 +333,7 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
       {media}
       {blocks}
       {cards}
+      {tableTools}
     </div>
   );
 }

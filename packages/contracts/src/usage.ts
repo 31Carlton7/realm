@@ -156,7 +156,7 @@ const signature = (s: UsageSample) => [s.costUsd, s.inputTokens, s.outputTokens,
  *
  * For a `cumulative` series this is consecutive differences, with one wrinkle that is not
  * hypothetical: a resumed session can start a fresh process whose counters begin again at zero. A
- * value BELOW its predecessor is therefore a restart, not a refund — the new value is taken whole and
+ * cost or token value BELOW its predecessor is therefore a restart, not a refund — the new value is taken whole and
  * becomes the new baseline. Clamping to zero instead would silently drop everything a resumed session
  * went on to spend. `running-cost` (Claude) is documented on `UsageSeriesKind`.
  *
@@ -195,7 +195,10 @@ export function usageDeltas(samples: readonly UsageSample[], series: UsageSeries
       const now = tokensOf(s);
       let tokens: Tokens;
       if (s.cumulativeTokens) {
-        tokens = tokenDiff(now, tokensDropped(now, prevTokens) ? ZERO_TOKENS : prevTokens);
+        // The same restore rule as cost: a resumed process's saved token totals are as stale as its
+        // saved cost, and billing them whole re-counts every cache read the session ever made.
+        tokens = !tokensDropped(now, prevTokens) ? tokenDiff(now, prevTokens)
+          : totalTokens(now) >= totalTokens(prevTokens) * RESTORED_TOTAL ? ZERO_TOKENS : now;
         prevTokens = now;
       } else {
         tokens = tokenDiff(now, ZERO_TOKENS);
@@ -209,8 +212,12 @@ export function usageDeltas(samples: readonly UsageSample[], series: UsageSeries
   for (const s of samples) {
     // A restart is judged on the whole tuple, not field by field: a turn that spends no output tokens
     // leaves that one field flat while the others climb, and treating THAT as a restart would re-add
-    // the running total. Any field going backwards is the signal.
-    const restarted = s.costUsd < prev.costUsd || s.numTurns < prev.numTurns || tokensDropped(tokensOf(s), tokensOf(prev));
+    // the running total. Any money or token field going backwards is the signal.
+    //
+    // The turn count is left out: Codex's is the adapter's own counter and starts again at zero every
+    // time Realm resumes a thread, while the thread's token totals carry on. Reading that drop as a
+    // restart re-billed a scheduled session's whole history once a day.
+    const restarted = s.costUsd < prev.costUsd || tokensDropped(tokensOf(s), tokensOf(prev));
     const base: UsageSample = restarted ? { ts: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 } : prev;
     out.push({
       ts: s.ts,

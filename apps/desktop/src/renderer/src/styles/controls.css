@@ -287,12 +287,6 @@
    `overflow: hidden` still clips a square, which costs nothing here: the only child is a `<pre>`
    with no background of its own, so there is nothing at the corners for the square clip to reveal. */
 :root[data-squircle] .md-code { --sq-fill: var(--fill-1); box-shadow: none; }
-/* A table is a card in a message: the card rung's curve, the ink's tint for its fill, and no lift.
-   The clip stays at half the curve, which holds the painted one. In a document, which has no wrapper
-   and does not scroll, the head's tint and the stripes round with that clip. */
-:root[data-squircle] .md-table, :root[data-squircle] .documents-rich-surface table { border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: paint(rl-squircle);
-  --sq-fill: var(--fill-1); --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
-:root[data-squircle] .md-table { background: var(--md-table-head-band), var(--md-table-foot-band), paint(rl-squircle); }
 /* A tool call's panel is a fenced block's panel on the card rung, painted the same way. */
 :root[data-squircle] .tool-panel { --sq-fill: var(--page); box-shadow: none;
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
