@@ -41,7 +41,7 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
 .sf-btn.secondary { background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
 .sf-btn.secondary.icon { box-shadow: none; }
 .sf-btn.secondary.icon:hover { background: var(--fill-2); }
-.sf-btn.secondary.icon[data-dropping], .sf-btn.secondary.icon:is([data-pressed], :active:focus-visible) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.sf-btn.secondary.icon[data-dropping], .sf-btn.secondary.icon:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
 .sf-btn.secondary.drop { font-weight: var(--t-weight-regular); }
 .sf-btn.secondary.drop .sf-glyph { color: var(--ink-3); }
 .sf-btn.secondary.danger-text { color: var(--red); }

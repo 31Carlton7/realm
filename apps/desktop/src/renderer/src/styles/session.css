@@ -802,9 +802,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
   height: var(--h-sm); padding: 0 var(--sp-2); font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
   border: 0; background: none; color: var(--ink-2); white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-/* Hover only lightens (design.md: hover never adds a bevel or a lift); the raised edge is the press's. */
+/* Hover and press only lighten (design.md: no state adds a bevel or a lift). */
 .subagent-ghost:hover { background: var(--fill-2); }
-.subagent-ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.subagent-ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
 .subagent-ghost > svg { flex: none; display: block; }
 .subagent-ghost-icon { width: var(--h-sm); padding: 0; }
 /* None yet: centred in the space above the composer, both ways. A sentence pinned to the top left of

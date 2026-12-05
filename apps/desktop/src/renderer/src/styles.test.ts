@@ -669,11 +669,10 @@ describe("§6 motion table", () => {
   it("an icon button can finally show that it is ON, more than under the pointer", () => {
     // Bold, Italic, and the terminal drawer's ⌘J are `.icon-btn[aria-pressed]` and had no pressed
     // treatment of any kind — a toggle you could not tell the state of. The approved ghost's `.on` is
-    // the hover's fill plus the raised edge, with the label in full ink, so "on" and "under the pointer" differ.
+    // the hover's fill with the label in full ink, so "on" and "under the pointer" differ.
     const on = bodiesFor('.icon-btn[aria-pressed="true"]').join(" ");
     expect(on).toContain("background: var(--fill-2)");
     expect(on).toContain("color: var(--ink)");
-    expect(on).toContain("box-shadow: var(--shadow-control)");
     expect(bodiesFor(".icon-btn:hover").join(" ")).toContain("background: var(--fill-2)");
     expect(bodiesFor(".icon-btn:hover").join(" ")).not.toContain("color: var(--ink)");
     // …and it moves on the hover rung the button already carries — §6 gives it no rule of its own.
@@ -6529,7 +6528,7 @@ describe("hover", () => {
   /* Hover is a plain lighten: the fill steps up the ink ladder and nothing else changes. The top strip's
      buttons, a tab's ×, the device chip and the prompter's + and mic all took the control's raised edge
      under the pointer, which read as a button turning 3D (the owner, 12-05: "a plain semi-transparent
-     highlight… like the model switcher"). Pressed and chosen states may still lift; hover may not. */
+     highlight… like the model switcher"). Pressed and chosen icon toggles answer the same way. */
   const HOVER = /:hover|\.hover(?![\w-])|\[data-hover\]/;
   const EDGE = /(?:^|;)\s*(box-shadow|outline(?:-[a-z]+)?|border(?!-[a-z-]*radius)(?:-[a-z-]+)?)\s*:\s*([^;]+)/g;
   /** Each is an edge that is not a control's raised look, with the reason it stays. */
@@ -6572,6 +6571,33 @@ describe("hover", () => {
     // A tab's × had no fill under the pointer at all, only a darker glyph.
     expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close)::before").join(" ")).toContain("background: var(--fill-2)");
     expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close):hover::before").join(" ")).toContain("opacity: 1");
+  });
+
+  it("lights a pressed or chosen icon toggle with a fill alone", () => {
+    /* The side panel's toggle at the window's top right is `.icon-btn[data-on]`, and it stood raised (a
+       dark rim, a lit top and a short fall) beside the session toggle drawn flat (the release captain,
+       12-05, on the top strip's shots). Every icon and ghost toggle's on or pressed state is one fill. */
+    const STATES = [
+      '.icon-btn[aria-pressed="true"]',
+      ".icon-btn[data-on]",
+      '.btn.ghost:is(.on, [aria-pressed="true"])',
+      '.btn.icon:not(.primary, .danger, .ghost):is(.on, [aria-pressed="true"], [data-pressed]):not(:disabled)',
+      ".subagent-ghost:is([data-pressed], :active:focus-visible)",
+      ".sf-btn.secondary.icon:is([data-pressed], :active:focus-visible)",
+      ":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.icon.secondary.on",
+    ];
+    for (const sel of STATES) {
+      const rules = RULES.filter((r) => partsOf(r).includes(sel));
+      expect(rules.length, sel).toBeGreaterThan(0);
+      for (const r of rules) {
+        const edges = [...`;${r.body}`.matchAll(EDGE)].filter((m) => m[2]!.trim() !== "none").map((m) => m[1]);
+        expect(edges, sel).toEqual([]);
+        expect(r.body, sel).toMatch(/(?:background|--fill): var\(--fill-[23]\)/);
+      }
+    }
+    // Nothing more specific gives the window's toggles back an edge.
+    const trail = RULES.filter((r) => partsOf(r).some((sel) => sel.includes(".window-trail") && sel.includes(".icon-btn")));
+    for (const r of trail) expect(r.body).not.toMatch(/box-shadow:\s*(?!none)/);
   });
 
   it("does not grow a button under the pointer", () => {
