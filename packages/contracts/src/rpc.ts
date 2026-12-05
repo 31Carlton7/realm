@@ -61,6 +61,8 @@ import { ALWAYS_SCOPES } from "./always-scope";
 import { TerminalProgramSchema, TerminalStatusSchema } from "./terminal-programs";
 import { MAX_TAB_REFS, TAB_KINDS, TabCardSchema, TabRefSchema } from "./tab-context";
 
+const TreeShaSchema = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/);
+
 export const RpcRequestSchema = z.object({ id: z.string(), method: z.string(), params: z.unknown() });
 export const RpcErrorSchema = z.object({ code: z.string(), message: z.string() });
 export const RpcResponseSchema = z.discriminatedUnion("ok", [
@@ -516,13 +518,15 @@ export const Methods = {
    */
   "checkpoints.restore": { params: z.object({ id: IdSchema, acknowledge: RestoreAckSchema }), result: RestoreResultSchema },
   /**
-   * One file's patch across one turn, for the transcript's Review: this checkpoint's tree against the
-   * `afterTree` the turn's `turn_changes` event recorded. Paths relative to the checkout root, the
-   * rename's source in `oldPath`. Refused with TREE_GONE once either tree has left the repository —
+   * One file's patch across one turn, for the transcript's Review: the turn's `turn_changes` event's
+   * `beforeTree` (this checkpoint's tree when it has none) against its `afterTree`. Paths relative to
+   * the checkout root, the rename's source in `oldPath`. Refused with TREE_GONE once either tree has left the repository —
    * a pruned checkpoint, or an after-tree a `git gc` collected — rather than diffing something else.
    */
   "checkpoints.turnDiff": {
-    params: z.object({ id: IdSchema, afterTree: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/), path: z.string(), oldPath: z.string().nullable().default(null) }),
+    params: z.object({
+      id: IdSchema, beforeTree: TreeShaSchema.optional(), afterTree: TreeShaSchema, path: z.string(), oldPath: z.string().nullable().default(null),
+    }),
     result: FileDiffSchema,
   },
 
@@ -2450,6 +2454,13 @@ export const Methods = {
   /** Get-or-create the session's terminal side panel (W4), at the session's cwd. Idempotent: the pty is
    *  spawned on the FIRST call and only then — a session whose panel is never opened never has one. */
   "sessions.openTerminal": { params: z.object({ id: IdSchema }), result: z.object({ terminalId: IdSchema, itemId: IdSchema }) },
+  /** Terminal view (`SESSION_VIEW_KEY`): stop Realm's engine for the session and run the agent's own
+   *  TUI on the same conversation, in a terminal no listing shows. Idempotent while it runs. Refused
+   *  mid-turn, and for an agent with no TUI that can resume it. `face` is the window's light or dark,
+   *  which picks the agent's theme that draws in the terminal's sixteen colours — Realm's. */
+  "sessions.openTui": { params: z.object({ id: IdSchema, cols: z.number().int().default(80), rows: z.number().int().default(24), face: z.enum(["light", "dark"]).optional() }), result: z.object({ terminalId: IdSchema }) },
+  /** Back to Chat view: end the TUI, so the next prompt resumes the conversation on Realm's engine. */
+  "sessions.closeTui": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /**
    * "Fork from here" (Plan 16 W3): a NEW worktree restored to this checkpoint's captured tree, plus a
    * NEW session pinned to it, `dispatchedBy: { kind: "fork", sessionId: <ancestor> }`. The ancestor

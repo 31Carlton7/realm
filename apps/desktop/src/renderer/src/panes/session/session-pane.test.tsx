@@ -941,7 +941,7 @@ describe("control-row rework (prompter rework atop Ara refresh §3)", () => {
     const chip = screen.getByRole("button", { name: "Model" });
     const mark = chip.querySelector("[data-brand]")!;
     expect(mark).toHaveAttribute("data-brand", "claude"); // the session's agent, not a fixed vendor
-    expect(mark.querySelector("path")).toHaveAttribute("stroke", "#d97757");
+    expect(mark.querySelector("path")).toHaveAttribute("fill", "var(--claude, #d97757)");
     expect(chip.querySelector(".chip-caret")).not.toBeNull(); // `⟡ Fable 5 ⌄`
     openPicker();
     expect(document.querySelector(".mp-row .mp-row-mark")).toHaveAttribute("data-brand", "claude");

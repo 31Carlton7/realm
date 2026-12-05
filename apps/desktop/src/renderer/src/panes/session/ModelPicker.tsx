@@ -126,7 +126,7 @@ function useChipSweep(ref: RefObject<HTMLButtonElement | null>, effort: string |
  * - **Open until you leave it.** A pick changes the model and leaves the card to set its level and its
  *   speed in the same visit; a click outside, the chip again, or Escape put the picker away.
  */
-export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false, onPlace, showAgentName = false, lifted = false }: {
+export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false, onPlace, showAgentName = false }: {
   kind: AgentKind;
   model: string | null;
   /** What names the chip while no model is pinned: the probe's marked default, and the model the
@@ -155,10 +155,10 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
   /** Told whether the open picker sits above the chip, and `false` once it has gone. */
   onPlace?: (above: boolean) => void;
   showAgentName?: boolean;
-  lifted?: boolean;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const closePicker = useRef<(() => void) | null>(null);
   const label = chipLabel(kind, model, rows, agentProbe, ran);
   // The tooltip spells the whole thing out, the vendor's word included, for anyone who needs it.
   const fullName = (model !== null && rows.find((r) => r.selected)?.label) || label;
@@ -176,19 +176,14 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
       <button ref={btn} type="button" className={`chip-base ghost-chip model-chip${fx === "xhigh" || fx === "max" || fx === "ultra" ? ` ${fx}` : ""}${bolt ? " fast" : ""}`} aria-label="Model"
         title={chipTitle(fullName, kind, level, bolt)}
         aria-haspopup="dialog" aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}>
+        onClick={() => (open && closePicker.current ? closePicker.current() : setOpen(true))}>
         {showAgentName && model === null && !ran ? <><OnboardingAgentMark kind={kind} size={14} />{kind === "claude" ? "Claude Code" : AGENT_META[kind].label}</> : <>
           <ChipFx lv={fx} fast={bolt} />
-          <ModelChipText kind={kind} label={label} level={level} fast={bolt} levelClass={fx === "max" ? "shimmer" : fx === "ultra" ? "rainbow-text" : undefined} mark={lifted && kind === "claude" ? (
-            <svg className="chip-brand" data-brand="claude" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"
-                stroke="#d97757" strokeWidth={2.6} strokeLinecap="round" />
-            </svg>
-          ) : undefined} />
+          <ModelChipText kind={kind} label={label} level={level} fast={bolt} levelClass={fx === "max" ? "shimmer" : fx === "ultra" ? "rainbow-text" : undefined} />
           <Icon name="chevronDown" size={12} className="chip-caret" />
         </>}
       </button>
-      {open && <ModelPopover kind={kind} name={label === "Default" ? "the default model" : label} rows={rows} info={info} anchorRef={btn} onClose={() => setOpen(false)} onPick={onPick}
+      {open && <ModelPopover kind={kind} name={label === "Default" ? "the default model" : label} rows={rows} info={info} anchorRef={btn} closeRef={closePicker} onClose={() => { closePicker.current = null; setOpen(false); }} onPick={onPick}
         switchAgent={switchAgent} account={account} onToggleFavorite={onToggleFavorite} effort={effort} overflow={overflow} fast={fast} eggs={eggs} onPlace={onPlace} />}
     </>
   );
@@ -233,13 +228,15 @@ export function ModelChipText({ kind, label, level, fast, mark, levelClass }: { 
   );
 }
 
-function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, switchAgent, account, onToggleFavorite, effort, overflow, fast, eggs, onPlace }: {
+function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, onPick, switchAgent, account, onToggleFavorite, effort, overflow, fast, eggs, onPlace }: {
   kind: AgentKind;
   /** The current model's name, as the chip shows it — what the fast-mode line talks about. */
   name: string;
   rows: ModelRow[];
   info: Record<string, ModelInfo>;
   anchorRef: RefObject<HTMLButtonElement | null>;
+  /** Handed the popover's own dismissal, so the chip pressed again leaves on the same exit. */
+  closeRef: RefObject<(() => void) | null>;
   onClose: () => void; onPick: (kind: AgentKind, modelId: string | null) => void;
   switchAgent?: SwitchAgent;
   account?: AccountControl;
@@ -253,6 +250,7 @@ function ModelPopover({ kind, name, rows, info, anchorRef, onClose, onPick, swit
   // Right-aligned, opening upward from the chip, which sits at the right end of the control row.
   const popover = usePopover({ anchorRef, placement: "up", align: "right", onClose, exit: true, withinPane: true, onPlace });
   const { ref, pos, room } = popover;
+  closeRef.current = popover.close;
   const placeRef = useRef(onPlace);
   placeRef.current = onPlace;
   useEffect(() => () => placeRef.current?.(false), []);
@@ -840,7 +838,7 @@ function EffortTrack({ effort, glint = 0 }: { effort: EffortControl; glint?: num
       {cur.index >= 0 && (
         <div className="fill mp-track-fill">
           <div className="l-max"><i className="sa" /><i className="sc" /><i className="sb" /></div>
-          <div className="l-ultra"><FxCanvas fx="spectrum" /></div>
+          <div className="l-ultra">{lv === "ultra" && <FxCanvas fx="spectrum" />}</div>
         </div>
       )}
       {levels.map((l, i) => (
@@ -849,7 +847,9 @@ function EffortTrack({ effort, glint = 0 }: { effort: EffortControl; glint?: num
       ))}
       {/* Keyed by the count, so each switch-on mounts a fresh pass rather than replaying a finished one. */}
       {glint > 0 && <span key={glint} className="mp-track-glint" aria-hidden="true" />}
-      <FxCanvas key={cur.index < 0 ? "off" : "on"} fx="energy" className="fxc" />
+      {/* Only the heavy levels throw anything off, so only they hold a canvas: a level below them
+          leaves nothing drawing (the owner, 12-04: Max's wind kept going after a drop to Medium). */}
+      {cur.index >= 0 && HEAVY_EFFORTS.has(lv) && <FxCanvas fx="energy" className="fxc" />}
       {cur.index >= 0 && (
         <div className="knob mp-track-knob">
           <i className="k-halo" /><i className="k-rim" /><i className="k-ring" /><i className="k-face" />

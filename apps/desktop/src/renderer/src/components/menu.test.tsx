@@ -573,3 +573,73 @@ describe("a surface opened from inside another", () => {
     expect(screen.queryByRole("dialog", { name: "Outer popover" })).toBeNull();
   });
 });
+
+describe("a row that opens a submenu", () => {
+  const grouping = (pick = vi.fn(), other = vi.fn()): MenuItem[] => [
+    { kind: "submenu", label: "Group sessions by", value: "Project", items: [
+      { label: "Project", checked: true, onSelect: () => {} },
+      { label: "Teammate", checked: false, onSelect: pick },
+    ] },
+    { kind: "separator" },
+    plain("New session", other),
+  ];
+  const submenu = () => screen.queryByRole("menu", { name: "Group sessions by" });
+
+  it("names the choice in force at its end, and says it opens a menu", () => {
+    // THE MUTANT: the value left off, so the menu cannot say what the column is grouped by.
+    mount(grouping());
+    const row = screen.getByRole("menuitem", { name: /^Group sessions by/ });
+    expect(row).toHaveAttribute("aria-haspopup", "menu");
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(row.querySelector(".menu-value")).toHaveTextContent("Project");
+  });
+
+  it("opens beside it under the pointer, and goes when the pointer moves on to another row", async () => {
+    // THE MUTANTS: a submenu only a click opens; one that stays up beside a row it does not belong to.
+    mount(grouping());
+    const row = screen.getByRole("menuitem", { name: /^Group sessions by/ });
+    fireEvent.pointerMove(row);
+    expect(submenu()).toBeInTheDocument();
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(row).toHaveAttribute("data-active");
+    // Opened by the pointer, the keyboard stays on the row it opened from.
+    expect(row).toHaveFocus();
+    fireEvent.pointerMove(screen.getByRole("menuitem", { name: "New session" }));
+    expect(submenu()).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "New session" })).toHaveFocus();
+  });
+
+  it("is a pick in the menu it opened from: the row's action runs and both menus go", async () => {
+    // THE MUTANT: the submenu closing alone, leaving the menu it came from up after the choice.
+    const pick = vi.fn();
+    const { onClose } = mount(grouping(pick));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Group sessions by/ }));
+    fireEvent.click(within(submenu()!).getByRole("menuitemcheckbox", { name: "Teammate" }));
+    expect(pick).toHaveBeenCalledOnce();
+    expect(submenu()).toBeNull();
+    await exited();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("takes ArrowRight in and ArrowLeft and Escape back out to its row, leaving the first menu up", async () => {
+    // THE MUTANTS: no way into it from the keys; Escape closing both menus at once.
+    const { onClose } = mount(grouping());
+    const row = screen.getByRole("menuitem", { name: /^Group sessions by/ });
+    expect(row).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("menu", { name: "Test menu" }), { key: "ArrowRight" });
+    expect(within(submenu()!).getByRole("menuitemcheckbox", { name: "Project" })).toHaveFocus();
+    fireEvent.keyDown(submenu()!, { key: "ArrowLeft" });
+    await exited();
+    expect(submenu()).toBeNull();
+    expect(row).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("menu", { name: "Test menu" }), { key: "Enter" });
+    expect(submenu()).toBeInTheDocument();
+    // A surface listens for Escape from the task after it opens.
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await exited();
+    expect(submenu()).toBeNull();
+    expect(screen.getByRole("menu", { name: "Test menu" })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

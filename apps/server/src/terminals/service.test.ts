@@ -1,5 +1,6 @@
 import { describe, expect, it, afterEach } from "vitest";
 import WebSocket from "ws";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { createApp, type App } from "../app";
@@ -112,6 +113,25 @@ describe("TerminalService.restoreAll", () => {
     const screen = await app2.terminals.screen(terminalId);
     expect(screen).not.toBeNull();
     expect(screenText(screen!).trim()).not.toBe("");
+  });
+
+  it("waits for a slow shell's first output before reading a woken terminal's screen", async () => {
+    // A login shell whose rc takes a second prints nothing for that second. THE MUTANT: counting the
+    // silence since spawn as "quiet", which read this screen blank 300 ms in.
+    const home = tempDir("realm-home-");
+    const shell = join(home, "slow-sh");
+    writeFileSync(shell, "#!/bin/sh\nsleep 1\nprintf 'SLOW_READY$ '\nexec cat\n");
+    chmodSync(shell, 0o755);
+    const app1 = await createApp({ home, port: 0 }); apps.push(app1);
+    const c1 = await client(app1.port);
+    const prof = (await c1.call("profiles.create", { name: "Work" })).result;
+    const space = (await c1.call("spaces.create", { profileId: prof.id, name: "Versed" })).result;
+    new TerminalsStore(app1.db).insert({ id: "slow-shell", spaceId: space.id, cwd: home, shell });
+    c1.close();
+    await app1.close();
+    const app2 = await createApp({ home, port: 0 }); apps.push(app2);
+    const screen = await app2.terminals.screen("slow-shell");
+    expect(screenText(screen!)).toContain("SLOW_READY$");
   });
 
   it("closes a restored terminal that never started without a shell to kill", async () => {

@@ -354,6 +354,8 @@ describe("the profile's spaces on the rail", () => {
     fireEvent.contextMenu(within(spaces()).getByRole("button", { name: /^Homework/ }), { clientX: 20, clientY: 200 });
     const menu = within(await screen.findByRole("menu", { name: "Homework" }));
     for (const name of ["Space settings", "Rename…", "Delete space…", "New session", "Add a teammate…"]) expect(menu.getByRole("menuitem", { name })).toBeInTheDocument();
+    // How the column groups its sessions is the column's choice, not one about the tile's space.
+    expect(menu.queryByRole("menuitem", { name: /^Group sessions by/ })).toBeNull();
     fireEvent.click(menu.getByRole("menuitem", { name: "Space settings" }));
     await waitFor(() => expect(store.getState().pageOverlay).toMatchObject({ kind: "space-page", refId: "s2" }));
     expect(store.getState().spacePageTab.s2).toBe("general");

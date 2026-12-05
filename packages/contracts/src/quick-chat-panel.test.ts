@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QUICK_CHAT_SHORTCUT_DEFAULT, acceleratorForChord, quickChatShortcutFrom } from "./quick-chat-panel";
+import { QUICK_CHAT_HIDE_FROM_SHARING_KEY, QUICK_CHAT_SHORTCUT_DEFAULT, acceleratorForChord, quickChatHiddenFrom, quickChatShortcutFrom } from "./quick-chat-panel";
 
 describe("acceleratorForChord", () => {
   it("spells a chord the way globalShortcut reads one", () => {
@@ -40,5 +40,16 @@ describe("quickChatShortcutFrom", () => {
   it("falls back to the default for a value that cannot be registered", () => {
     expect(quickChatShortcutFrom("shift+a")).toBe(QUICK_CHAT_SHORTCUT_DEFAULT);
     expect(quickChatShortcutFrom(7)).toBe(QUICK_CHAT_SHORTCUT_DEFAULT);
+  });
+});
+
+describe("hiding the quick chat from captures", () => {
+  it("is off unless it was switched on", () => {
+    for (const stored of [undefined, null, false, "", "true", 1]) expect(quickChatHiddenFrom(stored)).toBe(false);
+    expect(quickChatHiddenFrom(true)).toBe(true);
+  });
+
+  it("is kept under a new key, so a true stored when hiding was the default is not read", () => {
+    expect(QUICK_CHAT_HIDE_FROM_SHARING_KEY).not.toBe("quickChat.hideFromScreenSharing");
   });
 });

@@ -11,6 +11,7 @@ import { EnvironmentsStore } from "../store/environments";
 import { SessionsStore } from "../store/sessions";
 import { CheckpointsStore } from "../store/checkpoints";
 import { CheckpointGit, CHECKPOINT_REF_PREFIX } from "../workspace/checkpoints";
+import { WorktreeService } from "../workspace/worktrees";
 import { CheckpointService, labelFrom } from "./service";
 import { decodeSessionCursor, encodeSessionCursor } from "./rewind";
 
@@ -105,6 +106,69 @@ describe("a turn's own changes", () => {
     });
     svc.endTurn(s.id);
     expect(svc.frontingCheckpoint(s.id)).toBeNull();
+  });
+
+  /** A worktree the way a delegated session gets one: `git worktree add` off the space's checkout,
+   *  which stands on an old branch while `main` has gained files committed days ago. */
+  async function staleTaskWorktree(): Promise<{ env: ReturnType<typeof primary>; path: string }> {
+    initRepo(folder);
+    git(folder, "checkout", "-q", "-b", "old");
+    git(folder, "checkout", "-q", "main");
+    const past = { ...process.env, GIT_AUTHOR_DATE: "2026-12-01T12:00:00Z", GIT_COMMITTER_DATE: "2026-12-01T12:00:00Z" };
+    for (let i = 0; i < 30; i++) writeFileSync(join(folder, `shipped-${i}.txt`), `${i}\n`);
+    execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "add", "."], { cwd: folder, env: past });
+    execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-qm", "shipped"], { cwd: folder, env: past });
+    git(folder, "checkout", "-q", "old");
+    const { path, branch } = await new WorktreeService(home, { seed: async () => "skipped" }).create({ spaceId, sourcePath: folder, title: "task" });
+    return { env: envs.create({ spaceId, path, kind: "worktree", branch }), path };
+  }
+
+  it("lists only what a first turn wrote in a fresh task worktree", async () => {
+    const { env, path } = await staleTaskWorktree();
+    const s = newSession(env.id);
+    const cp = await svc.captureTurn(s.id, "edit a, add b");
+    writeFileSync(join(path, "a.txt"), "two\n");
+    writeFileSync(join(path, "b.txt"), "new\n");
+    expect(await svc.turnChanges(cp!.id)).toMatchObject({ totalFiles: 2 });
+  });
+
+  it("does not count the files a turn checked out from main as its own work", async () => {
+    const { env, path } = await staleTaskWorktree();
+    const s = newSession(env.id);
+    const cp = await svc.captureTurn(s.id, "rebase on main, edit a, add b");
+    git(path, "checkout", "-q", "-B", "work", "main");
+    writeFileSync(join(path, "a.txt"), "two\n");
+    writeFileSync(join(path, "b.txt"), "new\n");
+    git(path, "add", "."); git(path, "commit", "-qm", "the turn's work");
+    writeFileSync(join(path, "c.txt"), "uncommitted\n");
+    const changes = await svc.turnChanges(cp!.id);
+    expect(changes?.files.map((f) => [f.path, f.status, f.additions, f.deletions])).toEqual([
+      ["a.txt", "modified", 1, 1], ["b.txt", "added", 1, 0], ["c.txt", "added", 1, 0],
+    ]);
+    // Review opens the same turn the card lists: a.txt against main's copy, not the checkout before.
+    const diff = await svc.turnFileDiff({ id: cp!.id, beforeTree: changes!.beforeTree, afterTree: changes!.afterTree, path: "shipped-0.txt", oldPath: null });
+    expect(diff.hunks).toEqual([]);
+  });
+
+  it("counts only the turn's own edit when it merges main in", async () => {
+    const { env, path } = await staleTaskWorktree();
+    writeFileSync(join(path, "mine.txt"), "earlier turn\n");
+    git(path, "add", "."); git(path, "commit", "-qm", "an earlier turn");
+    const s = newSession(env.id);
+    const cp = await svc.captureTurn(s.id, "merge main, edit a");
+    git(path, "merge", "-q", "--no-edit", "main");
+    writeFileSync(join(path, "a.txt"), "two\n");
+    expect((await svc.turnChanges(cp!.id))?.files.map((f) => f.path)).toEqual(["a.txt"]);
+  });
+
+  it("counts what a reset onto an older commit took away", async () => {
+    initRepo(folder);
+    writeFileSync(join(folder, "later.txt"), "later\n");
+    git(folder, "add", "."); git(folder, "commit", "-qm", "later");
+    const s = newSession(primary().id);
+    const cp = await svc.captureTurn(s.id, "drop the last commit");
+    git(folder, "reset", "-q", "--hard", "HEAD~1");
+    expect(await svc.turnChanges(cp!.id)).toMatchObject({ files: [{ path: "later.txt", status: "deleted" }], totalFiles: 1 });
   });
 
   it("measures nothing for a checkpoint that is gone, or a checkout that is no longer a repository", async () => {

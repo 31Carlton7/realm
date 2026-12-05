@@ -1231,7 +1231,7 @@ export class MobileApi {
     const changes = await this.turnChanges(rpc, id, checkpointId);
     const file = changes.files.find((f) => f.path === path);
     if (!file) throw new MobileError("FORBIDDEN", "That file is not one this turn changed.");
-    const patch = await rpc.call("checkpoints.turnDiff", { id: checkpointId, afterTree: changes.afterTree, path: file.path, oldPath: file.oldPath });
+    const patch = await rpc.call("checkpoints.turnDiff", { id: checkpointId, beforeTree: changes.beforeTree, afterTree: changes.afterTree, path: file.path, oldPath: file.oldPath });
     return diffPage(file, patch, from);
   }
 

@@ -591,8 +591,8 @@ input.sb-space-name { flex: 1; }
 .sb-space-icon { flex: none; display: grid; place-items: center; width: 24px; height: 24px;
   color: var(--on-media); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sb-gutter, .sb-lead { flex: none; width: 16px; display: grid; place-items: center; color: var(--ink-3); }
-/* A fan-out's sessions sit one step in, under the fan-out's own title. */
-.sb-fanout-rows .sb-row > .item-row { padding-left: 34px; }
+/* A fan-out's sessions sit one step in, under the fan-out's own title, as a teammate's do under its row. */
+:is(.sb-fanout-rows, .sb-teammate-sessions) .sb-row > .item-row { padding-left: 34px; }
 .sb-sessions .sb-fanout-rows { gap: 4px; }
 .sb-more { display: flex; align-items: center; gap: 10px; flex: none; height: var(--h-sm); padding: 0 10px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2);

@@ -120,10 +120,11 @@ describe("what a narrowing pane bar gives up", () => {
     // A checkbox ROW, not a plain one — that is what carries the state into the menu at all.
     const row = () => {
       const rows = screen.getAllByRole("menuitemcheckbox");
-      // Two toggles reach the menu: the summary-and-files dock and the terminal. The terminal is the
-      // one whose NAME holds still, which is what `pressed` — and therefore this row — is about.
-      expect(rows.map((r) => r.textContent)).toEqual(["Summary and files", "Terminal"]);
-      return rows[1]!;
+      // "Terminal view" is the menu's own row. Two toggles reach the menu from the bar: the
+      // summary-and-files dock and the terminal. The terminal is the one whose NAME holds still,
+      // which is what `pressed` — and therefore this row — is about.
+      expect(rows.map((r) => r.textContent)).toEqual(["Terminal view", "Summary and files", "Terminal"]);
+      return rows[2]!;
     };
     expect(row()).toHaveAttribute("aria-checked", "false");
     fireEvent.click(row());
@@ -139,7 +140,7 @@ describe("what a narrowing pane bar gives up", () => {
     // a bar that no longer carries the tools a session opens beside itself.
     await mountAt(widthFor(0));
     openMenu();
-    expect(screen.getAllByRole("menuitemcheckbox").map((r) => r.textContent)).toEqual(["Summary and files"]);
+    expect(screen.getAllByRole("menuitemcheckbox").map((r) => r.textContent)).toEqual(["Terminal view", "Summary and files"]);
     expect(screen.queryByRole("menuitem", { name: /Terminal/ })).toBeNull();
   });
 });
