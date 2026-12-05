@@ -2,6 +2,8 @@ import { Icon } from "@realm/ui";
 import { Fragment, useContext, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { Item } from "@realm/contracts";
 import { useApp } from "../state/store";
+import { getBrowserBridges } from "../panes/browser/browser-client";
+import { usePageSounds } from "./audio-state";
 import { useBrowserTabStates } from "./browser-tab-state";
 import { REALM_ITEM_TYPE } from "./drag-types";
 import { Menu } from "./Menu";
@@ -37,7 +39,11 @@ import { OwnerCueContext } from "./owner-cue";
  * two-step where there is something under it, as the bar's is. It is an X either way, as a browser's
  * tabs are (the owner, 12-04); the tooltip and the accessible name say which of the two it does.
  *
- * A right-click on a tab is the tab's menu: Duplicate for a page, Close others and Close.
+ * A right-click on a tab is the tab's menu: Duplicate and Mute for a page, Close others and Close.
+ *
+ * A page making sound wears a speaker left of its close, as a browser's tabs do, and a click on it
+ * mutes the tab; a muted tab keeps the speaker, struck through, until it is unmuted, so a page that
+ * went quiet because of it says why.
  *
  * A tab dragged along the strip opens its place as it goes: the tabs it passes slide aside, as
  * Chrome's do, and the dragged tab's slot travels with them. Where it lands is read from where the
@@ -98,6 +104,8 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename, after }: {
   const programOf = useTerminalPrograms(tabs.some((t) => t.kind === "terminal"));
   const openLinkInBrowser = useApp((s) => s.openLinkInBrowser);
   const pages = useBrowserTabStates(tabs.some((t) => t.kind === "browser"));
+  const sounds = usePageSounds();
+  const setMuted = (t: Item, muted: boolean) => run(() => getBrowserBridges().host.setMuted(t.refId, muted));
   const [arming, setArming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
   /** The tab menu's close row waiting on its second click: Close, or Close others. */
@@ -213,6 +221,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename, after }: {
           const deletes = DELETES_ON_CLOSE.has(t.kind);
           const subagents = t.kind === "agents";
           const loading = t.kind === "browser" && pages[t.refId]?.loading === true;
+          const sound = t.kind === "browser" ? sounds.get(t.refId) : undefined;
           const shift = shiftOf(t.id);
           const close = () => {
             if (asksFirst(t) && arming !== t.id) { setArming(t.id); return; }
@@ -231,6 +240,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename, after }: {
             <div className="pane-tab" data-id={t.id} data-active={active || undefined} data-peek={peek || undefined}
               data-enter={entering.current.has(t.id) || undefined}
               data-dragging={drag?.id === t.id || undefined}
+              data-sound={sound && (sound.audible || sound.muted) ? "" : undefined}
               style={shift ? { transform: `translateX(${shift}px)` } : undefined}
               data-over={over?.id === t.id ? (over.after ? "after" : "before") : undefined}
               onPointerEnter={() => cue(owner ?? null)}
@@ -271,6 +281,12 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename, after }: {
                   : <ItemIcon item={t} size={14} fallback={t.kind === "browser" ? "globe2" : undefined} />}
                 <span className="pane-tab-title" data-tip-text>{title}</span>
               </button>
+              {sound && (sound.audible || sound.muted) && (
+                <button type="button" className="pane-tab-sound" aria-label={sound.muted ? `Unmute ${title}` : `Mute ${title}`}
+                  title={sound.muted ? "Unmute tab" : "Mute tab"} onClick={() => setMuted(t, !sound.muted)}>
+                  <Icon name={sound.muted ? "volumeOff" : "volumeOn"} size={14} />
+                </button>
+              )}
               {arming === t.id ? (
                 <button type="button" className="icon-btn danger pane-tab-confirm" aria-label={`Really delete ${t.title}?`}
                   title="Click again to delete" autoFocus onBlur={() => setArming(null)} onClick={close}>Delete?</button>
@@ -297,7 +313,10 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename, after }: {
         <Menu at={menu.at} label={`Tab ${menuTab.title}`} onClose={() => { setMenu(null); setMenuArmed(null); }} items={[
           ...(menuTab.kind === "browser" && pages[menuTab.refId]?.url ? [{
             label: "Duplicate", icon: <Icon name="copy" size={14} />, onSelect: () => run(() => openLinkInBrowser(pages[menuTab.refId]!.url)),
-          }, { kind: "separator" as const }] : []),
+          }, ...(sounds.get(menuTab.refId)?.muted
+            ? [{ label: "Unmute tab", icon: <Icon name="volumeOn" size={14} />, onSelect: () => setMuted(menuTab, false) }]
+            : [{ label: "Mute tab", icon: <Icon name="volumeOff" size={14} />, onSelect: () => setMuted(menuTab, true) }]),
+          { kind: "separator" as const }] : []),
           ...(others.length === 0 ? [] : [menuArmed === "others"
             ? { label: <strong>{`Really close ${others.length === 1 ? "the other tab" : `${others.length} other tabs`}?`}</strong>, icon: <Icon name="close" size={14} />, danger: true, onSelect: closeOthers }
             : { label: "Close others", icon: <Icon name="close" size={14} />, keepOpen: othersAsk, onSelect: () => (othersAsk ? setMenuArmed("others") : closeOthers()) }]),

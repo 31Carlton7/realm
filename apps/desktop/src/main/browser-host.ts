@@ -23,6 +23,10 @@ export type BrowserViewState = {
   /** The view has a document of its own to show (`PageLoad`). Until it does, the pane shows its own
    *  ground rather than the view's blank white. */
   ready: boolean;
+  /** The page is making sound (`audio-state-changed`), and whether its tab is muted: the tab's
+   *  speaker, and the sidebar's for the session the tab belongs to. */
+  audible: boolean;
+  muted: boolean;
 };
 
 /**
@@ -656,6 +660,8 @@ export type ViewHandle = {
   hasKeyboard(): boolean;
   isAudioMuted(): boolean;
   setAudioMuted(muted: boolean): void;
+  /** Whether the page is making sound now. A muted page that plays still is. */
+  isAudible(): boolean;
   /** The page's renderer process, or null once the page has gone. */
   getOSProcessId(): number | null;
   /** Closes the view's popups with it. */
@@ -1146,7 +1152,8 @@ export class BrowserPaneHost {
     if (!inFront || !v || !url || !originAllowed(url, v.allowlist)) { page.close(); return; }
     v.handle.setVisible(false);
     // Out of sight, a page playing sound has nothing on screen to stop it from.
-    v.behind.push({ handle: v.handle, muted: v.handle.isAudioMuted(), since: this.now() });
+    const muted = v.handle.isAudioMuted();
+    v.behind.push({ handle: v.handle, muted, since: this.now() });
     v.handle.setAudioMuted(true);
     if (v.behind.length > PARKED_OPENERS) {
       const oldest = v.behind.shift()!.handle;
@@ -1154,6 +1161,8 @@ export class BrowserPaneHost {
       destroyPage(oldest);
     }
     v.handle = this.makeView(id, v.partition, { page, url });
+    // A muted tab stays muted whichever of its pages is in front.
+    v.handle.setAudioMuted(muted);
     v.focusWhenShown = focused;
     this.show(id);
   }
@@ -1323,6 +1332,14 @@ export class BrowserPaneHost {
     const v = this.views.get(id); if (!v) return 1;
     if (step !== null) v.handle.setZoomFactor(nextZoomFactor(v.handle.getZoomFactor(), step));
     return v.handle.getZoomFactor();
+  }
+
+  /** Mute or unmute the tab: the page in front, and the ones waiting behind it once Back shows them. */
+  setMuted(id: string, muted: boolean): void {
+    const v = this.views.get(id); if (!v) return;
+    v.handle.setAudioMuted(muted);
+    for (const parked of v.behind) parked.muted = muted;
+    this.emitState(id);
   }
 
   print(id: string): void {
@@ -1509,6 +1526,7 @@ export class BrowserPaneHost {
       id, url: v.handle.getURL(), title: v.handle.getTitle(), loading: v.handle.isLoading(),
       canGoBack: v.handle.canGoBack() || v.behind.length > 0 || v.closedBehind.length > 0, canGoForward: v.handle.canGoForward(), device: v.device?.id ?? null,
       favicon: v.handle.getFavicon(), error: v.handle.getLoadError(), ready: v.handle.isReady(),
+      audible: v.handle.isAudible(), muted: v.handle.isAudioMuted(),
     });
   }
 }
