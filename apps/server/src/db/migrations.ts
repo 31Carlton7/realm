@@ -23,20 +23,20 @@ const dropDictationCleanUpMigration = `
 /** Terminal view now names Realm's own terminal-style transcript, and the agent's own TUI that held
  *  the name is Native terminal (`SESSION_VIEWS`). A default or a session's choice stored as `terminal`
  *  before that meant the TUI, so it moves to `native` and nobody's sessions change kind. The overrides
- *  row is rebuilt value by value, keeping every other entry's JSON as it was. Guarded by `json_valid`
- *  and a remaining `terminal`, so a second run finds nothing to do. */
+ *  row is rebuilt value by value, keeping every other entry's JSON as it was: json_each hands an
+ *  object or array back as JSON already, but a boolean or null as a number or nothing. Guarded by
+ *  `json_valid` and a remaining `terminal`, so a second run finds nothing to do. */
 const nativeTerminalViewMigration = `
   UPDATE settings SET value_json = '"native"' WHERE key = 'sessions.view' AND value_json = '"terminal"';
   UPDATE settings SET value_json = (
     SELECT json_group_object(key, CASE
-      WHEN type = 'text' AND value = 'terminal' THEN 'native'
-      WHEN type IN ('object', 'array') THEN json(value)
+      WHEN value = 'terminal' THEN 'native'
       WHEN type IN ('true', 'false', 'null') THEN json(type)
       ELSE value END)
     FROM json_each(settings.value_json))
   WHERE key = 'sessions.viewOverrides'
     AND CASE WHEN json_valid(value_json) THEN json_type(value_json) = 'object' ELSE 0 END
-    AND EXISTS (SELECT 1 FROM json_each(settings.value_json) WHERE type = 'text' AND value = 'terminal');
+    AND EXISTS (SELECT 1 FROM json_each(settings.value_json) WHERE value = 'terminal');
 `;
 
 export const migrations: string[] = [
