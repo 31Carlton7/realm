@@ -338,7 +338,7 @@ function HarnessView({ leadId, agentId, onKeyDownCapture }: { leadId: string; ag
         // The one honest failure: a call this transcript does not hold — the viewer outlived a
         // compaction that dropped the launching call.
         ? <EmptyState icon="team" title="Nothing left to show"
-          actions={<button type="button" className="btn" onClick={() => showSubagent(leadId, null)}>Back to sub-agents</button>}>
+          actions={<button type="button" className="btn primary" onClick={() => showSubagent(leadId, null)}>Back to sub-agents</button>}>
           The lead's transcript no longer holds this agent's call.
         </EmptyState>
         : <HarnessLog leadId={leadId} node={node} working={ticking} from={{ kind, model: AGENT_META[kind].label, teammate }}>

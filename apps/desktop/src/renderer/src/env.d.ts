@@ -442,6 +442,7 @@ interface Window {
       setMuted(id: string, muted: boolean): Promise<void>;
       setDevice(id: string, preset: "phone" | "tablet" | "desktop" | null): Promise<void>;
       screenshot(id: string, dir: string): Promise<import("@realm/contracts").BrowserScreenshotSaved>;
+      still(id: string): Promise<string | null>;
       /** Clears the PANE's profile's partition, after main asks; answers whose it was. */
       clearData(id: string): Promise<{ cleared: boolean; profileId: string | null }>;
       /** Copy the page's site's cookies into another profile's partition. */

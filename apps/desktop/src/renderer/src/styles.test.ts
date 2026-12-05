@@ -104,9 +104,9 @@ describe("renderer elevation and focus", () => {
 
   it("uses z-index tokens and gives pickers priority over toasts and pages", () => {
     const layered = RULES.filter(({ body }) => /(?:^|;)\s*z-index:/.test(body));
-    // The effort effects stack their own layers inside the track and the chip, which are each a stacking
-    // context, so those z-indexes order a few siblings and are not a place among the app's layers.
-    const withinEffects = ({ selectors }: { selectors: string[] }) => selectors.every((sel) => /\.model-picker \.track|\.model-chip|\.model-picker \.list-row\.fastrow/.test(sel));
+    // The effort effects stack their own layers inside the track, which is a stacking context, so those
+    // z-indexes order a few siblings and are not a place among the app's layers.
+    const withinEffects = ({ selectors }: { selectors: string[] }) => selectors.every((sel) => /\.model-picker \.track|\.model-picker \.list-row\.fastrow/.test(sel));
     expect(layered.filter((rule) => !withinEffects(rule) && Number.isNaN(zIndexOf(rule.body, tokensCss)))).toEqual([]);
     const layer = (selector: string) => zIndexOf(bodiesFor(selector).join(" "), tokensCss);
     for (const picker of [".popover", ".icon-picker", ".app-picker", ".documents-picker"]) {
@@ -1466,7 +1466,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const modelMenu = new Set(['html[data-mode="dark"] .model-picker']);
     const transcript = [
       ":root .session-pane .transcript-col :is(.md-code, .edit-summary)",
-      ":root .session-pane .transcript-col .md-table",
       ":is(.subagent-view, .transcript-col) .tool-body",
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
@@ -3540,8 +3539,7 @@ describe("dividers", () => {
     // The picker's foot has no rule of its own: its seams are the `.hr` rules between its sections.
     for (const sel of [".permission-footer", ".question-footer", ".spaces-foot"])
       expect(bodiesFor(sel).join(" "), sel).toMatch(/border-top: var\(--hairline-w\) solid/);
-    // A table's rules ARE its structure, and the sidebar's edge is the app's one column boundary.
-    expect(bodiesFor(".md-table tr:has(> td) + tr > td").join(" ")).toContain("var(--hairline-w)");
+    // The sidebar's edge is the app's one column boundary.
     expect(bodiesFor(".usage-table th").join(" ")).toContain("border-bottom: var(--hairline-w) solid");
     /* The sidebar's rule is gone with the edge it divided. It was a full-height column flush to the
        window with a line down its right side — the shape of a panel bolted on. It floats now, inset
@@ -4023,7 +4021,7 @@ describe("light mode", () => {
     [".mp-track-knob", "the same knob the switch wears"],
     [".mp-switch-pill::after", "the same knob the switch wears"],
     // The effort effects (10-model-picker) are light: white sheens, the knob's face and the passed stops are the same white in both faces.
-    [".model-chip .scan::before", "a sheen of white light"], [".model-chip .shimmer", "the Max word's white highlight"], [".eff-head .shimmer", "the Max word's white highlight"],
+    [".model-chip .shimmer", "the Max word's white highlight"], [".eff-head .shimmer", "the Max word's white highlight"],
     [".model-picker .track .knob i.k-face", "the knob's face is white in both faces"], [".model-picker .track .stop.in", "a passed stop is white on the accent fill"],
     [".model-picker .track.lv-max .k-face", "the knob's face is white in both faces"], [".model-picker .track.lv-ultra .stop.in", "a passed stop is white on the spectrum"],
     // 10-model-picker's dark menu: a glass face with white and black hairlines, drawn for dark only.
@@ -5380,10 +5378,10 @@ describe("the prompter's mode state draws no ring", () => {
  * frame is parity rather than a departure from it.
  */
 describe("the model picker's light and its fast-mode moment", () => {
-  const LOOPS = [".model-picker .track.lv-max .glow", ".model-picker .track.lv-ultra .glow", ".model-picker .track .l-max i.sa", ".model-picker .track .l-max i.sb",
-    ".model-picker .track .l-max i.sc", ".model-picker .track.lv-max .k-ring", ".model-picker .track .l-ultra canvas", ".model-picker .track .k-rim::before",
-    ".model-picker .track.lv-ultra .k-halo", ".model-picker .track.lv-ultra .knob", ".model-picker .list-row.fastrow.on-fx::after", ".bolt", ".ultra .bolt",
-    ".model-chip.max::before", ".model-chip .rim::before", ".model-chip .rglow", ".model-chip .shimmer", ".model-chip .rainbow-text", ".model-chip .scan::before", ".eff-head .shimmer", ".eff-head .rainbow-text"];
+  const LOOPS = [".model-picker .track.lv-max .glow", ".model-picker .track .l-max i.sa", ".model-picker .track .l-max i.sb",
+    ".model-picker .track .l-max i.sc", ".model-picker .track.lv-max .k-ring", ".model-picker .track .k-rim::before",
+    ".model-picker .list-row.fastrow.on-fx::after", ".bolt",
+    ".model-chip .shimmer", ".model-chip .rainbow-text", ".eff-head .shimmer", ".eff-head .rainbow-text"];
 
   it("pauses every looping layer with every other ambient loop", () => {
     // THE MUTANT: a layer of the effects left off the quiet list keeps a core busy in a window nobody
@@ -5405,9 +5403,19 @@ describe("the model picker's light and its fast-mode moment", () => {
        moves opacity (the throb, the bolt's flicker). Hue may cycle and things may turn; brightness holds. */
     const fades = new Set([...css.matchAll(/@keyframes ([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].filter((m) => /opacity/.test(m[2]!)).map((m) => m[1]!));
     expect(fades).toContain("rl-fx-throb");
-    const ultra = RULES.filter((r) => r.selectors.some((s) => /lv-ultra|\.ultra\b|\.rglow|\.rim::before|\.rainbow-text|\.bolt\.rb/.test(s) && !s.startsWith(":root[data-quiet]")));
+    const ultra = RULES.filter((r) => r.selectors.some((s) => /lv-ultra|\.rainbow-text|\.bolt\.rb/.test(s) && !s.startsWith(":root[data-quiet]")));
     expect(ultra.length).toBeGreaterThan(5);
     for (const r of ultra) for (const name of r.body.match(/rl-[\w-]+/g) ?? []) expect(fades.has(name), `${r.selectors[0]}: ${name}`).toBe(false);
+  });
+
+  it("holds Ultra in the picker steady: no hue cycle, no beat", () => {
+    /* The owner, 12-05: Ultra still flashed brighter and duller. A hue rotation over a spectrum moves
+       each pixel's brightness, and the knob's beat pulsed it. THE MUTANTS: either loop put back on any
+       Ultra layer, or the keyframes themselves restored. The rim may still turn and the word may slide. */
+    const ultra = RULES.filter((r) => r.selectors.some((s) => /lv-ultra|\.k-halo|\.l-ultra|\.rainbow-text/.test(s)));
+    expect(ultra.length).toBeGreaterThan(3);
+    for (const r of ultra) expect(r.body, r.selectors[0]).not.toMatch(/rl-fx-(?:hue|beat|throb|breathe)\b/);
+    expect(css).not.toMatch(/@keyframes rl-fx-(?:hue|beat)\b/);
   });
 
   it("stops a level's own loops when the knob leaves it", () => {
@@ -5416,22 +5424,30 @@ describe("the model picker's light and its fast-mode moment", () => {
       expect(bodiesFor(sel).join(" "), sel).toContain("animation-play-state: paused");
   });
 
-  it("sets the prompter's model chip on a fill, never a ring", () => {
-    // The owner, 12-04 (49): "instead of using a border … just change the background colour".
+  it("sets the prompter's model chip as plain text that lightens under the pointer", () => {
+    // The owner, 12-05: "plain text, like everything else". No fill at rest, the hover step and no raised edge on.
     const lifted = '.composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip';
     expect(bodiesFor(lifted).join(" ")).toContain("--fill: var(--model-chip-fill)");
     const on = bodiesFor(`${lifted}:not([data-static]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible))`).join(" ");
     expect(on).toContain("--fill: var(--model-chip-fill-on)");
     expect(on).toContain("box-shadow: none");
-    expect(bodiesFor(".model-chip").join(" ")).toContain("--model-chip-fill: var(--fill-2); --model-chip-fill-on: var(--fill-3)");
-    // Max keeps its breathing glow and loses the hairline ring inside it.
-    expect(bodiesFor(".model-chip.max::before").join(" ")).not.toContain("inset 0 0 0");
+    expect(bodiesFor(".model-chip").join(" ")).toContain("--model-chip-fill: transparent; --model-chip-fill-on: var(--fill-2)");
+    // THE MUTANT: a level given its fill, glow or ring back. Nothing styles the chip by its level.
+    const byLevel = RULES.filter((r) => r.selectors.some((s) => /\.model-chip(?:\.|:is\()(?:xhigh|max|ultra|fast)|\.model-chip \.(?:rim|rglow|scan|clip)|\.model-chip canvas/.test(s)));
+    expect(byLevel.map((r) => r.selectors[0])).toEqual([]);
+  });
+
+  it("keeps the dot between the model and its level still", () => {
+    // The level's word is lit by text-clipped light; the dot is drawn in the same box, so it paints its own ink over it.
+    const dot = bodiesFor('.composer-dock[data-layout="lifted"] .chip-effort::before').join(" ");
+    expect(dot).toContain("-webkit-text-fill-color: currentcolor");
+    expect(dot).not.toMatch(/animation/);
   });
 
   it("plays the fast-mode moment once, on the ladder, and never as a loop", () => {
     // A moment that looped would be the decorative pulsing §6 forbids; one off the ladder would be a
     // duration of its own (the motion ladder above).
-    for (const sel of [".mp-bolt[data-charge]", ".mp-track-glint", '.model-chip[data-sweep] :is(.chip-label, .chip-effort)']) {
+    for (const sel of [".mp-bolt[data-charge]", ".mp-track-glint", '.model-chip[data-sweep] .chip-effort']) {
       const body = bodiesFor(sel).join(" ");
       expect(body, sel).toMatch(/animation: rl-[a-z-]+ var\(--(mp-moment|dur-move)\)/);
       expect(body, sel).not.toContain("infinite");
@@ -6316,7 +6332,7 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
 
   it("the check sees the rules it guards", () => {
     // A selector pattern that matched nothing would pass the check above by default.
-    for (const sel of [".md code", ".md-code", ".md-table", ".md-table th", ".md-table-tools", ".md .md-callout", ".ui-block",
+    for (const sel of [".md code", ".md-code", ".md-table", ".md-table th", ".md .md-callout", ".ui-block",
       ".documents-rich-surface code", ".documents-rich-surface pre", ".md a[data-footnote-ref]"]) {
       expect(MARKDOWN.test(sel), sel).toBe(true);
       expect(bodiesFor(sel).flatMap(fills), `${sel} has no fill to check`).not.toEqual([]);
@@ -6324,11 +6340,12 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
   });
 
   /* The owner, 12-04: tables in a session "look pretty messed up", their corners and scrollbar track
-     "all out of place". One card for the transcript and a document: the transcript's face on the card
-     curve, clipped on that same curve, a --fill-2 head and hairline rows (42-transcript-elements).
-     THE mutants: the painter back on a table (its fill and the scroll clip on two curves), a stripe
-     back, a document's table styled on its own, or the head see-through again. */
-  it("a table is one card on one curve, with a --fill-2 head and no stripes, in the transcript and a document", () => {
+     "all out of place". One card for the transcript and a document, clipped on its own curve, with a
+     --fill-2 head (42-transcript-elements). 12-05: the rows were too dark beside the theme, and should
+     alternate. THE mutants: the painter back on a table (its fill and the scroll clip on two curves),
+     the stripe gone, the darker transcript face back, a document's table styled on its own, or the
+     head see-through again. */
+  it("a table is one card on one curve, on a card's fill, with a --fill-2 head and striped rows", () => {
     const decl = (sel: string, prop: string) =>
       bodiesFor(sel).flatMap((b) => [...b.matchAll(new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`, "g"))].map((m) => m[1]!.trim())).at(-1);
     expect(decl(".md-table", "border-radius")).toBe("var(--sq-lg)");
@@ -6337,13 +6354,15 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(decl(".md-table", "box-shadow")).toBe("var(--tx-edge)");
     const tableRules = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table(?![\w-])|\.documents-rich-surface (table|th|tr)/.test(sel)));
     expect(tableRules.filter((r) => r.body.includes("paint(rl-squircle)")).map((r) => partsOf(r).join(", "))).toEqual([]);
-    expect(tableRules.filter((r) => /nth-child\((even|odd)\)/.test(partsOf(r).join(" "))).map((r) => partsOf(r).join(", "))).toEqual([]);
+    const stripes = tableRules.filter((r) => /nth-child\((even|odd)\b/.test(partsOf(r).join(" ")));
+    expect(stripes.map((r) => partsOf(r).join(", "))).toEqual([".md-table tr:nth-child(even of :has(> td)) > td"]);
+    expect(stripes[0]!.body).toMatch(/background: var\(--fill-1\)/);
     expect(RULES.filter((r) => partsOf(r).some((sel) => /\.documents-rich-surface (table|th\b|tr)/.test(sel))).map((r) => partsOf(r).join(", "))).toEqual([]);
     // The head: the band above the scroller and the pinned cells are the same --fill-2, and the cells
     // stand on the card's face at full strength so a row passing under them never reads through.
     expect(decl(".md-table", "--md-table-head")).toBe("linear-gradient(var(--fill-2), var(--fill-2))");
-    expect(decl(".md-table", "background")).toBe("var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--tx-face)");
-    expect(decl(".md-table th", "background")).toBe("var(--md-table-head), var(--tx-face-solid)");
+    expect(decl(".md-table", "background")).toBe("var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--fill-1-solid)");
+    expect(decl(".md-table th", "background")).toBe("var(--md-table-head), var(--fill-1-solid)");
     expect(decl(".md-table th", "position")).toBe("sticky");
   });
 
@@ -6375,8 +6394,15 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(decl(".md-table", "padding-block")).toBe("var(--md-table-inset)");
     expect(decl(".md-table", "--md-table-inset")).toBe(`calc(${decl(".md-table", "border-radius")} / 2)`);
     expect(decl(".md-table", "overflow")).toBe("hidden");
-    const square = RULES.filter((r) => partsOf(r).some((sel) => /\.md-scroll(?![\w-])/.test(sel)) && /border-radius|background/.test(r.body));
+    // Its own bar's thumb may be rounded; the box that scrolls may not.
+    const square = RULES.filter((r) => partsOf(r).some((sel) => /\.md-scroll(?![\w-])/.test(sel) && !sel.includes("::-webkit-scrollbar")) && /border-radius|background/.test(r.body));
     expect(square.map((r) => partsOf(r).join(", ")), "the table's scroller is rounded or filled again").toEqual([]);
+    // A classic bar (12-05: "the scrollbars don't fit naturally") is thin, starts under the pinned
+    // head and stops short of the curve at both ends.
+    const bar = ":root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar";
+    expect(bodiesFor(bar).join(" ")).toContain("width: 8px; height: 8px");
+    expect(bodiesFor(`${bar}-track:vertical`).join(" ")).toContain(`margin-block: ${decl(".md-table th", "height")} 0`);
+    expect(bodiesFor(`${bar}-track:horizontal`).join(" ")).toContain("margin-inline: var(--md-table-inset)");
     // A drawn block's source while edited is the one bare pre: inset by a transparent border.
     expect(decl(".documents-rich-surface .ui-block-node-code", "border-width")).toBe("10px 12px");
     expect(decl(".documents-rich-surface .ui-block-node-code", "padding")).toBe("0");
@@ -6394,8 +6420,10 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(bodiesFor(".md-table td[data-prose]").join(" ")).toContain("min-width: 24ch");
     const broken = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table(?![\w-])/.test(sel)) && /word-break|overflow-wrap: (anywhere|break-word)/.test(r.body));
     expect(broken.map((r) => partsOf(r).join(", "))).toEqual([]);
-    // The toolbar sits over the head's right end, so the last head keeps that width clear.
-    expect(bodiesFor('.md-table tr:first-child > th:last-child:not([align="right"])').join(" ")).toContain("padding-right: 76px");
+    // The toolbar is a row of its own over the card (table-tools.test.tsx), so no head reserves room
+    // for it and nothing lays it over the head. Mutant: the toolbar positioned back into the card.
+    expect(bodiesFor(".md-table-tools").join(" ")).not.toMatch(/position: absolute/);
+    expect(RULES.filter((r) => partsOf(r).some((sel) => /th:last-child/.test(sel) && sel.includes(".md-table"))).map((r) => partsOf(r).join(", "))).toEqual([]);
     const rowPseudo = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table\b.*tr(:[\w-]+(\([^)]*\))?)*::?(before|after)/.test(sel)));
     expect(rowPseudo.map((r) => partsOf(r).join(", "))).toEqual([]);
   });

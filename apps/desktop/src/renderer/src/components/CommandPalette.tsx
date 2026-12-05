@@ -1,8 +1,7 @@
 import { Icon, THEMES, themeModes } from "@realm/ui";
 import { AGENT_META, SELECTABLE_AGENT_KINDS, chordsForCommand, displayKeyChord, emptyLayout, itemIdOfLeaf, allItems as openItemIds, type DestinationPageKind, type Item, type KeyContext, type SearchResults, type SearchSnippet } from "@realm/contracts";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { centerOverComplement } from "../state/no-overlay";
-import { spaceIsPlainFolder, useApp, useBrowserRects, type PaletteMode } from "../state/store";
+import { spaceIsPlainFolder, useApp, useModalLayer, type PaletteMode } from "../state/store";
 import { closeIntent, type CloseIntent } from "../state/close-intent";
 import { useResolvedMode, type ThemePref } from "../theme/useTheme";
 import { ItemGlyph } from "./sidebar/ItemList";
@@ -80,9 +79,6 @@ const CLOSE_LABEL: Record<CloseIntent["kind"], string | null> = {
 
 /** A refusal's first clause — "No room for another pane beside it" — which a row has room for. */
 const brief = (why: string) => why.split(/[:.]/)[0]!;
-
-/** The palette's CSS width (styles.css `.palette`); the no-overlay path needs the number. */
-const PALETTE_WIDTH = 560;
 
 /** The sidebar destinations, in the nav's own order, paired with the noun their entries read as
  *  ("Open library"). The kind doubles as the icon name — these pages own the icon of their kind. */
@@ -182,12 +178,7 @@ function PaletteBody() {
   const listRef = useRef<HTMLDivElement>(null);
   useDissolve(listRef);
   const close = () => setPaletteOpen(false);
-  // W2 (no-overlay): with a browser pane open, center over the widest non-browser column instead
-  // of the window — the native view would paint over a window-centered palette. Computed inline
-  // and applied as plain positioning (the palette is on the do-NOT-animate list; nothing tweens).
-  const browserRects = useBrowserRects();
-  const spot = centerOverComplement({ width: window.innerWidth, height: window.innerHeight }, browserRects, PALETTE_WIDTH);
-  const paletteStyle = spot ? { position: "absolute" as const, left: spot.left, top: "12vh", width: spot.width } : undefined;
+  useModalLayer();
 
   // Cross-space listings come from items.listAll; refresh on every open so ages/titles are current.
   useEffect(() => { run(() => refreshAllItems()); }, [refreshAllItems, run]);
@@ -479,7 +470,7 @@ function PaletteBody() {
   return (
     <div className="palette-backdrop"
       onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div className="palette" role="dialog" aria-label="Command palette" style={paletteStyle}>
+      <div className="palette" role="dialog" aria-label="Command palette">
         <div className="palette-input">
           <Icon name="search" size={16} />
           <input autoFocus role="combobox" aria-label="Command palette" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list"

@@ -1406,6 +1406,9 @@ ipcMain.handle("browser:screenshot", async (e, id: string, dir: unknown): Promis
     writeFile: (p, bytes) => writeFile(p, bytes),
   });
 });
+/** The page as it is on screen, as a JPEG data URL: what the pane shows in its place while a modal
+ *  is up. Never written anywhere. */
+ipcMain.handle("browser:still", (e, id: unknown): Promise<string | null> => paneFor(String(id), e.sender)?.still(String(id)) ?? Promise.resolve(null));
 /**
  * Clear browsing data for the PANE's profile, behind the OS's own confirm — a sheet on the window, its
  * copy in browser-controls.ts. Cancel is the default button: this signs every one of the profile's

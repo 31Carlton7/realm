@@ -2,11 +2,9 @@
   --z-local-underlay: -2;
   --z-local-background: -1;
   --z-local-base: 0;
-  /* Effects (a wallpaper, its dither, a chip's glow and sparks) sit under the content they stand
+  /* Effects (a wallpaper, its dither, the hero's art) sit under the content they stand
      behind, in a stacking context their host isolates. `effects-behind-content.test.ts` holds every
      effect layer under `--z-content`. */
-  --z-effect-halo: -3;
-  --z-effect-plate: -2;
   --z-effect: -1;
   --z-content: 0;
   --z-local-overlay: 1;

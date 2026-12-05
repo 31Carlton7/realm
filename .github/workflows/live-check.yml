@@ -21,10 +21,14 @@ on:
         required: true
         type: choice
         options:
+          - header-prompter-live.mjs
           - meeting-assistant-live.mjs
+          - modal-over-web-live.mjs
           - notify-done-live.mjs
           - schedule-mode-live.mjs
           - settings-set-live.mjs
+          - sidebar-subagents-cap-live.mjs
+          - subagent-tables-live.mjs
 
 permissions:
   contents: read

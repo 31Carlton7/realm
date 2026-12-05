@@ -3,7 +3,8 @@ import type { Item, Session, SessionStatus } from "@realm/contracts";
 import { item, profile, session, space } from "../../state/store.test-fakes";
 import {
   agentsWaiting, attentionRank, FAN_OUT_GAP_MS, listedSessions, needsYou, orderSpaces, pinnedItems, profileWaiting, recentDays, reorderWithin,
-  newestRows, rowsBySpace, sameRow, spaceRows, tallyOf, tallyWords, type SessionRow, type SidebarState,
+  newestRows, rowsBySpace, sameRow, sidebarSubagents, spaceRows, SUBAGENT_RECENT_MS, SUBAGENT_ROWS, tallyOf, tallyWords,
+  type SessionRow, type SidebarState,
 } from "./model";
 
 const NOW = new Date(2026, 9, 4, 15, 0).getTime();
@@ -230,6 +231,46 @@ describe("spaceRows — one space's list", () => {
     const by = rowsBySpace(listedSessions(seed([{ id: "a", space: "hw" }, { id: "b", space: "th" }])));
     expect(ids(by.get("hw")!)).toEqual(["a"]);
     expect(ids(by.get("th")!)).toEqual(["b"]);
+  });
+});
+
+describe("sidebarSubagents", () => {
+  type Agent = Parameters<typeof sidebarSubagents>[0][number];
+  const working = (id: string, startedAt: number): Agent => ({ id, state: "working", startedAt, endedAt: null });
+  const ended = (id: string, endedAt: number, state: Agent["state"] = "done"): Agent => ({ id, state, startedAt: endedAt - MIN, endedAt });
+  const ids = (r: ReturnType<typeof sidebarSubagents>) => r.shown.map((a) => a.id);
+
+  it("lists what is running or waiting first, then what ended last, five at most", () => {
+    // THE MUTANTS: the launch order kept; a sixth row; a finished one ahead of a live one.
+    const agents = [
+      ended("e1", NOW - 5 * MIN), working("w1", NOW - 60 * MIN), ended("e2", NOW - 1 * MIN),
+      { ...working("q1", NOW - 2 * MIN), state: "waiting" as const }, ended("e3", NOW - 3 * MIN), ended("e4", NOW - 4 * MIN),
+    ];
+    const r = sidebarSubagents(agents, NOW);
+    expect(SUBAGENT_ROWS).toBe(5);
+    expect(ids(r)).toEqual(["q1", "w1", "e2", "e3", "e4"]);
+    expect(r.hidden).toBe(1);
+  });
+
+  it("leaves out what finished longer ago than the window, however few are left", () => {
+    // THE MUTANT: the window dropped, so a done-yesterday agent still sits under the session.
+    const agents = [ended("old", NOW - SUBAGENT_RECENT_MS - 1, "failed"), ended("fresh", NOW - SUBAGENT_RECENT_MS), working("w", NOW - 3_600_000)];
+    const r = sidebarSubagents(agents, NOW);
+    expect(ids(r)).toEqual(["w", "fresh"]);
+    expect(r.hidden).toBe(1);
+  });
+
+  it("keeps the one being read, in the last place when it would not have made the cut", () => {
+    // THE MUTANT: the open sub-agent's row vanishing from under the reader.
+    const agents = [ended("read", NOW - 3_600_000), ...Array.from({ length: 6 }, (_, i) => working(`w${i}`, NOW - i * MIN))];
+    const r = sidebarSubagents(agents, NOW, "read");
+    expect(ids(r)).toEqual(["w0", "w1", "w2", "w3", "read"]);
+    expect(r.hidden).toBe(2);
+  });
+
+  it("hides nothing when every one fits", () => {
+    const r = sidebarSubagents([working("a", NOW), ended("b", NOW - MIN)], NOW);
+    expect(r).toEqual({ shown: [expect.objectContaining({ id: "a" }), expect.objectContaining({ id: "b" })], hidden: 0 });
   });
 });
 

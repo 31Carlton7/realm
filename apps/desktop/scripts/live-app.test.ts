@@ -66,6 +66,10 @@ describe("live scripts start Electron through lib/live-app.mjs", () => {
     expect(siteScripts.filter((f) => /\blsof\b/.test(siteCode(f)))).toEqual([]);
   });
 
+  it("no script reads the REALM_HOME it inherited", () => {
+    expect(scripts.filter((f) => /process\.env\.REALM_HOME\b(?!\s*=[^=])/.test(code(f)))).toEqual([]);
+  });
+
   it("a check seen on screen gives its reason", () => {
     const bare = scripts.filter((f) => /\bvisible:\s*(true|""|''|1)\b/.test(code(f)));
     expect(bare).toEqual([]);

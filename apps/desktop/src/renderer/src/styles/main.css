@@ -73,8 +73,10 @@
 .panel-icon { color: var(--ink-2); display: grid; place-items: center; }
 .panel-title { font-weight: var(--t-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* Click-to-rename affordance (spec §A2): the title is a quiet button. */
-button.panel-title { text-align: left; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
-.panel-crumb-sep + button.panel-title { padding: 0; margin-left: 0; }
+button.panel-title { text-align: left; padding: var(--sp-0-5) var(--sp-1-5); margin-left: calc(-1 * var(--sp-1-5)); border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
+/* After the crumb the highlight keeps the same inset round the words, and gives back only what keeps
+   it clear of the chevron. */
+.panel-crumb-sep + button.panel-title { margin-left: calc(-1 * var(--sp-0-5)); }
 button.panel-title:hover { background: var(--fill-2); }
 .panel-rename { display: flex; min-width: 120px; max-width: 280px; }
 /* A session's breadcrumb (Plan 27): the space it works in, its icon in the space's colour and its
