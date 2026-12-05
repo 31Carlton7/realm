@@ -148,7 +148,7 @@ export function Landing({ downloads, changelog }: { downloads: Downloads; change
 
       <Download downloads={downloads} changelog={changelog} />
 
-      <Footer credits />
+      <Footer />
     </main>
   )
 }

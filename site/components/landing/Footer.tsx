@@ -9,8 +9,9 @@ import { Mark } from "./Mark"
 import l from "./landing.module.css"
 
 /**
- * The site's foot on every page: the mark and the version, the links, and who makes Realm. Only the
- * landing page shows the app's pictures, so only it passes `credits` for them.
+ * The site's foot on every page: the mark and the version, the links, and who makes Realm. A page that
+ * shows the picture behind the new session passes `credits` for it; the landing page's hero no longer
+ * does.
  */
 export function Footer({ credits = false }: { credits?: boolean }) {
   return (
