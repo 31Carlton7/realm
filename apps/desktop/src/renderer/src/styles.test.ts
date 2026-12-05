@@ -2532,11 +2532,17 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     }
   });
 
-  it("the commit dock wears that same card, on nothing: no fill behind it, no rule above it", () => {
+  it("the commit dock wears the prompter as a session does, on nothing: no fill behind it, no rule above it", () => {
+    // The lifted prompter's face and raised lift; the old card's fill-1 face and hairline ring are
+    // what made the dock read as a second, older prompter.
     const card = bodiesFor(".commit-card").join(" ");
-    expect(card).toContain("background: var(--fill-1)");
-    expect(card).toContain("box-shadow: var(--shadow-card)");
-    expect(bodiesFor(".commit-card:focus-within").join(" ")).toBe(bodiesFor(".composer:focus-within").join(" "));
+    expect(card).toContain("background: var(--commit-face)");
+    expect(card).toContain("box-shadow: var(--shadow-raised)");
+    expect(bodiesFor(":root[data-prompter-follows-pane] .commit-card").join(" ")).toContain("var(--prompter-alpha)");
+    expect(bodiesFor(":root[data-squircle] .commit-card").join(" ")).toContain("--sq-fill: var(--commit-face)");
+    // No ring at rest or in focus.
+    expect(bodiesFor(":root[data-squircle] .commit-card").join(" ")).toContain("--sq-ring-w: 0px");
+    expect(RULES.filter((r) => r.selectors.some((sel) => sel.includes(".commit-card:focus-within")))).toEqual([]);
     // The removed form: the dock used to be a raised strip behind a hairline. Both must stay gone —
     // the list already dissolves into the card, and either one draws that seam twice.
     const dock = bodiesFor(".diff-commit").join(" ");
@@ -3619,10 +3625,12 @@ describe("squircle surfaces", () => {
     for (const sel of [".composer", ".commit-card"]) {
       expect(bodiesFor(`:root[data-squircle] ${sel}`).join(" "), sel).toContain("box-shadow: none");
       expect(bodiesFor(`:root[data-squircle] ${sel}::before`).join(" "), sel).toContain("filter: var(--shadow-card-lift-filter)");
-      const focus = bodiesFor(`:root[data-squircle] ${sel}:focus-within`).join(" ");
-      expect(focus, sel).toContain("--sq-ring: var(--line-strong)");
-      expect(focus, sel).not.toContain("0 0 0 1px");
     }
+    // The commit card wears the lifted prompter's ring, which is none, so only the composer's focus
+    // brightens an edge.
+    const focus = bodiesFor(":root[data-squircle] .composer:focus-within").join(" ");
+    expect(focus).toContain("--sq-ring: var(--line-strong)");
+    expect(focus).not.toContain("0 0 0 1px");
     expect(bodiesFor(":root[data-squircle] .composer[data-dropping]").join(" ")).toContain("--sq-ring: var(--accent)");
   });
 
