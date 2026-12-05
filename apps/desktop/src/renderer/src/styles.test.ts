@@ -34,7 +34,7 @@ const stylesheetOrder = {
     "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator", "simulator-duo",
     "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "approvals",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
-    "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "schedules",
+    "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
     "code-review", "library", "file-cards", "documents", "media", "themes-fonts", "you", "session-files",
     "teammates", "settings-pages", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view",
   ],
@@ -6399,9 +6399,8 @@ describe("the prompter's mode label", () => {
 });
 
 it("draws a space's head icon and checkouts in tints that thin with the pane", () => {
-  /* THE MUTANTS: the checkout card back on a solid fill; the head icon's tile off the space's own colour
-     or no longer thinned with the pane. The General page itself is mockup 20's (`.sf-*`). */
-  expect(bodiesFor(".space-page-pane .env-row").join(" ")).toContain("color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent)");
+  /* THE MUTANT: the head icon's tile off the space's own colour or no longer thinned with the pane.
+     The pages themselves are mockup 20's cards (`.sf-*`), checkouts included. */
   // The head's icon stands in a tile of the rail's tint, the space's own colour, thinned with the pane.
   const tile = bodiesFor(".space-page-icon").join(" ");
   expect(tile).toContain("--tile-h: 36px");
