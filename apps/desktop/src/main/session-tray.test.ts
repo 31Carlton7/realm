@@ -103,7 +103,7 @@ describe("the sessions the menu names", () => {
   const row = (id: string, status: Session["status"], spaceId = "s1"): SessionListRow => sessionListRow({
     id, spaceId, projectId: null, agentKind: "fake", model: "fake-xl", effort: null, permissionMode: "default", fastMode: false, environmentId: "e1", cwd: "/w",
     status, providerSessionId: null, title: `Session ${id}`, lastEventSeq: 0, seenSeq: 0, terminalItemId: null, dispatchedBy: null, teammateId: null,
-    teammateHome: false, activityAt: 0, createdAt: 0, updatedAt: 0,
+    teammateHome: false, activityAt: 0, host: "local", createdAt: 0, updatedAt: 0,
   });
 
   it("lists the waiting first, then the working, from list rows, named by their space", () => {

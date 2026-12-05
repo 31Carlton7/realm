@@ -1,6 +1,6 @@
 import { planProgressOf } from "@realm/view";
 import type { Db } from "../db/database";
-import { HARNESS_AGENT_TOOLS, newId, SessionEventSchema, type AgentKind, type DelegatedProgress, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
+import { HARNESS_AGENT_TOOLS, LOCAL_HOST, newId, SessionEventSchema, type AgentKind, type DelegatedProgress, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
 import { NotFoundError, RpcError, now } from "./rows";
 import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./event-payload";
 
@@ -8,7 +8,7 @@ type Row = { id: string; space_id: string; project_id: string | null; agent_kind
   permission_mode: string; environment_id: string; cwd: string; status: SessionStatus; provider_session_id: string | null; title: string; last_event_seq: number; seen_seq: number;
   terminal_item_id: string | null; dispatched_by_kind: DispatchKind | null; dispatched_by_session_id: string | null;
   teammate_id: string | null; teammate_home: number;
-  provider_cursor: string | null; rewind_fork_json: string | null; rewind_refusal: string | null; activity_at: number; account_id: string | null; created_at: number; updated_at: number };
+  provider_cursor: string | null; rewind_fork_json: string | null; rewind_refusal: string | null; activity_at: number; account_id: string | null; host: string; created_at: number; updated_at: number };
 const toSession = (r: Row): Session => ({
   id: r.id, spaceId: r.space_id, projectId: r.project_id, agentKind: r.agent_kind, model: r.model, effort: r.effort,
   fastMode: r.fast_mode === 1,
@@ -16,7 +16,7 @@ const toSession = (r: Row): Session => ({
   lastEventSeq: r.last_event_seq, seenSeq: r.seen_seq, terminalItemId: r.terminal_item_id,
   dispatchedBy: r.dispatched_by_kind ? { kind: r.dispatched_by_kind, sessionId: r.dispatched_by_session_id } : null,
   teammateId: r.teammate_id, teammateHome: r.teammate_home === 1,
-  activityAt: r.activity_at, accountId: r.account_id, createdAt: r.created_at, updatedAt: r.updated_at,
+  activityAt: r.activity_at, accountId: r.account_id, host: r.host, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 /**
@@ -147,7 +147,7 @@ export class SessionsStore {
    * here, where every such child is made, rather than remembered by each tool.
    */
   create(input: { spaceId: string; projectId: string | null; agentKind: AgentKind; model: string | null; effort: string | null; permissionMode: string; environmentId: string; title: string; dispatchedBy?: DispatchedBy | null;
-    teammate?: { id: string; home: boolean; askedBy?: string | null } | null }): Session {
+    teammate?: { id: string; home: boolean; askedBy?: string | null } | null; host?: string }): Session {
     if (!this.db.prepare("SELECT 1 FROM spaces WHERE id = ?").get(input.spaceId)) throw new NotFoundError("space", input.spaceId);
     const env = this.db.prepare("SELECT space_id FROM environments WHERE id = ?").get(input.environmentId) as { space_id: string } | undefined;
     if (!env) throw new NotFoundError("environment", input.environmentId);
@@ -159,11 +159,11 @@ export class SessionsStore {
     const teammateId = input.teammate?.id
       ?? (parent ? (this.db.prepare("SELECT teammate_id FROM sessions WHERE id = ?").get(parent) as { teammate_id: string | null } | undefined)?.teammate_id ?? null : null);
     this.db.prepare(`INSERT INTO sessions (id, space_id, project_id, agent_kind, model, effort, permission_mode, environment_id, status, provider_session_id, title, last_event_seq, dispatched_by_kind, dispatched_by_session_id,
-        teammate_id, teammate_home, asked_by_session_id, activity_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'idle', NULL, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        teammate_id, teammate_home, asked_by_session_id, host, activity_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'idle', NULL, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(id, input.spaceId, input.projectId, input.agentKind, input.model, input.effort, input.permissionMode, input.environmentId, input.title,
         input.dispatchedBy?.kind ?? null, input.dispatchedBy?.sessionId ?? null,
-        teammateId, input.teammate?.home ? 1 : 0, input.teammate?.askedBy ?? null, t, t, t);
+        teammateId, input.teammate?.home ? 1 : 0, input.teammate?.askedBy ?? null, input.host ?? LOCAL_HOST, t, t, t);
     return this.get(id)!;
   }
   update(input: SessionUpdate): Session {
