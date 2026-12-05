@@ -1,5 +1,8 @@
+import type { ReactNode } from "react"
+
 import { TESTFLIGHT_LINK } from "@/content/docs/mobile"
 import early from "@/content/early.json"
+import { shotCorner } from "@/lib/pictures"
 import type { Downloads } from "@/lib/release"
 import u from "@/components/site/site.module.css"
 
@@ -28,7 +31,11 @@ export function Landing({ downloads, changelog }: { downloads: Downloads; change
     <main className={s.page}>
       <Hero
         downloads={downloads}
-        fallback={<Capture name="space" alt="A Realm space with a coding session and changed files" sizes="(max-width: 980px) 100vw, 680px" />}
+        fallback={
+          <Shot name="space" className={s.heroFallback}>
+            <Capture name="space" alt="A Realm space with a coding session and changed files" sizes="(max-width: 980px) 100vw, 680px" />
+          </Shot>
+        }
       />
 
       <section className={`${u.panel} ${u.sqPanel} ${s.workspace}`} id="product" aria-labelledby="product-title">
@@ -42,13 +49,13 @@ export function Landing({ downloads, changelog }: { downloads: Downloads; change
               layout.
             </p>
           </div>
-          <figure className={`${u.shot} ${u.sqXl}`}>
+          <Shot name="space">
             <Capture
               name="space"
               alt="The Acme API space with sessions on the left and a code change ready for review"
               sizes="(max-width: 740px) 125vw, 1240px"
             />
-          </figure>
+          </Shot>
         </div>
       </section>
 
@@ -72,7 +79,7 @@ export function Landing({ downloads, changelog }: { downloads: Downloads; change
                 Apply an edit
               </label>
             </fieldset>
-            <figure className={`${u.shot} ${u.sqLg} ${s.demoWindow}`}>
+            <Shot name="design-pick" className={s.demoWindow}>
               <Capture
                 name="design-pick"
                 alt="Design mode highlights the headline in the browser pane"
@@ -83,7 +90,7 @@ export function Landing({ downloads, changelog }: { downloads: Downloads; change
                 alt="Design mode shows the edit being applied beside the browser pane"
                 className={s.demoApply}
               />
-            </figure>
+            </Shot>
           </div>
         </section>
 
@@ -154,6 +161,19 @@ export function Landing({ downloads, changelog }: { downloads: Downloads; change
 }
 
 /**
+ * The frame a capture of the app's window sits in, cut to the window's own corner at the capture's
+ * size (lib/pictures.ts shotCorner). The light capture is the dark one's size.
+ */
+function Shot({ name, className = "", children }: { name: string; className?: string; children: ReactNode }) {
+  const { w, h } = picture(name)
+  return (
+    <figure className={`${u.shot} ${className}`} {...shotCorner({ width: w, height: h })}>
+      {children}
+    </figure>
+  )
+}
+
+/**
  * A capture from the app in light and dark, each at 2x (`<name>.webp`, `<name>-light.webp`) and scaled
  * to 1x (`-1x`), sized in points by content/early.json. The mode the reader is not in is hidden, and
  * lazy, so it is never fetched.
@@ -206,9 +226,9 @@ function Feature({
         </h2>
         <p className={`${u.body} ${s.body2}`}>{body}</p>
       </div>
-      <figure className={`${u.shot} ${u.sqLg}`}>
+      <Shot name={capture}>
         <Capture name={capture} alt={alt} />
-      </figure>
+      </Shot>
     </section>
   )
 }

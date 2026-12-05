@@ -7,7 +7,7 @@ import d from "@/components/docs/docs.module.css"
 import u from "@/components/site/site.module.css"
 import { DOCS_SUMMARY } from "@/content/docs"
 import { docs, groups, plainText } from "@/lib/docs"
-import { partImage, sceneImage } from "@/lib/pictures"
+import { partImage, sceneImage, shotCorner } from "@/lib/pictures"
 
 export const metadata: Metadata = {
   title: "Docs",
@@ -56,7 +56,7 @@ export default function DocsHome() {
           The window
         </h2>
         <figure className={d.window}>
-          <div className={`${u.shot} ${u.sqLg}`}>
+          <div className={u.shot} {...shotCorner(windowImage, { shape: "circle", phone: turn ?? undefined })}>
             <picture>
               {turn ? <source media="(max-width: 639px)" srcSet={turn.src} width={turn.width} height={turn.height} /> : null}
               <img
