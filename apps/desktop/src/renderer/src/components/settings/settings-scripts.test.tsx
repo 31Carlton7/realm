@@ -40,7 +40,7 @@ async function mount(opts: { scripts?: Record<string, Script[]>; rules?: Keybind
   return { api, store };
 }
 
-const rowFor = (name: string) => screen.getByText(name).closest(".settings-row") as HTMLElement;
+const rowFor = (name: string) => screen.getByText(name).closest(".sf-row") as HTMLElement;
 
 describe("the scripts panel", () => {
   it("lists a space's scripts with the command each one runs", async () => {

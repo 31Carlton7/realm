@@ -27,6 +27,7 @@
 @import "./settings.css";
 @import "./space-page.css";
 @import "./space-profile-pages.css";
+@import "./space-settings-work.css";
 @import "./schedules.css";
 @import "./code-review.css";
 @import "./library.css";
@@ -38,6 +39,7 @@
 @import "./session-files.css";
 @import "./teammates.css";
 @import "./settings-pages.css";
+@import "./settings-passwords.css";
 @import "./settings-misc.css";
 @import "./settings-usage.css";
 @import "./settings-ram.css";

@@ -1472,6 +1472,21 @@ export const migrations: string[] = [
   CREATE UNIQUE INDEX IF NOT EXISTS cloud_hosts_ref ON cloud_hosts(provider, provider_ref) WHERE provider_ref IS NOT NULL;
   `,
   nativeTerminalViewMigration,
+  // A session whose turns run on another computer (`sessions.host`), and the session that runs them
+  // there. The host's own realm-server holds the real one; this Mac keeps a mirror of its events, and
+  // `mirrored_seq` is the host's seq of the last event mirrored, which is where a dropped link resumes.
+  // No foreign key to cloud_hosts: a host row may be removed while a mirror of its work is kept.
+  // Found by its text. Safe to meet twice.
+  `
+  CREATE TABLE IF NOT EXISTS host_sessions (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    host_id TEXT NOT NULL,
+    remote_space_id TEXT NOT NULL,
+    remote_session_id TEXT NOT NULL,
+    mirrored_seq INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL);
+  CREATE UNIQUE INDEX IF NOT EXISTS host_sessions_remote ON host_sessions(host_id, remote_session_id);
+  `,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column

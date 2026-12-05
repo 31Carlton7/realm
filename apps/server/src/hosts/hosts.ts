@@ -2,7 +2,7 @@ import { cpus } from "node:os";
 import { HostKindSchema, LOCAL_HOST, type Host } from "@realm/contracts";
 import type { Db } from "../db/database";
 
-type CloudRow = { id: string; provider: string; name: string; region: string; last_state: string };
+type CloudRow = { id: string; provider: string; name: string; region: string; last_state: string; endpoint_json: string | null };
 
 /** The chip's short name, "M4 Max" from "Apple M4 Max"; null where the CPU names no Apple chip. */
 export function chipName(model: string | undefined): string | null {
@@ -14,11 +14,11 @@ export function chipName(model: string | undefined): string | null {
  * The computers a session can run on: this Mac, then the cloud hosts recorded in `cloud_hosts`.
  *
  * That table comes with the cloud provider work, so it is read only where it exists, and a row whose
- * provider this build does not know is left out rather than failing the list. No cloud host is
- * available yet: nothing here can forward a turn to one.
+ * provider this build does not know is left out rather than failing the list. A cloud host is
+ * available once it has an address and this Mac holds a token for it (`HostRouter` dials it then).
  */
 export class Hosts {
-  constructor(private db: Db, private machineName: string) {}
+  constructor(private db: Db, private machineName: string, private hasToken: (hostId: string) => boolean = () => false) {}
 
   list(): Host[] {
     const chip = chipName(cpus()[0]?.model);
@@ -31,13 +31,13 @@ export class Hosts {
 
   private cloud(): Host[] {
     if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cloud_hosts'").get()) return [];
-    const rows = this.db.prepare("SELECT id, provider, name, region, last_state FROM cloud_hosts ORDER BY created_at").all() as CloudRow[];
+    const rows = this.db.prepare("SELECT id, provider, name, region, last_state, endpoint_json FROM cloud_hosts ORDER BY created_at").all() as CloudRow[];
     return rows.flatMap((r) => {
       const kind = HostKindSchema.safeParse(r.provider);
       if (!kind.success || kind.data === "mac") return [];
       return [{
         id: r.id, kind: kind.data, name: r.name, machine: null, region: r.region, state: r.last_state,
-        pauseKind: kind.data === "blaxel" ? "standby" as const : "stop" as const, available: false,
+        pauseKind: kind.data === "blaxel" ? "standby" as const : "stop" as const, available: r.endpoint_json !== null && this.hasToken(r.id),
       }];
     });
   }
