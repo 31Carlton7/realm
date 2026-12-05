@@ -10,7 +10,7 @@ import { shellQuote } from "../ctl/commands";
 import { RpcError } from "../store/rows";
 
 /**
- * The command line that shows one session in its agent's own TUI (Terminal view).
+ * The command line that shows one session in its agent's own TUI (Native terminal).
  *
  * Claude resumes by id (`--resume`), and a session that has never run starts under an id Realm picks
  * (`--session-id`), so the conversation the TUI begins is the one Realm resumes afterwards. Codex
@@ -39,13 +39,13 @@ export async function tuiLaunch(s: { agentKind: AgentKind; providerSessionId: st
     return { command: line(["--session-id", id]), claimedId: id };
   }
   if (s.agentKind === "codex") {
-    if (!s.providerSessionId) throw new RpcError("BAD_REQUEST", "Send this Codex session one message in Chat view first, then switch to Terminal view.");
+    if (!s.providerSessionId) throw new RpcError("BAD_REQUEST", "Send this Codex session one message in Chat view first, then switch to Native terminal.");
     const bin = agentBin("codex", env);
     const found = await resolveInstall(bin, env);
     if (!found) throw notInstalled(s.agentKind);
     return { command: [found.path, "resume", s.providerSessionId].map(shellQuote).join(" "), claimedId: null };
   }
-  throw new RpcError("BAD_REQUEST", `Terminal view isn't available for ${agentLabel(s.agentKind)} sessions yet.`);
+  throw new RpcError("BAD_REQUEST", `Native terminal isn't available for ${agentLabel(s.agentKind)} sessions yet.`);
 }
 
 /**

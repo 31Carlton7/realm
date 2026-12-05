@@ -186,7 +186,7 @@ export const liveApi = (): Api => ({
   failoverSet: (spaceId, policy) => rpc().call("failover.set", { spaceId, policy }),
   cloudStatus: () => rpc().call("cloud.status", {}),
   cloudChooseGcp: (billingAccount, project) => rpc().call("cloud.gcp.choose", { billingAccount, project }),
-  cloudAddHost: (spaceId) => rpc().call("cloud.hosts.add", { provider: "gcp", spaceId }),
+  cloudAddHost: (provider, spaceId) => rpc().call("cloud.hosts.add", { provider, spaceId }),
   cloudRemoveHost: (id) => rpc().call("cloud.hosts.remove", { id }),
   layaStatus: () => rpc().call("laya.status", {}),
   layaInstall: () => rpc().call("laya.install", {}),

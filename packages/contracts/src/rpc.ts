@@ -2188,13 +2188,14 @@ export const Methods = {
    */
   /**
    * `cloud.*` — cloud machines (Settings ▸ Devices). Each answers the fresh status. `cloud.status`
-   * reads the gcloud sign-in, its billing accounts and the projects billed to the chosen one; nothing
-   * it calls costs anything. `cloud.hosts.add` makes a billed machine of the default shape and
-   * `cloud.hosts.remove` deletes one and its disk: each is only ever the user's own click.
+   * reads the gcloud sign-in, its billing accounts and the projects billed to the chosen one, and the
+   * workspace bl is signed in to; nothing it calls costs anything. `cloud.hosts.add` makes a billed
+   * machine of the default shape and `cloud.hosts.remove` deletes one and its disk or volume: each is
+   * only ever the user's own click.
    */
   "cloud.status": { params: z.object({}), result: CloudStatusSchema },
   "cloud.gcp.choose": { params: z.object({ billingAccount: z.string().min(1), project: z.string().min(1).nullable() }), result: CloudStatusSchema },
-  "cloud.hosts.add": { params: z.object({ provider: z.literal("gcp"), spaceId: IdSchema.nullable() }), result: CloudStatusSchema },
+  "cloud.hosts.add": { params: z.object({ provider: z.enum(["gcp", "blaxel"]), spaceId: IdSchema.nullable() }), result: CloudStatusSchema },
   "cloud.hosts.remove": { params: z.object({ id: IdSchema }), result: CloudStatusSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
@@ -2484,12 +2485,12 @@ export const Methods = {
   /** Get-or-create the session's terminal side panel (W4), at the session's cwd. Idempotent: the pty is
    *  spawned on the FIRST call and only then — a session whose panel is never opened never has one. */
   "sessions.openTerminal": { params: z.object({ id: IdSchema }), result: z.object({ terminalId: IdSchema, itemId: IdSchema }) },
-  /** Terminal view (`SESSION_VIEW_KEY`): stop Realm's engine for the session and run the agent's own
+  /** Native terminal (`SESSION_VIEW_KEY`): stop Realm's engine for the session and run the agent's own
    *  TUI on the same conversation, in a terminal no listing shows. Idempotent while it runs. Refused
    *  mid-turn, and for an agent with no TUI that can resume it. `face` is the window's light or dark,
    *  which picks the agent's theme that draws in the terminal's sixteen colours — Realm's. */
   "sessions.openTui": { params: z.object({ id: IdSchema, cols: z.number().int().default(80), rows: z.number().int().default(24), face: z.enum(["light", "dark"]).optional() }), result: z.object({ terminalId: IdSchema }) },
-  /** Back to Chat view: end the TUI, so the next prompt resumes the conversation on Realm's engine. */
+  /** Leaving Native terminal: end the TUI, so the next prompt resumes the conversation on Realm's engine. */
   "sessions.closeTui": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /**
    * "Fork from here" (Plan 16 W3): a NEW worktree restored to this checkpoint's captured tree, plus a

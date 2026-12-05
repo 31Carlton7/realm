@@ -91,6 +91,10 @@ export async function awsBudgetSpend(ctx: Ctx, accountId: string): Promise<Cloud
 
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
+/** What Cost Explorer's DataUnavailableException means, which it answers for up to a day after it is
+ *  turned on. */
+export const COST_EXPLORER_NOT_READY = "Cost Explorer has no data for this account yet. AWS takes up to a day to prepare it after Cost Explorer is turned on, and Realm asks again in a few hours.";
+
 /**
  * Month-to-date cost from Cost Explorer: one GetCostAndUsage request ($0.01). Credits and refunds are
  * left out, so the figure is what the month used, which is what a credit is spent on.
@@ -109,6 +113,9 @@ export async function awsCostExplorerSpend(ctx: Ctx): Promise<CloudSpendFigure |
       Metrics: ["UnblendedCost"],
       Filter: { Not: { Dimensions: { Key: "RECORD_TYPE", Values: ["Credit", "Refund"] } } },
     }),
+  }).catch((e: unknown) => {
+    if (e instanceof AwsApiError && e.code === "DataUnavailableException") throw new AwsApiError(e.status, e.code, COST_EXPLORER_NOT_READY);
+    throw e;
   });
   const page = JSON.parse(body) as { ResultsByTime?: { Total?: { UnblendedCost?: { Amount: string; Unit: string } } }[] };
   const cost = page.ResultsByTime?.[0]?.Total?.UnblendedCost;

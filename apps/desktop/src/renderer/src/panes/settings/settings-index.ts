@@ -146,7 +146,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "pane-translucency", tab: "appearance", label: "Pane translucency", terms: "transparency transparent vibrancy material opacity window" },
   { id: "your-messages", tab: "appearance", label: "Your messages", terms: "bubble chat transparency see-through theme colour color solid" },
   { id: "reduce-motion", tab: "appearance", label: "Reduce motion", terms: "animation movement accessibility" },
-  { id: "session-view", tab: "appearance", label: "Session view", terms: "terminal view chat tui claude codex cli" },
+  { id: "session-view", tab: "appearance", label: "Session view", terms: "terminal view chat native terminal tui claude codex cli mono" },
+  { id: "terminal-prompter", tab: "appearance", label: "Terminal prompter", terms: "terminal view prompter compact raised input composer" },
   { id: "app-icon", tab: "appearance", label: "App icon", terms: "dock logo alternate custom realm",
     available: () => capabilities().dockIcons && typeof window.realm?.appIcon?.set === "function" },
   { id: "background", tab: "appearance", section: "Background", label: "New sessions", terms: "background backdrop wallpaper picture image gallery dither halftone shuffle off" },
@@ -203,7 +204,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
 
   // Devices
   { id: "pair-iphone", tab: "devices", label: "Pair an iPhone", terms: "phone mobile qr code scan" },
-  { id: "cloud-machines", tab: "devices", label: "Cloud machines", terms: "vm virtual machine server remote host google cloud gcp add remove" },
+  { id: "cloud-machines", tab: "devices", label: "Cloud machines", terms: "vm virtual machine server remote host google cloud gcp blaxel sandbox add remove" },
   { id: "cloud-gcp-billing", tab: "devices", section: "Cloud machines", label: "Billing account", terms: "google cloud gcp gcloud credits" },
   { id: "cloud-gcp-project", tab: "devices", section: "Cloud machines", label: "Project", terms: "google cloud gcp gcloud" },
 

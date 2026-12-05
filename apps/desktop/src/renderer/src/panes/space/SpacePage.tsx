@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { spaceIsPlainFolder, useApp, type SpacePageTab } from "../../state/store";
 import { relativeTime } from "../../components/CheckpointsSheet";
 import { ORIGIN_META, SESSION_STATUS_LABEL } from "../session-labels";
-import { McpSection } from "../../components/sidebar/McpSection";
 import { BrowserOrigins } from "../../components/sidebar/BrowserOrigins";
 import { TeamAccessRow } from "../../components/sidebar/TeamAccess";
 import { ComputerApps } from "../../components/sidebar/ComputerApps";
@@ -20,6 +19,9 @@ import { FoldedList } from "../../components/settings/FoldedList";
 import { SpaceIcon, SpacePicture, useSpacePicture } from "../../components/SpaceIcon";
 import { useSpaceTint } from "../../components/sidebar/use-sidebar-model";
 import { SessionsList } from "./SessionsList";
+import { SpaceConnections } from "./SpaceConnections";
+import { ScriptsPanel } from "../../components/settings/ScriptsPanel";
+import { SandboxPanel } from "../../components/settings/SandboxPanel";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -144,34 +146,24 @@ function movedAgo(t: Teammate, now: number, activityAt: Readonly<Record<string, 
 }
 
 /**
- * The General and Team tabs: one page (mockup 20) with the space's name, icon and colour, its Team, and
- * the delete. The Team tab, and the sidebar's Team header, open the same page scrolled to its Team
- * section. Every control here is the retired sheet's general form and the Team list's own.
+ * The General tab (mockup 20): the space's name, icon and colour, its profile, and the delete. Its head
+ * is the space itself, large. Team is a page of its own (TeamTab).
  */
-function GeneralTab({ spaceId, scrollToTeam }: { spaceId: string; scrollToTeam: boolean }) {
+function GeneralTab({ spaceId }: { spaceId: string }) {
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const profiles = useApp((s) => s.profiles);
-  const teammates = useApp((s) => s.teammates[spaceId]);
   const updateSpace = useApp((s) => s.updateSpace);
   const deleteSpace = useApp((s) => s.deleteSpace);
-  const openTeammate = useApp((s) => s.openTeammate);
-  const openSheet = useApp((s) => s.openSheet);
-  const activityAt = useApp((s) => s.sessionActivityAt);
   const run = useApp((s) => s.run);
   const [name, setName] = useState(space?.name ?? "");
   const [hex, setHex] = useState(space?.color ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const team = useRef<HTMLDivElement>(null);
   const picture = useSpacePicture(space?.icon ?? "");
   useEffect(() => { if (space) setHex(space.color); }, [space?.color]);
-  useEffect(() => { if (scrollToTeam) team.current?.scrollIntoView?.({ block: "start" }); }, [scrollToTeam, spaceId]);
   if (!space) return null;
 
   const commitName = () => { const n = name.trim(); if (n && n !== space.name) run(() => updateSpace({ id: space.id, name: n })); else setName(space.name); };
   const commitHex = (v: string) => { const h = v.trim().toLowerCase(); setHex(h); if (HEX.test(h) && h !== space.color) run(() => updateSpace({ id: space.id, color: h })); };
-  const now = Date.now();
-  const members = teammates ?? [];
-
   return (
     <>
       <header className="page-head sf-head sf-hero">
@@ -220,23 +212,6 @@ function GeneralTab({ spaceId, scrollToTeam }: { spaceId: string; scrollToTeam: 
         </label>
       </div>
 
-      <div className="sf-sec sf-anchor" ref={team}>
-        <span className="t">Team</span><span className="n">{members.length}</span>
-        <span className="end"><button type="button" className="sf-btn ghost sm" onClick={() => openSheet({ kind: "teammate", spaceId })}>
-          <Icon className="sf-glyph" name="userAdd" size={16} />Add teammate</button></span>
-      </div>
-      <div className="sf-card group">
-        <TeamAccessRow spaceId={spaceId} />
-        {members.map((t) => (
-          <button key={t.id} type="button" className="sf-row sf-set" aria-label={`Open ${t.name}`} onClick={() => run(() => openTeammate(t.id))}>
-            <TeammateMark teammate={t} />
-            <div className="txt"><div className="lbl"><b>{t.name}</b></div>{t.brief && <div className="cap">{t.brief}</div>}</div>
-            <span className="time">{movedAgo(t, now, activityAt)}</span>
-            <Icon className="go" name="chevronRight" size={16} />
-          </button>
-        ))}
-      </div>
-
       <div className="sf-sec"><span className="t">Delete</span></div>
       <div className="sf-card group">
         <div className="sf-row sf-set danger-zone">
@@ -258,6 +233,38 @@ function GeneralTab({ spaceId, scrollToTeam }: { spaceId: string; scrollToTeam: 
       </div>
       </div>
     </>
+  );
+}
+
+/** The Team tab: what teammates may do without asking, and the teammates themselves, each row opening
+ *  its teammate. The sidebar's Team header lands here. */
+function TeamTab({ spaceId }: { spaceId: string }) {
+  const teammates = useApp((s) => s.teammates[spaceId]);
+  const openTeammate = useApp((s) => s.openTeammate);
+  const openSheet = useApp((s) => s.openSheet);
+  const activityAt = useApp((s) => s.sessionActivityAt);
+  const run = useApp((s) => s.run);
+  const now = Date.now();
+  const members = teammates ?? [];
+  return (
+    <div className="sf-page space-team">
+      <div className="sf-sec">
+        <span className="t">Team</span><span className="n">{members.length}</span>
+        <span className="end"><button type="button" className="sf-btn ghost sm" onClick={() => openSheet({ kind: "teammate", spaceId })}>
+          <Icon className="sf-glyph" name="userAdd" size={16} />Add teammate</button></span>
+      </div>
+      <div className="sf-card group">
+        <TeamAccessRow spaceId={spaceId} />
+        {members.map((t) => (
+          <button key={t.id} type="button" className="sf-row sf-set" aria-label={`Open ${t.name}`} onClick={() => run(() => openTeammate(t.id))}>
+            <TeammateMark teammate={t} />
+            <div className="txt"><div className="lbl"><b>{t.name}</b></div>{t.brief && <div className="cap">{t.brief}</div>}</div>
+            <span className="time">{movedAgo(t, now, activityAt)}</span>
+            <Icon className="go" name="chevronRight" size={16} />
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -660,22 +667,54 @@ function HistoryTab({ spaceId }: { spaceId: string }) {
   );
 }
 
-import { ScriptsPanel } from "../../components/settings/ScriptsPanel";
-import { SandboxPanel } from "../../components/settings/SandboxPanel";
-
-const PAGE_TABS: { id: SpacePageTab; label: string; icon: IconName }[] = [
+/**
+ * The space page's nav. A page may hold more than one section: the sections are the store's tabs
+ * (`SpacePageTab`), so an opener that names one (`openSpacePage(id, "worktrees")`) lights the page that
+ * holds it and lands on that section.
+ */
+type SpacePageNav = { id: SpacePageTab; label: string; icon: IconName; sections?: { id: SpacePageTab; label: string }[] };
+const PAGES: SpacePageNav[] = [
   { id: "general", label: "General", icon: "settings" },
   { id: "team", label: "Team", icon: "team" },
   { id: "memory", label: "Memory", icon: "context" },
   { id: "skills", label: "Skills", icon: "sparkles" },
   { id: "connections", label: "Connections", icon: "plug" },
-  { id: "scripts", label: "Scripts", icon: "terminal" },
-  { id: "sandbox", label: "Sandbox", icon: "shield" },
-  { id: "sessions", label: "Sessions", icon: "session" },
-  { id: "worktrees", label: "Worktrees", icon: "branch" },
-  { id: "tasks", label: "Tasks", icon: "plan" },
-  { id: "history", label: "History", icon: "clock" },
+  { id: "scripts", label: "Environment", icon: "terminal", sections: [{ id: "scripts", label: "Scripts" }, { id: "sandbox", label: "Sandbox" }] },
 ];
+/** Under the rail's "Work" heading, as in mockup 20. */
+const WORK_PAGES: SpacePageNav[] = [
+  { id: "sessions", label: "Sessions", icon: "session", sections: [{ id: "sessions", label: "Sessions" }, { id: "worktrees", label: "Worktrees" }, { id: "history", label: "History" }] },
+  { id: "tasks", label: "Tasks", icon: "plan" },
+];
+const pageOfTab = (tab: SpacePageTab): SpacePageNav =>
+  [...PAGES, ...WORK_PAGES].find((p) => p.id === tab || p.sections?.some((s) => s.id === tab)) ?? PAGES[0]!;
+
+function Section({ spaceId, tab }: { spaceId: string; tab: SpacePageTab }) {
+  switch (tab) {
+    case "scripts": return <ScriptsPanel spaceId={spaceId} />;
+    case "sandbox": return <SandboxPanel spaceId={spaceId} />;
+    case "sessions": return <SessionsList spaceId={spaceId} />;
+    case "worktrees": return <div className="form"><EnvironmentList spaceId={spaceId} /></div>;
+    case "history": return <HistoryTab spaceId={spaceId} />;
+    default: return null;
+  }
+}
+
+/** A page that holds several sections, each under its own heading, scrolled to the one asked for. */
+function MergedPage({ spaceId, page, tab }: { spaceId: string; page: SpacePageNav; tab: SpacePageTab }) {
+  const target = useRef<HTMLElement>(null);
+  useEffect(() => { if (tab !== page.id) target.current?.scrollIntoView?.({ block: "start" }); }, [tab, page.id, spaceId]);
+  return (
+    <div className="space-merged">
+      {page.sections!.map((s) => (
+        <section key={s.id} className="space-merged-section" aria-label={s.label} ref={s.id === tab ? target : undefined}>
+          <h3 className="space-merged-head">{s.label}</h3>
+          <Section spaceId={spaceId} tab={s.id} />
+        </section>
+      ))}
+    </div>
+  );
+}
 
 /**
  * The space PAGE (Plan 12 W3) — the space-settings sheet promoted to a pane, per the Universe
@@ -698,16 +737,13 @@ export function SpacePage({ item }: PaneProps) {
   useDissolve(railStrip, "x");
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const tab = useApp((s) => s.spacePageTab[spaceId] ?? "general");
-  const setSpacePageTab = useApp((s) => s.setSpacePageTab);
-  // A tab IS a change of what this pane shows, so it is a stop on the pane's back/forward trail.
-  const navigateInPane = useApp((s) => s.navigateInPane);
   const openSkillPage = useApp((s) => s.openSkillPage);
   const run = useApp((s) => s.run);
   const tint = useSpaceTint(space?.color);
   const picture = useSpacePicture(space?.icon ?? "");
 
   if (!space) return <div className="pane-placeholder muted">This space no longer exists.</div>;
-  const label = PAGE_TABS.find((t) => t.id === tab)?.label ?? "General";
+  const page = pageOfTab(tab);
 
   return (
     // `.page` establishes the pattern; the modifier is `space-page-pane`.
@@ -718,54 +754,57 @@ export function SpacePage({ item }: PaneProps) {
         <PageRail label="Overview" back>
         <fieldset className="page-rail" ref={railStrip}>
           <legend className="visually-hidden">Space page section</legend>
-          {PAGE_TABS.map((t) => (
-            <label key={t.id} className="settings-tab page-rail-tab" data-selected={tab === t.id || undefined}>
-              <input type="radio" name={`space-page-tab-${spaceId}`} value={t.id} checked={tab === t.id} onChange={() => { setSpacePageTab(spaceId, t.id); navigateInPane(item.id, t.id); }} />
-              <Icon name={t.icon} size={16} className="page-rail-glyph" />
-              {t.label}
-            </label>
-          ))}
+          {PAGES.map((p) => <RailTab key={p.id} spaceId={spaceId} itemId={item.id} page={p} on={page.id === p.id} />)}
+          <span className="page-rail-head">Work</span>
+          {WORK_PAGES.map((p) => <RailTab key={p.id} spaceId={spaceId} itemId={item.id} page={p} on={page.id === p.id} />)}
         </fieldset>
         </PageRail>
-        <PageScroll wide={tab === "tasks" || tab === "sessions"}>
+        <PageScroll wide={page.id === "tasks" || page.id === "sessions"}>
           {/* A space's page is about one thing, the space, so its head is the space — its icon in its
               colour and its name — and the section it shows is the line under it (design.md). */}
-          {tab !== "general" && tab !== "team" && (
+          {page.id !== "general" && (
             <header className="page-head space-page-head">
               {picture
                 ? <span className="space-page-icon" data-picture="" aria-hidden="true"><SpacePicture src={picture} /></span>
                 : <span className="space-page-icon" style={tint ? { color: tint, "--space-tint": tint } as CSSProperties : undefined} aria-hidden="true"><SpaceIcon icon={space.icon} size={20} /></span>}
               <div className="page-title">
                 <h1>{space.name}</h1>
-                <h2 className="space-page-section">{label}</h2>
+                <h2 className="space-page-section">{page.label}</h2>
               </div>
             </header>
           )}
-          {(tab === "general" || tab === "team") && <GeneralTab spaceId={spaceId} scrollToTeam={tab === "team"} />}
+          {page.id === "general" && <GeneralTab spaceId={spaceId} />}
+          {page.id === "team" && <TeamTab spaceId={spaceId} />}
           {tab === "memory" && <MemoryTab spaceId={spaceId} />}
           {/* The same skill rows, opening the same viewer. It lives on the Library page, so this
               list names the skill and goes there rather than growing a second copy of it — a skill
               reached from two lists has to open ONE way (design.md). */}
           {tab === "skills" && <SkillsPanel spaceId={spaceId} onOpen={(id) => run(() => openSkillPage(id))} />}
-          {/* Plan 9's gateway-era MCP surface IS this tab — one settings surface for one set of
-              servers, exactly as it was in the retired sheet. */}
           {tab === "connections" && <>
-            <McpSection spaceId={spaceId} />
-            {/* The per-space browser origin allowlist (Plan 14 W4) — same tab as the other things
-                agents reach out through. Its own settings-panel block, below the servers. */}
+            <SpaceConnections spaceId={spaceId} />
+            {/* The per-space browser origin and computer-use allowlists: the other lists of what
+                agents in this space may reach outside it. */}
             <div className="form settings-panel"><BrowserOrigins spaceId={spaceId} /></div>
-            {/* The computer-use allowlist, in the same tab for the same reason: it is another list of
-                what agents in this space may reach outside it. */}
             <div className="form settings-panel"><ComputerApps spaceId={spaceId} /></div>
           </>}
-          {tab === "scripts" && <ScriptsPanel spaceId={spaceId} />}
-          {tab === "sandbox" && <SandboxPanel spaceId={spaceId} />}
-          {tab === "sessions" && <SessionsList spaceId={spaceId} />}
-          {tab === "worktrees" && <div className="form"><EnvironmentList spaceId={spaceId} /></div>}
+          {page.sections && <MergedPage spaceId={spaceId} page={page} tab={tab} />}
           {tab === "tasks" && <TasksTab spaceId={spaceId} />}
-          {tab === "history" && <HistoryTab spaceId={spaceId} />}
         </PageScroll>
       </div>
     </div>
+  );
+}
+
+/** One page in the rail: the sheet's native-radio tab idiom, stood upright. */
+function RailTab({ spaceId, itemId, page, on }: { spaceId: string; itemId: string; page: SpacePageNav; on: boolean }) {
+  const setSpacePageTab = useApp((s) => s.setSpacePageTab);
+  // A tab IS a change of what this pane shows, so it is a stop on the pane's back/forward trail.
+  const navigateInPane = useApp((s) => s.navigateInPane);
+  return (
+    <label className="settings-tab page-rail-tab" data-selected={on || undefined}>
+      <input type="radio" name={`space-page-tab-${spaceId}`} value={page.id} checked={on} onChange={() => { setSpacePageTab(spaceId, page.id); navigateInPane(itemId, page.id); }} />
+      <Icon name={page.icon} size={16} className="page-rail-glyph" />
+      {page.label}
+    </label>
   );
 }

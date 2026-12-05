@@ -338,7 +338,7 @@ export class TerminalService {
   /**
    * A terminal that runs one program for its owner and is otherwise nobody's: no row, so a restart
    * does not bring it back as a shell, and no item, so no tab or listing shows it. A session's
-   * Terminal view is one — the agent's TUI, which ends with the view. Its owner closes it by id.
+   * Native terminal is one — the agent's TUI, which ends with the view. Its owner closes it by id.
    */
   openUnlisted(p: { spaceId: string; cwd: string; cols: number; rows: number; command: string; env: Record<string, string> }): { terminalId: string } {
     const terminalId = newId();

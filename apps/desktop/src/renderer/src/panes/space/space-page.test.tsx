@@ -94,7 +94,7 @@ describe("SpacePage · General", () => {
     expect(screen.getByText("This space no longer exists.")).toBeInTheDocument();
   });
 
-  it("the rail moves between all seven tabs — General, Memory, Skills, Connections, Sessions, Tasks, History", async () => {
+  it("the rail moves between its pages: General, Memory, Skills, Connections, Sessions, Tasks", async () => {
     await mount();
     // General is the default, so every sheet-era flow above lands where it always did.
     expect(screen.getByRole("textbox", { name: "Space name" })).toBeInTheDocument();
@@ -109,8 +109,6 @@ describe("SpacePage · General", () => {
     expect(screen.getByText("No sessions in Versed yet.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Tasks" }));
     expect(screen.getByText(/Nothing has been dispatched here yet/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "History" }));
-    expect(screen.getByText(/Nothing here yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "General" }));
     expect(screen.getByRole("textbox", { name: "Space name" })).toBeInTheDocument();
   });
@@ -145,12 +143,12 @@ describe("the space's checkouts", () => {
   }
   const card = (name: string) => screen.getByText(name, { selector: ".env-name" }).closest(".env-row") as HTMLElement;
 
-  it("has a tab of its own, and General no longer carries the list", async () => {
-    const { store } = await mount({ environments: { s1: envs } });
+  it("is a section of the Sessions page, and General no longer carries the list", async () => {
+    await mount({ environments: { s1: envs } });
     expect(document.querySelector(".env-list")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Worktrees" }));
-    expect(store.getState().spacePageTab.s1).toBe("worktrees");
-    expect(screen.getByRole("heading", { level: 2, name: "Worktrees" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Sessions" })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Worktrees" })).getByRole("heading", { name: "Worktrees" })).toBeInTheDocument();
     expect(document.querySelector(".env-list")).not.toBeNull();
   });
 
@@ -624,7 +622,7 @@ describe("the History tab", () => {
       environments: { ...store.getState().environments, envX: envs[2]! },
       checkpoints: { ...store.getState().checkpoints, envX: [checkpoint("cpX", "envX", { label: "foreign turn", createdAt: 3000 })] },
     }));
-    fireEvent.click(screen.getByRole("radio", { name: "History" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
     await screen.findByText("newer turn");
     const labels = screen.getAllByText(/turn$/).map((el) => el.textContent);
     expect(labels).toEqual(["newer turn", "older turn"]);
@@ -639,14 +637,14 @@ describe("the History tab", () => {
       environments: { s1: [envs[0]!, envs[1]!] },
       checkpoints: { envA: [checkpoint("cpA", "envA", { label: "a turn", createdAt: 1000 })], envB: [] },
     });
-    fireEvent.click(screen.getByRole("radio", { name: "History" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
     fireEvent.click(await screen.findByRole("button", { name: /a turn — open checkpoints/ }));
     await waitFor(() => expect(store.getState().sheet).toEqual({ kind: "checkpoints", environmentId: "envA", sessionId: null }));
   });
 
   it("the empty state names both sources — and the old not-recorded-durably apology is gone (W1)", async () => {
     await mount({ environments: { s1: [envs[0]!] }, checkpoints: { envA: [] } });
-    fireEvent.click(screen.getByRole("radio", { name: "History" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
     expect(await screen.findByText(/records every commit shipped/)).toBeInTheDocument();
     expect(screen.queryByText(/not recorded durably/)).toBeNull();
   });
@@ -662,7 +660,7 @@ describe("the History tab", () => {
       ] },
       ships: { s1: [shipRow("sh1", "s1", { subject: "the middle ship", createdAt: 2000 })] },
     });
-    fireEvent.click(screen.getByRole("radio", { name: "History" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
     await screen.findByText("the middle ship");
     const titles = [...document.querySelectorAll(".page-row-title")].map((el) => el.textContent);
     expect(titles).toEqual(["newest turn", "the middle ship", "older turn"]);
@@ -676,7 +674,7 @@ describe("the History tab", () => {
         shipRow("sh2", "s1", { subject: "stuck", sha: "1234abcdef", branch: "realm/fix", pushState: "rejected", prUrl: null, createdAt: 1000 }),
       ] },
     });
-    fireEvent.click(screen.getByRole("radio", { name: "History" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
     const landed = (await screen.findByText("landed")).closest(".ship-row") as HTMLElement;
     expect(within(landed).getByText("abcdef1")).toBeInTheDocument();
     expect(within(landed).getByText(/main/)).toBeInTheDocument();
@@ -694,7 +692,7 @@ describe("the History tab", () => {
       environments: { s1: [envs[0]!] }, checkpoints: { envA: [] },
       ships: { s1: [shipRow("sh1", "s1", { subject: "ours" })], s2: [shipRow("sh2", "s2", { subject: "theirs" })] },
     });
-    fireEvent.click(screen.getByRole("radio", { name: "History" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Sessions" }));
     await screen.findByText("ours");
     expect(screen.queryByText("theirs")).toBeNull();
     expect(api.calls.filter((c) => c.startsWith("listShips"))).toEqual(["listShips:s1"]);
@@ -737,25 +735,55 @@ describe("per-space tab isolation", () => {
   });
 });
 
-describe("SpacePage · Team on the General page", () => {
+describe("SpacePage · Team is its own page", () => {
   const team = { teammates: [teammate("t1", "s1", { name: "Reviewer", brief: "Reads every diff before it ships" })] };
 
-  it("lists the team under General, with Add teammate, and a row opens its teammate", async () => {
-    // THE MUTANTS: the list left on its own tab only; a row that does nothing; Add teammate dropped.
+  it("General carries the space's identity and the delete, and no team", async () => {
+    // THE MUTANT (ask 81): General and Team rendering the same content.
     const { store } = await mount(team);
     await act(() => store.getState().refreshTeammates());
+    expect(screen.getByRole("textbox", { name: "Space name" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Profile" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete space…" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Reviewer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add teammate" })).toBeNull();
+  });
+
+  it("Team lists access and the teammates, with Add teammate, and none of General's fields", async () => {
+    const { store } = await mount(team);
+    await act(() => store.getState().refreshTeammates());
+    fireEvent.click(screen.getByRole("radio", { name: "Team" }));
     const row = await screen.findByRole("button", { name: "Open Reviewer" });
     expect(row).toHaveTextContent("Reads every diff before it ships");
-    expect(screen.getByRole("textbox", { name: "Space name" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Team" })).toBeInTheDocument();
+    expect(screen.getByText("Team access")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Space name" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete space…" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add teammate" }));
     expect(store.getState().sheet).toEqual({ kind: "teammate", spaceId: "s1" });
   });
+});
 
-  it("opens the same page from the Team tab, which is where the sidebar's Team header lands", async () => {
-    const { store } = await mount(team);
-    await act(() => store.getState().refreshTeammates());
-    act(() => store.getState().setSpacePageTab("s1", "team"));
-    expect(await screen.findByRole("button", { name: "Open Reviewer" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Space name" })).toBeInTheDocument();
+describe("SpacePage · the nav", () => {
+  it("lists the pages, with Sessions and Tasks under Work, and no page per merged section", async () => {
+    await mount();
+    const rail = screen.getByRole("group", { name: "Space page section" });
+    expect(within(rail).getAllByRole("radio").map((r) => r.closest("label")!.textContent))
+      .toEqual(["General", "Team", "Memory", "Skills", "Connections", "Environment", "Sessions", "Tasks"]);
+    expect(within(rail).getByText("Work")).toBeInTheDocument();
+  });
+
+  it("an opener that names a merged section lights its page and shows that section", async () => {
+    // THE MUTANTS: an old tab id (worktrees, sandbox) lighting nothing, or rendering an empty page.
+    const { store } = await mount();
+    act(() => store.getState().setSpacePageTab("s1", "worktrees"));
+    expect(screen.getByRole("radio", { name: "Sessions" })).toBeChecked();
+    expect(screen.getByRole("region", { name: "Worktrees" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "History" })).toBeInTheDocument();
+    act(() => store.getState().setSpacePageTab("s1", "sandbox"));
+    expect(screen.getByRole("radio", { name: "Environment" })).toBeChecked();
+    expect(screen.getByRole("heading", { level: 2, name: "Environment" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Scripts" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Sandbox" })).toBeInTheDocument();
   });
 });

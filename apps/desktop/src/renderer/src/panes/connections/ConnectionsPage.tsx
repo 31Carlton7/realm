@@ -141,8 +141,8 @@ export function ConnectionsPage({ item }: PaneProps) {
   const group = (title: string, rows: ConnectionEntry[], compact: boolean) => rows.length > 0 && (
     <>
       <div className="cx-sec">{title}</div>
-      {compact ? rows.map((e) => <Row key={e.server.id} e={e} space={space} open={e.server.id === openId} compact onOpen={() => setOpenId(e.server.id)} onAct={act} />)
-        : <div className="cx-card">{rows.map((e) => <Row key={e.server.id} e={e} space={space} open={false} onOpen={() => setOpenId(e.server.id)} onAct={act} />)}</div>}
+      {compact ? rows.map((e) => <ConnectionRow key={e.server.id} e={e} space={space} open={e.server.id === openId} compact onOpen={() => setOpenId(e.server.id)} onAct={act} />)
+        : <div className="cx-card">{rows.map((e) => <ConnectionRow key={e.server.id} e={e} space={space} open={false} onOpen={() => setOpenId(e.server.id)} onAct={act} />)}</div>}
     </>
   );
   const needsShown = shown.filter((e) => e.status.needsYou);
@@ -234,7 +234,7 @@ function SideRow({ on, icon, label, n, dot, lead, onClick }: { on: boolean; icon
 
 /** One row of the list: the mark with its status dot, the name and a plain line, then the one action
  *  a problem has (or where the connection is available), then a chevron. Opening it is the row. */
-function Row({ e, space, open, compact = false, onOpen, onAct }: { e: ConnectionEntry; space: { name: string; color: string }; open: boolean; compact?: boolean; onOpen: () => void; onAct: (e: ConnectionEntry) => void }) {
+export function ConnectionRow({ e, space, open, compact = false, onOpen, onAct }: { e: ConnectionEntry; space: { name: string; color: string }; open: boolean; compact?: boolean; onOpen: () => void; onAct: (e: ConnectionEntry) => void }) {
   const { status } = e;
   const every = reachOf(e.server) === "every";
   return (

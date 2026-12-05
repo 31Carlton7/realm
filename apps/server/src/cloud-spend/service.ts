@@ -6,7 +6,7 @@ import {
   type CloudCredit, type CloudCreditProviderId, type CloudMachine, type CloudProviderReading, type CloudSpendFigure,
   type CloudSpendProviderId, type CloudSpendSnapshot,
 } from "@realm/contracts";
-import { awsAccountId, awsBudgetSpend, awsCostExplorerSpend, awsInstances, awsRegions, type Fetch } from "./aws";
+import { COST_EXPLORER_NOT_READY, awsAccountId, awsBudgetSpend, awsCostExplorerSpend, awsInstances, awsRegions, type Fetch } from "./aws";
 import { readAwsCredentials } from "./aws-credentials";
 import { blaxelAccountId, blaxelSandboxes, blaxelSpend, readBlaxelKey } from "./blaxel";
 import { billingExportAwaitingTable, findBillingTable, gcpBillingAccount, gcpBillingSpend, gcpInstances, invoiceMonth, type GcpBillingAccount } from "./gcp";
@@ -294,6 +294,8 @@ export class CloudSpendService {
       reading.spend = explorer.value;
     } else if (budget.status === "fulfilled" && budget.value) {
       reading.spend = budget.value;
+    } else if (explorer.status === "rejected" && message(explorer.reason) === COST_EXPLORER_NOT_READY) {
+      reading.spendNote = COST_EXPLORER_NOT_READY;
     } else if (budget.status === "fulfilled") {
       reading.spendNote = explorer.status === "rejected"
         ? `Cost Explorer could not be read (${message(explorer.reason)}), and the account has no cost budget to fall back on.`
