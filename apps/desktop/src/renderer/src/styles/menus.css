@@ -79,6 +79,10 @@
    Dimmer than the label because it qualifies the choice rather than naming it. Menu-scoped: the
    model chip's own `.chip-effort` suffix is scoped to `.model-chip` and styles nothing out here. */
 .menu-hint { color: var(--ink-3); }
+/* A row that opens a submenu: the choice in force at its end, then the arrow that says more is beside it. */
+.menu-value { flex: none; margin-left: auto; color: var(--ink-2); }
+.menu-chevron { flex: none; color: var(--ink-3); }
+.menu-label + .menu-chevron { margin-left: auto; }
 
 /* ── Mention picker (prompter, W4): @-completion over the space's enabled skills ── */
 /* Same raised-surface language as .menu; rows echo .mp-row but focus never enters — the highlight is

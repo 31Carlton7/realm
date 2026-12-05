@@ -60,6 +60,7 @@ import { draftRun, withOptions } from "../panes/session/draft-run";
 import { usableModel } from "../panes/session/model-catalog";
 import { allowlistKey, getBrowserBridges, parseAllowlist } from "../panes/browser/browser-client";
 import { SIDEBAR_WIDTH, clampSidebarWidth } from "../components/sidebar/sidebar-width";
+import { isSessionGrouping, type SessionGrouping } from "../components/sidebar/session-grouping";
 import type { SettingsTab } from "../panes/settings/settings-index";
 import { DEFAULT_VOICE_PREFS, VOICE_PREFS_KEY, readVoicePrefs, type VoicePrefs } from "../voice/voice-prefs";
 import type { AskAnswers, DictationCleanResult } from "@realm/contracts";
@@ -1272,8 +1273,11 @@ export type AppState = TeammatesSlice & {
   /** Which lens the sidebar's list wears: the space on screen, or every session of the profile by time
    *  (`ui.sidebarLens`). */
   sidebarLens: "spaces" | "recent";
+  /** What the space's sessions are grouped by under the column's title (`ui.sidebarGroupBy`). */
+  sessionGrouping: SessionGrouping;
   hydrateSidebarPrefs(): Promise<void>;
   setSidebarLens(lens: "spaces" | "recent"): Promise<void>;
+  setSessionGrouping(grouping: SessionGrouping): Promise<void>;
   /** The space whose name the column's title is being edited for, from a tile's Rename… or the
    *  title's own menu. Null when nothing is being renamed. */
   renamingSpaceId: string | null;
@@ -5912,16 +5916,23 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       sidebarLens: "spaces",
       renamingSpaceId: null,
       renameSpaceInColumn(spaceId) { set({ renamingSpaceId: spaceId }); },
+      sessionGrouping: "project",
       async hydrateSidebarPrefs() {
         const before = get().sidebarLens;
-        const lens = await api.getSetting("ui.sidebarLens");
-        // Anything but the two words reads as the resting state. A choice made while the setting was
-        // being read wins over what it said.
+        const beforeGrouping = get().sessionGrouping;
+        const [lens, grouping] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy")]);
+        // Anything but the words it knows reads as the resting state. A choice made while the setting
+        // was being read wins over what it said.
         if (get().sidebarLens === before) set({ sidebarLens: lens === "recent" ? "recent" : "spaces" });
+        if (get().sessionGrouping === beforeGrouping) set({ sessionGrouping: isSessionGrouping(grouping) ? grouping : "project" });
       },
       async setSidebarLens(lens) {
         set({ sidebarLens: lens });
         await api.setSetting("ui.sidebarLens", lens);
+      },
+      async setSessionGrouping(grouping) {
+        set({ sessionGrouping: grouping });
+        await api.setSetting("ui.sidebarGroupBy", grouping);
       },
       // ——— end Plan 27 ———
       async setConfirmDelete(v) {
