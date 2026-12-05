@@ -3,6 +3,7 @@ import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { Menu, type MenuItem } from "./Menu";
 import { acceleratorFor, menuLabelText } from "./native-menu";
+import { FileManagerMark, fileManagerRowIcon, loadFileManagerIcon, resetFileManagerIcon } from "./FileManagerMark";
 
 type Bridge = { popupMenu: ReturnType<typeof vi.fn>; closeMenu: ReturnType<typeof vi.fn> };
 const install = (answers: (string | null)[]): Bridge => {
@@ -90,6 +91,30 @@ describe("Menu as an OS menu", () => {
       { label: "Add", enabled: false },
       { id: "1", label: "Files…", enabled: true, toolTip: "Attach to this message" },
     ]);
+  });
+
+  /* THE mutant: the Finder's face sent as a glyph, which main draws as a one-ink template. */
+  it("sends the file manager's icon as a picture in its own colours, and no icon where there is none", async () => {
+    const face = "data:image/png;base64,FINDER";
+    const rows = async (read: string | null) => {
+      resetFileManagerIcon();
+      const bridge = install([null]);
+      Object.assign(window.realm, { files: { fileManagerIcon: vi.fn(async () => read) } });
+      loadFileManagerIcon();
+      await act(async () => {});
+      const onClose = vi.fn();
+      render(<Menu items={[{ label: "Reveal", ...fileManagerRowIcon(), onSelect: () => {} }, { label: "Show", icon: <FileManagerMark fallback={null} />, onSelect: () => {} }]}
+        onClose={onClose} at={{ x: 0, y: 0 }} />);
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+      cleanup();
+      return bridge.popupMenu.mock.calls[0]![0];
+    };
+    expect(await rows(face)).toEqual([
+      { id: "0", label: "Reveal", enabled: true, icon: face, iconColor: true },
+      { id: "1", label: "Show", enabled: true, icon: face, iconColor: true },
+    ]);
+    expect(await rows(null)).toEqual([{ id: "0", label: "Reveal", enabled: true }, { id: "1", label: "Show", enabled: true }]);
+    resetFileManagerIcon();
   });
 
   it("closes without running anything when nothing was picked", async () => {

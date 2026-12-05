@@ -12,6 +12,7 @@ import type { PaneProps } from "../registry";
 import { UnifiedPatch as Patch } from "./PatchView";
 import { KIND_ICON, KIND_LABEL, changeKindOf, changePhrase, groupByKind, whatOf, type ChangeKind } from "./what-changed";
 import { capabilities } from "../../platform";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 /** Directory dim, basename bright: the hierarchy comes from the type tier, not from a second line. */
 function PathLabel({ path }: { path: string }) {
@@ -542,7 +543,7 @@ function NoRepository({ cwd }: { cwd: string }) {
     // `media.reveal`: this is a DIRECTORY, and the media gate admits only what a media element can
     // decode, so the button used to do nothing at all.
     <EmptyState icon="folder" title={name} path={cwd}
-      actions={<button type="button" className="btn" onClick={() => { void window.realm?.files?.reveal?.(cwd); }}>Reveal in {capabilities().fileManager}</button>}>
+      actions={<button type="button" className="btn" onClick={() => { void window.realm?.files?.reveal?.(cwd); }}><FileManagerMark fallback={null} />Reveal in {capabilities().fileManager}</button>}>
       There is no git repository here, so there is nothing to diff.
     </EmptyState>
   );

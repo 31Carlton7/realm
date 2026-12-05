@@ -6,6 +6,7 @@ import { Menu } from "../../components/Menu";
 import { MoveScopeConfirm } from "../../components/scoped/ScopeGroups";
 import { Markdown } from "../session/Markdown";
 import { useApp } from "../../state/store";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 /**
  * One skill, read.
@@ -144,7 +145,7 @@ function SkillHeader({ spaceId, detail }: { spaceId: string; detail: SkillDetail
       <p className="skill-head-desc">{sk.description || "This skill's frontmatter carries no description."}</p>
       <div className="skill-head-controls">
         <button type="button" className="btn btn-quiet" onClick={() => void window.realm?.files?.reveal?.(dir)}>
-          <Icon name="folder" size={14} /> Show in Finder
+          <FileManagerMark size={14} /> Show in Finder
         </button>
         {/* Invalid skills carry no switch, for the reason the row states: they are never handed to an
             agent whatever the flag says, and a switch that does nothing would claim otherwise. */}

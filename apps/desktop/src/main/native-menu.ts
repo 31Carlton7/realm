@@ -26,6 +26,8 @@ export type NativeMenuItem =
       toolTip?: string;
       /** A PNG data URL, drawn as a template image in the menu's own ink. */
       icon?: string;
+      /** The icon keeps its own colours: an app's icon, not a glyph. */
+      iconColor?: boolean;
       submenu?: NativeMenuItem[];
     };
 
@@ -69,9 +71,9 @@ export function clipMenuLabel(label: string): string {
 const isSeparator = (row: Record<string, unknown>): boolean => row.type === "separator" || row.separator === true;
 
 /** 2x and a template image: 16pt in the menu's own ink, not a 32pt black glyph. */
-function templateIcon(dataUrl: string): NativeImage {
+function menuIcon(dataUrl: string, template: boolean): NativeImage {
   const image = nativeImage.createFromBuffer(Buffer.from(dataUrl.slice(ICON_PREFIX.length), "base64"), { scaleFactor: 2 });
-  image.setTemplateImage(true);
+  image.setTemplateImage(template);
   return image;
 }
 
@@ -105,7 +107,7 @@ export function menuTemplate(items: unknown, pick: (id: string) => void, depth =
     }
     if (typeof row.toolTip === "string" && row.toolTip.trim() !== "") item.toolTip = row.toolTip.slice(0, TOOLTIP_MAX);
     if (typeof row.icon === "string" && row.icon.startsWith(ICON_PREFIX) && row.icon.length <= ICON_MAX) {
-      try { item.icon = templateIcon(row.icon); } catch { /* an icon that will not decode is a row without one */ }
+      try { item.icon = menuIcon(row.icon, row.iconColor !== true); } catch { /* an icon that will not decode is a row without one */ }
     }
     if (id !== null) item.click = () => pick(id);
     out.push(item);

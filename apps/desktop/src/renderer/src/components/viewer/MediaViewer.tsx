@@ -11,6 +11,7 @@ import { downloadPdfItems, removeFromLibraryItem } from "../file-menu";
 import { useFileDrop } from "../use-file-drop";
 import { ViewerChat } from "./ViewerChat";
 import { ViewerStage, typingIn } from "./ViewerStage";
+import { FileManagerMark } from "../FileManagerMark";
 
 /** What main said about the file on show. `null` is "not there"; facts of null are a renderer with no
  *  bridge to ask, which shows the file rather than calling it gone. */
@@ -268,11 +269,9 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
                 <Icon name="focusPane" size={16} />
               </button>
             )}
-            {/* Realm's folder, at the weight of the glyphs beside it. Finder's own icon is a full-colour
-                face, and in a row of quiet marks it was the one that shouted. */}
             <button type="button" className="icon-btn" aria-label="Reveal in Finder" title="Reveal in Finder"
               onClick={() => { void window.realm?.files?.reveal?.(file.path); }}>
-              <Icon name="folder" size={16} />
+              <FileManagerMark />
             </button>
             <button type="button" className="icon-btn" aria-label="Save a copy…" title="Save a copy…"
               onClick={() => { void window.realm?.files?.saveCopy?.(file.path); }}>
