@@ -87,6 +87,7 @@ function MacAccessSection() {
 
   return (
     <div className="mac-access-field" data-setting="mac-apps">
+      <div className="sp-sec"><span className="t">Apps on this Mac</span></div>
       <div className="sp-lede" title={`macOS grants these to ${status.host.name}, once, for every session: granting here is what stops an agent from stalling mid-task to ask you for them.`}>
         <span>What agents can reach through the <code>mac</code> command: Calendar, Mail, Messages, Notes and the rest.</span>
       </div>
