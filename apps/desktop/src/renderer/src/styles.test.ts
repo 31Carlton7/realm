@@ -1466,7 +1466,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const modelMenu = new Set(['html[data-mode="dark"] .model-picker']);
     const transcript = [
       ":root .session-pane .transcript-col :is(.md-code, .edit-summary)",
-      ":root .session-pane .transcript-col .md-table",
       ":is(.subagent-view, .transcript-col) .tool-body",
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
@@ -3540,8 +3539,7 @@ describe("dividers", () => {
     // The picker's foot has no rule of its own: its seams are the `.hr` rules between its sections.
     for (const sel of [".permission-footer", ".question-footer", ".spaces-foot"])
       expect(bodiesFor(sel).join(" "), sel).toMatch(/border-top: var\(--hairline-w\) solid/);
-    // A table's rules ARE its structure, and the sidebar's edge is the app's one column boundary.
-    expect(bodiesFor(".md-table tr:has(> td) + tr > td").join(" ")).toContain("var(--hairline-w)");
+    // The sidebar's edge is the app's one column boundary.
     expect(bodiesFor(".usage-table th").join(" ")).toContain("border-bottom: var(--hairline-w) solid");
     /* The sidebar's rule is gone with the edge it divided. It was a full-height column flush to the
        window with a line down its right side — the shape of a panel bolted on. It floats now, inset
@@ -6316,7 +6314,7 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
 
   it("the check sees the rules it guards", () => {
     // A selector pattern that matched nothing would pass the check above by default.
-    for (const sel of [".md code", ".md-code", ".md-table", ".md-table th", ".md-table-tools", ".md .md-callout", ".ui-block",
+    for (const sel of [".md code", ".md-code", ".md-table", ".md-table th", ".md .md-callout", ".ui-block",
       ".documents-rich-surface code", ".documents-rich-surface pre", ".md a[data-footnote-ref]"]) {
       expect(MARKDOWN.test(sel), sel).toBe(true);
       expect(bodiesFor(sel).flatMap(fills), `${sel} has no fill to check`).not.toEqual([]);
@@ -6324,11 +6322,12 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
   });
 
   /* The owner, 12-04: tables in a session "look pretty messed up", their corners and scrollbar track
-     "all out of place". One card for the transcript and a document: the transcript's face on the card
-     curve, clipped on that same curve, a --fill-2 head and hairline rows (42-transcript-elements).
-     THE mutants: the painter back on a table (its fill and the scroll clip on two curves), a stripe
-     back, a document's table styled on its own, or the head see-through again. */
-  it("a table is one card on one curve, with a --fill-2 head and no stripes, in the transcript and a document", () => {
+     "all out of place". One card for the transcript and a document, clipped on its own curve, with a
+     --fill-2 head (42-transcript-elements). 12-05: the rows were too dark beside the theme, and should
+     alternate. THE mutants: the painter back on a table (its fill and the scroll clip on two curves),
+     the stripe gone, the darker transcript face back, a document's table styled on its own, or the
+     head see-through again. */
+  it("a table is one card on one curve, on a card's fill, with a --fill-2 head and striped rows", () => {
     const decl = (sel: string, prop: string) =>
       bodiesFor(sel).flatMap((b) => [...b.matchAll(new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`, "g"))].map((m) => m[1]!.trim())).at(-1);
     expect(decl(".md-table", "border-radius")).toBe("var(--sq-lg)");
@@ -6337,13 +6336,15 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(decl(".md-table", "box-shadow")).toBe("var(--tx-edge)");
     const tableRules = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table(?![\w-])|\.documents-rich-surface (table|th|tr)/.test(sel)));
     expect(tableRules.filter((r) => r.body.includes("paint(rl-squircle)")).map((r) => partsOf(r).join(", "))).toEqual([]);
-    expect(tableRules.filter((r) => /nth-child\((even|odd)\)/.test(partsOf(r).join(" "))).map((r) => partsOf(r).join(", "))).toEqual([]);
+    const stripes = tableRules.filter((r) => /nth-child\((even|odd)\b/.test(partsOf(r).join(" ")));
+    expect(stripes.map((r) => partsOf(r).join(", "))).toEqual([".md-table tr:nth-child(even of :has(> td)) > td"]);
+    expect(stripes[0]!.body).toMatch(/background: var\(--fill-1\)/);
     expect(RULES.filter((r) => partsOf(r).some((sel) => /\.documents-rich-surface (table|th\b|tr)/.test(sel))).map((r) => partsOf(r).join(", "))).toEqual([]);
     // The head: the band above the scroller and the pinned cells are the same --fill-2, and the cells
     // stand on the card's face at full strength so a row passing under them never reads through.
     expect(decl(".md-table", "--md-table-head")).toBe("linear-gradient(var(--fill-2), var(--fill-2))");
-    expect(decl(".md-table", "background")).toBe("var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--tx-face)");
-    expect(decl(".md-table th", "background")).toBe("var(--md-table-head), var(--tx-face-solid)");
+    expect(decl(".md-table", "background")).toBe("var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--fill-1-solid)");
+    expect(decl(".md-table th", "background")).toBe("var(--md-table-head), var(--fill-1-solid)");
     expect(decl(".md-table th", "position")).toBe("sticky");
   });
 
@@ -6375,8 +6376,15 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(decl(".md-table", "padding-block")).toBe("var(--md-table-inset)");
     expect(decl(".md-table", "--md-table-inset")).toBe(`calc(${decl(".md-table", "border-radius")} / 2)`);
     expect(decl(".md-table", "overflow")).toBe("hidden");
-    const square = RULES.filter((r) => partsOf(r).some((sel) => /\.md-scroll(?![\w-])/.test(sel)) && /border-radius|background/.test(r.body));
+    // Its own bar's thumb may be rounded; the box that scrolls may not.
+    const square = RULES.filter((r) => partsOf(r).some((sel) => /\.md-scroll(?![\w-])/.test(sel) && !sel.includes("::-webkit-scrollbar")) && /border-radius|background/.test(r.body));
     expect(square.map((r) => partsOf(r).join(", ")), "the table's scroller is rounded or filled again").toEqual([]);
+    // A classic bar (12-05: "the scrollbars don't fit naturally") is thin, starts under the pinned
+    // head and stops short of the curve at both ends.
+    const bar = ":root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar";
+    expect(bodiesFor(bar).join(" ")).toContain("width: 8px; height: 8px");
+    expect(bodiesFor(`${bar}-track:vertical`).join(" ")).toContain(`margin-block: ${decl(".md-table th", "height")} 0`);
+    expect(bodiesFor(`${bar}-track:horizontal`).join(" ")).toContain("margin-inline: var(--md-table-inset)");
     // A drawn block's source while edited is the one bare pre: inset by a transparent border.
     expect(decl(".documents-rich-surface .ui-block-node-code", "border-width")).toBe("10px 12px");
     expect(decl(".documents-rich-surface .ui-block-node-code", "padding")).toBe("0");
@@ -6394,8 +6402,10 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(bodiesFor(".md-table td[data-prose]").join(" ")).toContain("min-width: 24ch");
     const broken = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table(?![\w-])/.test(sel)) && /word-break|overflow-wrap: (anywhere|break-word)/.test(r.body));
     expect(broken.map((r) => partsOf(r).join(", "))).toEqual([]);
-    // The toolbar sits over the head's right end, so the last head keeps that width clear.
-    expect(bodiesFor('.md-table tr:first-child > th:last-child:not([align="right"])').join(" ")).toContain("padding-right: 76px");
+    // The toolbar is a row of its own over the card (table-tools.test.tsx), so no head reserves room
+    // for it and nothing lays it over the head. Mutant: the toolbar positioned back into the card.
+    expect(bodiesFor(".md-table-tools").join(" ")).not.toMatch(/position: absolute/);
+    expect(RULES.filter((r) => partsOf(r).some((sel) => /th:last-child/.test(sel) && sel.includes(".md-table"))).map((r) => partsOf(r).join(", "))).toEqual([]);
     const rowPseudo = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table\b.*tr(:[\w-]+(\([^)]*\))?)*::?(before|after)/.test(sel)));
     expect(rowPseudo.map((r) => partsOf(r).join(", "))).toEqual([]);
   });

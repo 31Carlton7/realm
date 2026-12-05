@@ -1859,20 +1859,23 @@ state change.
   ink at low alpha (`--stripe`), so the pane under them shows through at whatever the person set it
   to, and over their picture; a surface colour there is a patch of another ground on a pane they
   thinned. A table is the one exception: it is one card wherever it is
-  drawn, in the transcript, in a document and across Expand's sheet, on the transcript's own face
-  (42-transcript-elements), because a table read beside a code block and a changed-files card is a
-  peer of theirs. Its corner and its clip are one curve, so what scrolls is cut where the face is
-  drawn; its head is a `--fill-2` band and its rows are hairlines inset from both ends, never
-  stripes. The scroller stands half the curve in from the card's top and foot, so its bars never
-  reach a corner, and the band it leaves wears the head's tint. The pinned head is the card's face
+  drawn, in the transcript, in a document and across Expand's sheet (42-transcript-elements),
+  because a table read beside a code block and a changed-files card is a peer of theirs. Its face is
+  a card's fill laid solid on the canvas, a step off the theme's ground: the transcript's darker face
+  under it read as a hole in the pane (the owner, 12-05: the rows were "too dark"). Its corner and
+  its clip are one curve, so what scrolls is cut where the face is drawn; its head is a `--fill-2`
+  band and every other row takes a `--fill-1` stripe, which is the rows' only boundary (12-05:
+  "alternate the row colours"). The scroller stands half the curve in from the card's top and foot,
+  so its bars never reach a corner, and the band it leaves wears the head's tint. A classic bar is
+  thin, starts under the pinned head and stops short of the curve. The pinned head is the card's face
   at full strength under that tint, because a row passing under a see-through head reads through it
   (the owner, 12-04: the head "overlaps" a row). No word in a head or a cell is ever broken, not at a
   hyphen either: a short cell such as a time or a region stays on one line, prose wraps between its
   words, columns grow to fit, and a table too wide for its column scrolls sideways. A row's rule is
   drawn by its cells, never by a pseudo-element on the row, which the table lays out as one more cell
   and shifts the body a column right. Its toolbar (Expand, Copy as Markdown or CSV) shows under the
-  pointer in the head's corner, and the last head keeps its width clear so a column's name is never
-  under it. A document's code block is the transcript's panel, its language and copy over the code
+  pointer in a row of its own over the card's right end, outside the card: laid in the head's
+  corner, its buttons covered the last column's name (the owner, 12-05: "move them to the side"). A document's code block is the transcript's panel, its language and copy over the code
   and the same theme colours, so a fence reads alike in both.
   `styles.test.ts` fails a markdown rule that fills with an opaque token.
 - Charts exist only when a relationship is faster to see than read. Direct-label when possible and

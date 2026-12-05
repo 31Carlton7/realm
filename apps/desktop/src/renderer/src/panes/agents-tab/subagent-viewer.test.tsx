@@ -286,7 +286,10 @@ describe("where the viewer has nothing to draw", () => {
     const view = await viewer("Sub-agent");
     expect(within(view).getByRole("heading", { name: "Nothing left to show" })).toBeInTheDocument();
     // Mutant: the bare line with no way out but the head's chevron.
-    fireEvent.click(within(view).getByText("Back to sub-agents", { selector: ".empty-state button" }));
+    const back = within(view).getByText("Back to sub-agents", { selector: ".empty-state button" });
+    // The owner, 12-05: the empty view's one action is the primary button other empty states use.
+    expect(back).toHaveClass("btn", "primary");
+    fireEvent.click(back);
     await waitFor(() => expect(store.getState().agentsShown.se1).toBeUndefined());
   });
 });

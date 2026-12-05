@@ -1116,7 +1116,7 @@ describe("markdown + summaries", () => {
   });
   it("wraps tables in an .md-scroll container so a wide table scrolls itself, not the transcript (A-M1)", () => {
     const html = renderMarkdown("| a | b |\n| --- | --- |\n| 1 | 2 |");
-    expect(html).toMatch(/<div class="md-table"><div class="md-table-tools"[^>]*>.*<\/div><div class="md-scroll"><table>/);
+    expect(html).toMatch(/<div class="md-table-frame"><div class="md-table-tools"[^>]*>.*<\/div><div class="md-table"><div class="md-scroll"><table>/);
     expect(html.match(/<table>/g)).toHaveLength(1); // wrapped in place, not duplicated
     expect(renderMarkdown("no tables here")).not.toContain("md-scroll");
   });
