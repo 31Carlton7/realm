@@ -167,6 +167,7 @@ function EngineTile({ kind, onOpen }: { kind: AgentKind; onOpen: () => void }) {
       data-setting={offered ? `engine:${kind}` : undefined}>
       <button type="button" className="sp-engine-open" aria-haspopup="dialog" onClick={onOpen}>
         <span className="top">
+          {/* off-ladder: the engine's logo is sized by its tile, a size above the ladder's 20. */}
           <Icon name={meta.icon} size={28} colored />
           {job?.state === "running"
             ? <Spinner size={12} />
@@ -202,6 +203,7 @@ function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }
     <Sheet title={meta.label} onClose={onClose} width={480}>
       <div className="sp-engine-sheet">
         <div className="sp-engine-sum">
+          {/* off-ladder: the engine's logo is the subject of its sheet's summary, not a row glyph. */}
           <Icon name={meta.icon} size={32} colored />
           <span className="txt">
             <span className="st"><span className="sp-dot" data-state={state} aria-hidden="true" />{STATE_LABEL[state]}</span>
