@@ -5,6 +5,9 @@ import { useApp } from "../../state/store";
 import { AppIcon, COMPUTER_GRANT_IDS, TCC_STATE_LABEL } from "./SettingsShared";
 import { FileManagerMark } from "../../components/FileManagerMark";
 
+/** British English for its list without a serial comma: "A, B and C". */
+const labelList = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
 export function PermissionsTab() {
   return (
     <div className="form sp-perms">
@@ -111,7 +114,7 @@ function MacAccessSection() {
               {promptable.length === 0
                 ? "Every capability macOS can be asked about has been asked about."
                 : "macOS puts up its own dialog for each, one at a time."}
-              {settingsOnly.length > 0 && ` ${settingsOnly.map((r) => r.label).join(", ")} can't be asked for at all and stay for System Settings.`}
+              {settingsOnly.length > 0 && ` ${labelList.format(settingsOnly.map((r) => r.label))} can't be asked for here; turn ${settingsOnly.length === 1 ? "it" : "them"} on in System Settings.`}
             </div>
           </div>
           <button type="button" className="sp-btn secondary" disabled={busy || promptable.length === 0}
