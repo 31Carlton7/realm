@@ -6124,6 +6124,21 @@ describe("dictation in the prompter", () => {
     expect(blocksAfter("@media (prefers-reduced-motion: reduce)").join(" ").replace(/\s+/g, " "))
       .toContain(".composer-actions .composer-dictate, .composer-dictate > *, .dictate-bar { transition: none; }");
   });
+
+  it("edges the listening card in the pill's red, a hairline in every layout, with its glow inside the card only", () => {
+    const listening = (sel: string) => bodiesFor(sel).join(" ");
+    // THE MUTANTS: one layout left on the accent or the focus edge, or the bare --red meant for text.
+    expect(tokensCss).toContain("--shadow-listening-edge: inset 0 0 0 var(--hairline-w) var(--danger-fill);");
+    expect(listening(".composer-dock .composer[data-listening]")).toContain("box-shadow: var(--shadow-listening-edge), var(--shadow-listening-glow)");
+    expect(listening(":root[data-squircle] .composer-dock .composer[data-listening]")).toMatch(/--sq-ring: var\(--danger-fill\); --sq-ring-w: var\(--hairline-w\)/);
+    expect(listening('.composer-dock[data-layout="lifted"] .composer[data-listening]')).toContain("outline: var(--hairline-w) solid var(--danger-fill)");
+    // Inside the edge, and pulled in by its spread, so nothing reaches past the card as a halo.
+    expect(tokensCss).toMatch(/--shadow-listening-glow: inset 0 0 \d+px -\d+px color-mix\(in oklch, var\(--danger-fill\)/);
+    // Every layout keeps the glow: the squircle and lifted rules replace the card's shadow, so each names it.
+    for (const r of RULES.filter((x) => partsOf(x).some((sel) => sel.includes("[data-listening]") && sel.includes(".composer")))) {
+      expect(r.body, partsOf(r).join(", ")).toContain("var(--shadow-listening-glow)");
+    }
+  });
 });
 
 describe("a picture in the Documents pane", () => {
