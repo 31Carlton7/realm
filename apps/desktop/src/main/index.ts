@@ -72,7 +72,8 @@ import { agentHome, agentShellOnOwnersHome, agentUserData, installQuietWindows, 
 import { bringForward, panelIsKey, raiseBy, type RaiseBy } from "./bring-forward";
 import { ListeningMark, MeetingListening, listeningDot } from "./listening-mark";
 import { materialShapes, panelMaterial, type PageShape } from "./panel-material";
-import { ASSISTANT_MATERIAL, ASSISTANT_PANEL_SIZE, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QUICK_CHAT_SURFACE, QuickChatPanel, QuickChatShortcut, assistantPanelFit, assistantPanelPlace, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw } from "./quick-chat-panel";
+import { ASSISTANT_MATERIAL, ASSISTANT_PANEL_SIZE, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QUICK_CHAT_SURFACE, QuickChatPanel, QuickChatShortcut, assistantPanelFit, assistantPanelPlace, blurDismisses, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw } from "./quick-chat-panel";
+import { windowsAboveOrdinary } from "./window-list";
 import { PasskeyBroker } from "./passkeys";
 import { DesktopNotifier, type DesktopNotificationInput } from "./notify";
 import { applyReducedMotion } from "./reduced-motion";
@@ -988,6 +989,9 @@ ipcMain.on("quick-chat-panel:shapes", (e, payload: unknown) => {
   if (!Array.isArray(shapes) || typeof width !== "number" || typeof height !== "number") return;
   material.setShapes(win.getNativeWindowHandle(), materialShapes(shapes as PageShape[], height, width), panelAssistant ? ASSISTANT_MATERIAL : "popover");
 });
+// The empty bar lost the keyboard: whether that puts it away, or a screenshot is being framed over it.
+ipcMain.handle("quick-chat-panel:blur-dismisses", (e): Promise<boolean> | boolean =>
+  e.sender === quickChatPanel.window()?.webContents ? blurDismisses(windowsAboveOrdinary, app.getName()) : true);
 // Only the panel's own page puts it away: Escape there, or its chat being deleted.
 ipcMain.on("quick-chat-panel:hide", (e) => { if (e.sender === quickChatPanel.window()?.webContents) quickChatPanel.close(); });
 // "Open" on a chat the panel saved to a space: the session opens in a Realm window, as one picked

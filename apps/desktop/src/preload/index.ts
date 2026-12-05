@@ -62,6 +62,8 @@ contextBridge.exposeInMainWorld("realm", {
     fit: (height: number): void => ipcRenderer.send("quick-chat-panel:fit", height),
     /** Cut the panel's material to these shapes, measured in a viewport this size. */
     shapes: (payload: { shapes: unknown[]; width: number; height: number }): void => ipcRenderer.send("quick-chat-panel:shapes", payload),
+    /** The panel lost the keyboard: whether that puts the empty bar away (false while a screenshot is framed). */
+    blurDismisses: (): Promise<boolean> => ipcRenderer.invoke("quick-chat-panel:blur-dismisses"),
     /** Whether the panel was opened while its page loaded, rather than made ahead of a press. */
     opening: (): Promise<boolean> => ipcRenderer.invoke("quick-chat-panel:opening"),
     /** The panel has just been opened, with the keyboard or without it. */
