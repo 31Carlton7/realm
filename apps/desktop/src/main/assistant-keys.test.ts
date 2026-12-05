@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ASSISTANT_CHORDS, type AssistantPageAction } from "@realm/contracts";
-import { AssistantKeys, onPageGone, PageInbox } from "./assistant-keys";
+import { AssistantKeys, onPageGone, PageInbox, pageShowsAssistant } from "./assistant-keys";
 import { CHORD_KEY_CODES, type ChordKey } from "./realm-keys";
 
 function rig(opts: { open?: boolean; listening?: boolean; shown?: boolean; takesTyping?: boolean } = {}) {
@@ -176,6 +176,13 @@ describe("the assistant's chords", () => {
     open.press(".");
     expect(open.calls).toEqual(["move -1", "move 1"]);
     expect(open.sent).toEqual([]);
+  });
+});
+
+describe("pageShowsAssistant", () => {
+  it("is every action that turns the page to the assistant: all but the chat and scrolling", () => {
+    const actions: AssistantPageAction[] = ["toggle", "listen", "answer", "type", "autoStart", "chat", "scrollDown", "scrollUp"];
+    expect(actions.filter(pageShowsAssistant)).toEqual(["toggle", "listen", "answer", "type", "autoStart"]);
   });
 });
 
