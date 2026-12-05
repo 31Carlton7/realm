@@ -159,13 +159,15 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
           ) : <span className="panel-icon"><ItemIcon item={item} size={isBrowser ? 16 : 14} fallback={isBrowser ? "globe2" : undefined} /></span>)}
           {(renaming || renameArmed)
             ? <span className="panel-rename"><RenameInput item={item} onDone={() => { setRenaming(false); if (renameArmed) requestRename(null); }} /></span>
-            : tabs && !soleTab ? <PaneTabs leafId={leafId} tabs={tabs} activeId={item.id} owners={owners} onRename={() => setRenaming(true)} />
+            : tabs && !soleTab ? <PaneTabs leafId={leafId} tabs={tabs} activeId={item.id} owners={owners} onRename={() => setRenaming(true)}
+              after={filesInBar ? <span className="panel-strip-slot" ref={slotRef} /> : undefined} />
             : filesInBar ? null : (
               <button className="panel-title" title="Click to rename" aria-label={`Rename ${item.title}`}
                 onClick={() => setRenaming(true)}>{shownTitle}</button>
             )}
-          {filesInBar && tabs && !soleTab && <span className="pane-tab-run" aria-hidden="true" />}
-          {filesInBar && <span className="panel-strip-slot" ref={slotRef} />}
+          {/* The open files are tabs of the one strip, after the panel's own and before its "+";
+              with no other tab, or while a tab is renamed, they stand on their own. */}
+          {filesInBar && (!tabs || soleTab || renaming || renameArmed) && <span className="panel-strip-slot" ref={slotRef} />}
         </>
       )}
       <span className="panel-meta">{Meta ? <Meta item={item} /> : null}</span>

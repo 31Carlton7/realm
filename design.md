@@ -441,7 +441,13 @@ Rules:
   gap, so a pane's content starts where the sidebar's list does, and the strip and its corners belong
   to the window rather than to the panel, so a panel that closes leaves no band behind. The lines
   between sheets (the column's seam, a divider between panes side by side, the panel's edge) start
-  at the rim: a line through the strip is chrome ruled off from more chrome. A pane in a rounded
+  at the rim: a line through the strip is chrome ruled off from more chrome. Where one pane's strip
+  meets the next in that row, a short hairline the height of a tab's label stands on the seam
+  instead, so the eye can tell whose controls are whose without a rule cutting the row in two (the
+  owner, 12-04: "small dividers between the pane upper strips"). The side panel's tabs are in the row
+  itself, beside the window's toggles, and what the tab shows (a document's head, a page's toolbar)
+  starts right under the rim; a row of tabs of their own under the strip was a row of chrome paid
+  for twice. A pane in a rounded
   corner rounds its content to it; a native view there still draws square. Move the CHROME a step,
   not the sheet: the grounds are the ones the translucency controls are calibrated on. The rim is
   the rung lighter than both sides of it, as Codex's is (chrome 60, sheet 47, rim 65, measured).
@@ -1433,7 +1439,11 @@ state change.
   Then each tab gives up its title down to its glyph before the strip scrolls: a scrolled strip puts
   its first tab under the dissolve as a bare "…". A hidden tab's close lies over its end and shows
   only under the pointer, so it takes none of the title's width; the tab showing keeps its close and
-  the start of its name. The agents still working
+  the start of its name. A tab closes on an ×, whatever its close does, as a browser's tabs do; its
+  name and tooltip say whether it deletes (the owner, 12-04). A tab that arrives settles in; one
+  dragged along the strip opens its place as it goes, its neighbours sliding aside as Chrome's do,
+  rather than an accent bar marking a gap that is not there yet. A page's tab spins while it loads,
+  and a right-click is the tab's own menu. The agents still working
   are chips over the session's prompter, and a click on one previews it; a tab dragged to an edge is
   how something becomes part of the user's own layout.
 - A split holds as many panes as the person makes, split right or down and nested as they were made
@@ -1803,14 +1813,22 @@ state change.
   small code"). A table, inline code, a fenced block, a drawn block and a callout each fill with the
   ink at low alpha (`--stripe`), so the pane under them shows through at whatever the person set it
   to, and over their picture; a surface colour there is a patch of another ground on a pane they
-  thinned. A table is a card in the reading: the card rung's painted curve, no ring, its head and
-  every other row the same tint again, rules between rows. A row's tint that meets the card's edge
-  runs on into its curve: where the scroller stands in from the corner, the band it leaves wears the
-  tint of the row beside it, because a square tint inside a rounded card reads as square corners
-  (the owner, 11-17: "Fix the corners on the tables here"). Its pinned head is the one place the
-  pane's own canvas goes under the tint, and only while rows are scrolled up beneath it, because a
-  tint over passing rows lets them read through. A document's code block is the transcript's panel,
-  its language and copy over the code and the same theme colours, so a fence reads alike in both.
+  thinned. A table is the one exception: it is one card wherever it is
+  drawn, in the transcript, in a document and across Expand's sheet, on the transcript's own face
+  (42-transcript-elements), because a table read beside a code block and a changed-files card is a
+  peer of theirs. Its corner and its clip are one curve, so what scrolls is cut where the face is
+  drawn; its head is a `--fill-2` band and its rows are hairlines inset from both ends, never
+  stripes. The scroller stands half the curve in from the card's top and foot, so its bars never
+  reach a corner, and the band it leaves wears the head's tint. The pinned head is the card's face
+  at full strength under that tint, because a row passing under a see-through head reads through it
+  (the owner, 12-04: the head "overlaps" a row). No word in a head or a cell is ever broken, not at a
+  hyphen either: a short cell such as a time or a region stays on one line, prose wraps between its
+  words, columns grow to fit, and a table too wide for its column scrolls sideways. A row's rule is
+  drawn by its cells, never by a pseudo-element on the row, which the table lays out as one more cell
+  and shifts the body a column right. Its toolbar (Expand, Copy as Markdown or CSV) shows under the
+  pointer in the head's corner, and the last head keeps its width clear so a column's name is never
+  under it. A document's code block is the transcript's panel, its language and copy over the code
+  and the same theme colours, so a fence reads alike in both.
   `styles.test.ts` fails a markdown rule that fills with an opaque token.
 - Charts exist only when a relationship is faster to see than read. Direct-label when possible and
   keep exact values available nearby.
