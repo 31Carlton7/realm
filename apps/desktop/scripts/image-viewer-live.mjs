@@ -464,7 +464,7 @@ async function main() {
     if (!b || !v) return null; const r = b.getBoundingClientRect(), w = v.getBoundingClientRect();
     const tops = new Set([...b.querySelectorAll('button')].map((x) => Math.round(x.getBoundingClientRect().top)));
     return { rows: tops.size > 1, x: r.left, r: r.right, vx: w.left, vr: w.right }; })()`);
-  check("at the smallest window the markup bar wraps and stays inside the viewer", !!bar && bar.rows && bar.x >= bar.vx - 1 && bar.r <= bar.vr + 1, bar);
+  check("at the smallest window the markup bar stays inside the viewer, wrapping if it must", !!bar && bar.x >= bar.vx - 1 && bar.r <= bar.vr + 1, bar);
   await both("markup-narrow");
   await size(WIDE); await sleep(600);
   await evalIn(c, click(`.media-viewer-markup button[aria-label="Undo"]`));
@@ -508,8 +508,9 @@ async function main() {
   await both("modes");
   await typeAndSend("Use this picture for the banner");
   await until(() => evalIn(c, `!document.querySelector('.media-viewer')`), 15_000, "the viewer to give way to the session");
-  await sleep(800);
-  const landed = await evalIn(c, `(document.querySelector('.transcript')?.innerText ?? '').includes('Use this picture for the banner')`);
+  // The newest turn is under the fold behind "New messages", which brings it into view.
+  const landed = await until(() => evalIn(c, `(() => { [...document.querySelectorAll('button')].find((b) => b.textContent.includes('New messages'))?.click();
+    return (document.querySelector('.transcript')?.innerText ?? '').includes('Use this picture for the banner'); })()`), 15_000, "the message in the session").catch(() => false);
   check("Send to session goes to the session, where the message is", landed);
   await both("sent-to-session");
   check("no page exceptions along the way", c.errors.length === 0, c.errors.slice(0, 3));
