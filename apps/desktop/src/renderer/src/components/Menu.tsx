@@ -182,7 +182,7 @@ function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef }: MenuProps
   );
 }
 
-/** A submenu drawn in the app: where it stands, and whether the keyboard opened it (and so goes into it). */
+/** `byKey`: the keyboard opened it, so the keyboard goes into it. */
 type OpenSubmenu = { index: number; at: { x: number; y: number }; byKey: boolean };
 
 function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left", placement = "down", label, className, submenu = false, focusOnOpen = true }: MenuProps & {
