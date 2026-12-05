@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import "../../panes";
+import { loadLazyComponents } from "../../lazy-component";
+import { PageNavProvider } from "../page-nav";
 import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import { AppShell } from "../../App";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -9,7 +12,7 @@ import { fakeApi } from "../../state/store.test-fakes";
 async function mountShell(api = fakeApi()) {
   const store = createAppStore(api);
   await store.getState().boot();
-  const r = render(<StoreContext.Provider value={store}><AppShell /></StoreContext.Provider>);
+  const r = render(<StoreContext.Provider value={store}><PageNavProvider><AppShell /></PageNavProvider></StoreContext.Provider>);
   return { store, api, ...r };
 }
 
@@ -106,6 +109,31 @@ describe("a page over the panes", () => {
       expect(shown(), kind).toBe(true);
     }
     expect(api.calls.some((c) => c.startsWith("setSetting:ui.sidebarCollapsed"))).toBe(false);
+  });
+});
+
+describe("the toggle over a page with sections of its own", () => {
+  it.each([
+    ["schedules-page", ".sched-col"],
+    ["connections-page", ".cx-side"],
+    ["library-page", ".library-sidebar"],
+  ] as const)("closes and reopens %s's own column, never drawing a second one in the page", async (kind, selector) => {
+    /* The owner, 12-04: "it will open a new sidebar with the exact same sidebar after you close it …
+       just close the sidebar". THE MUTANTS: the page redrawing its column once the sidebar closes, or
+       the column rebuilt rather than reopened. */
+    const { store } = await mountShell();
+    act(() => store.getState().openDestinationPage(kind));
+    await loadLazyComponents();
+    const columns = () => document.querySelectorAll(selector);
+    await waitFor(() => expect(columns()).toHaveLength(1));
+    const own = columns()[0]!;
+    for (const collapsed of [true, false]) {
+      fireEvent.click(reachable());
+      await waitFor(() => expect(store.getState().sidebarCollapsed).toBe(collapsed));
+      expect(columns()).toHaveLength(1);
+      expect(columns()[0]).toBe(own);
+      expect(own.closest("#app-sidebar .sb-page-nav")).not.toBeNull();
+    }
   });
 });
 

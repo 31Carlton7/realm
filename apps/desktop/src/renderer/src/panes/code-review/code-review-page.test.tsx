@@ -577,10 +577,11 @@ describe("the column, in the sidebar's place", () => {
     expect(sidebar().querySelector(".sb-list")).not.toHaveAttribute("hidden");
   });
 
-  it("stands in the page while the sidebar is folded away, where it can still be reached", async () => {
-    // THE MUTANT: a column portalled into a sidebar that is off the window and inert.
+  it("stays in the sidebar's column while the sidebar is folded away, and out of the page", async () => {
+    // THE MUTANT: the column redrawn in the page once the sidebar is closed.
     await mountInWindow({ settings: { "ui.sidebarCollapsed": true } });
-    expect(await within(page()).findByRole("button", { name: /^Stream the tokenizer/ })).toBeInTheDocument();
-    expect(sidebar().querySelector(".sb-page")).toBeNull();
+    expect(await within(sidebar()).findByRole("button", { name: /^Stream the tokenizer/, hidden: true })).toBeInTheDocument();
+    expect(sidebar()).toHaveAttribute("inert");
+    expect(page().querySelector(".cr-col")).toBeNull();
   });
 });

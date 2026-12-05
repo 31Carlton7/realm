@@ -6185,3 +6185,20 @@ describe("an MCP row's server name", () => {
 it("shares a narrow window's width between the What's new dots by the number of stages there are", () => {
   expect(bodiesFor(".wn button.wn-dot").join(" ")).toContain("width: min(40px, calc((100vw - 168px) / var(--wn-stages)))");
 });
+
+describe("the Schedule a task modal's fields", () => {
+  it("round as every sheet field does, not as the card under them", () => {
+    // THE MUTANT: the card's 20px radius on a 44px line, which draws a pill.
+    const body = bodiesFor(".sched-modal-name").join(" ");
+    expect(body).toContain("border-radius: var(--r-ctl); corner-shape: var(--corner-sm)");
+    expect(bodiesFor(".sched-modal-goal").join(" ")).not.toContain("--r-panel");
+  });
+});
+
+describe("the Connections column in the sidebar", () => {
+  it("takes the column's inset alone, its rows 8px in like the other pages' rows", () => {
+    // THE MUTANT: the rail's own 12px inside the column's 16px, a column half again as padded.
+    expect(bodiesFor(".sb-page-nav > .cx-side").join(" ")).toContain("padding: 0");
+    expect(bodiesFor(".sb-page-nav > .cx-side :is(.sb-row, .sb-label)").join(" ")).toContain("padding-inline: var(--sp-2)");
+  });
+});
