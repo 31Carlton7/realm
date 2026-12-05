@@ -484,8 +484,11 @@ describe("the orchestrator", () => {
     // THE MUTANT: offer Stop on a settled child — a button whose only effect is nothing.
     const { api, store } = await mount();
     fireEvent.click(await card(/^Write the tests\./));
-    fireEvent.click(await screen.findByRole("button", { name: "Stop Write the tests" }));
-    await waitFor(() => expect(api.calls).toContain("interrupt:se2"));
+    // Stop is on the log's closing row, which moves into the transcript once the child's log is read.
+    await waitFor(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Stop Write the tests" }));
+      expect(api.calls).toContain("interrupt:se2");
+    });
     await store.getState().openAgentsTab("se1", { childId: "se3" });
     await screen.findByRole("region", { name: "Sub-agent: Write the migration" });
     expect(screen.queryByRole("button", { name: "Stop Write the migration" })).toBeNull();

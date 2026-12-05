@@ -237,22 +237,22 @@ export class CheckpointService {
    * now — which, asked at the turn's settle, is the turn's own work. Null when there is no longer
    * anything to ask: the row has been pruned, or its checkout is gone or no longer a repository.
    */
-  async turnChanges(checkpointId: string): Promise<Pick<TurnChanges, "root" | "afterTree" | "files" | "totalFiles"> | null> {
+  async turnChanges(checkpointId: string): Promise<Pick<TurnChanges, "root" | "beforeTree" | "afterTree" | "files" | "totalFiles"> | null> {
     const cp = this.d.checkpoints.get(checkpointId);
     if (!cp) return null;
     const env = this.d.environments.get(cp.environmentId);
     if (!env || !existsSync(env.path) || !await this.d.git.isRepository(env.path)) return null;
-    return this.d.git.changes({ cwd: env.path, beforeTree: cp.state.worktreeTree });
+    return this.d.git.changes({ cwd: env.path, before: cp.state, since: cp.createdAt });
   }
 
-  /** One file's patch across the turn this checkpoint fronted, against the tree its settle recorded. */
-  async turnFileDiff(input: { id: string; afterTree: string; path: string; oldPath: string | null }): Promise<FileDiff> {
+  /** One file's patch across the turn this checkpoint fronted, between the trees its settle recorded. */
+  async turnFileDiff(input: { id: string; beforeTree?: string; afterTree: string; path: string; oldPath: string | null }): Promise<FileDiff> {
     const cp = this.d.checkpoints.require(input.id);
     const env = this.environment(cp.environmentId);
     if (!existsSync(env.path) || !await this.d.git.isRepository(env.path)) {
       throw new RpcError("NOT_A_REPOSITORY", `${env.path} is not a git repository`);
     }
-    return this.d.git.treeFileDiff({ cwd: env.path, before: cp.state.worktreeTree, after: input.afterTree, path: input.path, oldPath: input.oldPath });
+    return this.d.git.treeFileDiff({ cwd: env.path, before: input.beforeTree ?? cp.state.worktreeTree, after: input.afterTree, path: input.path, oldPath: input.oldPath });
   }
 
   /**

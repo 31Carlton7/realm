@@ -39,3 +39,13 @@ export function subagentState(child: Pick<DelegatedChild, "session" | "outcome" 
   if (child.report !== null) return "done";
   return status === "ended" ? "failed" : "stopped";
 }
+
+/** The head of what Realm adds under a teammate's brief: where the session stands, for the agent. */
+export const TEAMMATE_CONTEXT_HEAD = "# Joining as a teammate";
+
+/** A sub-agent's goal as the person or its lead wrote it, without the context Realm adds for a
+ *  teammate — that is the agent's to read, not the brief a person looks at. */
+export function writtenGoal(goal: string): string {
+  const at = goal.indexOf(`\n\n${TEAMMATE_CONTEXT_HEAD}\n`);
+  return (at === -1 ? goal : goal.slice(0, at)).trim();
+}

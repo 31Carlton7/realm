@@ -46,8 +46,10 @@ const app = rulesFor(readTokens());
 const approved = rulesFor(readTokenFixture());
 
 /** Where the app leaves the fixture on purpose. The approved buttons write white on the light accent,
- *  and white on the fixture's #3a83f7 is 3.6:1, so the app's light fill is deeper. */
-const departures: Record<Mode, Tokens> = { light: { "--accent-fill": "#216adc" }, dark: {} };
+ *  and white on the fixture's #3a83f7 is 3.6:1, so the app's light fill is deeper. The window's frame
+ *  wears the prompter's lift rather than the fixture's stronger one (the owner, 12-04). */
+const frame = { "--shadow-frame": "var(--shadow-raised)" };
+const departures: Record<Mode, Tokens> = { light: { "--accent-fill": "#216adc", ...frame }, dark: frame };
 
 describe("Realm 3.0 desktop tokens", () => {
   it.each(["light", "dark"] as const)("matches the approved %s palette and scales", (mode) => {

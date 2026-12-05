@@ -439,6 +439,22 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".delegation-line .tool-row > .tool-name:last-child").join(" ")).toMatch(/max-width:\s*none/);
   });
 
+  it("gives the sub-agent viewer's foot the session prompter's card, and a solid ground (#993, #994)", () => {
+    // The card's curve, fill and lift are `.composer`'s, its width and centring `.composer-dock`'s.
+    // Mutant: the compose row paints its own box again, full width beside a prompter it imitates.
+    const compose = bodiesFor(".composer.subagent-view-compose").join(" ");
+    expect(compose).toContain("flex-direction: row");
+    expect(compose).not.toMatch(/border-radius|background|box-shadow|width/);
+    expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), 100% - 48px)");
+    // The viewer stands on the wait tray's step, solid: the see-through peek was the second viewer.
+    expect(bodiesFor(".subagent-view").join(" ")).toContain("background: var(--fill-1-solid)");
+    expect(bodiesFor(".subagent-view").join(" ")).toContain("--prompter-alpha: 100%");
+    // One row: Stop at its end, the prompter's stop in ink, and a Back that only lightens on hover.
+    expect(bodiesFor(".subagent-view-return").join(" ")).toContain("display: flex; align-items: center");
+    expect(bodiesFor('.subagent-view-return > .composer-send[data-state="stop"]').join(" ")).toContain("margin-left: auto");
+    expect(bodiesFor(".subagent-ghost:hover").join(" ")).not.toMatch(/box-shadow/);
+  });
+
   it("uses the mockup's report padding and reading size in the viewer", () => {
     const card = bodiesFor(":root .subagent-view .subagent-view-result[data-viewer]").join(" ");
     expect(card).toContain("margin: 12px 0 16px; padding: 4px 0 6px");
@@ -1419,7 +1435,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".session-pane[data-onboarding-ready] .composer",
       ".session-pane[data-onboarding-ready] .composer-understrip",
     ]);
-    const prompterFace = ':is(.composer, .composer-status, .composer-wait > .delegation-wait)';
+    const prompterFace = ':is(.composer, .composer-status)';
     const prompter = new Set([
       `:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}:not(.session-pane:has(> .hero-backdrop) *)`,
       `:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] ${prompterFace}`,
@@ -5228,23 +5244,13 @@ describe("the machine pane's screen", () => {
 /* The prompter's mode is a word on its row and a wash on its card, and nothing round it. THE MUTANTS:
    a ring in the mode's colour back on the card, its focus, or the strips stacked on it. */
 describe("the prompter's wait tray and drop state", () => {
-  const TRAY = ".composer-wait > .delegation-wait";
-  /** The rules that paint the tray: any part naming it, scoped to the lifted dock. */
-  const trayRules = RULES.filter((r) => partsOf(r).some((sel) => sel.includes('.composer-dock[data-layout="lifted"]') && sel.includes(TRAY)));
-
-  it("fills the tray attached to the prompter with the prompter's own surface, never a copy of it", () => {
-    expect(trayRules.length).toBeGreaterThan(0);
-    const fills = trayRules.flatMap((r) => [...r.body.matchAll(/(?:^|;)\s*background(?:-color)?:\s*([^;]+)/g)].map((m) => m[1]!.trim()));
-    expect(fills.length).toBeGreaterThan(0);
-    expect([...new Set(fills)]).toEqual(["var(--composer-surface)"]);
-    // Where the card is the picture, blurred, the tray stands in the same rule as the card.
-    const face = RULES.filter((r) => partsOf(r).some((sel) => sel.includes(`:is(.composer, .composer-status, ${TRAY})`)));
-    expect(face.length).toBe(1);
-    expect(face[0]!.body).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
-    // No literal blur of its own beside the prompter's.
-    for (const r of RULES.filter((x) => partsOf(x).some((sel) => /\.composer-wait \.delegation-wait|\.composer-wait > \.delegation-wait/.test(sel)))) {
-      expect(r.body, partsOf(r).join(", ")).not.toMatch(/blur\(\d/);
-    }
+  it("gives the tray its own fill, never the prompter's surface", () => {
+    // The owner, 12-04: the tray keeps the colour it had in 3.0.0, a step apart from the card under it.
+    const tray = RULES.filter((r) => partsOf(r).some((sel) => /\.delegation-wait(?![\w-])/.test(sel)));
+    for (const r of tray) expect(r.body, partsOf(r).join(", ")).not.toContain("--composer-surface");
+    expect(bodiesFor(".delegation-wait").join(" ")).toContain("background: var(--fill-1)");
+    expect(bodiesFor(':root[data-mode="light"] .delegation-wait').join(" ")).toContain("background: color-mix(in srgb, var(--page) 92%, transparent)");
+    expect(bodiesFor(".composer-wait .delegation-wait").join(" ")).toContain("backdrop-filter: blur(24px) saturate(1.4)");
   });
 
   it("marks a drop with a hairline and no glow: no blurred or spread shadow, no thick ring", () => {
@@ -5329,6 +5335,34 @@ describe("the model picker's light and its fast-mode moment", () => {
     expect(bodiesFor(".model-picker .track.lv-max .glow").join(" ")).toContain("rl-fx-throb");
     expect(bodiesFor(".model-picker .track.lv-ultra .glow").join(" ")).toContain("linear-gradient(90deg, var(--rainbow))");
     expect(bodiesFor(".model-picker .track .glow").join(" ")).toContain("opacity: 0");
+  });
+
+  it("keeps Ultra at full brightness: nothing of it fades in and out on a loop", () => {
+    /* The owner, 12-04: the Ultra rainbow blinked. THE MUTANT: any Ultra layer given back a loop that
+       moves opacity (the throb, the bolt's flicker). Hue may cycle and things may turn; brightness holds. */
+    const fades = new Set([...css.matchAll(/@keyframes ([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].filter((m) => /opacity/.test(m[2]!)).map((m) => m[1]!));
+    expect(fades).toContain("rl-fx-throb");
+    const ultra = RULES.filter((r) => r.selectors.some((s) => /lv-ultra|\.ultra\b|\.rglow|\.rim::before|\.rainbow-text|\.bolt\.rb/.test(s) && !s.startsWith(":root[data-quiet]")));
+    expect(ultra.length).toBeGreaterThan(5);
+    for (const r of ultra) for (const name of r.body.match(/rl-[\w-]+/g) ?? []) expect(fades.has(name), `${r.selectors[0]}: ${name}`).toBe(false);
+  });
+
+  it("stops a level's own loops when the knob leaves it", () => {
+    // THE MUTANT: the swirls of Max or the rim of Ultra left turning under opacity 0 at Medium.
+    for (const sel of [".model-picker .track:not(.lv-max) .l-max i", ".model-picker .track:not(.lv-ultra) .k-rim::before"])
+      expect(bodiesFor(sel).join(" "), sel).toContain("animation-play-state: paused");
+  });
+
+  it("sets the prompter's model chip on a fill, never a ring", () => {
+    // The owner, 12-04 (49): "instead of using a border … just change the background colour".
+    const lifted = '.composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip';
+    expect(bodiesFor(lifted).join(" ")).toContain("--fill: var(--model-chip-fill)");
+    const on = bodiesFor(`${lifted}:not([data-static]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible))`).join(" ");
+    expect(on).toContain("--fill: var(--model-chip-fill-on)");
+    expect(on).toContain("box-shadow: none");
+    expect(bodiesFor(".model-chip").join(" ")).toContain("--model-chip-fill: var(--fill-2); --model-chip-fill-on: var(--fill-3)");
+    // Max keeps its breathing glow and loses the hairline ring inside it.
+    expect(bodiesFor(".model-chip.max::before").join(" ")).not.toContain("inset 0 0 0");
   });
 
   it("plays the fast-mode moment once, on the ladder, and never as a loop", () => {
