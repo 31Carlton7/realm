@@ -451,6 +451,15 @@ async function main() {
   const drawn = await marks();
   check("five marks, one per tool, are on the picture", drawn === 5, drawn);
   await both("markup-tools");
+  // At the window's floor the markup bar runs onto a second row and stays inside the viewer.
+  await size(SMALL); await sleep(600);
+  const bar = await evalIn(c, `(() => { const b = document.querySelector('.media-viewer-markup'); const v = document.querySelector('.media-viewer');
+    if (!b || !v) return null; const r = b.getBoundingClientRect(), w = v.getBoundingClientRect();
+    const tops = new Set([...b.querySelectorAll('button')].map((x) => Math.round(x.getBoundingClientRect().top)));
+    return { rows: tops.size > 1, x: r.left, r: r.right, vx: w.left, vr: w.right }; })()`);
+  check("at the smallest window the markup bar wraps and stays inside the viewer", !!bar && bar.rows && bar.x >= bar.vx - 1 && bar.r <= bar.vr + 1, bar);
+  await both("markup-narrow");
+  await size(WIDE); await sleep(600);
   await evalIn(c, click(`.media-viewer-markup button[aria-label="Undo"]`));
   await sleep(200);
   check("undo takes the last mark off", (await marks()) === 4, await marks());

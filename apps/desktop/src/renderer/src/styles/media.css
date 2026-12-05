@@ -254,8 +254,10 @@ span.media-viewer-from { align-self: center; }
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .media-viewer-zoom:hover:not(:disabled) { background: var(--fill-2); transition: none; }
 .media-viewer-tools-sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
-/* The zoom bar and, while marking, the markup bar beside it; on a narrow stage the second wraps under. */
-.media-viewer-toolrow { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 100%; }
+/* The zoom bar and, while marking, the markup bar beside it; on a narrow stage the second wraps under,
+   and at the window's floor its own tools wrap too, clear of the window's edges. */
+.media-viewer-toolrow { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: calc(100% - 32px); }
+.media-viewer-markup { flex: 0 1 auto; flex-wrap: wrap; justify-content: center; }
 /* Marks: the picture and its marks are one box, the marks an SVG in the picture's own pixels laid
    exactly over it. The tools take the crosshair, the cursor every markup tool draws with; text the
    I-beam. Each mark's ink is inline, from the palette below. */
@@ -280,7 +282,8 @@ span.media-viewer-from { align-self: center; }
    baseline on the point that was clicked. */
 .media-viewer-text-mark { position: absolute; z-index: var(--z-local-control); transform: translateY(-82%); min-width: 8ch; padding: 0 2px; border: none; outline: 1px dashed currentColor;
   background: transparent; font-family: var(--font-ui); font-weight: var(--t-weight-semibold); line-height: 1; }
-.media-viewer-marks-note { flex: none; white-space: nowrap; color: var(--ink-2); }
+/* On a narrow window the note gives way, not the picker beside it, whose label would break onto two lines. */
+.media-viewer-marks-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 /* Original and v2 (30-image-viewer .vseg): the two pictures one click apart, beside the zoom. */
 .media-viewer-versions { display: inline-flex; gap: 2px; height: 28px; padding: 2px; background: var(--fill-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
@@ -338,7 +341,7 @@ span.media-viewer-from { align-self: center; }
 .answer-band-note { padding-left: 24px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 /* The foot under the prompter: the target, a control that says where the words go and changes it. */
 .media-viewer-foot { position: relative; display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 10px; }
-.media-viewer-target { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border: none; background: none; min-width: 0;
+.media-viewer-target { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border: none; background: none; white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .media-viewer-target svg { flex: none; color: var(--ink-3); }
 .media-viewer-target b { font-weight: var(--t-weight-medium); color: var(--ink); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
