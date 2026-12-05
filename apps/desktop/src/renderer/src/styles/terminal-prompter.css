@@ -1,0 +1,34 @@
+/* Terminal view's prompter, what it shares with Chat view's (TerminalPrompter.tsx): attachments printed
+   as `[image #1]` over the prompt, the `/`, `@` and model lists as rows under it, and the status line's
+   words that act. Text only, as the lines around it are: no chips, fills or popovers. The row being
+   chosen is marked by a `❯` and the accent's ink, as a terminal agent marks it. */
+
+.terminal-prompter .tp-attached { display: flex; flex-wrap: wrap; gap: 0 2ch; margin: 0; padding: 0 0 4px 2ch; list-style: none; color: var(--ink-2); }
+.terminal-prompter .tp-attached li { display: flex; gap: 1ch; min-width: 0; white-space: nowrap; }
+.terminal-prompter .tp-attached li > span { overflow: hidden; text-overflow: ellipsis; }
+
+.terminal-prompter :is(.tp-remove, .tp-word) {
+  padding: 0; border: 0; background: none; font: inherit; color: inherit;
+  transition: color var(--dur-hover) var(--ease-out);
+}
+.terminal-prompter .tp-remove { color: var(--ink-3); }
+.terminal-prompter :is(.tp-remove, .tp-word):hover { color: var(--accent-ink); }
+.terminal-prompter :is(.tp-remove, .tp-word):focus-visible { outline: var(--outline-focus); outline-offset: 2px; border-radius: var(--r-xs); }
+.terminal-prompter[data-listening] .tp-dictate { color: var(--red); }
+
+.terminal-prompter .tp-list {
+  display: grid; grid-template-columns: 2ch max-content minmax(0, 1fr); column-gap: 0;
+  margin: 0; padding: 4px 0 0; list-style: none;
+}
+.terminal-prompter .tp-list li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; color: var(--ink-2); white-space: nowrap; }
+.terminal-prompter .tp-list li > .g { color: var(--accent-ink); }
+.terminal-prompter .tp-list .detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 3ch; color: var(--ink-3); }
+.terminal-prompter .tp-list li[data-active] .name { color: var(--accent-ink); }
+.terminal-prompter .tp-list li.more { grid-column: 2 / -1; display: block; color: var(--ink-3); }
+
+.terminal-prompter .tp-note { margin: 0; padding: 4px 0 0 2ch; color: var(--ink-3); }
+.terminal-prompter .tp-note[data-problem] { color: var(--ink-2); }
+
+/* Raised: the lines over and under the card stand on the status line's inset. */
+.terminal-prompter[data-layout="raised"] :is(.tp-attached, .tp-list, .tp-note) { padding-inline: 20px; }
+.terminal-prompter[data-layout="raised"] .tp-attached { padding-bottom: 6px; }
