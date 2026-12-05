@@ -473,6 +473,11 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-side .sb-label { display: flex; align-items: flex-end; height: 28px; padding: 0 10px 6px; flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink-3); }
 .cx-side .space-tile { width: 16px; height: 16px; border-radius: var(--cx-space-radius); display: grid; place-items: center; }
 
+/* In the sidebar's column the column's own inset is the margin (`.sb-page-nav`), and the rows take the
+   8px the other pages' rows do, so their icons stand under the column's title. */
+.sb-page-nav > .cx-side { padding: 0; }
+.sb-page-nav > .cx-side :is(.sb-row, .sb-label) { padding-inline: var(--sp-2); }
+
 /* Add a connection: a sheet over the page. */
 .cx-sheet .cx-field { flex: none; height: 44px; padding: 0 14px; gap: 8px; border-radius: var(--cx-sq-md); }
 .cx-sheet .lab { padding: 16px 4px 0 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink-3); }

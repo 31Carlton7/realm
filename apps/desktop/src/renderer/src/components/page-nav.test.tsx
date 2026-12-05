@@ -137,13 +137,15 @@ describe("a page's rail in the sidebar's place", () => {
     expect(sidebar().querySelector(".sb-list")).not.toHaveAttribute("hidden");
   });
 
-  it("keeps the rail in the page while the sidebar is collapsed, where it can still be reached", async () => {
-    // THE MUTANT: portal into a column that is off the window and inert.
+  it("keeps the rail in the sidebar's column while the sidebar is collapsed, and draws none in the page", async () => {
+    // THE MUTANT: redraw the rail in the page once the sidebar is closed (a second sidebar where the
+    // closed one was).
     const { store } = await mount({ settings: { "ui.sidebarCollapsed": true } });
     expect(store.getState().sidebarCollapsed).toBe(true);
     await open(store, "library-page");
-    expect(await within(page() as HTMLElement).findByRole("navigation", { name: "Library filters" })).toBeInTheDocument();
-    expect(sidebar().querySelector(".sb-page")).toBeNull();
+    expect(sidebar().querySelector(".sb-page-nav .library-sidebar")).not.toBeNull();
+    expect(sidebar()).toHaveAttribute("inert");
+    expect(page().querySelector(".library-sidebar")).toBeNull();
   });
 
   it("moves Settings' search with its pages, and what it finds is listed in the page", async () => {
