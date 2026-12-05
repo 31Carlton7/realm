@@ -185,6 +185,7 @@ function SummaryPanel({ summary, sessionId, environmentId, anchorRef, barRef, on
   const openSheet = useApp((s) => s.openSheet);
   const openViewer = useApp((s) => s.openViewer);
   const openDocumentPath = useApp((s) => s.openDocumentPath);
+  const openSessionOutputs = useApp((s) => s.openSessionOutputs);
   const run = useApp((s) => s.run);
   /* A file the pane can EDIT opens in the documents pane, not in a sheet offering to hand it to the
      OS. That was the gap: an agent writes six files, the summary lists them, and every one of them
@@ -248,7 +249,13 @@ function SummaryPanel({ summary, sessionId, environmentId, anchorRef, barRef, on
           which is what "show me this agent's context" asks for. */}
       <ContextSection sessionId={sessionId} onClose={onClose} />
       <Section title="Outputs" count={summary.outputs.length} icon="artifact">
-        {summary.outputs.map((o) => <OutputRow key={rowKey(o)} output={o} onLightbox={onLightbox} onFile={openFile} />)}
+        {summary.outputs.slice(0, OUTPUTS_SHOWN).map((o) => <OutputRow key={rowKey(o)} output={o} onLightbox={onLightbox} onFile={openFile} />)}
+        {summary.outputs.length > OUTPUTS_SHOWN && (
+          <button type="button" className="summary-row summary-more" onClick={() => { onClose(); run(() => openSessionOutputs(sessionId)); }}>
+            <Icon name="libraryBook" size={12} className="summary-row-glyph" />
+            <span className="summary-row-name">See all ({summary.outputs.length})</span>
+          </button>
+        )}
       </Section>
       {/* "Sources" here means uploads: the files the USER handed the session. Pages the agent fetched
           are a different thing wearing the same word, and they already have a home under the message
@@ -272,6 +279,9 @@ function SummaryPanel({ summary, sessionId, environmentId, anchorRef, barRef, on
     document.body,
   );
 }
+
+/** Outputs listed before "See all", which opens the rest as a Library tab narrowed to the session. */
+export const OUTPUTS_SHOWN = 5;
 
 const rowKey = (o: Output) => (o.kind === "file" ? `file:${o.path}` : `url:${o.url}`);
 

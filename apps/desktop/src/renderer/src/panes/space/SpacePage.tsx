@@ -17,7 +17,7 @@ import { PageRail } from "../../components/page-nav";
 import { EmptyState } from "../../components/EmptyState";
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
 import { FoldedList } from "../../components/settings/FoldedList";
-import { SpaceIcon } from "../../components/SpaceIcon";
+import { SpaceIcon, SpacePicture, useSpacePicture } from "../../components/SpaceIcon";
 import { useSpaceTint } from "../../components/sidebar/use-sidebar-model";
 import { SessionsList } from "./SessionsList";
 
@@ -162,6 +162,7 @@ function GeneralTab({ spaceId, scrollToTeam }: { spaceId: string; scrollToTeam: 
   const [hex, setHex] = useState(space?.color ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const team = useRef<HTMLDivElement>(null);
+  const picture = useSpacePicture(space?.icon ?? "");
   useEffect(() => { if (space) setHex(space.color); }, [space?.color]);
   useEffect(() => { if (scrollToTeam) team.current?.scrollIntoView?.({ block: "start" }); }, [scrollToTeam, spaceId]);
   if (!space) return null;
@@ -175,7 +176,9 @@ function GeneralTab({ spaceId, scrollToTeam }: { spaceId: string; scrollToTeam: 
     <>
       <header className="page-head sf-head sf-hero">
         {/* off-ladder: the mockup's hero glyph is 24 in its 48 tile, a rung above the ladder's 20 */}
-        <span className="sf-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={24} /></span>
+        {picture
+          ? <span className="sf-tile"><SpacePicture src={picture} /></span>
+          : <span className="sf-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={24} /></span>}
         <div className="txt">
           <h1>{space.name}</h1>
           <div className="sf-lede"><span className="mono">{space.folderPath}</span>
@@ -701,6 +704,7 @@ export function SpacePage({ item }: PaneProps) {
   const openSkillPage = useApp((s) => s.openSkillPage);
   const run = useApp((s) => s.run);
   const tint = useSpaceTint(space?.color);
+  const picture = useSpacePicture(space?.icon ?? "");
 
   if (!space) return <div className="pane-placeholder muted">This space no longer exists.</div>;
   const label = PAGE_TABS.find((t) => t.id === tab)?.label ?? "General";
@@ -728,7 +732,9 @@ export function SpacePage({ item }: PaneProps) {
               colour and its name — and the section it shows is the line under it (design.md). */}
           {tab !== "general" && tab !== "team" && (
             <header className="page-head space-page-head">
-              <span className="space-page-icon" style={tint ? { color: tint, "--space-tint": tint } as CSSProperties : undefined} aria-hidden="true"><SpaceIcon icon={space.icon} size={20} /></span>
+              {picture
+                ? <span className="space-page-icon" data-picture="" aria-hidden="true"><SpacePicture src={picture} /></span>
+                : <span className="space-page-icon" style={tint ? { color: tint, "--space-tint": tint } as CSSProperties : undefined} aria-hidden="true"><SpaceIcon icon={space.icon} size={20} /></span>}
               <div className="page-title">
                 <h1>{space.name}</h1>
                 <h2 className="space-page-section">{label}</h2>

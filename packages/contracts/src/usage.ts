@@ -659,7 +659,7 @@ export function formatTokens(n: number): string {
 /* ────────────────────────────── the page's payload ────────────────────────────── */
 
 /** One breakdown axis. Each is a grouping of the SAME deltas, never a re-read of the events. */
-export const USAGE_DIMENSIONS = ["agent", "model", "space", "environment"] as const;
+export const USAGE_DIMENSIONS = ["agent", "model", "space", "environment", "host"] as const;
 export const UsageDimensionSchema = z.enum(USAGE_DIMENSIONS);
 export type UsageDimension = z.infer<typeof UsageDimensionSchema>;
 
@@ -689,6 +689,9 @@ export const UsageTotalsSchema = z.object({
   /** Sessions in this group whose engine reports no usage at all. Their tokens and dollars are not
    *  zero, they are UNKNOWN, and the UI says so instead of drawing a zero-height bar. */
   unmeasuredSessions: z.number(),
+  /** Time the agent worked on turns that finished in range (`turnDurations`). Realm writes the status
+   *  rows itself, so every engine has a runtime, whether or not it reports usage. */
+  runtimeMs: z.number(),
 });
 export type UsageTotals = z.infer<typeof UsageTotalsSchema>;
 
@@ -713,6 +716,9 @@ export const UsageBreakdownRowSchema = z.object({
   /** Per-bucket values for this row, aligned index-for-index with `buckets` — what the stacked
    *  columns and the row's sparkline both draw, in both metrics so the toggle costs no round trip. */
   buckets: z.array(z.object({ costUsd: z.number(), tokens: z.number() })),
+  /** Host rows only, and only for a cloud host: what its runtime cost in compute. Null until a rate for
+   *  that host is known, and then the page says "runtime only" rather than pricing it with a guess. */
+  computeUsd: z.number().nullable().optional(),
 });
 export type UsageBreakdownRow = z.infer<typeof UsageBreakdownRowSchema>;
 

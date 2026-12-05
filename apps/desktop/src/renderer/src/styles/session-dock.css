@@ -76,7 +76,7 @@
    Files panel's own folder switch keeps under it. */
 .summary-panel-head:has(.dock-views) { padding-left: 8px; }
 .summary-panel-head .dock-views { margin-right: auto; }
-.session-summary { padding: 0 6px 8px; }
+.session-summary { padding: 0 6px; }
 /* As tall as its content, and no taller than the pane it docks to.
    `--summary-pane-h` is the measured pane height, written by SessionSummary.tsx; the inset it has to
    leave at BOTH ends is the panel's own margin, so the arithmetic belongs here rather than in the
@@ -94,6 +94,10 @@
 .summary-scroll-wrap { position: relative; display: flex; flex: 0 1 auto; min-height: 0;
   --fade-h: 28px; --fade-top-h: 24px; }
 .summary-scroll { flex: 1; min-width: 0; overflow-y: auto; }
+/* The panel's foot is the scroller's own end, not a band of panel under its clip: a list scrolled to
+   the bottom ran its last row into that edge and stopped, with the card's ground below it reading as
+   a strip of another fill (the owner, 12-04). The end pads instead, so the last row clears whole. */
+.pane-dock .summary-scroll { padding-bottom: var(--sp-2); }
 /* What the session was about — the last thing asked, and the first line of the answer. The ask is
    quoted rather than styled as a heading: it is the user's own words, and the panel is reporting
    them back rather than titling a section with them. */

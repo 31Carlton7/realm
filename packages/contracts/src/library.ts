@@ -112,6 +112,8 @@ const libraryFilter = z.discriminatedUnion("by", [
   z.object({ by: z.enum(["recents", "sessions", "you", "starred"]) }),
   z.object({ by: z.literal("kind"), kind: z.enum(LIBRARY_FILE_KINDS) }),
   z.object({ by: z.literal("space"), spaceId: IdSchema }),
+  /** What one session made: the session summary's See all. */
+  z.object({ by: z.literal("session"), sessionId: IdSchema }),
 ]);
 export type LibraryFilter = z.infer<typeof libraryFilter>;
 
@@ -172,6 +174,7 @@ export type LibraryStarInput = z.infer<typeof LibraryStarSchema>;
 export function libraryFilterKey(filter: LibraryFilter): string {
   if (filter.by === "kind") return `kind:${filter.kind}`;
   if (filter.by === "space") return `space:${filter.spaceId}`;
+  if (filter.by === "session") return `session:${filter.sessionId}`;
   return filter.by;
 }
 
