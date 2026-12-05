@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CtlError } from "../ctl/errors";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
@@ -59,6 +59,17 @@ function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; f
 }
 
 describe("CloudService", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("reports no AWS row and asks the aws CLI nothing unless REALM_AWS_HOSTS=1", async () => {
+    const { cloud, awsCalls } = setup();
+    vi.stubEnv("REALM_AWS_HOSTS", undefined);
+    expect((await cloud.status()).aws).toBeNull();
+    expect(awsCalls).toEqual([]);
+    vi.stubEnv("REALM_AWS_HOSTS", "1");
+    expect((await cloud.status()).aws).toMatchObject({ account: "000000000000" });
+  });
+
   it("picks the one open billing account itself and lists its projects, choosing no project", async () => {
     const { cloud, calls } = setup();
     const { gcp } = await cloud.status();
@@ -108,6 +119,7 @@ describe("CloudService", () => {
   });
 
   it("names the account the aws CLI is signed in to and the default instance's price, or says how to sign in", async () => {
+    vi.stubEnv("REALM_AWS_HOSTS", "1");
     const { cloud, awsCalls } = setup();
     expect((await cloud.status()).aws).toMatchObject({ account: "000000000000", problem: null, spec: { size: "m7g.xlarge", diskGb: 100 }, estimate: { runningPerHour: 0.1682, pausedPerMonth: 8 } });
     expect(awsCalls).toEqual(["sts get-caller-identity"]);

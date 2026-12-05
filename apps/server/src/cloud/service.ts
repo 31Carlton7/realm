@@ -46,7 +46,10 @@ export class CloudService {
     return { workspace, problem: workspace === null ? "Not signed in to Blaxel. Run bl login in Terminal." : null, spec, estimate: this.d.blaxel.estimate(spec) };
   }
 
+  /** Behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. Without it the
+   *  aws CLI is not asked who is signed in. */
   private async awsStatus(): Promise<CloudStatus["aws"]> {
+    if (process.env.REALM_AWS_HOSTS !== "1") return null;
     const spec = DEFAULT_CLOUD_HOST_SPECS.aws;
     const base = { account: null, problem: null, spec, estimate: this.d.ec2.estimate(spec) };
     try {
