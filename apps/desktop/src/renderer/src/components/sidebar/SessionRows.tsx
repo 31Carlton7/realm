@@ -15,7 +15,7 @@ import { useSessionAudible } from "../audio-state";
 import { useItemContextMenu } from "./ItemContextMenu";
 import { ItemGlyph } from "./ItemList";
 import { FanOutChevron, SessionGlyph } from "./SidebarGlyphs";
-import { sameRow, tallyWords, type FanOutRow, type ListRow, type SessionRow, type Tally } from "./model";
+import { sameRow, sidebarSubagents, tallyWords, type FanOutRow, type ListRow, type SessionRow, type Tally } from "./model";
 import { usePrefetchOnHover } from "./prefetch";
 import { useArchiveAnywhere, useNow, useSpaceTint } from "./use-sidebar-model";
 
@@ -159,8 +159,9 @@ export function SessionRowView({ row, where, pinned = false, nestSubagents = fal
   );
 }
 
-/** A lead's sub-agents as rows under its own, a click opening each in the lead's Agents tab. A
- *  session row draws them while it is in focus or working; a teammate's row while it is selected. */
+/** A lead's latest sub-agents as rows under its own (`sidebarSubagents`), a click opening each in the
+ *  lead's Agents tab, and "Show all" opening the tab on every one when some are left out. A session
+ *  row draws them while it is in focus or working; a teammate's row while it is selected. */
 export function SubagentRows({ sessionId, spaceId, activeChild }: { sessionId: string; spaceId: string; activeChild?: string }) {
   const agents = useSessionSubagents(sessionId);
   const shouldLoad = useApp((s) => !s.subagents[sessionId] && (s.transcripts[sessionId]?.t.blocks.some(
@@ -171,22 +172,29 @@ export function SubagentRows({ sessionId, spaceId, activeChild }: { sessionId: s
   const revealSession = useApp((s) => s.revealSession);
   const openAgentsTab = useApp((s) => s.openAgentsTab);
   const run = useApp((s) => s.run);
+  const now = useNow();
   useEffect(() => { if (shouldLoad) run(() => loadSubagents(sessionId)); }, [shouldLoad, sessionId, loadSubagents, run]);
 
-  return agents.filter(({ id }) => id === activeChild || !dismissed?.includes(id)).map(({ id, title, state }) => (
-    <button type="button" key={id} className="sb-subagent-row" aria-current={id === activeChild || undefined}
-      aria-label={`${title} — ${STATE_LABEL[state]}`} data-tip="clipped"
-      onClick={() => run(async () => {
-        if (await revealSession(sessionId, spaceId)) await openAgentsTab(sessionId, { childId: id });
-      })}>
-      <span className="sb-subagent-title" data-tip-text>{title}</span>
-      <span className="sb-subagent-status" data-state={state} aria-hidden="true">
-        {state === "working" || state === "queued" ? <Spinner size={12} /> :
-          state === "waiting" ? <span className="status-dot item-status" data-status="waiting_permission" /> :
-          <Icon name={state === "done" ? "check" : state === "stopped" || state === "cancelled" ? "stop" : "alertCircle"} size={14} />}
-      </span>
-    </button>
-  ));
+  const listed = agents.filter(({ id }) => id === activeChild || !dismissed?.includes(id));
+  const { shown, hidden } = sidebarSubagents(listed, now, activeChild);
+  const open = (childId: string | null) => run(async () => {
+    if (await revealSession(sessionId, spaceId)) await openAgentsTab(sessionId, { childId });
+  });
+  return <>
+    {shown.map(({ id, title, state }) => (
+      <button type="button" key={id} className="sb-subagent-row" aria-current={id === activeChild || undefined}
+        aria-label={`${title} — ${STATE_LABEL[state]}`} data-tip="clipped"
+        onClick={() => open(id)}>
+        <span className="sb-subagent-title" data-tip-text>{title}</span>
+        <span className="sb-subagent-status" data-state={state} aria-hidden="true">
+          {state === "working" || state === "queued" ? <Spinner size={12} /> :
+            state === "waiting" ? <span className="status-dot item-status" data-status="waiting_permission" /> :
+            <Icon name={state === "done" ? "check" : state === "stopped" || state === "cancelled" ? "stop" : "alertCircle"} size={14} />}
+        </span>
+      </button>
+    ))}
+    {hidden > 0 && <button type="button" className="sb-more" onClick={() => open(null)}>Show all {listed.length}</button>}
+  </>;
 }
 
 /** A pin's one action under the pointer. The menu's Unpin, a click closer. */

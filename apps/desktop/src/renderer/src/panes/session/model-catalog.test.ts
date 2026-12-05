@@ -488,16 +488,16 @@ describe("effortOptions", () => {
     expect(ids(ask({ kind: "codex", model: "gpt-6-luna", agentProbe: [codex], init: { ultracodeAvailable: true } }))).toEqual(five);
   });
 
-  it("shows a Claude session's Ultra as Ultra only while Claude Code says it is applied, and as Max until then", () => {
-    expect(effortInForce("claude", "ultra", { ultracodeAvailable: true, ultracodeApplied: true })).toBe("ultra");
-    // Asked for, and not applied: the model cannot run it, or nothing has answered yet.
-    expect(effortInForce("claude", "ultra", { ultracodeAvailable: false, ultracodeApplied: false })).toBe("max");
-    expect(effortInForce("claude", "ultra", { ultracodeAvailable: true, ultracodeApplied: false })).toBe("max");
-    expect(effortInForce("claude", "ultra", { ultracodeAvailable: true })).toBe("max");
+  it("shows a Claude session's Ultra as Ultra wherever Claude Code says the model can run it, and as Max where it cannot", () => {
+    // Picked after the engine was stopped for sitting idle: the last handshake said the model can run
+    // it (and that it was off), and no engine is there to say more. The next turn starts at Ultra.
+    expect(effortInForce("claude", "ultra", { ultracodeAvailable: true })).toBe("ultra");
+    // The model cannot run it, or nothing has answered: the session runs Max.
+    expect(effortInForce("claude", "ultra", { ultracodeAvailable: false })).toBe("max");
     expect(effortInForce("claude", "ultra", null)).toBe("max");
-    // Every other level is the level asked for, and ultracode applied does not make one Ultra.
-    expect(effortInForce("claude", "xhigh", { ultracodeAvailable: true, ultracodeApplied: true })).toBe("xhigh");
-    expect(effortInForce("claude", null, { ultracodeAvailable: true, ultracodeApplied: true })).toBeNull();
+    // Every other level is the level asked for.
+    expect(effortInForce("claude", "xhigh", { ultracodeAvailable: true })).toBe("xhigh");
+    expect(effortInForce("claude", null, { ultracodeAvailable: true })).toBeNull();
     // Codex's Ultra is a level of its own.
     expect(effortInForce("codex", "ultra", null)).toBe("ultra");
   });

@@ -23,6 +23,7 @@ export function fakeBrowserBridges(over: {
     historyMenu: async () => {},
     setAllowlist: async () => {},
     setBounds: () => {},
+    still: async () => null,
     onState: () => () => {},
     pickElement: async () => null,
     cancelPick: async () => {},

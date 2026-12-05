@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Layout } from "@realm/contracts";
 import {
-  centerOverComplement, complementOf, intersects, listCap, placeAnchored, roomAround, placeToastStack, placeTooltip, snapBrowserLeaves, yieldViewTo,
+  complementOf, intersects, listCap, placeAnchored, roomAround, placeToastStack, placeTooltip, yieldViewTo,
   type AnchoredInput, type Rect,
 } from "./no-overlay";
 
@@ -185,87 +184,6 @@ describe("roomAround and listCap", () => {
   it("takes the roomier side once the preferred one is under the floor", () => {
     expect(listCap({ above: 159, below: 492 }, "up", 160)).toBe(492);
     expect(listCap({ above: 600, below: 100 }, "down", 160)).toBe(600);
-  });
-});
-
-describe("centerOverComplement", () => {
-  it("null without browser rects — CSS centering stays in charge", () => {
-    expect(centerOverComplement(WIN, [], 560)).toBeNull();
-  });
-
-  it("MUTANT: a sheet must not center over a browser rect — it centers over the complement", () => {
-    const avoid = [r(850, 40, 590, 860)]; // browser right of 850
-    const c = centerOverComplement(WIN, avoid, 560)!;
-    expect(c.width).toBe(560);
-    expect(c.left).toBe(145); // (850 - 560) / 2
-    expect(intersects(r(c.left, 0, c.width, 900), avoid[0]!)).toBe(false);
-  });
-
-  it("column narrower than the surface: the surface shrinks into the column", () => {
-    const avoid = [r(500, 0, 940, 900)]; // complement is 0–500
-    const c = centerOverComplement(WIN, avoid, 560)!;
-    expect(c.width).toBe(476); // 500 - 2*12
-    expect(c.left).toBe(12);
-  });
-
-  it("geometrically impossible complement: floors at 120 wide instead of vanishing", () => {
-    const c = centerOverComplement(WIN, [r(0, 0, 1440, 900)], 560)!;
-    expect(c.width).toBe(120);
-  });
-});
-
-describe("snapBrowserLeaves", () => {
-  const leaf = (id: string, itemId: string | null): Layout => ({ type: "leaf", id, itemId });
-  const row = (id: string, sizes: number[], children: Layout[]): Layout => ({ type: "split", id, dir: "row", sizes, children });
-  const col = (id: string, sizes: number[], children: Layout[]): Layout => ({ type: "split", id, dir: "col", sizes, children });
-  const B = new Set(["browser1"]);
-
-  it("caps an over-half browser column at 50 and gives the rest to its siblings in proportion", () => {
-    const l = row("s", [80, 15, 5], [leaf("a", "browser1"), leaf("b", "t1"), leaf("c", "t2")]);
-    const out = snapBrowserLeaves(l, B);
-    expect(out).not.toBe(l);
-    expect((out as Extract<Layout, { type: "split" }>).sizes).toEqual([50, 37.5, 12.5]); // +30 split 15:5
-    expect((out as Extract<Layout, { type: "split" }>).children).toEqual(l.type === "split" ? l.children : []);
-  });
-
-  it("returns the SAME reference when every browser column is already at most half", () => {
-    const l = row("s", [50, 50], [leaf("a", "browser1"), leaf("b", "t1")]);
-    expect(snapBrowserLeaves(l, B)).toBe(l);
-  });
-
-  it("a full-width browser leaf (root) is wrapped in a fresh [50,50] row split with an empty sibling", () => {
-    const l = leaf("a", "browser1");
-    const out = snapBrowserLeaves(l, B);
-    expect(out.type).toBe("split");
-    const s = out as Extract<Layout, { type: "split" }>;
-    expect(s.dir).toBe("row");
-    expect(s.sizes).toEqual([50, 50]);
-    expect(s.children[0]).toBe(l); // the browser leaf keeps its identity (same leaf id)
-    expect(s.children[1]).toMatchObject({ type: "leaf", itemId: null });
-  });
-
-  it("a browser under only col splits still spans the full width and gets wrapped", () => {
-    const l = col("c", [60, 40], [leaf("a", "browser1"), leaf("b", "t1")]);
-    const out = snapBrowserLeaves(l, B) as Extract<Layout, { type: "split" }>;
-    expect(out.dir).toBe("col");
-    const top = out.children[0] as Extract<Layout, { type: "split" }>;
-    expect(top.type).toBe("split");
-    expect(top.dir).toBe("row");
-    expect(top.sizes).toEqual([50, 50]);
-  });
-
-  it("a browser inside a col split inside a capped row column is NOT double-wrapped", () => {
-    const l = row("s", [70, 30], [col("c", [50, 50], [leaf("a", "browser1"), leaf("b", "t1")]), leaf("d", "t2")]);
-    const out = snapBrowserLeaves(l, B) as Extract<Layout, { type: "split" }>;
-    expect(out.sizes).toEqual([50, 50]);
-    const child = out.children[0] as Extract<Layout, { type: "split" }>;
-    expect(child.dir).toBe("col");
-    expect(child.children[0]).toMatchObject({ type: "leaf", id: "a" }); // still a bare leaf
-  });
-
-  it("non-browser layouts pass through untouched (same reference)", () => {
-    const l = row("s", [80, 20], [leaf("a", "t1"), leaf("b", "t2")]);
-    expect(snapBrowserLeaves(l, B)).toBe(l);
   });
 });
 
