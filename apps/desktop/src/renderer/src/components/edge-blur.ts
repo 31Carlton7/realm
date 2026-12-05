@@ -199,15 +199,25 @@ export function attachEdgeBlur(el: HTMLElement): { set: (start: boolean, end: bo
   // Drawn the first time an end opens, so a scroller that never moves builds nothing. The content is
   // watched as well: content growing under a scroller held short of its end puts more past the bar
   // with no scroll, and the band stayed where the last scroll left it.
-  const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { if (shape) fit(); scrolled(); });
+  const resized = () => { if (shape) fit(); scrolled(); };
+  const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
+  // By its border box: padding or a border grows a child's share of the column and not its content box.
+  const watch = (child: Element) => sized?.observe(child, { box: "border-box" });
   sized?.observe(el);
-  for (const child of Array.from(el.children)) sized?.observe(child);
-  // A row or section that mounts grows the column without resizing any child already watched.
+  for (const child of Array.from(el.children)) watch(child);
+  // A row or section that mounts or unmounts changes the column without resizing any child still
+  // watched. A new one is reported as it is first watched; one that has gone reports nothing.
   const mounted = sized && new MutationObserver((records) => {
+    let removed = false;
     for (const record of records) {
-      for (const node of Array.from(record.addedNodes)) if (node instanceof Element) sized.observe(node);
-      for (const node of Array.from(record.removedNodes)) if (node instanceof Element) sized.unobserve(node);
+      for (const node of Array.from(record.addedNodes)) if (node instanceof Element) watch(node);
+      for (const node of Array.from(record.removedNodes)) {
+        if (!(node instanceof Element)) continue;
+        sized.unobserve(node);
+        removed = true;
+      }
     }
+    if (removed) resized();
   });
   mounted?.observe(el, { childList: true });
   return {
