@@ -61,6 +61,16 @@ describe("the space's team", () => {
     expect(store.getState().spacePageTab.s1).toBe("team");
   });
 
+  it("draws a circle Lead as its own icon with the star on the corner, not a star in a dot", async () => {
+    const { container } = await mount();
+    await waitFor(() => expect(titles()[0]).toBe("Lead"));
+    const lead = container.querySelector(".sb-teammate")!;
+    const icon = lead.querySelector('svg[data-shape="circle"]')!;
+    expect(icon).not.toBeNull();
+    expect(icon.querySelectorAll("mask")).toHaveLength(1);
+    expect(lead.textContent).not.toContain("★");
+  });
+
   it("draws no disclosure on a teammate, and none of its sessions in the column", async () => {
     // THE MUTANT: the per-teammate chevron and the nested session tree back in the sidebar.
     const { container } = await mount();
@@ -197,5 +207,64 @@ describe("pinned teammates", () => {
     fireEvent.contextMenu(await within(pinned).findByRole("button", { name: "cto — working" }), { clientX: 40, clientY: 100 });
     fireEvent.click(within(await screen.findByRole("menu", { name: "cto" })).getByRole("menuitem", { name: "Unpin" }));
     await waitFor(() => expect(api.data.items.s1!.find((i) => i.id === "i-home-cto")!.pinned).toBe(false));
+  });
+});
+
+describe("Group sessions by", () => {
+  const group = (name: string) => screen.getByRole("group", { name });
+  const titles = (el: HTMLElement) => [...el.querySelectorAll(".item-title")].map((t) => t.textContent);
+
+  it("keeps the column as it was until a grouping is picked: the team, then one list of your sessions", async () => {
+    // THE MUTANT: a default other than Project, which moves the column under him before he picks.
+    const { store } = await mount();
+    expect(store.getState().sessionGrouping).toBe("project");
+    expect(titles(group("Sessions"))).toEqual(["Alpha"]);
+    expect(screen.queryByRole("group", { name: "cto's sessions" })).toBeNull();
+  });
+
+  it("by teammate, lists each teammate's sessions under its row, then yours", async () => {
+    // THE MUTANTS: the team after the person's own; a teammate's chat listed again under its own row;
+    // the person's sessions still captioned as though they were everything.
+    const { store } = await mount();
+    await act(() => store.getState().setSessionGrouping("teammate"));
+    expect(titles(group("cto's sessions"))).toEqual(["cto - sqlite search"]);
+    expect(titles(group("Your sessions"))).toEqual(["Alpha"]);
+    expect(screen.queryByRole("group", { name: "Sessions" })).toBeNull();
+    // A teammate with nothing started has no empty group under it.
+    expect(screen.queryByRole("group", { name: "Lead's sessions" })).toBeNull();
+    const team = group("Team");
+    expect(team.compareDocumentPosition(group("Your sessions")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(team.contains(group("cto's sessions"))).toBe(true);
+  });
+
+  it("by where it runs, heads every session with this Mac until sessions carry a host", async () => {
+    // THE MUTANT: the host group dropped when the space has nothing in it, which takes its + with it.
+    const { store } = await mount();
+    await act(() => store.getState().setSessionGrouping("host"));
+    expect(titles(group("This Mac"))).toEqual(["Alpha"]);
+    expect(screen.queryByRole("group", { name: "Sessions" })).toBeNull();
+    cleanup();
+    const empty = await mount({ items: { s1: [] }, sessions: [] });
+    await act(() => empty.store.getState().setSessionGrouping("host"));
+    expect(within(group("This Mac")).getByRole("button", { name: "New session in this space" })).toBeInTheDocument();
+  });
+
+  it("is picked from the title's ···, which names the choice in force and remembers the new one", async () => {
+    // THE MUTANTS: the row offered as "Sort by"; the current choice unnamed; the pick not written.
+    const { api } = await mount();
+    fireEvent.click(screen.getByRole("button", { name: "More for Versed" }));
+    const menu = within(await screen.findByRole("menu", { name: "Versed" }));
+    const row = menu.getByRole("menuitem", { name: /^Group sessions by/ });
+    expect(row).toHaveTextContent("Group sessions byProject");
+    expect(menu.queryByText(/Sort by/)).toBeNull();
+    fireEvent.click(row);
+    const sub = within(await screen.findByRole("menu", { name: "Group sessions by" }));
+    expect(sub.getAllByRole("menuitemcheckbox").map((r) => [r.textContent, r.getAttribute("aria-checked")]))
+      .toEqual([["Project", "true"], ["Where it runs", "false"], ["Teammate", "false"]]);
+    fireEvent.click(sub.getByRole("menuitemcheckbox", { name: "Where it runs" }));
+    await waitFor(() => expect(api.calls).toContain("setSetting:ui.sidebarGroupBy=host"));
+    expect(await screen.findByRole("group", { name: "This Mac" })).toBeInTheDocument();
+    await exited();
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });

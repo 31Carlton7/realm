@@ -352,3 +352,37 @@ export function reorderWithin(all: readonly Space[], within: readonly Space[], f
   let n = 0;
   return all.map((sp) => (scoped.has(sp.id) ? ids[n++]! : sp.id));
 }
+
+/** A computer a session runs on, as "Where it runs" heads its group. */
+export type SessionHost = { id: string; label: string };
+
+export const LOCAL_HOST: SessionHost = { id: "local", label: "This Mac" };
+
+/**
+ * Where a session runs. Sessions carry no host yet, so every one runs on this Mac; when they do, this
+ * is the one function that reads it.
+ */
+export function hostOf(_row: SessionRow): SessionHost {
+  return LOCAL_HOST;
+}
+
+/** A space's rows by the computer each runs on, this Mac first and the rest in the order first seen. */
+export function rowsByHost(rows: readonly SessionRow[]): { host: SessionHost; rows: SessionRow[] }[] {
+  const groups = new Map<string, { host: SessionHost; rows: SessionRow[] }>();
+  for (const r of rows) {
+    const host = hostOf(r);
+    const held = groups.get(host.id);
+    if (held) held.rows.push(r); else groups.set(host.id, { host, rows: [r] });
+  }
+  return [...groups.values()].sort((a, b) => Number(b.host.id === LOCAL_HOST.id) - Number(a.host.id === LOCAL_HOST.id));
+}
+
+/**
+ * The sessions a teammate started in its space, put away ones left out: what "Group sessions by ›
+ * Teammate" lists under its row. Its chat is the row itself, and a sub-agent stays under its lead.
+ */
+export function teammateSessionRows(s: SidebarState, teammateId: string): SessionRow[] {
+  // Nested among its own sessions only: one started from its chat is a row here, not the chat's child.
+  const own = sessionRows(s).filter((r) => r.session?.teammateId === teammateId && !r.session.teammateHome);
+  return nestChildren(own).map((n) => n.row).filter((r) => !r.item.archived);
+}

@@ -3,8 +3,9 @@
  * spectrum racing along the fill, speed streaks, and the one `energy` canvas per track. Ported from the
  * mockup's script with its numbers unchanged; the CSS half is styles/model-picker.css.
  *
- * One loop draws every canvas that is on screen, and it ends with the last of them. Held still (Reduce
- * Motion, Low power) each canvas draws one frame and stops; with the window quiet the loop skips drawing.
+ * One loop draws every canvas that is on screen, and it ends with the last of them: taking a canvas out
+ * clears it, and the last one out cancels the booked frame. Held still (Reduce Motion, Low power) each
+ * canvas draws one frame and stops; with the window quiet the loop skips drawing.
  */
 import { prefersReducedMotion } from "../../reduced-motion";
 
@@ -87,7 +88,7 @@ function burst(s: Setup): Draw {
 
 /** Spectrum: the full rainbow racing toward the knob with a quick shimmer in brightness, drawn at low
  *  resolution and scaled up smooth so it reads as light, not pixels. */
-function spectrum(c: HTMLCanvasElement, s: Setup): Draw {
+function spectrum(s: Setup): Draw {
   const { ctx, w, h } = s;
   const off = document.createElement("canvas"); off.width = 128; off.height = 6;
   const o = off.getContext("2d");
@@ -96,7 +97,6 @@ function spectrum(c: HTMLCanvasElement, s: Setup): Draw {
   const stops = [1, 2, 3, 4, 5, 6, 7, 8, 1].map((i) => hexRgb(css(`--rb-${i}`))), n = stops.length - 1;
   let t = 0;
   return (dt) => {
-    if (!c.closest(".lv-ultra") && t > 0) return;
     t += dt;
     for (let y = 0; y < 6; y++) for (let x = 0; x < 128; x++) {
       const f = ((((x / 128) * 1.6 - t * 1.1) % 1) + 1) % 1 * n, k = Math.floor(f), m = f - k, A = stops[k]!, B = stops[k + 1]!;
@@ -116,7 +116,8 @@ function spectrum(c: HTMLCanvasElement, s: Setup): Draw {
  * (`data-energy` on the track: 0 None to Medium, 1 High, 1.4 Extra high, 2 Max, 3 Ultra). From Extra
  * high, charged sparks drift off the fill; at Max surges of light run along it to the knob; at Ultra the
  * surges come fast, particles burst off the knob in every hue and a shockwave ring leaves it on every
- * beat. When the knob comes down the number eases down too, so the effects thin out instead of cutting off.
+ * beat. Between those levels the number eases, so the effects thin out instead of cutting off; below Extra
+ * high the track takes the canvas away, and with it everything it threw off.
  */
 function energy(c: HTMLCanvasElement, s: Setup): Draw | null {
   const { ctx, w, h } = s, RB = rainbow();
@@ -231,14 +232,21 @@ export function attachFx(c: HTMLCanvasElement): () => void {
   const kind = c.dataset.fx;
   const draw = kind === "chipsparks" ? sparks(s, +(c.dataset.n ?? 12))
     : kind === "burst" ? burst(s)
-    : kind === "spectrum" ? spectrum(c, s)
+    : kind === "spectrum" ? spectrum(s)
     : kind === "energy" ? energy(c, s)
     : kind === "streaks" ? streaks(c, s)
     : null;
   if (!draw) return () => {};
   // Reduce Motion draws one still frame and stops.
-  if (held()) { for (let i = 0; i < 40; i++) draw(1 / 60); return () => {}; }
+  if (held()) { for (let i = 0; i < 40; i++) draw(1 / 60); return () => s.ctx.clearRect(0, 0, s.w, s.h); }
   live.set(c, draw);
   run();
-  return () => { live.delete(c); };
+  return () => {
+    live.delete(c);
+    s.ctx.clearRect(0, 0, s.w, s.h);
+    if (live.size === 0 && frame) { cancelAnimationFrame(frame); frame = 0; }
+  };
 }
+
+/** What the shared loop is drawing now: how many canvases, and whether a frame is booked. */
+export const liveFx = () => ({ canvases: live.size, looping: frame !== 0 });

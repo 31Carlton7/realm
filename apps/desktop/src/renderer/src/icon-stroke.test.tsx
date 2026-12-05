@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
-import { Icon, iconSvg } from "@realm/ui";
+import { Icon, iconSvg, TeammateIcon } from "@realm/ui";
+import { SubagentModelMark } from "./panes/agents-tab/StateMark";
 
 afterEach(cleanup);
 
@@ -33,5 +34,25 @@ describe("icon stroke", () => {
     );
     expect(paths(markup)).toEqual(paths(container));
     expect(paths(markup).every(([, width]) => width === "1.5")).toBe(true);
+  });
+});
+
+describe("art in the chrome", () => {
+  it("keeps a teammate's eyes and star at their own weight under the chrome's 24-unit stroke rule", () => {
+    // sidebar.css sets `.panel-bar svg [stroke-width] { stroke-width: 1.5 }`: 0.56px in a 64-unit square at 24px.
+    const { container } = render(<div className="panel-bar"><TeammateIcon icon={{ shape: "circle", color: "blue" }} size={24} lead /></div>);
+    const eyes = container.querySelector<SVGPathElement>("path[stroke-linecap]")!;
+    const [cut, star] = [...container.querySelectorAll<SVGPathElement>("path[stroke-linejoin]")];
+    expect(container.querySelector("[stroke-width]")).toBeNull();
+    expect(Number(eyes.style.strokeWidth)).toBeCloseTo(5.333, 2);
+    expect(Number(star!.style.strokeWidth)).toBeCloseTo(2.176, 2);
+    expect(Number(cut!.style.strokeWidth)).toBeCloseTo(7.509, 2);
+  });
+
+  it("draws the Claude sub-agent mark as Claude's own spark, not an asterisk of strokes", () => {
+    const { container } = render(<SubagentModelMark kind="claude" />);
+    const svg = container.querySelector("svg")!;
+    expect(svg).toHaveAttribute("data-brand", "claude");
+    expect(svg.querySelector("[stroke]")).toBeNull();
   });
 });

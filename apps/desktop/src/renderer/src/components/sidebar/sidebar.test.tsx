@@ -98,6 +98,15 @@ describe("the list", () => {
     expect(container.querySelector(".sb-space-title .sb-space-icon circle")).not.toBeNull();
   });
 
+  it("fills the title's tile with the space's picture and no colour", async () => {
+    // THE MUTANT: the picture shrunk onto the colour tile, the colour a ring around it (direction A).
+    const asset = iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,ZmFrZQ==" });
+    const { container } = await mount(fakeApi({ spaces: [space("s1", "p1", "Versed", { color: "#7c6cff", icon: "asset:pic" })], iconAssets: { p1: [asset] } }));
+    const tile = await waitFor(() => { const t = container.querySelector<HTMLElement>(".sb-space-title .sb-space-icon:has(> img.space-picture)"); expect(t).not.toBeNull(); return t!; });
+    expect(tile.querySelector("img")).toHaveAttribute("src", asset.dataText);
+    expect(tile.style.backgroundColor).toBe("");
+  });
+
 
 });
 

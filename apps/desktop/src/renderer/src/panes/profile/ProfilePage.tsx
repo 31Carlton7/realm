@@ -1,4 +1,4 @@
-import { MCP_SECRET_STORAGE_NOTE, SPACE_COLORS, type McpServer, type Profile, type Skill } from "@realm/contracts";
+import { MCP_SECRET_STORAGE_NOTE, SPACE_COLORS, type McpServer, type Profile, type Skill, type Space } from "@realm/contracts";
 import { Icon, type IconName } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
 import { useApp, type ProfilePageTab, type ProfileSkillsView, type ProfileUsage } from "../../state/store";
@@ -6,7 +6,7 @@ import { Menu } from "../../components/Menu";
 import { MoveScopeConfirm } from "../../components/scoped/ScopeGroups";
 import { McpServerForm } from "../../components/sidebar/McpSection";
 import { IconPicker } from "../../components/IconPicker";
-import { SpaceIcon } from "../../components/SpaceIcon";
+import { SpaceIcon, SpacePicture, useSpacePicture } from "../../components/SpaceIcon";
 import type { PaneProps } from "../registry";
 import { PageRail } from "../../components/page-nav";
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
@@ -188,7 +188,7 @@ function ProfileGeneralTab({ profile }: { profile: Profile }) {
           const n = sessionsIn(sp.id);
           return (
             <button key={sp.id} type="button" className="sf-row sf-set" title={`Switch to ${sp.name}`} onClick={() => run(() => selectSpace(sp.id))}>
-              <span className="sf-tile" style={{ background: sp.color }}><SpaceIcon icon={sp.icon} size={16} /></span>
+              <SpaceRowTile space={sp} />
               <div className="txt"><div className="lbl">{sp.name}</div></div>
               <span className="sf-num">{n === 1 ? "1 session" : `${n} sessions`}</span>
               <Icon className="go" name="chevronRight" size={16} />
@@ -204,6 +204,13 @@ function ProfileGeneralTab({ profile }: { profile: Profile }) {
 }
 
 /** "3 spaces and 12 sessions" — what the delete takes, counted, in words. */
+function SpaceRowTile({ space }: { space: Space }) {
+  const picture = useSpacePicture(space.icon);
+  return picture
+    ? <span className="sf-tile"><SpacePicture src={picture} /></span>
+    : <span className="sf-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={16} /></span>;
+}
+
 export function usageWords(u: ProfileUsage): string {
   const spaces = u.spaces === 1 ? "1 space" : `${u.spaces} spaces`;
   const sessions = u.sessions === 1 ? "1 session" : `${u.sessions} sessions`;

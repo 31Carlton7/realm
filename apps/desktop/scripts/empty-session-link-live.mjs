@@ -15,14 +15,13 @@
  * and is never typed into. Ports: env-overridable. Touches only a scratch dir; stops only what it
  * started. Screenshots of both faces go to LIVE_SHOTS (default: the OS temp dir).
  */
-import { execSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9365), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8965);
@@ -307,13 +306,7 @@ async function teardown() {
   await sleep(1200);
   electron?.kill("SIGKILL");
   await stopDaemons(home);
-  for (const port of [SERVER_PORT, CDP_PORT]) {
-    const pids = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t || true`, { encoding: "utf8" }).trim().split("\n").filter(Boolean);
-    for (const pid of pids) {
-      const cmd = execSync(`ps -o command= -p ${pid} || true`, { encoding: "utf8" });
-      if (cmd.includes(scratch) || cmd.includes(path.join(repoRoot, "node_modules/.pnpm/electron@"))) { try { process.kill(Number(pid), "SIGKILL"); } catch { /* gone */ } }
-    }
-  }
+  for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 

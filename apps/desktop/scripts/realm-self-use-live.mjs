@@ -37,7 +37,6 @@
  * Pictures land in LIVE_SHOT_DIR (a persistent folder, not /tmp). Touches only its scratch home and
  * kills only what it started — the server is a second Electron, so it is reaped by its port too.
  */
-import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { connect } from "node:net";
 import fs from "node:fs";
@@ -45,7 +44,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9232), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8792);
@@ -589,14 +588,6 @@ async function main() {
   check("no renderer console errors", errs.length === 0, errs.slice(0, 5));
   api.close();
   c.close();
-}
-
-/** The server is a second Electron holding REALM_PORT; killing ours does not always take it along. */
-function reapPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-ti", `tcp:${port}`, "-sTCP:LISTEN"], { encoding: "utf8" }).split("\n").filter(Boolean);
-    for (const pid of pids) { try { process.kill(Number(pid), "SIGKILL"); } catch { /* gone already */ } }
-  } catch { /* nothing listening */ }
 }
 
 main()

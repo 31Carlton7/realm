@@ -46,7 +46,7 @@ export async function bootServer(o: { home?: string } = {}): Promise<Server> {
   const home = o.home ?? mkdtempSync(join(tmpdir(), "realm-mobile-home-"));
   refuseRealHome(home);
   const child = spawn(process.execPath, [join(repoRoot, "apps/server/dist/main.js")], {
-    env: { ...process.env, REALM_HOME: home, REALM_PORT: "0", REALM_ENABLE_FAKE_AGENT: "1", REALM_APP_TOKEN_STDIN: "1" },
+    env: { ...process.env, REALM_HOME: home, REALM_PORT: "0", REALM_ENABLE_FAKE_AGENT: "1", REALM_APP_TOKEN_STDIN: "1", REALM_MACHINE_NAME: process.env.REALM_MACHINE_NAME || "MacBook Pro" },
     stdio: ["pipe", "pipe", "pipe"],
   });
   // The app's token, handed over as main does: `daemon.json` carries only the CLI's, and the gateway

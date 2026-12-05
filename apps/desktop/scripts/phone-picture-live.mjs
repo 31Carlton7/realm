@@ -23,7 +23,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { electronBinary, quietEnv } from "./lib/live-app.mjs";
+import { electronBinary, quietEnv, reapPort, claimPorts } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const { daemonState, stopDaemons, tokenProtocols } = await import(pathToFileURL(path.join(repoRoot, "apps/desktop/scripts/lib/daemon-token.mjs")).href);
@@ -45,12 +45,6 @@ async function portFree(port) {
 async function until(fn, ms, tag) {
   const t0 = Date.now();
   for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error(`timeout:${tag}`); await sleep(250); }
-}
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" }).split("\n").map((l) => Number(l.trim())).filter((n) => n > 0);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
-  } catch { /* none */ }
 }
 function cdp(wsUrl) {
   const ws = new WebSocket(wsUrl); let id = 0; const pending = new Map();
@@ -105,6 +99,7 @@ async function main() {
   if (!PHONE) throw new Error("set LIVE_PHONE_UDID to the phone's udid");
   if (!fs.existsSync(helper)) throw new Error(`${helper} is missing — run apps/desktop/scripts/build-native.mjs`);
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
+  claimPorts([CDP_PORT, SERVER_PORT]);
   const mainEntry = path.join(repoRoot, "apps/desktop/out/main/index.js");
   if (!fs.existsSync(mainEntry)) throw new Error("apps/desktop/out is missing — run `pnpm build` first");
   const lock = JSON.parse(execFileSync("xcrun", ["devicectl", "device", "info", "lockState", "--device", PHONE, "--json-output", "-", "--quiet"], { encoding: "utf8", timeout: 30_000 }));
@@ -192,6 +187,6 @@ try {
   electron?.kill("SIGTERM");
   await sleep(1_500);
   try { await stopDaemons(home); } catch { /* none */ }
-  killPort(SERVER_PORT);
-  killPort(CDP_PORT);
+  reapPort(SERVER_PORT);
+  reapPort(CDP_PORT);
 }

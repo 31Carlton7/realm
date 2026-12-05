@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TerminalManager } from "./manager";
+import { FIRST_OUTPUT_WAIT_MS, TerminalManager } from "./manager";
 import { waitFor } from "../test-utils";
 
 describe("TerminalManager", () => {
@@ -93,6 +93,24 @@ describe("TerminalManager", () => {
     written.length = 0;
     await tm.writeWhenQuiet(id, "cmd", 0, 0);   // deadline already passed
     expect(written).toEqual(["cmd"]);
+    tm.close(id);
+  });
+
+  it("quietFor waits for a silent shell's first output, not just silence since spawn", async () => {
+    const chunks: string[] = [];
+    const tm = new TerminalManager({ onData: (_id, d) => chunks.push(d), onExit: () => {} });
+    const { id } = tm.create({ cwd: process.cwd(), cols: 80, rows: 24, shell: "/bin/sh", command: "sleep 1; printf SLOW_READY; exec cat" });
+    expect(await tm.quietFor(id, 300, 5000)).toBe(true);
+    expect(chunks.join("")).toContain("SLOW_READY");
+    tm.close(id);
+  });
+
+  it("quietFor settles a shell that never prints once the first-output cap passes", async () => {
+    let now = 0;
+    const tm = new TerminalManager({ onData: () => {}, onExit: () => {} }, () => now);
+    const { id } = tm.create({ cwd: process.cwd(), cols: 80, rows: 24, shell: "/bin/sh", command: "exec cat" });
+    now = FIRST_OUTPUT_WAIT_MS;
+    expect(await tm.quietFor(id, 300, 60_000)).toBe(true);
     tm.close(id);
   });
 

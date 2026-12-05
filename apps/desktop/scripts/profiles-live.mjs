@@ -38,7 +38,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -136,15 +136,6 @@ function rpc(port, token) {
     }),
     close: () => ws.close(),
   };
-}
-
-/** Whatever is listening on a port this script started. Never a name match. */
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
 }
 
 /** Whether this run's own Keychain item exists. Attributes only — never the secret. */
@@ -272,7 +263,7 @@ async function shutDown() {
   electron = null;
   await sleep(500);
   daemonPids.push(...(await stopDaemons(home, daemonPids)));
-  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) reapPort(p);
 }
 
 /** The window as its renderer draws it. Native views (the pages) are not in a DOM capture; those are
@@ -704,7 +695,6 @@ async function main() {
 async function teardown() {
   await shutDown().catch(() => {});
   await new Promise((r) => (site ? site.close(() => r()) : r()));
-  killPort(SITE_PORT);
   // This run's own Keychain item, and nothing else.
   try { execFileSync("security", ["delete-generic-password", "-s", KEYCHAIN_SERVICE], { stdio: "ignore" }); } catch { /* never made */ }
   if (keychainItemExists()) { process.exitCode = 1; console.log(`FAIL the Keychain item ${KEYCHAIN_SERVICE} could not be removed`); }

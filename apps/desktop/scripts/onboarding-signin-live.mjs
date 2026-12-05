@@ -10,13 +10,12 @@
  * Nothing real is signed in or out: the stubs are reached through REALM_CLAUDE_BIN/REALM_CODEX_BIN,
  * and the last check proves it was the stubs' marker files that changed. Ports: env-overridable.
  */
-import { execSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9383), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8949);
@@ -175,10 +174,7 @@ async function main() {
  */
 function reap() {
   electron?.kill("SIGKILL");
-  for (const port of [SERVER_PORT, CDP_PORT]) {
-    const out = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t || true`, { encoding: "utf8" }).trim();
-    for (const pid of out.split("\n").filter(Boolean)) { try { process.kill(Number(pid), "SIGKILL"); } catch {} }
-  }
+  for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 /** A failed run keeps the server's log, which the scratch home is about to take with it. */

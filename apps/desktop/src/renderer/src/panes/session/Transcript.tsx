@@ -35,7 +35,7 @@ import { useDissolve, useEdgeBlur } from "../../components/ScrollFades";
 import { runLabelFor, type RunLabel } from "./run-label";
 import { formatTokens } from "./SessionUsage";
 import { useEnterTracker } from "./transcript-enter";
-import { summaryText, TranscriptSummary } from "./TranscriptSummary";
+import { TranscriptSummary } from "./TranscriptSummary";
 import { ReportFold } from "../agents-tab/ReportFold";
 import { MoveProgress, moveStepLabel } from "./MoveProgress";
 import { moveFailureReason, moveLeftAsItWas } from "./move-place";
@@ -322,7 +322,7 @@ function renderTranscriptItems(
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, workingLine = true, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
@@ -340,6 +340,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
    *  drawn inside the report's fold (`ReportFold`) under the sub-agent's id, as its viewer draws it. */
   report?: { id: string; failed: boolean } | null;
   afterMessages?: ReactNode;
+  /** False where the caller says the run's state on a row of its own (the sub-agent viewer's foot row). */
+  workingLine?: boolean;
   /** The viewer renders the collected report after the log. Do not repeat its final message. */
   collectedReport?: string | null;
   /** The space's teammates, so a message one of them sent is drawn as from it. */
@@ -550,18 +552,19 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     ? turnEdits(transcript.blocks, { changes: transcript.changes, checkpoints: turnEditing.checkpoints, sessionId: turnEditing.sessionId, cwd, root: checkout?.root ?? null,
       base, ...(transcript.earlier ? { settledAt: transcript.earlier.settledAt } : {}) })
     : null), [transcript.blocks, transcript.changes, transcript.earlier, base, turnEditing, cwd, checkout?.root]);
+  /* The run that closes the newest answer, where its actions and its time share one row. */
+  const subagentLedger = useContext(SubagentToolLedger);
   const footerKey = useMemo(() => {
-    if (!settled || !sessionId || !edits || lastAssistantIndex < 0) return null;
+    if (!settled || !sessionId || subagentLedger || lastAssistantIndex < 0) return null;
     for (let i = lastAssistantIndex + 1; i < transcript.blocks.length; i++) {
       const block = transcript.blocks[i]!;
       if (block.kind === "user" || block.kind === "delegation_report") break;
       if (block.kind !== "run") continue;
       if (block.failed || block.stopped) break;
-      const key = blockKey(block, i + base);
-      return edits.cards.has(key) ? key : null;
+      return blockKey(block, i + base);
     }
     return null;
-  }, [settled, sessionId, edits, transcript.blocks, lastAssistantIndex, base]);
+  }, [settled, sessionId, subagentLedger, transcript.blocks, lastAssistantIndex, base]);
   const waitingOnDelegation = delegationGroups.some((group) => group.status === "waiting");
   const delegationReview = useMemo(() => transcript.blocks.some((block) =>
     block.kind === "delegation_completed" || (block.kind === "tool" && isDelegationLine(block))), [transcript.blocks]);
@@ -850,7 +853,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const fileLinks = useMemo<FileLinkContext | undefined>(() => (checkout && cwd && touched
     ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy, space } : undefined), [checkout, cwd, touched, busy, space]);
 
-  const subagentLedger = useContext(SubagentToolLedger);
   const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey, subagentLedger));
   const answerActions = (timing?: ReactNode, checkpoint?: string | null) => {
     if (!settled || lastAssistant?.kind !== "assistant" || lastAssistant.streaming) return null;
@@ -1009,9 +1011,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               const edited = edits?.cards.get(key);
               const measured = transcript.changes?.[b.ts];
               const quiet = !!(sessionId && !b.failed && !b.stopped);
-              const footerSummary = key === footerKey
-                ? transcript.summary?.text.trim() || (!transcript.earlier && summaryText(transcript.blocks, brief?.text)) || edited?.asked
-                : null;
               /* Files the reply already drew as cards are not gathered a second time. */
               const made = transcript.deliverables?.[b.ts];
               const gather = made && !made.files.every((f) => f.named);
@@ -1027,9 +1026,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                     <span>{runSummary(b, eggs, packLabels)}</span>
                     <span className="msg-timing-separator" aria-hidden="true">·</span>
                     <time className="msg-run-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}>{stampLabel(b.ts, now)}</time>
-                    {footerSummary && <span tabIndex={0} title={footerSummary} aria-label={footerSummary}>
-                      <Icon name="info" size={14} />
-                    </span>}
                   </span>, edited?.checkpointId,
                 ) : (
                   <div className="msg-run muted" data-enter={!quiet && enter ? true : undefined} data-quiet={quiet || undefined}>
@@ -1129,7 +1125,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             The word is this run's (run-label.ts), and `run.startedAt` holds it still: seeding it on
             anything that moves would re-roll the verb on every streaming delta. */}
         {sessionStatus === "moving" && transcript.move && <MoveProgress step={transcript.move.step} agent={agentLabel} onCancel={onCancelMove} />}
-        {sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>}
+        {workingLine && sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>}
         {/* Last in the column, so it reads as the closing line of the session rather than as another
             message in it. Draws nothing while a turn is live, and nothing on a session with nothing
             to count. */}
@@ -1139,7 +1135,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
           <DelegationWaitInline key={group.id} group={group} />
         ))}
-        {!subagentLedger && !footerKey && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
+        {!subagentLedger && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
         {afterMessages}
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>

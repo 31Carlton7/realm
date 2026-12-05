@@ -13,7 +13,7 @@ import { ItemIcon } from "./PageIcon";
 import { useNewTabItems } from "./new-tab-items";
 import { useItemTitle } from "./ProgramMark";
 import { ShellGlyph } from "./ShellGlyph";
-import { SpaceIcon } from "./SpaceIcon";
+import { SpaceIcon, SpacePicture, useSpacePicture } from "./SpaceIcon";
 import { useOpenSpacePage, useSpaceTint } from "./sidebar/use-sidebar-model";
 
 /** Slim per-panel header: item icon + click-to-rename title, per-kind meta (right), the kind's own
@@ -89,6 +89,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
      is not a room you switch to (Plan 27). The space's name opens its page. */
   const space = useApp((s) => (item.kind === "session" ? s.spaces.find((sp) => sp.id === item.spaceId) : undefined));
   const tint = useSpaceTint(space?.color);
+  const picture = useSpacePicture(space?.icon ?? "");
   const openSpacePage = useOpenSpacePage();
   const Meta = paneMeta[item.kind];
   const Actions = paneActions[item.kind];
@@ -148,7 +149,9 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
             <>
               <button type="button" className="panel-crumb" aria-label={`Open ${space.name}`} title="Open the space's page"
                 onClick={() => openSpacePage(space.id)}>
-                <span className="panel-crumb-icon" style={{ color: tint, backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell /></span>
+                {picture
+                  ? <span className="panel-crumb-icon" data-picture=""><SpacePicture src={picture} /></span>
+                  : <span className="panel-crumb-icon" style={{ color: tint, backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell /></span>}
                 <span className="panel-crumb-name">{space.name}</span>
               </button>
               <span className="panel-crumb-sep">
