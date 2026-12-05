@@ -30,7 +30,7 @@ import { startScrollPhaseStream } from "./scroll-phase";
 import { startBackdropState, windowFrames, windowNumber } from "./backdrop-state";
 import { MeetingWatch, meetingWatchPath, startMeetingWatchHelper } from "./meeting-watch";
 import { RealmKeys } from "./realm-keys";
-import { AssistantKeys, onPageGone, PageInbox } from "./assistant-keys";
+import { AssistantKeys, onPageGone, PageInbox, pageShowsAssistant } from "./assistant-keys";
 import { AssistantAutoStart } from "./assistant-auto-start";
 import { readFileRange, readTextFile } from "./read-text";
 import {
@@ -72,7 +72,8 @@ import { agentHome, agentShellOnOwnersHome, agentUserData, installQuietWindows, 
 import { bringForward, panelIsKey, raiseBy, type RaiseBy } from "./bring-forward";
 import { ListeningMark, MeetingListening, listeningDot } from "./listening-mark";
 import { materialShapes, panelMaterial, type PageShape } from "./panel-material";
-import { ASSISTANT_MATERIAL, ASSISTANT_PANEL_SIZE, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QUICK_CHAT_SURFACE, QuickChatPanel, QuickChatShortcut, assistantPanelFit, assistantPanelPlace, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw } from "./quick-chat-panel";
+import { ASSISTANT_MATERIAL, ASSISTANT_PANEL_SIZE, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QUICK_CHAT_SURFACE, QuickChatPanel, QuickChatShortcut, assistantPanelFit, assistantPanelPlace, blurDismisses, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw } from "./quick-chat-panel";
+import { windowsAboveOrdinary } from "./window-list";
 import { PasskeyBroker } from "./passkeys";
 import { DesktopNotifier, type DesktopNotificationInput } from "./notify";
 import { applyReducedMotion } from "./reduced-motion";
@@ -103,7 +104,7 @@ import { registerAppearance, savedAppearance } from "./appearance";
 import { titleBarOverlay, windowChrome } from "./window-chrome";
 import { windowArguments } from "./window-args";
 import { registerWhatsNew, WhatsNewState } from "./whats-new";
-import { DEFAULT_KEYBINDINGS, KeybindingSchema, QUICK_CHAT_HIDE_FROM_SHARING_KEY, QUICK_CHAT_SHORTCUT_KEY, quickChatShortcutFrom, type Keybinding, type QuickChatShortcutState } from "@realm/contracts";
+import { DEFAULT_KEYBINDINGS, KeybindingSchema, QUICK_CHAT_HIDE_FROM_SHARING_KEY, QUICK_CHAT_SHORTCUT_KEY, quickChatHiddenFrom, quickChatShortcutFrom, type AssistantPageAction, type Keybinding, type QuickChatShortcutState } from "@realm/contracts";
 import { browseFolder, type BrowseResult } from "./browse";
 import { handleBackgroundProtocol, handleMediaProtocol, mediaPoster, registerMediaScheme, servablePath, statMedia } from "./media";
 import { findFfmpeg, playableCopy } from "./media-proxy";
@@ -944,7 +945,7 @@ async function readQuickChatPanelSettings(): Promise<void> {
   try {
     const [chord, hide] = await Promise.all([read(QUICK_CHAT_SHORTCUT_KEY), read(QUICK_CHAT_HIDE_FROM_SHARING_KEY)]);
     quickChatShortcut.set(quickChatShortcutFrom(chord));
-    quickChatPanel.setHiddenFromSharing(hide !== false);
+    quickChatPanel.setHiddenFromSharing(quickChatHiddenFrom(hide));
     preparePanel();
   } catch { /* the bridge dropped; the next connection reads them */ }
 }
@@ -968,7 +969,7 @@ ipcMain.handle("quick-chat-panel:set-shortcut", (_e, chord: unknown): QuickChatS
 });
 // Whether the panel's page was loaded to be opened, or made ahead of time and is to wait for a press.
 ipcMain.handle("quick-chat-panel:opening", (e): boolean => e.sender === quickChatPanel.window()?.webContents && quickChatPanel.isOpen());
-ipcMain.on("quick-chat-panel:set-hide-from-sharing", (_e, on: unknown) => quickChatPanel.setHiddenFromSharing(on !== false));
+ipcMain.on("quick-chat-panel:set-hide-from-sharing", (_e, on: unknown) => quickChatPanel.setHiddenFromSharing(on === true));
 // The page says how tall its shapes are, and the window takes that height with its bottom edge held (the assistant's, its top).
 ipcMain.on("quick-chat-panel:fit", (e, height: unknown) => {
   const win = quickChatPanel.window();
@@ -988,6 +989,9 @@ ipcMain.on("quick-chat-panel:shapes", (e, payload: unknown) => {
   if (!Array.isArray(shapes) || typeof width !== "number" || typeof height !== "number") return;
   material.setShapes(win.getNativeWindowHandle(), materialShapes(shapes as PageShape[], height, width), panelAssistant ? ASSISTANT_MATERIAL : "popover");
 });
+// The empty bar lost the keyboard: whether that puts it away, or a screenshot is being framed over it.
+ipcMain.handle("quick-chat-panel:blur-dismisses", (e): Promise<boolean> | boolean =>
+  e.sender === quickChatPanel.window()?.webContents ? blurDismisses(windowsAboveOrdinary, app.getName()) : true);
 // Only the panel's own page puts it away: Escape there, or its chat being deleted.
 ipcMain.on("quick-chat-panel:hide", (e) => { if (e.sender === quickChatPanel.window()?.webContents) quickChatPanel.close(); });
 // "Open" on a chat the panel saved to a space: the session opens in a Realm window, as one picked
@@ -1959,7 +1963,7 @@ const assistantAutoStart = new AssistantAutoStart({
   consented: async () => meetingConsentAccepted((await bridgeClient?.call("settings.get", { key: MEETING_CONSENT_KEY }) as { value?: unknown } | null)?.value),
   listening: () => meetingListening.listening,
   panel: quickChatPanel,
-  start: () => assistantInbox.send(quickChatPanel.window()?.webContents ?? null, "autoStart"),
+  start: () => sendToAssistantPage("autoStart"),
   now: () => Date.now(),
 });
 meetingWatch.on("meetingStarted", (meeting) => void assistantAutoStart.meetingStarted(meeting));
@@ -2436,6 +2440,10 @@ app.on("will-quit", () => realmKeys.stop());
 
 /** The assistant's chords (assistant-keys.ts), told to the panel's page once it says it hears them. */
 const assistantInbox = new PageInbox<WebContents>((page, action) => { if (!page.isDestroyed()) page.send("meeting-assistant:key", action); });
+function sendToAssistantPage(action: AssistantPageAction): void {
+  if (pageShowsAssistant(action)) quickChatPanel.setAssistant(true);
+  assistantInbox.send(quickChatPanel.window()?.webContents ?? null, action);
+}
 const assistantKeys = new AssistantKeys({
   register: (key, run) => realmKeys.registerChord(key, run),
   panel: {
@@ -2450,7 +2458,7 @@ const assistantKeys = new AssistantKeys({
       win.setPosition(quickChatPanelStep(x!, screen.getDisplayMatching(win.getBounds()).workArea, direction, win.getBounds().width), y!);
     },
   },
-  send: (action) => assistantInbox.send(quickChatPanel.window()?.webContents ?? null, action),
+  send: sendToAssistantPage,
   listening: () => meetingListening.listening,
   shown: () => assistantInbox.shown(quickChatPanel.window()?.webContents ?? null),
 });
@@ -2468,6 +2476,7 @@ ipcMain.on("meeting-assistant:shown", (e, on: unknown) => {
   const win = quickChatPanel.window();
   if (!win || e.sender !== win.webContents) return;
   assistantInbox.setShown(e.sender, on === true);
+  quickChatPanel.setAssistant(on === true);
   setQuickChatPanelMode(win, on === true);
 });
 
@@ -2699,6 +2708,18 @@ ipcMain.handle("files:save-copy", async (_e, path: unknown): Promise<string | nu
   const r = await dialog.showSaveDialog({ defaultPath: join(app.getPath("downloads"), basename(file.path)) });
   if (r.canceled || !r.filePath) return null;
   await copyFile(file.path, r.filePath);
+  return r.filePath;
+});
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const isPng = (bytes: Uint8Array) => bytes.length > PNG_SIGNATURE.length && PNG_SIGNATURE.every((b, i) => bytes[i] === b);
+/** The renderer's own PNG under a name it suggests: only the basename is taken, the destination is
+ *  the dialog's, and the bytes must be a PNG, which is all the viewer's marked copy ever is. */
+ipcMain.handle("files:save-image", async (_e, bytes: unknown, name: unknown): Promise<string | null> => {
+  if (!(bytes instanceof Uint8Array) || typeof name !== "string" || !isPng(bytes)) return null;
+  const r = await dialog.showSaveDialog({ defaultPath: join(app.getPath("downloads"), basename(name) || "marked.png"), filters: [{ name: "PNG", extensions: ["png"] }] });
+  if (r.canceled || !r.filePath) return null;
+  await writeFile(r.filePath, bytes);
   return r.filePath;
 });
 

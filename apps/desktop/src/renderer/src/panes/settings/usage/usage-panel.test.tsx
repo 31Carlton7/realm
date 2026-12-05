@@ -25,6 +25,10 @@ const summary = (extra: Partial<UsageSummary> = {}): UsageSummary => emptyUsageS
       { key: "acp:cursor", label: "Cursor", colorIndex: 2, totals: usageTotals({ sessions: 1, unmeasuredSessions: 1 }), buckets: [{ costUsd: 0, tokens: 0 }, { costUsd: 0, tokens: 0 }, { costUsd: 0, tokens: 0 }] },
     ],
     model: [], space: [], environment: [],
+    host: [
+      { key: "local", label: "This Mac", colorIndex: 0, totals: usageTotals({ costUsd: 10, reportedUsd: 10, sessions: 2, runtimeMs: 2 * 3_600_000 + 5 * 60_000 }), buckets: [] },
+      { key: "h1", label: "build-box (GCP)", colorIndex: 1, totals: usageTotals({ costUsd: 2.5, estimatedUsd: 2.5, sessions: 1, runtimeMs: 40 * 60_000 }), buckets: [], computeUsd: null },
+    ],
   },
   sessions: [
     { id: "sess-1", title: "Refactor the pane host", spaceId: "s1", spaceName: "Realm", agentKind: "claude", model: "claude-opus-5",
@@ -84,6 +88,23 @@ describe("the Usage panel", () => {
     const tip = screen.getByTitle(/reported/);
     expect(tip.getAttribute("title")).toMatch(/\$10\.00 reported/);
     expect(tip.getAttribute("title")).toMatch(/\$2\.50 estimated/);
+  });
+
+  it("splits by host with each host's runtime, and a cloud host with no known rate says runtime only", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("radio", { name: "Host" }));
+    expect(screen.getByText("$2.50 · 40m 0s")).toBeInTheDocument();
+    const cloud = screen.getByRole("row", { name: /build-box \(GCP\)/ });
+    expect(within(cloud).getByText("40m 0s")).toBeInTheDocument();
+    expect(within(cloud).getByText("runtime only")).toBeInTheDocument();
+    const mac = screen.getByRole("row", { name: /This Mac/ });
+    expect(within(mac).getByText("2h 5m")).toBeInTheDocument();
+    expect(within(mac).queryByText("runtime only")).toBeNull();
+  });
+
+  it("offers Host only once something ran off this Mac", async () => {
+    await mount({ usageSummary: summary({ breakdowns: { ...summary().breakdowns, host: [summary().breakdowns.host![0]!] } }) });
+    expect(screen.queryByRole("radio", { name: "Host" })).toBeNull();
   });
 
   it("says an engine that reports nothing reports NOTHING — never $0.00", async () => {

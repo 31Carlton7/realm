@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { createApp, type App } from "../app";
 import { SpacesStore } from "../store/spaces";
+import { waitFor } from "../test-utils";
 import { connect } from "./client";
 import type { ShipResult } from "@realm/contracts";
 import { commandLine, parseArgs, runCtl, shipReport, shipped, type CtlIo } from "./commands";
@@ -135,7 +136,8 @@ describe("realm, against a real server", () => {
     expect(run.json.path).toBe(git(repo, "rev-parse", "--show-toplevel").trim()); // no --worktree: the checkout itself
     const waited = await realm("wait", run.json.terminalId, "--timeout", "0.3");
     expect(waited.code).toBe(124);
-    expect((await realm("logs", run.json.terminalId)).json.output).toContain("REALM_SAID_THIS");
+    // The shell may not have printed yet when the wait gives up; a slow runner takes longer than 0.3 s.
+    await waitFor(async () => String((await realm("logs", run.json.terminalId)).json.output).includes("REALM_SAID_THIS"));
     expect((await realm("ps")).json).toMatchObject([{ terminalId: run.json.terminalId, running: true, command: "echo REALM_SAID_THIS; sleep 30" }]);
     expect((await realm("kill", run.json.terminalId)).code).toBe(0);
     expect((await realm("ps")).json).toEqual([]);
@@ -157,7 +159,9 @@ describe("realm, against a real server", () => {
     writeFileSync(join(repo, "gone.txt"), "x\n");
     git(repo, "add", "."); git(repo, "commit", "-m", "two files");
     const run = await realm("run", repo, "--worktree", "t1", "--", "echo two > a.txt && echo new > b.txt && rm gone.txt");
-    expect((await realm("wait", run.json.terminalId, "--timeout", "10")).code).toBe(0);
+    const waited = await realm("wait", run.json.terminalId, "--timeout", "10");
+    // Exits 1 now and then on a Linux runner; what the shell printed says why.
+    expect(waited.code, waited.code === 0 ? "" : JSON.stringify({ wait: waited.json, logs: (await realm("logs", run.json.terminalId)).json })).toBe(0);
     const before = git(repo, "rev-parse", "HEAD").trim();
 
     const ship = await realm("ship", run.json.environmentId, "--message", "t1: the run's work");

@@ -141,6 +141,37 @@ export function quickChatPanelStep(x: number, area: Rect, direction: -1 | 1, wid
   return stops.find((stop) => stop > x) ?? stops[2]!;
 }
 
+/** A window on screen as the window list reports it: the app that owns it and its level. */
+export type ListedWindow = { owner: string; layer: number };
+
+/** The apps whose overlay takes the keyboard while a screenshot is framed: macOS's own (⌘⇧3/4/5 and
+ *  the Screenshot app) and the common third-party ones. */
+const CAPTURE_OWNERS = new Set(["screencapture", "screencaptureui", "Screenshot", "CleanShot X", "Shottr", "Xnapper", "Snagit 2024", "Snagit 2025"]);
+
+/** The level the panel itself floats at (`setAlwaysOnTop(true, "screen-saver")`). */
+const PANEL_LAYER = 1000;
+
+/**
+ * Whether a screenshot is being framed: a capture app's window is on screen above the ordinary
+ * layer, or some other app's window stands above the panel itself, which only a shield does. That
+ * overlay takes the keyboard, so the panel is blurred without being dismissed.
+ */
+export function captureOverlayUp(windows: readonly ListedWindow[], self: string): boolean {
+  return windows.some((w) => w.owner !== self && w.layer > 0 && (CAPTURE_OWNERS.has(w.owner) || w.layer > PANEL_LAYER));
+}
+
+/**
+ * Whether a blur puts the empty bar away. A capture overlay can be ordered in a moment after the
+ * keyboard leaves, so the window list is read twice, `settle` ms apart, and only a blur with no
+ * overlay either time is a dismissal: Escape, the shortcut, or a click in another app.
+ */
+export async function blurDismisses(list: () => Promise<readonly ListedWindow[]>, self: string, settle = 150): Promise<boolean> {
+  const up = async () => captureOverlayUp(await list().catch(() => []), self);
+  if (await up()) return false;
+  await new Promise((r) => setTimeout(r, settle));
+  return !(await up());
+}
+
 export type PanelWindow = {
   isDestroyed(): boolean;
   isVisible(): boolean;
@@ -165,7 +196,8 @@ export function quickChatPanelWaitsForDraw(env: Record<string, string | undefine
 export class QuickChatPanel<W extends PanelWindow> {
   private made: { win: W; ready: Promise<unknown> } | null = null;
   private wanted = false;
-  private hiddenFromSharing = true;
+  private hiddenFromSharing = false;
+  private assistant = false;
   private waiting: boolean;
   private askedAhead = false;
 
@@ -204,8 +236,7 @@ export class QuickChatPanel<W extends PanelWindow> {
   prepare(): void {
     if (!platformCapabilities(this.platform).quickChatPanel || this.window()) return;
     if (this.waiting) { this.askedAhead = true; return; }
-    const made = this.create();
-    this.made = made;
+    const made = this.make();
     if (made) void made.ready.catch(() => this.forget(made));
   }
 
@@ -236,14 +267,14 @@ export class QuickChatPanel<W extends PanelWindow> {
 
   private show(focus: boolean): void {
     if (!platformCapabilities(this.platform).quickChatPanel) return;
-    if (!this.window()) this.made = this.create();
+    if (!this.window()) this.make();
     const made = this.made;
     if (!made) return;
     this.wanted = true;
     void made.ready.then(() => {
       const win = this.window();
       if (!this.wanted || win !== made.win) return;
-      win.setContentProtection(this.hiddenFromSharing);
+      win.setContentProtection(this.protected());
       win.showInactive();
       if (focus) {
         win.focus();
@@ -251,6 +282,12 @@ export class QuickChatPanel<W extends PanelWindow> {
       }
       win.webContents.send("quick-chat-panel:shown");
     }, () => this.forget(made));
+  }
+
+  /** A new page starts on the chat. */
+  private make(): { win: W; ready: Promise<unknown> } | null {
+    this.assistant = false;
+    return (this.made = this.create());
   }
 
   /** A page that failed to load is not kept: the next open makes a new window, and loads again. */
@@ -267,11 +304,22 @@ export class QuickChatPanel<W extends PanelWindow> {
     if (win?.isVisible()) win.hide();
   }
 
-  /** Whether the panel is left out of screen shares and recordings. Applied at once to a panel that
-   *  exists, and to each one made after. */
+  /** Whether the quick chat is left out of screen shares and recordings. Applied at once to a panel
+   *  that exists, and to each one made after. */
   setHiddenFromSharing(on: boolean): void {
     this.hiddenFromSharing = on;
-    this.window()?.setContentProtection(on);
+    this.window()?.setContentProtection(this.protected());
+  }
+
+  /** Whether the panel shows the meeting assistant, which is always left out of captures: being
+   *  unseen is what it is for. Back on the chat, the quick chat's switch decides again. */
+  setAssistant(on: boolean): void {
+    this.assistant = on;
+    this.window()?.setContentProtection(this.protected());
+  }
+
+  private protected(): boolean {
+    return this.assistant || this.hiddenFromSharing;
   }
 }
 

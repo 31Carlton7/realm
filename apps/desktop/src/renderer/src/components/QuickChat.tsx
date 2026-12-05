@@ -26,8 +26,6 @@ const W = 380;
 const H = 520;
 /** How far the window sits from the window's edges when it has not been dragged. */
 const MARGIN = 16;
-/** How many spaces the Save row names before "Other". */
-const SAVE_CHIPS = 3;
 
 /**
  * The quick chat — a session in a window instead of a pane.
@@ -169,12 +167,14 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
   /* Ordered once, when the row appears. Read live, a session writing in another space would reorder
      the chips under the pointer. */
   const recent = useMemo(() => (answered ? recentSpaceIds(store.getState(), ranIn) : []), [answered, ranIn, store]);
-  const saveSpaces = recent.flatMap((id) => spaces.find((sp) => sp.id === id) ?? []).slice(0, SAVE_CHIPS);
-  const firstSpace = saveSpaces[0];
+  const saveSpaces = recent.flatMap((id) => spaces.find((sp) => sp.id === id) ?? []);
+  /* Where Save to space files it: the space it ran in until another is picked beside the button. */
+  const [saveTo, setSaveTo] = useState<string | null>(null);
+  const saveSpace = saveSpaces.find((sp) => sp.id === saveTo) ?? saveSpaces[0];
   const saveAndOpen = useCallback(() => run(async () => {
-    if (!keptIn && firstSpace) await keepQuickChat(firstSpace.id);
+    if (!keptIn && saveSpace) await keepQuickChat(saveSpace.id);
     await openKeptQuickChat();
-  }), [run, keptIn, firstSpace, keepQuickChat, openKeptQuickChat]);
+  }), [run, keptIn, saveSpace, keepQuickChat, openKeptQuickChat]);
 
   /* ⌘Return takes the chat to the big surface, with nothing typed. With a draft it is the
      prompter's own send, as in every prompter, and this leaves it alone. */
@@ -216,12 +216,19 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
   useEffect(() => {
     const panel = window.realm?.quickChatPanel;
     if (!panel || !empty || !isPanel()) return;
-    const onBlur = () => {
+    /* A screenshot being framed takes the keyboard too (⌘⇧4, ⌘⇧5, CleanShot), and the bar must still
+       be there to be captured, so main is asked whether this blur is a dismissal. */
+    let turns = 0;
+    const onFocus = () => { turns++; };
+    const onBlur = async () => {
       if (picking.current || document.querySelector(PANEL_ROOMY)) return;
+      const turn = ++turns;
+      if ((await panel.blurDismisses?.()) === false || turn !== turns) return;
       putPanelAway(() => panel.hide());
     };
     window.addEventListener("blur", onBlur);
-    return () => window.removeEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    return () => { turns++; window.removeEventListener("blur", onBlur); window.removeEventListener("focus", onFocus); };
   }, [empty]);
 
   if (!session) return null;
@@ -268,7 +275,7 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
         {assistant && <ListeningMark assistant={assistant} />}
         {showing && <AutoAnswersSwitch assistant={showing} />}
         {inPanel && !showing && said && (
-          <button type="button" className="icon-btn" aria-label="Show the answer only" title="Show the answer only"
+          <button type="button" className="btn icon sm ghost" aria-label="Show the answer only" title="Show the answer only"
             onClick={() => setExpanded(false)}>
             <Icon name="chevronDown" size={14} />
           </button>
@@ -280,15 +287,15 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
             an empty chat guards nothing. A saved chat is the exception: closing it deletes nothing,
             so it gets the ×. */}
         {showing ? null : keptIn ? (
-          <button type="button" className="icon-btn" aria-label="Close quick chat" title="Close"
+          <button type="button" className="btn icon sm ghost" aria-label="Close quick chat" title="Close"
             onClick={() => run(() => closeQuickChat())}>
             <Icon name="close" size={14} />
           </button>
-        ) : confirming && answered && firstSpace ? (
+        ) : confirming && answered && saveSpace ? (
           <span className="quick-chat-closing" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setConfirming(false); }}>
             <button type="button" className="btn-quiet" autoFocus
-              onClick={() => run(async () => { await keepQuickChat(firstSpace.id); await closeQuickChat(); })}>
-              Save to {firstSpace.name}
+              onClick={() => run(async () => { await keepQuickChat(saveSpace.id); await closeQuickChat(); })}>
+              Save to {saveSpace.name}
             </button>
             <button type="button" className="btn-quiet quick-chat-confirm" onClick={() => run(() => closeQuickChat())}>
               Delete chat
@@ -300,7 +307,7 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
             Delete this chat?
           </button>
         ) : (
-          <button type="button" className="icon-btn" aria-label="Close quick chat" title={said ? "Delete this chat" : "Close"}
+          <button type="button" className="btn icon sm ghost" aria-label="Close quick chat" title={said ? "Delete this chat" : "Close"}
             onClick={() => (said ? setConfirming(true) : run(() => closeQuickChat()))}>
             <Icon name="trash" size={14} />
           </button>
@@ -341,8 +348,8 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
         )}
       </div>
       {showing && <AssistantStrip assistant={showing} target={target} onTarget={setTarget} draft={assistantDraft} />}
-      {!showing && answered && firstSpace && (
-        <SaveRow spaces={spaces} saveSpaces={saveSpaces} keptIn={keptIn} ranIn={ranIn}
+      {!showing && answered && saveSpace && (
+        <SaveRow spaces={spaces} saveSpaces={saveSpaces} chosen={saveSpace} onChoose={setSaveTo} keptIn={keptIn} ranIn={ranIn}
           onKeep={(spaceId) => run(() => keepQuickChat(spaceId))} onOpen={() => run(() => openKeptQuickChat())} />
       )}
       </div>
@@ -359,11 +366,11 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
       <div className="quick-chat-foot">
       {pill ? (
         <div className="quick-chat-tools" role="toolbar" aria-label="Quick chat">
-          {renewing && answered && firstSpace ? (
+          {renewing && answered && saveSpace ? (
             <span className="quick-chat-closing" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setRenewing(false); }}>
               <button type="button" className="btn-quiet" autoFocus
-                onClick={() => run(async () => { await keepQuickChat(firstSpace.id); onNewChat?.(); })}>
-                Save to {firstSpace.name}
+                onClick={() => run(async () => { await keepQuickChat(saveSpace.id); onNewChat?.(); })}>
+                Save to {saveSpace.name}
               </button>
               <button type="button" className="btn-quiet quick-chat-confirm" onClick={() => onNewChat?.()}>Delete chat</button>
             </span>
@@ -447,12 +454,12 @@ function recentSpaceIds(s: AppState, ranIn: string): string[] {
  * It lives inside the chat's own box and reads nothing of the window around it, so the same row
  * serves wherever this chat is drawn.
  */
-function SaveRow({ spaces, saveSpaces, keptIn, ranIn, onKeep, onOpen }: {
-  spaces: readonly Space[]; saveSpaces: readonly Space[]; keptIn: string | null; ranIn: string;
-  onKeep: (spaceId: string) => void; onOpen: () => void;
+function SaveRow({ spaces, saveSpaces, chosen, onChoose, keptIn, ranIn, onKeep, onOpen }: {
+  spaces: readonly Space[]; saveSpaces: readonly Space[]; chosen: Space; onChoose: (spaceId: string) => void;
+  keptIn: string | null; ranIn: string; onKeep: (spaceId: string) => void; onOpen: () => void;
 }) {
   const [picking, setPicking] = useState(false);
-  const otherRef = useRef<HTMLButtonElement>(null);
+  const pickRef = useRef<HTMLButtonElement>(null);
   const nameOf = (id: string) => spaces.find((sp) => sp.id === id)?.name ?? "";
   /* A chat that has run keeps its folder when its space changes (`sessions.moveToSpace`), so saved
      anywhere but where it ran it goes on working in the first space's folder. */
@@ -463,30 +470,26 @@ function SaveRow({ spaces, saveSpaces, keptIn, ranIn, onKeep, onOpen }: {
       <footer className="quick-chat-save" data-kept="">
         <span className="quick-chat-saved"><Icon name="check" size={12} />Saved to {nameOf(keptIn)}</span>
         <span aria-hidden="true">·</span>
-        <button type="button" className="btn-quiet" title="Open it in Realm (⌘↩)" onClick={onOpen}>Open</button>
+        <button type="button" className="btn sm ghost" title="Open it in Realm (⌘↩)" onClick={onOpen}>Open</button>
         {keptIn !== ranIn && <span className="quick-chat-save-note" title={folderNote}>{folderNote}</span>}
       </footer>
     );
   }
+  /* The chat's own profile's spaces in the order Save offers them, then every other profile's. */
+  const choices = [...saveSpaces, ...spaces.filter((sp) => !saveSpaces.includes(sp))];
   return (
     <footer className="quick-chat-save">
-      <span className="quick-chat-save-label">Save to</span>
-      {saveSpaces.map((sp, i) => (
-        <button key={sp.id} type="button" className="btn-quiet quick-chat-save-chip" aria-label={`Save to ${sp.name}`}
-          title={[sp.id === ranIn ? "" : folderNote, i === 0 ? "⌘↩ saves it here and opens it." : ""].filter(Boolean).join(" ") || undefined}
-          onClick={() => onKeep(sp.id)}>
-          <SpaceIcon icon={sp.icon} size={12} /><span>{sp.name}</span>
-        </button>
-      ))}
-      {spaces.length > saveSpaces.length && (
-        <button ref={otherRef} type="button" className="btn-quiet quick-chat-save-other" aria-haspopup="menu" aria-expanded={picking}
-          onClick={() => setPicking(true)}>
-          Other…
-        </button>
-      )}
+      <button ref={pickRef} type="button" className="btn sm ghost quick-chat-save-space" aria-haspopup="menu" aria-expanded={picking}
+        aria-label={`Save in ${chosen.name}`} title={chosen.id === ranIn ? undefined : folderNote} onClick={() => setPicking(true)}>
+        <SpaceIcon icon={chosen.icon} size={14} /><span>{chosen.name}</span><Icon name="chevronDown" size={12} />
+      </button>
+      <button type="button" className="btn sm secondary" aria-label={`Save to ${chosen.name}`}
+        title="⌘↩ saves it and opens it." onClick={() => onKeep(chosen.id)}>
+        <Icon name="folder" size={14} />Save to space
+      </button>
       {picking && (
-        <Menu anchorRef={otherRef} placement="up" align="right" label="Save to a space" onClose={() => setPicking(false)}
-          items={spaces.map((sp) => ({ label: sp.name, icon: <SpaceIcon icon={sp.icon} size={14} />, onSelect: () => onKeep(sp.id) }))} />
+        <Menu anchorRef={pickRef} placement="up" align="right" label="Save to a space" onClose={() => setPicking(false)}
+          items={choices.map((sp) => ({ label: sp.name, icon: <SpaceIcon icon={sp.icon} size={14} />, onSelect: () => onChoose(sp.id) }))} />
       )}
     </footer>
   );

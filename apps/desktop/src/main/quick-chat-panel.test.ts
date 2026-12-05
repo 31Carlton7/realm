@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ASSISTANT_BAR, ASSISTANT_PANEL_SIZE, QUICK_CHAT_BAR, QUICK_CHAT_PANEL_INSET, QUICK_CHAT_PANEL_MAX_HEIGHT, QUICK_CHAT_PANEL_OPTIONS, QUICK_CHAT_PANEL_SIZE, QuickChatPanel, QuickChatShortcut,
-  assistantPanelFit, assistantPanelPlace, assistantPanelTop, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw, type PanelWindow,
+  assistantPanelFit, assistantPanelPlace, assistantPanelTop, blurDismisses, captureOverlayUp, quickChatPanelFit, quickChatPanelPlace, quickChatPanelStep, quickChatPanelWaitsForDraw, type PanelWindow,
 } from "./quick-chat-panel";
 
 const DISPLAY = { x: 0, y: 25, width: 1440, height: 875 };
@@ -101,7 +101,7 @@ describe("QuickChatPanel", () => {
     panel.toggle();
     expect(panel.isOpen()).toBe(true);
     await settled();
-    expect(w.calls).toEqual(["protect true", "showInactive", "focus", "page focus", "send quick-chat-panel:shown"]);
+    expect(w.calls).toEqual(["protect false", "showInactive", "focus", "page focus", "send quick-chat-panel:shown"]);
   });
 
   it("can be made ahead of the first open, hidden, and that open shows the window already made", async () => {
@@ -116,7 +116,7 @@ describe("QuickChatPanel", () => {
     panel.prepare();
     panel.open(); await settled();
     expect(made).toBe(1);
-    expect(w.calls).toEqual(["protect true", "showInactive", "focus", "page focus", "send quick-chat-panel:shown"]);
+    expect(w.calls).toEqual(["protect false", "showInactive", "focus", "page focus", "send quick-chat-panel:shown"]);
   });
 
   it("is made ahead for the chord, and for a double-tap of Command with no chord", async () => {
@@ -191,7 +191,7 @@ describe("QuickChatPanel", () => {
     panel.openInactive();
     expect(panel.isOpen()).toBe(true);
     await settled();
-    expect(w.calls).toEqual(["protect true", "showInactive", "send quick-chat-panel:shown"]);
+    expect(w.calls).toEqual(["protect false", "showInactive", "send quick-chat-panel:shown"]);
   });
 
   it("is made ahead for the assistant's chords alone", async () => {
@@ -319,14 +319,51 @@ describe("QuickChatPanel", () => {
     expect(w.calls).toEqual([]);
   });
 
-  it("is hidden from screen sharing until that is switched off, and follows the switch while open", async () => {
+  it("shows in captures until hiding is switched on, and follows the switch while open", async () => {
     const w = fakeWindow();
     const panel = new QuickChatPanel(() => ({ win: w.win, ready: Promise.resolve() }));
-    panel.setHiddenFromSharing(false);
     panel.open(); await settled();
     expect(w.calls[0]).toBe("protect false");
     panel.setHiddenFromSharing(true);
     expect(w.calls.at(-1)).toBe("protect true");
+    panel.setHiddenFromSharing(false);
+    expect(w.calls.at(-1)).toBe("protect false");
+  });
+
+  it("keeps the meeting assistant out of captures whatever the switch says, and goes back to the switch on the chat", async () => {
+    const w = fakeWindow();
+    const panel = new QuickChatPanel(() => ({ win: w.win, ready: Promise.resolve() }));
+    panel.open(); await settled();
+    panel.setAssistant(true);
+    expect(w.calls.at(-1)).toBe("protect true");
+    panel.setHiddenFromSharing(false);
+    expect(w.calls.at(-1)).toBe("protect true");
+    panel.setAssistant(false);
+    expect(w.calls.at(-1)).toBe("protect false");
+    panel.setHiddenFromSharing(true);
+    panel.setAssistant(false);
+    expect(w.calls.at(-1)).toBe("protect true");
+  });
+
+  it("is protected before it shows when it opens for the assistant", async () => {
+    const w = fakeWindow();
+    const panel = new QuickChatPanel(() => ({ win: w.win, ready: Promise.resolve() }));
+    panel.openInactive();
+    panel.setAssistant(true);
+    await settled();
+    expect(w.calls.slice(w.calls.indexOf("showInactive") - 1, w.calls.indexOf("showInactive"))).toEqual(["protect true"]);
+  });
+
+  it("starts a new page on the chat, which follows the switch", async () => {
+    const first = fakeWindow();
+    const second = fakeWindow();
+    const windows = [first, second];
+    const panel = new QuickChatPanel(() => ({ win: windows.shift()!.win, ready: Promise.resolve() }));
+    panel.open(); await settled();
+    panel.setAssistant(true);
+    first.destroy();
+    panel.open(); await settled();
+    expect(second.calls[0]).toBe("protect false");
   });
 });
 
@@ -457,5 +494,38 @@ describe("the meeting assistant's place, which the quick chat's is not", () => {
     const area = { x: 0, y: 0, width: 1440, height: 900 };
     expect(quickChatPanelStep(0, area, 1, width)).toBe(Math.round((1440 - width) / 2));
     expect(quickChatPanelStep(600, area, 1, width)).toBe(1440 - width);
+  });
+});
+
+describe("a blur while a screenshot is framed", () => {
+  /* The window list as `screencapture -i` left it on this Mac (measured 2026-12-04): its shield at
+     level 1498, the panel at the screen-saver level, and the Window Server's own at 24. */
+  const DESK = [{ owner: "Window Server", layer: 24 }, { owner: "Realm", layer: 1000 }];
+  const SHIELD = { owner: "screencapture", layer: 1498 };
+
+  it("sees macOS's capture overlay, CleanShot's, and any window above the panel's own level", () => {
+    expect(captureOverlayUp([...DESK, SHIELD], "Realm")).toBe(true);
+    expect(captureOverlayUp([...DESK, { owner: "screencaptureui", layer: 25 }], "Realm")).toBe(true);
+    expect(captureOverlayUp([...DESK, { owner: "CleanShot X", layer: 103 }], "Realm")).toBe(true);
+    expect(captureOverlayUp([...DESK, { owner: "Some Shield", layer: 2001 }], "Realm")).toBe(true);
+  });
+
+  it("does not take the desktop, the menu bar or the panel itself for one", () => {
+    expect(captureOverlayUp(DESK, "Realm")).toBe(false);
+    expect(captureOverlayUp([...DESK, { owner: "Realm", layer: 2001 }, { owner: "Safari", layer: 0 }], "Realm")).toBe(false);
+  });
+
+  it("is no dismissal while the overlay is up, and is one once nothing is framing the screen", async () => {
+    expect(await blurDismisses(async () => [...DESK, SHIELD], "Realm", 0)).toBe(false);
+    expect(await blurDismisses(async () => DESK, "Realm", 0)).toBe(true);
+  });
+
+  it("looks again a moment later, for an overlay ordered in after the keyboard left", async () => {
+    const reads = [DESK, [...DESK, SHIELD]];
+    expect(await blurDismisses(async () => reads.shift() ?? DESK, "Realm", 0)).toBe(false);
+  });
+
+  it("treats a window list it cannot read as no overlay, so Escape and a click away still work", async () => {
+    expect(await blurDismisses(() => Promise.reject(new Error("osascript")), "Realm", 0)).toBe(true);
   });
 });

@@ -7,6 +7,15 @@ const goalModeMigration = `
     AND id IN (SELECT session_id FROM session_goals WHERE status IN ('active', 'paused', 'blocked', 'budget_limited'));
 `;
 
+/** Settings ▸ Dictation ▸ Clean up dictation is gone: dictation is always tidied, on the Mac, by
+ *  `cleanDictation`. Its switch comes out of the dictation row, which keeps the microphone. Guarded by
+ *  `json_valid`, so a row that is not JSON is left as it is, and a no-op once the key is gone. */
+const dropDictationCleanUpMigration = `
+  UPDATE settings SET value_json = json_remove(value_json, '$.cleanUp')
+  WHERE key = 'ui.voice'
+    AND CASE WHEN json_valid(value_json) THEN json_type(value_json, '$.cleanUp') IS NOT NULL ELSE 0 END;
+`;
+
 export const migrations: string[] = [
   // v1
   `
@@ -1411,6 +1420,7 @@ export const migrations: string[] = [
     seen_at INTEGER NOT NULL);
   `,
   goalModeMigration,
+  dropDictationCleanUpMigration,
   // Cloud hosts: a machine Realm made on the user's own cloud account (GCP, AWS or Blaxel) to run a
   // headless realm-server for cloud sessions. A row is the only record on this Mac that a billed
   // resource exists, so losing one leaves a host running that nothing will ever stop: deleting a
@@ -1444,4 +1454,5 @@ export const migrations: string[] = [
  *  skip a statement that names a missing column. */
 export const migrationReads = new Map<string, [string, string][]>([
   [goalModeMigration, [["sessions", "permission_mode"], ["session_goals", "status"]]],
+  [dropDictationCleanUpMigration, [["settings", "value_json"]]],
 ]);

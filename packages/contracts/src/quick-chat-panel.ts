@@ -10,8 +10,15 @@ import { parseKeyChord } from "./keybindings";
 export const QUICK_CHAT_SHORTCUT_KEY = "quickChat.shortcut";
 /** ⌃⌥Space. ⌥Space is ChatGPT's, ⌘Space Spotlight's, ⌃Space the input source switch, ⌥⌘Space Finder's. */
 export const QUICK_CHAT_SHORTCUT_DEFAULT = "ctrl+alt+space";
-/** Whether the panel is left out of screen shares and recordings. On unless it was switched off. */
-export const QUICK_CHAT_HIDE_FROM_SHARING_KEY = "quickChat.hideFromScreenSharing";
+/** Whether the quick chat is left out of screen shares and recordings. Off unless it was switched on.
+ *  The key is new: `quickChat.hideFromScreenSharing` held `true` in homes that never touched the
+ *  switch while hiding was the default, and is no longer read. The meeting assistant is always left
+ *  out, whatever this says. */
+export const QUICK_CHAT_HIDE_FROM_SHARING_KEY = "quickChat.hideFromCaptures";
+
+export function quickChatHiddenFrom(stored: unknown): boolean {
+  return stored === true;
+}
 
 /** The stored shortcut: a chord, `null` for "no shortcut" (stored as an empty string), or the default
  *  when nothing readable is stored. */
