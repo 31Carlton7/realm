@@ -1,8 +1,9 @@
+import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readGcpKey } from "./gcp-auth";
+import { GcpTokenSource, readGcpKey } from "./gcp-auth";
 
 const USER_KEY = { type: "authorized_user", client_id: "cid", client_secret: "cs", refresh_token: "rt" };
 
@@ -44,5 +45,23 @@ describe("readGcpKey", () => {
     const { home, dir } = gcloudHome();
     writeFileSync(join(dir, "configurations", "config_work"), "[core]\nproject = proj-from-config\n");
     expect(readGcpKey({}, null, home)).toBeNull();
+  });
+});
+
+describe("GcpTokenSource", () => {
+  it("asks for exactly the read scopes BigQuery, Cloud Billing and Compute accept", async () => {
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+    let sent = "";
+    const tokens = new GcpTokenSource({ type: "service_account", client_email: "sa@example.com", private_key: privateKey }, async (_url, init) => {
+      sent = String(init?.body);
+      return new Response(JSON.stringify({ access_token: "t", expires_in: 3600 }));
+    }, () => 0);
+    await tokens.get();
+    const claims = JSON.parse(Buffer.from(new URLSearchParams(sent).get("assertion")!.split(".")[1]!, "base64url").toString("utf8"));
+    expect(claims.scope.split(" ")).toEqual([
+      "https://www.googleapis.com/auth/cloud-platform.read-only",
+      "https://www.googleapis.com/auth/cloud-billing.readonly",
+      "https://www.googleapis.com/auth/compute.readonly",
+    ]);
   });
 });

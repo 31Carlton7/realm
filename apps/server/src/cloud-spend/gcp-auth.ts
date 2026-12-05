@@ -10,7 +10,12 @@ export type GcpKey =
   | { type: "service_account"; client_email: string; private_key: string; project_id?: string; token_uri?: string }
   | { type: "authorized_user"; client_id: string; client_secret: string; refresh_token: string; quota_project_id?: string };
 
-const GCP_READ_SCOPE = "https://www.googleapis.com/auth/cloud-platform.read-only";
+/** Cloud Billing and Compute refuse a token holding only `cloud-platform.read-only`. */
+const GCP_READ_SCOPES = [
+  "https://www.googleapis.com/auth/cloud-platform.read-only",
+  "https://www.googleapis.com/auth/cloud-billing.readonly",
+  "https://www.googleapis.com/auth/compute.readonly",
+];
 const TOKEN_URI = "https://oauth2.googleapis.com/token";
 
 const gcloudDir = (env: NodeJS.ProcessEnv, home: string): string => env.CLOUDSDK_CONFIG ?? join(home, ".config", "gcloud");
@@ -62,7 +67,7 @@ const b64url = (s: string | Buffer) => Buffer.from(s).toString("base64url");
 function serviceAccountAssertion(key: Extract<GcpKey, { type: "service_account" }>, nowMs: number): string {
   const iat = Math.floor(nowMs / 1000);
   const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claims = b64url(JSON.stringify({ iss: key.client_email, scope: GCP_READ_SCOPE, aud: key.token_uri ?? TOKEN_URI, iat, exp: iat + 3600 }));
+  const claims = b64url(JSON.stringify({ iss: key.client_email, scope: GCP_READ_SCOPES.join(" "), aud: key.token_uri ?? TOKEN_URI, iat, exp: iat + 3600 }));
   const sig = createSign("RSA-SHA256").update(`${head}.${claims}`).sign(key.private_key);
   return `${head}.${claims}.${b64url(sig)}`;
 }
