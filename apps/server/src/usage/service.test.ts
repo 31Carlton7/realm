@@ -489,6 +489,7 @@ describe("small helpers", () => {
 
 describe("UsageService — by host", () => {
   it("times turns off the status rows, and puts every session on This Mac in a home with no host column", async () => {
+    db.exec("ALTER TABLE sessions DROP COLUMN host");
     makeSession("s1");
     appendEvent("s1", day(2, 9), "status", { status: "running" });
     appendEvent("s1", day(2, 9) + 90_000, "status", { status: "idle" });
@@ -497,8 +498,7 @@ describe("UsageService — by host", () => {
   });
 
   it("keys off sessions.host and names a cloud host from cloud_hosts", async () => {
-    // The device picker's column and #956's table, as their migrations write them.
-    db.exec("ALTER TABLE sessions ADD COLUMN host TEXT NOT NULL DEFAULT 'local'");
+    // #956's table, as its migration writes it.
     db.exec("CREATE TABLE IF NOT EXISTS cloud_hosts (id TEXT PRIMARY KEY, provider TEXT NOT NULL, name TEXT NOT NULL)");
     db.prepare("INSERT INTO cloud_hosts (id, provider, name) VALUES ('h1', 'gcp', 'build-box')").run();
     makeSession("here");
