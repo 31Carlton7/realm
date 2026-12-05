@@ -53,7 +53,7 @@
 .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) {
   --ink-2: var(--ink-2-over-picture); --chat-link: var(--link-over-picture); }
 /* A footnote's number and back arrow keep their quiet ink: this rule outranks theirs. */
-.session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .md a:not(.msg-chip, [data-footnote-ref], [data-footnote-backref]) {
+.session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .md a:not(.msg-token, [data-footnote-ref], [data-footnote-backref]) {
   color: var(--chat-link, var(--accent)); }
 /* Dropping a file anywhere on the pane. Inset from the panel edge rather than flush to it, so the
    glow reads as this pane's — in a four-way split a flush ring would run straight into its
@@ -350,29 +350,30 @@
 .msg-user-row:first-child { margin-top: 0; }
 /* Ara refresh §4: the user's message is a raised card on the column's RIGHT edge — radius 14,
    14px 16px padding, 85% max. */
-/* A chip in a sent message. Unlike the composer's, this one may have a shape: nothing in a bubble
-   shares a box with a caret, so padding costs nothing here. `vertical-align: baseline` with a
-   line-height of 1 keeps a chip from stretching the line it sits in.
-   No ring: the tint and the accent ink already separate the chip from the prose around it, and
-   surface contrast comes before a border. At 0.88em inside a sentence the extra hairline was
-   reading as a rendered box around every skill name rather than as a highlight of one word. */
-/* The prompter's chip a moment later: the same pill on the same rung, the same tint and ink, the same
-   mark. Here it is real padding — nothing in a bubble shares a box with a caret — sized to land the
-   pill where the composer's lands (22px tall on 15px type, its mark and name inset alike). Weight
-   does a little more of the separating here, which the mirror cannot. A link chip in a reply is the
-   same object, and its hover is the tint lifting, as in the prompter, never an underline. */
-.msg-chip { display: inline-flex; align-items: center; vertical-align: baseline; line-height: 1;
-  padding: 3.5px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  color: var(--accent-ink); background: var(--accent-tint); font-weight: var(--t-weight-medium); text-decoration: none; }
-a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--accent) 10%); }
+/* A token in the log: the prompter's chip at rest, a moment later (the owner, 12-05). Its mark and its
+   name in the accent ink, a weight up from the words round it, no fill and no padding, so it reads as
+   a word of the sentence and wraps with it. The prompter gets its weight from a stroke because a
+   caret shares its box; nothing here does, so here it is the label weight. One that opens something
+   underlines its name under the pointer or the keyboard: the line grows from the left on the hover
+   rung and retracts on the exit rung. It is the background of the name rather than a text
+   decoration, because a decoration cannot move, and a background with the run sliced across its
+   lines draws one line through a name that wraps. Reduce motion stops the transition, so it is
+   simply drawn. A token with nowhere to go (a picked element, an app) has no underline and no hand. */
+.msg-token { color: var(--accent-ink); font-weight: var(--t-weight-medium); text-decoration: none; }
+.msg-token-mark { display: inline-block; margin-right: 4px; vertical-align: -2px; }
+/* A line never breaks between a token's mark and its name: the mark is an atomic inline, which Chromium
+   breaks after whatever character follows it, so the token holds its wrap and the name takes it back. */
+.msg-token { text-wrap-mode: nowrap; }
+.msg-token-name { text-wrap-mode: wrap; }
+.msg-token-app { width: 14px; height: 14px; }
 /* A skill takes its theme's skill colour, as the composer's `.ch-mention` does, and the accent where
    the theme states none. */
-.msg-chip[data-kind="mention"] { color: var(--skill-ink, var(--accent-ink)); background: var(--skill-tint, var(--accent-tint)); }
-/* No other `[data-kind]` variant. A picked element and a skill mention are the same chip in the composer —
-   told apart by what they SAY — and they have to stay the same chip a moment later, in the log. The
-   element chip had `--inset` under bright ink, which is one step off the bubble's own `raised` fill:
-   on the surface it actually lands on, that is a dark box on a dark box, legible only as text with a
-   faint smudge behind it. The accent tint is what makes a chip read as a chip on either face. */
+.msg-token[data-kind="mention"] { color: var(--skill-ink, var(--accent-ink)); }
+:is(.msg-token-name, .md-file-name) { background: linear-gradient(currentColor, currentColor) no-repeat 0 calc(100% - 1px) / 0 1px;
+  transition: background-size var(--dur-exit) var(--ease-out); }
+:is(a.msg-token, .msg-token[role="link"], .md .md-file):is(:hover, :focus-visible) :is(.msg-token-name, .md-file-name) {
+  background-size: 100% 1px; transition-duration: var(--dur-hover); }
+:is(a.msg-token, .msg-token[role="link"]):focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 /* The sent message wears the prompter's corner, one rung down. It is the same object a moment later —
    what you typed, now in the log — and giving it the composer's continuous curve is what makes the
    send read as a move rather than a hand-off between two differently-shaped boxes. Declarative
@@ -560,11 +561,10 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .md .md-path:hover { color: var(--accent); text-decoration: none; }
 .md .md-path:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 /* A file in the session's checkout, named in the prose (file-links.ts): Codex's file reference — the
-   file type's mark, then the path and the line — and otherwise a link like any other here: the
-   accent and the label weight, no box, the underline on hover. Inline, so a long path wraps with the
-   sentence; the mark sits on the text's x-height rather than its baseline. */
-.md .md-file { color: var(--accent); font-weight: var(--t-weight-medium); border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
-.md .md-file:hover .md-file-name { text-decoration: underline; text-underline-offset: 2px; }
+   file type's mark, then the path and the line — and otherwise a token like the others here: the
+   token's ink and the label weight, no box, the underline on hover. Inline, so a long path wraps with
+   the sentence; the mark sits on the text's x-height rather than its baseline. */
+.md .md-file { color: var(--accent-ink); font-weight: var(--t-weight-medium); border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 .md .md-file:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 .md-file-mark { display: inline-block; margin-right: 4px; vertical-align: -2px; }
 .md pre { margin: 6px 0 8px; padding: 10px 12px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); overflow-x: auto; }
@@ -697,10 +697,10 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    underline under every link in a paragraph of prose is a paragraph of rules. Hover restores it. */
 .md a { color: var(--accent); font-weight: var(--t-weight-medium); text-decoration: none; }
 .md a:hover { text-decoration: underline; text-underline-offset: 2px; }
-/* …except a link Realm drew as a chip (an app's issue, thread or page), which is the chip family's,
-   ink and hover alike — the same object the user's own message shows. */
-.md a.msg-chip { color: var(--accent-ink); }
-.md a.msg-chip:hover { text-decoration: none; }
+/* …except a link Realm drew as a token (an app's issue, thread or page, a session), which is the
+   token's, ink and hover alike — the same object the user's own message shows. */
+.md a.msg-token { color: var(--accent-ink); }
+.md a.msg-token:hover { text-decoration: none; }
 .md blockquote { margin: 0 0 8px; padding: 2px 12px; border-left: 2px solid var(--line-strong); color: var(--ink-2); }
 /* A 1px low-alpha outline keeps an image's edge legible on any surface it lands on. Pure white in
    dark mode / pure black in light — a tinted neutral would pick up the ground and read as dirt. */
