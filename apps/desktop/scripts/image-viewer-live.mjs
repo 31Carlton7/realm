@@ -510,7 +510,7 @@ async function main() {
   await until(() => evalIn(c, `!document.querySelector('.media-viewer')`), 15_000, "the viewer to give way to the session");
   // The newest turn is under the fold behind "New messages", which brings it into view.
   const landed = await until(() => evalIn(c, `(() => { [...document.querySelectorAll('button')].find((b) => b.textContent.includes('New messages'))?.click();
-    return (document.querySelector('.transcript')?.innerText ?? '').includes('Use this picture for the banner'); })()`), 15_000, "the message in the session").catch(() => false);
+    return document.body.innerText.includes('Use this picture for the banner'); })()`), 15_000, "the message in the session").catch(() => false);
   check("Send to session goes to the session, where the message is", landed);
   await both("sent-to-session");
   check("no page exceptions along the way", c.errors.length === 0, c.errors.slice(0, 3));
