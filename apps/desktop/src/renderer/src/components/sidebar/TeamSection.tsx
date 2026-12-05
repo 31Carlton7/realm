@@ -9,6 +9,7 @@ import { visibleAgentsSession } from "../../state/view-room";
 import { groupKey } from "../../state/teammates-slice";
 import { groupTeammates } from "../../panes/teammate/teammate-model";
 import { useTeammateMenu } from "../../panes/teammate/TeammateHead";
+import { useSessionAudible } from "../audio-state";
 import { Menu, type MenuItem } from "../Menu";
 import type { SessionRow } from "./model";
 import { ListRowView, SignalTrail, SubagentRows } from "./SessionRows";
@@ -158,6 +159,7 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
   const pin = usePinTeammate(t);
   const menu = useTeammateMenu(t);
   const prefetch = usePrefetchOnHover(t.homeSessionId);
+  const audible = useSessionAudible(t.homeSessionId);
   const subtitle = t.brief.trim().split("\n", 1)[0];
   const signal = rowSignal(t.state, t.unread);
   const agents = counted > 0 ? `${counted} sub-agent${counted === 1 ? "" : "s"} running` : "";
@@ -173,7 +175,7 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
       onDragOver={(e) => { if (drag.dragging && drag.dragging !== t.id) { e.preventDefault(); setOver(true); } }}
       onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); drag.drop({ before: t.id }); }}
       onContextMenu={onContextMenu}>
-      <button type="button" className="item-row" aria-label={said} aria-description={subtitle || undefined} data-tip="clipped" {...prefetch} onClick={() => run(() => openTeammate(t.id))}>
+      <button type="button" className="item-row" aria-label={audible ? `${said}, playing sound` : said} aria-description={subtitle || undefined} data-tip="clipped" {...prefetch} onClick={() => run(() => openTeammate(t.id))}>
         <TeammateIcon icon={t.icon} size={16} lead={t.lead} />
         <span className="item-title" data-tip-text>{t.name}</span>
         <span className="item-trail">
@@ -181,7 +183,7 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
             <span className="item-tally sb-subagent-count" title={agents}><Icon name="team" size={14} /><span className="item-count">{counted}</span></span>
           )}
           {/* The count takes the age's place; a state the teammate is in still shows beside it. */}
-          <SignalTrail signal={signal} at={counted > 0 ? null : lastMoved} now={now} />
+          <SignalTrail signal={signal} at={counted > 0 ? null : lastMoved} now={now} audible={audible} />
         </span>
       </button>
       {menuAt && <Menu at={menuAt} label={t.name} onClose={() => setMenuAt(null)} items={pin ? [pin, { kind: "separator" }, ...menu] : menu} />}

@@ -11,6 +11,7 @@ import { visibleAgentsSession } from "../../state/view-room";
 import { RenameInput } from "../RenameInput";
 import { SpaceIcon } from "../SpaceIcon";
 import { Spinner } from "../Spinner";
+import { useSessionAudible } from "../audio-state";
 import { useItemContextMenu } from "./ItemContextMenu";
 import { ItemGlyph } from "./ItemList";
 import { FanOutChevron, SessionGlyph } from "./SidebarGlyphs";
@@ -39,12 +40,15 @@ export function TallyMarks({ tally }: { tally: Tally }) {
 
 /**
  * The far end of a row: the amber dot while it needs you, a spinner while it works, and otherwise how
- * long ago it last moved — the one slot every row of the column keeps its state in.
+ * long ago it last moved — the one slot every row of the column keeps its state in. A session making
+ * sound (`useSessionAudible`) wears a speaker just before it, so the row playing is the one to find.
  */
-export function SignalTrail({ signal, at, now }: { signal: RowSignal; at: number | null; now: number }) {
-  if (signal.needsYou) return <span className="status-dot item-status" data-status="waiting_permission" />;
-  if (signal.working) return <Spinner size={12} className="item-spinner" />;
-  return at ? <span className="item-age">{age(at, now)}</span> : null;
+export function SignalTrail({ signal, at, now, audible = false }: { signal: RowSignal; at: number | null; now: number; audible?: boolean }) {
+  const state = signal.needsYou ? <span className="status-dot item-status" data-status="waiting_permission" />
+    : signal.working ? <Spinner size={12} className="item-spinner" />
+    : at ? <span className="item-age">{age(at, now)}</span> : null;
+  if (!audible) return state;
+  return <><span className="item-sound" title="Playing sound"><Icon name="volumeOn" size={14} /></span>{state}</>;
 }
 
 /** One row of the list, whichever kind it is. `where` names its space where the list holds several. */
@@ -109,6 +113,7 @@ export function SessionRowView({ row, where, pinned = false, nestSubagents = fal
   const tint = useSpaceTint(space?.color);
   const open = useOpenSessionRow(row);
   const prefetch = usePrefetchOnHover(row.id);
+  const audible = useSessionAudible(row.id);
   return (
     // Every space of the profile is loaded, so any row can be dragged into the view or lit as its focus.
     <>
@@ -119,7 +124,7 @@ export function SessionRowView({ row, where, pinned = false, nestSubagents = fal
         onDragEnd={() => setDragging(false)} onContextMenu={onContextMenu(row.item)}>
         {renaming ? <RenameInput item={row.item} onDone={() => { setRenaming(false); onChanged(); }} /> : (
           <>
-            <button type="button" className="item-row" aria-label={said} data-tip="clipped" {...prefetch}
+            <button type="button" className="item-row" aria-label={audible ? `${said}, playing sound` : said} data-tip="clipped" {...prefetch}
               onClick={(e) => run(() => (e.metaKey ? openItemBeside(row.item.id) : open()))}>
               {pinned ? <span className="sb-space-icon" style={tint ? { color: tint } : undefined}><SpaceIcon icon={space?.icon || "folder"} size={16} /></span>
                 : row.scheduled ? <Icon name="clock" size={16} /> : <SessionGlyph />}
@@ -129,7 +134,7 @@ export function SessionRowView({ row, where, pinned = false, nestSubagents = fal
                 {row.agentsWaiting > 0 && (
                   <span className="item-tally" title={agents}><span className="item-count">{row.agentsWaiting}</span><span className="status-dot item-status" data-status="waiting_permission" /></span>
                 )}
-                <SignalTrail signal={signal} at={row.at} now={now} />
+                <SignalTrail signal={signal} at={row.at} now={now} audible={audible} />
                 {/* The pane glyph W1 draws, for a session on screen in a split: which side it is. */}
                 {layout && <ItemGlyph layout={layout} itemId={row.item.id} />}
               </span>

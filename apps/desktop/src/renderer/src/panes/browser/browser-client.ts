@@ -167,6 +167,10 @@ export function getBrowserBridges(): BrowserBridges {
     },
   });
 }
+/** The host bridge where this window has browser panes to hear from, else null. */
+export function browserHostIfAny(): BrowserHostBridge | null {
+  return bridges?.host ?? (window.realm?.browser ? getBrowserBridges().host : null);
+}
 export function setBrowserBridgesForTests(b: BrowserBridges | null): void { bridges = b; }
 
 /**
