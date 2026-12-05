@@ -106,7 +106,8 @@ describe("the helper table", () => {
     for (const [source] of HELPERS) expect(() => readFileSync(join(__dirname, "..", "native", source))).not.toThrow();
   });
 
-  it("has its lowest entry at or below the macOS the packaged app says it runs on", () => {
+  // Only the Mac's Electron download has an Electron.app with an Info.plist.
+  it.skipIf(process.platform !== "darwin")("has its lowest entry at or below the macOS the packaged app says it runs on", () => {
     // electron-builder copies Electron's LSMinimumSystemVersion into Realm's Info.plist.
     const electron = dirname(createRequire(import.meta.url).resolve("electron/package.json"));
     const appMinimum = plistMinimumMacos(readFileSync(join(electron, "dist", "Electron.app", "Contents", "Info.plist"), "utf8"));
