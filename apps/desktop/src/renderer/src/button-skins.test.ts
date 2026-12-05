@@ -82,7 +82,10 @@ describe("the .btn port of redesigns/tokens.css", () => {
     expect(bodyOf(".btn.danger")).toContain("box-shadow: var(--shadow-control-fill)");
     expect(bodyOf(".btn.ghost")).toContain("--fill: transparent");
     expect(bodyOf(".btn.ghost")).toContain("box-shadow: none");
-    expect(bodyOf(".btn.ghost:hover:not(:disabled)")).toContain("box-shadow: var(--shadow-control)");
+    // Under the pointer a ghost only lightens: a fill, never the raised edge (12-04, "instead of turning 3D").
+    expect(bodyOf(".btn.ghost:hover:not(:disabled)")).toContain("--fill: var(--fill-2)");
+    expect(bodyOf(".btn.ghost:hover:not(:disabled)")).not.toContain("box-shadow");
+    expect(bodyOf(".sp-btn.ghost:hover:not(:disabled)")).not.toContain("box-shadow");
   });
 
   it("a resting icon button is flat and lifts only when hovered, pressed or chosen", () => {
@@ -93,8 +96,23 @@ describe("the .btn port of redesigns/tokens.css", () => {
     expect(bodyOf(".icon-btn:hover")).toContain("box-shadow: var(--shadow-control)");
   });
 
-  it("is not painted: its edge is a box-shadow, which the painter's square border box would trace", () => {
-    const painted = RULES.filter((r) => r.body.includes("paint(rl-squircle)")).flatMap((r) => r.selectors);
-    expect(painted.filter((s) => /\.btn(?![\w-])/.test(s))).toEqual([]);
+  /* As two half-pixel box-shadows either side of a fitted corner, a raised button's edge parted round
+     the curve and read as choppy (12-04). THE MUTANTS: the box's own corner set to 0 under the paint
+     (the fall turns square), or the ring left as a box-shadow beside the painted one. */
+  it("a button raised in every state paints its edge on its curve, and keeps its fitted box for the fall", () => {
+    const sel = ":root[data-squircle] :is(.btn:not(.ghost, .icon), .sp-btn.secondary):not(:disabled)";
+    const painted = bodyOf(sel);
+    expect(painted).toContain("background: paint(rl-squircle)");
+    expect(painted).toContain("--sq-radius-top: var(--btn-r)");
+    expect(painted).toContain("--sq-ring: var(--control-ring)");
+    expect(painted).toContain("--sq-light: var(--control-light)");
+    expect(painted).toContain("box-shadow: var(--control-drop)");
+    expect(painted).not.toContain("border-radius");
+    // Every button's painter radius is a rung or the pill, so a pill button paints a pill.
+    const radii = RULES.flatMap((r) => [...r.body.matchAll(/--btn-r: ([^;]+)/g)].map((m) => m[1]!.trim()));
+    expect(radii.filter((v) => !/^var\(--r-(?:sm|md|pill)\)$/.test(v))).toEqual([]);
+    // A ghost, an icon button and a disabled one switch their edge with their state, so they stay unpainted.
+    const btnPaint = RULES.filter((r) => r.body.includes("paint(rl-squircle)")).flatMap((r) => r.selectors).filter((s) => /\.btn(?![\w-])/.test(s));
+    expect(btnPaint).toEqual([sel]);
   });
 });
