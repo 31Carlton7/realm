@@ -95,15 +95,6 @@ function stubDispatcherSource(db: DatabaseSync): void {
   }
 }
 
-/** What the goal-mode migration at the end of the chain reads: `sessions.permission_mode` (v1) and
- *  `session_goals` (v29), added where a stub left them out — every real home that far along has both. */
-function stubGoalModeSources(db: DatabaseSync): void {
-  const cols = (db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).map((c) => c.name);
-  if (cols.length === 0) db.exec("CREATE TABLE sessions (id TEXT PRIMARY KEY, permission_mode TEXT NOT NULL DEFAULT 'default')");
-  else if (!cols.includes("permission_mode")) db.exec("ALTER TABLE sessions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'default'");
-  db.exec("CREATE TABLE IF NOT EXISTS session_goals (session_id TEXT PRIMARY KEY, status TEXT NOT NULL)");
-}
-
 /** Tables older fixture slices can omit before a later migration adds an index or columns. */
 function stubEventAndCheckpointTables(db: DatabaseSync): void {
   db.exec("CREATE TABLE IF NOT EXISTS session_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}')");
@@ -395,8 +386,6 @@ function v8McpFixture(path: string): { serverId: string } {
   // sessions and v15 reads items/session_events and writes settings and v17 alters spaces, so stubs of those must exist
   // for the v9..v21 replay to run; their real v1/v3 shapes are exercised by the v4/v5 fixtures above.
   db.exec("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY)");
-  // The goal-mode migration at the end reads `permission_mode`, which a real v8 home has had since v1.
-  db.exec("ALTER TABLE sessions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'default'");
   db.exec("CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '')");
   // session_events carries its real v3 COLUMNS, not just `seq`: v21 indexes (ts, session_id) on a
   // `type` predicate, so a stub with one column cannot reach v21 at all. A real v8 home has had all
@@ -776,7 +765,6 @@ function v32Fixture(path: string): void {
   db.exec(V32_REWIND_SCHEMA);
   stubActivitySources(db);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= 32; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO spaces (id) VALUES ('sp1')").run();
@@ -900,7 +888,6 @@ function v34Fixture(path: string): void {
   db.exec(V34_HISTORY_SCHEMA);
   stubActivitySources(db);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= 34; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   const profile = db.prepare("INSERT INTO profiles VALUES (?, ?, 'user', '#000000', 0, 1, 1)");
@@ -1005,7 +992,6 @@ function v35Fixture(path: string): void {
   db.exec(V35_FAVICON_SCHEMA);
   stubActivitySources(db);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= 35; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   const profile = db.prepare("INSERT INTO profiles VALUES (?, ?, 'user', '#000000', 0, 1, 1)");
@@ -1097,7 +1083,6 @@ function v36Fixture(path: string): void {
   db.exec(V36_PROFILES_SCHEMA);
   stubActivitySources(db);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= 36; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   const profile = db.prepare("INSERT INTO profiles VALUES (?, ?, 'user', '#000000', ?, ?, 1)");
@@ -1167,7 +1152,6 @@ describe("migration v37 — a browser partition per profile", () => {
     db.exec(V36_PROFILES_SCHEMA);
     stubActivitySources(db);
     stubDispatcherSource(db);
-    stubGoalModeSources(db);
     stubEventAndCheckpointTables(db);
     for (let v = 1; v <= 36; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
     db.close();
@@ -1225,7 +1209,6 @@ function v37Fixture(path: string): void {
   db.exec(V37_SCHEDULED_SCHEMA);
   stubActivitySources(db);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= 37; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO spaces (id) VALUES ('sp1')").run();
@@ -1346,7 +1329,6 @@ function v38Fixture(path: string): void {
   db.exec(V38_SESSIONS_SCHEMA);
   stubActivitySources(db);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= 38; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO sessions (id, title) VALUES ('sess1', 'Charts'), ('sess2', 'Other')").run();
@@ -1428,7 +1410,6 @@ function v39Fixture(path: string): void {
   db.exec(V39_PROFILES_SCHEMA);
   stubActivitySources(db);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= LIBRARY_FILES_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare(`INSERT INTO profiles (id, name, icon, color, sort_order, created_at, updated_at, browser_partition)
@@ -1538,7 +1519,6 @@ function v40Fixture(path: string): void {
   db.exec(V40_EVENTS_SCHEMA);
   stubActivitySources(db);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= SAVED_TURNS_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare(`INSERT INTO profiles (id, name, icon, color, sort_order, created_at, updated_at, browser_partition)
@@ -1695,7 +1675,6 @@ function v42Fixture(path: string): void {
   db.exec(V42_TEAMS_SCHEMA);
   stubActivitySources(db);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= TEAM_ROLES_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO spaces (id) VALUES ('sp1'), ('sp2')").run();
@@ -1834,7 +1813,6 @@ function teamRolesFixture(path: string, through: number, extra = ""): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V45_TEAM_ROLES_SCHEMA + extra);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= through; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO spaces (id) VALUES ('sp1'), ('sp2')").run();
@@ -1939,7 +1917,6 @@ function v45Fixture(path: string): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(V45_SESSIONS_SCHEMA);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= ACTIVITY_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   const session = db.prepare(`INSERT INTO sessions (id, space_id, agent_kind, status, title, last_event_seq, created_at, updated_at, environment_id)
@@ -2120,7 +2097,6 @@ function beforeRemoteDevices(path: string): void {
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   db.exec(BEFORE_REMOTE_DEVICES);
   stubDispatcherSource(db);
-  stubGoalModeSources(db);
   stubEventAndCheckpointTables(db);
   for (let v = 1; v <= REMOTE_DEVICES_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
   db.prepare("INSERT INTO settings (key, value_json) VALUES ('power.preventSleep', 'true'), ('notifications.relay.iphone', 'false')").run();
@@ -2245,7 +2221,6 @@ describe("the memory_learned migration — how far Realm has read each session f
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_MEMORY_LEARNED);
     stubDispatcherSource(db);
-    stubGoalModeSources(db);
     stubEventAndCheckpointTables(db);
     for (let v = 1; v <= MEMORY_LEARNED_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, Date.now());
     db.prepare("INSERT INTO settings (key, value_json) VALUES ('memory.learning:p1', 'false')").run();
@@ -2396,7 +2371,6 @@ describe("the space_team_access migration — one Team access mode per space", (
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_TEAM_ACCESS);
     stubDispatcherSource(db);
-    stubGoalModeSources(db);
     stubEventAndCheckpointTables(db);
     for (let v = 1; v <= TEAM_ACCESS_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.exec(`INSERT INTO spaces (id, profile_id, name, icon, sort_order, folder_path, created_at, updated_at) VALUES ('sp1', 'p1', 'API', 'f', 0, '/tmp/api', 1, 1), ('sp2', 'p1', 'Web', 'f', 1, '/tmp/web', 1, 1);
@@ -2474,7 +2448,6 @@ describe("the schedule-mode migration — what an existing scheduled task runs i
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_SCHEDULE_MODE);
     stubDispatcherSource(db);
-    stubGoalModeSources(db);
     stubEventAndCheckpointTables(db);
     for (let v = 1; v <= SCHEDULE_MODE_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.exec(`INSERT INTO spaces (id) VALUES ('sp1');
@@ -2536,7 +2509,6 @@ describe("the schedule-zone migration — the zone a schedule is computed in, an
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_SCHEDULE_ZONE);
     stubDispatcherSource(db);
-    stubGoalModeSources(db);
     stubEventAndCheckpointTables(db);
     for (let v = 1; v <= SCHEDULE_ZONE_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.exec(`INSERT INTO spaces (id) VALUES ('sp1');
@@ -2603,7 +2575,6 @@ describe("the compact-window migration — the window a teammate's chat is compa
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_COMPACT_WINDOW);
     stubDispatcherSource(db);
-    stubGoalModeSources(db);
     stubEventAndCheckpointTables(db);
     for (let v = 1; v <= COMPACT_WINDOW_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.exec(`INSERT INTO spaces (id) VALUES ('sp1');
@@ -2656,7 +2627,6 @@ describe("the double-tap side migration: Left for a home that never chose, Eithe
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_DOUBLE_TAP_SIDE);
     stubDispatcherSource(db);
-    stubGoalModeSources(db);
     stubEventAndCheckpointTables(db);
     for (let v = 1; v <= DOUBLE_TAP_SIDE_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     for (const [key, json] of Object.entries(settings)) db.prepare("INSERT INTO settings (key, value_json) VALUES (?, ?)").run(key, json);
@@ -2726,7 +2696,6 @@ describe("the schedule-maker migration: the session whose agent made a schedule"
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_SCHEDULE_MAKER);
     stubDispatcherSource(db);
-    stubGoalModeSources(db);
     stubEventAndCheckpointTables(db);
     for (let v = 1; v <= SCHEDULE_MAKER_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.exec(`INSERT INTO spaces (id) VALUES ('sp1');
@@ -2792,7 +2761,6 @@ describe("the event-retention migration: a cursor per session for event retentio
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_EVENT_RETENTION);
     stubDispatcherSource(db);
-    stubGoalModeSources(db);
     stubEventAndCheckpointTables(db);
     for (let v = 1; v <= EVENT_RETENTION_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.exec(`INSERT INTO spaces (id) VALUES ('sp1');
@@ -2864,7 +2832,6 @@ describe("the dispatcher index: a lead's children found by their dispatcher, new
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_DISPATCHED_BY_INDEX);
     stubEventAndCheckpointTables(db);
-    stubGoalModeSources(db);
     for (let v = 1; v <= DISPATCHED_BY_INDEX_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.close();
     return { p, db: openDatabase(p) };
@@ -2932,7 +2899,6 @@ describe("the events type index: a session's events of a type found without read
     db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
     db.exec(BEFORE_EVENTS_TYPE_INDEX);
     stubEventAndCheckpointTables(db);
-    stubGoalModeSources(db);
     for (let v = 1; v <= EVENTS_TYPE_INDEX_AT; v++) db.prepare("INSERT INTO schema_version (version, applied_at) VALUES (?, ?)").run(v, 1);
     db.close();
     return { p, db: openDatabase(p) };

@@ -49,3 +49,29 @@ it("moves a v75 session in Plan or Ask with an unfinished goal into Goal, and ca
     db.close();
   }
 });
+
+it.each([
+  ["a sessions table from before permission_mode", `CREATE TABLE sessions (id TEXT PRIMARY KEY);
+    CREATE TABLE session_goals (session_id TEXT PRIMARY KEY, status TEXT NOT NULL);`],
+  ["no session_goals table", "CREATE TABLE sessions (id TEXT PRIMARY KEY, permission_mode TEXT NOT NULL DEFAULT 'plan');"],
+])("records the migration as applied and changes nothing on %s", (_, schema) => {
+  const path = join(tempDir("realm-"), "realm.db");
+  const before = new DatabaseSync(path);
+  before.exec(`
+    CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+    INSERT INTO schema_version VALUES (75, 0);
+    ${schema}
+    INSERT INTO sessions (id) VALUES ('s');
+  `);
+  const rows = (db: DatabaseSync) => db.prepare("SELECT * FROM sessions").all();
+  const was = rows(before);
+  before.close();
+
+  const db = openDatabase(path);
+  try {
+    expect(db.prepare("SELECT MAX(version) AS v FROM schema_version").get()?.v).toBe(migrations.length);
+    expect(rows(db)).toEqual(was);
+  } finally {
+    db.close();
+  }
+});
