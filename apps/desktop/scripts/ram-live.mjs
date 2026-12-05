@@ -8,7 +8,8 @@
  *
  *   1. The window moves to another space, which hides the pane. Settings ▸ RAM: the total is the
  *      server's own report (real `ps`, `footprint`, `sysctl`), the categories add up to it, the
- *      browser pane is listed as hidden, and both faces are captured.
+ *      browser pane is listed as hidden, and the whole page is captured in both faces, wide and
+ *      narrow. The page is handed made-up "other apps": the real ones are whatever this Mac runs.
  *   2. "Discard hidden browser panes": its renderer process goes (main's own process list says so),
  *      and going back to the pane's space brings the page back where it was scrolled.
  *   3. A scripted agent calls `realm-workspace__machine_status` through the real gateway; its answer
@@ -24,6 +25,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -111,6 +113,10 @@ async function shoot(c, tag) {
 
 const MB = 1024 ** 2;
 const mb = (b) => Math.round((b ?? 0) / MB);
+// The capture cannot see the window's material and draws its clear ground white, so each face is given one.
+const GROUND = { light: "rgb(246 246 246)", dark: "rgb(23 24 26)" };
+const OTHER_APPS = [["Safari", 2200], ["Xcode", 1800], ["Figma", 940], ["Music", 410], ["Notes", 260]]
+  .map(([name, size]) => ({ name, processes: 1, residentBytes: size * MB, footprintBytes: size * MB }));
 
 async function main() {
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
@@ -156,13 +162,7 @@ async function main() {
   const awake = () => evalIn(c, `(() => { const r = document.documentElement; r.removeAttribute("data-window-inactive");
     new MutationObserver(() => r.hasAttribute("data-window-inactive") && r.removeAttribute("data-window-inactive")).observe(r, { attributes: true }); return true; })()`);
   await awake();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Live");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30_000, "composer");
+  await setupLiveSpace({ eval: (expression) => evalIn(c, expression) }, "Live");
   await awake();
 
   api = rpc(SERVER_PORT, await daemonToken(home));
@@ -184,16 +184,17 @@ async function main() {
   view.close();
   await sleep(1200);
 
-  /** The window's store, found from its DOM up, switched to `spaceId`: the space it leaves unmounts
-   *  its panes, so main counts the browser hidden. A space just made is not in the list until it
-   *  refreshes. */
-  const selectSpace = (spaceId) => evalIn(c, `(async () => {
+  /** Runs `body` with `store`, the window's store, found from its DOM up. */
+  const withStore = (body) => evalIn(c, `(async () => {
     const el = document.querySelector('.app') ?? document.querySelector('#root > *');
     const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
-    for (let f = el[key]; f; f = f.return) { const v = f.memoizedProps?.value;
-      if (v && typeof v.getState === 'function' && 'selectSpace' in v.getState()) {
-        await v.getState().refreshSpaces(); await v.getState().selectSpace(${JSON.stringify(spaceId)}); return v.getState().activeSpaceId === ${JSON.stringify(spaceId)}; } }
+    for (let f = el[key]; f; f = f.return) { const store = f.memoizedProps?.value;
+      if (store && typeof store.getState === 'function' && 'selectSpace' in store.getState()) { ${body} } }
     return false; })()`);
+  /** Switching away unmounts the space's panes, so main counts the browser hidden. A space just made
+   *  is not in the list until it refreshes. */
+  const selectSpace = (spaceId) => withStore(`await store.getState().refreshSpaces(); await store.getState().selectSpace(${JSON.stringify(spaceId)});
+    return store.getState().activeSpaceId === ${JSON.stringify(spaceId)};`);
   // A pane counts as hidden only when its own pane is: Settings open over it does not hide it.
   const away = await api.call("spaces.create", { profileId: space.profileId, name: "Away", icon: "folder" });
   await api.call("sessions.create", { spaceId: away.id, agentKind: "claude", permissionMode: "default" });
@@ -201,6 +202,9 @@ async function main() {
   await sleep(1500);
 
   // ── 1. Settings ▸ RAM ───────────────────────────────────────────────────────────────────────────
+  await withStore(`const read = store.getState().resourcesSnapshot;
+    store.setState({ resourcesSnapshot: async (fresh) => ({ ...await read(fresh), others: ${JSON.stringify(OTHER_APPS)} }) });
+    return true;`);
   await evalIn(c, `(async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
     for (let i = 0; i < 40 && !document.querySelector(".palette input"); i++) await new Promise((r) => setTimeout(r, 25));
@@ -232,7 +236,6 @@ async function main() {
   check("it names the app's own processes and the terminals", ["app", "server", "terminals"].every((k) => report.categories.some((x) => x.category === k)), report.categories.map((x) => x.category));
   check("the browser pane is listed, hidden", report.parts.some((p) => p.category === "browsers" && /^Hidden/.test(p.detail ?? "")), report.parts.filter((p) => p.category === "browsers"));
 
-  // Every category open, so the capture shows the parts.
   await evalIn(c, `(() => { for (const d of document.querySelectorAll('.ram-cat details')) d.open = true; return true; })()`);
   await sleep(400);
   const drawn = await evalIn(c, `(() => ({
@@ -249,7 +252,21 @@ async function main() {
     ["Shut down a simulator Realm booted after", "30"], ["Discard a hidden browser pane after", "20"],
     ["Unload a window not focused for", "240"], ["Hidden browser panes kept loaded", "3"],
   ]), drawn.windows);
-  await shoot(c, "dark");
+  const listed = await evalIn(c, `[...document.querySelectorAll('.ram-others li')].map((r) => r.textContent)`);
+  check("the other apps drawn are the made-up ones", listed.length === OTHER_APPS.length && OTHER_APPS.every((a, i) => listed[i].startsWith(a.name)), listed);
+  // One category open, so the other apps are not pushed far down the capture.
+  await evalIn(c, `(() => { [...document.querySelectorAll('.ram-cat details')].forEach((d, i) => { d.open = i === 0; }); return true; })()`);
+  for (const face of ["light", "dark"]) {
+    await api.call("settings.set", { key: "ui.theme", value: face });
+    await until(() => evalIn(c, `document.documentElement.dataset.mode === ${JSON.stringify(face)}`), 10_000, `the ${face} face`);
+    await evalIn(c, `document.documentElement.style.background = ${JSON.stringify(GROUND[face])}`);
+    for (const [width, height] of [[1440, 2300], [820, 2900]]) {
+      await c.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false });
+      await sleep(800);
+      await shoot(c, `${width}-${face}`);
+    }
+  }
+  await c.send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 1000, deviceScaleFactor: 2, mobile: false });
   // …and the rest of the page: the buttons and the windows, scrolled into the column.
   await evalIn(c, `(() => { for (const d of document.querySelectorAll('.ram-cat details')) d.open = false;
     document.querySelector('[data-setting="ram-free-engines"]').scrollIntoView({ block: "start" }); return true; })()`);

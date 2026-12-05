@@ -1611,7 +1611,19 @@ describe("Permissions tab — Apps on this Mac (the grantable half)", () => {
     await openPermissions();
     const field = document.querySelector(".mac-access-field")!;
     await waitFor(() => expect(field.textContent).toContain("1 of 4 granted"));
-    expect(field.textContent).toContain("Reminders, Full Disk Access can't be asked for at all and stay for System Settings.");
+    expect(field.textContent).toContain("Reminders and Full Disk Access can't be asked for here; turn them on in System Settings.");
+  });
+
+  it.each([
+    [["Music"], "Music can't be asked for here; turn it on in System Settings."],
+    [["Music", "Notes", "Full Disk Access"], "Music, Notes and Full Disk Access can't be asked for here; turn them on in System Settings."],
+  ])("lists %j as a sentence", async (labels, sentence) => {
+    await openPermissions({ macAccess: {
+      cli: { present: true, path: "/opt/homebrew/bin/mac", version: "0.6.0" },
+      host: { name: "Realm", bundlePath: "/Applications/Realm.app", packaged: true },
+      rows: labels.map((label) => macRow(label, label, "data", "denied")),
+    } });
+    await waitFor(() => expect(document.querySelector(".mac-access-field")!.textContent).toContain(sentence));
   });
 
   it("a refusal mid-walk does not abandon the rest of it", async () => {
