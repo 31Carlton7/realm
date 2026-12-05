@@ -2331,6 +2331,9 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     // Under the prompter the marks note yields, not the picker's "Sending to".
     expect(bodiesFor(".media-viewer-marks-note").join(" ")).toMatch(/flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis/);
     expect(bodiesFor(".media-viewer-target").join(" ")).toMatch(/flex: none;.*white-space: nowrap/);
+    // Nor the mode switch beside it, whose "Send to session" broke onto two lines at 900 wide.
+    expect(bodiesFor(".media-viewer-versions").join(" ")).toContain("flex: none");
+    expect(bodiesFor(".media-viewer-version").join(" ")).toContain("white-space: nowrap");
   });
 
   it("everything decorative stops when nobody is looking at the window", () => {

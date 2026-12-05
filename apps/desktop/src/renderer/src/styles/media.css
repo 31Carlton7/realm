@@ -298,9 +298,9 @@ span.media-viewer-from { align-self: center; }
 /* On a narrow window the note gives way, not the picker beside it, whose label would break onto two lines. */
 .media-viewer-marks-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 /* Original and v2 (30-image-viewer .vseg): the two pictures one click apart, beside the zoom. */
-.media-viewer-versions { display: inline-flex; gap: 2px; height: 28px; padding: 2px; background: var(--fill-2);
+.media-viewer-versions { flex: none; display: inline-flex; gap: 2px; height: 28px; padding: 2px; background: var(--fill-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.media-viewer-version { --inner: calc(var(--sq-sm) - 3px); display: inline-flex; align-items: center; padding: 0 10px; border: none; background: none; color: var(--ink-2);
+.media-viewer-version { --inner: calc(var(--sq-sm) - 3px); white-space: nowrap; display: inline-flex; align-items: center; padding: 0 10px; border: none; background: none; color: var(--ink-2);
   font-size: var(--t-small); line-height: var(--t-small-line); border-radius: var(--inner); corner-shape: superellipse(var(--sq-k)); }
 .media-viewer-version[data-on] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
 :root[data-mode="dark"] .media-viewer-version[data-on] { background: var(--fill-3); }
