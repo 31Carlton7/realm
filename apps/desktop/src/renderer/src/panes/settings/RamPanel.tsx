@@ -124,48 +124,20 @@ export function RamPanel() {
 
   return (
     <>
-      <ul className="settings-list">
-        {unread ? (
+      {unread ? (
+        <ul className="settings-list">
           <li className="settings-row ram-total">
             <div className="settings-row-main">
               <span className="settings-row-name">Realm does not measure its memory here yet</span>
               <span className="settings-row-detail">{`It reads its processes on macOS and Linux. On this ${machine}, idle work still goes after the windows below.`}</span>
             </div>
           </li>
-        ) : (
-          <>
-            <li className="settings-row ram-total" data-pressure={m.pressure}>
-              <div className="settings-row-main">
-                <span className="settings-row-name">Realm is holding <span className="ram-size">{bytesLabel(sizeOf(report.realm))}</span></span>
-                <span className="settings-row-detail">
-                  {[
-                    m.totalBytes > 0 ? `of this ${machine}'s ${bytesLabel(m.totalBytes)}` : null,
-                    `${report.realm.processes} ${report.realm.processes === 1 ? "process" : "processes"}`,
-                  ].filter(Boolean).join(" · ")}
-                </span>
-              </div>
-            </li>
-            <li className="settings-row ram-machine" title={capabilities().os === "mac"
-              ? "Pressure is macOS's own reading, the one Activity Monitor colours, counted as short whenever the Mac is swapping out between two readings too."
-              : "Pressure is the kernel's own reading: how much of the last ten seconds work spent waiting on memory."}>
-              <div className="settings-row-main">
-                <span className="settings-row-name">{PRESSURE_WORD[m.pressure]}</span>
-                <span className="settings-row-detail">
-                  {[
-                    m.pressureWhy,
-                    m.swap && m.swap.totalBytes > 0 ? `${bytesLabel(m.swap.usedBytes)} of ${bytesLabel(m.swap.totalBytes)} swap in use` : null,
-                    `load ${m.load[0].toFixed(1)} on ${m.cpus} cores`,
-                  ].filter(Boolean).join(" · ")}
-                </span>
-              </div>
-            </li>
-          </>
-        )}
-      </ul>
+        </ul>
+      ) : <Health report={report} machine={machine} />}
 
       {report.categories.length > 0 && <h3 className="settings-head">Where it goes</h3>}
       {report.categories.length > 0 && (
-        <ul className="settings-list ram-categories">
+        <ul className="sp-card ram-categories">
           {report.categories.map((c) => (
             <Category key={c.category} category={c.category} size={sizeOf(c)} parts={report.parts.filter((p) => p.category === c.category)} />
           ))}
@@ -263,20 +235,125 @@ export function RamPanel() {
   );
 }
 
+/** The four slices of Realm's total the bar draws, each a series colour: identity, never state. */
+const SLICES = [
+  { id: "windows", label: "Realm's windows", colour: "var(--series-1)" },
+  { id: "gpu", label: "GPU", colour: "var(--series-7)" },
+  { id: "agents", label: "Agents", colour: "var(--series-2)" },
+  { id: "other", label: "Everything else", colour: "var(--series-5)" },
+] as const;
+type SliceId = (typeof SLICES)[number]["id"];
+
+/** Realm's total cut four ways: the windows less their GPU process, the GPU, the engines and MCP
+ *  servers agents run, and the rest (terminals, browsers, Laya, simulators, the server). */
+export function memorySlices(report: ResourceReport): Record<SliceId, number> {
+  const gpu = report.parts.filter((p) => p.category === "app" && p.id.startsWith("app:gpu")).reduce((n, p) => n + sizeOf(p), 0);
+  const out: Record<SliceId, number> = { windows: 0, gpu, agents: 0, other: 0 };
+  for (const c of report.categories) {
+    if (c.category === "app") out.windows += Math.max(0, sizeOf(c) - gpu);
+    else if (c.category === "engines" || c.category === "mcp") out.agents += sizeOf(c);
+    else out.other += sizeOf(c);
+  }
+  return out;
+}
+
+const PRESSURE_STATE: Record<MemoryPressure, string> = { normal: "ok", warn: "warn", critical: "over", unknown: "unknown" };
+
+/** The ring's arc: three quarters of a circle, open at the foot. */
+const GAUGE_R = 52, GAUGE_SWEEP = 0.75, GAUGE_LEN = 2 * Math.PI * GAUGE_R;
+
+/** How the Mac is doing and what Realm holds of it: the pressure gauge, Realm's total split into a
+ *  stacked bar, and swap and load as meters. */
+function Health({ report, machine }: { report: ResourceReport; machine: string }) {
+  const m = report.machine;
+  // In use is what macOS does not call available. Where it cannot say, no arc is drawn: an empty
+  // gauge would itself be a reading.
+  const used = m.availablePercent === null ? null : 100 - m.availablePercent;
+  const slices = memorySlices(report);
+  const total = SLICES.reduce((n, s) => n + slices[s.id], 0);
+  const swap = m.swap && m.swap.totalBytes > 0 ? m.swap : null;
+  const load = m.load[0] / m.cpus;
+  const meterState = (ratio: number) => (ratio >= 1 ? "over" : ratio >= 0.8 ? "warn" : undefined);
+  return (
+    <section className="sp-card ram-health" data-pressure={m.pressure}>
+      <div className="ram-health-top">
+        <div className="ram-gauge" data-state={PRESSURE_STATE[m.pressure]} role="meter" aria-label="Memory in use"
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={used ?? undefined} aria-valuetext={used === null ? PRESSURE_WORD[m.pressure] : `${used}% in use, ${PRESSURE_WORD[m.pressure]}`}
+          title={capabilities().os === "mac"
+            ? "Pressure is macOS's own reading, the one Activity Monitor colours, counted as short whenever the Mac is swapping out between two readings too."
+            : "Pressure is the kernel's own reading: how much of the last ten seconds work spent waiting on memory."}>
+          <svg viewBox="0 0 128 128" aria-hidden="true">
+            <circle className="ram-gauge-track" cx="64" cy="64" r={GAUGE_R} strokeDasharray={`${GAUGE_LEN * GAUGE_SWEEP} ${GAUGE_LEN}`} />
+            {used !== null && (
+              <circle className="ram-gauge-fill" cx="64" cy="64" r={GAUGE_R}
+                strokeDasharray={`${GAUGE_LEN * GAUGE_SWEEP * Math.min(100, Math.max(0, used)) / 100} ${GAUGE_LEN}`} />
+            )}
+          </svg>
+          <span className="ram-gauge-value">{used === null ? "–" : `${used}%`}</span>
+          <span className="ram-gauge-unit">in use</span>
+        </div>
+        <div className="ram-health-words">
+          <span className="ram-pressure">{PRESSURE_WORD[m.pressure]}</span>
+          {m.pressureWhy && <span className="settings-row-detail">{m.pressureWhy}</span>}
+          <span className="ram-holding">Realm is holding <span className="ram-size">{bytesLabel(sizeOf(report.realm))}</span></span>
+          <span className="settings-row-detail">
+            {[
+              m.totalBytes > 0 ? `of this ${machine}'s ${bytesLabel(m.totalBytes)}` : null,
+              `${report.realm.processes} ${report.realm.processes === 1 ? "process" : "processes"}`,
+            ].filter(Boolean).join(" · ")}
+          </span>
+        </div>
+      </div>
+
+      {total > 0 && (
+        <div className="ram-split-wrap">
+          <div className="ram-split" aria-hidden="true">
+            {SLICES.filter((s) => slices[s.id] > 0).map((s) => <span key={s.id} style={{ flex: slices[s.id], background: s.colour }} />)}
+          </div>
+          <ul className="ram-key">
+            {SLICES.filter((s) => slices[s.id] > 0).map((s) => (
+              <li key={s.id}><b style={{ background: s.colour }} /><span>{s.label}</span><span className="ram-size">{bytesLabel(slices[s.id])}</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="ram-meters">
+        {swap && (
+          <div className="ram-meter">
+            <div className="ram-meter-head"><span>Swap</span><span className="ram-size">{`${bytesLabel(swap.usedBytes)} of ${bytesLabel(swap.totalBytes)}`}</span></div>
+            <div className="sp-meter" data-state={meterState(swap.usedBytes / swap.totalBytes)} role="meter" aria-label="Swap in use"
+              aria-valuemin={0} aria-valuemax={swap.totalBytes} aria-valuenow={swap.usedBytes}>
+              <span style={{ width: `${Math.min(100, (swap.usedBytes / swap.totalBytes) * 100)}%` }} />
+            </div>
+          </div>
+        )}
+        <div className="ram-meter" title="The one-minute load average against the cores it runs on: past 100%, work is queueing.">
+          <div className="ram-meter-head"><span>Load</span><span className="ram-size">{`${m.load[0].toFixed(1)} on ${m.cpus} cores`}</span></div>
+          <div className="sp-meter" data-state={meterState(load)} role="meter" aria-label="Load"
+            aria-valuemin={0} aria-valuemax={m.cpus} aria-valuenow={m.load[0]}>
+            <span style={{ width: `${Math.min(100, load * 100)}%` }} />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** One category's total, folding open to its parts, heaviest first. */
 function Category({ category, size, parts }: { category: ResourceCategory; size: number; parts: ResourcePart[] }) {
   const label = RESOURCE_CATEGORY_LABEL[category];
   return (
-    <li className="settings-row ram-category">
+    <li className="ram-cat">
       <details>
         <summary aria-label={`${label}, ${bytesLabel(size)}`}>
           <Icon name="chevronRight" size={12} className="disclosure-mark" />
           <span className="settings-row-name">{label}</span>
           <span className="ram-size">{bytesLabel(size)}</span>
         </summary>
-        <ul className="ram-parts">
+        <ul className="ram-cat-parts">
           {parts.map((p) => (
-            <li key={p.id} className="ram-part">
+            <li key={p.id} className="ram-cat-part">
               <span className="ram-part-main">
                 <span className="ram-part-name">{p.label}</span>
                 {p.detail && <span className="settings-row-detail">{p.detail}</span>}

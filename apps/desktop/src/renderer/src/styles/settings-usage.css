@@ -1,0 +1,3 @@
+/* Settings ▸ Usage: the activity calendar and the Activity card stand on the page as the cards above
+   them do (`.sp-card`, settings-pages.css): the same fill, the same 12px between cards. */
+.sp-usage .usage-block { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }

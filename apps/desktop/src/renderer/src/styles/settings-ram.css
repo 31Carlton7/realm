@@ -1,0 +1,57 @@
+/* Settings ▸ RAM (RamPanel.tsx). The Mac's health leads, as a gauge a person reads from across the
+   room, then where Realm's share goes as one stacked bar, then swap and load as small meters; the
+   list that folds open to each part sits under all of it. The bar's slices are identity colours
+   (`--series-*`), the gauge's arc is state (green, orange, red), so neither ever stands for the other. */
+
+.ram-health { display: flex; flex-direction: column; gap: 20px; padding: 20px; }
+.ram-health-top { display: flex; align-items: center; gap: 24px; }
+
+.ram-gauge { position: relative; flex: none; width: 128px; height: 128px; display: grid; place-content: center; text-align: center; }
+.ram-gauge svg { position: absolute; inset: 0; width: 100%; height: 100%; rotate: 135deg; }
+.ram-gauge circle { fill: none; stroke-width: 10; stroke-linecap: round; }
+.ram-gauge-track { stroke: var(--fill-3); }
+.ram-gauge-fill { stroke: var(--green); transition: stroke-dasharray var(--dur-move) var(--ease-out); }
+.ram-gauge[data-state="warn"] .ram-gauge-fill { stroke: var(--orange); }
+.ram-gauge[data-state="over"] .ram-gauge-fill { stroke: var(--red); }
+.ram-gauge-value { position: relative; font-size: var(--t-display); line-height: var(--t-display-line); letter-spacing: var(--t-tracking-title);
+  font-weight: var(--t-weight-semibold); color: var(--ink); }
+.ram-gauge-unit { position: relative; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+
+.ram-health-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ram-pressure { font-size: var(--t-title); line-height: var(--t-title-line); letter-spacing: var(--t-tracking-title); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.ram-holding { margin-top: 10px; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); }
+.ram-holding > .ram-size { font-size: inherit; line-height: inherit; color: inherit; font-weight: var(--t-weight-medium); }
+
+.ram-split-wrap { display: flex; flex-direction: column; gap: 10px; }
+.ram-split { display: flex; height: 12px; gap: 2px; }
+.ram-split > span { min-width: 4px; border-radius: calc(var(--sp-0-5) + var(--hairline-w) + var(--hairline-w)); }
+.ram-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
+.ram-key > li { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.ram-key b { flex: none; width: 8px; height: 8px; border-radius: var(--sp-0-5); }
+
+.ram-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; }
+.ram-meter { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ram-meter-head { display: flex; align-items: baseline; gap: 8px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.ram-meter-head > .ram-size { margin-left: auto; }
+
+/* The list: one card, its rows inset so a hovered or open row is a rounded well inside the card's
+   curve, never a square band across it; the parts fold open inside the row's own box. */
+.ram-categories { display: flex; flex-direction: column; margin: 0; padding: 6px; list-style: none; }
+.ram-cat { position: relative; min-width: 0; }
+.ram-cat + .ram-cat::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: var(--line); }
+.ram-cat:hover::before, .ram-cat:hover + .ram-cat::before, .ram-cat:has(> details[open])::before, .ram-cat:has(> details[open]) + .ram-cat::before { opacity: 0; }
+.ram-cat > details { min-width: 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.ram-cat > details[open] { background: var(--fill-1); }
+.ram-cat > details > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 10px; list-style: none; cursor: default;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.ram-cat > details > summary::-webkit-details-marker { display: none; }
+.ram-cat > details > summary > .settings-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ram-cat > details > summary:hover { background: var(--fill-2); }
+.ram-cat > details > summary:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
+.ram-cat-parts { margin: 0; padding: 0 10px 6px 32px; list-style: none; }
+.ram-cat-part { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 40px; padding: 8px 0; }
+.ram-cat-part + .ram-cat-part { border-top: var(--hairline-w) solid var(--line); }
+
+@container (max-width: 520px) {
+  .ram-health-top { flex-direction: column; align-items: flex-start; gap: 16px; }
+}
