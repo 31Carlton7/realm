@@ -5,7 +5,7 @@
  * FAKE gh — `REALM_GH_BIN` names a wrapper running apps/server/scripts/fixtures/fake-gh.mjs on the
  * fixture pull requests, so nothing here can reach GitHub — and walks the page as a person would:
  *
- *   1. the rail: Code review where Notifications was, and the column in the sidebar's place once gh can list;
+ *   1. the rail: Code review (labelled Changes) where Notifications was, and the column in the sidebar's place once gh can list;
  *   2. setup — gh signed out — and Check again once the fixture signs it in;
  *   3. the column: the three lists, Show more, the team's folded list;
  *   4. a request's Summary, and its Changes side by side with the file tree;
@@ -160,6 +160,10 @@ async function evalIn(c, expr) {
 }
 
 async function shot(c, tag, clip) {
+  // Every layer of the 3.0 window is see-through and the native window paints the ground, which a
+  // capture has none of: the ground is painted for the picture alone, so a 5% fill reads as one.
+  await evalIn(c, `(() => { if (!document.getElementById('live-ground')) document.head.append(Object.assign(document.createElement('style'),
+    { id: 'live-ground', textContent: 'html { background: var(--canvas) !important; }' })); return true; })()`);
   const params = { format: "png", ...(clip ? { clip: { ...clip, scale: 1 } } : {}) };
   const r = await c.send("Page.captureScreenshot", params);
   const out = path.join(OUT_DIR, `${tag}.png`);
@@ -182,6 +186,7 @@ async function boot() {
       REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
       REALM_ENABLE_FAKE_AGENT: "1",
+      REALM_FAKE_STANDS_IN: "claude,codex",
       REALM_GH_BIN: ghBin,
       LIVE_USER_DATA: path.join(scratch, "userData"),
       LIVE_MAIN: mainEntry,
@@ -196,14 +201,15 @@ async function boot() {
   await c.ready;
   await c.send("Runtime.enable");
   await c.send("Page.enable");
-  // Onboarding makes the space. Its first session runs a REAL engine, so nothing is ever typed there.
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Realm");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30_000, "composer");
+  // First run makes the space: each step of onboarding is submitted with its defaults. Every engine is
+  // the scripted agent (REALM_FAKE_STANDS_IN), so its first session reaches nothing real.
+  await until(() => evalIn(c, `!!document.querySelector('form.onboarding')`), 60_000, "first run");
+  await sleep(1200);
+  for (let i = 0; i < 10 && await evalIn(c, `!!document.querySelector('form.onboarding')`); i++) {
+    await evalIn(c, `(() => { document.querySelector('form.onboarding')?.requestSubmit(); return true; })()`);
+    await sleep(1500);
+  }
+  await until(() => evalIn(c, `!document.querySelector('form.onboarding')`), 60_000, "the window after first run");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   api = rpc(SERVER_PORT, await daemonToken(home));
   await api.ready;
@@ -223,7 +229,7 @@ async function holdKey(c) {
 }
 
 async function openPage(c) {
-  await evalIn(c, `(() => { const b = __live.byLabel('Code review', __live.q('.app-rail')); if (b.getAttribute('aria-pressed') !== 'true') b.click(); return true; })()`);
+  await evalIn(c, `(() => { const b = __live.byLabel('Changes', __live.q('.app-rail')); if (b.getAttribute('aria-pressed') !== 'true') b.click(); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.code-review-page')`), 15_000, "code review page");
   await sleep(600);
 }
@@ -246,12 +252,12 @@ async function main() {
 
   /* ── 1. The rail ───────────────────────────────────────────────────────────────────────────── */
   const rail = await evalIn(c, `(() => ({ names: __live.qa('.app-rail .rail-group .rail-btn').map((b) => b.getAttribute('aria-label')) }))()`);
-  check("the rail holds Code review where Notifications was", rail.names.includes("Code review") && !rail.names.some((n) => /^Notifications/.test(n)), rail.names);
+  check("the rail holds Code review (Changes) where Notifications was", rail.names.includes("Changes") && !rail.names.some((n) => /^Notifications/.test(n)), rail.names);
   await openPage(c);
   // Signed out, the page is its setup, so the sidebar keeps the spaces: the column takes their place
   // only once gh can list something (components/page-nav.tsx).
   const shell = await until(() => evalIn(c, `!!__live.button('Set up GitHub')`), 15_000, "setup").then(() => evalIn(c, `(() => ({
-    pressed: __live.byLabel('Code review', __live.q('.app-rail')).getAttribute('aria-pressed'),
+    pressed: __live.byLabel('Changes', __live.q('.app-rail')).getAttribute('aria-pressed'),
     column: !!__live.q('.sb-page-nav .cr-col'), spaces: !!__live.q('.sb-list') && !__live.q('.sb-list').hasAttribute('hidden') }))()`));
   check("while gh is not set up the sidebar keeps the spaces, and the rail's button is lit", shell.pressed === "true" && !shell.column && shell.spaces, shell);
 
