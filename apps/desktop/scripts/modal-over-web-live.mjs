@@ -96,7 +96,9 @@ try {
     await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(face)}`), 5_000, `${face} mode`);
     await sleep(400);
     const before = await viewShown();
-    await page.eval(`document.querySelector('.rail-foot [aria-label="What\\'s new"]').click()`);
+    const opened = await page.eval(`(() => { const b = document.querySelector('[aria-label="What\\'s new"]'); b?.click();
+      return b ? true : [...document.querySelectorAll('.rail button')].map((e) => e.getAttribute('aria-label')); })()`);
+    if (opened !== true) throw new Error(`no What's new button; the rail has ${JSON.stringify(opened)}`);
     await until(sheetUp, 5_000, "the sheet");
     await sleep(800);
     const over = { view: await viewShown(), ...(await placed()) };
