@@ -526,34 +526,30 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".sidebar").join(" ")).toContain("transition: --sidebar-open var(--dur-move)");
   });
 
-  it("rings every text field, the queued message's edit field among them, with one token (MN-05)", () => {
+  it("rings every text field with one token (MN-05)", () => {
     const ring = (sel: string) => RULES.filter((r) => r.selectors.includes(sel)).map((r) => r.body.match(/box-shadow:[^;]*/)?.[0]).filter(Boolean);
     expect(tokensCss).toContain("--ring-focus: 0 0 0 var(--focus-width) var(--accent);");
     expect(tokensCss).toContain("--ring-focus-field: inset 0 0 0 var(--focus-width) var(--accent);");
-    for (const sel of [".field textarea:focus", ".search-field:focus-within", ".settings-row > .settings-text:focus", ".composer-queue-item .queue-edit:focus"]) {
+    for (const sel of [".field textarea:focus", ".search-field:focus-within", ".settings-row > .settings-text:focus"]) {
       expect(ring(sel), sel).toEqual(["box-shadow: var(--ring-focus-field)"]);
     }
   });
 
-  it("keeps the queued message's focused ring inside the row that clips it", () => {
-    // THE MUTANT: the field's left margin back at -6px, past the row's 4px padding, so the row's
-    // overflow (kept for the enter and leave animation) shaved the ring off the field's left side.
-    // And the padding back at 2px, which put the caret on the ring's inner edge.
-    const sides = (body: string, prop: string): number[] => {
-      const v = body.match(new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`))![1]!.trim().split(/\s+/).map(parseFloat);
-      const [t, r = t, b = t, l = r] = v as [number, number?, number?, number?];
-      return [t, r, b, l];
-    };
-    const row = bodiesFor(".composer-queue-item .queue-item-body").join(";");
-    const field = bodiesFor(".composer-queue-item .queue-edit").join(";");
-    expect(row).toContain("overflow: hidden");
-    const spread = Number(tokensCss.match(/--focus-width:\s*(\d+)px;/)?.[1]);
-    const padding = sides(row, "padding"), margin = sides(field, "margin");
-    ["top", "right", "bottom", "left"].forEach((side, i) => {
-      expect(padding[i]! + margin[i]! - spread, side).toBeGreaterThanOrEqual(0);
-    });
-    const inner = sides(field, "padding");
-    expect([inner[1], inner[3]], "the field's padding beside its text").toEqual([6, 6]);
+  it("raises a queued message being edited by the control edge, not an accent ring around its words", () => {
+    // THE MUTANT: the field's accent ring back, the heavy outline the 3.0 queued card replaced.
+    expect(RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".composer-queue-item .queue-edit"))).map((r) => r.body).join(";"))
+      .not.toMatch(/ring-focus/);
+    expect(bodiesFor(".composer-queue-item .queue-edit").join(";")).toMatch(/box-shadow: none/);
+    expect(bodiesFor(".composer-queue-item[data-held] .queue-item-body").join(";")).toContain("background: var(--fill-2)");
+    expect(bodiesFor(".composer-queue-item[data-editing] .queue-item-body").join(";")).toContain("box-shadow: var(--shadow-control)");
+  });
+
+  it("keeps a queued row's corner concentric with the lifted card around it", () => {
+    // THE MUTANT: the row back on the chip radius inside the 28px card, a boxy fill in a round tray.
+    const px = (name: string) => Number(tokensCss.match(new RegExp(`--${name}:\\s*(\\d+)px;`))?.[1]);
+    expect(bodiesFor('.composer-dock[data-layout="lifted"] .composer-queue').join(";")).toContain("padding: var(--sp-2)");
+    expect(bodiesFor(".composer-queue-item .queue-item-body").join(";")).toContain("border-radius: var(--r-lg)");
+    expect(px("r-xl") - px("sp-2")).toBe(px("r-lg"));
   });
 
   it("sits each sandbox posture's radio on the middle of its name's line", () => {
