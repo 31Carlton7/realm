@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -883,8 +883,8 @@ describe("Plan 29's parity: the queue, sub-agents and Review on a paired phone",
     await phone.call("session.send", { id, text: "with a sketch", delivery: "queue", attachments: [{ name: "sketch.png", mime: "image/png", data: png.toString("base64") }] });
     const [, second] = await next;
     expect(second!.attachments.map((a) => [a.name, a.mime])).toEqual([["sketch.png", "image/png"]]);
-    // Its file is one the phone may preview while it waits.
-    expect(await phone.call("session.file", { id, path: second!.attachments[0]!.path })).toMatchObject({ name: "sketch.png", preview: { kind: "image" } });
+    // Its file is one the phone may preview while it waits. Pictures are made smaller by macOS's `sips`.
+    expect(await phone.call("session.file", { id, path: second!.attachments[0]!.path })).toMatchObject({ name: "sketch.png", preview: { kind: existsSync("/usr/bin/sips") ? "image" : "none" } });
 
     next = phone.waitFor("session.queue", (p) => queueOf(p, id)?.[0]?.held ? queueOf(p, id) : undefined);
     await phone.call("session.holdQueued", { id, queuedId: first!.id, held: true });
