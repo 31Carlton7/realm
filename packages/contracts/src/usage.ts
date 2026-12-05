@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AgentKindSchema, type AgentKind } from "./entities";
+import { canonicalModelKey } from "./models";
 
 /**
  * What a session cost, and what Realm is allowed to CLAIM it cost.
@@ -299,6 +300,35 @@ export function estimateCostUsd(
   return perM(inputTokens, price.priceIn) + perM(outputTokens, price.priceOut)
     + perM(cache.read, price.priceCacheRead ?? price.priceIn)
     + perM(cache.write, price.priceCacheWrite ?? price.priceIn);
+}
+
+/** What one Codex credit is shown as on Codex's usage dashboard ("6,054 credits, Est. $302.72"). */
+export const CODEX_CREDIT_USD = 0.05;
+
+/**
+ * Codex's own rate card, in credits per million tokens, keyed by `canonicalModelKey`.
+ *
+ * Codex bills a ChatGPT workspace in credits, not at the API's list price, and for the Sol models the
+ * card runs 25% over the catalog's API row (GPT-6.1 Sol: 50 / 2.5 / 250 credits, $2.50 / $0.125 /
+ * $12.50, against OpenRouter's $2 / $0.10 / $10). Priced from the catalog, a Codex session read a
+ * fifth low against the dashboard. Cache writes are not charged. GPT-6.2 Sol is not on the published
+ * card yet; its row is the one that reproduces the dashboard's credits for Dec 2 and 3 2026 to within
+ * 1.2% from the rollouts' own token counts (`usage.test.ts`). A model missing here keeps the catalog's price.
+ */
+const CODEX_RATE_CARD: Record<string, { input: number; cached: number; output: number }> = {
+  "6-gpt-sol": { input: 50, cached: 5, output: 250 },
+  "6.1-gpt-sol": { input: 50, cached: 2.5, output: 250 },
+  "6.2-gpt-sol": { input: 50, cached: 2.5, output: 250 },
+};
+
+/** A Codex model's rate-card price in dollars per million tokens, or null when the card has no row. */
+export function codexRateCardPrice(model: string): UsagePrice | null {
+  const row = CODEX_RATE_CARD[canonicalModelKey(model)];
+  if (!row) return null;
+  return {
+    priceIn: row.input * CODEX_CREDIT_USD, priceOut: row.output * CODEX_CREDIT_USD,
+    priceCacheRead: row.cached * CODEX_CREDIT_USD, priceCacheWrite: 0,
+  };
 }
 
 /* ────────────────────────────── time buckets ────────────────────────────── */
@@ -693,6 +723,19 @@ export const UsageSessionRowSchema = z.object({
 });
 export type UsageSessionRow = z.infer<typeof UsageSessionRowSchema>;
 
+/**
+ * Codex run outside Realm (Codex Desktop, `codex exec`, the TUI), read from the rollouts Codex writes
+ * to `$CODEX_HOME/sessions`. Kept beside Realm's figures, never inside them: `totals`, the series and
+ * the breakdowns stay what Realm ran, and the page draws this as its own labelled series and row.
+ * `sources` splits it by the client that ran it, as the rollout's `originator` names it.
+ */
+export const UsageOutsideSchema = z.object({
+  totals: UsageTotalsSchema,
+  buckets: z.array(z.object({ costUsd: z.number(), tokens: z.number() })),
+  sources: z.array(z.object({ key: z.string(), label: z.string(), sessions: z.number(), costUsd: z.number(), tokens: z.number() })),
+});
+export type UsageOutside = z.infer<typeof UsageOutsideSchema>;
+
 export const UsageActivitySchema = z.object({
   toolCalls: z.number(), userMessages: z.number(), errors: z.number(),
   /** Proxied MCP calls in range (`mcp_call_log`), with how many failed and the median duration. */
@@ -733,5 +776,8 @@ export const UsageSummarySchema = z.object({
    *  input — every Claude event before `cumulativeTokens`. Their DOLLARS are whole; their token
    *  counts are low, and the page says so rather than presenting them as complete. */
   mainLoopOnlySessions: z.number().default(0),
+  /** Codex use from outside Realm in range, or null when there was none or the page is scoped to a
+   *  space (work outside Realm belongs to no space). */
+  outside: UsageOutsideSchema.nullable().default(null),
 });
 export type UsageSummary = z.infer<typeof UsageSummarySchema>;

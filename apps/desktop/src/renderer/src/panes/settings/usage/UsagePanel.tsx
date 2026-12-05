@@ -1,7 +1,7 @@
 import {
   AGENT_META, USAGE_BUCKETS, USAGE_DIMENSIONS, USAGE_RANGES, defaultBucketFor, formatTokens, formatUsd,
   parseUsageBudget, planLabel, totalTokens,
-  type UsageBreakdownRow, type UsageBucketKind, type UsageBudget, type UsageDimension, type UsageRangeId, type UsageSummary,
+  type UsageBreakdownRow, type UsageBucketKind, type UsageBudget, type UsageDimension, type UsageOutside, type UsageRangeId, type UsageSummary,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -103,7 +103,7 @@ export function UsagePanel() {
   return (
     <div className="form usage-panel sp-usage" data-loading={loading && data !== null ? "" : undefined}>
       <div className="sp-lede">{basisLine(claudePlan)}
-        <span className="sp-info" title="Claude Code and Codex on a subscription are billed by the plan. Some engines report no usage at all."><Icon name="info" size={14} /></span>
+        <span className="sp-info" title="Claude Code and Codex on a subscription are billed by the plan. Codex is priced at its own credit rates. Some engines report no usage at all."><Icon name="info" size={14} /></span>
       </div>
 
       {/* One toolbar, above everything it scopes. Never inside a card, never per chart. */}
@@ -202,6 +202,7 @@ function Stats({ data }: { data: UsageSummary }) {
   const monthName = new Date(b.monthStart).toLocaleDateString(undefined, { month: "long" });
   const spendTip = t.costUsd === 0 ? "No engine in range reported or priced any spend"
     : [t.reportedUsd > 0 && `${formatUsd(t.reportedUsd)} reported`, t.estimatedUsd > 0 && `${formatUsd(t.estimatedUsd)} estimated (priced from public catalog list prices)`].filter(Boolean).join(" · ");
+  const outsideTip = data.outside ? `. Not counted: ${formatUsd(data.outside.totals.costUsd)} of Codex outside Realm` : "";
   const tokenTip = tokens === 0 ? "none reported in range"
     : cache > 0 ? `${Math.round((cache / tokens) * 100)}% served from cache · ${formatTokens(t.outputTokens)} out`
     : `${formatTokens(t.inputTokens)} in · ${formatTokens(t.outputTokens)} out`;
@@ -211,7 +212,7 @@ function Stats({ data }: { data: UsageSummary }) {
     : b.projectedUsd !== null ? `On pace for about ${formatUsd(b.projectedUsd)} this month.` : "Too early to project";
   return (
     <div className="sp-card sp-stats" style={{ marginTop: 12 }} data-usage-ready="">
-      <div className="sp-stat"><div className="k">Spend{info(spendTip)}</div><div className="v">{formatUsd(t.costUsd)}</div></div>
+      <div className="sp-stat"><div className="k">Spend{info(spendTip + outsideTip)}</div><div className="v">{formatUsd(t.costUsd)}</div></div>
       <div className="sp-stat"><div className="k">Tokens{info(tokenTip)}</div><div className="v">{tokens > 0 ? <Figure text={formatTokens(tokens)} /> : "—"}</div></div>
       <div className="sp-stat"><div className="k">Sessions{info(sessionTip)}</div><div className="v">{t.sessions.toLocaleString()}</div></div>
       <div className="sp-stat"><div className="k">{monthName} so far{info(monthTip)}</div><div className="v">{formatUsd(b.monthSpendUsd)}</div></div>
@@ -223,6 +224,15 @@ function engineColour(dimension: UsageDimension, key: string, muted = false): st
   if (dimension === "agent" && (key === "claude" || key === "codex")) {
     return `var(--${key}${muted ? "-2" : ""})`;
   }
+}
+
+const OUTSIDE_LABEL = "Codex outside Realm";
+const OUTSIDE_COLOUR = "var(--codex-2)";
+
+/** Which clients the outside figure came from, for its row's tooltip. */
+function outsideTitle(o: UsageOutside): string {
+  const from = o.sources.map((x) => `${x.label} (${x.sessions} session${x.sessions === 1 ? "" : "s"})`).join(", ");
+  return `Read from Codex's own session files on this Mac: ${from}. Not part of the totals above.`;
 }
 
 /** An engine with an identity colour wears it; every other row takes its server-assigned palette slot. */
@@ -246,6 +256,11 @@ function UsageBody({ data, metric, dimension, setDimension, bucket, setBucketCho
     key: r.key, label: r.label, color: rowColour("agent", r.key, r.colorIndex),
     values: r.buckets.map((x) => (metric === "cost" ? x.costUsd : x.tokens)),
   }));
+  // Codex run outside Realm is its own series, in Codex's quieter tone, on top of Realm's engines.
+  const outside = data.outside;
+  if (outside) {
+    series.push({ key: "outside", label: OUTSIDE_LABEL, color: OUTSIDE_COLOUR, values: outside.buckets.map((x) => (metric === "cost" ? x.costUsd : x.tokens)) });
+  }
   const noun = metric === "cost" ? "Spend" : "Tokens";
   const plotted = series.filter((x) => x.values.some((v) => v > 0));
   const sorted = [...rows].sort((a, b) => value(b.totals) - value(a.totals));
@@ -301,6 +316,13 @@ function UsageBody({ data, metric, dimension, setDimension, bucket, setBucketCho
               <span>{measured(r) ? format(value(r.totals)) : "not reported"}</span>
             </div>
           ))}
+          {dimension === "agent" && outside && (
+            <div className="keyrow" title={outsideTitle(outside)}>
+              <b style={{ background: OUTSIDE_COLOUR }} />
+              <span>{OUTSIDE_LABEL}</span>
+              <span>{format(value(outside.totals))}</span>
+            </div>
+          )}
         </div>
       </div>
 

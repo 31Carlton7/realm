@@ -175,6 +175,12 @@ async function boot() {
   if (!fs.existsSync(mainEntry)) throw new Error("apps/desktop/out is missing — run `pnpm build` first");
   fs.mkdirSync(home, { recursive: true });
   fs.copyFileSync(SEED, path.join(home, "realm.db"));
+  // A seeded home has run before, so the app owes it this version's What's new sheet, which would
+  // cover the page. Mark it seen.
+  const userData = path.join(scratch, "userData");
+  const { version } = JSON.parse(fs.readFileSync(path.join(repoRoot, "apps/desktop/package.json"), "utf8"));
+  fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(path.join(userData, "whats-new.json"), JSON.stringify({ seen: version }));
   const wrapper = path.join(scratch, "wrapper.mjs");
   fs.writeFileSync(wrapper, ['import { app } from "electron";', 'app.setPath("userData", process.env.LIVE_USER_DATA);', "await import(process.env.LIVE_MAIN);"].join("\n"));
   electron = spawnLiveElectron([wrapper, ...UNTHROTTLED], {
@@ -186,7 +192,7 @@ async function boot() {
       REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
       REALM_ENABLE_FAKE_AGENT: "1",
-      LIVE_USER_DATA: path.join(scratch, "userData"),
+      LIVE_USER_DATA: userData,
       LIVE_MAIN: mainEntry,
     },
     stdio: ["ignore", "pipe", "pipe"],

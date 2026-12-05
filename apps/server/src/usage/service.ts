@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import {
-  AGENT_META, USAGE_BUDGET_KEY, USAGE_RECORDS_TOP, USAGE_REPORTING, canonicalModelKey, dayKey, parseUsageBudget,
+  AGENT_META, USAGE_BUDGET_KEY, USAGE_RECORDS_TOP, USAGE_REPORTING, canonicalModelKey, codexRateCardPrice, dayKey, parseUsageBudget,
   skillUseName, thresholdsCrossed, totalTokens, usageDeltas, usageSampleFromPayload, usageStreaks,
   type AgentKind, type ModelInfo, type Session, type SessionEvent, type UsageBucketKind,
   type UsageBudget, type UsageDay, type UsageRecords, type UsageSample, type UsageSummary,
@@ -8,6 +8,7 @@ import {
 import type { Db } from "../db/database";
 import type { SettingsStore } from "../store/settings";
 import { payloadSql } from "../store/event-payload";
+import { CodexRolloutReader, summarizeOutside } from "./outside";
 import { aggregateUsage, modelKey, sliceSession, turnDurations, type PriceLookup, type SessionFacts, type StatusSample } from "./aggregate";
 
 /**
@@ -43,12 +44,19 @@ export type UsageDeps = {
   catalog: { list(opts?: { force?: boolean }): Promise<ModelInfo[]> };
   /** The feed hook for budget thresholds. Optional so the service is testable without one. */
   notifications?: { budgetCrossed(input: { threshold: number; spendUsd: number; budgetUsd: number; monthKey: string }): void };
+  /** Where Codex writes its rollouts, for Codex run outside Realm. Null reads none (tests, a home
+   *  with no Codex). */
+  codexHome?: string | null;
   now?: () => number;
 };
 
 export class UsageService {
   private readonly now: () => number;
-  constructor(private d: UsageDeps) { this.now = d.now ?? Date.now; }
+  private readonly rollouts: CodexRolloutReader | null;
+  constructor(private d: UsageDeps) {
+    this.now = d.now ?? Date.now;
+    this.rollouts = d.codexHome ? new CodexRolloutReader(d.codexHome) : null;
+  }
 
   budget(): UsageBudget { return parseUsageBudget(this.d.settings.get(USAGE_BUDGET_KEY)); }
 
@@ -80,6 +88,19 @@ export class UsageService {
       sessions, from: p.from, to: p.to, bucket: p.bucket, priceFor,
       activity: this.activity(p),
       budget: { budget, monthSpendUsd: monthSpend, monthStart, projectedUsd },
+      outside: p.spaceId || p.profileId ? null : await this.outside(p, priceFor),
+    });
+  }
+
+  /** Codex run outside Realm in range, beside Realm's figures (`UsageOutside`). */
+  private async outside(p: { from: number; to: number; bucket: UsageBucketKind }, priceFor: PriceLookup): Promise<UsageSummary["outside"]> {
+    if (!this.rollouts) return null;
+    const realmThreads = new Set((this.d.db.prepare(
+      "SELECT provider_session_id AS id FROM sessions WHERE agent_kind = 'codex' AND provider_session_id IS NOT NULL",
+    ).all() as Row[]).map((r) => str(r.id)));
+    return summarizeOutside({
+      rollouts: await this.rollouts.since(p.from), realmThreads,
+      from: p.from, to: p.to, bucket: p.bucket, priceFor: (model) => priceFor(model, "codex"),
     });
   }
 
@@ -494,8 +515,10 @@ export class UsageService {
     // strictly better than no page.
     try { rows = await this.d.catalog.list(); } catch { rows = []; }
     const byKey = new Map(rows.map((r) => [r.key, r]));
-    const lookup: PriceLookup = (model) => {
+    const lookup: PriceLookup = (model, agentKind) => {
       if (!model) return null; // the harness's own default: no id, so nothing to price against
+      const card = agentKind === "codex" ? codexRateCardPrice(model) : null;
+      if (card) return card;
       const hit = byKey.get(canonicalModelKey(model));
       return hit ? { priceIn: hit.priceIn, priceOut: hit.priceOut, priceCacheRead: hit.priceCacheRead ?? null, priceCacheWrite: hit.priceCacheWrite ?? null } : null;
     };

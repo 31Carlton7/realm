@@ -285,4 +285,26 @@ describe("the empty state", () => {
     expect(await screen.findByText("Nothing ran in this range.")).toBeInTheDocument();
     expect(screen.getByTitle(/No engine in range reported or priced any spend/)).toBeInTheDocument();
   });
+
+  it("draws Codex run outside Realm as its own labelled series and row, and leaves Realm's figures alone", async () => {
+    const outside: UsageSummary["outside"] = {
+      totals: usageTotals({ costUsd: 1.5, estimatedUsd: 1.5, inputTokens: 200_000, cacheReadTokens: 800_000, outputTokens: 10_000, sessions: 2 }),
+      buckets: [{ costUsd: 0, tokens: 0 }, { costUsd: 1.5, tokens: 1_010_000 }, { costUsd: 0, tokens: 0 }],
+      sources: [{ key: "Codex Desktop", label: "Codex app", sessions: 2, costUsd: 1.5, tokens: 1_010_000 }],
+    };
+    const { container } = await mount({ usageSummary: summary({ outside }) });
+    // Realm's own spend figure is unchanged.
+    expect(container.querySelector(".sp-stat .v")?.textContent).toBe("$12.50");
+    expect(screen.getByTitle(/Not counted: \$1\.50 of Codex outside Realm/)).toBeInTheDocument();
+    const legend = container.querySelector(".sp-chead .legend");
+    expect(legend?.textContent).toContain("Codex outside Realm");
+    const row = screen.getByTitle(/Codex app \(2 sessions\)/);
+    expect(row).toHaveClass("keyrow");
+    expect(row.textContent).toBe("Codex outside Realm$1.50");
+  });
+
+  it("draws nothing for outside Realm when there was none", async () => {
+    const { container } = await mount();
+    expect(container.textContent).not.toContain("outside Realm");
+  });
 });

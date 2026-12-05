@@ -2,11 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { sessionEvent, type DelegatedChild, type SessionEvent } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
-import { fakeApi, item, session } from "../../state/store.test-fakes";
+import { fakeApi, item, session, teammate } from "../../state/store.test-fakes";
 import { forgetLookedFiles } from "../session/file-links";
 import { reduceAll } from "../session/transcript-model";
 import { SessionPane } from "../session/SessionPane";
 import { AgentsTab } from "./AgentsTab";
+import { SubagentViewer } from "./SubagentViewer";
 
 const NOW = Date.now();
 const LEAD = session("se1", "s1", { title: "Parent", agentKind: "claude", model: "claude-opus-5-5" });
@@ -170,6 +171,34 @@ describe("a harness sub-agent's viewer", () => {
     ] } });
     fireEvent.click(within(await viewer("Audit the mapper")).getByRole("button", { name: "Allow" }));
     await waitFor(() => expect(api.calls).toContain("respondPermission:se1:r1:allow"));
+  });
+});
+
+describe("where the viewer has nothing to draw", () => {
+  it("says so as an empty state whose Back goes to all of them", async () => {
+    // A launching call this transcript no longer holds: the viewer outlived the compaction that dropped it.
+    const { store } = await mount({ shown: "t1", transcripts: { se1: [launch("t1", "Audit the mapper")] } });
+    cleanup();
+    render(<StoreContext.Provider value={store}><SubagentViewer leadId="se1" shown={{ kind: "harness", id: "gone" }} /></StoreContext.Provider>);
+    const view = await viewer("Sub-agent");
+    expect(within(view).getByRole("heading", { name: "Nothing left to show" })).toBeInTheDocument();
+    // Mutant: the bare line with no way out but the head's chevron.
+    fireEvent.click(within(view).getByText("Back to sub-agents", { selector: ".empty-state button" }));
+    await waitFor(() => expect(store.getState().agentsShown.se1).toBeUndefined());
+  });
+});
+
+describe("who a brief is from", () => {
+  it("leads a teammate's name with its mark, starred when it is the Lead", async () => {
+    const captain = teammate("tm1", "s1", { name: "Release Captain", lead: true });
+    const { store } = await mount({ shown: "t1", transcripts: { se1: [launch("t1", "Audit the mapper", "Audit every mapper.")] } });
+    act(() => store.setState({ teammates: { s1: [captain] }, sessions: { ...store.getState().sessions, se1: { ...LEAD, title: "Ship 3.0", teammateId: "tm1" } } }));
+    const from = (await viewer("Audit the mapper")).querySelector(".subagent-view-brief-from")!;
+    // Mutant: the lead session's title in words alone, which names a chat rather than who sent it.
+    expect(from).toHaveTextContent(/from\s*Release Captain$/);
+    const mark = from.querySelector('svg[data-shape]');
+    expect(mark).not.toBeNull();
+    expect(mark!.querySelector("mask")).not.toBeNull();
   });
 });
 
