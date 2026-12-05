@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { TeammateTaskSession } from "@realm/contracts";
+import type { Session, TeammateTaskSession } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, profile, session, space, teammate, type FakeData } from "../../state/store.test-fakes";
 import { exited } from "../popover-exit.test-fakes";
@@ -162,6 +162,67 @@ describe("the space's team", () => {
     const { store } = await mount({ items: { s1: [] }, sessions: [], teammates: [] });
     fireEvent.click(await screen.findByRole("button", { name: "Add a teammate" }));
     expect(store.getState().sheet).toEqual({ kind: "teammate", spaceId: "s1" });
+  });
+});
+
+describe("a teammate's sub-agents", () => {
+  const child = (id: string, title: string, status: Session["status"]) =>
+    session(id, "s1", { title, status, dispatchedBy: { kind: "agent_run", sessionId: "home-lead" } });
+  const security = child("security", "Security review", "running");
+  const coverage = child("coverage", "Test coverage", "running");
+  const changelog = child("changelog", "Changelog", "idle");
+  /** The Lead's chat has three sub-agents: two still running, one done. cto has none. */
+  async function mountLead(running = [security, coverage]) {
+    const r = await mount({
+      sessions: [...team().sessions!, security, coverage, changelog],
+      delegatedRuns: { "home-lead": running.map((c, i) => ({ sessionId: c.id, startedAt: 10 + i, detached: true, owned: true })) },
+      delegatedChildren: { "home-lead": [
+        { session: security, goal: security.title, startedAt: 10, settledAt: null, outcome: null, report: null, activity: null },
+        { session: coverage, goal: coverage.title, startedAt: 11, settledAt: null, outcome: null, report: null, activity: null },
+        { session: changelog, goal: changelog.title, startedAt: 12, settledAt: 20, outcome: "done", report: "Written.", activity: null },
+      ] },
+    });
+    await act(async () => { await r.store.getState().refreshDelegatedRuns("home-lead"); });
+    return r;
+  }
+  const count = (row: HTMLElement) => row.querySelector(".sb-subagent-count");
+
+  it("counts the running ones at the row's end while it is not selected, in the age's place", async () => {
+    // THE MUTANTS: the count left out, the finished one counted, the age kept beside the count, the
+    // sub-rows drawn under a teammate nobody selected.
+    const { container } = await mountLead();
+    const lead = await screen.findByRole("button", { name: "Lead, the Lead, 2 sub-agents running" });
+    expect(count(lead)?.textContent).toBe("2");
+    expect(count(lead)?.querySelector("svg")).not.toBeNull();
+    expect(lead.querySelector(".item-age")).toBeNull();
+    expect(container.querySelector(".sb-subagent-row")).toBeNull();
+  });
+
+  it("shows nothing when none is running", async () => {
+    // THE MUTANT: a "0" with the team glyph on every teammate.
+    await mountLead([]);
+    const lead = await screen.findByRole("button", { name: "Lead, the Lead" });
+    expect(count(lead)).toBeNull();
+    expect(count(screen.getByRole("button", { name: /^cto/ }))).toBeNull();
+  });
+
+  it("lists them under the row once it is selected, each opening in the Lead's Agents tab", async () => {
+    // THE MUTANTS: the rows somewhere other than straight under the teammate; the count kept beside
+    // rows that already say it; a click that only opens the Lead's chat.
+    const { store } = await mountLead();
+    fireEvent.click(await screen.findByRole("button", { name: /^Lead, the Lead/ }));
+    // Opening a teammate puts its computer beside its chat the first time; let that land first.
+    await waitFor(() => expect(store.getState().layout?.type).toBe("split"));
+    const working = await within(teamList()).findByRole("button", { name: "Security review — Working" });
+    const lead = screen.getByRole("button", { name: /^Lead, the Lead/ });
+    expect(lead).toHaveAccessibleName("Lead, the Lead");
+    expect(count(lead)).toBeNull();
+    expect(lead.closest(".sb-teammate")?.nextElementSibling).toBe(working);
+    expect(within(teamList()).getByRole("button", { name: "Test coverage — Working" })).toBeInTheDocument();
+    const done = within(teamList()).getByRole("button", { name: "Changelog — Done" });
+    fireEvent.click(done);
+    await waitFor(() => expect(store.getState().agentsShown["home-lead"]).toBe("changelog"));
+    await waitFor(() => expect(within(teamList()).getByRole("button", { name: "Changelog — Done" })).toHaveAttribute("aria-current", "true"));
   });
 });
 

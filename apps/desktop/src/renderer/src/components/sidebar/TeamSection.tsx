@@ -1,13 +1,16 @@
 import { Icon, TeammateIcon, teammateFill } from "@realm/ui";
 import { useState, type CSSProperties, type DragEvent, type MouseEvent } from "react";
 import { itemIdOfLeaf, type Teammate } from "@realm/contracts";
+import { isLive } from "../../panes/agents-tab/subagent-state";
+import { useSessionSubagents } from "../../panes/session/session-subagents";
 import { rowSignal } from "../../state/attention";
 import { useApp } from "../../state/store";
+import { visibleAgentsSession } from "../../state/view-room";
 import { groupKey } from "../../state/teammates-slice";
 import { groupTeammates } from "../../panes/teammate/teammate-model";
 import { useTeammateMenu } from "../../panes/teammate/TeammateHead";
 import { Menu, type MenuItem } from "../Menu";
-import { SignalTrail } from "./SessionRows";
+import { SignalTrail, SubagentRows } from "./SessionRows";
 import { usePrefetchOnHover } from "./prefetch";
 import { useNow, useOpenSpacePage } from "./use-sidebar-model";
 
@@ -139,6 +142,10 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
     const itemId = itemIdOfLeaf(s.layout, s.focusedLeafId);
     return !!itemId && s.items.some((i) => i.id === itemId && i.kind === "session" && i.refId === t.homeSessionId);
   });
+  const activeChild = useApp((s) => (t.homeSessionId && visibleAgentsSession(s) === t.homeSessionId ? s.agentsShown[t.homeSessionId] : undefined));
+  const selected = focused || !!activeChild;
+  const running = useRunningSubagents(t.homeSessionId);
+  const counted = selected ? 0 : running;
   const lastMoved = useApp((s) => teammateLastMoved(t, s.sessionActivityAt));
   const now = useNow();
   const run = useApp((s) => s.run);
@@ -149,9 +156,11 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
   const prefetch = usePrefetchOnHover(t.homeSessionId);
   const subtitle = t.brief.trim().split("\n", 1)[0];
   const signal = rowSignal(t.state, t.unread);
-  const said = [`${t.name}${t.lead ? ", the Lead" : ""}`, signal.words, t.liveTask ? `on ${t.liveTask}` : ""].filter(Boolean).join(" — ");
+  const agents = counted > 0 ? `${counted} sub-agent${counted === 1 ? "" : "s"} running` : "";
+  const said = [`${t.name}${t.lead ? ", the Lead" : ""}${agents ? `, ${agents}` : ""}`, signal.words, t.liveTask ? `on ${t.liveTask}` : ""].filter(Boolean).join(" — ");
   const onContextMenu = (e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); };
   return (
+    <>
     <div className="item sb-row sb-teammate" data-session={t.homeSessionId ?? undefined} data-active={focused || undefined} data-unread={signal.unread || undefined}
       data-needs-you={signal.needsYou || undefined} data-actions="0" data-dragging={drag.dragging === t.id || undefined} data-drag-over={over || undefined} draggable
       onDragStart={(e: DragEvent) => { e.dataTransfer.setData(TEAMMATE_DRAG_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; drag.start(t.id); }}
@@ -165,9 +174,23 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
             style={{ "--teammate-color": teammateFill(t.icon.color) } as CSSProperties}>{t.lead ? "★" : null}</span>
         ) : <TeammateIcon icon={t.icon} size={16} lead={t.lead} />}
         <span className="item-title" data-tip-text>{t.name}</span>
-        <span className="item-trail"><SignalTrail signal={signal} at={lastMoved} now={now} /></span>
+        <span className="item-trail">
+          {counted > 0 && (
+            <span className="item-tally sb-subagent-count" title={agents}><Icon name="team" size={14} /><span className="item-count">{counted}</span></span>
+          )}
+          {/* The count takes the age's place; a state the teammate is in still shows beside it. */}
+          <SignalTrail signal={signal} at={counted > 0 ? null : lastMoved} now={now} />
+        </span>
       </button>
       {menuAt && <Menu at={menuAt} label={t.name} onClose={() => setMenuAt(null)} items={pin ? [pin, { kind: "separator" }, ...menu] : menu} />}
     </div>
+    {selected && t.homeSessionId && <SubagentRows sessionId={t.homeSessionId} spaceId={t.spaceId} activeChild={activeChild} />}
+    </>
   );
+}
+
+/** How many sub-agents a teammate's chat has still going: what its row counts while not selected. */
+function useRunningSubagents(sessionId: string | null): number {
+  const agents = useSessionSubagents(sessionId ?? "");
+  return sessionId ? agents.filter((a) => isLive(a.state)).length : 0;
 }

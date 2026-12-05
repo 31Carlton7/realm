@@ -573,11 +573,13 @@ input.sb-space-name { flex: 1; }
 .sb-subagent-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
 .sb-subagent-status { color: var(--ink-3);
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
-.sb-subagent-status .spinner { color: var(--accent); }
+.sb-subagent-status .spinner { color: var(--ink-2); }
 .sb-subagent-status[data-state="done"] { color: var(--green); }
 .sb-subagent-status:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); }
 .sb-subagent-row[aria-current="true"] { background: var(--fill-2); }
 .sb-subagent-row[aria-current="true"] .sb-subagent-title { color: var(--ink); }
+/* A teammate not selected counts its running sub-agents in the age's place: the team glyph and the number. */
+.sb-subagent-count { gap: var(--sp-1); color: var(--ink-3); }
 
 :is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"] { width: 8px; height: 8px; box-shadow: var(--shadow-sidebar-attention); }
 :is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"]::after { display: none; }
