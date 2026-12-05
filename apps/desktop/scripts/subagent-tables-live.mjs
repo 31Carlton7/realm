@@ -6,7 +6,8 @@
  *
  * Boots the built app quietly on a scratch home with the scripted agent standing in for Claude. The
  * empty view is for a launching call the transcript no longer holds, which a short run never reaches,
- * so the check puts that state into the window's store: an earlier agent with no block behind it. Rows
+ * so the check puts that state into the window's store: the launching call is moved out of the held
+ * turns and kept only in the list of earlier agents. Rows
  * go to results.json and the PNGs beside it, in LIVE_OUT_DIR / LIVE_OUT.
  */
 import fs from "node:fs";
@@ -88,9 +89,11 @@ const clickAt = async (r) => {
   await mouse("mouseReleased", x, y, { button: "left", clickCount: 1 });
 };
 const rectOf = (expr) => page.eval(`(() => { const e = ${expr}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
+let height = 900;
+const resize = async (to) => { height = to; await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: to, deviceScaleFactor: 2, mobile: false }); await sleep(500); };
 const around = (r, margin) => {
   const x = Math.max(0, r.x - margin), y = Math.max(0, r.y - margin);
-  return { x, y, width: Math.min(1440 - x, r.x + r.width + margin - x), height: Math.min(900 - y, r.y + r.height + margin - y) };
+  return { x, y, width: Math.min(1440 - x, r.x + r.width + margin - x), height: Math.min(height - y, r.y + r.height + margin - y) };
 };
 const pressEscape = async () => {
   for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
@@ -149,7 +152,7 @@ try {
   // The first-run sidebar stays until the window is drawn again.
   await page.eval("location.reload()").catch(() => {});
   await until(() => page.eval(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20_000, "the ordinary sidebar");
-  await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  await resize(900);
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
   await page.eval(`(() => { const r = document.documentElement; r.removeAttribute("data-window-inactive");
@@ -191,20 +194,29 @@ try {
     await pressEscape();
     await until(() => page.eval(`!document.querySelector('.md-table-expanded')`), 5_000, "the sheet closed");
 
-    /* Classic bars, as a Mac with a mouse draws them: under the pinned head, short of the curve. */
+    /* Classic bars, as a Mac with a mouse draws them: under the pinned head, short of the curve. The
+       window is made taller so the long table's foot stands clear of the prompter. */
+    await resize(1300);
     await bring(".transcript-col", 1);
-    const overlay = await page.eval(`(() => { const r = document.documentElement; const was = r.hasAttribute("data-overlay-scrollbars"); r.removeAttribute("data-overlay-scrollbars");
-      const s = ${FRAME(".transcript-col", 1)}.querySelector('.md-scroll'); s.style.display = "none"; void s.offsetHeight; s.style.display = ""; s.scrollTop = 90; s.scrollLeft = 80; return was; })()`);
-    await sleep(500);
-    const scroll = await rectOf(`${FRAME(".transcript-col", 1)}.querySelector('.md-scroll')`);
+    const SCROLL = `${FRAME(".transcript-col", 1)}.querySelector('.md-scroll')`;
+    const scroll = await rectOf(SCROLL);
     await mouse("mouseMoved", scroll.x + scroll.width / 2, scroll.y + scroll.height / 2);
+    // Rebuilt under the pointer, so the bars are drawn in their hovered state.
+    const overlay = await page.eval(`(() => { const r = document.documentElement; const was = r.hasAttribute("data-overlay-scrollbars"); r.removeAttribute("data-overlay-scrollbars");
+      const s = ${SCROLL}; s.style.display = "none"; void s.offsetHeight; s.style.display = ""; s.scrollTop = 90; s.scrollLeft = 80; return was; })()`);
+    await sleep(400);
+    await mouse("mouseMoved", scroll.x + scroll.width / 2 + 3, scroll.y + scroll.height / 2 + 3);
     await sleep(700);
-    const bars = await page.eval(`(() => { const s = ${FRAME(".transcript-col", 1)}.querySelector('.md-scroll');
-      return { barWidth: s.offsetWidth - s.clientWidth, barHeight: s.offsetHeight - s.clientHeight, scrolls: { x: s.scrollWidth > s.clientWidth, y: s.scrollHeight > s.clientHeight } }; })()`);
+    const bars = await page.eval(`(() => { const s = ${SCROLL};
+      return { barWidth: s.offsetWidth - s.clientWidth, barHeight: s.offsetHeight - s.clientHeight, scrolls: { x: s.scrollWidth > s.clientWidth, y: s.scrollHeight > s.clientHeight },
+        hovered: s.matches(':hover'), thumb: getComputedStyle(s, "::-webkit-scrollbar-thumb").backgroundColor }; })()`);
     row(`${mode}: a classic bar on a long wide table is 8px both ways`, bars.barWidth === 8 && bars.barHeight === 8, { ...bars, runnerHadOverlayBars: overlay });
-    await shot(`${mode}-table-classic-scrollbars.png`, around(await rectOf(FRAME(".transcript-col", 1)), 16));
+    const frame = await rectOf(FRAME(".transcript-col", 1));
+    await shot(`${mode}-table-classic-scrollbars.png`, around(frame, 16));
+    await shot(`${mode}-table-classic-scrollbars-corner.png`, { x: frame.x + frame.width - 220, y: frame.y + frame.height - 130, width: 232, height: 142 });
     if (overlay) await page.eval(`(() => { document.documentElement.setAttribute("data-overlay-scrollbars", ""); return true; })()`);
     await park();
+    await resize(900);
 
     /* The same table in a document. */
     if (!(await page.eval(`!!document.querySelector('.documents-pane')`))) await openSideTool(page, TABLES, "Documents");
@@ -219,8 +231,9 @@ try {
     await openRow(AGENTS);
     await page.eval(`(() => { const store = ${STORE}; const s = store.getState(); const held = s.transcripts[${JSON.stringify(agents)}];
       const launch = held.t.blocks.find((b) => b.kind === "tool" && b.name === "Task");
-      store.setState({ transcripts: { ...s.transcripts, [${JSON.stringify(agents)}]: { ...held, t: { ...held.t, earlierAgents: [{ ...launch, toolUseId: "gone-agent" }] } } } });
-      void store.getState().openAgentsTab(${JSON.stringify(agents)}, { childId: "gone-agent" }); return true; })()`);
+      if (launch) store.setState({ transcripts: { ...s.transcripts, [${JSON.stringify(agents)}]: { ...held, t: { ...held.t, blocks: held.t.blocks.filter((b) => b !== launch), earlierAgents: [launch] } } } });
+      const id = (launch ?? store.getState().transcripts[${JSON.stringify(agents)}].t.earlierAgents[0]).toolUseId;
+      void store.getState().openAgentsTab(${JSON.stringify(agents)}, { childId: id }); return true; })()`);
     const BACK = `[...document.querySelectorAll('.subagent-view .empty-state button')].find((b) => b.textContent === "Back to sub-agents")`;
     await until(() => page.eval(`!!(${BACK})`), 15_000, "the empty view");
     await park();
