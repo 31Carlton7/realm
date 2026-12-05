@@ -64,6 +64,7 @@ import type { QuickChatEngines } from "../sessions/quick-chat";
 import type { LiveAnswers } from "../meetings/live-answers";
 import type { NotificationsService } from "../notifications/service";
 import type { UsageService } from "../usage/service";
+import type { CloudSpendService } from "../cloud-spend/service";
 import type { GraphifyService } from "../graphify/service";
 import type { RunService } from "../runs/service";
 import type { ScheduleService } from "../schedules/service";
@@ -118,6 +119,8 @@ export type Deps = {
   profiles: ProfilesStore; spaces: SpacesStore; projects: ProjectsStore; environments: EnvironmentsStore; envService: EnvironmentService; items: ItemsStore; settings: SettingsStore; skills: SkillsService; themes: ThemesService; fonts: FontsService; mcp: McpService; hub: McpHub; gateway: McpGateway; oauth: McpOauth; calls: McpCallLogStore; memory: MemoryService; memoryRepos: MemoryRepoService; claudeBackfill: ClaudeMemoryBackfill | null; memoryLibrary: MemoryLibrary; terminals: TerminalService; browsers: BrowserService; machines: MachineService; simulators: SimulatorService; viewers: ViewerService; hiddenApps: HiddenApps; launcher: HiddenAppLauncher; goals: GoalService; eggs: EggService; browserBridge: BrowserHostBridge; documents: DocumentService; sessions: SessionService; quickChats: QuickChatEngines; liveAnswers: LiveAnswers; gitInfo: GitInfoService; gitDiff: GitDiffService; projectSearch: ProjectSearchService; mentionFiles: MentionFiles; tabContext: TabContextReader; gitWrite: GitWriteService; ships: ShipsStore; ports: PortAllocator; checkpoints: CheckpointService; notifications: NotificationsService; usage: UsageService; graphify: GraphifyService; runs: RunService; schedules: ScheduleService; team: TeammatesService; reviews: ReviewService; search: SearchService; artifacts: ArtifactsStore; forks: ForkService; failover: FailoverService; imports: ImportService; lectures: LectureService; meetingNotes: MeetingNotesService; plynn: PlynnService; modelCatalog: ModelCatalogService; computerAllowlist: ComputerAppAllowlist; signIn: SignInFlow; browserPermissions: BrowserPermissionBroker; cli: CliService; cliInstaller: CliInstaller; userCommands: UserCommandsService; scripts: ScriptService; keybindings: KeybindingsService; sandbox: ExecutionSandboxService;
   iconAssets: IconAssetsStore; iconGeneration: IconGenerationService; avatar: AvatarStore;
   planLimits: PlanLimitsService;
+  /** Settings ▸ Usage ▸ Cloud. Optional where a test builds the methods without it. */
+  cloudSpend?: CloudSpendService;
   delegation: DelegationEngine;
   /** A session's sub-agents read back from the tables, and its Agents tab. */
   children: DelegatedChildren;
@@ -1289,6 +1292,15 @@ export function registerMethods(d: Deps): void {
   reg("usage.activeDays", (p) => d.usage.activeDays(p));
   reg("usage.setBudget", (p) => d.usage.setBudget(p));
   reg("usage.records", () => d.usage.records());
+  reg("cloud.spend", (p) => {
+    if (!d.cloudSpend) throw new RpcError("CLOUD_SPEND_UNAVAILABLE", "Cloud spend is not available in this build");
+    return d.cloudSpend.snapshot(p.refresh);
+  });
+  reg("cloud.setCredit", (p) => {
+    if (!d.cloudSpend) throw new RpcError("CLOUD_SPEND_UNAVAILABLE", "Cloud spend is not available in this build");
+    d.cloudSpend.setCredit(p.provider, p.amount);
+    return { ok: true as const };
+  });
   // The picture on the page about you. Broadcast on every change, so a second window — and the
   // profile chip's menu, which wears the same face — never shows the one that was replaced.
   reg("avatar.get", () => ({ path: d.avatar.get() }));
