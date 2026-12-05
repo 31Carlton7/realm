@@ -35,7 +35,7 @@ import { useDissolve, useEdgeBlur } from "../../components/ScrollFades";
 import { runLabelFor, type RunLabel } from "./run-label";
 import { formatTokens } from "./SessionUsage";
 import { useEnterTracker } from "./transcript-enter";
-import { summaryText, TranscriptSummary } from "./TranscriptSummary";
+import { TranscriptSummary } from "./TranscriptSummary";
 import { ReportFold } from "../agents-tab/ReportFold";
 import { MoveProgress, moveStepLabel } from "./MoveProgress";
 import { moveFailureReason, moveLeftAsItWas } from "./move-place";
@@ -550,18 +550,19 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     ? turnEdits(transcript.blocks, { changes: transcript.changes, checkpoints: turnEditing.checkpoints, sessionId: turnEditing.sessionId, cwd, root: checkout?.root ?? null,
       base, ...(transcript.earlier ? { settledAt: transcript.earlier.settledAt } : {}) })
     : null), [transcript.blocks, transcript.changes, transcript.earlier, base, turnEditing, cwd, checkout?.root]);
+  /* The run that closes the newest answer, where its actions and its time share one row. */
+  const subagentLedger = useContext(SubagentToolLedger);
   const footerKey = useMemo(() => {
-    if (!settled || !sessionId || !edits || lastAssistantIndex < 0) return null;
+    if (!settled || !sessionId || subagentLedger || lastAssistantIndex < 0) return null;
     for (let i = lastAssistantIndex + 1; i < transcript.blocks.length; i++) {
       const block = transcript.blocks[i]!;
       if (block.kind === "user" || block.kind === "delegation_report") break;
       if (block.kind !== "run") continue;
       if (block.failed || block.stopped) break;
-      const key = blockKey(block, i + base);
-      return edits.cards.has(key) ? key : null;
+      return blockKey(block, i + base);
     }
     return null;
-  }, [settled, sessionId, edits, transcript.blocks, lastAssistantIndex, base]);
+  }, [settled, sessionId, subagentLedger, transcript.blocks, lastAssistantIndex, base]);
   const waitingOnDelegation = delegationGroups.some((group) => group.status === "waiting");
   const delegationReview = useMemo(() => transcript.blocks.some((block) =>
     block.kind === "delegation_completed" || (block.kind === "tool" && isDelegationLine(block))), [transcript.blocks]);
@@ -850,7 +851,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const fileLinks = useMemo<FileLinkContext | undefined>(() => (checkout && cwd && touched
     ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy, space } : undefined), [checkout, cwd, touched, busy, space]);
 
-  const subagentLedger = useContext(SubagentToolLedger);
   const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey, subagentLedger));
   const answerActions = (timing?: ReactNode, checkpoint?: string | null) => {
     if (!settled || lastAssistant?.kind !== "assistant" || lastAssistant.streaming) return null;
@@ -1009,9 +1009,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               const edited = edits?.cards.get(key);
               const measured = transcript.changes?.[b.ts];
               const quiet = !!(sessionId && !b.failed && !b.stopped);
-              const footerSummary = key === footerKey
-                ? transcript.summary?.text.trim() || (!transcript.earlier && summaryText(transcript.blocks, brief?.text)) || edited?.asked
-                : null;
               /* Files the reply already drew as cards are not gathered a second time. */
               const made = transcript.deliverables?.[b.ts];
               const gather = made && !made.files.every((f) => f.named);
@@ -1027,9 +1024,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                     <span>{runSummary(b, eggs, packLabels)}</span>
                     <span className="msg-timing-separator" aria-hidden="true">·</span>
                     <time className="msg-run-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}>{stampLabel(b.ts, now)}</time>
-                    {footerSummary && <span tabIndex={0} title={footerSummary} aria-label={footerSummary}>
-                      <Icon name="info" size={14} />
-                    </span>}
                   </span>, edited?.checkpointId,
                 ) : (
                   <div className="msg-run muted" data-enter={!quiet && enter ? true : undefined} data-quiet={quiet || undefined}>
@@ -1139,7 +1133,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
           <DelegationWaitInline key={group.id} group={group} />
         ))}
-        {!subagentLedger && !footerKey && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
+        {!subagentLedger && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
         {afterMessages}
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>

@@ -1915,15 +1915,17 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".sb-space-title").join(" ")).toMatch(/padding: 0 \S+ 0 0/);
   });
 
-  it("keeps a message's actions on their own row while a sub-agent wait sits under it", () => {
-    /* Laid out absolutely, the hovered copy and thumbs came up over "Waiting on 1 sub-agent" (the
-       owner, 12-04). They may lie over the turn's quiet timing line, which has room for them, and over
-       nothing else. THE mutant: a rule under the wait taking them out of flow without that line after. */
-    const waiting = RULES.filter((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")));
-    expect(waiting.length).toBeGreaterThan(0);
-    for (const rule of waiting.filter((r) => /position:\s*(absolute|fixed)/.test(r.body))) {
-      for (const sel of partsOf(rule).filter((s) => s.includes(".msg-actions"))) expect(sel).toContain(".msg-assistant-row:has(+ .msg-run[data-quiet])");
-    }
+  it("keeps an answer's actions, its time and the closing line in the column's flow", () => {
+    /* Laid out absolutely, the hovered copy and thumbs came up over "Waiting on 1 sub-agent" (the owner,
+       12-04), and the time over the message's last words with the actions over the closing line (12-05).
+       Each keeps a row of its own. THE mutant: any rule taking one of them, or the sub-agent button in
+       the row, out of flow. */
+    const pieces = [".msg-actions", ".msg-action", ".msg-footer-timing", ".msg-run", ".msg-transcript-summary", ".msg-implement-with"];
+    const lastOf = (sel: string) => sel.trim().split(/\s+|>|~|\+/).filter(Boolean).pop() ?? "";
+    const outOfFlow = RULES.filter((r) => /position:\s*(absolute|fixed)/.test(r.body))
+      .flatMap((r) => partsOf(r).filter((sel) => pieces.some((p) => lastOf(sel).startsWith(p) && !/::?(after|before)$/.test(lastOf(sel)))));
+    expect(outOfFlow).toEqual([]);
+    expect(RULES.some((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")))).toBe(true);
   });
 
   it("aligns the page navigation headers under the title bar", () => {
