@@ -79,27 +79,48 @@ export const pointsAttr = (m: Mark): string => m.points.map(([x, y]) => `${x},${
 
 /**
  * The marked copy, as a File the prompter's paste path writes out and attaches like any picture;
- * null when there is no render of the file to draw on (no bridge, no Quick Look generator) or the
- * canvas will not draw. `natural` is the size the marks were drawn against.
+ * null when there is nothing of the file to draw on or the canvas will not draw. `natural` is the
+ * size the marks were drawn against. It is drawn on the file's own pixels where Chromium decodes
+ * them, and on Quick Look's smaller render otherwise.
  */
 export async function composeMarks(path: string, natural: Size, marks: readonly Mark[]): Promise<File | null> {
   if (marks.length === 0 || natural.w <= 0) return null;
+  const picture = (await originalPixels(path)) ?? (await quickLookRender(path));
+  if (!picture) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = picture.width;
+  canvas.height = picture.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(picture, 0, 0);
+  // Either picture may be a resize of what the marks were drawn on, so they are carried across by the same factor.
+  const k = picture.width / natural.w;
+  for (const m of marks) drawMark(ctx, m, k);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  return blob ? new File([blob], markedName(path), { type: "image/png" }) : null;
+}
+
+/** The file decoded at full size. Read through the bridge, not the stage's media URL, which would taint the canvas. */
+async function originalPixels(path: string): Promise<ImageBitmap | null> {
+  const files = window.realm?.files;
+  const stat = await files?.stat(path).catch(() => null);
+  if (!files?.readRange || !stat || stat.size <= 0) return null;
+  const parts: Uint8Array[] = [];
+  for (let at = 0; at < stat.size;) {
+    const chunk = await files.readRange(path, at, 1024 * 1024).catch(() => null);
+    if (!chunk || chunk.length === 0) return null;
+    parts.push(chunk);
+    at += chunk.length;
+  }
+  return createImageBitmap(new Blob(parts as BlobPart[])).catch(() => null);
+}
+
+async function quickLookRender(path: string): Promise<HTMLImageElement | null> {
   const url = await (window.realm?.files?.preview?.(path, "page") ?? Promise.resolve(null)).catch(() => null);
   if (!url) return null;
   const img = new Image();
   img.src = url;
-  try { await img.decode(); } catch { return null; }
-  const canvas = document.createElement("canvas");
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.drawImage(img, 0, 0);
-  // The render is a resize of the file, so the marks are carried across by the same factor.
-  const k = img.naturalWidth / natural.w;
-  for (const m of marks) drawMark(ctx, m, k);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  return blob ? new File([blob], markedName(path), { type: "image/png" }) : null;
+  return img.decode().then(() => img, () => null);
 }
 
 /** One mark onto the copy, as the stage's SVG draws it (ViewerStage `MarkShape`). */

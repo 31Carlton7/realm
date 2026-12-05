@@ -2319,6 +2319,14 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
   });
 
+  it("keeps the media viewer's answer and prompter inside the window at its narrowest", () => {
+    /* At the 900×600 floor a long question ran the answer card and the prompter past the window's right
+       edge (image-viewer-live.mjs). THE mutants: the card's implicit column back, so it grows to the
+       question's one unbroken line, or the column back to the frame's full width, rim against the panel. */
+    expect(bodiesFor(".answer-band").join(" ")).toContain("grid-template-columns: minmax(0, 1fr)");
+    expect(bodiesFor(".media-viewer-chat").join(" ")).toMatch(/width: min\(var\(--prompter-w\), 100% - \d+px\)/);
+  });
+
   it("everything decorative stops when nobody is looking at the window", () => {
     /* Measured before it was written (`scripts/power-audit.mjs`): with its animations stopped the
        window costs about 1% of a core, and with them running it costs half of one PER PANE — nearly

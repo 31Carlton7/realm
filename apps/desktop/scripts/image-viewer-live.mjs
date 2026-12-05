@@ -166,6 +166,9 @@ const FACTS = `(() => {
     viewer: R(v), main: R(document.querySelector('main.main')),
     stage: R(v.querySelector('.media-viewer-stagewrap')), canvas: R(canvas), img: R(img),
     tools: R(v.querySelector('.media-viewer-tools')), chat: R(v.querySelector('.media-viewer-chat')),
+    band: R(v.querySelector('.answer-band')),
+    // The rightmost edge drawn by anything in the prompter's column: a nowrap line wider than the column shows here.
+    chatReach: Math.round(Math.max(0, ...[...v.querySelectorAll('.media-viewer-chat *')].map((el) => el.getBoundingClientRect().right))),
     crumb: R(crumb), crumbText: crumb?.textContent ?? null, crumbOnTop: !!hit && !!crumb && (crumb === hit || crumb.contains(hit)),
     natural: img ? [img.naturalWidth, img.naturalHeight] : null,
     zoom: v.querySelector('.media-viewer-zoom')?.textContent ?? null,
@@ -289,6 +292,7 @@ async function main() {
     check(`${where}: the picture sits inside the stage`, inside(f.img, f.stage), { img: f.img, stage: f.stage });
     check(`${where}: the viewer stays inside the window`, inside(f.viewer, { x: 0, y: 0, r: f.window.w, b: f.window.h }), f.viewer);
     check(`${where}: the prompter is inside the window, not past its foot`, inside(f.chat, f.viewer), { chat: f.chat, viewer: f.viewer });
+    check(`${where}: nothing in the prompter's column runs past its right edge`, f.chatReach <= f.chat.r + 1, { reach: f.chatReach, chat: f.chat, band: f.band });
     check(`${where}: the zoom bar is on screen, under the picture`, inside(f.tools, f.viewer) && f.tools.y >= f.img.b - 1, { tools: f.tools, img: f.img });
     check(`${where}: the crumb is in view and nothing covers it`, !!f.crumb && f.crumb.y >= 0 && f.crumb.h > 0 && f.crumbOnTop, { crumb: f.crumb, onTop: f.crumbOnTop });
   };
@@ -466,6 +470,9 @@ async function main() {
   const dims = spawnSync("sips", ["-g", "pixelWidth", "-g", "pixelHeight", saved], { encoding: "utf8" }).stdout;
   note("saved copy", { saved, dims, asked: await mainEval(`globalThis.__live.saves.slice()`) });
   check("Save copy writes a PNG where the dialog pointed", /pixelWidth/.test(dims));
+  const px = (out) => (out.match(/pixelWidth: (\d+)/)?.[1] ?? "") + "x" + (out.match(/pixelHeight: (\d+)/)?.[1] ?? "");
+  const original = spawnSync("sips", ["-g", "pixelWidth", "-g", "pixelHeight", picture], { encoding: "utf8" }).stdout;
+  check("the marked copy keeps the original's resolution", px(dims) === px(original), { copy: px(dims), original: px(original) });
   fs.copyFileSync(saved, OUT("save-copy-result"));
   console.log(`SCREENSHOT save-copy-result ${OUT("save-copy-result")}`);
   await evalIn(c, click(`.media-viewer-markup button[aria-label="Send to prompter"]`));

@@ -298,7 +298,9 @@ span.media-viewer-from { align-self: center; }
 
 /* The quick chat about the file: its exchange, where its questions go, and the prompter — on the
    prompter's own column, so the answer reads where the next question is typed. */
-.media-viewer-chat { flex: none; display: flex; flex-direction: column; min-height: 0; width: min(var(--prompter-w), 100%); }
+/* Kept off the window's edges, as the session's prompter is (prompter.css): at the window's floor the
+   column is the frame's full width otherwise, and the card's rim meets the side panel. */
+.media-viewer-chat { flex: none; display: flex; flex-direction: column; min-height: 0; width: min(var(--prompter-w), 100% - 32px); }
 .media-viewer-thread { display: flex; min-height: 0; max-height: 30vh; }
 /* The transcript's metrics are a pane's; this is a strip under a picture. The ramps shorten and the
    padding clears what is left of them, as the quick chat's do. */
@@ -314,7 +316,9 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-waiting { margin: 0 4px 8px; font-size: var(--t-meta); color: var(--ink-3); }
 /* An answer asked for from a surface that is not a session (AnswerInPlace.tsx), as one raised card
    over that surface's prompter (30-image-viewer): the question, how the turn is going, the answer. */
-.answer-band { display: grid; gap: 4px; margin-bottom: 6px; padding: 10px 12px 10px 16px; background: var(--prompter-fill);
+/* One column no wider than the card: an implicit column is as wide as its widest unbreakable line, so a
+   long question on its one ellipsised row pushed the answer and the card past the window's right edge. */
+.answer-band { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 6px; padding: 10px 12px 10px 16px; background: var(--prompter-fill);
   box-shadow: var(--shadow-raised); backdrop-filter: blur(24px) saturate(1.4); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .answer-band-ask { display: flex; align-items: center; gap: 8px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .answer-band-ask-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
