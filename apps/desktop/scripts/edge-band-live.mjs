@@ -106,7 +106,8 @@ try {
   await page.send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
   await until(() => page.eval(`!!document.querySelector(".settings-page-pane")`), 10_000, "settings");
   // Appearance, because General signs off with a name that has no business in a capture.
-  await page.eval(`[...document.querySelectorAll(".settings-tab")].find((l) => l.textContent.trim() === "Appearance").querySelector("input").click()`);
+  // The tabs are drawn into the sidebar's rail, a beat after the page.
+  await until(() => page.eval(`(() => { const t = [...document.querySelectorAll(".settings-tab")].find((l) => l.textContent.trim() === "Appearance"); t?.querySelector("input").click(); return !!t; })()`), 10_000, "the Appearance tab");
   await until(() => page.eval(`!!document.querySelector('input[name="settings-theme"]:checked') && ${COLUMN}.scrollHeight - ${COLUMN}.clientHeight > 200`), 10_000, "a scrolling Appearance page");
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
