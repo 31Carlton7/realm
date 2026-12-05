@@ -42,7 +42,7 @@
 .ram-cat:hover::before, .ram-cat:hover + .ram-cat::before, .ram-cat:has(> details[open])::before, .ram-cat:has(> details[open]) + .ram-cat::before { opacity: 0; }
 .ram-cat > details { min-width: 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .ram-cat > details[open] { background: var(--fill-1); }
-.ram-cat > details > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 10px; list-style: none; cursor: default;
+.ram-cat > details > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 10px; list-style: none;
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .ram-cat > details > summary::-webkit-details-marker { display: none; }
 .ram-cat > details > summary > .settings-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
