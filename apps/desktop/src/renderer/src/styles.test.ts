@@ -1033,6 +1033,9 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(token).toContain("color: var(--accent-ink)");
     expect(token).toContain("font-weight: var(--t-weight-medium)");
     expect(token).not.toMatch(/(?:^|[;\s])(?:background(?:-color)?|padding|border-radius|box-shadow):/);
+    // A token's mark never ends a line without its name, and the name still wraps with the sentence.
+    expect(token).toContain("text-wrap-mode: nowrap");
+    expect(bodiesFor(".msg-token-name").join(" ")).toContain("text-wrap-mode: wrap");
     expect(bodiesFor(".ch-mention").join(" ")).toContain("--chip-ink: var(--accent-ink)");
     const variants = RULES.flatMap((rule) => rule.selectors.map((sel) => ({ sel, body: rule.body })))
       .filter(({ sel }) => /^\.msg-token\[/.test(sel))

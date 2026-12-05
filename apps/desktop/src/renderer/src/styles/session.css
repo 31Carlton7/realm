@@ -361,6 +361,10 @@
    simply drawn. A token with nowhere to go (a picked element, an app) has no underline and no hand. */
 .msg-token { color: var(--accent-ink); font-weight: var(--t-weight-medium); text-decoration: none; }
 .msg-token-mark { display: inline-block; margin-right: 4px; vertical-align: -2px; }
+/* A line never breaks between a token's mark and its name: the mark is an atomic inline, which Chromium
+   breaks after whatever character follows it, so the token holds its wrap and the name takes it back. */
+.msg-token { text-wrap-mode: nowrap; }
+.msg-token-name { text-wrap-mode: wrap; }
 .msg-token-app { width: 14px; height: 14px; }
 :is(.msg-token-name, .md-file-name) { background: linear-gradient(currentColor, currentColor) no-repeat 0 calc(100% - 1px) / 0 1px;
   transition: background-size var(--dur-exit) var(--ease-out); }
@@ -554,10 +558,10 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .md .md-path:hover { color: var(--accent); text-decoration: none; }
 .md .md-path:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 /* A file in the session's checkout, named in the prose (file-links.ts): Codex's file reference — the
-   file type's mark, then the path and the line — and otherwise a link like any other here: the
-   accent and the label weight, no box, the underline on hover. Inline, so a long path wraps with the
-   sentence; the mark sits on the text's x-height rather than its baseline. */
-.md .md-file { color: var(--accent); font-weight: var(--t-weight-medium); border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
+   file type's mark, then the path and the line — and otherwise a token like the others here: the
+   token's ink and the label weight, no box, the underline on hover. Inline, so a long path wraps with
+   the sentence; the mark sits on the text's x-height rather than its baseline. */
+.md .md-file { color: var(--accent-ink); font-weight: var(--t-weight-medium); border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 .md .md-file:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 .md-file-mark { display: inline-block; margin-right: 4px; vertical-align: -2px; }
 .md pre { margin: 6px 0 8px; padding: 10px 12px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); overflow-x: auto; }
