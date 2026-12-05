@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Fetch } from "./aws";
+import { parseIni } from "./aws-credentials";
 import type { KeychainItem } from "./keychain";
 
 export type GcpKey =
@@ -12,9 +13,7 @@ export type GcpKey =
 const GCP_READ_SCOPE = "https://www.googleapis.com/auth/cloud-platform.read-only";
 const TOKEN_URI = "https://oauth2.googleapis.com/token";
 
-/** Where `gcloud auth application-default login` leaves its credential. */
-const adcPath = (env: NodeJS.ProcessEnv, home: string): string =>
-  join(env.CLOUDSDK_CONFIG ?? join(home, ".config", "gcloud"), "application_default_credentials.json");
+const gcloudDir = (env: NodeJS.ProcessEnv, home: string): string => env.CLOUDSDK_CONFIG ?? join(home, ".config", "gcloud");
 
 const parseKey = (text: string): GcpKey | null => {
   let parsed: Partial<GcpKey> & { type?: string };
@@ -28,18 +27,30 @@ const readText = (path: string): string | null => { try { return readFileSync(pa
 
 type GcpSource = { key: GcpKey; project: string | null };
 
+function gcloudConfig(dir: string): { account: string | null; project: string | null } {
+  const name = readText(join(dir, "active_config"))?.trim() || "default";
+  const core = parseIni(readText(join(dir, "configurations", `config_${name}`)) ?? "").get("core");
+  return { account: core?.account || null, project: core?.project || null };
+}
+
 /**
  * Google credentials, read and never written: the key file `GOOGLE_APPLICATION_CREDENTIALS` names,
  * then a service account key held in the `realm-cloud-gcp` Keychain item (account = project id), then
- * the file `gcloud auth application-default login` leaves. A token minted from them lives in memory.
+ * the file `gcloud auth application-default login` leaves, then the account `gcloud auth login`
+ * signed in, from the copy gcloud keeps under legacy_credentials. A token minted from any of them
+ * lives in memory; gcloud's own token cache is never touched.
  */
 export function readGcpKey(env: NodeJS.ProcessEnv, item: KeychainItem | null, home = homedir()): GcpSource | null {
   const fromEnv = env.GOOGLE_APPLICATION_CREDENTIALS ? parseKey(readText(env.GOOGLE_APPLICATION_CREDENTIALS) ?? "") : null;
   if (fromEnv) return { key: fromEnv, project: keyProject(fromEnv) };
   const fromKeychain = item ? parseKey(item.secret) : null;
   if (fromKeychain) return { key: fromKeychain, project: item!.account || keyProject(fromKeychain) };
-  const adc = parseKey(readText(adcPath(env, home)) ?? "");
-  return adc ? { key: adc, project: keyProject(adc) } : null;
+  const dir = gcloudDir(env, home);
+  const config = gcloudConfig(dir);
+  const adc = parseKey(readText(join(dir, "application_default_credentials.json")) ?? "");
+  if (adc) return { key: adc, project: keyProject(adc) ?? config.project };
+  const signedIn = config.account ? parseKey(readText(join(dir, "legacy_credentials", config.account, "adc.json")) ?? "") : null;
+  return signedIn ? { key: signedIn, project: config.project } : null;
 }
 
 const keyProject = (key: GcpKey): string | null =>

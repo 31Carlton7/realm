@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CLOUD_PROVIDER_LABEL, CLOUD_SPEND_PROVIDERS, formatSpan, formatUsd,
-  type CloudMachine, type CloudProviderReading, type CloudSpendFigure, type CloudSpendProviderId, type CloudSpendSnapshot,
+  type CloudCredit, type CloudMachine, type CloudProviderReading, type CloudSpendFigure, type CloudSpendProviderId, type CloudSpendSnapshot,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { rpc } from "../../../rpc/client";
@@ -52,14 +52,14 @@ export function CloudSpendCard({ refreshTick = 0 }: { refreshTick?: number }) {
       {CLOUD_SPEND_PROVIDERS.map((id) => {
         const reading = snapshot?.providers.find((p) => p.provider === id) ?? null;
         const machines = snapshot?.machines.filter((m) => m.provider === id) ?? [];
-        return <ProviderRow key={id} id={id} reading={reading} machines={machines} now={now} loading={snapshot === null} />;
+        return <ProviderRow key={id} id={id} reading={reading} machines={machines} now={now} loading={snapshot === null} onCreditSaved={() => void load(false)} />;
       })}
     </div>
   );
 }
 
-function ProviderRow({ id, reading, machines, now, loading }: {
-  id: CloudSpendProviderId; reading: CloudProviderReading | null; machines: CloudMachine[]; now: number; loading: boolean;
+function ProviderRow({ id, reading, machines, now, loading, onCreditSaved }: {
+  id: CloudSpendProviderId; reading: CloudProviderReading | null; machines: CloudMachine[]; now: number; loading: boolean; onCreditSaved: () => void;
 }) {
   const label = CLOUD_PROVIDER_LABEL[id];
   const connected = reading?.status === "connected";
@@ -67,7 +67,10 @@ function ProviderRow({ id, reading, machines, now, loading }: {
     <div className="sp-row cloud-provider" data-provider={id} data-status={reading?.status}>
       <div className="sp-set">
         <div className="txt">
-          <div className="lbl">{label}{reading?.account && <span className="cloud-acct">{reading.account}</span>}</div>
+          <div className="lbl">
+            <span className="cloud-name">{label}</span>
+            {reading?.account && <span className="cloud-acct">{reading.account}{reading.billingAccount && ` · ${reading.billingAccount}`}</span>}
+          </div>
           <Caption reading={reading} loading={loading} now={now} />
         </div>
         {connected && reading.spend && (
@@ -77,7 +80,56 @@ function ProviderRow({ id, reading, machines, now, loading }: {
         )}
         {reading?.status === "not-connected" && reading.setupCommand && <CopySetup setup={reading.setup} command={reading.setupCommand} />}
       </div>
+      {connected && id === "aws" && <CreditRow credit={reading.credit} spend={reading.spend} onSaved={onCreditSaved} />}
+      {connected && reading.creditNote && <div className="cap cloud-note">{reading.creditNote}</div>}
       {connected && <Machines machines={machines} now={now} />}
+    </div>
+  );
+}
+
+function CreditRow({ credit, spend, onSaved }: { credit: CloudCredit | null; spend: CloudSpendFigure | null; onSaved: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const parsed = draft.trim() === "" ? null : Number(draft);
+  const valid = parsed === null || (Number.isFinite(parsed) && parsed >= 0);
+
+  const open = () => { setDraft(credit === null ? "" : String(credit.amount)); setError(null); setEditing(true); };
+  const save = async () => {
+    if (!valid) return;
+    try {
+      await rpc().call("cloud.setCredit", { provider: "aws", amount: parsed });
+      setEditing(false);
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const left = credit && spend && spend.currency === credit.currency ? credit.amount - spend.amount : null;
+  return (
+    <div className="cloud-credit" data-editing={editing || undefined}>
+      {editing ? (
+        <>
+          <label className="budget-input">
+            <span>AWS credit (USD)</span>
+            <input type="number" min={0} step="1" value={draft} placeholder="No credit" autoFocus
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") void save(); if (e.key === "Escape") setEditing(false); }} />
+          </label>
+          {error && <span className="cap cloud-err"><Icon name="alert" size={12} />{error}</span>}
+          <button type="button" className="sp-btn ghost sm" onClick={() => setEditing(false)}>Cancel</button>
+          <button type="button" className="sp-btn secondary sm" disabled={!valid} onClick={() => void save()}>Save</button>
+        </>
+      ) : (
+        <>
+          <span className="cap">
+            {credit === null ? "AWS credit not entered" : `AWS credit ${money(credit)}${left === null ? ", spend unknown" : ""}`}
+          </span>
+          {left !== null && <span className="val cloud-amt" data-over={left < 0 || undefined}>{money({ amount: left, currency: credit!.currency })} left</span>}
+          <button type="button" className="sp-btn ghost sm" onClick={open}>{credit === null ? "Add credit…" : "Edit…"}</button>
+        </>
+      )}
     </div>
   );
 }
@@ -92,7 +144,7 @@ function Caption({ reading, loading, now }: { reading: CloudProviderReading | nu
     const line = `This month, as of ${asOf(reading.spend.asOf, now)} · ${reading.spend.source}`;
     return <div className="cap" title={line}>{line}</div>;
   }
-  return <div className="cap" title={reading.spendNote ?? undefined}>{reading.spendNote ?? "No spend figure"}</div>;
+  return <div className="cap cloud-wrap" title={reading.spendNote ?? undefined}>{reading.spendNote ?? "No spend figure"}</div>;
 }
 
 /** The setup step is a command to paste into Terminal, so the row's one action copies it. */
@@ -134,7 +186,7 @@ function uptime(m: CloudMachine, now: number): string {
   return m.upSince === null ? "running" : `up ${formatSpan(Math.max(0, now - m.upSince))}`;
 }
 
-function money(f: CloudSpendFigure): string {
+function money(f: { amount: number; currency: string }): string {
   if (f.currency === "USD") return formatUsd(f.amount);
   return new Intl.NumberFormat(undefined, { style: "currency", currency: f.currency }).format(f.amount);
 }

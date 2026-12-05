@@ -3,10 +3,10 @@ import { signAws, type AwsCredentials } from "./aws-sigv4";
 import { child, children, find, parseXml, text, type XmlNode } from "./xml";
 
 /**
- * AWS, read only and free: STS for the account id, AWS Budgets for spend, EC2 for machines.
+ * AWS, read only: STS for the account id, Cost Explorer and AWS Budgets for spend, EC2 for machines.
  *
- * Cost Explorer is deliberately not called. Every request to it costs $0.01, and Budgets reports the
- * same month-to-date figure at no charge once a cost budget exists.
+ * Everything here is free except Cost Explorer, which bills $0.01 a request, so the service calls it
+ * at most a few times a day. Budgets is the free fallback where Cost Explorer is refused.
  */
 export type Fetch = typeof fetch;
 
@@ -87,6 +87,33 @@ export async function awsBudgetSpend(ctx: Ctx, accountId: string): Promise<Cloud
     asOf: now.getTime(),
     source: `AWS Budgets: ${pick.BudgetName}${unfiltered(pick) ? "" : " (filtered)"}`,
   };
+}
+
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * Month-to-date cost from Cost Explorer: one GetCostAndUsage request ($0.01). Credits and refunds are
+ * left out, so the figure is what the month used, which is what a credit is spent on.
+ */
+export async function awsCostExplorerSpend(ctx: Ctx): Promise<CloudSpendFigure | null> {
+  const now = ctx.now();
+  const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  // End is exclusive, and must fall after Start on the 1st, so it is tomorrow.
+  const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  const body = await send(ctx, {
+    url: "https://ce.us-east-1.amazonaws.com/", region: "us-east-1", service: "ce",
+    headers: { "content-type": "application/x-amz-json-1.1", "x-amz-target": "AWSInsightsIndexService.GetCostAndUsage" },
+    body: JSON.stringify({
+      TimePeriod: { Start: isoDay(start), End: isoDay(end) },
+      Granularity: "MONTHLY",
+      Metrics: ["UnblendedCost"],
+      Filter: { Not: { Dimensions: { Key: "RECORD_TYPE", Values: ["Credit", "Refund"] } } },
+    }),
+  });
+  const page = JSON.parse(body) as { ResultsByTime?: { Total?: { UnblendedCost?: { Amount: string; Unit: string } } }[] };
+  const cost = page.ResultsByTime?.[0]?.Total?.UnblendedCost;
+  if (!cost) return null;
+  return { amount: Number(cost.Amount), currency: cost.Unit, periodStart: start, asOf: now.getTime(), source: "AWS Cost Explorer, before credits" };
 }
 
 export async function awsRegions(ctx: Ctx, home: string): Promise<string[]> {

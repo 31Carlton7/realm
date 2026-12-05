@@ -9,7 +9,8 @@ const { CloudSpendCard } = await import("./CloudSpendCard");
 
 const NOW = Date.now();
 const reading = (over: Partial<CloudProviderReading> & Pick<CloudProviderReading, "provider">): CloudProviderReading => ({
-  status: "connected", account: null, spend: null, spendNote: null, setup: null, setupCommand: null, error: null, ...over,
+  status: "connected", account: null, billingAccount: null, spend: null, spendNote: null, credit: null, creditNote: null,
+  setup: null, setupCommand: null, error: null, ...over,
 });
 
 const snapshot: CloudSpendSnapshot = {
@@ -90,5 +91,48 @@ describe("CloudSpendCard", () => {
     call.mockResolvedValueOnce(snapshot);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(row("gcp").dataset.status).toBe("connected"));
+  });
+
+  it("says the GCP export is off and that credit is not readable, with no amount, beside the billing account", async () => {
+    call.mockResolvedValue({ ...snapshot, providers: [
+      reading({ provider: "gcp", account: "charm-agents", billingAccount: "Credits account",
+        spendNote: "Billing export to BigQuery is off, so spend is unknown. Turn on Billing > Billing export > BigQuery export.",
+        creditNote: "Google has no API that reports credit balances." }),
+      ...snapshot.providers.slice(1),
+    ] });
+    render(<CloudSpendCard />);
+    const gcp = within(await waitFor(() => row("gcp")));
+    await gcp.findByText(/^Billing export to BigQuery is off, so spend is unknown/);
+    expect(gcp.getByText("charm-agents · Credits account")).toBeTruthy();
+    expect(gcp.getByText("Google has no API that reports credit balances.")).toBeTruthy();
+    expect(row("gcp").querySelector(".cloud-amt")).toBeNull();
+  });
+
+  it("shows what is left of the AWS credit, and saves a new amount", async () => {
+    const aws = reading({ provider: "aws", account: "acct", credit: { amount: 500, currency: "USD" },
+      spend: { amount: 18.6, currency: "USD", periodStart: NOW, asOf: NOW, source: "AWS Cost Explorer, before credits" } });
+    call.mockImplementation(async (method: string) => (method === "cloud.spend" ? { ...snapshot, providers: [snapshot.providers[0], aws, snapshot.providers[2]] } : { ok: true }));
+    render(<CloudSpendCard />);
+    const r = within(await waitFor(() => row("aws")));
+    await r.findByText("$481.40 left");
+    expect(r.getByText("AWS credit $500.00")).toBeTruthy();
+
+    fireEvent.click(r.getByRole("button", { name: "Edit…" }));
+    fireEvent.change(r.getByLabelText("AWS credit (USD)"), { target: { value: "750" } });
+    fireEvent.click(r.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith("cloud.setCredit", { provider: "aws", amount: 750 }));
+    await waitFor(() => expect(call.mock.calls.filter(([m]) => m === "cloud.spend")).toHaveLength(2));
+  });
+
+  it("offers to add an AWS credit when none is entered, and an empty amount clears it", async () => {
+    call.mockImplementation(async (method: string) => (method === "cloud.spend"
+      ? { ...snapshot, providers: [snapshot.providers[0], reading({ provider: "aws", account: "acct" }), snapshot.providers[2]] }
+      : { ok: true }));
+    render(<CloudSpendCard />);
+    const r = within(await waitFor(() => row("aws")));
+    await r.findByText("AWS credit not entered");
+    fireEvent.click(r.getByRole("button", { name: "Add credit…" }));
+    fireEvent.keyDown(r.getByLabelText("AWS credit (USD)"), { key: "Enter" });
+    await waitFor(() => expect(call).toHaveBeenCalledWith("cloud.setCredit", { provider: "aws", amount: null }));
   });
 });

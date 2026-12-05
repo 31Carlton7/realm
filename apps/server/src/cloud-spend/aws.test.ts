@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { signAws } from "./aws-sigv4";
-import { awsBudgetSpend, awsInstances, ec2Machines, type Fetch } from "./aws";
+import { awsBudgetSpend, awsCostExplorerSpend, awsInstances, ec2Machines, type Fetch } from "./aws";
 import { parseXml } from "./xml";
 
 const credentials = { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY" };
@@ -135,5 +135,40 @@ describe("awsBudgetSpend", () => {
     expect((await awsBudgetSpend(ctx(filtered.fetch), "1"))?.source).toBe("AWS Budgets: EC2 (filtered)");
     const none = budgetsFetch([[budget("Usage", { BudgetType: "USAGE" })]]);
     expect(await awsBudgetSpend(ctx(none.fetch), "1")).toBeNull();
+  });
+});
+
+describe("awsCostExplorerSpend", () => {
+  function ceFetch(answer: unknown) {
+    const calls: { url: string; target: string; body: Record<string, unknown> }[] = [];
+    const fetch = (async (url: string, init: RequestInit) => {
+      calls.push({ url, target: (init.headers as Record<string, string>)["x-amz-target"]!, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify(answer));
+    }) as unknown as Fetch;
+    return { fetch, calls };
+  }
+
+  it("asks for this month to date, before credits and refunds, in one request", async () => {
+    const { fetch, calls } = ceFetch({ ResultsByTime: [{ Total: { UnblendedCost: { Amount: "18.6", Unit: "USD" } } }] });
+    // The 1st: End must still fall after Start.
+    const now = new Date("2026-12-01T05:00:00Z");
+    const spend = await awsCostExplorerSpend({ credentials, fetch, now: () => now });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual({
+      url: "https://ce.us-east-1.amazonaws.com/",
+      target: "AWSInsightsIndexService.GetCostAndUsage",
+      body: {
+        TimePeriod: { Start: "2026-12-01", End: "2026-12-02" },
+        Granularity: "MONTHLY",
+        Metrics: ["UnblendedCost"],
+        Filter: { Not: { Dimensions: { Key: "RECORD_TYPE", Values: ["Credit", "Refund"] } } },
+      },
+    });
+    expect(spend).toEqual({ amount: 18.6, currency: "USD", periodStart: Date.UTC(2026, 11, 1), asOf: now.getTime(), source: "AWS Cost Explorer, before credits" });
+  });
+
+  it("is null when Cost Explorer has no result for the month", async () => {
+    const { fetch } = ceFetch({ ResultsByTime: [] });
+    expect(await awsCostExplorerSpend({ credentials, fetch, now: () => new Date("2026-12-05T12:00:00Z") })).toBeNull();
   });
 });

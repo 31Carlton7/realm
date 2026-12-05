@@ -5,7 +5,8 @@
  *
  * Boots the built app quietly on a scratch home with REALM_CLOUD_SPEND_FIXTURE set, so the server
  * answers `cloud.spend` from a file and never reads a credential or calls a provider. Captures the
- * card connected and not set up, light and dark, wide and narrow, into LIVE_OUT.
+ * card connected, with GCP's billing export off and the AWS credit being entered, and not set up,
+ * light and dark, into LIVE_OUT.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -22,11 +23,15 @@ const fixture = path.join(fixtureDir, "cloud.json");
 
 const now = Date.now();
 const hour = 3_600_000;
-const reading = (over) => ({ status: "connected", account: null, spend: null, spendNote: null, setup: null, setupCommand: null, error: null, ...over });
+const reading = (over) => ({
+  status: "connected", account: null, billingAccount: null, spend: null, spendNote: null, credit: null, creditNote: null,
+  setup: null, setupCommand: null, error: null, ...over,
+});
+const GCP_CREDIT_NOTE = "Google has no API that reports credit balances. Billing > Credits in the console shows what is left.";
 const CONNECTED = {
   providers: [
-    reading({ provider: "gcp", account: "charm-agents", spend: { amount: 41.27, currency: "USD", periodStart: now - 4 * 24 * hour, asOf: now - 5 * hour, source: "BigQuery billing export" } }),
-    reading({ provider: "aws", account: "123456789012", spend: { amount: 18.6, currency: "USD", periodStart: now - 4 * 24 * hour, asOf: now - 20 * 60_000, source: "AWS Budgets: Monthly" } }),
+    reading({ provider: "gcp", account: "charm-agents", billingAccount: "Startup credits", creditNote: GCP_CREDIT_NOTE, spend: { amount: 41.27, currency: "USD", periodStart: now - 4 * 24 * hour, asOf: now - 5 * hour, source: "BigQuery billing export" } }),
+    reading({ provider: "aws", account: "123456789012", credit: { amount: 500, currency: "USD" }, spend: { amount: 18.6, currency: "USD", periodStart: now - 4 * 24 * hour, asOf: now - 2 * hour, source: "AWS Cost Explorer, before credits" } }),
     reading({ provider: "blaxel", account: "charm", spend: { amount: 2.14, currency: "USD", periodStart: now - 4 * 24 * hour, asOf: now - 35 * 60_000, source: "Blaxel billing metrics" } }),
   ],
   machines: [
@@ -38,6 +43,15 @@ const CONNECTED = {
     { provider: "blaxel", kind: "sandbox", id: "sb-2", name: "pr-977-sandbox", region: "us-pdx-1", state: "down", status: "STANDBY", upSince: null },
   ],
   machinesAsOf: now,
+};
+const EXPORT_OFF = {
+  ...CONNECTED,
+  providers: [
+    reading({ provider: "gcp", account: "3 projects", billingAccount: "Startup credits", creditNote: GCP_CREDIT_NOTE,
+      spendNote: "Billing export to BigQuery is off, so spend is unknown. Turn on Billing > Billing export > BigQuery export (Standard usage cost) for Startup credits." }),
+    reading({ provider: "aws", account: "123456789012", spend: CONNECTED.providers[1].spend }),
+    CONNECTED.providers[2],
+  ],
 };
 const NOT_SET_UP = {
   providers: ["gcp", "aws", "blaxel"].map((provider) => reading({ provider, status: "not-connected", setup: "Add a read-only key to your Keychain", setupCommand: `security add-generic-password -s realm-cloud-${provider} -a ACCOUNT -w` })),
@@ -112,9 +126,14 @@ async function shoot(name) {
   console.log("captured", name);
 }
 
-async function refreshCard(status) {
+async function refreshCard(ready) {
   await page.eval(`(() => { const b = [...document.querySelectorAll(".usage-panel .filters button")].find((x) => /Refresh/.test(x.textContent)); b?.click(); return !!b; })()`);
-  await until(() => page.eval(`document.querySelector('.cloud-provider[data-provider="gcp"]')?.dataset.status === ${JSON.stringify(status)}`), 10_000, `the card ${status}`);
+  await until(() => page.eval(ready), 10_000, ready);
+}
+
+async function setTheme(api, theme) {
+  await api.call("settings.set", { key: "ui.theme", value: theme });
+  await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(theme)}`), 5_000, theme);
 }
 
 try {
@@ -125,9 +144,13 @@ try {
   await until(() => page.eval(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20_000, "the ordinary sidebar");
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 2, mobile: false });
-  await page.send("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
-  await page.send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
-  await until(() => page.eval(`!!document.querySelector(".settings-page-pane") && !!document.querySelector('input[name="settings-page-tab"][value="usage"]')`), 10_000, "settings");
+  // A Command-comma sent while the window is still settling is dropped, so it is sent until Settings opens.
+  await until(async () => {
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
+    await sleep(1000);
+    return page.eval(`!!document.querySelector(".settings-page-pane") && !!document.querySelector('input[name="settings-page-tab"][value="usage"]')`);
+  }, 20_000, "settings");
   await page.eval(`document.querySelector('input[name="settings-page-tab"][value="usage"]').click()`);
   await until(() => page.eval(`document.querySelector('.cloud-provider[data-provider="gcp"]')?.dataset.status === "connected"`), 15_000, "the Cloud card");
 
@@ -135,19 +158,32 @@ try {
   await api.ready;
   const widths = [["wide", 1440], ["narrow", 760]];
   for (const theme of ["dark", "light"]) {
-    await api.call("settings.set", { key: "ui.theme", value: theme });
-    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(theme)}`), 5_000, theme);
+    await setTheme(api, theme);
     for (const [label, width] of widths) {
       await page.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 2, mobile: false });
       await shoot(`connected-${theme}-${label}`);
     }
   }
 
-  fs.writeFileSync(fixture, JSON.stringify(NOT_SET_UP));
-  await refreshCard("not-connected");
+  fs.writeFileSync(fixture, JSON.stringify(EXPORT_OFF));
+  await refreshCard(`/export to BigQuery is off/.test(document.querySelector('.cloud-provider[data-provider="gcp"]')?.textContent ?? "")`);
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 2, mobile: false });
   for (const theme of ["light", "dark"]) {
-    await api.call("settings.set", { key: "ui.theme", value: theme });
-    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(theme)}`), 5_000, theme);
+    await setTheme(api, theme);
+    await shoot(`export-off-${theme}-wide`);
+  }
+  await page.eval(`[...document.querySelectorAll('.cloud-provider[data-provider="aws"] button')].find((b) => b.textContent === "Add credit…").click()`);
+  await until(() => page.eval(`!!document.querySelector('.cloud-credit input')`), 5_000, "the credit field");
+  await page.eval(`(() => { const i = document.querySelector('.cloud-credit input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, "500"); i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  for (const theme of ["dark", "light"]) {
+    await setTheme(api, theme);
+    await shoot(`credit-editing-${theme}-wide`);
+  }
+
+  fs.writeFileSync(fixture, JSON.stringify(NOT_SET_UP));
+  await refreshCard(`document.querySelector('.cloud-provider[data-provider="gcp"]')?.dataset.status === "not-connected"`);
+  for (const theme of ["light", "dark"]) {
+    await setTheme(api, theme);
     await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 2, mobile: false });
     await shoot(`not-set-up-${theme}-wide`);
   }

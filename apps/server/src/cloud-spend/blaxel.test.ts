@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Fetch } from "./aws";
-import { blaxelMachines, blaxelSandboxes, blaxelSpend, readBlaxelKey } from "./blaxel";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { blaxelAccountId, blaxelMachines, blaxelSandboxes, blaxelSpend, readBlConfig, readBlaxelKey } from "./blaxel";
 
 const key = { apiKey: "bl_key", workspace: "charm", accountId: "acc-1" };
 
@@ -71,10 +74,51 @@ describe("blaxelSpend", () => {
 });
 
 describe("readBlaxelKey", () => {
+  const NOWHERE = "/nonexistent/realm-blaxel-test-home";
+
   it("prefers the environment, then the Keychain item", () => {
-    expect(readBlaxelKey({ BL_API_KEY: "k", BL_WORKSPACE: "w" }, { account: "x", comment: null, secret: "s" }))
+    expect(readBlaxelKey({ BL_API_KEY: "k", BL_WORKSPACE: "w" }, { account: "x", comment: null, secret: "s" }, NOWHERE))
       .toEqual({ apiKey: "k", workspace: "w", accountId: null });
-    expect(readBlaxelKey({}, { account: "ws", comment: "acc", secret: "s" })).toEqual({ apiKey: "s", workspace: "ws", accountId: "acc" });
-    expect(readBlaxelKey({}, null)).toBeNull();
+    expect(readBlaxelKey({}, { account: "ws", comment: "acc", secret: "s" }, NOWHERE)).toEqual({ apiKey: "s", workspace: "ws", accountId: "acc" });
+    expect(readBlaxelKey({}, null, NOWHERE)).toBeNull();
+  });
+
+  it("falls back to the bl CLI's sign-in for its current workspace, without writing bl's config", () => {
+    const home = mkdtempSync(join(tmpdir(), "realm-bl-home-"));
+    try {
+      const exp = 1_800_000_000;
+      const jwt = `h.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.s`;
+      mkdirSync(join(home, ".blaxel"));
+      const config = join(home, ".blaxel", "config.yaml");
+      writeFileSync(config, [
+        "context:", "  workspace: charm", "workspaces:",
+        "- name: other", "  credentials:", "    access_token: wrong-token",
+        "- name: charm", "  id: ws-1", "  credentials:", `    access_token: ${jwt}`, "    refresh_token: rt", "    expires_in: 7200",
+        "tracking: true", "",
+      ].join("\n"));
+      const before = { files: readdirSync(join(home, ".blaxel")), mtime: statSync(config).mtimeMs };
+      expect(readBlaxelKey({}, null, home)).toEqual({ apiKey: jwt, workspace: "charm", accountId: null, expires: exp * 1000 });
+      expect({ files: readdirSync(join(home, ".blaxel")), mtime: statSync(config).mtimeMs }).toEqual(before);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("readBlConfig", () => {
+  it("reads quoted values, and is null without a current workspace or its token", () => {
+    expect(readBlConfig('context:\n  workspace: "charm"\nworkspaces:\n- name: \'charm\'\n  credentials:\n    access_token: "tok"\n'))
+      .toEqual({ workspace: "charm", accessToken: "tok" });
+    expect(readBlConfig("workspaces:\n- name: charm\n  credentials:\n    access_token: tok\n")).toBeNull();
+    expect(readBlConfig("context:\n  workspace: charm\nworkspaces:\n- name: other\n  credentials:\n    access_token: tok\n")).toBeNull();
+  });
+});
+
+describe("blaxelAccountId", () => {
+  it("is the key's own account id, else the one the workspace belongs to", async () => {
+    expect(await blaxelAccountId({ key, fetch: recorder([]).fetch, now: () => 0 })).toBe("acc-1");
+    const { fetch, calls } = recorder([{ name: "charm", accountId: "acc-from-workspace" }]);
+    expect(await blaxelAccountId({ key: { ...key, accountId: null }, fetch, now: () => 0 })).toBe("acc-from-workspace");
+    expect(new URL(calls[0]!.url).pathname).toBe("/v0/workspaces/charm");
   });
 });

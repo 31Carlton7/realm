@@ -9,8 +9,9 @@ const AWS_REALM_PROFILE = "realm";
 
 type AwsSource = { credentials: AwsCredentials; profile: string | null; region: string | null };
 
-/** `[section]` → key → value. Enough INI for ~/.aws/credentials and ~/.aws/config. */
-function parseIni(text: string): Map<string, Record<string, string>> {
+/** `[section]` → key → value. Enough INI for ~/.aws/credentials, ~/.aws/config and gcloud's
+ *  configurations. */
+export function parseIni(text: string): Map<string, Record<string, string>> {
   const out = new Map<string, Record<string, string>>();
   let section: Record<string, string> | null = null;
   for (const raw of text.split(/\r?\n/)) {

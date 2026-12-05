@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { CloudMachine, CloudMachineState, CloudSpendFigure } from "@realm/contracts";
 import type { Fetch } from "./aws";
 import type { KeychainItem } from "./keychain";
@@ -6,18 +8,52 @@ import type { KeychainItem } from "./keychain";
  * Blaxel, read only: its sandbox list for machines and its billing metrics for spend.
  * https://docs.blaxel.ai/api-reference/compute/list-sandboxes, https://docs.blaxel.ai/api-reference/billing
  *
- * The `bl` CLI keeps its sign-in in the system credential store under a name it does not document,
- * so Realm reads a key of its own: the environment, or the `realm-cloud-blaxel` Keychain item
- * (account = workspace, comment = billing account id).
+ * Realm reads a key of its own first: the environment, or the `realm-cloud-blaxel` Keychain item
+ * (account = workspace, comment = billing account id). Without one it borrows the `bl` CLI's sign-in
+ * from ~/.blaxel/config.yaml, read and never written.
  */
 const API = "https://api.blaxel.ai/v0";
 const API_VERSION = "2026-04-28";
 
-export type BlaxelKey = { apiKey: string; workspace: string; accountId: string | null };
+/** `expires` is set on a key borrowed from `bl`, whose sign-in lasts two hours. */
+export type BlaxelKey = { apiKey: string; workspace: string; accountId: string | null; expires?: number | null };
 
-export function readBlaxelKey(env: NodeJS.ProcessEnv, item: KeychainItem | null): BlaxelKey | null {
+const unquote = (v: string) => v.trim().replace(/^(["'])(.*)\1$/, "$2");
+
+/**
+ * The current workspace's access token from bl's config.yaml, whose shape bl writes itself:
+ * `context: workspace: <name>`, then `workspaces:` entries of `- name:` with `credentials:
+ * access_token:` under each. Read line by line rather than as general YAML.
+ */
+export function readBlConfig(text: string): { workspace: string; accessToken: string } | null {
+  const current = /^context:\s*\n(?:[ \t]+.*\n)*?[ \t]+workspace:\s*(.+)$/m.exec(text)?.[1];
+  if (!current) return null;
+  const workspace = unquote(current);
+  let inWorkspace = false;
+  for (const line of text.split(/\r?\n/)) {
+    const name = /^\s*-\s+name:\s*(.+)$/.exec(line);
+    if (name) { inWorkspace = unquote(name[1]!) === workspace; continue; }
+    const token = inWorkspace && /^\s+access_token:\s*(.+)$/.exec(line);
+    if (token) return { workspace, accessToken: unquote(token[1]!) };
+  }
+  return null;
+}
+
+/** A JWT's `exp`, in ms, without checking its signature: only to tell an expired sign-in apart. */
+function jwtExpiry(token: string): number | null {
+  try {
+    const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString()) as { exp?: number };
+    return typeof claims.exp === "number" ? claims.exp * 1000 : null;
+  } catch { return null; }
+}
+
+export function readBlaxelKey(env: NodeJS.ProcessEnv, item: KeychainItem | null, home: string): BlaxelKey | null {
   if (env.BL_API_KEY && env.BL_WORKSPACE) return { apiKey: env.BL_API_KEY, workspace: env.BL_WORKSPACE, accountId: env.BL_ACCOUNT_ID ?? null };
-  return item ? { apiKey: item.secret, workspace: item.account, accountId: item.comment } : null;
+  if (item) return { apiKey: item.secret, workspace: item.account, accountId: item.comment };
+  let text: string;
+  try { text = readFileSync(join(home, ".blaxel", "config.yaml"), "utf8"); } catch { return null; }
+  const bl = readBlConfig(text);
+  return bl ? { apiKey: bl.accessToken, workspace: bl.workspace, accountId: null, expires: jwtExpiry(bl.accessToken) } : null;
 }
 
 type Ctx = { key: BlaxelKey; fetch: Fetch; now: () => number };
@@ -74,13 +110,11 @@ export async function blaxelSandboxes(ctx: Ctx): Promise<CloudMachine[]> {
   return blaxelMachines(out);
 }
 
-/** The billing account id: the Keychain item's comment, else the first account the key can see. */
+/** The billing account id: the Keychain item's comment, else the account the workspace belongs to. */
 export async function blaxelAccountId(ctx: Ctx): Promise<string | null> {
   if (ctx.key.accountId) return ctx.key.accountId;
-  const body = await getJson<unknown>(ctx, "/accounts");
-  const list = Array.isArray(body) ? body : (body as { data?: unknown[] }).data ?? [];
-  const first = list[0] as { id?: string; accountId?: string } | undefined;
-  return first?.id ?? first?.accountId ?? null;
+  const workspace = await getJson<{ accountId?: string }>(ctx, `/workspaces/${encodeURIComponent(ctx.key.workspace)}`);
+  return workspace.accountId || null;
 }
 
 export async function blaxelSpend(ctx: Ctx, accountId: string): Promise<CloudSpendFigure> {

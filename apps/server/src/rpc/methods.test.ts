@@ -673,6 +673,14 @@ describe("the page about you over rpc", () => {
     }
   });
 
+  it("cloud.setCredit keeps the AWS credit in settings, and refuses a negative amount", async () => {
+    const { c } = await boot();
+    expect(await c.call("cloud.setCredit", { provider: "aws", amount: 500 })).toMatchObject({ ok: true });
+    expect((await c.call("settings.get", { key: "cloud.aws.credit" })).result).toEqual({ value: 500 });
+    expect(await c.call("cloud.setCredit", { provider: "aws", amount: -1 })).toMatchObject({ ok: false });
+    c.close();
+  });
+
   it("avatar.set copies the picture into the home, tells every window, and avatar.clear takes it back", async () => {
     const { home, c } = await boot();
     const picked = join(tempDir("realm-avatar-pick-"), "me.png");

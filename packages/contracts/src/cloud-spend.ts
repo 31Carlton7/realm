@@ -8,8 +8,8 @@ import { z } from "zod";
  * cloud host Realm made are named the same way.
  *
  * Every figure is the provider's own, read with the user's read-only credentials and never written
- * back. Spend is read at most hourly where the read is free and at most daily where it is metered
- * (GCP's BigQuery export), so `asOf` is always shown beside it.
+ * back. Spend is read at most hourly where the read is free and a few times a day where it is
+ * metered (AWS Cost Explorer, GCP's BigQuery export), so `asOf` is always shown beside it.
  */
 export const CloudSpendProviderIdSchema = z.enum(["gcp", "aws", "blaxel"]);
 export type CloudSpendProviderId = z.infer<typeof CloudSpendProviderIdSchema>;
@@ -34,6 +34,14 @@ export const CloudSpendFigureSchema = z.object({
 });
 export type CloudSpendFigure = z.infer<typeof CloudSpendFigureSchema>;
 
+/** Credit the account holds. No provider reports its credit balance through a free API, so this is
+ *  the amount the user typed into the card; spend is taken from it to show what is left. */
+export const CloudCreditSchema = z.object({ amount: z.number(), currency: z.string() });
+export type CloudCredit = z.infer<typeof CloudCreditSchema>;
+
+export const CLOUD_CREDIT_PROVIDERS = ["aws"] as const satisfies readonly CloudSpendProviderId[];
+export type CloudCreditProviderId = (typeof CLOUD_CREDIT_PROVIDERS)[number];
+
 export const CloudProviderReadingSchema = z.object({
   provider: CloudSpendProviderIdSchema,
   /** `not-connected`: no credential was found, and `setup` says the one step that fixes it.
@@ -41,9 +49,16 @@ export const CloudProviderReadingSchema = z.object({
   status: z.enum(["connected", "not-connected", "error"]),
   /** The account the credential reaches: a GCP project, an AWS account id, a Blaxel workspace. */
   account: z.string().nullable(),
+  /** The billing account the spend is charged to, by its display name, where the provider has one
+   *  separate from `account` (GCP). */
+  billingAccount: z.string().nullable(),
   spend: CloudSpendFigureSchema.nullable(),
   /** Why there is no spend figure on a connected provider, and what would give one. */
   spendNote: z.string().nullable(),
+  /** The credit the user entered for this account, where the provider takes one (AWS). */
+  credit: CloudCreditSchema.nullable(),
+  /** What is known about credit where Realm cannot read or be told it. */
+  creditNote: z.string().nullable(),
   /** The one step that connects it, in words, and the command it comes down to where there is one. */
   setup: z.string().nullable(),
   setupCommand: z.string().nullable(),

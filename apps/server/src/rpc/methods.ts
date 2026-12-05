@@ -1289,6 +1289,11 @@ export function registerMethods(d: Deps): void {
     if (!d.cloudSpend) throw new RpcError("CLOUD_SPEND_UNAVAILABLE", "Cloud spend is not available in this build");
     return d.cloudSpend.snapshot(p.refresh);
   });
+  reg("cloud.setCredit", (p) => {
+    if (!d.cloudSpend) throw new RpcError("CLOUD_SPEND_UNAVAILABLE", "Cloud spend is not available in this build");
+    d.cloudSpend.setCredit(p.provider, p.amount);
+    return { ok: true as const };
+  });
   // The picture on the page about you. Broadcast on every change, so a second window — and the
   // profile chip's menu, which wears the same face — never shows the one that was replaced.
   reg("avatar.get", () => ({ path: d.avatar.get() }));
