@@ -30,6 +30,7 @@ import { QuickLookView } from "./QuickLookView";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
 import { forgetKeptTyping, holdOpenBuffers, keepTyping, keptTyping } from "./kept-typing";
+import { FileManagerMark, fileManagerRowIcon } from "../../components/FileManagerMark";
 
 /** How long the editor stays quiet before autosaving. Long enough not to write on every keystroke,
  *  short enough that an agent asked to read the file right after you stop typing sees your text. */
@@ -643,7 +644,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
         {filePath && canReveal() && (
           <button type="button" className="icon-btn documents-reveal" aria-label={`Show ${baseName(buffer.path)} in ${capabilities().fileManager}`}
             title={showInLabel()} onClick={() => revealPath(filePath)}>
-            <Icon name="folder" size={16} />
+            <FileManagerMark />
           </button>
         )}
         <DocumentMore kind={kind} filePath={filePath} readOnly={readOnly} onRename={() => onRenaming(true)} />
@@ -661,7 +662,7 @@ function DocumentMore({ kind, filePath, readOnly, onRename }: {
   const [open, setOpen] = useState(false);
   const items: MenuItem[] = [
     ...(!readOnly ? [{ label: "Rename", onSelect: onRename }] : []),
-    ...(filePath && canReveal() ? [{ label: showInLabel(), onSelect: () => revealPath(filePath) }] : []),
+    ...(filePath && canReveal() ? [{ label: showInLabel(), ...fileManagerRowIcon(), onSelect: () => revealPath(filePath) }] : []),
     ...(filePath ? [{ label: "Open with the default app", onSelect: () => { void window.realm?.openAttachment?.(filePath); } }] : []),
     ...(filePath && kind === "pdf" && canOpenInPreview() ? [{ label: "Open in Preview", onSelect: () => openInPreview(filePath) }] : []),
     ...(filePath ? [{ label: "Copy path", onSelect: () => { void navigator.clipboard.writeText(filePath); } }] : []),
@@ -722,7 +723,7 @@ function OutsideNote({ path }: { path: string }) {
       <Icon name="padlock" size={12} />
       <span className="documents-outside-says">Outside this space · read-only</span>
       <span className="documents-outside-where">{folder}</span>
-      <button type="button" className="btn-quiet" onClick={() => revealPath(path)}>{showInLabel()}</button>
+      <button type="button" className="btn-quiet" onClick={() => revealPath(path)}><FileManagerMark size={14} fallback={null} />{showInLabel()}</button>
     </div>
   );
 }
@@ -732,7 +733,7 @@ function OutsideNote({ path }: { path: string }) {
 function Unshown({ path, reason }: { path: string; reason: { says: string; gone: boolean } }) {
   return (
     <EmptyState icon="documents" role="status" actions={!reason.gone && <>
-      <button type="button" className="btn" onClick={() => revealPath(path)}>{showInLabel()}</button>
+      <button type="button" className="btn" onClick={() => revealPath(path)}><FileManagerMark fallback={null} />{showInLabel()}</button>
       <button type="button" className="btn" onClick={() => { void window.realm?.openAttachment?.(path); }}>Open with the default app</button>
     </>}>
       {reason.says}
