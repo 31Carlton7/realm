@@ -362,13 +362,23 @@ async function main() {
   await evalIn(c, `(() => { const ta = __live.q('.cr-ask .composer textarea'); ta.focus(); __live.set(ta, 'What does this change for callers?'); return true; })()`);
   await sleep(200);
   await evalIn(c, `__live.click(__live.q('.cr-ask .composer-send'))`);
-  await until(() => evalIn(c, `[...document.querySelectorAll('.cr-ask-thread .md')].some((m) => m.textContent.includes('Tokenizer.feed'))`), 20_000, "the answer");
+  await until(() => evalIn(c, `[...document.querySelectorAll('.answer-band .md, .cr-ask-thread .md')].some((m) => m.textContent.includes('Tokenizer.feed'))`), 20_000, "the answer");
   await sleep(800);
   const thread = await api.call("codeReview.thread", { ref: { owner: "acme", repo: "widgets", number: 42 } });
   const sessions = await api.call("sessions.list", { spaceId: space.id });
   const asked = sessions.find((s) => s.id === thread.sessionId);
   check("the question started a session on the scripted agent, with the request attached, and its answer reads above the prompter", asked?.agentKind === "fake", asked?.agentKind);
+  const inPlace = await evalIn(c, `({ page: !!__live.q('.code-review-page .cr-ask'), save: !!__live.buttonStarting('Save as a session'), open: !!__live.buttonStarting('Open in new session') })`);
+  check("asking stays on the page, and the answer card offers Save and Open", inPlace.page && inPlace.save && inPlace.open, inPlace);
+  check("…and the session it started is in no list until it is saved", thread.kept === false, thread);
   await shot(c, "09-ask-dark");
+  if (inPlace.save) {
+    await evalIn(c, `__live.click(__live.buttonStarting('Save as a session'))`);
+    await until(() => evalIn(c, `!!__live.buttonStarting('Open session') && !__live.buttonStarting('Save as a session')`), 10_000, "saved");
+    check("Save keeps the session and stays on the page", (await api.call("codeReview.thread", { ref: { owner: "acme", repo: "widgets", number: 42 } })).kept && await evalIn(c, `!!__live.q('.code-review-page .cr-ask')`));
+    await sleep(300);
+    await shot(c, "09b-saved-dark");
+  }
 
   /* ── 8. A wide request, windowed ───────────────────────────────────────────────────────────── */
   await openRequest(c, "Regenerate the grammar tables");
@@ -422,7 +432,7 @@ async function main() {
   await evalIn(c, `(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
   await sleep(300);
   await tab(c, "Summary");
-  await until(() => evalIn(c, `[...document.querySelectorAll('.cr-ask-thread .md')].some((m) => m.textContent.includes('Tokenizer.feed'))`), 20_000, "the thread in light");
+  await until(() => evalIn(c, `[...document.querySelectorAll('.answer-band .md, .cr-ask-thread .md')].some((m) => m.textContent.includes('Tokenizer.feed'))`), 20_000, "the thread in light");
   await sleep(500);
   await shot(c, "17-ask-light");
   check("only the one POST ever reached the fake gh", ghCalls().filter((x) => x.args.includes("POST")).length === 1);
