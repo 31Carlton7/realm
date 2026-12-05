@@ -119,6 +119,10 @@ try {
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
 
+  // The column's own bottom padding is taken off so that its last row of text stands inside the band,
+  // where a capture can show whether the band came in.
+  await page.eval(`${COLUMN}.style.paddingBottom = "0px"`);
+
   for (const theme of ["light", "dark"]) {
     await api.call("settings.set", { key: "ui.theme", value: theme });
     await until(() => page.eval(`document.documentElement.dataset.mode === "${theme}"`), 5_000, `the ${theme} theme`);
