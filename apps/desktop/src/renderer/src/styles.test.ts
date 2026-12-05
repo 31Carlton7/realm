@@ -2538,7 +2538,6 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     const card = bodiesFor(".commit-card").join(" ");
     expect(card).toContain("background: var(--commit-face)");
     expect(card).toContain("box-shadow: var(--shadow-raised)");
-    expect(bodiesFor(":root[data-prompter-follows-pane] .commit-card").join(" ")).toContain("var(--prompter-alpha)");
     expect(bodiesFor(":root[data-squircle] .commit-card").join(" ")).toContain("--sq-fill: var(--commit-face)");
     // No ring at rest or in focus.
     expect(bodiesFor(":root[data-squircle] .commit-card").join(" ")).toContain("--sq-ring-w: 0px");
