@@ -302,6 +302,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   /* Looked at, not opened: a peek keeps the transcript and its cards and gives up the prompter. */
   const peek = useApp((s) => s.peek?.item.id === item.id);
   const view = useApp((s) => s.sessionViewOverrides[id] ?? s.sessionViewDefault);
+  const terminalPrompter = useApp((s) => s.terminalPrompter);
   const activeSpaceId = useApp((s) => s.activeSpaceId);
   const openPeek = useApp((s) => s.openPeek);
   const run = useApp((s) => s.run);
@@ -836,7 +837,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       {peek
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
         : install && !ready ? install
-        : terminal ? <TerminalPrompter session={session} status={status} placeholder={teammate ? `Message ${teammate.name}` : undefined}
+        : terminal ? <TerminalPrompter session={session} status={status} placeholder={teammate ? `Message ${teammate.name}` : undefined} layout={terminalPrompter}
+            permission={status === "waiting_permission" ? transcript.pendingPermissions[0] : undefined}
+            onDecide={(requestId, d) => run(() => respondPermission(id, requestId, d))}
             onSend={(text) => send(text)} onStop={() => run(() => interruptSession(id))} />
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
             teammate={teammate}

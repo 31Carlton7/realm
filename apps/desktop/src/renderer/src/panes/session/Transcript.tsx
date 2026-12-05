@@ -15,6 +15,7 @@ import { SelectionBar } from "./SelectionBar";
 import { MessageSources } from "./MessageSources";
 import { sourcesFor, type Source } from "./message-sources";
 import { PendingRequest } from "./PendingRequest";
+import { TerminalPermission, inlineChoices } from "./TerminalPermission";
 import { PlanCard } from "./PlanCard";
 import { AnsweredQuestion } from "./QuestionCard";
 import { ToolChanges } from "./rich/ToolViews";
@@ -1132,10 +1133,14 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         })}
         {/* Only what really is a permission keeps the Allow / Allow always / Deny gate — a question
             and a plan get cards of their own (`PendingRequest`). */}
-        {permissions.map((p, i) => (
-          <PendingRequest key={p.requestId} permission={p} asker={asker} autoFocus={focused && i === 0}
-            enter={isEntering(permKey(p.requestId))} ownsEscape={requestsOwnEscape} onDecide={(...decision) => onDecide(p.requestId, ...decision)} />
-        ))}
+        {permissions.map((p, i) => {
+          // Terminal view prints a yes-or-no as a line its prompter answers; the rest keep their card.
+          const choices = face === "terminal" ? inlineChoices(p) : null;
+          return choices
+            ? <TerminalPermission key={p.requestId} permission={p} choices={choices} asker={asker} onDecide={(d) => onDecide(p.requestId, d)} />
+            : <PendingRequest key={p.requestId} permission={p} asker={asker} autoFocus={focused && i === 0}
+              enter={isEntering(permKey(p.requestId))} ownsEscape={requestsOwnEscape} onDecide={(...decision) => onDecide(p.requestId, ...decision)} />;
+        })}
         {/* Plan 9 W2: BUI LoadingState's shimmer label — shown by the session's real status, never a clock.
             The word is this run's (run-label.ts), and `run.startedAt` holds it still: seeding it on
             anything that moves would re-roll the verb on every streaming delta. */}

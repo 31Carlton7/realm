@@ -154,3 +154,23 @@ export const SESSION_VIEW_COPY = {
   /** The Appearance control's segments, shorter than the menu's rows because "view" is the row's label. */
   segments: { chat: "Chat", terminal: "Terminal", native: "Native terminal" },
 } as const;
+
+/**
+ * Terminal view's prompter: `compact`, a `>` line between two rules across the pane, or `raised`, the
+ * same line on the prompter's raised surface at its usual width, centred under the full-width
+ * transcript. Stored under `TERMINAL_PROMPTER_KEY`; a home that never chose, or holds a word this
+ * build does not know, reads as compact.
+ */
+export const TERMINAL_PROMPTERS = ["compact", "raised"] as const;
+export type TerminalPrompterStyle = (typeof TERMINAL_PROMPTERS)[number];
+export const TERMINAL_PROMPTER_KEY = "sessions.terminalPrompter";
+export const TERMINAL_PROMPTER_DEFAULT: TerminalPrompterStyle = "compact";
+
+export const terminalPrompterStyle = (raw: unknown): TerminalPrompterStyle =>
+  typeof raw === "string" && (TERMINAL_PROMPTERS as readonly string[]).includes(raw) ? (raw as TerminalPrompterStyle) : TERMINAL_PROMPTER_DEFAULT;
+
+export const TERMINAL_PROMPTER_COPY = {
+  label: "Terminal prompter",
+  detail: "Compact draws a line across the pane. Raised keeps the prompter's own surface.",
+  options: { compact: "Compact", raised: "Raised" },
+} as const;
