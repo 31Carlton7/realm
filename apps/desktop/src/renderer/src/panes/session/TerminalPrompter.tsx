@@ -339,7 +339,7 @@ export function TerminalPrompter({
           </>
         )}
         <span className="spacer" />
-        <span className="q">{hint}</span>
+        <span className="q tp-hint">{hint}</span>
       </div>
     </div>
   );
