@@ -664,19 +664,17 @@ a session's closing line take `--ink-2`.
 ## Elevation
 
 Lift has one order. From low to high: a card, which has none; the selected tab in a pane's strip
-(`--shadow-tab`); the window's frame (`--shadow-frame`); the prompter (`--shadow-raised`); a popover
-(`--shadow-float`); a sheet (`--shadow-sheet`).
+(`--shadow-tab`); the window's frame and the prompter (`--shadow-raised`, which the frame wears as
+`--shadow-frame`); a popover (`--shadow-float`); a sheet (`--shadow-sheet`).
 
 - Every lift is a contact edge and a short soft fall, tuned for each face, never a halo. One heavy
   drop under the model menu in dark is the shadow the owner asked to have replaced (12-01), and
   under Glass it read worst.
 - Three things are raised, a step below floating: the frame, the prompter and the selected tab (the
-  owner, 12-01, asked for all three to look a little raised). The frame's lift wraps its top as well
-  as its side, and its fall stays short. Beside a hairline the eye adds the fall's darkness to the
-  line, and a blur cast from a squircle is weakest at 45°, where the curve bends tightest (12px on
-  the frame's 25.6). A long fall pulled in by a negative spread (`18px -6px`) put 40% less beside
-  the curve than beside the straight edge, and the owner saw the frame's line thin in the corner
-  (12-03). Keep a lift's blur no wider than that curve; `frame-lift.test.ts` holds the frame to it.
+  owner, 12-01, asked for all three to look a little raised). The frame wears exactly the
+  prompter's lift, its contact edge and lit top as well as its fall. A stronger lift of its own was
+  asked for and then taken back (the owner, 12-04: the shadow and texture the prompter uses).
+  `frame-lift.test.ts` holds the frame to the prompter's token in both faces.
   The selected tab stands on a strip with a ground of its own, so the light face gives
   it something to stand on. What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
@@ -1209,8 +1207,8 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A drop state and a tray attached to the prompter wear no glow (the owner, 12-04). A file over the
   prompter leaves the card exactly as it was and adds one accent hairline on its curve; a 2px ring
   round a card that also swapped its face read as a purple halo. The tray that holds a session's
-  wait on its sub-agents is part of the prompter, so it takes the card's own surface variable in
-  every mode, never a copy of its value, and over a picture it is the card's blur.
+  wait on its sub-agents keeps its own fill, a step apart from the card under it, as it was in 3.0.0
+  (the owner, 12-04, taking back the prompter's fill he had asked for that morning).
 - Two overlays that both answer Escape answer it in MOUNT order, not stacking order, because both
   listen on the window. The one underneath was registered first and wins, so `stopPropagation` from
   the top surface cannot save it: expanding a picture out of a sheet closed the sheet too. A full
