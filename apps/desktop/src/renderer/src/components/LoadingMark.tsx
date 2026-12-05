@@ -2,7 +2,7 @@ import { useId } from "react";
 import { REALM_MARK_PATH } from "./RealmMark";
 
 /** The three faces of resources/icon-src/mark.svg, top, left wall and right wall, which
- *  loading-mark.test.tsx holds this copy to. */
+ *  boot-splash.test.ts holds this copy to. */
 export const MARK_FACES: readonly { fill: string; d: string }[] = [
   { fill: "#9cc1ff", d: "M20 24L0 24L10 6.6795L30 6.6795Z" },
   { fill: "#4f8cf5", d: "M20 24L30 41.3205L10 41.3205L0 24Z" },

@@ -249,7 +249,6 @@ span.documents-name:hover { background: none; }
 .docs-lib .drop[data-dragover] { color: var(--library-ink); border-color: var(--library-accent); }
 .docs-home-note { margin: 0; padding: 2px 14px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--library-ink-2); text-wrap: pretty; }
 .docs-home-more { margin: 2px 0 0 14px; }
-/* A side pane is about 320px: the maker's column gives way first, as the Library page's do. */
 /* Too narrow for one row: the count and the key go, and the search takes a short second row of its
    own under the crumb, as the bar used to lay it out, at a field's width rather than the pane's. */
 @container docs-home (max-width: 600px) {
@@ -261,6 +260,7 @@ span.documents-name:hover { background: none; }
   .docs-lib .lib-bar .search-glass { flex: 0 1 240px; }
   .docs-lib .lib-bar .end { margin-left: auto; }
 }
+/* A side pane is about 320px: the maker's column gives way first, as the Library page's do. */
 @container docs-home (max-width: 400px) {
   .docs-lib .lib-h.cols { grid-template-columns: 40px minmax(0, 1fr) 52px; }
   .docs-lib .li { grid-template-columns: 40px minmax(0, 1fr) 52px; }
