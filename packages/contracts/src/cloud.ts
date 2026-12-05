@@ -107,3 +107,25 @@ export const CloudEstimateSchema = z.object({
   source: z.string(),
 });
 export type CloudEstimate = z.infer<typeof CloudEstimateSchema>;
+
+/** A Google Cloud billing account as gcloud lists it. `id` is the bare id, without `billingAccounts/`. */
+export const GcpBillingAccountSchema = z.object({ id: z.string(), name: z.string(), open: z.boolean() });
+export type GcpBillingAccount = z.infer<typeof GcpBillingAccountSchema>;
+
+/** What Settings shows about cloud machines. For GCP: the gcloud account (null with `problem` saying
+ *  why), the billing accounts it can see and the projects billed to the chosen one, the user's two
+ *  picks, and the shape and price a new machine would have. */
+export const CloudStatusSchema = z.object({
+  gcp: z.object({
+    account: z.string().nullable(),
+    problem: z.string().nullable(),
+    billingAccounts: z.array(GcpBillingAccountSchema),
+    billingAccount: z.string().nullable(),
+    projects: z.array(z.string()),
+    project: z.string().nullable(),
+    spec: CloudHostSpecSchema,
+    estimate: CloudEstimateSchema,
+  }),
+  hosts: z.array(CloudHostSchema),
+});
+export type CloudStatus = z.infer<typeof CloudStatusSchema>;

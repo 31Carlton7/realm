@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contrast, oklchToHex, parseOklch } from "@realm/contracts";
-import { CODEX_LIGHT_SEED, codexContrast, deriveCodex } from "./codex-theme";
+import { CODEX_EXTRA_VARS, CODEX_LIGHT_SEED, codexContrast, deriveCodex } from "./codex-theme";
 import { CONTRAST_RANGE, DEFAULT_SELECTION, THEMES, THEME_EXTRA_VARS, THEME_VARS, allThemes, contrastMisses, derivationFor,
   paletteFor, themeModes, themeVars } from "./themes";
 import { applyTheme } from "./theme";
@@ -41,8 +41,8 @@ describe("Codex is a built-in light theme", () => {
   it("resolves every token a theme must set, and its extra ramps, and nothing else", () => {
     const v = themeVars("codex", "light");
     for (const k of THEME_VARS) expect(v[k], k).toBeTruthy();
-    for (const k of THEME_EXTRA_VARS) expect(v[k], k).toBeTruthy();
-    expect(Object.keys(v).sort()).toEqual([...THEME_VARS, ...THEME_EXTRA_VARS].sort());
+    for (const k of CODEX_EXTRA_VARS) expect(v[k], k).toBeTruthy();
+    expect(Object.keys(v).sort()).toEqual([...THEME_VARS, ...CODEX_EXTRA_VARS].sort());
   });
 
   it("reproduces Codex's own light palette exactly", () => {

@@ -73,6 +73,11 @@ import { createBrowserAgentProvider } from "./browsers/agent-tools";
 import { createComputerAgentProvider } from "./computer/agent-tools";
 import { DecisionLog } from "./laya/log";
 import { LayaService } from "./laya/service";
+import { gcloud, GcpProvider, type Gcloud } from "./cloud/gcp";
+import { CloudHostService } from "./cloud/hosts";
+import { CloudProviders } from "./cloud/provider";
+import { CloudService, GCP_PROJECT_KEY } from "./cloud/service";
+import { CloudHostsStore } from "./store/cloud-hosts";
 import { LayaShadow } from "./laya/shadow";
 import { createLayaAssist, harnessEvalOverride, type LayaAssist } from "./laya/assist";
 import { bundledLayaDir } from "./laya/benchmark";
@@ -917,6 +922,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** Laya installs itself once there is a moment for it (`LayaService`'s auto-install). Only `main.ts`
    *  turns this on, and not in a harness: an app a test or a live check builds never downloads. */
   layaAutoInstall?: boolean;
+  /** The gcloud that cloud machines are made through. Absent, the user's own `gcloud` on the PATH. */
+  gcloud?: Gcloud;
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
    *  listens on loopback only, as it always has. */
   access?: AccessOptions;
@@ -953,6 +960,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const worktrees = new WorktreeService(opts.home);
   const sessionsStore = new SessionsStore(db);
   const settings = new SettingsStore(db);
+  const gcloudCli = opts.gcloud ?? gcloud;
+  const gcp = new GcpProvider(gcloudCli, () => { const p = settings.get(GCP_PROJECT_KEY); return typeof p === "string" ? p : null; });
+  const cloud = new CloudService({ gcloud: gcloudCli, settings, gcp, hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp])) });
   sessionsStore.catchUpReadMarksOnce(settings);
   /* The Seatbelt policy an agent CLI or a shell is spawned under — one instance, shared by the two
      spawn sites (TerminalService and SessionService) so they can never resolve a space differently.
@@ -2055,7 +2065,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, resources: resourceControls, storage, agentSignIn, accounts,
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, resources: resourceControls, storage, agentSignIn, accounts,
     libraryFiles, remote, presence,
     access: () => (access ? { url: access.url } : null),
     owner,

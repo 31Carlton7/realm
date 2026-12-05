@@ -46,6 +46,9 @@ export type ThemeSeed = {
   orange: string;
   red: string;
   syntax: SyntaxSeed;
+  /** The skill chip's colour, for a theme whose upstream gives skills a hue of their own. Without
+   *  it a skill chip wears the accent, as every other chip does. */
+  skill?: string;
 };
 
 /** The seed as a schema, for the wire and for reading a file a user may have hand-edited. */
@@ -56,6 +59,7 @@ export const SyntaxSeedSchema = z.object({
 export const ThemeSeedSchema = z.object({
   bg: z.string(), ink: z.string(), accent: z.string(),
   green: z.string(), orange: z.string(), red: z.string(), syntax: SyntaxSeedSchema,
+  skill: z.string().optional(),
 });
 
 /**

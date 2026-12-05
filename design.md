@@ -1105,6 +1105,12 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   you or a check failed (Signed out, Couldn't check). Ready wore a green dot and every missing engine
   an orange stripe down its edge, so a page of twelve read as a dashboard of alarms over engines
   nobody had asked for. Not installed is an ordinary state on a plain card; its Install says the rest.
+  The Engines page is the one grid of them, and there each tile wears a dot beside its word (the
+  owner, 12-04): green for Ready, amber for what needs you, red for a failure, and the idle fill for
+  Not installed, so a grid of twelve reads quiet where most are missing. The green Ready dot is a
+  named exception, made because it shows each engine's status at a glance across the grid; do not
+  copy it to another surface. A tile is the mark, the dot, the version and an Update badge;
+  everything wordy is in the sheet the tile opens.
   A probe's failure is a sentence Realm writes ("Realm found no cursor-agent command on this Mac."),
   never Node's `spawn cursor-agent ENOENT`.
 - A row is a label and its control. A sentence under it has to say something neither of them says:
@@ -1154,7 +1160,10 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   chip is the SAME chip as a mention, a picked element or the command opening a draft: its mark and
   its name in its kind's tone, with no fill at rest, a touch bolder than the words round it, as
   ChatGPT draws them (the owner, 12-04) — the accent for what reaches the agent, the success hue for
-  a command that runs here, the warning tone for a skill that will go as plain text. The pill on the
+  a command that runs here, the warning tone for a skill that will go as plain text. A theme whose
+  upstream gives skills a hue of their own states it in its seed (Absolutely's purple), and a skill
+  wears that instead of the accent, its mark in the stated colour and its name lifted to the link
+  floor; every other theme states none and its skills keep the accent. The pill on the
   chip rung is drawn only when the chip is selected. The extra weight is a stroke round the glyphs,
   never a heavier face, which would move every glyph after it off the caret. Bare accent text with no shape of its own was what a click turned into the
   textarea's square selection; a chip with a shape is selected, hovered and removed as one thing —

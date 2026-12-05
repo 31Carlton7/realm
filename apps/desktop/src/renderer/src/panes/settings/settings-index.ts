@@ -144,9 +144,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "contrast", tab: "appearance", label: "Contrast", terms: "ink text legibility readability" },
   { id: "sidebar-translucency", tab: "appearance", label: "Sidebar translucency", terms: "transparency transparent vibrancy material opacity window" },
   { id: "pane-translucency", tab: "appearance", label: "Pane translucency", terms: "transparency transparent vibrancy material opacity window" },
-  { id: "prompter-ground", tab: "appearance", label: "Prompter on plain panes", terms: "composer canvas fill opacity transparency translucency match pane" },
   { id: "your-messages", tab: "appearance", label: "Your messages", terms: "bubble chat transparency see-through theme colour color solid" },
-  { id: "prompter-over-picture", tab: "appearance", label: "Prompter over a picture", terms: "composer background blur clear transparency see-through" },
   { id: "reduce-motion", tab: "appearance", label: "Reduce motion", terms: "animation movement accessibility" },
   { id: "session-view", tab: "appearance", label: "Session view", terms: "terminal view chat native terminal tui claude codex cli mono" },
   { id: "app-icon", tab: "appearance", label: "App icon", terms: "dock logo alternate custom realm",
@@ -205,6 +203,9 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
 
   // Devices
   { id: "pair-iphone", tab: "devices", label: "Pair an iPhone", terms: "phone mobile qr code scan" },
+  { id: "cloud-machines", tab: "devices", label: "Cloud machines", terms: "vm virtual machine server remote host google cloud gcp add remove" },
+  { id: "cloud-gcp-billing", tab: "devices", section: "Cloud machines", label: "Billing account", terms: "google cloud gcp gcloud credits" },
+  { id: "cloud-gcp-project", tab: "devices", section: "Cloud machines", label: "Project", terms: "google cloud gcp gcloud" },
 
   // Engines
   { id: "engine-checks", tab: "engines", label: "Check for new models", terms: "updates cli version catalog" },

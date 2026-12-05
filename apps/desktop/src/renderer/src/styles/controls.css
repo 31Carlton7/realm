@@ -255,10 +255,8 @@
 :root[data-squircle] .commit-card::before {
   inset: 0; background: none; filter: none;
   border-radius: var(--r-xl); corner-shape: var(--corner-xl); box-shadow: var(--shadow-raised);
-  opacity: calc((var(--prompter-alpha) - var(--prompter-lift-until)) / (100% - var(--prompter-lift-until)));
+  opacity: 1;
 }
-/* The lift thins with the face only where the face follows the pane, as the prompter's does. */
-:root[data-squircle]:not([data-prompter-follows-pane]) .commit-card::before { opacity: 1; }
 /* The attachment tile's well. An uploaded file is a picture the eye rests on rather than a row it
    scans past, which is the test design.md sets for the signature curve — and it was declaring
    `corner-shape: squircle` without being painted, so it rendered the plain rounded rect the
@@ -411,16 +409,7 @@
    at all, the run casts it as one shape from the list that holds it — a list of rows and nothing else,
    so no heading or note beside the card is lifted with it. The dark face's card is a translucent
    overlay, whose alpha would cast next to nothing. */
-:root[data-mode="light"] :has(> .settings-row):not(:has(> :not(.settings-row))),
-:root[data-mode="light"] .engines-list { filter: var(--card-lift-filter); }
-/* The engines' run, the same way. */
-:root[data-squircle] .engine-card { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--fill-1); }
-:root[data-squircle] .engine-card:first-child {
-  border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
-  --sq-radius-top: var(--r-squircle-card); }
-:root[data-squircle] .engine-card:last-child {
-  border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
-  --sq-radius-bottom: var(--r-squircle-card); }
+:root[data-mode="light"] :has(> .settings-row):not(:has(> :not(.settings-row))) { filter: var(--card-lift-filter); }
 :root[data-squircle] .mode-card {
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: paint(rl-squircle); --sq-fill: var(--fill-2);
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }

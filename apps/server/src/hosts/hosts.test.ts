@@ -16,11 +16,9 @@ describe("Hosts", () => {
 
   it("lists recorded cloud hosts after this Mac, none of them available yet, and skips a provider it does not know", () => {
     const db = fresh();
-    // The cloud_hosts table as the cloud provider work makes it, written by hand: its columns this reads.
-    db.exec(`CREATE TABLE cloud_hosts (id TEXT PRIMARY KEY, provider TEXT NOT NULL, name TEXT NOT NULL, region TEXT NOT NULL,
-        last_state TEXT NOT NULL DEFAULT 'unknown', created_at INTEGER NOT NULL);
-      INSERT INTO cloud_hosts VALUES ('h1', 'gcp', 'acme-gpu-1', 'us-central1', 'running', 1),
-        ('h2', 'blaxel', 'sandbox-7', 'us-pdx-1', 'paused', 2), ('h3', 'oracle', 'later', 'x', 'running', 3);`);
+    db.exec(`INSERT INTO cloud_hosts (id, provider, name, region, spec_json, last_state, created_at, updated_at)
+      VALUES ('h1', 'gcp', 'acme-gpu-1', 'us-central1', '{}', 'running', 1, 1),
+        ('h2', 'blaxel', 'sandbox-7', 'us-pdx-1', '{}', 'paused', 2, 2), ('h3', 'oracle', 'later', 'x', '{}', 'running', 3, 3);`);
     expect(new Hosts(db, "Studio").list().slice(1)).toEqual([
       { id: "h1", kind: "gcp", name: "acme-gpu-1", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: false },
       { id: "h2", kind: "blaxel", name: "sandbox-7", machine: null, region: "us-pdx-1", state: "paused", pauseKind: "standby", available: false },

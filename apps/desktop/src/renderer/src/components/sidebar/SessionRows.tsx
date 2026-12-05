@@ -148,29 +148,31 @@ export function SessionRowView({ row, where, pinned = false, nestSubagents = fal
         {element}
       </div>
       {nestSubagents && (focused || activeChild || working) && (
-        <SubagentRows lead={row} activeChild={activeChild} />
+        <SubagentRows sessionId={row.id} spaceId={row.spaceId} activeChild={activeChild} />
       )}
     </>
   );
 }
 
-function SubagentRows({ lead, activeChild }: { lead: SessionRow; activeChild?: string }) {
-  const agents = useSessionSubagents(lead.id);
-  const shouldLoad = useApp((s) => !s.subagents[lead.id] && (s.transcripts[lead.id]?.t.blocks.some(
+/** A lead's sub-agents as rows under its own, a click opening each in the lead's Agents tab. A
+ *  session row draws them while it is in focus or working; a teammate's row while it is selected. */
+export function SubagentRows({ sessionId, spaceId, activeChild }: { sessionId: string; spaceId: string; activeChild?: string }) {
+  const agents = useSessionSubagents(sessionId);
+  const shouldLoad = useApp((s) => !s.subagents[sessionId] && (s.transcripts[sessionId]?.t.blocks.some(
     (block) => block.kind === "tool" && isDelegationLine(block),
   ) ?? false));
-  const dismissed = useApp((s) => s.dismissedSubagents[lead.id]);
+  const dismissed = useApp((s) => s.dismissedSubagents[sessionId]);
   const loadSubagents = useApp((s) => s.loadSubagents);
   const revealSession = useApp((s) => s.revealSession);
   const openAgentsTab = useApp((s) => s.openAgentsTab);
   const run = useApp((s) => s.run);
-  useEffect(() => { if (shouldLoad) run(() => loadSubagents(lead.id)); }, [shouldLoad, lead.id, loadSubagents, run]);
+  useEffect(() => { if (shouldLoad) run(() => loadSubagents(sessionId)); }, [shouldLoad, sessionId, loadSubagents, run]);
 
   return agents.filter(({ id }) => id === activeChild || !dismissed?.includes(id)).map(({ id, title, state }) => (
     <button type="button" key={id} className="sb-subagent-row" aria-current={id === activeChild || undefined}
       aria-label={`${title} — ${STATE_LABEL[state]}`} data-tip="clipped"
       onClick={() => run(async () => {
-        if (await revealSession(lead.id, lead.spaceId)) await openAgentsTab(lead.id, { childId: id });
+        if (await revealSession(sessionId, spaceId)) await openAgentsTab(sessionId, { childId: id });
       })}>
       <span className="sb-subagent-title" data-tip-text>{title}</span>
       <span className="sb-subagent-status" data-state={state} aria-hidden="true">

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { APP_ICONS, AppIconPicker, canChooseAppIcon, dataUrlBytes } from "./AppIconPicker";
+import { APP_ICONS, AppIconPicker, canChooseAppIcon, dataUrlBytes, useAppIcon } from "./AppIconPicker";
 
 /* Vitest serves an asset as its PATH even under `?inline`; the built renderer gets a data: URL. The
    one picture this file picks is given the built form — a real PNG signature — so the decode is what
@@ -17,6 +17,7 @@ function bridge(current: string, accept = true) {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete (window as { realm?: unknown }).realm; });
 
+const Picker = () => <AppIconPicker {...useAppIcon()} />;
 const radio = (label: string) => screen.getByRole("radio", { name: label }) as HTMLInputElement;
 
 describe("AppIconPicker", () => {
@@ -28,7 +29,7 @@ describe("AppIconPicker", () => {
 
   it("shows every icon and starts on the one main says is on the Dock", async () => {
     bridge("ocean");
-    render(<AppIconPicker />);
+    render(<Picker />);
     expect(screen.getAllByRole("radio")).toHaveLength(APP_ICONS.length);
     await waitFor(() => expect(radio("Ocean").checked).toBe(true));
     expect(radio("Realm").checked).toBe(false);
@@ -36,7 +37,7 @@ describe("AppIconPicker", () => {
 
   it("hands main the picture the tile draws, under the tile's id", async () => {
     const appIcon = bridge("default");
-    render(<AppIconPicker />);
+    render(<Picker />);
     await waitFor(() => expect(radio("Realm").checked).toBe(true));
     fireEvent.click(radio("Ember"));
     await waitFor(() => expect(appIcon.set).toHaveBeenCalledTimes(1));
@@ -51,7 +52,7 @@ describe("AppIconPicker", () => {
 
   it("goes back to the previous choice when main refuses", async () => {
     bridge("clay", false);
-    render(<AppIconPicker />);
+    render(<Picker />);
     await waitFor(() => expect(radio("Clay").checked).toBe(true));
     fireEvent.click(radio("Mint"));
     await waitFor(() => expect(radio("Clay").checked).toBe(true));

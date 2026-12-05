@@ -1029,6 +1029,8 @@ describe("Ara refresh §3/§4 geometry", () => {
        a chip that existed only as text with a smudge behind it. Then the fill went altogether and the
        log's chip stopped matching the prompter's the moment the prompter's grew a shape. What is held
        is the SAMENESS: the prompter's accent chips and the log's wear one tint, one ink and one corner.
+       A skill is the one kind with a tone of its own, its theme's skill colour, and it is the same
+       tone in both places, falling back to the accent.
        THE mutant: re-add a `[data-kind]` rule with a fill in it, or let the two corners part. */
     const chip = bodiesFor(".msg-chip").join(" ");
     expect(chip).toContain("background: var(--accent-tint)");
@@ -1040,7 +1042,13 @@ describe("Ara refresh §3/§4 geometry", () => {
       .filter(({ sel }) => /^\.msg-chip\[/.test(sel))
       .filter(({ body }) => /(?:^|[;\s])(?:background(?:-color)?|color):/.test(body))
       .map(({ sel }) => sel);
-    expect(variants).toEqual([]);
+    expect(variants).toEqual(['.msg-chip[data-kind="mention"]']);
+    const sentSkill = bodiesFor('.msg-chip[data-kind="mention"]').join(" ");
+    expect(sentSkill).toContain("background: var(--skill-tint, var(--accent-tint))");
+    expect(sentSkill).toContain("color: var(--skill-ink, var(--accent-ink))");
+    const typedSkill = bodiesFor(".ch-mention").join(" ");
+    expect(typedSkill).toContain("--chip-tint: var(--skill-tint, var(--accent-tint))");
+    expect(typedSkill).toContain("--chip-ink: var(--skill-ink, var(--accent-ink))");
   });
 
   /* The chip GROUP is gone. The session mode moved into the "+" menu, and a group of one segment was
@@ -1436,10 +1444,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       ".session-pane[data-onboarding-ready] .composer-understrip",
     ]);
     const prompterFace = ':is(.composer, .composer-status)';
-    const prompter = new Set([
-      `:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}:not(.session-pane:has(> .hero-backdrop) *)`,
-      `:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] ${prompterFace}`,
-    ]);
+    const prompter = new Set([`:root:root .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}`]);
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
@@ -1621,6 +1626,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // inline, because a value that is randomised cannot be written in a stylesheet. Every one is
       // used with a fallback, so a surface that never receives them is still a finished surface.
       "--grain-hue", "--grain-x", "--grain-y", "--grain-spread",
+      // A theme's skill colour (packages/ui/src/themes.ts, `skillVars`): written on the root only by
+      // a theme whose seed states one, and read with the accent as the fallback, so a skill chip under
+      // any other theme is the accent chip it always was.
+      "--skill", "--skill-ink", "--skill-tint",
       // The slider's filled fraction (SettingsPage's `Slider`): computed from the same min/max/value
       // the input is given and set inline, because a track cannot know its own value from CSS. Used
       // with a 0% fallback, so a slider that never receives it is an empty track rather than a
@@ -2584,7 +2593,6 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     const card = bodiesFor(".commit-card").join(" ");
     expect(card).toContain("background: var(--commit-face)");
     expect(card).toContain("box-shadow: var(--shadow-raised)");
-    expect(bodiesFor(":root[data-prompter-follows-pane] .commit-card").join(" ")).toContain("var(--prompter-alpha)");
     expect(bodiesFor(":root[data-squircle] .commit-card").join(" ")).toContain("--sq-fill: var(--commit-face)");
     // No ring at rest or in focus.
     expect(bodiesFor(":root[data-squircle] .commit-card").join(" ")).toContain("--sq-ring-w: 0px");
@@ -3049,14 +3057,6 @@ describe("the sidebar and Settings carry one signal", () => {
     expect(bodiesFor('.mcp-state:is([data-state="error"], [data-state="circuit_open"])::before').join(" ")).toContain("var(--orange)");
   });
 
-  it("gives a not-installed engine a plain surface, with no warning stripe down its edge", () => {
-    const edges = RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".engine-card")) && /box-shadow: inset/.test(r.body))
-      .map((r) => r.selectors.join(", "));
-    expect(edges).toEqual([]);
-    const dot = RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".engine-state") && sel.includes("::before")));
-    expect(dot.flatMap((r) => r.selectors)).toEqual([".engine-state:is([data-state=\"logged_out\"], [data-state=\"unchecked\"])::before"]);
-    expect(dot[0]!.body).toContain("var(--orange)");
-  });
 });
 
 describe("scrollbars", () => {
@@ -3744,7 +3744,7 @@ describe("one card", () => {
     ".settings-row", ".card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
     ".stat-tile", ".usage-card", ".machine-route", ".sim-device"];
   /** Cards made of a run of boxes, one card a list long: each box takes its share of the corners. */
-  const RUNS = [".settings-row", ".engine-card"];
+  const RUNS = [".settings-row"];
   /** An edge drawn round a box or along one side of it: a border, a zero-blur ring, a stack with a ring
    *  in it, or an inset line — a light along the top edge read as a top border at 4× (the owner, 10-19). */
   const EDGE = /(^|;\s*)border(-top|-right|-bottom|-left)?:(?!\s*(none|0)\b)|0 0 0 (var\(--hairline-w\)|[\d.]+px) |inset 0 -?[\d.]+px 0 |var\(--shadow-card\)|var\(--line\)|--rl-card-rim/;
@@ -3842,9 +3842,8 @@ describe("one card", () => {
   });
 
   it("draws a run of boxes as one card: no edges, the curve at its two ends, painted", () => {
-    // THE MUTANTS: a run's ends left on the old circular rung, or the engines' run left unpainted.
-    const ends = { ".settings-row": [".settings-row:not(.settings-row + .settings-row)", ".settings-row:not(:has(+ .settings-row))"],
-      ".engine-card": [".engine-card:first-child", ".engine-card:last-child"] } as const;
+    // THE MUTANTS: a run's ends left on the old circular rung, or the run left unpainted.
+    const ends = { ".settings-row": [".settings-row:not(.settings-row + .settings-row)", ".settings-row:not(:has(+ .settings-row))"] } as const;
     for (const sel of RUNS) {
       for (const part of [sel, ...ends[sel as keyof typeof ends]]) expect(bodiesFor(part).join(" "), part).not.toMatch(EDGE);
       expect(bodiesFor(`:root[data-squircle] ${sel}`).join(" "), sel).toContain("background: paint(rl-squircle)");
@@ -3887,8 +3886,7 @@ describe("one card", () => {
   it("casts no lift from a light run of settings rows: a card is its fill (11-15)", () => {
     /* The run of rows takes the card's lift only through the token, and the token is none. THE
        MUTANTS: a drop-shadow written into the run's own rule, or the token given one again. */
-    for (const list of [':root[data-mode="light"] :has(> .settings-row):not(:has(> :not(.settings-row)))', ':root[data-mode="light"] .engines-list'])
-      expect(bodiesFor(list).join(" "), list).not.toContain("drop-shadow");
+    expect(bodiesFor(':root[data-mode="light"] :has(> .settings-row):not(:has(> :not(.settings-row)))').join(" ")).not.toContain("drop-shadow");
     expect(tokensCss).toMatch(/--card-lift-filter: none;/);
   });
 });
@@ -3978,7 +3976,7 @@ describe("light mode", () => {
     [".sp-appearance", "the mode cards' fixed shadows"], [".sp-mode .w.d .pr", "a picture of the dark window"],
     [".sp-mode .w.d .sp-win", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
     [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .sp-win", "a picture of the light window"],
-    [".radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
+    [".radio::after", "the dot is white on the accent"],
     [".ap-head .space-tile", "white glyph on the space's own colour"],
     [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
@@ -5548,10 +5546,8 @@ describe("Settings' search and grouped rail", () => {
 
   it("marks a landed row with an edge down its inside, never a ring", () => {
     /* A ring on a meshed row redraws the box the mesh removed and crosses the dividers either side
-       of it — the reason the engine cards' warning is an inside edge. THE mutant: `inset 0 0 0 1.5px`. */
-    for (const sel of [".settings-page-pane .settings-row[data-found]", ".settings-page-pane .engine-card[data-found]"]) {
-      expect(bodiesFor(sel).join(" "), sel).toContain("box-shadow: var(--shadow-search-hit)");
-    }
+       of it. THE mutant: `inset 0 0 0 1.5px`. */
+    expect(bodiesFor(".settings-page-pane .settings-row[data-found]").join(" ")).toContain("box-shadow: var(--shadow-search-hit)");
     // It fades because the RESTING row carries the transition; reduced motion's global kill is what
     // turns that into a plain on and off.
     expect(bodiesFor(".settings-page-pane .settings-row").join(" ")).toMatch(/transition: box-shadow var\(--dur-slow\)/);
