@@ -270,11 +270,6 @@ span.documents-name:hover { background: none; }
 /* Soft line breaks are preserved as real newlines in the model, so they must render as breaks. */
 .documents-rich-surface { white-space: pre-wrap; font-family: var(--font-content); line-height: calc(var(--t-read-line) + 1em * var(--lh-shift)); font-size: var(--t-read); }
 .documents-rich-surface > * + * { margin-top: 0.7em; }
-.documents-rich-surface :is(h1, h2, h3) { text-wrap: balance; color: var(--ink); }
-.documents-rich-surface h1 { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
-.documents-rich-surface h2 { font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
-.documents-rich-surface h3 { font-size: var(--t-read); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-body); }
-.documents-rich-surface ul, .documents-rich-surface ol { padding-left: 1.4em; }
 /* The markers, which the base reset takes off every list: a numbered step read as an indented
    paragraph with nothing to say it was the first of two. */
 .documents-rich-surface ul { list-style: disc; }
