@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { DictationCleanResult } from "@realm/contracts";
+import { cleanDictation } from "@realm/contracts";
 import { WebVoiceAudio } from "./audio-io";
 import { Dictation, type DictationEvents } from "./dictation";
 import { desktopSpeechHelper } from "./protocol";
@@ -7,16 +7,12 @@ import { placeDictation, restoreRaw, type CleanedRecord } from "./dictation-draf
 
 export type DictationControl = { start(): Promise<void>; stop(): void; cancel(): void };
 
-/** What the prompter needs to dictate: a way to listen, and the clean-up step. The tests hand in a fake. */
-export type DictationPort = {
-  open(events: DictationEvents): DictationControl;
-  /** Answers `off`, without asking anything, while Clean up dictation is off. */
-  clean(raw: string): Promise<DictationCleanResult>;
-};
+/** What the prompter needs to dictate: a way to listen. The tests hand in a fake. */
+export type DictationPort = { open(events: DictationEvents): DictationControl };
 
 /** Words being dictated: where they go, what has been heard so far, and how much of it is final.
  *  `fetching` while this Mac's speech model is still being downloaded, before anything is heard. */
-type LiveDictation = { at: number; words: string; settled: number; cleaning: boolean; fetching?: { progress: number | null } };
+type LiveDictation = { at: number; words: string; settled: number; fetching?: { progress: number | null } };
 
 /** Words that have just landed, `start`–`end` in `draft`, the first `from` of them already in the
  *  typed ink. The prompter eases the rest into it. */
@@ -24,17 +20,12 @@ type LandedDictation = { draft: string; start: number; end: number; from: number
 
 export type DictationNote =
   | { kind: "cleaned" }
-  | { kind: "kept"; text: string }
   | { kind: "problem"; text: string };
-
-const keptText = (reason: string | undefined) => reason === "drifted"
-  ? "Kept as heard: the clean-up changed too much"
-  : "Kept as heard: the clean-up did not answer";
 
 /**
  * Dictation in the prompter. The words being heard are not in the draft until dictation stops; the
- * prompter draws them at the caret meanwhile. Then the words, cleaned if that is on, land at the
- * caret, and a clean-up can be taken back to exactly what was heard for as long as the draft is the
+ * prompter draws them at the caret meanwhile. Then the words land at the caret with their fillers
+ * and stutters taken out (`cleanDictation`), and that clean-up can be taken back to exactly what was heard for as long as the draft is the
  * one it landed in: typing or sending ends that, and the note with it.
  */
 export function useDictation({ port, draft, onDraftChange, caret, select, level }: {
@@ -80,18 +71,15 @@ export function useDictation({ port, draft, onDraftChange, caret, select, level 
     return placed;
   };
 
-  const finish = async (at: number, raw: string) => {
+  const finish = (at: number, raw: string) => {
     control.current = null;
-    if (!raw || !port) { setLive(null); return; }
-    setLive({ at, words: raw, settled: settledNow.current, cleaning: true });
-    const result = await port.clean(raw).catch((): DictationCleanResult => ({ outcome: "failed", text: raw }));
-    // Cleaned words are new words: all of them settle. Raw ones keep what was already final.
-    const placed = land(at, result.text, result.text === raw ? Math.min(settledNow.current, raw.length) : 0);
-    if (result.outcome === "cleaned" && result.text !== raw) {
-      setCleaned({ draft: placed.text, start: placed.start, cleaned: result.text, raw });
+    const words = cleanDictation(raw);
+    if (!words) { setLive(null); return; }
+    // Cleaned words are new words: all of them settle. Unchanged ones keep what was already final.
+    const placed = land(at, words, words === raw ? Math.min(settledNow.current, raw.length) : 0);
+    if (words !== raw) {
+      setCleaned({ draft: placed.text, start: placed.start, cleaned: words, raw });
       show({ kind: "cleaned" }, placed.text);
-    } else if (result.outcome === "kept" || result.outcome === "failed") {
-      show({ kind: "kept", text: keptText(result.reason) }, placed.text);
     }
   };
 
@@ -101,15 +89,15 @@ export function useDictation({ port, draft, onDraftChange, caret, select, level 
     dismiss();
     setLanded(null);
     settledNow.current = 0;
-    setLive({ at, words: "", settled: 0, cleaning: false });
+    setLive({ at, words: "", settled: 0 });
     const c = port.open({
       partial: (words, settled) => {
         settledNow.current = settled;
-        setLive((l) => (l && !l.cleaning ? { at: l.at, words, settled, cleaning: false } : l));
+        setLive((l) => (l ? { at: l.at, words, settled } : l));
       },
-      fetching: (progress) => setLive((l) => (l && !l.cleaning ? { ...l, fetching: { progress } } : l)),
+      fetching: (progress) => setLive((l) => (l ? { ...l, fetching: { progress } } : l)),
       level: (rms) => levelNow.current?.(rms),
-      done: (raw) => void finish(at, raw),
+      done: (raw) => finish(at, raw),
       problem: (message, heard) => {
         control.current = null;
         setLive(null);
@@ -138,10 +126,10 @@ export function useDictation({ port, draft, onDraftChange, caret, select, level 
 }
 
 /** Dictation through this Mac's own recogniser, where this build has it. */
-export function desktopDictation(deps: { clean: DictationPort["clean"]; microphone(): string | null }): DictationPort | null {
+export function desktopDictation(microphone: () => string | null): DictationPort | null {
   const helper = desktopSpeechHelper();
   if (!helper) return null;
-  return { open: (events) => new Dictation({ helper, audio: new WebVoiceAudio(deps.microphone()), events }), clean: deps.clean };
+  return { open: (events) => new Dictation({ helper, audio: new WebVoiceAudio(microphone()), events }) };
 }
 
 /** The RMS a voice close to the microphone reaches: the mic's ring is at its full size here. */

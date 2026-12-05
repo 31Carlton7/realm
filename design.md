@@ -1211,6 +1211,10 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   round a card that also swapped its face read as a purple halo. The tray that holds a session's
   wait on its sub-agents is part of the prompter, so it takes the card's own surface variable in
   every mode, never a copy of its value, and over a picture it is the card's blur.
+- A prompter that is listening says so with its whole card, the way a drop does: the mic pill's red
+  as one hairline on the card's curve, drawn by the same means as the drop's accent edge, and a soft
+  glow inside that edge, never outside it (the owner, 12-04). The words heard stream in at the caret,
+  and listening ends only when the person stops it, never on silence.
 - Two overlays that both answer Escape answer it in MOUNT order, not stacking order, because both
   listen on the window. The one underneath was registered first and wins, so `stopPropagation` from
   the top surface cannot save it: expanding a picture out of a sheet closed the sheet too. A full

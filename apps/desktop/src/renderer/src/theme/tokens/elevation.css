@@ -87,6 +87,8 @@
   --shadow-ignored-attachment-edge: 0 0 0 var(--hairline-w) var(--orange);
   --shadow-knob-edge: 0 0 0 var(--hairline-w) #00000014;
   --shadow-knob: 0 1px 2px #0000003d;
+  --shadow-listening-edge: inset 0 0 0 var(--hairline-w) var(--danger-fill);
+  --shadow-listening-glow: inset 0 0 18px -6px color-mix(in oklch, var(--danger-fill) 55%, transparent);
   --shadow-pane-drop-glow: inset 0 0 48px -12px var(--accent);
   --shadow-pane-highlight: inset 0 0 0 1px color-mix(in oklch, var(--accent) 55%, transparent);
   --shadow-picture-edge-thick: inset 0 0 0 1px var(--picture-outline);

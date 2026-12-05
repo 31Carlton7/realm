@@ -45,6 +45,7 @@ export * from "./browser-upload";
 export * from "./browser-load-error";
 export * from "./fence";
 export * from "./voice";
+export * from "./clean-dictation";
 export * from "./chips";
 export * from "./cli";
 export * from "./agent-marks";
