@@ -4,9 +4,9 @@
  *
  *   pnpm build && node apps/desktop/scripts/header-prompter-live.mjs
  *
- * Boots the built app quietly on a scratch home with the scripted agent standing in for Claude. At Max
- * and Ultra the chip is captured over several frames, and the pixels of the dot and of the effort word
- * are compared between them. Rows go to results.json and the PNGs beside it, in LIVE_OUT_DIR / LIVE_OUT.
+ * Boots the built app quietly on a scratch home with the scripted agent standing in for Claude. The
+ * level is set on the picker's own track. At Max and Ultra the chip is captured twice about 300 ms
+ * apart, and the pixels of the dot and of the effort word are compared over six more frames. Rows go to results.json and the PNGs beside it, in LIVE_OUT_DIR / LIVE_OUT.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -81,6 +81,37 @@ const rectOf = (expr) => page.eval(`(() => { const e = ${expr}; if (!e) return n
 const inPanel = (which, sel) => `[...(${PANEL(which)}?.querySelectorAll(${JSON.stringify(sel)}) ?? [])].find((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 0)`;
 const CHIP = inPanel("session", '.composer button[aria-label="Model"]');
 
+const KEYS = { End: 35, ArrowLeft: 37, Escape: 27 };
+async function press(key) {
+  for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: KEYS[key], nativeVirtualKeyCode: KEYS[key] });
+  await sleep(250);
+}
+const TRACK = `document.querySelector('.model-picker .mp-run [role=slider]')`;
+const trackText = () => page.eval(`${TRACK}?.getAttribute('aria-valuetext') ?? null`);
+async function openPicker() {
+  await clickAt(await rectOf(CHIP));
+  await until(() => page.eval(`(() => { const p = document.querySelector('.model-picker'); return !!p && getComputedStyle(p).visibility === 'visible'; })()`), 8_000, "the picker");
+  await sleep(400);
+}
+/** Focus goes back to the chip as the picker closes; dropping it keeps a focus ring out of the shots. */
+async function closePicker() {
+  await press("Escape");
+  await until(() => page.eval(`!document.querySelector('.model-picker')`), 5_000, "the picker closed");
+  await page.eval(`(document.activeElement?.blur(), true)`);
+}
+/** The level, set the way a person sets it: End on the picker's track, then ArrowLeft down to it. */
+async function setEffort(word) {
+  await openPicker();
+  await until(() => page.eval(`${TRACK}?.getAttribute('aria-valuemax') === "5"`), 15_000, "six levels on the track");
+  await page.eval(`(${TRACK}.focus(), true)`);
+  await press("End");
+  for (let i = 0; i < 5 && (await trackText()) !== word; i++) await press("ArrowLeft");
+  const shown = await trackText();
+  await closePicker();
+  if (shown !== word) throw new Error(`the track stopped at ${shown}, not ${word}`);
+  await until(() => page.eval(`(${CHIP})?.querySelector('.chip-effort')?.textContent === ${JSON.stringify(word)}`), 15_000, `the chip at ${word}`);
+}
+
 const around = (r, left, top, right = left, bottom = top) => {
   const x = Math.max(0, r.x - left), y = Math.max(0, r.y - top);
   return { x, y, width: Math.min(1440 - x, r.x + r.width + right - x), height: Math.min(900 - y, r.y + r.height + bottom - y) };
@@ -133,10 +164,12 @@ async function chipOverTime(mode, level) {
   if (!boxes) { row(`${mode} ${level}: the level's word has its own element`, false, boxes); return; }
   const dot = [], word = [];
   const frame = around(await rectOf(CHIP), 24, 10);
+  await shot(`${mode}-chip-${level}-frame1.png`, frame);
+  await sleep(300);
+  await shot(`${mode}-chip-${level}-frame2.png`, frame);
   for (let i = 0; i < 6; i++) {
     dot.push(await grab(boxes.dot));
     word.push(await grab(boxes.word));
-    if (i === 0 || i === 3) await shot(`${mode}-chip-${level}-frame${i === 0 ? 1 : 2}.png`, frame);
     await sleep(370);
   }
   let dotChanged = 0, wordChanged = 0;
@@ -198,7 +231,6 @@ try {
   for (const mode of ["light", "dark"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
-    await api.call("sessions.setOptions", { id: session.id, effort: null });
 
     await surface(`${mode} teammate`, async () => {
       /* The teammate's chat: headed by icon and name, with a draft typed and nothing under it saying
@@ -252,25 +284,31 @@ try {
 
     for (const [level, word] of [["max", "Max"], ["ultra", "Ultra"]]) {
       await surface(`${mode} chip at ${word}`, async () => {
-        await api.call("sessions.setOptions", { id: session.id, effort: level });
-        await until(() => page.eval(`(${CHIP})?.querySelector('.chip-effort')?.textContent === ${JSON.stringify(word)}`), 15_000, `the chip at ${word}`);
+        await setEffort(word);
         await chipOverTime(mode, level);
       });
     }
 
     await surface(`${mode} picker at Ultra`, async () => {
-      await clickAt(await rectOf(CHIP));
-      await until(() => page.eval(`(() => { const p = document.querySelector('.model-picker'); return !!p && getComputedStyle(p).visibility === 'visible'; })()`), 8_000, "the picker");
-      await park();
-      await sleep(1200);
-      const level = await page.eval(`({ level: document.querySelector('.model-picker .mp-run-level')?.textContent ?? null, track: document.querySelector('.model-picker [role=slider]')?.getAttribute('aria-valuetext') ?? null })`);
-      row(`${mode}: the picker is open with Ultra selected`, level.level === "Ultra", level);
+      await openPicker();
+      await mouse("mouseMoved", 1400, 60);
+      await sleep(1500);
+      const level = await page.eval(`({ level: document.querySelector('.model-picker .mp-run-level')?.textContent ?? null, track: ${TRACK}?.getAttribute('aria-valuetext') ?? null })`);
+      row(`${mode}: the picker is open with Ultra selected`, level.level === "Ultra" && level.track === "Ultra", level);
       const p = await rectOf(`document.querySelector('.model-picker')`), k = await rectOf(CHIP);
       const x = Math.min(p.x, k.x), y = Math.min(p.y, k.y);
-      await shot(`${mode}-picker-ultra.png`, around({ x, y, width: Math.max(p.x + p.width, k.x + k.width) - x, height: Math.max(p.y + p.height, k.y + k.height) - y }, 20, 20));
-      for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
-      await until(() => page.eval(`!document.querySelector('.model-picker')`), 5_000, "the picker closed");
+      const clip = around({ x, y, width: Math.max(p.x + p.width, k.x + k.width) - x, height: Math.max(p.y + p.height, k.y + k.height) - y }, 20, 20);
+      const trackBox = await rectOf(TRACK);
+      const first = await grab(trackBox);
+      await shot(`${mode}-picker-ultra.png`, clip);
+      await sleep(300);
+      await shot(`${mode}-picker-ultra-later.png`, clip);
+      const moved = await changedPixels(first, await grab(trackBox));
+      row(`${mode}: the Ultra track is in motion`, moved > 0, { changedPixels: moved });
+      await closePicker();
     });
+
+    await surface(`${mode} back to High`, () => setEffort("High"));
 
     await surface(`${mode} clear the draft`, async () => { await openRow(); await typeDraft("session", ""); });
   }
