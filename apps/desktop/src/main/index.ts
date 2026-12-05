@@ -1382,6 +1382,7 @@ ipcMain.on("browser:devtools-bounds", (e, id: string, rect: ViewRect, dpr: numbe
 ipcMain.handle("browser:zoom", (e, id: string, step: unknown): number =>
   paneFor(String(id), e.sender)?.host.zoom(String(id), step === "in" || step === "out" || step === "reset" ? step : null) ?? 1);
 ipcMain.handle("browser:print", (e, id: string) => { paneFor(String(id), e.sender)?.host.print(String(id)); });
+ipcMain.handle("browser:set-muted", (e, id: string, muted: unknown) => { paneFor(String(id), e.sender)?.host.setMuted(String(id), muted === true); });
 /** Device size (Plan 26 W7e): a preset id, or null to fit the pane. Anything else reads as null. */
 ipcMain.handle("browser:set-device", (e, id: string, preset: unknown) => {
   paneFor(String(id), e.sender)?.host.setDevice(String(id), preset === "phone" || preset === "tablet" || preset === "desktop" ? preset : null);
