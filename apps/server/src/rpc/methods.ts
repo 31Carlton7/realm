@@ -102,6 +102,7 @@ import type { RemoteService } from "../remote/service";
 import type { Presence } from "../remote/presence";
 import { remoteSecretBox } from "../remote/secret";
 import { NotFoundError, RpcError } from "../store/rows";
+import type { Hosts } from "../hosts/hosts";
 
 /** Parsed (post-default) params, i.e. what the handler actually receives. */
 type Params<M extends MethodName> = z.infer<(typeof Methods)[M]["params"]>;
@@ -109,6 +110,8 @@ type Result<M extends MethodName> = MethodResult<M> | Promise<MethodResult<M>>;
 
 export type Deps = {
   rpc: RpcServer; home: string; version: string; machineName: string; userName: string;
+  /** The computers a session can run on (`hosts.list`). Optional where a test builds the methods without one. */
+  hosts?: Hosts;
   /** Called once when `daemon.drain` is accepted. `createApp` starts the quiescence watcher here —
    *  the watcher owns the clock and the close, this owns the refusals. */
   onDrain?: () => void;
@@ -166,6 +169,7 @@ export function registerMethods(d: Deps): void {
   const reg = <M extends MethodName>(name: M, fn: (p: Params<M>, ctx: CallContext) => Result<M>) =>
     rpc.register(name, Methods[name].params, async (p, ctx) => fn(p as Params<M>, ctx));
 
+  reg("hosts.list", () => ({ hosts: d.hosts?.list() ?? [] }));
   reg("system.info", () => ({ realmHome: d.home, version: d.version, machineName: d.machineName, userName: d.userName, bootId: BOOT_ID, protocol: DAEMON_PROTOCOL, detachedSince: d.browserBridge.detachedSince, remoteUrl: d.access?.()?.url ?? null, owner: d.owner }));
 
   /* The daemon, as seen by the app attached to it. `daemon.stop` signals THIS process rather than

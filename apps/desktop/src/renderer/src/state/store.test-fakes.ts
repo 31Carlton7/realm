@@ -1214,7 +1214,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const row = data.sessions.find((x) => x.id === id);
       if (row) row.seenSeq = Math.max(row.seenSeq, seq);
     },
-    systemInfo: async () => { calls.push("systemInfo"); return { machineName: "Carlton's M4 MacBook Pro", userName: "Carlton", detachedSince: data.detachedSince ?? null }; },
+    listHosts: async () => [{ id: "local", kind: "mac", name: "This Mac", machine: "Carlton's M4 MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true }],
+    systemInfo: async () => { calls.push("systemInfo"); return { userName: "Carlton", detachedSince: data.detachedSince ?? null }; },
     pickFolder: async () => "/tmp/picked-repo",
     // Whatever a test parks in `data.pickFiles` is what the native picker "returns".
     pickFiles: async () => { calls.push("pickFiles"); return data.pickFiles.splice(0, data.pickFiles.length); },

@@ -99,3 +99,22 @@
 .mention-row-name { flex: none; max-width: 62%; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mention-head:not(:first-child) { margin-top: 4px; }
+/* ── The machine chip's menu (MachineChip.tsx): each computer on two lines, its name over where it is
+   and what it is doing, its vendor's mark beside both. A row is a settings row's grammar at menu
+   size: the name at the body, the line under it at the caption rung in the secondary ink. A row with
+   no second line ("Add a computer…") centres its name against the mark. */
+.menu.machine-menu { width: 340px; }
+.machine-menu .list-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 0 10px;
+  height: auto; min-height: var(--h-md); padding-block: 6px; }
+.machine-menu .menu-icon { grid-row: 1 / 3; width: 20px; height: 20px; }
+.machine-menu .menu-label { grid-column: 2; }
+.machine-menu .list-row:not(:has(> .menu-detail)) > .menu-label { grid-row: 1 / 3; }
+.machine-menu .menu-detail { grid-column: 2; grid-row: 2; color: var(--ink-2);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.machine-menu .menu-check { grid-column: 3; grid-row: 1 / 3; }
+/* The computers "Add a computer" names: the menu's two-line grammar, as a list rather than rows to press. */
+.add-computer-kinds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.add-computer-kinds li { display: flex; align-items: center; gap: 12px; }
+.add-computer-kinds li > span { display: flex; flex-direction: column; min-width: 0; }
+.add-computer-kinds b { font-weight: var(--t-weight-medium); font-size: var(--t-body); line-height: var(--t-body-line); }
+.add-computer-kinds li > span > span { color: var(--ink-2); font-size: var(--t-small); line-height: var(--t-small-line); }

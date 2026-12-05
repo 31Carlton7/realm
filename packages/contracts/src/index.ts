@@ -88,6 +88,7 @@ export * from "./schedules";
 export * from "./teammates";
 export * from "./failover";
 export * from "./session-move";
+export * from "./hosts";
 export * from "./accounts";
 export * from "./school";
 export * from "./meeting-notes";

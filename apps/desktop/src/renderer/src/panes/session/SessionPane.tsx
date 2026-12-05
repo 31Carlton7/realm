@@ -376,7 +376,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const attachFromPicker = useApp((s) => s.attachFromPicker);
   const removeAttachment = useApp((s) => s.removeAttachment);
   // Under-strip + "+" menu (Plan 12 W1).
-  const machineName = useApp((s) => s.machineName);
+  const hosts = useApp((s) => s.hosts);
+  const loadHosts = useApp((s) => s.loadHosts);
+  useEffect(() => { loadHosts().catch(() => {}); }, [loadHosts]);
   const userName = useApp((s) => s.userName);
   const environments = useApp((s) => s.environments);
   const setSessionEnvironment = useApp((s) => s.setSessionEnvironment);
@@ -875,7 +877,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             mentionSkills={mentionSkills} allSkills={allSkills} staleMentions={staleMentions}
             onToggleSkill={(skillId, enabled) => run(() => setSkillEnabled(session.spaceId, skillId, enabled))}
             onManageSkills={() => openSpacePage(session.spaceId, "skills")}
-            machineName={machineName} userName={userName} environments={spaceEnvironments}
+            hosts={hosts} onAddComputer={() => openSheet({ kind: "add-computer" })} userName={userName} environments={spaceEnvironments}
             onSelectEnvironment={(envId) => run(() => setSessionEnvironment(id, envId))}
             onNewWorktree={checkoutGit === "repo" ? () => run(() => moveSessionToNewWorktree(id)) : undefined}
             workspacePending={checkoutGit === "unknown"}
