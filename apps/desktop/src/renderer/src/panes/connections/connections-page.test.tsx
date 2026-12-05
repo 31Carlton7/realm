@@ -31,7 +31,22 @@ describe("the Connections page", () => {
     // MCP_SECRET_STORAGE_NOTE is a property of the servers listed, on screen whenever the list is.
     expect(screen.getByText(MCP_SECRET_STORAGE_NOTE)).toBeInTheDocument();
     // Realm's own toolsets ride along under the list, each with this space's switch.
-    expect(screen.getByRole("switch", { name: "Provider realm-browser in this space" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Browser in this space", hidden: true })).toBeInTheDocument();
+  });
+
+  it("folds Realm's own toolsets under one line and calls them by name, not by gateway id", async () => {
+    await mount({ mcpProviders: [{ name: "realm-vm", enabled: false, offered: true, needs: null }, { name: "realm-later", enabled: true, offered: true, needs: null }] });
+    const fold = (await screen.findByText("Built into Realm")).closest("details")!;
+    expect(fold.open).toBe(false);
+    expect(within(fold).getByText("Machines")).toBeInTheDocument();
+    expect(within(fold).getByText("Drives another Mac or a cloud sandbox.")).toBeInTheDocument();
+    expect(within(fold).queryByText("realm-vm")).toBeNull();
+    expect(within(fold).getByText("realm-later")).toBeInTheDocument();
+  });
+
+  it("with no connections it says so in the app's empty state", async () => {
+    await mount({ mcpServers: [] });
+    expect(await screen.findByRole("heading", { name: "No connections yet" })).toBeInTheDocument();
   });
 
   it("filters from the sidebar: Needs you, Connected, and where a connection is available", async () => {

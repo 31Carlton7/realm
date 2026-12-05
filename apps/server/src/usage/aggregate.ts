@@ -21,6 +21,10 @@ export type SessionFacts = {
   environmentId: string | null; environmentLabel: string;
   agentKind: AgentKind; model: string | null;
   createdAt: number; updatedAt: number;
+  /** Where the session runs: `local` (this Mac) or a cloud host's id, with what to call it. */
+  host: { id: string; label: string };
+  /** Every `status` event this session wrote, in seq order, for `turnDurations`. */
+  statuses: StatusSample[];
   /**
    * Every `usage` event this session ever wrote, ascending by seq — NOT just the ones in range.
    *
@@ -33,16 +37,18 @@ export type SessionFacts = {
 
 export type PriceLookup = (model: string | null, agentKind: AgentKind) => UsagePrice | null;
 
-const zeroTotals = (): UsageTotals => ({
+export const LOCAL_HOST_ID = "local";
+
+export const zeroTotals = (): UsageTotals => ({
   costUsd: 0, reportedUsd: 0, estimatedUsd: 0, inputTokens: 0, outputTokens: 0,
-  cacheReadTokens: 0, cacheWriteTokens: 0, turns: 0, sessions: 0, unmeasuredSessions: 0,
+  cacheReadTokens: 0, cacheWriteTokens: 0, turns: 0, sessions: 0, unmeasuredSessions: 0, runtimeMs: 0,
 });
 
 function addTotals(a: UsageTotals, b: UsageTotals): void {
   a.costUsd += b.costUsd; a.reportedUsd += b.reportedUsd; a.estimatedUsd += b.estimatedUsd;
   a.inputTokens += b.inputTokens; a.outputTokens += b.outputTokens; a.turns += b.turns;
   a.cacheReadTokens += b.cacheReadTokens; a.cacheWriteTokens += b.cacheWriteTokens;
-  a.sessions += b.sessions; a.unmeasuredSessions += b.unmeasuredSessions;
+  a.sessions += b.sessions; a.unmeasuredSessions += b.unmeasuredSessions; a.runtimeMs += b.runtimeMs;
 }
 
 /** What one session contributed inside the window, plus the per-bucket split of the same numbers. */
@@ -74,6 +80,8 @@ export function sliceSession(s: SessionFacts, from: number, to: number, bucket: 
   const totals = zeroTotals();
   const byBucket = new Map<number, { costUsd: number; tokens: number }>();
   totals.sessions = 1;
+  // Ahead of the unmeasured return: an engine that reports no usage still has turns Realm timed.
+  for (const t of turnDurations(s.statuses)) if (t.endedAt >= from && t.endedAt <= to) totals.runtimeMs += t.ms;
   const empty = { totals, byBucket, unsplitTokens: 0, mainLoopOnly: false };
 
   const reporting = USAGE_REPORTING[s.agentKind];
@@ -146,6 +154,7 @@ const KEY_FNS: Record<UsageDimension, KeyFn> = {
   model: (s) => modelKey(s.agentKind, s.model),
   space: (s) => ({ key: s.spaceId, label: s.spaceName, sort: String(s.spaceSort).padStart(6, "0") }),
   environment: (s) => ({ key: s.environmentId ?? "none", label: s.environmentLabel, sort: s.environmentLabel.toLowerCase() }),
+  host: (s) => ({ key: s.host.id, label: s.host.label, sort: s.host.id === LOCAL_HOST_ID ? "" : s.host.label.toLowerCase() }),
 };
 
 /**
@@ -192,6 +201,8 @@ export function buildBreakdown(
       return {
         key, label: g.label, colorIndex: i, totals: g.totals,
         buckets: buckets.map((b) => g.byBucket.get(b) ?? { costUsd: 0, tokens: 0 }),
+        // No cloud provider gives Realm a rate yet, so a cloud host's compute is unknown, not zero.
+        ...(dim === "host" && key !== LOCAL_HOST_ID ? { computeUsd: null } : {}),
       };
     });
 
@@ -268,6 +279,7 @@ export type AggregateInput = {
   priceFor: PriceLookup;
   activity: UsageSummary["activity"];
   budget: UsageSummary["budget"];
+  outside?: UsageSummary["outside"];
 };
 
 export function aggregateUsage(input: AggregateInput): UsageSummary {
@@ -331,5 +343,6 @@ export function aggregateUsage(input: AggregateInput): UsageSummary {
     unmeasuredKinds: [...unmeasured].sort(),
     unpricedModels: [...unpriced].sort(),
     unsplitTokens, mainLoopOnlySessions,
+    outside: input.outside ?? null,
   };
 }

@@ -1,6 +1,6 @@
 import { documentKindFor, ownerOfTab, type DiffFile, type DiffSummary, type FileDiff, type ReviewResult, type ShipResult, type TurnChanges, type TurnFile } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { relativeTime } from "../../components/CheckpointsSheet";
 import { FileMark } from "../../components/file-icon";
 import { EmptyState } from "../../components/EmptyState";
@@ -12,6 +12,7 @@ import type { PaneProps } from "../registry";
 import { UnifiedPatch as Patch } from "./PatchView";
 import { KIND_ICON, KIND_LABEL, changeKindOf, changePhrase, groupByKind, whatOf, type ChangeKind } from "./what-changed";
 import { capabilities } from "../../platform";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 /** Directory dim, basename bright: the hierarchy comes from the type tier, not from a second line. */
 function PathLabel({ path }: { path: string }) {
@@ -31,7 +32,7 @@ function What({ file }: { file: Pick<DiffFile, "status" | "oldPath"> }) {
   return <span className="diff-what" data-status={file.status} title={what}>{what}</span>;
 }
 
-/** Lines added and removed, quiet at the row's end. Nothing for a file git does not count in lines:
+/** Lines added and removed, as one small pill at the row's end. Nothing for a file git does not count in lines:
  *  "binary" is a word about storage, and the row's mark or picture already says what the file is. */
 function Counts({ additions, deletions }: { additions: number | null; deletions: number | null }) {
   if (additions === null || deletions === null || (additions === 0 && deletions === 0)) return null;
@@ -87,8 +88,17 @@ function Pictures({ cwd, root, file, read }: { cwd: string; root: string; file: 
  * is what a person looks at; its lines are one click further, on the chevron. Code is its lines, so
  * its row opens the patch.
  */
-function FileRow({ cwd, root, file, read, onOpen }: { cwd: string; root: string; file: DiffFile; read: unknown; onOpen: (path: string) => void }) {
+function FileRow({ cwd, root, file, read, onOpen, asked, onAsked }: { cwd: string; root: string; file: DiffFile; read: unknown; onOpen: (path: string) => void;
+  /** This is the file the pane was opened on: it opens and scrolls into view, then says so. */
+  asked: boolean; onAsked: () => void }) {
   const [open, setOpen] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!asked) return;
+    setOpen(true);
+    row.current?.scrollIntoView?.({ block: "start" });
+    onAsked();
+  }, [asked, onAsked]);
   const staged = useApp((s) => s.patches[patchKey(cwd, file.path, true)]);
   const unstaged = useApp((s) => s.patches[patchKey(cwd, file.path, false)]);
   const loadPatch = useApp((s) => s.loadPatch);
@@ -115,26 +125,34 @@ function FileRow({ cwd, root, file, read, onOpen }: { cwd: string; root: string;
     </>
   );
   return (
-    <div className="diff-file" data-open={open || undefined} data-kind={kind}>
+    <div className="diff-file" ref={row} data-open={open || undefined} data-kind={kind}>
       <div className="diff-row">
         {opens
           ? <button type="button" className="diff-expand" aria-label={`Open ${file.path}`} title={`Open ${file.path} in Documents`}
               onClick={() => onOpen(`${root}/${file.path}`)}>{body}</button>
           : <button type="button" className="diff-expand" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${file.path}`}
               onClick={() => setOpen((v) => !v)}>{body}</button>}
-        {opens && hasLines && (
-          <button type="button" className="icon-btn diff-disclose" aria-expanded={open}
-            aria-label={`${open ? "Hide" : "Show"} the lines that changed in ${file.path}`} title={open ? "Hide the lines that changed" : "Show the lines that changed"}
-            onClick={() => setOpen((v) => !v)}>
-            <Icon name="chevronDown" size={12} />
-          </button>
-        )}
+        {/* One column at the row's end, the same width on every row, so the counts line up down the
+            card. The chevron is always there; staging shows under the pointer. */}
         <span className="diff-actions">
+          {opens && hasLines && (
+            <button type="button" className="btn icon sm ghost diff-disclose" aria-expanded={open}
+              aria-label={`${open ? "Hide" : "Show"} the lines that changed in ${file.path}`} title={open ? "Hide the lines that changed" : "Show the lines that changed"}
+              onClick={() => setOpen((v) => !v)}>
+              <Icon name="chevronDown" size={14} />
+            </button>
+          )}
           {file.unstaged && (
-            <button type="button" className="btn-quiet" onClick={() => run(() => stagePaths(cwd, [file.path]))}>Stage</button>
+            <button type="button" className="btn icon sm ghost diff-stage" aria-label="Stage" title="Stage this file"
+              onClick={() => run(() => stagePaths(cwd, [file.path]))}>
+              <Icon name="plus" size={14} />
+            </button>
           )}
           {file.staged && (
-            <button type="button" className="btn-quiet" onClick={() => run(() => unstagePaths(cwd, [file.path]))}>Unstage</button>
+            <button type="button" className="btn icon sm ghost diff-stage" aria-label="Unstage" title="Unstage this file"
+              onClick={() => run(() => unstagePaths(cwd, [file.path]))}>
+              <Icon name="minus" size={14} />
+            </button>
           )}
         </span>
       </div>
@@ -148,18 +166,18 @@ function FileRow({ cwd, root, file, read, onOpen }: { cwd: string; root: string;
   );
 }
 
-/** Files under a head per kind — Documents, Images, Code — once there is more than one kind to tell
- *  apart. A list of one kind is already named by the summary above it, and a head repeating it is a
- *  second title. */
+/** Files on a card per kind — Documents, Images, Code — each headed by its kind once there is more
+ *  than one to tell apart. A list of one kind is already named by the summary above it, so its one
+ *  card has no head: a head repeating the summary is a second title. */
 function Groups<T extends { path: string }>({ files, row }: { files: readonly T[]; row: (file: T) => ReactNode }) {
   const groups = groupByKind(files);
-  if (groups.length <= 1) return <>{files.map(row)}</>;
+  if (groups.length <= 1) return <div className="diff-card">{files.map(row)}</div>;
   return (
     <>
       {groups.map((g) => (
-        <section key={g.kind} className="diff-group" aria-label={KIND_LABEL[g.kind]}>
+        <section key={g.kind} className="diff-card diff-group" aria-label={KIND_LABEL[g.kind]}>
           <h3 className="diff-group-head">
-            <Icon name={KIND_ICON[g.kind]} size={12} />
+            <span className="diff-group-tile"><Icon name={KIND_ICON[g.kind]} size={16} /></span>
             <span>{KIND_LABEL[g.kind]}</span>
             <span className="diff-group-count">{g.files.length}</span>
           </h3>
@@ -324,6 +342,13 @@ function useOwnerSession(itemId: string): string | null {
   });
 }
 
+/** The changed file a path names. The path is as an agent said it, absolute or from its own folder,
+ *  so the longest changed path it ends in is the one. */
+function fileAt(files: readonly DiffFile[], path: string): string | null {
+  const ends = files.map((f) => f.path).filter((p) => path === p || path.endsWith(`/${p}`));
+  return ends.sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
 function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId: string }) {
   // Read live, never captured: an environment whose row changes must move this pane with it.
   const cwd = useApp((s) => s.environments[environmentId]?.path ?? null);
@@ -347,6 +372,9 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
   const requestReview = useApp((s) => s.requestReview);
   const refreshReview = useApp((s) => s.refreshReview);
   const run = useApp((s) => s.run);
+  const asked = useApp((s) => s.diffAsked[environmentId] ?? null);
+  const diffAnswered = useApp((s) => s.diffAnswered);
+  const onAsked = useCallback(() => diffAnswered(environmentId), [diffAnswered, environmentId]);
 
   /* The list dissolves into the commit box below it rather than being cut off at it. Up here with
      the other hooks, not beside the markup it belongs to: three early returns follow. */
@@ -370,6 +398,7 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
 
   const files = summary?.files ?? [];
   const root = summary?.root ?? cwd;
+  const askedFile = asked === null ? null : fileAt(files, asked);
   const openFile = (path: string) => run(() => openDocumentPath(path, environmentId, null, { beside: owner ? { sessionId: owner } : true }));
   const stageable = files.filter((f) => f.unstaged).map((f) => f.path);
   const unstageable = files.filter((f) => f.staged).map((f) => f.path);
@@ -409,8 +438,8 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
       <div className="diff-list-wrap">
         <div className="diff-list" ref={fileList}>
           {files.length === 0
-            ? <div className="diff-empty">Nothing has changed in this checkout since the last commit.</div>
-            : <Groups files={files} row={(f) => <FileRow key={f.path} cwd={cwd} root={root} file={f} read={summary} onOpen={openFile} />} />}
+            ? <EmptyState icon="diff" title="No changes">Nothing has changed in this checkout since the last commit.</EmptyState>
+            : <Groups files={files} row={(f) => <FileRow key={f.path} cwd={cwd} root={root} file={f} read={summary} onOpen={openFile} asked={f.path === askedFile} onAsked={onAsked} />} />}
         </div>
       </div>
 
@@ -423,9 +452,10 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
             value={message} onChange={(e) => setCommitMessage(cwd, e.target.value)} onKeyDown={onKeyDown} />
           <div className="diff-commit-bar">
             <span className="diff-staged-count">
-              {unstageable.length === 0 ? "Nothing staged" : `${unstageable.length} staged`}
+              <Icon name="commit" size={14} />
+              <span>{unstageable.length === 0 ? "Nothing staged" : `${unstageable.length} staged`}</span>
             </span>
-            <button type="button" className="btn-quiet" disabled={!canCommit || shipping}
+            <button type="button" className="btn ghost" disabled={!canCommit || shipping}
               onClick={() => doShip(false)}>Commit only</button>
             <button type="button" className="btn primary" disabled={!canCommit || shipping}
               title="Commit, push and open a pull request (⌘↵)"
@@ -522,7 +552,7 @@ function NoRepository({ cwd }: { cwd: string }) {
     // `media.reveal`: this is a DIRECTORY, and the media gate admits only what a media element can
     // decode, so the button used to do nothing at all.
     <EmptyState icon="folder" title={name} path={cwd}
-      actions={<button type="button" className="btn" onClick={() => { void window.realm?.files?.reveal?.(cwd); }}>Reveal in {capabilities().fileManager}</button>}>
+      actions={<button type="button" className="btn" onClick={() => { void window.realm?.files?.reveal?.(cwd); }}><FileManagerMark fallback={null} />Reveal in {capabilities().fileManager}</button>}>
       There is no git repository here, so there is nothing to diff.
     </EmptyState>
   );

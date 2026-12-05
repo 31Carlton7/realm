@@ -14,7 +14,9 @@
  *   2. **It stops when told.** Pause takes effect on the NEXT settle, not the next repaint.
  *   3. **The prompter says so.** The strip is on screen with the objective and the turn count, and
  *      the continuation in the log is attributed rather than looking like something the user typed.
- *   4. **`/plan` and `/ask` move the session**, through the picker the user actually types into.
+ *   4. **`/plan` and `/ask` move the session**, through the picker the user actually types into, and
+ *      `/goal` puts it in Goal mode, whose next message is the objective.
+ *   5. **One mode at a time.** Plan taking the session drops the goal on the server, too.
  *
  * The goal's turns are scripted (`REALM_FAKE_SCRIPT`) to do some work each: a bare echo is a turn
  * that made no progress, and three of those in a row stop a goal by themselves — which is
@@ -196,13 +198,12 @@ async function main() {
   await c.send("Runtime.enable");
   await c.send("Page.enable");
 
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Live');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.closest('form').requestSubmit();
-    return true; })()`);
+  // The first run is a few steps of one form, each taking its defaults; it ends on its space's session.
+  await until(() => evalIn(c, `!!document.querySelector('form.onboarding')`), 30000, "first run");
+  for (let i = 0; i < 10 && await evalIn(c, `!!document.querySelector('form.onboarding')`); i++) {
+    await evalIn(c, `(document.querySelector('form.onboarding')?.requestSubmit(), true)`);
+    await sleep(1500);
+  }
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   await sleep(400);
@@ -238,19 +239,19 @@ async function main() {
   await until(async () => (await evalIn(c, `__live.mode()`)) === "build", 8000, "build mode");
   check("/build takes it back", (await evalIn(c, `__live.mode()`)) === "build");
 
-  // ── 2. /goal arms, and Enter starts it ──────────────────────────────────
+  // ── 2. /goal switches to Goal mode, and the next message starts it ──────
   await evalIn(c, `__live.type("/go")`);
   await sleep(200);
   await evalIn(c, `__live.pick("goal")`);
-  await sleep(300);
-  const armed = await evalIn(c, `document.querySelector('.composer-input').value`);
-  check("/goal arms the box rather than starting an empty goal", armed === "/goal ", { armed });
+  await until(async () => (await evalIn(c, `__live.mode()`)) === "goal", 8000, "goal mode");
+  const left = await evalIn(c, `document.querySelector('.composer-input').value`);
+  check("/goal puts the prompter in Goal mode and leaves the box empty", left === "", { left });
   check("…and nothing has been started yet", (await api.call("goals.get", { sessionId: sid })).goal === null);
 
-  await evalIn(c, `__live.type("/goal keep saying hello until I stop you")`);
+  await evalIn(c, `__live.type("keep saying hello until I stop you")`);
   await evalIn(c, `__live.enter()`);
   const goal = await until(async () => (await api.call("goals.get", { sessionId: sid })).goal, 15000, "a goal");
-  check("Enter starts the goal on what followed the command", goal.objective === "keep saying hello until I stop you", goal.objective);
+  check("Enter starts the goal on what was typed", goal.objective === "keep saying hello until I stop you", goal.objective);
 
   // ── 3. The loop closes: a settled turn starts the next one ──────────────
   const running = await until(async () => {
@@ -290,6 +291,17 @@ async function main() {
   await api.call("goals.set", { sessionId: sid, status: "complete", note: "Done." });
   await until(async () => (await evalIn(c, `__live.strip()`))?.label === "Done", 8000, "the strip to say done");
   check("a completed goal reads as finished", (await evalIn(c, `__live.strip()`)).status === "complete");
+  check("…and no longer holds Goal mode", (await evalIn(c, `__live.mode()`)) === "build");
+
+  // ── 6. One mode at a time ───────────────────────────────────────────────
+  await api.call("goals.start", { sessionId: sid, objective: "keep saying hello until I stop you", tokenBudget: null });
+  await api.call("goals.set", { sessionId: sid, status: "paused", note: null });
+  await until(async () => (await evalIn(c, `__live.mode()`)) === "goal", 8000, "goal mode again");
+  // Over the wire, as a phone moves the mode: the server drops the goal, and the window hears it.
+  await api.call("sessions.setOptions", { id: sid, permissionMode: "plan" });
+  check("Plan taking the session drops the goal", (await api.call("goals.get", { sessionId: sid })).goal === null);
+  await until(async () => (await evalIn(c, `__live.strip()`)) === null, 8000, "the strip to go");
+  check("…and the window leaves Goal mode", (await evalIn(c, `__live.mode()`)) !== "goal");
 
   const errs = c.events.filter((e) => !e.includes("Autofill"));
   check("no renderer console errors", errs.length === 0, errs.slice(0, 5));

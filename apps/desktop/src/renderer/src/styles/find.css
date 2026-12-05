@@ -24,3 +24,25 @@
   background-color: color-mix(in srgb, var(--accent) 36%, transparent); color: inherit;
   text-decoration: underline 2px var(--accent); text-underline-offset: 3px;
 }
+
+.find-scope { flex: none; }
+
+/* All sessions: the space's matching sessions hang under the bar as a popover does, over the
+   transcript rather than pushing it down, and the rows scroll inside the surface that casts the
+   shadow. */
+.find-hits {
+  position: absolute; top: calc(100% + var(--sp-1)); left: 0; right: 0; z-index: var(--z-local-floating);
+  display: flex; max-height: min(400px, 60cqh); padding: var(--sp-1);
+  background: var(--canvas); border-radius: var(--r-lg); corner-shape: var(--corner-lg); box-shadow: var(--shadow-float);
+}
+.find-hits-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.find-hit {
+  display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-0-5); padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md); corner-shape: var(--corner-md); text-align: left; color: var(--ink);
+}
+.find-hit:hover, .find-hit[aria-selected="true"] { background: var(--fill-2); }
+.find-hit-title { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; font-size: var(--t-body); font-weight: var(--t-weight-medium); }
+.find-hit-here { flex: none; font-size: var(--t-meta); font-weight: var(--t-weight-regular); color: var(--ink-3); }
+.find-hit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-hit-snippet { font-size: var(--t-small); color: var(--ink-2); }
+.find-hit-snippet mark { background: none; color: var(--ink); font-weight: var(--t-weight-medium); }

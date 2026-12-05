@@ -86,12 +86,15 @@ describe("the prompter's queue", () => {
     expect(title).not.toContain("stops the running turn");
   });
 
-  it("shows a queued message's files as the prompter's tiles, each with its name, rather than a count", async () => {
+  it("shows a queued message's files inside its row as the prompter's chips, each with its name, rather than a count", async () => {
     // THE MUTANT: the name dropped from the chip — a row of identical file glyphs says how many, not which.
     await mount([prompt("q1", "look", { attachments: [{ path: "/tmp/a.png", mime: "image/png" }, { path: "/tmp/notes.pdf", mime: "application/pdf" }] })]);
-    const files = Array.from(rows()[0]!.querySelectorAll(".queue-file"));
-    expect(files.map((f) => f.querySelector(".queue-file-name")?.textContent)).toEqual(["a.png", "notes.pdf"]);
-    expect(files.every((f) => f.querySelector(".attach-tile"))).toBe(true);
+    const files = Array.from(rows()[0]!.querySelectorAll(".queue-main > .queue-files > .queue-file"));
+    expect(files.map((f) => f.querySelector(".attachment-chip-name")?.textContent)).toEqual(["a.png", "notes.pdf"]);
+    expect(files.every((f) => f.querySelector(".attachment-chip"))).toBe(true);
+    // Between the words and the actions line, so the files read as part of the message.
+    const main = rows()[0]!.querySelector(".queue-main")!;
+    expect(Array.from(main.children).map((c) => c.className)).toEqual(["queue-text", "queue-files", "queue-foot"]);
     expect(screen.getByRole("button", { name: "Open a.png" })).toBeTruthy();
   });
 
@@ -338,10 +341,16 @@ describe("editing a queued message", () => {
 describe("what the queue says it is", () => {
   const head = () => document.querySelector(".composer-queue .queue-head")?.textContent ?? "";
 
-  it("one message: names itself, and when it goes", async () => {
+  const when = () => rows()[0]?.querySelector(".queue-foot .queue-when")?.textContent ?? "";
+
+  it("one message: says when it goes on its own last line, with no head above it", async () => {
+    // THE MUTANT: the "Queued" head back over a single message, a second line saying what the clock says.
     await mount([prompt("q1", "first")]);
-    expect(head()).toContain("Queued");
-    expect(head()).toContain("sends when this turn ends");
+    expect(document.querySelector(".composer-queue .queue-head")).toBeNull();
+    expect(when()).toBe("Sends when this turn ends");
+    // Its actions on that same line, in the card's order: Edit, Remove, Send now.
+    expect(Array.from(rows()[0]!.querySelectorAll(".queue-foot .queue-actions > button")).map((b) => b.getAttribute("aria-label") ?? ""))
+      .toEqual(["Edit queued message: first", "Remove queued message: first", "Send now"]);
     // Nothing to order, so nothing to order it with.
     expect(document.querySelector(".queue-grip")).toBeNull();
     expect(document.querySelector(".queue-up")).toBeNull();
@@ -351,7 +360,7 @@ describe("what the queue says it is", () => {
     // THE MUTANT: the head ignoring the session's state — "after this turn" with no turn to be after.
     const { store } = await mount([prompt("q1", "first")]);
     act(() => store.setState({ sessionStatus: { se1: "idle" } }));
-    expect(head()).toContain("sends when the next turn ends");
+    expect(when()).toBe("Sends when the next turn ends");
   });
 
   it("two messages: counts them and says they go in order", async () => {
@@ -359,6 +368,8 @@ describe("what the queue says it is", () => {
     expect(head()).toContain("2 queued");
     expect(head()).toContain("in order");
     expect(rows()).toHaveLength(2);
+    // The head says when for the list; no row repeats it.
+    expect(document.querySelector(".queue-when")).toBeNull();
     expect(document.querySelector(".queue-fold")).toBeNull();
   });
 

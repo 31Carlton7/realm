@@ -75,7 +75,7 @@ const REALM_ANSI: Record<Mode, readonly Oklch[]> = {
  * scheme's own iTerm2 files, bright row of base tones and all.
  *
  * Phosphor has no upstream, so it is drawn here from its own seeds, by its own rule: everything bends
- * toward the phosphor except red and yellow, which carry failure and warning.
+ * toward the phosphor except red and yellow, which carry failure and warning. Quiet is drawn here too.
  */
 export const THEME_TERMINALS: Partial<Record<ThemeName, Partial<Record<Mode, readonly string[]>>>> = {
   /* Codex's own (`--color-codex-terminal-ansi-*`, light): its ink tiers for the greys, its state
@@ -102,6 +102,8 @@ export const THEME_TERMINALS: Partial<Record<ThemeName, Partial<Record<Mode, rea
   nord: {
     dark: ["#3b4252", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#88c0d0", "#e5e9f0",
       "#596377", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#8fbcbb", "#eceff4"],
+    light: ["#3b4252", "#bf616a", "#96b17f", "#c5a565", "#81a1c1", "#b48ead", "#7bb3c3", "#a5abb6",
+      "#4c566a", "#bf616a", "#96b17f", "#c5a565", "#81a1c1", "#b48ead", "#82afae", "#eceff4"],
   },
   solarized: {
     dark: ["#073642", "#dc322f", "#859900", "#b58900", "#268bd2", "#d33682", "#2aa198", "#eee8d5",
@@ -132,6 +134,12 @@ export const THEME_TERMINALS: Partial<Record<ThemeName, Partial<Record<Mode, rea
       "#6e6a86", "#eb6f92", "#31748f", "#f6c177", "#9ccfd8", "#c4a7e7", "#ebbcba", "#e0def4"],
     light: ["#f2e9e1", "#b4637a", "#286983", "#ea9d34", "#56949f", "#907aa9", "#d7827e", "#575279",
       "#9893a5", "#b4637a", "#286983", "#ea9d34", "#56949f", "#907aa9", "#d7827e", "#575279"],
+  },
+  /* Quiet has no upstream either: its ink for the greys, Realm's light state colours, and its own
+     blue and ochre. */
+  quiet: {
+    light: ["#2b2b2b", "#e02e2a", "#00a240", "#b08a3e", "#3a83f7", "#924ff7", "#0f8f9c", "#d6d6d3",
+      "#6b6b6b", "#e02e2a", "#00a240", "#b08a3e", "#3a83f7", "#924ff7", "#0f8f9c", "#f4f4f2"],
   },
   phosphor: {
     dark: ["#1c2e22", "#ff6b6b", "#4ade80", "#f5b942", "#5eead4", "#a8f0c0", "#7dffb0", "#c9f7d8",

@@ -47,7 +47,8 @@ describe("workspace-write", () => {
     expect(p.writableRoots).toContain(realRoot(checkout));
   });
 
-  it("resolves /tmp through its symlink — the unresolved form would match nothing", () => {
+  // `/tmp` is a symlink only on macOS, where Seatbelt runs.
+  it.skipIf(process.platform !== "darwin")("resolves /tmp through its symlink — the unresolved form would match nothing", () => {
     // The single most dangerous detail in the feature: `/tmp` is a symlink to `/private/tmp`, and
     // Seatbelt matches what the kernel resolved. A writable root of `/tmp` silently allows nothing.
     const p = resolve();

@@ -137,6 +137,18 @@ describe("the invitation to turn agent sign-ins on", () => {
   });
 });
 
+describe("computer use waiting on the Accessibility grant", () => {
+  it("answers Try again or Not now, and Open Settings answers nothing", () => {
+    // THE MUTANT: Allow and Allow always on a request no click in Realm can grant.
+    const { options, decided, root } = card({ toolName: "computer_accessibility", title: "Realm needs Accessibility to use other apps", input: {} });
+    expect(labels(options)).toEqual(["Try again", "Not now"]);
+    fireEvent.click(within(root).getByRole("button", { name: "Open Settings" }));
+    expect(decided).toEqual([]);
+    fireEvent.click(options[0]!);
+    expect(decided).toEqual(["allow"]);
+  });
+});
+
 describe("the simulator input card", () => {
   it("shows the step it was raised by as the agent's intent, under a title naming the device and the session", () => {
     // One card covers the rest of the session on the device, so the step that raised it is the only

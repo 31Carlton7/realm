@@ -1,4 +1,5 @@
 import { AGENT_META, type DispatchKind, type Item } from "@realm/contracts";
+import { SearchField } from "../../components/SearchField";
 import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useApp } from "../../state/store";
@@ -211,15 +212,12 @@ export function SessionsList({ spaceId }: { spaceId: string }) {
             </label>
           ))}
         </fieldset>
-        <label className="library-search space-sessions-search">
-          <Icon name="search" size={14} />
-          <input ref={search} className="search-field" type="search" aria-label="Search sessions" placeholder="Search sessions…"
-            title="Search sessions (⌘F)" value={query} onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && query !== "") { e.preventDefault(); e.stopPropagation(); setQuery(""); }
-              if (e.key === "ArrowDown" && stops[0]) { e.preventDefault(); go(stops[0].key); }
-            }} />
-        </label>
+        <SearchField ref={search} className="space-sessions-search" aria-label="Search sessions" placeholder="Search sessions…"
+          title="Search sessions (⌘F)" value={query} onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && query !== "") { e.preventDefault(); e.stopPropagation(); setQuery(""); }
+            if (e.key === "ArrowDown" && stops[0]) { e.preventDefault(); go(stops[0].key); }
+          }} />
         <button type="button" className="btn library-add space-sessions-new" onClick={newSession} title={newChord ? `New session (${newChord})` : "New session"}>
           <Icon name="add" size={14} /> New session
         </button>

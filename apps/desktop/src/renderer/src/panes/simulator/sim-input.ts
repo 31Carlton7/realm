@@ -46,13 +46,19 @@ export class SimulatorInput {
   private closed = false;
   private retry: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private readonly url: string, private readonly onOpenChange?: (open: boolean) => void) { this.open(); }
+  constructor(
+    private readonly url: string,
+    private readonly onOpenChange?: (open: boolean) => void,
+    /** What serve-sim sends back: a screen's config, an iPhone Duo's projection, a pose's answer. */
+    private readonly onMessage?: (data: ArrayBuffer) => void,
+  ) { this.open(); }
 
   private open(): void {
     if (this.closed) return;
     const ws = new WebSocket(this.url);
     ws.binaryType = "arraybuffer";
     ws.onopen = () => this.onOpenChange?.(true);
+    ws.onmessage = (e) => { if (e.data instanceof ArrayBuffer) this.onMessage?.(e.data); };
     ws.onclose = () => {
       this.onOpenChange?.(false);
       if (this.closed) return;

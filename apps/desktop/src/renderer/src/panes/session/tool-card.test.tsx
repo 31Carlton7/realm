@@ -3,7 +3,7 @@ import { render, screen, fireEvent, cleanup, within, act } from "@testing-librar
 import { ToolCard, ToolCwd, ToolGroup, RESULT_CLAMP } from "./ToolCard";
 import { editStat, failureReason, mcpParts, statedExit, toolIcon, toolVerb } from "./tool-summary";
 import * as summaryModule from "./tool-summary";
-import { GROUP_MIN, formatDuration, formatToolRun, groupTranscript, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "./tool-group";
+import { GROUP_MIN, formatCallDuration, formatDuration, formatToolRun, groupTranscript, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "./tool-group";
 import { stampLabel, stampTitle } from "./timestamps";
 import { Transcript } from "./Transcript";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -229,7 +229,8 @@ describe("in-harness sub-agents (Claude's parent_tool_use_id)", () => {
     // did. Or keep first→last instead of min→max: tree order ends on `s2` at 5s, and a row that ticked
     // upward for five minutes would freeze at "2s" the instant it settled.
     const row = screen.getByRole("button", { name: "4 tool calls" });
-    expect(row).toHaveTextContent("Worked for 4m 59s");
+    expect(row).toHaveTextContent("Read 3 files");
+    expect(row.querySelector(".tool-time")).toHaveTextContent("4m 59s");
     expect(row).toHaveAttribute("title", "4 tools · 3 files · 4m 59s");
   });
 
@@ -241,13 +242,12 @@ describe("in-harness sub-agents (Claude's parent_tool_use_id)", () => {
     // The session's own launch is a sub-agent line, which reads the store for its Agents tab.
     render(<StoreContext.Provider value={createAppStore(fakeApi())}><ToolCard sessionStatus="running" nested={nested}
       block={{ kind: "tool", toolUseId: "task1", name: "Task", input: { description: "audit the mapper" }, result: null, ts: 0 }} /></StoreContext.Provider>);
-    // Named apart from the agent's own runs: directly under a Task row, a bare "Worked for" reads as
-    // the Task's elapsed time rather than the child's.
+    // Named apart from the agent's own runs for a screen reader: the line itself says what the child did.
     const row = screen.getByRole("button", { name: "2 sub-agent tool calls" });
-    expect(row).toHaveTextContent("Sub-agent worked for");
+    expect(row).toHaveTextContent("Running pnpm test");
     // Open while the child is still working — the one thing this treatment must not do is collapse
     // live activity out of sight.
-    expect(cards().map((c) => c.querySelector(".tool-name")!.textContent)).toEqual(["Sub-agent working", "Read", "Run"]);
+    expect(cards().map((c) => c.querySelector(".tool-name")!.textContent)).toEqual(["Sub-agent working", "Read", "Running"]);
   });
 });
 
@@ -345,7 +345,7 @@ describe("an edit's row names the file it changed, one way for every agent", () 
     expect(file!.querySelector(".tool-file-dir")!.textContent).toBe("web/lib/");
     expect(file!.querySelector(".tool-file-name")!.textContent).toBe("orgs.ts");
     // The file's mark is the row's lead glyph now, drawn once rather than beside the path as well.
-    expect(document.querySelector(".tool-status [data-glyph]")).toHaveAttribute("data-glyph", "typescript");
+    expect(document.querySelector(".tool-status [data-glyph]")).toHaveAttribute("data-glyph", "edit");
     expect(file!.querySelector("svg")).toBeNull();
     expect(file!.title).toBe("/w/app/web/lib/orgs.ts");
     expect(stat).toBe("+1");
@@ -391,10 +391,11 @@ describe("ToolGroup", () => {
     tool("t3", "Read", { file_path: "/charlie.ts" }),
   ];
 
-  it("a finished run collapses to its `Worked for` row (Ara refresh §4) and shows no cards; the counts line survives as the tooltip", () => {
+  it("a finished run collapses to one line saying what it did and shows no cards; the counts line survives as the tooltip", () => {
     render(<ToolGroup steps={steps(run)} sessionStatus="idle" />);
     const row = screen.getByRole("button", { name: "3 tool calls" });
-    expect(row).toHaveTextContent("Worked for <1s"); // all three stamps are 0 — settled, sub-second
+    expect(row).toHaveTextContent("Read 1 file, ran 2 commands");
+    expect(row.querySelector(".tool-time")).toHaveTextContent("<1s"); // all three stamps are 0 — settled, sub-second
     expect(row).toHaveAttribute("title", "3 tools · 1 file · 2 commands");
     expect(cards()).toHaveLength(0);
   });
@@ -410,15 +411,15 @@ describe("ToolGroup", () => {
       ];
       const { rerender } = render(<ToolGroup steps={steps(working)} sessionStatus="running" />);
       const row = () => screen.getByRole("button", { name: "3 tool calls" });
-      expect(row()).toHaveTextContent("Worked for 10s"); // now − first stamp, not last − first
+      expect(row().querySelector(".tool-time")).toHaveTextContent("10s"); // now − first stamp, not last − first
       act(() => { vi.advanceTimersByTime(5_000); });
-      expect(row()).toHaveTextContent("Worked for 15s"); // ticking
+      expect(row().querySelector(".tool-time")).toHaveTextContent("15s"); // ticking
       // The run settles: the label freezes on the group's own stamps and stops ticking.
       const settled = [working[0]!, working[1]!, tool("t3", "Read", { file_path: "/b" }, 98_000)];
       rerender(<ToolGroup steps={steps(settled)} sessionStatus="idle" />);
-      expect(row()).toHaveTextContent("Worked for 8s"); // 98s − 90s
+      expect(row().querySelector(".tool-time")).toHaveTextContent("8s"); // 98s − 90s
       act(() => { vi.advanceTimersByTime(5_000); });
-      expect(row()).toHaveTextContent("Worked for 8s"); // frozen
+      expect(row().querySelector(".tool-time")).toHaveTextContent("8s"); // frozen
     } finally { vi.useRealTimers(); }
   });
 
@@ -647,15 +648,18 @@ describe("the row says what the act is, not what the tool is called", () => {
     expect(row.querySelector(".tool-status [data-glyph]")).toHaveAttribute("data-glyph", "linear");
   });
 
-  it("sets a command as code and a query as quoted prose, with where it looked", () => {
+  it("sets a command and a search pattern as code, and a web query as quoted prose", () => {
     render(<>
       <ToolCard sessionStatus="idle" block={tool("t1", "Bash", { command: "pnpm test\nexit" })} />
       <ToolCard sessionStatus="idle" block={tool("t2", "Grep", { pattern: "isDelegationLine", path: "apps/desktop" })} />
+      <ToolCard sessionStatus="idle" block={tool("t3", "WebSearch", { query: "superellipse corners" })} />
     </>);
-    const [run, search] = [...document.querySelectorAll(".tool-summary")];
+    const [run, search, web] = [...document.querySelectorAll(".tool-summary")];
     expect(run).toHaveAttribute("data-form", "code");
-    expect(search).toHaveAttribute("data-form", "prose");
-    expect(search).toHaveTextContent("“isDelegationLine” in apps/desktop");
+    expect(search).toHaveAttribute("data-form", "code");
+    expect(search).toHaveTextContent(/^isDelegationLine$/);
+    expect(web).toHaveAttribute("data-form", "prose");
+    expect(web).toHaveTextContent("“superellipse corners”");
   });
 
   it("a settled call leads with what KIND of act it was — never a column of identical ticks", () => {
@@ -693,9 +697,9 @@ describe("the row's state reads without colour alone", () => {
     try {
       vi.setSystemTime(10_000);
       render(<ToolCard sessionStatus="running" block={{ ...pending("t1", "Bash", { command: "pnpm test" }), ts: 9_000 }} />);
-      expect(document.querySelector(".tool-meta")).toBeNull(); // 1s in: a number would only flicker
+      expect(document.querySelector(".tool-time")).toBeNull(); // 1s in: a number would only flicker
       act(() => { vi.advanceTimersByTime(13_000); });
-      expect(document.querySelector(".tool-meta")).toHaveTextContent(/^14s$/);
+      expect(document.querySelector(".tool-time")).toHaveTextContent(/^14s$/);
     } finally { vi.useRealTimers(); }
   });
 
@@ -706,7 +710,7 @@ describe("the row's state reads without colour alone", () => {
     expect(reason).toHaveAttribute("title", expect.stringContaining("more"));
     // Outside the expander: the body was never built.
     expect(document.querySelector(".tool-body")).toBeNull();
-    expect(document.querySelector(".tool-meta")).toHaveTextContent(/^Failed$/);
+    expect(document.querySelector(".tool-failed")).toHaveTextContent(/^Failed$/);
     expect(screen.getByRole("img", { name: "failed" })).toBeInTheDocument();
   });
 
@@ -717,7 +721,7 @@ describe("the row's state reads without colour alone", () => {
     // The stated code is the meta, so the reason line skips it to the words that explain it.
     expect(failureReason("Exit code 2\n\nsrc/a.ts: error")).toBe("src/a.ts: error");
     render(<ToolCard sessionStatus="idle" block={failed("Exit code 2\nsrc/a.ts: error")} />);
-    expect(document.querySelector(".tool-meta")).toHaveTextContent(/^exit 2$/);
+    expect(document.querySelector(".tool-failed")).toHaveTextContent(/^Failed, exit 2$/);
     expect(document.querySelector(".tool-reason")).toHaveTextContent(/^src\/a.ts: error$/);
   });
 
@@ -786,68 +790,29 @@ describe("a run's head names the work, not only how long it took", () => {
     expect(s).toMatchObject({ reads: 2, edits: 2, add: 5, del: 2, searches: 1, commands: 2, failed: 1, liveStep: null });
     render(<ToolGroup steps={steps(run())} sessionStatus="idle" />);
     const row = screen.getByRole("button", { name: "7 tool calls" });
-    expect(row.querySelector(".tool-group-work")).toHaveTextContent("· 2 reads · 2 edits +5 −2 · 1 search · 2 commands");
-    expect(row.querySelector(".tool-group-failed")).toHaveTextContent("1 failed");
+    expect(row.querySelector(".tool-group-label")).toHaveTextContent("Read 2 files, made 2 edits, searched 1 time, ran 2 commands");
+    expect(row.querySelector(".tool-failed")).toHaveTextContent("1 failed");
     // The tooltip keeps the old counts line.
     expect(row).toHaveAttribute("title", "7 tools · 4 files · 2 commands");
   });
 
-  it("keeps the failure out of the part that yields, so no width can cut it", () => {
+  it("says a failure with a glyph beside the label, so it is not colour alone", () => {
     render(<ToolGroup steps={steps(run())} sessionStatus="idle" />);
-    const failed = document.querySelector(".tool-group-failed")!;
-    // A sibling of the ellipsized work, after it — never inside it.
-    expect(failed.closest(".tool-group-work")).toBeNull();
-    expect(failed.previousElementSibling).toHaveClass("tool-group-work");
-    expect(failed.querySelector("svg")).not.toBeNull(); // a glyph, so it is not colour alone
+    const failed = document.querySelector(".tool-failed")!;
+    expect(failed.closest(".tool-group-label")).toBeNull();
+    expect(failed.querySelector("svg")).not.toBeNull();
   });
 
-  it("draws the work only as wide as the parts on its one line, so the failure follows the last count shown", async () => {
-    // jsdom has no layout: the line is staged — the first two parts on it, the rest wrapped below.
-    const rect = (r: Partial<DOMRect>) => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}), ...r }) as DOMRect;
-    const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      if (this.classList.contains("tool-group-work")) return rect({ left: 100, width: 300, top: 0 });
-      const parts = this.parentElement?.classList.contains("tool-group-work") ? [...this.parentElement.children] : null;
-      if (parts) { const i = parts.indexOf(this); return rect({ top: i < 2 ? 0 : 18, left: 100 + 80 * i, right: 100 + 80 * (i + 1) }); }
-      return rect({});
-    });
-    try {
-      render(<ToolGroup steps={steps(run())} sessionStatus="idle" />);
-      await Promise.resolve(); // fitted after the commit, before the paint
-      // THE mutant: no fit — the box keeps the width it shrank to, and "1 failed" stands a gap away.
-      expect((document.querySelector(".tool-group-work") as HTMLElement).style.maxWidth).toBe("160px");
-    } finally { spy.mockRestore(); }
-  });
-
-  it("measures every run drawn at once before it sets any of their widths, so the page is laid out once", async () => {
-    const rect = (r: Partial<DOMRect>) => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}), ...r }) as DOMRect;
-    // A read made while some run's width is already set is a read the browser lays the page out again for.
-    let staleReads = 0;
-    const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      if ([...document.querySelectorAll<HTMLElement>(".tool-group-work")].some((w) => w.style.maxWidth !== "")) staleReads++;
-      if (this.classList.contains("tool-group-work")) return rect({ left: 100, width: 300, top: 0 });
-      const parts = this.parentElement?.classList.contains("tool-group-work") ? [...this.parentElement.children] : null;
-      if (parts) { const i = parts.indexOf(this); return rect({ top: i < 2 ? 0 : 18, left: 100 + 80 * i, right: 100 + 80 * (i + 1) }); }
-      return rect({});
-    });
-    try {
-      render(<>{[1, 2, 3].map((n) => <ToolGroup key={n} steps={steps(run())} sessionStatus="idle" />)}</>);
-      await Promise.resolve();
-      const works = [...document.querySelectorAll<HTMLElement>(".tool-group-work")];
-      expect(works.map((w) => w.style.maxWidth)).toEqual(["160px", "160px", "160px"]);
-      expect(staleReads).toBe(0);
-    } finally { spy.mockRestore(); }
-  });
-
-  it("drops the parts that are zero, and says nothing of failures where there were none", () => {
-    render(<ToolGroup steps={steps([tool("r1", "Read", { file_path: "/a" }), tool("r2", "Read", { file_path: "/b" })])} sessionStatus="idle" />);
-    expect(document.querySelector(".tool-group-work")).toHaveTextContent(/^· 2 reads$/);
-    expect(document.querySelector(".tool-group-failed")).toBeNull();
+  it("names the plain count of tools when none of its calls is a read, edit, search or command", () => {
+    render(<ToolGroup steps={steps([tool("g1", "WebFetch", { url: "https://a.test" }), tool("g2", "WebFetch", { url: "https://b.test" })])} sessionStatus="idle" />);
+    expect(document.querySelector(".tool-group-label")).toHaveTextContent(/^Used 2 tools$/);
+    expect(document.querySelector(".tool-failed")).toBeNull();
   });
 
   it("while live, says the call in flight rather than the counts so far", () => {
     const live = [tool("r1", "Read", { file_path: "/w/a.ts" }), { ...tool("c1", "Bash", { command: "pnpm test" }), result: null }];
     render(<ToolGroup steps={steps(live)} sessionStatus="running" />);
-    expect(document.querySelector(".tool-group-work")).toHaveTextContent(/^· Run pnpm test$/);
+    expect(document.querySelector(".tool-group-label")).toHaveTextContent(/^Running pnpm test$/);
   });
 
   it("a run the turn ended on with a failure opens itself; one that recovered, or ended well, stays folded", () => {
@@ -879,15 +844,6 @@ describe("a run's head names the work, not only how long it took", () => {
   });
 });
 
-describe("a step in a run stands on the same lead column as every other row", () => {
-  it("the rail sits 4px left of the steps' glyphs, and a step's row is inset by exactly the rail's offset", () => {
-    render(<ToolGroup steps={steps([tool("r1", "Read", { file_path: "/a" }), { ...tool("c1", "Bash", { command: "x" }), result: null }])} sessionStatus="running" />);
-    // jsdom has no layout; the arithmetic is the stylesheet's and is held in styles.test. Here: the
-    // step cards are the ones the inset applies to.
-    for (const c of cards()) expect(c.parentElement).toHaveClass("tool-group-steps");
-  });
-});
-
 describe("a media call in flight draws the generating canvas for its kind", () => {
   it("wears the image glyph for an image, the video glyph for a video, and goes when the result lands", () => {
     const { container, rerender } = render(<ToolCard sessionStatus="running"
@@ -905,10 +861,10 @@ describe("a media call in flight draws the generating canvas for its kind", () =
     // beside the canvas's ring, two loaders for one picture.
     const { container, rerender } = render(<ToolCard sessionStatus="running" block={tool("ig_1", "image_generation", { prompt: "a logo" }, 0, false)} />);
     expect(container.querySelector(".gen-canvas")).not.toBeNull();
-    expect(container.querySelector(".tool-status")).not.toHaveAttribute("data-on");
+    expect(container.querySelector(".tool-row .spinner")).toBeNull();
     expect(screen.getByRole("button", { name: "image_generation tool call" })).toHaveTextContent("Generate image");
     rerender(<ToolCard sessionStatus="running" block={tool("c1", "Bash", { command: "pnpm test" }, 0, false)} />);
-    expect(container.querySelector(".tool-status")).toHaveAttribute("data-on");
+    expect(container.querySelector(".tool-row-meta .spinner")).not.toBeNull();
   });
 });
 
@@ -970,7 +926,7 @@ describe("a call Full access ran without asking", () => {
       unasked(tool("u1", "Bash", { command: "a" })), unasked(tool("u2", "Bash", { command: "b" })),
       tool("u3", "Bash", { command: "c" }), tool("u4", "Read", { file_path: "/d.ts" }),
     ])} sessionStatus="idle" />);
-    expect(head()).toHaveTextContent("Worked for <1s · 1 read · 3 commands, 2 ran without asking");
+    expect(head()).toHaveTextContent("Read 1 file, ran 3 commands2 ran without asking<1s");
   });
 
   it("is its own part when a call that is not a command ran unasked", () => {
@@ -978,14 +934,14 @@ describe("a call Full access ran without asking", () => {
       unasked(tool("v1", "Bash", { command: "a" })), unasked(tool("v2", "Edit", { file_path: "/e.ts", old_string: "x", new_string: "y" })),
       tool("v3", "Read", { file_path: "/f.ts" }),
     ])} sessionStatus="idle" />);
-    expect(head()).toHaveTextContent(/1 command · 2 ran without asking$/);
+    expect(head()).toHaveTextContent(/ran 1 command2 ran without asking<1s$/);
   });
 
   it("leaves a run where nothing ran unasked reading exactly as it did", () => {
     render(<ToolGroup steps={steps([
       tool("w1", "Bash", { command: "a" }), tool("w2", "Bash", { command: "b" }), tool("w3", "Read", { file_path: "/g.ts" }),
     ])} sessionStatus="idle" />);
-    expect(head().textContent).toBe("Worked for <1s · 1 read · 2 commands");
+    expect(head().textContent).toBe("Read 1 file, ran 2 commands<1s");
   });
 });
 
@@ -1010,5 +966,11 @@ describe("a simulator call's row", () => {
       expect(card.querySelector(".tool-server")!.matches(":last-child"), b.name).toBe(!b.input["bundleId"]);
       cleanup();
     }
+  });
+});
+
+describe("a call's own time", () => {
+  it("keeps the tenth while it is what tells two calls apart, then reads as the run's clock does", () => {
+    expect([20, 440, 3_200, 9_960, 14_200, 372_000].map(formatCallDuration)).toEqual(["0.1s", "0.4s", "3.2s", "10s", "14s", "6m 12s"]);
   });
 });

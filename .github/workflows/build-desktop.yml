@@ -8,13 +8,19 @@
 # (scripts/ci-changes.mjs) skips everything but Lint.
 #
 # What runs where:
-#   - every run: Lint, Typecheck, the whole suite on macOS in shards, and a build on each OS, with the
-#     tests of the platform branches on Linux and Windows.
-#   - pushes to main, runs by hand, and release branches (integration/*): the installers, kept as the
-#     artifacts realm-macOS, realm-Linux and realm-Windows. Other pull requests package an unpacked app
+#   - every run: Lint, Typecheck, the whole suite on Linux in six shards, and a build on Linux and
+#     Windows, with the tests of the platform branches.
+#   - pushes to main, runs by hand, and release branches (integration/*): the whole suite on macOS in
+#     four shards and a build on macOS, and the installers, kept as the artifacts realm-macOS,
+#     realm-Linux and realm-Windows. Other pull requests use no Mac at all, and package an unpacked app
 #     instead, which runs the same staging and electron-builder without making installers.
-#   - pushes to main and runs by hand: the whole suite on Linux and Windows, for information. Run the
-#     workflow by hand on a branch to see it there.
+#   - pushes to main and runs by hand: the whole suite on Windows, for information. Run the workflow by
+#     hand on a branch to see it there.
+#
+# Why pull requests gate on Linux: GitHub runs at most five macOS jobs at once for an account, and a
+# run that used them all queued behind every other pull request's for longer than its tests took. Linux
+# runners are free for a public repository and run twenty at once. A break only the Mac shows is caught
+# on main instead, or on a release branch before it ships.
 #
 # Runners: each job runs on the repository variable RUNNER_MACOS, RUNNER_LINUX or RUNNER_WINDOWS when it
 # is set, and on GitHub's own runner when it is not, so moving to other machines needs no edit here.
@@ -83,13 +89,32 @@ jobs:
           electron: false
       - run: pnpm -r typecheck
 
-  # The whole suite was written on a Mac — live ptys under /bin/sh, POSIX paths in fixtures — so it gates
-  # the Mac. Linux and Windows are gated on the tests that exercise their branches with the platform
-  # injected (in Build), and run the rest for information until it is made portable.
+  # Tests of macOS-only behaviour (Seatbelt, the Dock, sips, /tmp's symlink) skip off the Mac and run
+  # in the macOS shards below. Two workers, as on the Mac's three cores: the suite's waits were tuned
+  # there, and a third worker on Linux's four timed out tests that pass on their own. A test may take
+  # 15 s rather than 5: a shared runner stalls now and then, and git-heavy tests that take 1 s went
+  # past 5 s there.
+  test-linux:
+    name: Test (Linux ${{ matrix.shard }}/6)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+      - run: pnpm vitest run --shard=${{ matrix.shard }}/6 --maxWorkers=2 --testTimeout=15000
+
   test:
     name: Test (macOS ${{ matrix.shard }}/4)
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.desktop == 'true' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/'))
     runs-on: ${{ vars.RUNNER_MACOS || 'macos-latest' }}
     timeout-minutes: 30
     # Four shards and Build (macOS) are five Mac jobs, as many as GitHub runs at once for an account on any
@@ -117,9 +142,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: Linux, runner: "${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}", shards: 3, shard: 1 }
-          - { os: Linux, runner: "${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}", shards: 3, shard: 2 }
-          - { os: Linux, runner: "${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}", shards: 3, shard: 3 }
           - { os: Windows, runner: "${{ vars.RUNNER_WINDOWS || 'windows-latest' }}", shards: 6, shard: 1 }
           - { os: Windows, runner: "${{ vars.RUNNER_WINDOWS || 'windows-latest' }}", shards: 6, shard: 2 }
           - { os: Windows, runner: "${{ vars.RUNNER_WINDOWS || 'windows-latest' }}", shards: 6, shard: 3 }
@@ -137,15 +159,16 @@ jobs:
     name: Build (${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.os == 'macOS' && (vars.RUNNER_MACOS || 'macos-latest') || matrix.os == 'Linux' && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_WINDOWS || 'windows-latest') }}
     timeout-minutes: 30
+    # The runner and the dist script are worked out from the OS rather than listed with `include`: an
+    # include entry whose OS was excluded would come back as a job of its own.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: macOS, runner: "${{ vars.RUNNER_MACOS || 'macos-latest' }}", dist: dist }
-          - { os: Linux, runner: "${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}", dist: "dist:linux" }
-          - { os: Windows, runner: "${{ vars.RUNNER_WINDOWS || 'windows-latest' }}", dist: "dist:win" }
+        os: [macOS, Linux, Windows]
+        exclude:
+          - os: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/')) && 'none' || 'macOS' }}
     env:
       INSTALLERS: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/') }}
     steps:
@@ -175,7 +198,7 @@ jobs:
 
       - name: Package (unsigned)
         if: env.INSTALLERS == 'true'
-        run: pnpm --filter @realm/desktop ${{ matrix.dist }}
+        run: pnpm --filter @realm/desktop ${{ matrix.os == 'macOS' && 'dist' || matrix.os == 'Linux' && 'dist:linux' || 'dist:win' }}
 
       - name: Package (unpacked)
         if: env.INSTALLERS != 'true'

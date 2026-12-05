@@ -1,6 +1,6 @@
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { AGENT_META, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, sessionEvent, type UserCommand, type TurnChanges } from "@realm/contracts";
+import { AGENT_META, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, holdsGoalMode, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, sessionEvent, type UserCommand, type TurnChanges } from "@realm/contracts";
 
 /** A stable empty list for the commands selector. A fresh `[]` in the selector is a new reference on
  *  every render, which is how a zustand subscription turns into a render loop. */
@@ -74,12 +74,13 @@ export function SessionMeta({ item }: { item: Item }) {
 }
 
 /** What each mode's `/`-command says in the picker. The ids ARE the mode ids — `/plan`, `/ask`,
- *  `/build` — because a command is typed from memory and the word it is named after is the word on
- *  the chip. */
-const MODE_COMMAND: Record<SessionMode, { label: string; hint: string; icon: "tool" | "plan" | "search" }> = {
+ *  `/build`, `/goal` — because a command is typed from memory and the word it is named after is the
+ *  word on the chip. */
+const MODE_COMMAND: Record<SessionMode, { label: string; hint: string; icon: "tool" | "plan" | "search" | "target" }> = {
   build: { label: "Build", hint: "Read, write and run — the usual way", icon: "tool" },
   plan: { label: "Plan", hint: "Work out an approach without changing anything", icon: "plan" },
   ask: { label: "Ask", hint: "Questions only — no edits, no commands", icon: "search" },
+  goal: { label: "Goal", hint: "Work towards an objective across turns", icon: "target" },
 };
 
 /**
@@ -250,9 +251,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const agentsBeside = useApp((s) => visibleAgentsSession(s) === id);
   const retryDelegationReports = useApp((s) => s.retryDelegationReports);
   const interruptSession = useApp((s) => s.interruptSession);
-  const cleanDictation = useApp((s) => s.cleanDictation);
   const appStore = useAppStore();
-  const dictation = useMemo(() => (capabilities().dictation ? desktopDictation({ clean: cleanDictation, microphone: () => appStore.getState().voicePrefs.microphone }) : null), [cleanDictation, appStore]);
+  const dictation = useMemo(() => (capabilities().dictation ? desktopDictation(() => appStore.getState().voicePrefs.microphone) : null), [appStore]);
   const queued = useApp((s) => s.sessionQueues[id]);
   const queueTurn = useApp((s) => s.queueTurns[id] ?? null);
   const midTurnMode = useApp((s) => s.midTurnMode);
@@ -467,6 +467,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const refreshCliStatus = useApp((s) => s.refreshCliStatus);
   const cliRow = session ? cliStatus.find((r) => r.kind === session.agentKind) : undefined;
   const openDiff = useApp((s) => s.openDiff);
+  const openDiffAt = useApp((s) => s.openDiffAt);
   const exportSession = useApp((s) => s.exportSession);
   const shareSession = useApp((s) => s.shareSession);
   const submitKey = useApp((s) => s.submitKey);
@@ -546,6 +547,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // a failure leaves `modelInfo` empty — which the picker renders as rows without prices.
   useEffect(() => { run(() => refreshModelCatalog()); }, [refreshModelCatalog, run]);
   const goal = useApp((st) => st.goals[id]) ?? null;
+  const goalArmed = useApp((st) => st.goalArmed[id] === true);
   const refreshGoal = useApp((st) => st.refreshGoal);
   // Seeded once per pane: the store only hears about a goal when it CHANGES, and a pane opened onto
   // a session whose objective was set last week has missed every event that ever carried it.
@@ -628,12 +630,14 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     [transcript.blocks]);
   useEffect(() => { if (loggedApps) ensureIcons(loggedApps.split("\n")); }, [loggedApps, ensureIcons]);
 
+  const space = spaces.find((s) => s.id === session?.spaceId);
+  const cardSpace = useMemo(() => (space ? { name: space.name, color: space.color, icon: space.icon } : null), [space?.name, space?.color, space?.icon]);
+
   /* EVERY hook is above this line, and that is load-bearing rather than tidy: an early return with
      hooks below it renders a different NUMBER of hooks depending on whether the session row has
      loaded, which React answers by throwing (#310) — and since this pane is mounted at boot, the
      throw takes the whole window down to a blank screen. */
   if (!session) return <div className="pane-placeholder muted">Loading session…</div>;
-  const space = spaces.find((s) => s.id === session.spaceId);
   /* What the empty session's greeting names, and links to the space's page: the space, when the
      session works in the space's own folder; otherwise the checkout it works in, by its folder name,
      because that is the place the next message runs. The environment's kind says which when it has
@@ -696,21 +700,21 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
        entering one — a `/plan` with no `/build` is a door that only opens one way.
        What the user typed after the command stays in the box: `/plan look at the auth code` sets
        the mode and leaves the sentence ready to send. */
-    ...offeredModes(session.agentKind, acpModes).map((m): SlashCommand => ({
+    ...offeredModes(session.agentKind, acpModes).map((m): SlashCommand => m === "goal" ? {
+      /* `/goal` on its own switches to Goal mode, and the next message is the objective.
+         `/goal <objective>` and Enter starts the goal at once, the objective being its first turn. */
+      id: m, label: MODE_COMMAND[m].label, hint: MODE_COMMAND[m].hint, icon: MODE_COMMAND[m].icon,
+      takesArgument: true,
+      onBare: () => run(() => setSessionMode(id, "goal")),
+      /* No empty-objective guard here, deliberately: both callers already refuse one — the picker
+         calls `onBare` instead, and Enter returns without calling this — and the server refuses an
+         empty objective with a sentence. A third check would be a branch no test could reach, which
+         is a branch nobody can be sure still works. */
+      run: (rest) => run(async () => { await setSessionMode(id, "goal"); await startGoal(id, rest.trim()); }),
+    } : {
       id: m, label: MODE_COMMAND[m].label, hint: MODE_COMMAND[m].hint, icon: MODE_COMMAND[m].icon,
       run: () => run(() => setSessionMode(id, m)),
-    })),
-    {
-      /* Goal mode. The objective is the argument, and it is also the first turn — `/goal` on its own
-         has nothing to pursue, so it arms the box instead of starting an empty goal. */
-      id: "goal", label: "Set a goal", hint: "Work towards an objective across turns", icon: "target",
-      takesArgument: true,
-      /* No empty-objective guard here, deliberately: both callers already refuse one — the picker
-         arms the box instead of running, and Enter returns without calling this — and the server
-         refuses an empty objective with a sentence. A third check would be a branch no test could
-         reach, which is a branch nobody can be sure still works. */
-      run: (rest) => run(() => startGoal(id, rest.trim())),
-    },
+    }),
     {
       id: "export", label: "Export session", hint: "Save this transcript as Markdown", icon: "download",
       run: () => run(() => exportSession(id)),
@@ -765,8 +769,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       data-dropping={fileDrop.dropping || undefined} {...(peek ? {} : fileDrop.handlers)}>
       {ready ? <OnboardingArt src={readyArt} ready />
         : !peek && <SessionBackdrop sessionId={id} hero={hero} shown={visible} />}
-      <FindBar itemId={item.id} paneRef={paneRef} />
-      <Transcript transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
+      <FindBar itemId={item.id} sessionId={id} spaceId={session.spaceId} paneRef={paneRef} />
+      <Transcript space={cardSpace} transcript={shownTranscript} landing={landing} sessionStatus={status} visible={visible} focused={focused} cwd={session.cwd} track teammates={spaceTeammates}
         saved={savedSeqs} onSave={onSaveTurn} reveal={promptFor} onRevealed={promptTaken} onEarlier={onEarlier}
         onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
         // A plan, or an answer, handed to other models: this session's Agents tab, with it as the work.
@@ -778,6 +782,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         mode={sessionModeOf(session.permissionMode)}
         eggs={easterEggs} packLabels={packLabels}
         onPath={(p, at) => setPathMenu({ path: p, at })} checkout={checkout} turnEditing={turnEditing}
+        onOpenChanges={(path) => run(() => openDiffAt(session.environmentId, path))}
         onQuote={(text) => setQuote((q) => ({ text, n: (q?.n ?? 0) + 1 }))}
         sends={sends}
         // Keyed by SESSION, not by pane: a space switch tears this pane down and rebuilds it, and
@@ -795,6 +800,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
         : install && !ready ? install
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
+            teammate={teammate}
             placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The review keeps running." : repliedAfterResults ? "Reply" : undefined}
             onOpenDiff={() => run(() => openDiff(session.environmentId))}
             attachments={attachments}
@@ -883,7 +889,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             hero={hero} workingSince={visible ? transcript.run?.startedAt ?? null : null} spaceName={space?.name ?? "this space"} spaceIcon={space?.icon} spaceColor={space?.color} place={place}
             promptHint={waitingOnGroup || repliedAfterResults ? null : hint} usage={transcript.usage} slashCommands={slashCommands}
             packGreetings={packGreetings}
-            goalActive={goal?.status === "active"}
+            goalMode={goalArmed ? "armed" : holdsGoalMode(goal) ? "held" : null}
+            onStartGoal={(objective) => run(() => startGoal(id, objective))}
             goal={<GoalStrip goal={goal}
               onPause={() => run(() => setGoalStatus(id, "paused", "You paused it."))}
               onResume={() => run(() => resumeGoal(id))}

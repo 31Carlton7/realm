@@ -15,8 +15,13 @@ import { effortOptions, modelLabel, type EffortChoice, type EffortOptions } from
 export type ProbeRow = MethodResult<"agents.probe">[number];
 
 /** What a session's own handshake said that its options read: the model its agent runs, its own
- *  reasoning levels where they are a session setting, and the modes an ACP agent named. */
-export type InitFacts = { model?: string; efforts?: EffortChoice[]; defaultEffort?: string; availableModes?: AcpSessionMode[] };
+ *  reasoning levels where they are a session setting, the modes an ACP agent named, and whether a
+ *  Claude model can run Ultra. */
+export type InitFacts = {
+  model?: string; efforts?: EffortChoice[]; defaultEffort?: string; availableModes?: AcpSessionMode[];
+  /** Claude's answers about Ultra: whether this model can run it, and whether it is running. */
+  ultracodeAvailable?: boolean; ultracodeApplied?: boolean;
+};
 
 export type OptionsInput = {
   /** This agent's row of the Mac's probe, or null when none answered in time. */
@@ -101,7 +106,9 @@ export function agentOptions(kind: AgentKind, input: OptionsInput, pinned: strin
   return {
     kind, name: AGENT_META[kind].label, mark: AGENT_META[kind].icon, ...availability(input.probe), models,
     efforts: own?.levels ?? [], ...(own && own.levels.length > 0 ? { defaultEffort: own.defaultId } : {}),
-    modes: offeredModes(kind, input.init?.availableModes).map((id) => ({ id, label: SESSION_MODES.find((m) => m.id === id)!.label })),
+    // Not Goal yet: the phone sets a goal from its own sheet, and a mode it cannot draw would be
+    // offered back to it as Build.
+    modes: offeredModes(kind, input.init?.availableModes).filter((id) => id !== "goal").map((id) => ({ id, label: SESSION_MODES.find((m) => m.id === id)!.label })),
     permissions: AGENT_SUPPORTS_PERMISSION_MODES[kind] ? PERMISSION_MODES.map(({ id, label }) => ({ id, label })) : [],
     steerNote: steerNote(kind),
   };

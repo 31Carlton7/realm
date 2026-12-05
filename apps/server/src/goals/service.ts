@@ -1,5 +1,5 @@
 import {
-  goalBudgetPrompt, goalContinuationPrompt, goalToolWireName, MAX_GOAL_TOKEN_BUDGET, parseGoalSentinel, RESUMABLE_GOAL_STATUSES,
+  goalBudgetPrompt, goalContinuationPrompt, goalToolWireName, holdsGoalMode, MAX_GOAL_TOKEN_BUDGET, parseGoalSentinel, RESUMABLE_GOAL_STATUSES,
   type Goal, type GoalStatus, type SessionEventOf,
 } from "@realm/contracts";
 import type { RpcServer } from "../rpc/server";
@@ -35,6 +35,9 @@ export type GoalServiceDeps = {
   /** Send a turn on this session, as a user message. Returns when the message is accepted, not when
    *  the turn ends — this is the start of the work, not the work. */
   deliver: (sessionId: string, text: string, tag: string) => Promise<void>;
+  /** Take the session out of Plan or Ask onto Build's permission, before a goal's turn goes out.
+   *  Goal mode works, so it cannot run read-only. Absent in tests that never set a mode. */
+  leaveReadOnly?: (sessionId: string) => Promise<void>;
   /** Whether anything the user typed is still waiting to go out on this session. */
   queued: (sessionId: string) => boolean;
   /** Throw away this session's goal turns still waiting in its queue. Called when the goal stops:
@@ -126,6 +129,7 @@ export class GoalService {
     const goal = this.d.goals.start({ sessionId, objective: text, tokenBudget });
     this.forgetTurns(sessionId);
     this.publish(goal);
+    await this.d.leaveReadOnly?.(sessionId);
     // Before the turn goes out, so it is planned against a list that has the goal tools in it.
     await this.d.notifyTools?.(sessionId);
     await this.d.deliver(sessionId, text, "goal-start");
@@ -164,9 +168,16 @@ export class GoalService {
     // A resume is a fresh audit, the same way it is for the agent's own blocked count.
     this.forgetTurns(sessionId);
     this.publish(next);
+    await this.d.leaveReadOnly?.(sessionId);
     await this.d.notifyTools?.(sessionId);
     await this.d.deliver(sessionId, this.continuation(sessionId, next), "goal-continuation");
     return next;
+  }
+
+  /** Plan or Ask took the session. One mode at a time, so an unfinished goal is dropped as Drop
+   *  would drop it; a finished one is history and stays. */
+  leaveGoalMode(sessionId: string): void {
+    if (holdsGoalMode(this.d.goals.get(sessionId))) this.clear(sessionId);
   }
 
   /** Drop it. The row goes: an objective nobody is pursuing is not state, it is litter. */

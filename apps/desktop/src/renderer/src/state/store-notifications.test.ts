@@ -93,6 +93,15 @@ describe("store — the desktop (OS) hop", () => {
     expect(api.data.shownNotifications).toHaveLength(1);
   });
 
+  it("hands main the request to answer when the server says the notification can answer it", async () => {
+    // THE MUTANT: `answerable` dropped on the way, and the notification only ever opens the session.
+    const { api, store } = await boot();
+    store.getState().applyNotificationsChanged({ notification: notification("np", { category: "permission", sessionId: "se1", refId: "r1" }), unread: 1, answerable: true });
+    store.getState().applyNotificationsChanged({ notification: notification("nq", { category: "permission", sessionId: "se1", refId: "q1" }), unread: 2 });
+    await tick();
+    expect(api.data.shownNotifications.map((n) => [n.id, n.answer ?? null])).toEqual([["np", { sessionId: "se1", requestId: "r1" }], ["nq", null]]);
+  });
+
   it("THE window-vs-pane mutant: a settle on the FOCUSED pane is auto-read and STILL toasts", async () => {
     // Gating the toast on the read bit would inherit the auto-read's blind spot exactly backwards —
     // a turn finishing while its pane is focused but Realm is behind another app is the single case

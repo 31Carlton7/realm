@@ -1,4 +1,4 @@
-import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type DelegationGroup } from "@realm/contracts";
+import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type TurnDeliverables, type DelegationGroup } from "@realm/contracts";
 import { questionOf } from "@realm/view";
 
 export type PlanStep = NonNullable<SessionEventPayload<"plan">["steps"]>[number];
@@ -30,7 +30,8 @@ export type Block =
    *  absent throughout, so those transcripts nest nothing and read exactly as before. */
   /** `background` is set only on a call that launched a BACKGROUND sub-agent: `running` from the
    *   moment the launch result lands, `stopped` when the harness notifies. Absent on every ordinary
-   *   call, including a blocking sub-agent — whose "still going" is simply `result === null`. */
+   *   call, including a blocking sub-agent — whose "still going" is simply `result === null`.
+   *   `cutOff`: it stopped without finishing — the agent was stopped, or its process ended under it. */
   /** `toolKind` and `paths` are an ACP call's own account of itself (the `tool_call` event's `kind`
    *  and `paths`) — absent for every other agent, whose tool names say both. */
   /** `view` is the view an MCP server drew for this call (MCP Apps), carried by its result — absent
@@ -38,7 +39,7 @@ export type Block =
   /** `ranUnasked`: the agent's CLI asked about this call and Full access said Allow without a card
    *   (`permission_response.fullAccess`). Absent on every call nobody was asked about, and on every
    *   call a person answered. */
-  | { kind: "tool"; toolUseId: string; name: string; input: Record<string, unknown>; parentToolUseId?: string; result: { content: string; isError: boolean } | null; background?: "running" | "stopped";
+  | { kind: "tool"; toolUseId: string; name: string; input: Record<string, unknown>; parentToolUseId?: string; result: { content: string; isError: boolean; patch?: string } | null; background?: "running" | "stopped"; cutOff?: true;
       /** When the call stopped working: its result landing, or — for a background agent — the stop
        *  notification, which comes minutes after the result. What a finished sub-agent's elapsed
        *  time is measured to. */
@@ -82,7 +83,7 @@ export type Block =
    * agent with nothing. Written when a session that held a provider session id came back without it —
    * the provider was asked to continue and declined, or the build could not be asked at all.
    */
-  | { kind: "design_edit"; label: string; ts: number }
+  | { kind: "design_edit"; label: string; element?: { name: string; selector: string }; file?: string; changes?: { prop: string; from?: string; to: string }[]; ts: number }
   | { kind: "context_reset"; note: string; reason: "declined" | "unsupported"; ts: number }
   /**
    * A teammate's access changed from inside a chat (`access_changed`): the Lead's `team_set_access`,
@@ -213,6 +214,9 @@ export type Transcript = {
   /** The media each turn left on disk (`files_made`), keyed the same way and for the same reason as
    *  `changes`. Nothing draws it yet; the documents home counts it to know the index has moved. */
   made?: Record<number, FilesMade>;
+  /** The ranked files each turn left (`turn_deliverables`), keyed like `changes`: the "Made in this
+   *  turn" row under the turn reads it. */
+  deliverables?: Record<number, TurnDeliverables>;
   /** Set while the log's start is still on the server. A long session opens on its newest turns and
    *  reads further back as the reader goes there (`prependTranscript`). Absent once — or because — it
    *  holds everything. */
@@ -414,7 +418,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return ahead ? { ...t, blocks, allowedAhead: t.allowedAhead!.filter((id) => id !== e.payload.toolUseId) } : { ...t, blocks };
     }
     case "tool_result": {
-      const settle = (b: ToolBlock): ToolBlock => ({ ...b, result: { content: e.payload.content, isError: e.payload.isError }, ...(e.payload.view ? { view: e.payload.view } : {}),
+      const settle = (b: ToolBlock): ToolBlock => ({ ...b, result: { content: e.payload.content, isError: e.payload.isError, ...(e.payload.patch ? { patch: e.payload.patch } : {}) }, ...(e.payload.view ? { view: e.payload.view } : {}),
         // Never over a background agent's stop, which can land first: that is when it really ended.
         ...(b.endedAt === undefined ? { endedAt: e.ts } : {}) });
       const i = findLast(blocks, (b) => b.kind === "tool" && b.toolUseId === e.payload.toolUseId);
@@ -435,7 +439,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       // those arrive naming a real `tool_use_id` — the Bash call's. Marking that block `stopped`
       // would be recording an agent's end on a call that never had an agent behind it.
       const settle = (b: ToolBlock): ToolBlock => e.payload.status === "stopped" && b.background !== "running" ? b
-        : { ...b, background: e.payload.status, ...(e.payload.status === "stopped" ? { endedAt: e.ts } : {}) };
+        : { ...b, background: e.payload.status, ...(e.payload.status === "stopped" ? { endedAt: e.ts } : {}), ...(e.payload.outcome === "stopped" ? { cutOff: true as const } : {}) };
       const i = findLast(blocks, (b) => b.kind === "tool" && b.toolUseId === e.payload.toolUseId);
       const b = i >= 0 ? blocks[i] : undefined;
       if (!b || b.kind !== "tool") return settleEarlierAgent(t, e.payload.toolUseId, settle);
@@ -492,7 +496,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
         { kind: "handoff", from: e.payload.from, to: e.payload.to, note: e.payload.note, attempt: e.payload.attempt,
           ...(e.payload.summaryPath ? { summaryPath: e.payload.summaryPath } : {}), ts: e.ts }] };
     case "design_edit":
-      return { ...t, blocks: [...blocks, { kind: "design_edit", label: e.payload.label, ts: e.ts }] };
+      return { ...t, blocks: [...blocks, { kind: "design_edit", label: e.payload.label, element: e.payload.element, file: e.payload.file, changes: e.payload.changes, ts: e.ts }] };
     case "context_reset":
       return { ...t, blocks: [...dropPending(blocks),
         { kind: "context_reset", note: e.payload.note, reason: e.payload.reason, ts: e.ts }] };
@@ -543,7 +547,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
     case "files_made":
       return { ...t, made: { ...t.made, [e.payload.settledAt]: e.payload } };
     case "turn_deliverables":
-      return t;
+      return { ...t, deliverables: { ...t.deliverables, [e.payload.settledAt]: e.payload } };
     case "feedback": {
       const { [e.payload.messageId]: _prev, ...rest } = t.feedback;
       return { ...t, feedback: e.payload.rating ? { ...rest, [e.payload.messageId]: e.payload.rating } : rest };

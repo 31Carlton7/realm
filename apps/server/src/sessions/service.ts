@@ -1,11 +1,11 @@
-import { designContext, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
+import { designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { ENGINE_IDLE_MINUTES_DEFAULT, ENGINE_IDLE_MINUTES_KEY, AGENT_MEMORY_CHANNEL, AGENT_SESSION_RESUME, AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_PERMISSION_MODE_KEY, DIRECTORY_MIME, MAC_SKILL_ID, MAX_ATTACHMENT_BYTES, MID_TURN_MODE_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, defaultModelKey, readModelDefaults, PERMISSION_MODES, PERSISTED_EVENT_TYPES, TURN_CHANGES_MAX_FILES, TURN_MEDIA_MAX, artifactsFromEvent, SkillIdSchema, elementChipToken, elementContext, fastSupportKey, handoffContextKey, isImageMime, isSecretPath, macSkillContext, mentionRefContext, moveFailedSentence, mimeForPath, newId, readEffortSupport, readFastSupport, sessionRefContext, keepLiveChips, keepLiveRefs, resolveMidTurnMode, scanMentions, sessionEvent, steerInterrupts, stripMentionAts, type AgentKind, type Attachment, type ElementChip, type Environment, type MentionRef, type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove, type SessionRef, type TabRef, type QueuedPrompt, type QueueTurn, type Session, type SessionEvent, type SessionEventPayload, type StoredSessionEvent, type StreamedMessage, type AskAnswers, type AskCard } from "@realm/contracts";
 import { CODEX_SANDBOX_REFUSAL, RestartRequiredError, runsInFullAccess, type AdapterRegistry, type AgentAdapter, type AgentHandle, type PermissionDecision, type ProbeResult, type SkillMention, type UserMessage } from "@realm/adapters";
 import type { Db } from "../db/database";
-import { ASKS_IN_FULL_ACCESS, RUN_LABEL_POOL_VERSION, fullAccessAllows, fullAccessLogLine } from "@realm/contracts";
+import { ASKS_IN_FULL_ACCESS, RUN_LABEL_POOL_VERSION, fullAccessAllows, fullAccessLogLine, isReadOnlyMode } from "@realm/contracts";
 import type { RpcServer } from "../rpc/server";
 import type { ItemsStore } from "../store/items";
 import type { ProjectsStore } from "../store/projects";
@@ -34,7 +34,7 @@ import type { MemoryService } from "../memory/service";
 import { indexQuery } from "../memory/context-budget";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import { sandboxWrapFor, type SpawnWrap } from "../sandbox/spawn-wrap";
-import type { AppViewRef, MemorySources } from "@realm/contracts";
+import type { AlwaysScope, AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
 import { MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, type MadeFile } from "./turn-media";
 import { turnDeliverables } from "./turn-deliverables";
@@ -200,6 +200,7 @@ export class SessionService {
   private designWakes = new Map<string, boolean>();
   private designEdits = new Map<string, {
     checkpoint: Checkpoint; startedAt: number; targetFile: string | null; model: string | null; finishing: boolean;
+    element: { name: string; selector: string };
   }>();
 
   /** Sessions a message has been written into since their last settle. Recorded as the message goes
@@ -397,6 +398,8 @@ export class SessionService {
       onUsage(sessionId: string, reading: SessionEventPayload<"usage">): void;
       onError(sessionId: string): void;
       onSettled(sessionId: string, opts: { interrupted: boolean; queuedNext?: boolean; turn?: SettledTurn }): Promise<unknown>;
+      /** The session went into Plan or Ask, which ends Goal mode. */
+      leaveGoalMode?(sessionId: string): void;
     };
     /** The views MCP servers draw for tool calls (`apps/views.ts`): told every call the agent
      *  reports, and asked, when its result arrives, for the view that call drew. Optional — without
@@ -642,7 +645,7 @@ export class SessionService {
       const checkpoint = await checkpoints.startDesign(session, prompt);
       const init = this.d.events.lastOfType(id, "init");
       this.designEdits.set(id, {
-        checkpoint, targetFile: element.source?.file ?? null, startedAt: Date.now(),
+        checkpoint, targetFile: element.source?.file ?? null, element: { name: designElementName(element.selector), selector: element.selector }, startedAt: Date.now(),
         model: session.model ?? (init?.type === "init" ? init.payload.model : null), finishing: false,
       });
       await this.send(id, { text: prompt, attachments: [], byPerson: true, designEdit: true, note: designContext(element) }, "queue");
@@ -711,7 +714,10 @@ export class SessionService {
     edit.finishing = true;
     try {
       if (await this.designCheckpoints().finishDesign(edit.checkpoint.id)) {
-        this.onEvent(id, sessionEvent("design_edit", { checkpointId: edit.checkpoint.id, label: edit.checkpoint.label }));
+        this.onEvent(id, sessionEvent("design_edit", {
+          checkpointId: edit.checkpoint.id, label: edit.checkpoint.label, element: edit.element,
+          ...(edit.targetFile ? { file: edit.targetFile } : {}),
+        }));
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -1493,7 +1499,7 @@ export class SessionService {
     this.d.failover?.cancel(id);
     await this.live.get(id)?.handle.interrupt();
   }
-  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process"): void {
+  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void {
     this.get(id);
     // A masked answer is remembered BEFORE it goes anywhere, so the first event to quote it back — the
     // agent's tool result, often the very next thing on the wire — already finds it scrubbed.
@@ -1510,7 +1516,7 @@ export class SessionService {
     }
     const l = this.live.get(id);
     if (!l) throw new RpcError("SESSION_NOT_LIVE", "the agent is not running; the request is stale (send a message to resume)");
-    l.handle.respondPermission(requestId, decision, answers);
+    l.handle.respondPermission(requestId, decision, answers, scope);
   }
 
   /**
@@ -1598,6 +1604,7 @@ export class SessionService {
     }
     // A lead's children run in its mode; lowering it lowers them, before this returns.
     if (o.permissionMode !== undefined) await this.d.browserAgents?.modeSet?.(id, o.permissionMode);
+    if (o.permissionMode !== undefined && isReadOnlyMode(o.permissionMode)) this.d.goals?.leaveGoalMode?.(id);
     return s;
   }
 
@@ -1761,9 +1768,11 @@ export class SessionService {
       updated = this.d.sessions.moveToSpace(id, spaceId, env.id, null);
       const item = this.d.items.findByRefId(id);
       if (item) this.d.items.moveToSpace(item.id, spaceId);
-      // Its Agents tab is a view of this session and goes where the session goes.
-      const tab = this.d.items.findTab(id);
-      if (tab) this.d.items.moveToSpace(tab.id, spaceId);
+      // Its Agents and Outputs tabs are views of this session and go where the session goes.
+      for (const kind of ["agents", "outputs"] as const) {
+        const tab = this.d.items.findTab(id, kind);
+        if (tab) this.d.items.moveToSpace(tab.id, spaceId);
+      }
       // The hidden terminal item and its row follow the session, or the destination would own a
       // session whose terminal the ORIGIN space's deletion would kill.
       if (term && keepTerminal) { this.d.items.moveToSpace(term.id, spaceId); this.d.terminals.moveToSpace(term.refId, spaceId); }
@@ -2118,9 +2127,11 @@ export class SessionService {
     if (term) this.closeTerminalItem(term.refId);
     const item = this.d.items.findByRefId(id);
     if (item) this.d.items.delete(item.id);
-    // …and its Agents tab, which is a view of nothing once the session is gone.
-    const tab = this.d.items.findTab(id);
-    if (tab) this.d.items.delete(tab.id);
+    // …and its Agents and Outputs tabs, which are views of nothing once the session is gone.
+    for (const kind of ["agents", "outputs"] as const) {
+      const tab = this.d.items.findTab(id, kind);
+      if (tab) this.d.items.delete(tab.id);
+    }
     this.d.sessions.delete(id);
     this.d.rpc.broadcast("items.changed", { spaceId: s.spaceId });
   }
@@ -2281,8 +2292,11 @@ export class SessionService {
   /** Realm sent this turn without a `user_message` of its own: a retry or a handoff's re-send. */
   private noteRealmTurn(id: string): void { this.realmTurn.add(id); }
 
-  /** The engine is gone, and everything it was holding went with it. */
+  /** The engine is gone, and everything it was holding went with it. A background agent lives in the
+   *  engine's process, so it will never report its own stop: it is recorded here instead. At shutdown
+   *  the next boot records it (`markStaleOnBoot`). */
   private forgetHeld(id: string): void {
+    if (!this.closing) for (const toolUseId of this.background.get(id) ?? []) this.publishServerEvent(id, sessionEvent("background_task", { toolUseId, status: "stopped", outcome: "stopped" }));
     this.background.delete(id);
     this.crons.delete(id);
     this.wakeups.delete(id);
@@ -2348,6 +2362,10 @@ export class SessionService {
       // agent was working — not now, which would count the hours the app was shut down.
       if (s.status === "running" || s.status === "waiting_permission") {
         this.persist(s.id, sessionEvent("status", { status: "idle" }, lastRealTs ?? Date.now()));
+      }
+      // A background agent the log still has running died with the app that ran it.
+      for (const toolUseId of this.d.events.openBackgroundTasks(s.id)) {
+        this.persist(s.id, sessionEvent("background_task", { toolUseId, status: "stopped", outcome: "stopped" }, lastRealTs ?? Date.now()));
       }
       const resumable = s.status === "running" || s.status === "waiting_permission" || (s.status === "ended" && s.providerSessionId !== null);
       if (resumable) this.d.sessions.update({ id: s.id, status: "idle" });

@@ -88,6 +88,8 @@ final class AppModel {
     var memoryChanges = 0
     /// Settings, in its sheet over Home.
     var settingsShown = false
+    /// What's new, on the first launch of each version.
+    var whatsNewShown = false
     var pairing: PairingStatus = .idle
     /// Spaces' own pictures, by space, once fetched: `space.icon` is asked once per space a run.
     private(set) var spacePictures: [String: UIImage] = [:]
@@ -305,6 +307,9 @@ final class AppModel {
     func launch() async {
         guard !launched, !LaunchOptions.hostingUnitTests else { return }
         launched = true
+        #if DEBUG
+        if LaunchOptions.whatsNew { whatsNewShown = true }
+        #endif
         UNUserNotificationCenter.current().setNotificationCategories(NotificationKinds.categories)
         Task { await activities.endLeftovers() }
         guard restoreIdentity(), restorePairedMac() else { return }
@@ -320,11 +325,18 @@ final class AppModel {
         if store.pairedMac != nil {
             connect()
             registerForPushes()
+            if WhatsNew.isUnseen(WhatsNew.appVersion) { whatsNewShown = true }
         }
         if let session = pendingSession ?? LaunchOptions.openSession {
             pendingSession = nil
             show(session: session)
         }
+    }
+
+    /// Closes What's new and marks this version's notes seen.
+    func closeWhatsNew(defaults: UserDefaults = .standard) {
+        whatsNewShown = false
+        WhatsNew.markSeen(WhatsNew.appVersion, in: defaults)
     }
 
     /// Loads this phone's keys, making them on first launch.

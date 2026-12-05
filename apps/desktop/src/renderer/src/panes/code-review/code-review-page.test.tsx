@@ -42,6 +42,7 @@ vi.mock("../../rpc/client", () => ({
   }),
 }));
 
+import { ASK_SLOT } from "./AskPrompter";
 import { CodeReviewPage } from "./CodeReviewPage";
 import { forgetHeld } from "./held";
 import { unloadRefusal } from "../../unload-guard";
@@ -101,12 +102,13 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 async function mount(data: FakeData = {}) {
-  const store = createAppStore(fakeApi(data));
+  const api = fakeApi(data);
+  const store = createAppStore(api);
   await store.getState().boot();
   render(<StoreContext.Provider value={store}>
     <CodeReviewPage item={item("cr", "s1", { kind: "code-review-page", title: "Code review", refId: PAGE_REF_IDS["code-review-page"] })} visible />
   </StoreContext.Provider>);
-  return { store };
+  return { store, api };
 }
 const called = (method: string) => calls.filter((c) => c.method === method);
 const openRequest = async () => {
@@ -130,7 +132,7 @@ describe("setting up", () => {
   it("offers the install and the sign-in as one command where gh is missing", async () => {
     status = { state: "missing", login: null, reason: null };
     await mount();
-    expect(await screen.findByText(/which is not on this Mac yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/which isn't on this Mac yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Set up GitHub" }));
     await waitFor(() => expect(called("terminals.prefill")[0]?.params.command).toBe("brew install gh && gh auth login"));
   });
@@ -485,6 +487,15 @@ describe("Review with…", () => {
 });
 
 describe("Ask about this pull request", () => {
+  it("asks main nothing about its stand-in session before a question starts one (#951)", async () => {
+    // THE MUTANT: the prompter's agents row reads sub-agents and runs of the session it is handed —
+    // with none yet, the prompter's slot key, which main refuses as no ULID.
+    const { api } = await mount();
+    await openRequest();
+    await act(async () => {});
+    expect(api.calls.filter((c) => c.split(":").includes(ASK_SLOT))).toEqual([]);
+  });
+
   it("answers the card before there is a session, and the first question starts one at that level and speed", async () => {
     /* THE BUG the owner hit: with no session behind it yet, this prompter held the model picked and
        dropped every press on the card — the bolt and the track were drawn, took the click, and did
@@ -566,10 +577,11 @@ describe("the column, in the sidebar's place", () => {
     expect(sidebar().querySelector(".sb-list")).not.toHaveAttribute("hidden");
   });
 
-  it("stands in the page while the sidebar is folded away, where it can still be reached", async () => {
-    // THE MUTANT: a column portalled into a sidebar that is off the window and inert.
+  it("stays in the sidebar's column while the sidebar is folded away, and out of the page", async () => {
+    // THE MUTANT: the column redrawn in the page once the sidebar is closed.
     await mountInWindow({ settings: { "ui.sidebarCollapsed": true } });
-    expect(await within(page()).findByRole("button", { name: /^Stream the tokenizer/ })).toBeInTheDocument();
-    expect(sidebar().querySelector(".sb-page")).toBeNull();
+    expect(await within(sidebar()).findByRole("button", { name: /^Stream the tokenizer/, hidden: true })).toBeInTheDocument();
+    expect(sidebar()).toHaveAttribute("inert");
+    expect(page().querySelector(".cr-col")).toBeNull();
   });
 });

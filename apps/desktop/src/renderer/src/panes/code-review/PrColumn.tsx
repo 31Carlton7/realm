@@ -1,3 +1,4 @@
+import { SearchField } from "../../components/SearchField";
 import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
 import { PR_SECTIONS, prKey, prName, type PrPage, type PrRef, type PrSection, type PrSummary } from "@realm/contracts";
@@ -122,8 +123,7 @@ export function PrColumn({ login, pins, selected, onSelect, onSignIn, onLost }: 
         {menu && <Menu items={items} anchorRef={more} align="right" label="Code review options" onClose={() => setMenu(false)} />}
       </div>
       <div className="cr-col-search">
-        <Icon name="search" size={14} className="cr-col-search-mark" />
-        <input className="search-field" type="search" aria-label="Search or paste a pull request link" placeholder="Search or paste a PR link"
+        <SearchField aria-label="Search or paste a pull request link" placeholder="Search or paste a PR link"
           value={query} onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); }
@@ -180,8 +180,7 @@ export function PrColumnPending() {
         <span className="icon-btn"><Icon name="more" size={14} /></span>
       </div>
       <div className="cr-col-search">
-        <Icon name="search" size={14} className="cr-col-search-mark" />
-        <input className="search-field" type="search" placeholder="Search or paste a PR link" tabIndex={-1} readOnly />
+        <SearchField placeholder="Search or paste a PR link" tabIndex={-1} readOnly />
       </div>
     </div>
   );

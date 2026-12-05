@@ -235,9 +235,9 @@ async function main() {
   const one = await evalIn(c, `(() => {
     const t = document.querySelector('.queue-text'); const lh = parseFloat(getComputedStyle(t).lineHeight);
     const a = [...document.querySelectorAll('.composer-queue-item .queue-actions > button')].map((b) => ({ cls: b.className, o: getComputedStyle(b).opacity, w: b.getBoundingClientRect().width }));
-    return { lines: Math.round(t.getBoundingClientRect().height / lh), head: document.querySelector('.queue-head').textContent, actions: a }; })()`);
+    return { lines: Math.round(t.getBoundingClientRect().height / lh), when: document.querySelector('.queue-when').textContent, actions: a }; })()`);
   check("a long queued message shows two lines of itself", one.lines === 2, one.lines);
-  check("the head says what it is and when it goes", one.head.includes("Queued") && one.head.includes("this turn ends"), one.head);
+  check("one message says when it goes", one.when === "Sends when this turn ends", one.when);
   check("Edit, Send now and Remove are on screen with no hover", one.actions.length === 3 && one.actions.every((x) => Number(x.o) > 0.9 && x.w > 0), one.actions);
   await shoot("1-one");
 

@@ -29,7 +29,7 @@ import { toolbarFit } from "./toolbar-fit";
 /** A press the toolbar can draw as a button, or hand to the overflow as a row. */
 type Press = { id: string; label: string; aria: string; title: string; icon: IconName; pressed?: boolean; onSelect: () => void };
 
-export function SimulatorToolbar({ simulatorId, connected, width, frame, shownAs }: {
+export function SimulatorToolbar({ simulatorId, connected, width, frame, shownAs, duo, liveSize }: {
   simulatorId: string;
   /** The input socket is open. Until it is, the picture streams and a touch goes nowhere. */
   connected: boolean;
@@ -38,6 +38,11 @@ export function SimulatorToolbar({ simulatorId, connected, width, frame, shownAs
   frame: FrameChoice;
   /** Which device the frame is a picture of, for its row's tooltip. */
   shownAs: string | null;
+  /** An iPhone Duo in 3D: its picture is serve-sim's render, so there is no frame to choose, and the
+   *  elements' boxes, laid out against a flat screen, would land beside what they name. */
+  duo: boolean;
+  /** A Duo's live screen, which the fold changes under a stream that started on the other one. */
+  liveSize: { width: number; height: number } | null;
 }) {
   const state = useApp((s) => s.simulatorState[simulatorId]);
   const run = useApp((s) => s.run);
@@ -68,15 +73,16 @@ export function SimulatorToolbar({ simulatorId, connected, width, frame, shownAs
       }) },
     /* The accessibility tree over the picture. A toggle rather than a menu row: it is a mode you work
        in, and the thing that turns it off should be the thing that turned it on. */
-    { id: "elements", label: "Elements", aria: "Show the device's elements", title: "Elements", icon: "select",
-      pressed: elementsOn, onSelect: () => toggleElements(simulatorId) },
+    ...(duo ? [] : [{ id: "elements", label: "Elements", aria: "Show the device's elements", title: "Elements", icon: "select" as const,
+      pressed: elementsOn, onSelect: () => toggleElements(simulatorId) }]),
     /* One button, cycling portrait → landscape → upside down → the other landscape, because that is the
        order a hand turns a phone in and there is nothing here worth a menu. Not on a real phone: its
        orientation is the hand holding it. */
     ...(physical ? [] : [{ id: "rotate", label: "Rotate", aria: "Rotate the device", title: "Rotate", icon: "rotate" as const, onSelect: rotate }]),
   ];
   const fit = toolbarFit(width, presses.length, connected ? "Live" : "Connecting");
-  const size = state.screen ? `${state.screen.width}×${state.screen.height}` : null;
+  const shown = liveSize ?? state.screen;
+  const size = shown ? `${shown.width}×${shown.height}` : null;
 
   return (
     <div className="sim-toolbar" role="group" aria-label="Device controls" data-status={fit.status}>
@@ -97,7 +103,7 @@ export function SimulatorToolbar({ simulatorId, connected, width, frame, shownAs
           <Icon name={p.icon} size={14} />
         </button>
       ))}
-      <MoreMenu simulatorId={simulatorId} state={state} overflow={presses.slice(fit.keep)} frame={frame} shownAs={shownAs} />
+      <MoreMenu simulatorId={simulatorId} state={state} overflow={presses.slice(fit.keep)} frame={duo ? null : frame} shownAs={shownAs} />
     </div>
   );
 }
@@ -135,7 +141,7 @@ const BUTTON_ICONS: Record<SimulatorButton, IconName> = {
  * list, so a device that will not answer says so inside the drill-down, not in a toast.
  */
 function MoreMenu({ simulatorId, state, overflow, frame, shownAs }: {
-  simulatorId: string; state: SimulatorState; overflow: Press[]; frame: FrameChoice; shownAs: string | null;
+  simulatorId: string; state: SimulatorState; overflow: Press[]; frame: FrameChoice | null; shownAs: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"more" | "apps" | "device">("more");
@@ -167,13 +173,12 @@ function MoreMenu({ simulatorId, state, overflow, frame, shownAs }: {
       /* What the PICTURE looks like rather than anything the device does. Which device the art is a
          picture of is on the tooltip, not the label: it is the same string on every phone in a family,
          and "iPhone 15 Pro" over an iPhone 17 would be a claim about the device. */
-      { label: "Show device frame", checked: frame.kind === "framed",
-        title: shownAs ? `Shown in an ${shownAs}` : "Shown in a frame Realm draws",
-        onSelect: () => frame.set(frame.kind === "framed" ? "none" : "framed") },
-      ...(frame.kind === "framed" ? [{ label: "Turn toward the pointer", checked: frame.tilt,
-        title: "The device turns a little to face the pointer beside it, and lies flat under every touch",
-        onSelect: () => frame.setTilt(!frame.tilt) }] : []),
-      { kind: "separator" },
+      ...(frame ? [
+        { label: "Show device frame", checked: frame.kind === "framed",
+          title: shownAs ? `Shown in an ${shownAs}` : "Shown in a frame Realm draws",
+          onSelect: () => frame.set(frame.kind === "framed" ? "none" : "framed") },
+        { kind: "separator" as const },
+      ] : []),
       /* Stops the STREAM, not the device — the simulator stays booted, because it is usually somebody's
          Xcode session and a pane is not a reason to take it away. */
       { label: physical ? "Stop streaming this phone" : "Stop streaming", icon: <Icon name="stop" size={14} />,
