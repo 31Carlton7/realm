@@ -87,7 +87,6 @@ import {
 } from "@hugeicons/core-free-icons-v4";
 import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
 import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
-// The media viewer's markup tools (ViewerStage.tsx); its pen is `pen` above.
 import { HighlighterIcon, ArrowMoveUpRightIcon, SquareIcon, TextIcon } from "@hugeicons/core-free-icons-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";

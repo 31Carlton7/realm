@@ -48,7 +48,7 @@ export type MarkColour = "red" | "yellow" | "green" | "blue" | "white";
 /** A mark drawn over a picture, in the picture's own pixels, so it stays where it was drawn at any
  *  zoom, and as wide as it looked when it was drawn. A pen or highlighter line is its points; an arrow
  *  runs from its first point to its last; a box spans them; text stands on its one point, `width`
- *  being its size. Absent, the tool is the pen and the colour red, which is what marks were before. */
+ *  being its size. Absent, the tool is the pen and the colour red. */
 export type Mark = { points: [number, number][]; width: number; tool?: MarkTool; colour?: MarkColour; text?: string };
 /** `drawing` is the pen being down on the picture; the marks outlive it, so putting the pen away to
  *  zoom or to read the picture keeps what was drawn. `tool` and `colour` are what the next mark is. */

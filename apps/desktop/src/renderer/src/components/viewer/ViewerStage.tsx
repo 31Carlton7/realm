@@ -441,17 +441,16 @@ const TOOL_ICON: Record<MarkTool, IconName> = { pen: "pen", highlighter: "highli
 /** One mark on the stage, in the picture's pixels; `markup.ts` draws the same onto the copy. */
 function MarkShape({ mark: m }: { mark: Mark }) {
   const tool = m.tool ?? "pen";
-  const ink = { stroke: `var(--mark-${m.colour ?? "red"})`, strokeWidth: m.width };
-  if (tool === "text") {
-    return <text x={m.points[0]![0]} y={m.points[0]![1]} fontSize={m.width} style={{ fill: `var(--mark-${m.colour ?? "red"})` }}>{m.text}</text>;
-  }
+  const colour = `var(--mark-${m.colour ?? "red"})`;
+  const ink = { stroke: colour, strokeWidth: m.width };
+  if (tool === "text") return <text x={m.points[0]![0]} y={m.points[0]![1]} fontSize={m.width} style={{ fill: colour }}>{m.text}</text>;
   if (tool === "box") { const b = boxOf(m); return <rect x={b.x} y={b.y} width={b.w} height={b.h} {...ink} />; }
   if (tool === "arrow") {
     const from = m.points[0]!, to = m.points[m.points.length - 1]!;
     return (
       <g {...ink}>
         <polyline points={`${from[0]},${from[1]} ${to[0]},${to[1]}`} />
-        <polyline points={arrowHead(from, to, m.width).map(([x, y]) => `${x},${y}`).join(" ")} />
+        <polyline points={pointsAttr({ ...m, points: arrowHead(from, to, m.width) })} />
       </g>
     );
   }
