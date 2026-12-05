@@ -15,14 +15,13 @@
  * Captured dark and light. LIVE_TAG names the run (before / after). Ports: LIVE_SERVER_PORT (8788),
  * LIVE_CDP_PORT (9223). Screenshots go to LIVE_OUT_DIR. Kills only what listens on its own ports.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { reapPort, spawnLiveElectron } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -39,8 +38,6 @@ const OUT = (tag) => path.join(OUT_DIR, `teammate-subagents-${process.env.LIVE_T
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let electron = null;
 let api = null;
-/** Set once the precheck found both ports free: teardown reaps only ports this run took. */
-let tookPorts = false;
 
 const note = (name, detail) => console.log(`INFO ${name} ${JSON.stringify(detail)}`);
 const check = (name, cond, detail) => {
@@ -112,14 +109,6 @@ function rpc(port, token) {
   };
 }
 
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
-}
-
 /** A React-controlled field, filled the way typing fills it. */
 const fill = (selector, value) => `(() => {
   const el = document.querySelector(${JSON.stringify(selector)});
@@ -151,7 +140,6 @@ async function both(c, tag) {
 
 async function main() {
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
-  tookPorts = true;
   const mainEntry = path.join(repoRoot, "apps/desktop/out/main/index.js");
   if (!fs.existsSync(mainEntry)) throw new Error("apps/desktop/out is missing — run `pnpm build` first");
 
@@ -315,7 +303,7 @@ async function teardown() {
   electron?.kill("SIGKILL");
   await sleep(500);
   await stopDaemons(home);
-  if (tookPorts) for (const p of [SERVER_PORT, CDP_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT]) reapPort(p);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 
