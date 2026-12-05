@@ -107,8 +107,8 @@
 .machine-menu .list-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 0 10px;
   height: auto; min-height: var(--h-md); padding-block: 6px; }
 .machine-menu .menu-icon { grid-row: 1 / 3; width: 20px; height: 20px; }
-.machine-menu .menu-label { grid-column: 2; }
-.machine-menu .list-row:not(:has(> .menu-detail)) > .menu-label { grid-row: 1 / 3; }
+.machine-menu .menu-label { grid-column: 2; grid-row: 1 / 3; }
+.machine-menu .list-row:has(> .menu-detail) > .menu-label { grid-row: 1; }
 .machine-menu .menu-detail { grid-column: 2; grid-row: 2; color: var(--ink-2);
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
 .machine-menu .menu-check { grid-column: 3; grid-row: 1 / 3; }
