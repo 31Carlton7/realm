@@ -27,8 +27,8 @@ const NOOP = () => {};
  * "make the sky warmer" is a request about the work in hand. So the question and its answer are
  * ordinary turns of that session, kept in its transcript where the file's history already is, and
  * the viewer draws only its own part of them — from the first message it sent — above its prompter.
- * The file goes with every message, as an attachment through the prompter's own wire, until it is
- * taken off.
+ * The file goes with every message, as an attachment through the prompter's own wire; it is what the
+ * prompter is about, so it is drawn as no chip and nothing is added beside it.
  *
  * When the agent answers with a new version of the file — a picture it wrote, or one its answer
  * names — the viewer puts it on the stage beside the original, which ← brings back.
@@ -205,7 +205,7 @@ export function ViewerChat({ viewer, file, onSettled }: {
             ))}
           </div>
           {mode === "session" && <TargetPicker viewer={viewer} file={file} ownerId={ownerId} spaceName={spaceName} />}
-          {/* The one outcome the prompter cannot show as a chip: marks are not a file until the send. */}
+          {/* Marks are not a file until the send, so they are named here. */}
           {marks && <span className="media-viewer-marks-note">· with your marks, as {markedName(file.path)}</span>}
         </div>
       </section>
