@@ -829,3 +829,15 @@
   .libpage.library-items { --library-wide-columns: 40px minmax(0, 1fr) 52px; }
   .libpage .li.wide :is(.spc, .who), .libpage .lib-h.cols .c:not(.r) { display: none; }
 }
+
+/* A surface waiting on its first answer (LoadingMark.tsx): the blue mark centred in the room, held
+   back for the wait token so a quick answer shows nothing, with a white glow swept across it at the
+   boot mark's tempo (index.html). The glow blooms past the mark only where it crosses it. */
+.loading-mark { flex: 1; min-height: 0; display: grid; place-items: center; padding-bottom: 48px; animation: loading-mark-in var(--dur-enter) var(--ease-fade) var(--wait-show) both; }
+.loading-mark svg { width: 40px; height: auto; overflow: visible; }
+.loading-mark-glow { filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.8)); }
+.loading-mark-shine { animation: loading-mark-sweep 1.4s linear infinite; }
+@keyframes loading-mark-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes loading-mark-sweep { from { transform: translateX(0); } to { transform: translateX(84px); } }
+:root[data-quiet] .loading-mark-shine { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .loading-mark-shine { display: none; } }

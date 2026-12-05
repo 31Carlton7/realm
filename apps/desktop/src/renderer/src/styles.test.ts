@@ -4009,6 +4009,7 @@ describe("light mode", () => {
     [".attach-tile[data-image] .attach-ext", "on the attached picture"],
     // The Library tile's caption, which comes up over the file's own picture.
     [".library-tile-caption", "on the file's own picture"],
+    [".loading-mark-glow", "the white glow crossing the blue mark, white in both modes as the boot mark's is"],
     [":is(.library-sidebar, .library-items, .library-search-menu)", "approved paper, ink on previews, and media overlays"],
     [':root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu)', "Library’s approved dark control edge"],
     [".sf-skillspage", "the profile Skills search’s glass highlight (mockup 03)"],

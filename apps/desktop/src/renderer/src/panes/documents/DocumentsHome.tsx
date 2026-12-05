@@ -17,6 +17,7 @@ import {
   browseEntryOf, checkoutFileOf, folderName, homeFilesOf, identityOf, libraryDetail, matchRun, meetingFileOf, paneTabOf, planNewFile, sessionDetail, shapeFiles, withoutShown, type FileFacts, type HomeFile,
 } from "./home-model";
 import { FileManagerMark } from "../../components/FileManagerMark";
+import { LoadingMark } from "../../components/LoadingMark";
 
 /** Rows a section shows before folding the rest: enough to read the shape of a session's work in a
  *  side pane at a glance, few enough that the Library under it is still on the first screen. */
@@ -35,7 +36,12 @@ const SORT_ORDERS: Record<HomeSort, readonly [string, string]> = {
   name: ["A to Z", "Z to A"], kind: ["A to Z", "Z to A"], modified: ["Newest first", "Oldest first"], created: ["Newest first", "Oldest first"], size: ["Largest first", "Smallest first"],
 };
 const DATE_LABELS: Record<Exclude<HomeDate, "any">, string> = { today: "Today", week: "Last 7 days", month: "Last 30 days" };
-type Folder = { name: string; items: number | null };
+/** A folder of the space's checkout, by its path from the root, and how much is in it. */
+type Folder = { name: string; path: string; items: number | null };
+/** What one open folder holds: its folders, then its files. */
+type Inside = { folder: string; forQuery: string; folders: Folder[]; files: HomeFile[] };
+/** Every folder the home has shown, in order, and which one is shown: what Back and Forward walk. */
+type Trail = { stops: string[]; at: number };
 
 type Lists = {
   forQuery: string; session: LibraryEntry[] | null; meetings: MeetingNotesList | null; library: LibraryEntry[]; checkout: string[] | null;
@@ -181,8 +187,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     const foldersOf = async (): Promise<Folder[]> => {
       try {
         const top = await listDocumentEntries(documentsId, "");
-        const dirs = top.filter((e: DocumentEntry) => e.isDir && (!q || matchRun(e.name, q)));
-        return await Promise.all(dirs.map(async (d) => ({ name: d.name, items: await listDocumentEntries(documentsId, d.path).then((inside) => inside.length, () => null) })));
+        return await foldersWithCounts(listDocumentEntries, documentsId, top.filter((e) => e.isDir && (!q || matchRun(e.name, q))));
       } catch { return []; }
     };
     // Rested, so a word typed or a burst of tool calls in one turn is one round of asking.
@@ -201,6 +206,37 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [sessionId, spaceId, profileId, documentsId, root, q, beat, status, libraryRevision, meetingsSaved, foldersMade, libraryArtifacts, searchProjectFiles, listMeetingNotes, openLibrary, browseLibrary, listDocumentEntries]);
+
+  /* A folder opens here, as the Finder opens one in its window: its folders and files in place of the
+     home's lists, with Back and Forward through the folders shown and a crumb up to the Library. */
+  const [trail, setTrail] = useState<Trail>({ stops: [""], at: 0 });
+  const folder = trail.stops[trail.at]!;
+  const goTo = (path: string) => {
+    setQuery("");
+    setNaming(null);
+    setTrail((t) => (t.stops[t.at] === path ? t : { stops: [...t.stops.slice(0, t.at + 1), path], at: t.at + 1 }));
+  };
+  const step = (by: -1 | 1) => {
+    setQuery("");
+    setNaming(null);
+    setTrail((t) => ({ ...t, at: Math.min(t.stops.length - 1, Math.max(0, t.at + by)) }));
+  };
+  const [inside, setInside] = useState<Inside | null>(null);
+  useEffect(() => {
+    if (folder === "" || !root) return;
+    let live = true;
+    const t = setTimeout(() => {
+      void listDocumentEntries(documentsId, folder).then(async (entries) => {
+        const found = entries.filter((e) => !q || matchRun(e.name, q));
+        const folders = await foldersWithCounts(listDocumentEntries, documentsId, found.filter((e) => e.isDir));
+        const files = found.filter((e) => !e.isDir).map((e) => checkoutFileOf(e.path, root));
+        if (live) setInside({ folder, forQuery: q, folders, files });
+      }).catch(() => { if (live) setInside({ folder, forQuery: q, folders: [], files: [] }); });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => { live = false; clearTimeout(t); };
+  }, [folder, documentsId, root, q, beat, foldersMade, listDocumentEntries]);
+  const inFolder = folder !== "";
+  const insideShown = inFolder && inside?.folder === folder ? inside : null;
 
   // ⌘P: the keyboard in the search, with what was typed last selected so the next word replaces it.
   useEffect(() => {
@@ -233,7 +269,11 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     session: sections.session && shapeFiles(sections.session, browse), meetings: shapeFiles(sections.meetings, browse),
     library: shapeFiles(sections.library, browse), checkout: sections.checkout && shapeFiles(sections.checkout, browse),
   }, [sections, browse]);
-  const folders = useMemo(() => (lists?.folders ?? []).filter(() => browse.kind === "all" && browse.origin === "all" && !browse.starred && browse.date === "any"), [lists, browse]);
+  /* A folder is listed only while no filter is on, since no filter says anything about one. */
+  const unnarrowed = browse.kind === "all" && browse.origin === "all" && !browse.starred && browse.date === "any";
+  const folders = useMemo(() => (unnarrowed ? lists?.folders ?? [] : []), [lists, unnarrowed]);
+  const folderFiles = useMemo(() => insideShown && shapeFiles(insideShown.files, browse), [insideShown, browse]);
+  const folderFolders = insideShown && unnarrowed ? insideShown.folders : [];
 
   const attached = useMemo(() => new Set((pending ?? []).map((a) => a.path)), [pending]);
   const attach = (f: HomeFile) => (sessionId && f.abs ? {
@@ -255,8 +295,8 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const open = (f: HomeFile) => {
     if (opensHere(f)) { onOpen(paneTabOf(f)!); return; }
     if (!f.abs) return;
-    const beside = [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])]
-      .filter((x) => x.abs && !opensHere(x));
+    const listed = inFolder ? folderFiles ?? [] : [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])];
+    const beside = listed.filter((x) => x.abs && !opensHere(x));
     openViewer({
       files: beside.map((x) => ({ path: x.abs!, name: x.name, from: x.from, inPane: inPane(x) })),
       index: Math.max(0, beside.findIndex((x) => x.key === f.key)), sessionId, spaceId,
@@ -270,7 +310,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
      the folder already has. */
   const creatable = searching && !names.has(lists.forQuery.toLowerCase()) ? planNewFile(lists.forQuery) : null;
   const chord = chordsForCommand(keybindings, "palette.files")[0];
-  const nothing = sections !== null && !searching && (sections.session ?? []).length === 0 && sections.meetings.length === 0 && sections.library.length === 0;
+  const nothing = !inFolder && sections !== null && !searching && (sections.session ?? []).length === 0 && sections.meetings.length === 0 && sections.library.length === 0;
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     const rows = [...(scroller.current?.querySelectorAll<HTMLButtonElement>(".library-open") ?? [])];
@@ -359,10 +399,11 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
       </div>
     );
   };
-  const everyFile = [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])];
-  const count = everyFile.length + folders.length;
+  const everyFile = inFolder ? folderFiles ?? [] : [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])];
+  const count = everyFile.length + (inFolder ? folderFolders.length : folders.length);
   const fresh = everyFile.filter((f) => f.facts?.isNew).length;
-  const unfiltered = [...(sections?.session ?? []), ...(sections?.meetings ?? []), ...(sections?.library ?? []), ...(sections?.checkout ?? [])];
+  const unfiltered = inFolder ? insideShown?.files ?? [] : [...(sections?.session ?? []), ...(sections?.meetings ?? []), ...(sections?.library ?? []), ...(sections?.checkout ?? [])];
+  const unfilteredFolders = inFolder ? insideShown?.folders.length ?? 0 : lists?.folders.length ?? 0;
   const kindCount = (kind: string) => unfiltered.filter((f) => browseEntryOf(f).fileKind === kind).length;
   /* One chip for each filter that is on, in the order the menu lists them. */
   const chips: { key: string; icon: string; text: string; clear: Partial<HomeBrowse> }[] = [
@@ -427,31 +468,74 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     setNaming(null);
     const clean = name.trim();
     if (!clean) return;
-    run(async () => { await createDocumentFolder(documentsId, clean); setFoldersMade((n) => n + 1); });
+    run(async () => { await createDocumentFolder(documentsId, inFolder ? `${folder}/${clean}` : clean); setFoldersMade((n) => n + 1); });
   };
-  const showFolder = (name: string) => { if (root && canReveal()) revealPath(`${root.replace(/\/+$/, "")}/${name}`); };
-  const foldersGroup = () => (naming !== null || folders.length > 0) && (
+  const foldersGroup = (list: Folder[]) => (naming !== null || list.length > 0) && (
     <section aria-label="Folders">
       {head("Folders", null)}
       {grid ? (
         <div className="lib-folders" role="list">
           {naming !== null && <FolderDraft grid onName={makeFolder} />}
-          {folders.map((f) => <FolderItem key={f.name} grid folder={f} onOpen={() => showFolder(f.name)} />)}
+          {list.map((f) => <FolderItem key={f.path} grid folder={f} onOpen={() => goTo(f.path)} />)}
         </div>
       ) : (
         <div className="lib-rows" role="list">
           {naming !== null && <FolderDraft onName={makeFolder} />}
-          {folders.map((f) => <FolderItem key={f.name} folder={f} onOpen={() => showFolder(f.name)} />)}
+          {list.map((f) => <FolderItem key={f.path} folder={f} onOpen={() => goTo(f.path)} />)}
         </div>
       )}
     </section>
   );
+  /* What the Finder is handed: the folder on screen, or the checkout from the Library's own lists. */
+  const shownDir = root ? (inFolder ? `${root.replace(/\/+$/, "")}/${folder}` : root) : null;
+  const crumbs = inFolder ? folder.split("/").map((name, i, all) => ({ name, path: all.slice(0, i + 1).join("/") })) : [];
 
   return (
-    <div className="docs-home docs-lib library-items" onKeyDown={onKeyDown}>
+    <div className="docs-home docs-lib library-items" onKeyDown={onKeyDown}
+      onMouseUp={(e) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); step(e.button === 3 ? -1 : 1); } }}>
+      {/* One row: where you are and how to move, then the search, then how the files are shown and
+          what can be added. The search is a compact field that gives up width before the crumb does. */}
       <div className="lib-bar">
-        <span className="name">Library</span>
+        <div className="lib-nav">
+          <button type="button" className="icon-btn" aria-label="Back" title="Back" disabled={trail.at === 0} onClick={() => step(-1)}>
+            <Icon name="chevronLeft" size={16} />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Forward" title="Forward" disabled={trail.at === trail.stops.length - 1} onClick={() => step(1)}>
+            <Icon name="chevronRight" size={16} />
+          </button>
+        </div>
+        <nav className="lib-crumb" aria-label="Folder">
+          {inFolder
+            ? <button type="button" className="seg" onClick={() => goTo("")}>Library</button>
+            : <span className="seg" aria-current="page">Library</span>}
+          {crumbs.map((c, i) => (
+            <span key={c.path} className="step">
+              <Icon name="chevronRight" size={12} />
+              {i === crumbs.length - 1
+                ? <span className="seg" aria-current="page" title={c.name}>{c.name}</span>
+                : <button type="button" className="seg" title={c.name} onClick={() => goTo(c.path)}>{c.name}</button>}
+            </span>
+          ))}
+        </nav>
         <span className="meta">{nothing ? "Empty" : `${count} ${count === 1 ? "item" : "items"}${fresh > 0 ? ` · ${fresh} new` : ""}`}</span>
+        {!nothing && (
+          <div className="desktop-search">
+            <label className="search-glass"><Icon name="search" size={16} />
+              <input ref={search} type="search" aria-label={inFolder ? `Search ${crumbs[crumbs.length - 1]!.name}` : "Search files"} placeholder="Search"
+                value={query} onChange={(e) => setQuery(e.target.value)} spellCheck={false} />
+              {chord && !query && <kbd className="library-kbd" aria-hidden="true">{displayKeyChord(chord)}</kbd>}
+            </label>
+            <button ref={filterButton} type="button" className={`search-action${filtered ? " on" : ""}`}
+              aria-label={filtered ? `Filter, ${chips.length} active` : "Filter"} title="Filter" aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
+              <Icon name="filter" size={16} />
+              {filtered && <span className="cnt" aria-hidden="true">{chips.length}</span>}
+            </button>
+            <button ref={sortButton} type="button" className="search-action" aria-label="Sort" title="Sort"
+              aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen(!sortOpen)}>
+              <Icon name="librarySort" size={16} />
+            </button>
+          </div>
+        )}
         <div className="end">
           {!nothing && <>
             <div className="library-view" role="group" aria-label="Show files as">
@@ -474,31 +558,13 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
           <NewMenu variant="more" folder={root ? folderName(root) : null}
             onNewKind={onNewKind} onNewFile={onNewFile} onOpenExisting={onBrowse} taken={taken}
             extra={[
-              ...(root && canReveal() ? [{ label: showInLabel(), icon: <FileManagerMark />, onSelect: () => revealPath(root) }] : []),
+              ...(shownDir && canReveal() ? [{ label: showInLabel(), icon: <FileManagerMark />, onSelect: () => revealPath(shownDir) }] : []),
               { label: "Open the Library", icon: <Icon name="libraryBook" size={16} />, onSelect: () => openDestinationPage("library-page") },
             ]} />
         </div>
       </div>
 
       {!nothing && <>
-      <div className="lib-tools">
-        <div className="desktop-search">
-          <label className="search-glass"><Icon name="search" size={16} />
-            <input ref={search} type="search" aria-label="Search files" placeholder="Search this space’s library"
-              value={query} onChange={(e) => setQuery(e.target.value)} spellCheck={false} />
-            {chord && !query && <kbd className="library-kbd" aria-hidden="true">{displayKeyChord(chord)}</kbd>}
-          </label>
-          <button ref={filterButton} type="button" className={`search-action${filtered ? " on" : ""}`}
-            aria-label={filtered ? `Filter, ${chips.length} active` : "Filter"} title="Filter" aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>
-            <Icon name="filter" size={16} />
-            {filtered && <span className="cnt" aria-hidden="true">{chips.length}</span>}
-          </button>
-          <button ref={sortButton} type="button" className="search-action" aria-label="Sort" title="Sort"
-            aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen(!sortOpen)}>
-            <Icon name="librarySort" size={16} />
-          </button>
-        </div>
-      </div>
       {filtered && (
         <div className="lib-active">
           {chips.map((chip) => (
@@ -506,7 +572,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
               <button type="button" className="x" aria-label={`Remove ${chip.text}`} onClick={() => choose(chip.clear)}><Icon name="close" size={12} /></button>
             </span>
           ))}
-          <span className="count"><b>{count}</b> of {unfiltered.length + (lists?.folders.length ?? 0)}</span>
+          <span className="count"><b>{count}</b> of {unfiltered.length + unfilteredFolders}</span>
           <button type="button" className="btn sm ghost" onClick={() => choose(clearFilters)}>Clear</button>
         </div>
       )}
@@ -537,11 +603,25 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
             </div>
           </div>
         </div>
-      ) : (
+      ) : (inFolder ? !folderFiles : !shown) ? <LoadingMark label="Loading files" /> : (
       <div className="lib-scroll docs-home-scroll" ref={scroller} style={grid ? { "--cols": columns } as CSSProperties : undefined}>
-        {shown && (
+        {inFolder && folderFiles && (
           <>
-            {browse.foldersOnTop && foldersGroup()}
+            {browse.foldersOnTop && foldersGroup(folderFolders)}
+            {folderFiles.length > 0 && (
+              <section aria-label="Files">{head("Files", folderFiles.length)}{rowsOf(`folder:${folder}`, folderFiles)}</section>
+            )}
+            {!browse.foldersOnTop && foldersGroup(folderFolders)}
+            {folderFiles.length === 0 && folderFolders.length === 0 && naming === null && (
+              <p className="docs-home-note docs-home-none">
+                {insideShown!.forQuery ? `No file matches “${insideShown!.forQuery}”.` : filtered ? "No file of this kind here." : "This folder is empty."}
+              </p>
+            )}
+          </>
+        )}
+        {!inFolder && shown && (
+          <>
+            {browse.foldersOnTop && foldersGroup(folders)}
             {shown.session && (!searching || shown.session.length > 0) && (
               <section aria-label="This session">
                 {head("This session", shown.session.length)}
@@ -568,7 +648,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
             {shown.checkout && shown.checkout.length > 0 && root && (
               <section aria-label={`In ${folderName(root)}`}>{head(`In ${folderName(root)}`, shown.checkout.length)}{rowsOf("checkout", shown.checkout)}</section>
             )}
-            {!browse.foldersOnTop && foldersGroup()}
+            {!browse.foldersOnTop && foldersGroup(folders)}
             {searching && (creatable?.ok ? (
               <div className="lib-rows" role="list">
                 <div className="li" role="listitem">
@@ -591,6 +671,11 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
       )}
     </div>
   );
+}
+
+/** Each folder with how many things are in it, or null where it could not be read. */
+function foldersWithCounts(list: (documentsId: string, dir: string) => Promise<DocumentEntry[]>, documentsId: string, dirs: DocumentEntry[]): Promise<Folder[]> {
+  return Promise.all(dirs.map(async (d) => ({ name: d.name, path: d.path, items: await list(documentsId, d.path).then((entries) => entries.length, () => null) })));
 }
 
 /** How many columns the grid lays out at the scroller's width, kept as the pane is resized. */
