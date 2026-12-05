@@ -33,7 +33,7 @@ export type SessionFacts = {
 
 export type PriceLookup = (model: string | null, agentKind: AgentKind) => UsagePrice | null;
 
-const zeroTotals = (): UsageTotals => ({
+export const zeroTotals = (): UsageTotals => ({
   costUsd: 0, reportedUsd: 0, estimatedUsd: 0, inputTokens: 0, outputTokens: 0,
   cacheReadTokens: 0, cacheWriteTokens: 0, turns: 0, sessions: 0, unmeasuredSessions: 0,
 });
@@ -268,6 +268,7 @@ export type AggregateInput = {
   priceFor: PriceLookup;
   activity: UsageSummary["activity"];
   budget: UsageSummary["budget"];
+  outside?: UsageSummary["outside"];
 };
 
 export function aggregateUsage(input: AggregateInput): UsageSummary {
@@ -331,5 +332,6 @@ export function aggregateUsage(input: AggregateInput): UsageSummary {
     unmeasuredKinds: [...unmeasured].sort(),
     unpricedModels: [...unpriced].sort(),
     unsplitTokens, mainLoopOnlySessions,
+    outside: input.outside ?? null,
   };
 }

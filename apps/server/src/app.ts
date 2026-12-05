@@ -1920,7 +1920,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   // Spend and activity for Settings → Usage, and the budget watcher behind it. Reads only; the one
   // thing it writes is the budget row, and the one thing it emits is a threshold notification.
-  usage = new UsageService({ db, settings, catalog: modelCatalog, notifications });
+  usage = new UsageService({ db, settings, catalog: modelCatalog, notifications,
+    codexHome: opts.codexHome ?? (opts.userHome ? join(opts.userHome, ".codex") : null) });
   // Session forks (Plan 16 W3). `createSession` is SessionService's own create — the fork's session
   // is a session like any other (item, broadcast, adapter check), just dispatched by "fork".
   forks = new ForkService({ adapters: adapterRegistry, checkpoints: new CheckpointsStore(db), environments, envService, worktrees,

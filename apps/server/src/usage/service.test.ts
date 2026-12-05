@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { USAGE_BUDGET_KEY, sessionEvent, type AgentKind, type ModelInfo, type Session, type SessionEventPayload } from "@realm/contracts";
@@ -20,10 +21,10 @@ const catalog: ModelInfo[] = [
   { key: "5.6-gpt", label: "GPT-5.6", vendor: "OpenAI", priceIn: 3, priceOut: 15, context: null, efforts: [], blurb: null },
 ];
 
-function service(rows: ModelInfo[] = catalog) {
+function service(rows: ModelInfo[] = catalog, codexHome: string | null = null) {
   budgetAlerts = [];
   return new UsageService({
-    db, settings,
+    db, settings, codexHome,
     catalog: { list: async () => rows },
     notifications: { budgetCrossed: (i) => budgetAlerts.push({ threshold: i.threshold, spendUsd: i.spendUsd, monthKey: i.monthKey }) },
     now: () => NOW,
@@ -280,6 +281,40 @@ describe("UsageService.summary", () => {
     const out = await service().summary(range);
     expect(out.totals.reportedUsd).toBe(0);
     expect(out.totals.estimatedUsd).toBeCloseTo(3 + 3, 6); // 1M × $3 + 0.2M × $15
+  });
+
+  it("prices a Codex session on Codex's rate card over the catalog's API row", async () => {
+    makeSession("s1", { agentKind: "codex", model: "gpt-6.1-sol" });
+    appendUsage("s1", day(2), { costUsd: 0, inputTokens: 1_000_000, outputTokens: 100_000, numTurns: 1, cacheReadTokens: 800_000 });
+    const apiRow: ModelInfo = { key: "6.1-gpt-sol", label: "GPT-6.1 Sol", vendor: "OpenAI", priceIn: 2, priceOut: 10, priceCacheRead: 0.1, context: null, efforts: [], blurb: null };
+    const out = await service([apiRow]).summary(range);
+    // 200k uncached × $2.50 + 800k cached × $0.125 + 100k out × $12.50; the API row would say 0.4 + 0.08 + 1.
+    expect(out.totals.estimatedUsd).toBeCloseTo(0.5 + 0.1 + 1.25, 6);
+  });
+
+  it("reports Codex run outside Realm beside Realm's figures, never in them", async () => {
+    const home = tempDir("realm-codex-home-");
+    const dir = join(home, "sessions", "2026", "09", "02");
+    mkdirSync(dir, { recursive: true });
+    const rollout = (id: string, originator: string) => [
+      JSON.stringify({ timestamp: new Date(day(2)).toISOString(), type: "session_meta", payload: { id, originator } }),
+      JSON.stringify({ timestamp: new Date(day(2)).toISOString(), type: "turn_context", payload: { model: "gpt-6.1-sol" } }),
+      JSON.stringify({ timestamp: new Date(day(2)).toISOString(), type: "token_usage_record", payload: { usage: { input_tokens: 400_000, cached_input_tokens: 0, output_tokens: 0 } } }),
+      "",
+    ].join("\n");
+    writeFileSync(join(dir, "rollout-a.jsonl"), rollout("exec-thread", "codex_exec"));
+    writeFileSync(join(dir, "rollout-b.jsonl"), rollout("realm-thread", "codex_exec"));
+    makeSession("s1", { agentKind: "codex", model: "gpt-6.1-sol" });
+    db.prepare("UPDATE sessions SET provider_session_id = 'realm-thread' WHERE id = 's1'").run();
+    appendUsage("s1", day(2), { costUsd: 0, inputTokens: 400_000, outputTokens: 0, numTurns: 1, cacheReadTokens: 0 });
+
+    const out = await service(catalog, home).summary({ ...range, from: day(1, 0), to: Date.now() });
+    expect(out.totals.estimatedUsd).toBeCloseTo(1, 6);
+    expect(out.breakdowns.agent?.map((r) => r.key)).toEqual(["codex"]);
+    expect(out.outside?.totals.estimatedUsd).toBeCloseTo(1, 6);
+    expect(out.outside?.sources).toEqual([{ key: "codex_exec", label: "codex exec", sessions: 1, costUsd: 1, tokens: 400_000 }]);
+    // Outside work belongs to no space.
+    expect((await service(catalog, home).summary({ ...range, spaceId: spaceA, from: day(1, 0), to: Date.now() })).outside).toBeNull();
   });
 
   it("keeps an ACP session in the counts and out of the spend", async () => {
