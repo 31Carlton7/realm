@@ -29,6 +29,8 @@
 .space-cx-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
 .space-cx-tools .cx-lede { flex: 1; min-width: 0; margin: 0; }
 .space-cx .empty-state { padding-block: 48px; }
+/* The browser and Mac app allowlists under the list, each set off like a section of its own. */
+.space-cx ~ .settings-panel { margin-top: 24px; }
 /* A server's own row, opened in its sheet: one column, so its endpoint keeps the width and the
    actions wrap under it instead of squeezing the address to a letter a line. */
 .sheet .mcp-row { grid-template-columns: minmax(0, 1fr); }
