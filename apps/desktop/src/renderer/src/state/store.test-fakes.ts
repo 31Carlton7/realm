@@ -1821,6 +1821,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       if (i >= 0) data.sessions[i] = { ...data.sessions[i]!, terminalItemId: made.itemId };
       return made;
     },
+    openSessionTui: async (id) => { calls.push(`openSessionTui:${id}`); return { terminalId: `tui-${id}` }; },
+    closeSessionTui: async (id) => { calls.push(`closeSessionTui:${id}`); },
     prefillTerminal: async (terminalId, command) => { calls.push(`prefillTerminal:${terminalId}=${command}`); },
     tccProbe: async () => { calls.push("tccProbe"); return [...data.tccRows]; },
     // The fake store mirrors main's asymmetry exactly: `credentials` holds no value field, and

@@ -1394,6 +1394,8 @@ export function registerMethods(d: Deps): void {
   reg("sessions.tail", (p) => d.sessions.tail(p.id, p.limit, p.carriedTypes, p.carriedLimit));
   reg("sessions.harnessAgents", (p) => d.sessions.harnessAgents(p.id, p.beforeSeq));
   reg("sessions.openTerminal", (p) => d.sessions.openTerminal(p.id));
+  reg("sessions.openTui", (p) => d.sessions.openTui(p.id, { cols: p.cols, rows: p.rows }, p.face));
+  reg("sessions.closeTui", (p) => { d.sessions.closeTui(p.id); return { ok: true as const }; });
   // "Fork from here" (Plan 16 W3): new worktree at the checkpoint's tree + new session carrying the
   // ancestor transcript as text. The service broadcasts environments.changed; sessions.create's own
   // items.changed already rode out of createSession.

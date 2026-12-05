@@ -335,6 +335,26 @@ export class TerminalService {
     return { terminalId, itemId };
   }
 
+  /**
+   * A terminal that runs one program for its owner and is otherwise nobody's: no row, so a restart
+   * does not bring it back as a shell, and no item, so no tab or listing shows it. A session's
+   * Terminal view is one — the agent's TUI, which ends with the view. Its owner closes it by id.
+   */
+  openUnlisted(p: { spaceId: string; cwd: string; cols: number; rows: number; command: string; env: Record<string, string> }): { terminalId: string } {
+    const terminalId = newId();
+    this.scrollback.newRun(terminalId, newId(), { cols: p.cols, rows: p.rows }, null);
+    this.status.set(terminalId, { terminalId, spaceId: p.spaceId, cwd: p.cwd, command: p.command, running: true, exitCode: null, signal: null, startedAt: Date.now(), exitedAt: null });
+    try {
+      this.manager.create({ id: terminalId, cwd: p.cwd, cols: p.cols, rows: p.rows, env: { ...this.envFor(p.spaceId, p.cwd), ...p.env }, wrap: this.wrapFor(p.spaceId), command: p.command });
+    } catch (e) {
+      this.status.delete(terminalId);
+      this.scrollback.forget(terminalId);
+      throw e;
+    }
+    this.foreground.watch(terminalId);
+    return { terminalId };
+  }
+
   write(terminalId: string, data: string): void { this.wake(terminalId); this.manager.write(terminalId, data); }
   /** Type `command` into the terminal once its shell settles. No trailing newline — the user presses Return. */
   prefill(terminalId: string, command: string): Promise<void> { this.wake(terminalId); return this.manager.writeWhenQuiet(terminalId, command); }
@@ -353,7 +373,7 @@ export class TerminalService {
     const item = this.d.items.findByRefId(terminalId);
     const alive = this.manager.has(terminalId);
     const waiting = this.dormant.delete(terminalId);
-    if (!row && !item && !alive && !waiting) throw new NotFoundError("terminal", terminalId);
+    if (!row && !item && !alive && !waiting && !this.status.has(terminalId)) throw new NotFoundError("terminal", terminalId);
     if (alive) this.manager.close(terminalId);
     this.status.delete(terminalId);
     this.scrollback.forget(terminalId);

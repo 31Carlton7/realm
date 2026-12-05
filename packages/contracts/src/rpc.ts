@@ -2457,6 +2457,13 @@ export const Methods = {
   /** Get-or-create the session's terminal side panel (W4), at the session's cwd. Idempotent: the pty is
    *  spawned on the FIRST call and only then — a session whose panel is never opened never has one. */
   "sessions.openTerminal": { params: z.object({ id: IdSchema }), result: z.object({ terminalId: IdSchema, itemId: IdSchema }) },
+  /** Terminal view (`SESSION_VIEW_KEY`): stop Realm's engine for the session and run the agent's own
+   *  TUI on the same conversation, in a terminal no listing shows. Idempotent while it runs. Refused
+   *  mid-turn, and for an agent with no TUI that can resume it. `face` is the window's light or dark,
+   *  which picks the agent's theme that draws in the terminal's sixteen colours — Realm's. */
+  "sessions.openTui": { params: z.object({ id: IdSchema, cols: z.number().int().default(80), rows: z.number().int().default(24), face: z.enum(["light", "dark"]).optional() }), result: z.object({ terminalId: IdSchema }) },
+  /** Back to Chat view: end the TUI, so the next prompt resumes the conversation on Realm's engine. */
+  "sessions.closeTui": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /**
    * "Fork from here" (Plan 16 W3): a NEW worktree restored to this checkpoint's captured tree, plus a
    * NEW session pinned to it, `dispatchedBy: { kind: "fork", sessionId: <ancestor> }`. The ancestor
