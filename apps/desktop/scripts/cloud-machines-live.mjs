@@ -18,6 +18,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.resolve(process.cwd(), ".verify/cloud-machines");
@@ -67,11 +68,28 @@ const web = spawn("python3", ["-m", "http.server", String(httpPort), "--bind", "
 const rendererUrl = `http://127.0.0.1:${httpPort}/index.html`;
 await until(() => fetch(rendererUrl).then((r) => r.ok), 10_000, "the renderer over http");
 
-let app = null;
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => { const msg = JSON.parse(m.data); if (msg.id !== undefined) pending.get(msg.id)?.(msg); });
+  return {
+    ready: new Promise((res) => ws.addEventListener("open", res)),
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      ws.send(js({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+let app = null, api = null;
 const watchdog = setTimeout(() => { console.error("FAIL watchdog: five minutes"); void teardown().finally(() => process.exit(9)); }, 300_000);
 
 async function teardown() {
   clearTimeout(watchdog);
+  api?.close();
   await app?.stop().catch(() => {});
   web.kill();
   fs.rmSync(scratch, { recursive: true, force: true });
@@ -141,6 +159,20 @@ async function main() {
     env: { HOME: home, PATH: `${bin}:${process.env.PATH}`, REALM_LIVE_SCRATCH: "1" },
   });
 
+  api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  const profile = (await api.call("profiles.list", {}))[0];
+  const space = await api.call("spaces.create", { profileId: profile.id, name: "Cloud check" });
+  await api.call("settings.set", { key: "ui.activeSpaceId", value: space.id });
+  await until(() => app.main.eval(`require("electron").BrowserWindow.getAllWindows().some((w) => w.isResizable() && !w.webContents.isLoading())`), 30_000, "the window's first load");
+  await app.page.send("Page.reload");
+  await until(() => evalIn(`document.readyState === "complete" && document.body.innerText.includes("Cloud check")`), 30_000, "the window on its space");
+  await app.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1000, deviceScaleFactor: 2, mobile: false });
+  await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await evalIn(`(() => { const r = document.documentElement; const hold = () => r.removeAttribute('data-window-inactive'); hold();
+    new MutationObserver(hold).observe(r, { attributes: true, attributeFilter: ['data-window-inactive'] });
+    const banner = () => document.getElementById('live-scratch-banner')?.remove(); banner(); new MutationObserver(banner).observe(document.body, { childList: true }); return true; })()`);
+
   await openSettings("devices");
   await until(() => evalIn(`!!document.querySelector('[aria-label="Google Cloud"]')`), 20_000, "the cloud section");
   const text = () => evalIn(`document.querySelector('[aria-label="Google Cloud"]').textContent`);
@@ -156,9 +188,9 @@ async function main() {
 
   await press(button("Add a machine"));
   await until(() => evalIn(`!!${button("Add machine")}`), 5_000, "the add sheet");
-  const sheet = await evalIn(`document.querySelector('[role="dialog"]').textContent`);
+  const sheet = await evalIn(`document.querySelector('.sheet[role="dialog"]').textContent`);
   check("the sheet names the shape, the project and the hourly price", /e2-standard-4/.test(sheet) && /realm-hosts/.test(sheet) && /\$0\.13 an hour/.test(sheet), sheet);
-  await shots("add-sheet", { sel: '[role="dialog"]', after: () => press(button("Add a machine")).then(() => until(() => evalIn(`!!${button("Add machine")}`), 5_000, "sheet")) });
+  await shots("add-sheet", { sel: '.sheet[role="dialog"]', after: () => press(button("Add a machine")).then(() => until(() => evalIn(`!!${button("Add machine")}`), 5_000, "sheet")) });
 
   await press(button("Add machine"));
   await until(() => evalIn(`document.querySelector('[aria-label="Cloud machines"]').textContent.includes("Running")`), 15_000, "the new machine");
@@ -169,9 +201,9 @@ async function main() {
   const name = await evalIn(`document.querySelector('[aria-label="Cloud machines"] .settings-row-name').textContent`);
   await press(button(`Remove ${name}`));
   await until(() => evalIn(`!!${button("Remove machine")}`), 5_000, "the remove confirm");
-  check("Remove asks first, naming the machine", (await evalIn(`document.querySelector('[role="dialog"]').textContent`)).includes(name));
+  check("Remove asks first, naming the machine", (await evalIn(`document.querySelector('.sheet[role="dialog"]').textContent`)).includes(name));
   check("nothing is deleted before the confirm", !calls().some((c) => c.startsWith("compute instances delete")));
-  await shots("remove-confirm", { sel: '[role="dialog"]', after: () => press(button(`Remove ${name}`)).then(() => until(() => evalIn(`!!${button("Remove machine")}`), 5_000, "confirm")) });
+  await shots("remove-confirm", { sel: '.sheet[role="dialog"]', after: () => press(button(`Remove ${name}`)).then(() => until(() => evalIn(`!!${button("Remove machine")}`), 5_000, "confirm")) });
 
   await press(button("Remove machine"));
   await until(() => evalIn(`document.querySelector('[aria-label="Cloud machines"]').textContent.includes("No cloud machines yet")`), 15_000, "the row gone");

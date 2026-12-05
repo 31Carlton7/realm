@@ -138,7 +138,7 @@ export function CloudMachinesSection() {
       )}
       {removing && (
         <ConfirmSheet title={`Remove ${removing.name}?`}
-          line={`Deletes the machine on Google Cloud and its ${removing.spec.diskGb} GB disk.`}
+          line={`Deletes it on Google Cloud, with its ${removing.spec.diskGb} GB disk.`}
           body="Anything on it that was not brought back, agent sign-ins included, goes with it."
           confirmLabel="Remove machine" onCancel={keepHost}
           onConfirm={() => { const h = removing; setRemoving(null); act(h.id, () => removeCloudHost(h.id)); }} />

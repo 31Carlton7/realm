@@ -76,7 +76,7 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
 
     fireEvent.click(machines().getByRole("button", { name: "Remove realm-host1" }));
     const confirm = within(screen.getByRole("dialog", { name: "Remove realm-host1?" }));
-    expect(confirm.getByText("Deletes the machine on Google Cloud and its 100 GB disk.")).toBeInTheDocument();
+    expect(confirm.getByText("Deletes it on Google Cloud, with its 100 GB disk.")).toBeInTheDocument();
     fireEvent.click(confirm.getByRole("button", { name: "Remove machine" }));
     await machines().findByText("No cloud machines yet.");
     expect(api.calls.filter((c) => c.startsWith("cloudRemoveHost"))).toHaveLength(1);
