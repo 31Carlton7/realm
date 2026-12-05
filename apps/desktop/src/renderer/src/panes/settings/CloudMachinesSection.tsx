@@ -24,8 +24,8 @@ const sizeWord = (spec: CloudHostSpec) => (spec.provider === "blaxel" ? `${Numbe
 /**
  * Settings ▸ Devices ▸ Cloud machines: the Google Cloud account gcloud is signed in to, which billing
  * account and project Realm's machines go on, the Blaxel workspace bl is signed in to, and the
- * machines themselves. A machine is added and
- * removed here and nowhere else; deleting a space leaves its machines running.
+ * machines themselves. A machine is added and removed here and nowhere else; deleting a space leaves
+ * its machines running.
  */
 export function CloudMachinesSection() {
   const cloud = useApp((s) => s.cloud);

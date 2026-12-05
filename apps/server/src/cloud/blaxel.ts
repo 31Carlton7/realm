@@ -6,11 +6,9 @@ import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, Clo
 import { CtlError } from "../ctl/errors";
 import type { CloudProvider, CreatedHost } from "./provider";
 
-/** The Blaxel workspace and bearer token the user's sign-in gives, or null when nobody is signed in. */
 export type BlaxelSignIn = { workspace: string; token: string };
 export type BlaxelAuth = () => Promise<BlaxelSignIn | null>;
 
-/** Runs `bl <args>` and hands back its stdout. */
 export type Bl = (args: string[]) => Promise<string>;
 
 export const bl: Bl = (args) => new Promise((resolve, reject) => {
@@ -27,8 +25,8 @@ export const bl: Bl = (args) => new Promise((resolve, reject) => {
 
 /**
  * The user's own Blaxel sign-in: `BL_API_KEY` and `BL_WORKSPACE` when both are set, else whatever `bl`
- * is signed in to. Realm never opens ~/.blaxel itself; `bl workspaces` names the current workspace and
- * `bl token` hands over its token, refreshing it the way bl always does.
+ * is signed in to. Realm never reads bl's credentials itself: `bl token` hands over the token,
+ * refreshing it the way bl always does.
  */
 export function blaxelAuth(run: Bl, env: NodeJS.ProcessEnv = process.env): BlaxelAuth {
   return async () => {
@@ -69,7 +67,7 @@ const IMAGE = "blaxel/base-image:latest";
 const LABELS = { "made-by": "realm" };
 
 /** The volume made with each sandbox. One per sandbox, attachable only at create. */
-export const blaxelVolumeName = (sandbox: string) => `${sandbox}-home`;
+const blaxelVolumeName = (sandbox: string) => `${sandbox}-home`;
 
 const STATES: Record<string, CloudHostState> = {
   UPLOADING: "creating", UPLOADED: "creating", BUILDING: "creating", BUILT: "creating", DEPLOYING: "creating",
@@ -87,7 +85,6 @@ type Sandbox = { metadata: { name: string; url?: string }; spec: { volumes?: { n
 type Preview = { spec: { url?: string } };
 type PreviewToken = { spec: { token?: string; expiresAt?: string } };
 
-/** A 404 from Blaxel: the thing asked about is not there. */
 class Missing extends Error {}
 
 /**
@@ -218,7 +215,6 @@ export class BlaxelProvider implements CloudProvider {
     }
   }
 
-  /** DELETE, where already gone counts as done. */
   private async forget(path: string): Promise<void> {
     try {
       await this.api("DELETE", path);
@@ -229,12 +225,7 @@ export class BlaxelProvider implements CloudProvider {
 
   private async api(method: string, path: string, body?: unknown): Promise<unknown> {
     const { workspace, token } = await this.signIn();
-    const res = await this.http(`${API}${path}`, {
-      method,
-      headers: { authorization: `Bearer ${token}`, "x-blaxel-workspace": workspace, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return answer(res, `${method} ${path}`);
+    return send(this.http, method, API, path, { authorization: `Bearer ${token}`, "x-blaxel-workspace": workspace }, body);
   }
 }
 
@@ -263,13 +254,8 @@ export class SandboxApi {
     }
   }
 
-  private async call(method: string, path: string, body?: unknown): Promise<unknown> {
-    const res = await this.http(`${this.base}${path}`, {
-      method,
-      headers: { ...this.headers, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return answer(res, `${method} ${path}`);
+  private call(method: string, path: string, body?: unknown): Promise<unknown> {
+    return send(this.http, method, this.base, path, this.headers, body);
   }
 }
 
@@ -299,10 +285,16 @@ function previewEndpoint(preview: Preview): CloudHostEndpoint | null {
   return preview.spec.url ? { kind: "preview", url: preview.spec.url } : null;
 }
 
-async function answer(res: Response, what: string): Promise<unknown> {
+/** A JSON request to Blaxel. A 404 throws `Missing`, so callers can tell "not there" from a failure. */
+async function send(http: typeof fetch, method: string, base: string, path: string, headers: Record<string, string>, body?: unknown): Promise<unknown> {
+  const res = await http(`${base}${path}`, {
+    method,
+    headers: body === undefined ? headers : { ...headers, "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   const text = await res.text();
-  if (res.status === 404) throw new Missing(what);
-  if (!res.ok) throw new CtlError("CLOUD_PROVIDER_FAILED", `Blaxel refused ${what}: ${res.status} ${text.slice(0, 300)}`);
+  if (res.status === 404) throw new Missing(`${method} ${path}`);
+  if (!res.ok) throw new CtlError("CLOUD_PROVIDER_FAILED", `Blaxel refused ${method} ${path}: ${res.status} ${text.slice(0, 300)}`);
   return text === "" ? null : JSON.parse(text);
 }
 

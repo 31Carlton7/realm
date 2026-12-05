@@ -2174,8 +2174,9 @@ export const Methods = {
   /**
    * `cloud.*` — cloud machines (Settings ▸ Devices). Each answers the fresh status. `cloud.status`
    * reads the gcloud sign-in, its billing accounts and the projects billed to the chosen one, and the
-   * workspace bl is signed in to; nothing it calls costs anything. `cloud.hosts.add` makes a billed machine of the default shape and
-   * `cloud.hosts.remove` deletes one and its disk or volume: each is only ever the user's own click.
+   * workspace bl is signed in to; nothing it calls costs anything. `cloud.hosts.add` makes a billed
+   * machine of the default shape and `cloud.hosts.remove` deletes one and its disk or volume: each is
+   * only ever the user's own click.
    */
   "cloud.status": { params: z.object({}), result: CloudStatusSchema },
   "cloud.gcp.choose": { params: z.object({ billingAccount: z.string().min(1), project: z.string().min(1).nullable() }), result: CloudStatusSchema },
