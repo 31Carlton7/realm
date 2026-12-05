@@ -22,8 +22,8 @@ const NO_COMMANDS: SlashCommand[] = [];
 const NO_SKILLS: Skill[] = [];
 const NO_MODES: SessionMode[] = [];
 
-/** One line of an inline list: a name, what it is, and for the `@` tour the group it opens. */
-type ListLine = { key: string; name: string; detail: string; head?: string };
+/** One line of an inline list: a name and what it is. */
+type ListLine = { key: string; name: string; detail: string };
 
 /** How an attached thing is printed: `[image #1]` for a picture, numbered among the pictures as a
  *  terminal agent numbers pasted images, and `[file: name]` or `[folder: name]` for anything else. */
@@ -141,7 +141,7 @@ export function TerminalPrompter({
     : slashToken && slashMatches.length > 0 && dismissed !== `slash:${slashToken.start}`
       ? { kind: "slash", token: `slash:${slashToken.start}`, lines: slashMatches.map((c) => ({ key: c.id, name: `/${c.id}`, detail: c.hint })), pick: (i) => pickSlash(slashMatches[i]!) }
       : mentionToken && mentionMatches.length > 0 && dismissed !== `mention:${mentionToken.start}`
-        ? { kind: "mention", token: `mention:${mentionToken.start}`, lines: mentionMatches.map((r) => ({ key: r.key, name: `@${r.name}`, detail: r.detail, head: r.head })), pick: (i) => pickMention(mentionMatches[i]!) }
+        ? { kind: "mention", token: `mention:${mentionToken.start}`, lines: mentionMatches.map((r) => ({ key: r.key, name: `@${r.name}`, detail: r.detail })), pick: (i) => pickMention(mentionMatches[i]!) }
         : null;
   const cur = list ? Math.min(active, list.lines.length - 1) : 0;
   const listToken = list?.token ?? null;
