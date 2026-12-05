@@ -659,6 +659,20 @@ describe("the page about you over rpc", () => {
     c.close();
   });
 
+  it("cloud.spend is registered and answers from the fixture without calling a provider", async () => {
+    const fixture = join(tempDir("realm-cloud-fixture-"), "cloud.json");
+    const snapshot = { providers: [], machines: [], machinesAsOf: 1 };
+    writeFileSync(fixture, JSON.stringify(snapshot));
+    process.env.REALM_CLOUD_SPEND_FIXTURE = fixture;
+    try {
+      const { c } = await boot();
+      expect(await c.call("cloud.spend", {})).toMatchObject({ ok: true, result: snapshot });
+      c.close();
+    } finally {
+      delete process.env.REALM_CLOUD_SPEND_FIXTURE;
+    }
+  });
+
   it("avatar.set copies the picture into the home, tells every window, and avatar.clear takes it back", async () => {
     const { home, c } = await boot();
     const picked = join(tempDir("realm-avatar-pick-"), "me.png");
