@@ -5,8 +5,8 @@
  *
  * Boots the built app quietly on a scratch home with REALM_CLOUD_SPEND_FIXTURE set, so the server
  * answers `cloud.spend` from a file and never reads a credential or calls a provider. Captures the
- * card connected, with GCP's billing export off and the AWS credit being entered, and not set up,
- * light and dark, into LIVE_OUT.
+ * card connected, with GCP's billing export off, with it on but holding no data yet, with the AWS
+ * credit being entered, and not set up, light and dark, into LIVE_OUT.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -51,6 +51,14 @@ const EXPORT_OFF = {
       spendNote: "Billing export to BigQuery is off, so spend is unknown. Turn on Billing > Billing export > BigQuery export (Standard usage cost) for Startup credits." }),
     reading({ provider: "aws", account: "123456789012", spend: CONNECTED.providers[1].spend }),
     CONNECTED.providers[2],
+  ],
+};
+const NO_DATA_YET = {
+  ...EXPORT_OFF,
+  providers: [
+    reading({ ...EXPORT_OFF.providers[0],
+      spendNote: "Billing export to BigQuery is on, but has no data for this month yet. New data usually appears within a day." }),
+    ...EXPORT_OFF.providers.slice(1),
   ],
 };
 const NOT_SET_UP = {
@@ -171,6 +179,13 @@ try {
   for (const theme of ["light", "dark"]) {
     await setTheme(api, theme);
     await shoot(`export-off-${theme}-wide`);
+  }
+
+  fs.writeFileSync(fixture, JSON.stringify(NO_DATA_YET));
+  await refreshCard(`/has no data for this month yet/.test(document.querySelector('.cloud-provider[data-provider="gcp"]')?.textContent ?? "")`);
+  for (const theme of ["light", "dark"]) {
+    await setTheme(api, theme);
+    await shoot(`no-data-yet-${theme}-wide`);
   }
   await page.eval(`[...document.querySelectorAll('.cloud-provider[data-provider="aws"] button')].find((b) => b.textContent === "Add credit…").click()`);
   await until(() => page.eval(`!!document.querySelector('.cloud-credit input')`), 5_000, "the credit field");
