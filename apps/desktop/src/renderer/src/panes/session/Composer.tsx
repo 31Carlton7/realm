@@ -1701,7 +1701,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 harness's mark, so nothing a harness chip said is lost. */}
             {!bare && <ModelPicker kind={kind} model={session.model} agentProbe={agentProbe} ran={ran} effort={effort} rows={rows} info={modelInfo}
               onToggleFavorite={onToggleModelFavorite}
-              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady} lifted={lifted}
+              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady}
               switchAgent={handsOver && onSwitchAgent ? { busy: status === "running" || status === "waiting_permission", onSwitch: onSwitchAgent } : undefined} />}
             {dictation && !onboardingReady && (
               <button type="button" className="icon-btn composer-attach composer-dictate" aria-pressed={dictate.live !== null}

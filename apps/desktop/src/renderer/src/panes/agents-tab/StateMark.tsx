@@ -29,15 +29,6 @@ export function SubagentStatusPill({ state, elapsed }: { state: SubagentState; e
 }
 
 export function SubagentModelMark({ kind, size = 14 }: { kind: AgentKind; size?: 12 | 14 | 16 }) {
-  if (kind === "claude") {
-    return (
-      <svg className="subagent-model-mark" data-harness="claude" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-        <g stroke="var(--claude)" strokeWidth="2.6" strokeLinecap="round">
-          <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" />
-        </g>
-      </svg>
-    );
-  }
   return <Icon name={kind === "codex" ? "chatGpt" : AGENT_META[kind].icon} size={size} colored
     className={kind === "codex" ? "subagent-model-mark subagent-model-codex" : "subagent-model-mark"} />;
 }

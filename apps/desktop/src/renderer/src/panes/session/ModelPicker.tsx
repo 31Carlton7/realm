@@ -126,7 +126,7 @@ function useChipSweep(ref: RefObject<HTMLButtonElement | null>, effort: string |
  * - **Open until you leave it.** A pick changes the model and leaves the card to set its level and its
  *   speed in the same visit; a click outside, the chip again, or Escape put the picker away.
  */
-export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false, onPlace, showAgentName = false, lifted = false }: {
+export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false, onPlace, showAgentName = false }: {
   kind: AgentKind;
   model: string | null;
   /** What names the chip while no model is pinned: the probe's marked default, and the model the
@@ -155,7 +155,6 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
   /** Told whether the open picker sits above the chip, and `false` once it has gone. */
   onPlace?: (above: boolean) => void;
   showAgentName?: boolean;
-  lifted?: boolean;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -179,12 +178,7 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
         onClick={() => setOpen((v) => !v)}>
         {showAgentName && model === null && !ran ? <><OnboardingAgentMark kind={kind} size={14} />{kind === "claude" ? "Claude Code" : AGENT_META[kind].label}</> : <>
           <ChipFx lv={fx} fast={bolt} />
-          <ModelChipText kind={kind} label={label} level={level} fast={bolt} levelClass={fx === "max" ? "shimmer" : fx === "ultra" ? "rainbow-text" : undefined} mark={lifted && kind === "claude" ? (
-            <svg className="chip-brand" data-brand="claude" width={14} height={14} viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"
-                stroke="#d97757" strokeWidth={2.6} strokeLinecap="round" />
-            </svg>
-          ) : undefined} />
+          <ModelChipText kind={kind} label={label} level={level} fast={bolt} levelClass={fx === "max" ? "shimmer" : fx === "ultra" ? "rainbow-text" : undefined} />
           <Icon name="chevronDown" size={12} className="chip-caret" />
         </>}
       </button>

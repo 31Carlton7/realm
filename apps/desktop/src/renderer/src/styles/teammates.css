@@ -4,12 +4,6 @@
    A space's teammates head the column under the pinned row: the Lead and the rest, their icons in the
    gutter so every name stands on the titles' column, then the groups the person made. */
 .sb-team { display: flex; flex-direction: column; gap: 4px; }
-.sb-team-mark { --teammate-color: var(--ink-3); width: 16px; height: 16px; border-radius: var(--r-pill); flex: none; display: grid; place-items: center;
-  background: var(--team-mark, var(--teammate-color)); color: var(--on-media); font: 600 9px/1 var(--font-ui); }
-.sb-team-mark[data-color="amber"] { --team-mark: #e9a23b; }
-.sb-team-mark[data-color="graphite"] { --team-mark: #8b8f96; }
-.sb-team-mark[data-color="teal"] { --team-mark: #2aa79b; }
-.sb-team-mark[data-color="lime"] { --team-mark: #79a72a; }
 .settings-row.space-team-access { flex-wrap: wrap; }
 .space-team-access > .settings-row-name { flex: 1; min-width: 0; }
 .space-team-access > .settings-row-desc { flex: 0 0 100%; }
