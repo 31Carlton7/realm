@@ -497,10 +497,10 @@ describe("UsageService — by host", () => {
   });
 
   it("keys off sessions.host and names a cloud host from cloud_hosts", async () => {
-    // The device picker's column and #956's table, as their migrations write them.
+    // The device picker's column, as its migration writes it.
     db.exec("ALTER TABLE sessions ADD COLUMN host TEXT NOT NULL DEFAULT 'local'");
-    db.exec("CREATE TABLE IF NOT EXISTS cloud_hosts (id TEXT PRIMARY KEY, provider TEXT NOT NULL, name TEXT NOT NULL)");
-    db.prepare("INSERT INTO cloud_hosts (id, provider, name) VALUES ('h1', 'gcp', 'build-box')").run();
+    db.prepare(`INSERT INTO cloud_hosts (id, provider, name, region, spec_json, created_at, updated_at)
+      VALUES ('h1', 'gcp', 'build-box', 'us-central1', '{}', 1, 1)`).run();
     makeSession("here");
     makeSession("there");
     makeSession("gone");
