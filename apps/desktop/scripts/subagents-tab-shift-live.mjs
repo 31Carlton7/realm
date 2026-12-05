@@ -6,7 +6,7 @@
  * The session gets a side pane with Documents, Terminal and Sub-agents tabs. Each tab is clicked in
  * turn, and the prompter's box is read every frame for the next 800 ms: its left edge and width must
  * never move. Dark, then light; a capture of each mode on Documents and on Sub-agents goes to
- * LIVE_OUT_DIR (default: the scratch home, removed afterwards unless LIVE_OUT_DIR is set).
+ * LIVE_OUT_DIR (default: a new folder in the system temp directory), named with LIVE_TAG.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -67,6 +67,13 @@ const switchTo = (title) => ev(`new Promise((resolve) => {
   requestAnimationFrame(tick);
 })`);
 
+/** Whether the prompter's left edge and width stayed within half a pixel across `frames`, and how far they ranged. */
+function still(frames) {
+  const range = (key) => { const v = frames.map((f) => f[key]); return [Math.min(...v), Math.max(...v)]; };
+  const [x, w] = [range("x"), range("w")];
+  return [x[1] - x[0] < 0.5 && w[1] - w[0] < 0.5, { before: frames[0], after: frames.at(-1), xRange: x, wRange: w }];
+}
+
 /** The theme, chosen the way a person does: from the command palette. */
 async function theme(name) {
   for (const type of ["rawKeyDown", "keyUp"]) await c.send("Input.dispatchKeyEvent", { type, key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 4 });
@@ -119,17 +126,13 @@ try {
       if (from === others[0]) await shot(`${mode}-subagents`);
       const back = await switchTo(from);
       for (const [dir, frames] of [[`${from} → Sub-agents`, into], [`Sub-agents → ${from}`, back]]) {
-        const xs = frames.map((f) => f.x), ws = frames.map((f) => f.w);
-        const moved = Math.max(...xs) - Math.min(...xs), grew = Math.max(...ws) - Math.min(...ws);
-        check(`${mode}: the prompter holds still, ${dir}`, moved < 0.5 && grew < 0.5, { before: frames[0], after: frames.at(-1), xRange: [Math.min(...xs), Math.max(...xs)], wRange: [Math.min(...ws), Math.max(...ws)] });
+        check(`${mode}: the prompter holds still, ${dir}`, ...still(frames));
       }
     }
     // Control: two tabs that are not Sub-agents.
     if (others.length >= 2) {
       await switchTo(others[0]);
-      const frames = await switchTo(others[1]);
-      const xs = frames.map((f) => f.x), ws = frames.map((f) => f.w);
-      check(`${mode}: the prompter holds still, ${others[0]} → ${others[1]} (control)`, Math.max(...xs) - Math.min(...xs) < 0.5 && Math.max(...ws) - Math.min(...ws) < 0.5, { before: frames[0], after: frames.at(-1) });
+      check(`${mode}: the prompter holds still, ${others[0]} → ${others[1]} (control)`, ...still(await switchTo(others[1])));
     }
   }
   console.log(`     captures: ${OUT_DIR}`);
