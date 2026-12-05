@@ -141,6 +141,37 @@ export function quickChatPanelStep(x: number, area: Rect, direction: -1 | 1, wid
   return stops.find((stop) => stop > x) ?? stops[2]!;
 }
 
+/** A window on screen as the window list reports it: the app that owns it and its level. */
+export type ListedWindow = { owner: string; layer: number };
+
+/** The apps whose overlay takes the keyboard while a screenshot is framed: macOS's own (⌘⇧3/4/5 and
+ *  the Screenshot app) and the common third-party ones. */
+const CAPTURE_OWNERS = new Set(["screencapture", "screencaptureui", "Screenshot", "CleanShot X", "Shottr", "Xnapper", "Snagit 2024", "Snagit 2025"]);
+
+/** The level the panel itself floats at (`setAlwaysOnTop(true, "screen-saver")`). */
+const PANEL_LAYER = 1000;
+
+/**
+ * Whether a screenshot is being framed: a capture app's window is on screen above the ordinary
+ * layer, or some other app's window stands above the panel itself, which only a shield does. That
+ * overlay takes the keyboard, so the panel is blurred without being dismissed.
+ */
+export function captureOverlayUp(windows: readonly ListedWindow[], self: string): boolean {
+  return windows.some((w) => w.owner !== self && w.layer > 0 && (CAPTURE_OWNERS.has(w.owner) || w.layer > PANEL_LAYER));
+}
+
+/**
+ * Whether a blur puts the empty bar away. A capture overlay can be ordered in a moment after the
+ * keyboard leaves, so the window list is read twice, `settle` ms apart, and only a blur with no
+ * overlay either time is a dismissal: Escape, the shortcut, or a click in another app.
+ */
+export async function blurDismisses(list: () => Promise<readonly ListedWindow[]>, self: string, settle = 150): Promise<boolean> {
+  const up = async () => captureOverlayUp(await list().catch(() => []), self);
+  if (await up()) return false;
+  await new Promise((r) => setTimeout(r, settle));
+  return !(await up());
+}
+
 export type PanelWindow = {
   isDestroyed(): boolean;
   isVisible(): boolean;

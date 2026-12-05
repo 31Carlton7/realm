@@ -327,6 +327,25 @@ describe("Library browse", () => {
     expect(sorted("kind").map((entry) => entry.fileKind)).toEqual(["image", "pdf", "pdf", "pdf", "pdf", "pdf"]);
   });
 
+  it("narrows to one session's outputs, leaving out its attachments and every other session", () => {
+    const { db, events, session, sessions, artifacts, profile, space, env } = fresh();
+    const other = sessions.create({
+      spaceId: space.id, projectId: null, agentKind: "fake", model: null, effort: null,
+      permissionMode: "default", environmentId: env.id, title: "Other",
+    });
+    for (const name of ["one.md", "two.png", "three.pdf"]) events.append(session.id, write(`/files/${name}`));
+    events.append(session.id, sessionEvent("user_message", { text: "Look", attachments: [{ path: "/files/given.pdf", mime: "application/pdf" }] }));
+    events.append(other.id, write("/files/elsewhere.md"));
+    db.prepare("INSERT INTO library_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run("added", profile.id, "/library/mine.pdf", "mine.pdf", "pdf", 1, "a", Date.now());
+
+    const page = artifacts.browse({ profileId: profile.id, filter: { by: "session", sessionId: session.id } });
+    expect(page.total).toBe(3);
+    expect(page.entries.map((entry) => entry.name).sort()).toEqual(["one.md", "three.pdf", "two.png"]);
+    expect(page.entries.every((entry) => entry.sessionId === session.id && entry.kind === "output")).toBe(true);
+    expect(artifacts.browse({ profileId: profile.id, filter: { by: "session", sessionId: other.id } }).total).toBe(1);
+  });
+
   it("keeps a star when the same file is written again and rejects a different profile's file", () => {
     const { db, events, session, artifacts, profile } = fresh();
     const other = new ProfilesStore(db).create({ name: "Other", icon: "x", color: "#000" });
