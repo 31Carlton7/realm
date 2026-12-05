@@ -15,13 +15,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 import { launchLiveApp, repoRoot, sleep, until } from "./lib/live-app.mjs";
 
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
-const SHOTS = process.env.LIVE_SHOTS ?? path.join(os.tmpdir(), "realm-docs-library-shots");
+const SHOTS = process.env.LIVE_SHOTS ?? process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-docs-library-shots");
 const TAG = process.env.LIVE_TAG ?? "after";
 const PANE = `[...document.querySelectorAll('.documents-pane')].find((p) => p.getBoundingClientRect().width > 0)`;
 
@@ -139,6 +138,41 @@ try {
   await setView("list");
   check("the bar is one row at the side pane's width", (await barRows())?.rows === 1, await barRows());
 
+  // Narrower: the bar at a pane under 600px, where the count goes, and under 480px, where the search
+  // takes a row of its own.
+  for (const width of [560, 440]) {
+    await page.eval(`(() => { ${PANE}.querySelector('.docs-home').style.maxWidth = '${width}px'; return true; })()`);
+    await sleep(500);
+    console.log("bar at pane", width, JSON.stringify(await barRows()));
+    for (const face of ["dark", "light"]) { await theme(face); await shoot(`bar-${width}-${face}`, ".lib-bar"); }
+    await theme("dark");
+  }
+  await page.eval(`(() => { ${PANE}.querySelector('.docs-home').style.maxWidth = ''; return true; })()`);
+
+  // The boot mark, set over the pane and frozen mid-sweep: its markup is the built index.html's own, so a
+  // run on the old build shoots the old sweep.
+  const built = fs.readFileSync(path.join(repoRoot, "apps/desktop/out/renderer/index.html"), "utf8");
+  const bootOf = (html) => ({ style: html.slice(html.indexOf("<style>") + 7, html.indexOf("</style>")), svg: html.slice(html.indexOf('<svg class="boot-mark"'), html.indexOf("</svg>", html.indexOf('<svg class="boot-mark"')) + 6) });
+  for (const [name, html] of [[`${TAG}-boot`, built]]) {
+    const { style, svg } = bootOf(html);
+    for (const face of ["dark", "light"]) {
+      await theme(face);
+      await page.eval(`(() => { document.getElementById('live-boot')?.remove();
+        const host = document.createElement('div'); host.id = 'live-boot';
+        host.style.cssText = 'position:fixed;left:40px;top:40px;width:160px;height:160px;display:grid;place-items:center;z-index:2147483647;background:var(--page)';
+        const scoped = ${JSON.stringify(style)}.replace(/#boot\\b[^{]*\\{[^}]*\\}/g, '').replace(/@keyframes boot-(in|out)[^}]*\\}[^}]*\\}/g, '');
+        host.innerHTML = '<style>' + scoped + '</style>' + ${JSON.stringify(svg)};
+        document.body.appendChild(host);
+        const s = host.querySelector('.boot-shine'); s.style.animationPlayState = 'paused'; s.style.animationDelay = '-0.7s';
+        return true; })()`);
+      await sleep(150);
+      await app.screenshot(path.join(SHOTS, `${name}-${face}.png`), { x: 40, y: 40, width: 160, height: 160, scale: 2 });
+      console.log("SHOT", path.join(SHOTS, `${name}-${face}.png`));
+    }
+  }
+  await page.eval(`document.getElementById('live-boot')?.remove()`);
+  await theme("dark");
+
   // A folder opens here.
   const opened = await click("readings");
   await sleep(800);
@@ -198,39 +232,6 @@ try {
   }
   await page.eval(`(() => { WebSocket.prototype.send = globalThis.__heldSend; return true; })()`);
 
-  // The boot mark, old and new, set over the pane and frozen mid-sweep: its markup is index.html's own.
-  const built = fs.readFileSync(path.join(repoRoot, "apps/desktop/out/renderer/index.html"), "utf8");
-  const old = execFileSync("git", ["show", "origin/main:apps/desktop/src/renderer/index.html"], { cwd: repoRoot, encoding: "utf8" });
-  const bootOf = (html) => ({ style: html.slice(html.indexOf("<style>") + 7, html.indexOf("</style>")), svg: html.slice(html.indexOf('<svg class="boot-mark"'), html.indexOf("</svg>", html.indexOf('<svg class="boot-mark"')) + 6) });
-  for (const [name, html] of [["boot-before", old], ["boot-after", built]]) {
-    const { style, svg } = bootOf(html);
-    for (const face of ["dark", "light"]) {
-      await theme(face);
-      await page.eval(`(() => { document.getElementById('live-boot')?.remove();
-        const host = document.createElement('div'); host.id = 'live-boot';
-        host.style.cssText = 'position:fixed;left:40px;top:40px;width:160px;height:160px;display:grid;place-items:center;z-index:2147483647;background:var(--page)';
-        const scoped = ${JSON.stringify(style)}.replace(/#boot\\b[^{]*\\{[^}]*\\}/g, '').replace(/@keyframes boot-(in|out)[^}]*\\}[^}]*\\}/g, '');
-        host.innerHTML = '<style>' + scoped + '</style>' + ${JSON.stringify(svg)};
-        document.body.appendChild(host);
-        const s = host.querySelector('.boot-shine'); s.style.animationPlayState = 'paused'; s.style.animationDelay = '-0.7s';
-        return true; })()`);
-      await sleep(150);
-      await app.screenshot(path.join(SHOTS, `${name}-${face}.png`), { x: 40, y: 40, width: 160, height: 160, scale: 2 });
-      console.log("SHOT", path.join(SHOTS, `${name}-${face}.png`));
-    }
-  }
-  await page.eval(`document.getElementById('live-boot')?.remove()`);
-  await theme("dark");
-
-  // Narrower: the side pane at the floor of a small window, where the search takes a row of its own.
-  for (const width of [1100, 1280]) {
-    await page.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 2, mobile: false });
-    await sleep(700);
-    const rows = await barRows();
-    console.log("bar at window", width, JSON.stringify(rows));
-    for (const face of ["dark", "light"]) { await theme(face); await shoot(`bar-${width}-${face}`, ".lib-bar"); }
-    await theme("dark");
-  }
 } catch (e) {
   console.error("FAIL", e.stack ?? e.message);
   process.exitCode = 1;
