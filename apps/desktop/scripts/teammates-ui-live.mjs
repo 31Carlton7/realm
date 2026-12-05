@@ -252,8 +252,8 @@ async function main() {
   // ── cto's page: its chat, headed by it, with its computer beside it ──
   await clickAt(c, await evalIn(c, `__live.rect(__live.byLabel('.sb-teammate .item-row', 'cto'))`));
   await until(() => evalIn(c, `!!document.querySelector('.tm-head') && !!document.querySelector('.tm-computer')`), 15_000, "cto's page and computer");
-  const head = await evalIn(c, `(() => { const h = document.querySelector('.tm-head'); return { name: h.querySelector('.tm-head-name').textContent, role: h.querySelector('.tm-head-role')?.textContent ?? "", icon: __live.rect(h.querySelector('svg[data-shape]')), bar: __live.rect(h.closest('.panel-bar')) }; })()`);
-  check("the bar names the teammate and what it does, beside its 24px icon", head.name === "cto" && head.role.startsWith("You own the architecture") && Math.round(head.icon.w) === 24, head);
+  const head = await evalIn(c, `(() => { const h = document.querySelector('.tm-head'); return { name: h.querySelector('.tm-head-name').textContent, text: h.textContent, icon: __live.rect(h.querySelector('svg[data-shape]')), bar: __live.rect(h.closest('.panel-bar')) }; })()`);
+  check("the bar names the teammate beside its 24px icon, and not its brief", head.name === "cto" && head.text === "cto" && Math.round(head.icon.w) === 24, head);
   check("the icon sits inside the bar's height", head.icon.y >= head.bar.y && head.icon.y + head.icon.h <= head.bar.y + head.bar.h, { icon: head.icon, bar: head.bar });
   const placeholder = await evalIn(c, `document.querySelector('.composer textarea')?.getAttribute('placeholder') ?? document.querySelector('.composer [placeholder]')?.getAttribute('placeholder')`);
   check("the prompter asks for a message to it by name", placeholder === "Message cto", placeholder);

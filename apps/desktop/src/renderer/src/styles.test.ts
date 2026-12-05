@@ -104,9 +104,9 @@ describe("renderer elevation and focus", () => {
 
   it("uses z-index tokens and gives pickers priority over toasts and pages", () => {
     const layered = RULES.filter(({ body }) => /(?:^|;)\s*z-index:/.test(body));
-    // The effort effects stack their own layers inside the track and the chip, which are each a stacking
-    // context, so those z-indexes order a few siblings and are not a place among the app's layers.
-    const withinEffects = ({ selectors }: { selectors: string[] }) => selectors.every((sel) => /\.model-picker \.track|\.model-chip|\.model-picker \.list-row\.fastrow/.test(sel));
+    // The effort effects stack their own layers inside the track, which is a stacking context, so those
+    // z-indexes order a few siblings and are not a place among the app's layers.
+    const withinEffects = ({ selectors }: { selectors: string[] }) => selectors.every((sel) => /\.model-picker \.track|\.model-picker \.list-row\.fastrow/.test(sel));
     expect(layered.filter((rule) => !withinEffects(rule) && Number.isNaN(zIndexOf(rule.body, tokensCss)))).toEqual([]);
     const layer = (selector: string) => zIndexOf(bodiesFor(selector).join(" "), tokensCss);
     for (const picker of [".popover", ".icon-picker", ".app-picker", ".documents-picker"]) {
@@ -4021,7 +4021,7 @@ describe("light mode", () => {
     [".mp-track-knob", "the same knob the switch wears"],
     [".mp-switch-pill::after", "the same knob the switch wears"],
     // The effort effects (10-model-picker) are light: white sheens, the knob's face and the passed stops are the same white in both faces.
-    [".model-chip .scan::before", "a sheen of white light"], [".model-chip .shimmer", "the Max word's white highlight"], [".eff-head .shimmer", "the Max word's white highlight"],
+    [".model-chip .shimmer", "the Max word's white highlight"], [".eff-head .shimmer", "the Max word's white highlight"],
     [".model-picker .track .knob i.k-face", "the knob's face is white in both faces"], [".model-picker .track .stop.in", "a passed stop is white on the accent fill"],
     [".model-picker .track.lv-max .k-face", "the knob's face is white in both faces"], [".model-picker .track.lv-ultra .stop.in", "a passed stop is white on the spectrum"],
     // 10-model-picker's dark menu: a glass face with white and black hairlines, drawn for dark only.
@@ -5378,10 +5378,10 @@ describe("the prompter's mode state draws no ring", () => {
  * frame is parity rather than a departure from it.
  */
 describe("the model picker's light and its fast-mode moment", () => {
-  const LOOPS = [".model-picker .track.lv-max .glow", ".model-picker .track.lv-ultra .glow", ".model-picker .track .l-max i.sa", ".model-picker .track .l-max i.sb",
-    ".model-picker .track .l-max i.sc", ".model-picker .track.lv-max .k-ring", ".model-picker .track .l-ultra canvas", ".model-picker .track .k-rim::before",
-    ".model-picker .track.lv-ultra .k-halo", ".model-picker .track.lv-ultra .knob", ".model-picker .list-row.fastrow.on-fx::after", ".bolt", ".ultra .bolt",
-    ".model-chip.max::before", ".model-chip .rim::before", ".model-chip .rglow", ".model-chip .shimmer", ".model-chip .rainbow-text", ".model-chip .scan::before", ".eff-head .shimmer", ".eff-head .rainbow-text"];
+  const LOOPS = [".model-picker .track.lv-max .glow", ".model-picker .track .l-max i.sa", ".model-picker .track .l-max i.sb",
+    ".model-picker .track .l-max i.sc", ".model-picker .track.lv-max .k-ring", ".model-picker .track .k-rim::before",
+    ".model-picker .list-row.fastrow.on-fx::after", ".bolt",
+    ".model-chip .shimmer", ".model-chip .rainbow-text", ".eff-head .shimmer", ".eff-head .rainbow-text"];
 
   it("pauses every looping layer with every other ambient loop", () => {
     // THE MUTANT: a layer of the effects left off the quiet list keeps a core busy in a window nobody
@@ -5403,9 +5403,19 @@ describe("the model picker's light and its fast-mode moment", () => {
        moves opacity (the throb, the bolt's flicker). Hue may cycle and things may turn; brightness holds. */
     const fades = new Set([...css.matchAll(/@keyframes ([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].filter((m) => /opacity/.test(m[2]!)).map((m) => m[1]!));
     expect(fades).toContain("rl-fx-throb");
-    const ultra = RULES.filter((r) => r.selectors.some((s) => /lv-ultra|\.ultra\b|\.rglow|\.rim::before|\.rainbow-text|\.bolt\.rb/.test(s) && !s.startsWith(":root[data-quiet]")));
+    const ultra = RULES.filter((r) => r.selectors.some((s) => /lv-ultra|\.rainbow-text|\.bolt\.rb/.test(s) && !s.startsWith(":root[data-quiet]")));
     expect(ultra.length).toBeGreaterThan(5);
     for (const r of ultra) for (const name of r.body.match(/rl-[\w-]+/g) ?? []) expect(fades.has(name), `${r.selectors[0]}: ${name}`).toBe(false);
+  });
+
+  it("holds Ultra in the picker steady: no hue cycle, no beat", () => {
+    /* The owner, 12-05: Ultra still flashed brighter and duller. A hue rotation over a spectrum moves
+       each pixel's brightness, and the knob's beat pulsed it. THE MUTANTS: either loop put back on any
+       Ultra layer, or the keyframes themselves restored. The rim may still turn and the word may slide. */
+    const ultra = RULES.filter((r) => r.selectors.some((s) => /lv-ultra|\.k-halo|\.l-ultra|\.rainbow-text/.test(s)));
+    expect(ultra.length).toBeGreaterThan(3);
+    for (const r of ultra) expect(r.body, r.selectors[0]).not.toMatch(/rl-fx-(?:hue|beat|throb|breathe)\b/);
+    expect(css).not.toMatch(/@keyframes rl-fx-(?:hue|beat)\b/);
   });
 
   it("stops a level's own loops when the knob leaves it", () => {
@@ -5414,22 +5424,30 @@ describe("the model picker's light and its fast-mode moment", () => {
       expect(bodiesFor(sel).join(" "), sel).toContain("animation-play-state: paused");
   });
 
-  it("sets the prompter's model chip on a fill, never a ring", () => {
-    // The owner, 12-04 (49): "instead of using a border … just change the background colour".
+  it("sets the prompter's model chip as plain text that lightens under the pointer", () => {
+    // The owner, 12-05: "plain text, like everything else". No fill at rest, the hover step and no raised edge on.
     const lifted = '.composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip';
     expect(bodiesFor(lifted).join(" ")).toContain("--fill: var(--model-chip-fill)");
     const on = bodiesFor(`${lifted}:not([data-static]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible))`).join(" ");
     expect(on).toContain("--fill: var(--model-chip-fill-on)");
     expect(on).toContain("box-shadow: none");
-    expect(bodiesFor(".model-chip").join(" ")).toContain("--model-chip-fill: var(--fill-2); --model-chip-fill-on: var(--fill-3)");
-    // Max keeps its breathing glow and loses the hairline ring inside it.
-    expect(bodiesFor(".model-chip.max::before").join(" ")).not.toContain("inset 0 0 0");
+    expect(bodiesFor(".model-chip").join(" ")).toContain("--model-chip-fill: transparent; --model-chip-fill-on: var(--fill-2)");
+    // THE MUTANT: a level given its fill, glow or ring back. Nothing styles the chip by its level.
+    const byLevel = RULES.filter((r) => r.selectors.some((s) => /\.model-chip(?:\.|:is\()(?:xhigh|max|ultra|fast)|\.model-chip \.(?:rim|rglow|scan|clip)|\.model-chip canvas/.test(s)));
+    expect(byLevel.map((r) => r.selectors[0])).toEqual([]);
+  });
+
+  it("keeps the dot between the model and its level still", () => {
+    // The level's word is lit by text-clipped light; the dot is drawn in the same box, so it paints its own ink over it.
+    const dot = bodiesFor('.composer-dock[data-layout="lifted"] .chip-effort::before').join(" ");
+    expect(dot).toContain("-webkit-text-fill-color: currentcolor");
+    expect(dot).not.toMatch(/animation/);
   });
 
   it("plays the fast-mode moment once, on the ladder, and never as a loop", () => {
     // A moment that looped would be the decorative pulsing §6 forbids; one off the ladder would be a
     // duration of its own (the motion ladder above).
-    for (const sel of [".mp-bolt[data-charge]", ".mp-track-glint", '.model-chip[data-sweep] :is(.chip-label, .chip-effort)']) {
+    for (const sel of [".mp-bolt[data-charge]", ".mp-track-glint", '.model-chip[data-sweep] .chip-effort']) {
       const body = bodiesFor(sel).join(" ");
       expect(body, sel).toMatch(/animation: rl-[a-z-]+ var\(--(mp-moment|dur-move)\)/);
       expect(body, sel).not.toContain("infinite");

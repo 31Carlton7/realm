@@ -131,8 +131,9 @@ Treat a Realm screen as a field of work, not a stack of cards.
   full mark on its own pages, where the column is not a space's.
 - The prompter is three things stacked, and only the middle one is a card. The card holds the
   message and nothing else: the attached chips, the words and one row of controls, with no rule
-  inside it. What the session is doing floats over the card as a pill, and where the words will go
-  sits under it as a quiet line. Both are about the send rather than part of it, and as rows inside
+  inside it. What the session is doing floats over the card as a pill, and where it works (the
+  checkout and its usage) sits under it as a quiet line, which never repeats the session's name
+  (the owner, 12-05, on "Sending to"). Both are about the send rather than part of it, and as rows inside
   the card they were what the owner was not sold on (12-01: the borders, and how the top and bottom
   rows were arranged). In an empty session the greeting and the card are one block, centred a little
   above the pane's middle, and the line under the card hangs below the block.
@@ -1400,10 +1401,12 @@ state change.
   rather than chosen — the palette's other hues already mean something. Amplitude is calibrated to the
   hero greeting's nod, not to what the effect could do.
 - One standing exception, the owner's, is charge: a session asked to run at a heavy effort level
-  draws its light in the picker's effort track and on the model chip, calmer at Extra high than at
-  Max and Ultra, which share one light, and switching fast mode on is one short moment: the bolt
-  charges, a glint
-  runs the track and then the chip's words. Each states something (the level in force; a switch that
+  draws its light in the picker's effort track, calmer at Extra high than at Max and Ultra, and
+  switching fast mode on is one short moment: the bolt charges, a glint runs the track and then the
+  chip's level. On the prompter's chip the light is the level's word and nothing else, with no fill,
+  glow, ring or sparks round the chip and the dot before the word held still (the owner, 12-05): Max
+  is the neon flow through the word, Ultra the spectrum sliding along it. Ultra keeps one brightness
+  everywhere, because a hue cycle over a rainbow, a beat or a pulse reads as blinking. Each states something (the level in force; a switch that
   just took), the moment plays only on the way ON, and both still under Reduce motion and Low power.
   The easter eggs run the same light hot rather than laying a second treatment over it.
 - The landing page is still. Its sky and its pictures are drawn once, and again only when their box
@@ -1795,7 +1798,8 @@ state change.
 - A teammate is a permanent agent in a space that you message (the owner, 11-02: different teammates
   for different things, rather than a new session for everything). Its chat IS a session — its home
   session — so its page is that session's pane, headed by the teammate instead of a crumb: its icon,
-  its name, the one line of what it does, and its own rows at the top of the menu. Everything a
+  its name and its own rows at the top of the menu. Its brief stays in Edit; a line of it beside the
+  name was chrome repeating what the person wrote (the owner, 12-05). Everything a
   session does, the chat does — streaming, tool calls, questions, permissions — because it is the
   same pane. The first Teams assembled a chat out of run reports and drew none of that, and a page
   that imitates a conversation cannot hold one.
