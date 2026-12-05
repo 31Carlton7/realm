@@ -126,6 +126,14 @@ export const CloudStatusSchema = z.object({
     spec: CloudHostSpecSchema,
     estimate: CloudEstimateSchema,
   }),
+  /** The workspace the bl CLI is signed in to (null with `problem` saying why), and the shape and
+   *  price a new sandbox would have. */
+  blaxel: z.object({
+    workspace: z.string().nullable(),
+    problem: z.string().nullable(),
+    spec: CloudHostSpecSchema,
+    estimate: CloudEstimateSchema,
+  }),
   hosts: z.array(CloudHostSchema),
 });
 export type CloudStatus = z.infer<typeof CloudStatusSchema>;

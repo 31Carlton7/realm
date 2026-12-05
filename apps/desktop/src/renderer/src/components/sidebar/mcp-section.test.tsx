@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MCP_SECRET_STORAGE_NOTE } from "@realm/contracts";
 import { SpacePage } from "../../panes/space/SpacePage";
 import { MCP_STILL_STARTING_MS } from "./McpSection";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, mcpServer, mcpTool, session } from "../../state/store.test-fakes";
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 async function mount(overrides: Parameters<typeof fakeApi>[0] = {}) {
   const api = fakeApi(overrides);
@@ -19,6 +21,20 @@ async function mount(overrides: Parameters<typeof fakeApi>[0] = {}) {
   return { store, api };
 }
 
+/** A server's row in the Connections list (not its open sheet). */
+const listed = (name: string) => screen.getAllByRole("button", { name }).find((b) => b.classList.contains("cxr"))!;
+
+/** Opens a server from its row in the Connections list (closing any server already open) and returns
+ *  the server's own row in the sheet, where all of its controls are. */
+async function openServer(name: string): Promise<HTMLElement> {
+  const open = screen.queryByRole("dialog");
+  if (open) fireEvent.click(within(open).getAllByRole("button", { name: "Close" })[0]!); // the sheet's own, before the row's
+  const listed = (await screen.findAllByRole("button", { name })).find((b) => b.classList.contains("cxr"));
+  if (!listed) throw new Error(`no row for ${name}`);
+  fireEvent.click(listed);
+  return screen.getByRole("dialog", { name }).querySelector(".mcp-row") as HTMLElement;
+}
+
 /* The two per-space "enabled" toggles are SWITCHES, not checkboxes. A switch is a setting that takes
    effect the moment you flip it — which these do, straight down the rpc. A checkbox is a choice
    inside a set you are about to act on, which is what the tool allowlist below still is. */
@@ -31,7 +47,7 @@ describe("McpSection", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Command" }), { target: { value: "npx" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await waitFor(() => expect(screen.getByText("Everything")).toBeInTheDocument());
-    const row = screen.getByText("Everything").closest(".mcp-row") as HTMLElement;
+    const row = await openServer("Everything");
     expect(within(row).getByRole("switch", { name: "Everything in this space" })).toBeChecked();
     expect(store.getState().mcpServers.some((s) => s.name === "Everything" && s.enabled)).toBe(true);
   });
@@ -39,7 +55,7 @@ describe("McpSection", () => {
   it("the Enabled toggle is wired to THIS space — the per-space opt-in, not a global flag", async () => {
     const srv = mcpServer("m1", { name: "srv1", enabled: true, tools: [] });
     const { api } = await mount({ mcpServers: [srv] });
-    const row = (await screen.findByText("srv1")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv1");
     fireEvent.click(within(row).getByRole("switch", { name: "srv1 in this space" }));
     // The named mutant (Plan 12 W3): the panel, re-mounted inside the space page, sending the
     // toggle for some other space than the one whose page this is.
@@ -52,7 +68,7 @@ describe("McpSection", () => {
     const viewing = mcpServer("m1", { name: "charts", enabled: true, tools: [{ name: "show_chart", description: "", view: "ui://charts/bar.html" }, { name: "refresh_chart", description: "", view: "ui://charts/bar.html", appOnly: true }] });
     const plain = mcpServer("m2", { name: "plain", enabled: true, tools: [mcpTool("echo")] });
     const { api } = await mount({ mcpServers: [viewing, plain] });
-    const row = (await screen.findByText("charts")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("charts");
     expect(within(row).getByText("Views")).toBeInTheDocument();
     const show = within(row).getByRole("switch", { name: "Show charts's views" });
     expect(show).toBeChecked();
@@ -62,7 +78,7 @@ describe("McpSection", () => {
     await waitFor(() => expect(api.calls).toContain("setMcpShowViews:m1=false"));
     await waitFor(() => expect(within(row).getByRole("switch", { name: "Show charts's views" })).not.toBeChecked());
     // A server that ships none says nothing about them, and offers no switch for what it does not have.
-    const other = screen.getByText("plain").closest(".mcp-row") as HTMLElement;
+    const other = await openServer("plain");
     expect(within(other).queryByText("Views")).toBeNull();
     expect(within(other).queryByRole("switch", { name: /views/ })).toBeNull();
   });
@@ -71,21 +87,21 @@ describe("McpSection", () => {
     const browser = mcpServer("m1", { name: "playwright", enabled: true, tools: [mcpTool("browser_navigate")], stopWhenIdle: false });
     const remote = mcpServer("m2", { name: "vercel", transport: "http", command: "", url: "https://mcp.vercel.com", enabled: true, tools: [mcpTool("deploy")] });
     const { api } = await mount({ mcpServers: [browser, remote] });
-    const row = (await screen.findByText("playwright")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("playwright");
     const stop = within(row).getByRole("switch", { name: "Stop playwright when idle" });
     // Off as the server reported it: it holds a browser session.
     expect(stop).not.toBeChecked();
     fireEvent.click(stop);
     await waitFor(() => expect(api.calls).toContain("setMcpStopWhenIdle:m1=true"));
     await waitFor(() => expect(within(row).getByRole("switch", { name: "Stop playwright when idle" })).toBeChecked());
-    const other = screen.getByText("vercel").closest(".mcp-row") as HTMLElement;
+    const other = await openServer("vercel");
     expect(within(other).queryByRole("switch", { name: /when idle/ })).toBeNull();
   });
 
   it("toggling a tool checkbox sends the explicit allowlist; re-checking everything restores null", async () => {
     const srv = mcpServer("m1", { name: "srv1", enabled: true, tools: [mcpTool("a"), mcpTool("b")] });
     const { api } = await mount({ mcpServers: [srv] });
-    const row = (await screen.findByText("srv1")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv1");
     fireEvent.click(within(row).getByRole("checkbox", { name: "a" }));
     await waitFor(() => expect(api.calls).toContain("setMcpAllowedTools:s1:m1=b"));
     fireEvent.click(within(row).getByRole("checkbox", { name: "a" }));
@@ -95,7 +111,7 @@ describe("McpSection", () => {
   it("an oauth-authKind server with no connection yet shows Connect, never the key form", async () => {
     const srv = mcpServer("m2", { name: "srv2", transport: "http", url: "https://mcp.example/", authKind: "oauth", oauthStatus: "unconfigured", enabled: true });
     await mount({ mcpServers: [srv] });
-    const row = (await screen.findByText("srv2")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv2");
     fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
     expect(within(row).getByRole("button", { name: "Connect" })).toBeInTheDocument();
     expect(within(row).queryByRole("textbox", { name: "Headers key" })).toBeNull();
@@ -104,7 +120,7 @@ describe("McpSection", () => {
   it("reconnect_needed shows Reconnect and a warning, never the key form", async () => {
     const srv = mcpServer("m3", { name: "srv3", transport: "http", url: "https://mcp.example/", authKind: "oauth", oauthStatus: "reconnect_needed", enabled: true });
     await mount({ mcpServers: [srv] });
-    const row = (await screen.findByText("srv3")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv3");
     fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
     expect(within(row).getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
     expect(within(row).getByText(/needs to be reauthorized/)).toBeInTheDocument();
@@ -129,7 +145,7 @@ describe("McpSection", () => {
     // "Not connected yet — Refresh tools to connect" — what a circuit closing after its cool-off did.
     const srv = mcpServer("m8", { name: "srv8", status: "circuit_open", enabled: true, tools: [] });
     const { store, api } = await mount({ mcpServers: [srv], mcpToolsError: { m8: "connection refused" } });
-    const row = (await screen.findByText("srv8")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv8");
     expect(within(row).getByText(/Not connected yet/)).toBeInTheDocument();
     act(() => {
       store.getState().applyMcpServerStatus({ id: "m8", status: "connected", oauthStatus: "unconfigured" });
@@ -155,7 +171,7 @@ describe("McpSection", () => {
   it("editing the URL of an oauth-connected server warns before saving", async () => {
     const srv = mcpServer("m5", { name: "srv5", transport: "http", url: "https://old.example/", authKind: "oauth", oauthStatus: "connected", enabled: true });
     await mount({ mcpServers: [srv] });
-    const row = (await screen.findByText("srv5")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv5");
     fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
     const urlInput = within(row).getByRole("textbox", { name: "Server URL" });
     fireEvent.change(urlInput, { target: { value: "https://new.example/" } });
@@ -165,7 +181,7 @@ describe("McpSection", () => {
   it("an OAuth registration refusal shows its sentence under Connect, never as the app's error toast", async () => {
     const srv = mcpServer("m9", { name: "figma", transport: "http", url: "https://mcp.example/", enabled: true });
     const { store } = await mount({ mcpServers: [srv], mcpOauthStart: { m9: "registration-refused" } });
-    const row = (await screen.findByText("figma")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("figma");
     fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
     fireEvent.click(within(row).getByRole("button", { name: "Connect via OAuth instead" }));
     expect(await within(row).findByRole("status")).toHaveTextContent("only accepts listed apps for sign-in");
@@ -180,14 +196,14 @@ describe("McpSection", () => {
     await mount({ mcpServers: [fresh, onOauth], mcpOauthStart: { m10: "registration-refused", m11: "registration-refused" } });
     const mention = /client ID of your own for it, add it under Use a token instead/;
 
-    const row = (await screen.findByText("figma")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("figma");
     fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
     expect(within(row).queryByText(mention)).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: "Connect via OAuth instead" }));
     expect(await within(row).findByText(mention)).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: "Use a token instead" })).toBeInTheDocument();
 
-    const row2 = screen.getByText("figma2").closest(".mcp-row") as HTMLElement;
+    const row2 = await openServer("figma2");
     fireEvent.click(within(row2).getByRole("button", { name: "Edit" }));
     fireEvent.click(within(row2).getByRole("button", { name: "Reconnect" }));
     await within(row2).findByRole("status");
@@ -197,7 +213,7 @@ describe("McpSection", () => {
   it("a refresh-tools failure renders inline as a result, never as the app's error toast", async () => {
     const srv = mcpServer("m6", { name: "srv6", enabled: true, tools: [] });
     const { store } = await mount({ mcpServers: [srv], mcpToolsError: { m6: "connection refused: ECONNREFUSED" } });
-    const row = (await screen.findByText("srv6")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv6");
     expect(within(row).getByText(/Not connected yet — Refresh tools to connect\./)).toBeInTheDocument();
     fireEvent.click(within(row).getByRole("button", { name: "Refresh tools" }));
     await waitFor(() => expect(within(row).getByText("connection refused: ECONNREFUSED")).toBeInTheDocument());
@@ -207,7 +223,7 @@ describe("McpSection", () => {
   it("circuit_open shows Retry with the reconnect-and-refresh copy", async () => {
     const srv = mcpServer("m7", { name: "srv7", status: "circuit_open", enabled: true });
     const { api } = await mount({ mcpServers: [srv] });
-    const row = (await screen.findByText("srv7")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv7");
     expect(within(row).getByText(/tries it again on its own after a short wait; Retry tries now and refreshes the connection\./)).toBeInTheDocument();
     fireEvent.click(within(row).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(api.calls).toContain("retryMcpServer:m7"));
@@ -215,7 +231,7 @@ describe("McpSection", () => {
 
   it("names the space's agents and flags the ACP no-http-MCP caveat", async () => {
     await mount({ sessions: [session("se1", "s1", { agentKind: "acp:cursor" })] });
-    await screen.findByText(/No MCP servers yet/);
+    await screen.findByRole("heading", { name: "No connections yet" });
     expect(screen.getByText(/Cursor reaches this space's enabled servers through Realm's gateway/)).toBeInTheDocument();
     expect(screen.getByText(/A build without http MCP support gets no tools\./)).toBeInTheDocument();
   });
@@ -226,7 +242,7 @@ describe("McpSection", () => {
   it("switching an oauth row's transport in the edit form still warns and never shows the key form", async () => {
     const srv = mcpServer("m8", { name: "srv8", transport: "http", url: "https://mcp.example/", authKind: "oauth", oauthStatus: "connected", enabled: true });
     await mount({ mcpServers: [srv] });
-    const row = (await screen.findByText("srv8")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv8");
     fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
     fireEvent.change(within(row).getByRole("combobox", { name: "Transport" }), { target: { value: "stdio" } });
     expect(within(row).getByText(/disconnects this server's OAuth connection/)).toBeInTheDocument();
@@ -240,7 +256,7 @@ describe("McpSection", () => {
   it("clicking + Add key without typing anything, then Save, preserves existing keys", async () => {
     const srv = mcpServer("m9", { name: "srv9", enabled: true, envKeys: ["API_KEY"] });
     const { api, store } = await mount({ mcpServers: [srv] });
-    const row = (await screen.findByText("srv9")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv9");
     fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
     fireEvent.click(within(row).getByRole("button", { name: "+ Add key" }));
     fireEvent.click(within(row).getByRole("button", { name: "Save" }));
@@ -251,7 +267,7 @@ describe("McpSection", () => {
   it("shows the secret storage note on the edit form too, not just add", async () => {
     const srv = mcpServer("m10", { name: "srv10", enabled: true });
     await mount({ mcpServers: [srv] });
-    const row = (await screen.findByText("srv10")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv10");
     fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
     expect(within(row).getByText(MCP_SECRET_STORAGE_NOTE)).toBeInTheDocument();
   });
@@ -261,7 +277,7 @@ describe("McpSection", () => {
   it("Test reports the live check's outcome, reached or failed", async () => {
     const srv = mcpServer("m20", { name: "srv20", enabled: true });
     const { api } = await mount({ mcpServers: [srv], mcpTest: { m20: { reached: false, detail: "could not start: spawn nope ENOENT" } } });
-    const row = (await screen.findByText("srv20")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv20");
     fireEvent.click(within(row).getByRole("button", { name: "Test" }));
     expect(await within(row).findByText("could not start: spawn nope ENOENT")).toBeInTheDocument();
     expect(api.calls).toContain("testMcpServer:m20");
@@ -272,7 +288,7 @@ describe("McpSection", () => {
     const srv = mcpServer("m21", { name: "srv21", enabled: true });
     const { api } = await mount({ mcpServers: [srv] });
     api.delays["testMcpServer:m21"] = 60_000;
-    const row = (await screen.findByText("srv21")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv21");
     fireEvent.click(within(row).getByRole("button", { name: "Test" }));
     expect(within(row).getByText("Testing…")).toBeInTheDocument();
     expect(await within(row).findByText(/^Still starting/, {}, { timeout: MCP_STILL_STARTING_MS + 2_000 })).toBeInTheDocument();
@@ -297,24 +313,29 @@ describe("McpSection", () => {
   it("Disconnect calls mcp.oauth.disconnect", async () => {
     const srv = mcpServer("m11", { name: "srv11", transport: "http", url: "https://mcp.example/", authKind: "oauth", oauthStatus: "connected", enabled: true });
     const { api } = await mount({ mcpServers: [srv] });
-    const row = (await screen.findByText("srv11")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv11");
     fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
     fireEvent.click(within(row).getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(api.calls).toContain("disconnectMcpOauth:m11"));
   });
 
-  it("a reconnect_needed server shows a reauth badge in the LIST, before Edit is ever opened", async () => {
+  it("a reconnect_needed server says so in the LIST, with Sign in, and its open row wears the reauth badge before Edit", async () => {
     const srv = mcpServer("m12", { name: "srv12", transport: "http", url: "https://mcp.example/", authKind: "oauth", oauthStatus: "reconnect_needed", enabled: true });
-    await mount({ mcpServers: [srv] });
-    const row = (await screen.findByText("srv12")).closest(".mcp-row") as HTMLElement;
+    vi.stubGlobal("open", () => null);
+    const { api } = await mount({ mcpServers: [srv] });
+    const listed = await screen.findByRole("button", { name: "srv12" });
+    expect(within(listed).getByText("Signed out")).toBeInTheDocument();
+    fireEvent.click(within(listed).getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(api.calls).toContain("startMcpOauth:m12"));
+    const row = await openServer("srv12");
     expect(within(row).getByText("Needs reauth")).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Reconnect" })).toBeNull();
   });
 });
 
-/* ——— Plan 12 W4: scope groups, inherited-row discipline, scope movement, providers, honest dots.
-   Mounted through the SPACE PAGE's Connections tab on purpose — proving the space-page panel carries
-   the same grouped sections as the Connections page (which renders this very component). ——— */
+/* Plan 12 W4: where a server is available, inherited-row discipline, scope movement, Realm's own
+   toolsets, honest states. Mounted through the SPACE PAGE's Connections tab, which lists the servers
+   as the Connections page does and opens each one's own row in a sheet. */
 
 describe("scoped server groups (W4)", () => {
   const scopedServers = () => [
@@ -323,44 +344,49 @@ describe("scoped server groups (W4)", () => {
     mcpServer("m-legacy", { name: "legacy" }), // pre-scoping → Everywhere
   ];
 
-  it("groups rows This space / From Work / Everywhere", async () => {
-    await mount({ mcpServers: scopedServers() });
-    await screen.findByText("mine");
-    expect(within(screen.getByRole("region", { name: "This space" })).getByText("mine")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "From Work" })).getByText("shared")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Everywhere" })).getByText("legacy")).toBeInTheDocument();
+  it("lists what needs the person first, and says on each row where it is available", async () => {
+    await mount({ mcpServers: [...scopedServers(), mcpServer("m-bad", { name: "bad", status: "error", scope: { kind: "space", spaceId: "s1" } })] });
+    const bad = await screen.findByRole("button", { name: "bad" });
+    const [needs, connected] = screen.getAllByText(/^(Needs you|Connected)$/).filter((el) => el.classList.contains("cx-sec"));
+    expect(needs).toHaveTextContent("Needs you");
+    expect(connected).toHaveTextContent("Connected");
+    expect(needs!.nextElementSibling).toContainElement(bad);
+    expect(within(bad).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(connected!.nextElementSibling).toContainElement(screen.getByRole("button", { name: "mine" }));
+    expect(within(screen.getByRole("button", { name: "mine" })).getByText("Versed")).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: "shared" })).getByText("Every space")).toBeInTheDocument();
   });
 
   it("an inherited server is NEVER editable in place: no bare Edit — the banner form survives behind 'Edit here…' (named mutant)", async () => {
     await mount({ mcpServers: scopedServers() });
-    const row = (await screen.findByText("shared")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("shared");
     expect(within(row).queryByRole("button", { name: "Edit" })).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: "Edit here…" }));
     expect(within(row).getByText("Defined in Work. Changes here apply to every space of Work.")).toBeInTheDocument();
     // Still the one shared form — same fields, same component.
     expect(within(row).getByRole("textbox", { name: "Server name" })).toBeInTheDocument();
     // A this-space row keeps its plain in-place Edit, without the banner.
-    const mine = screen.getByText("mine").closest(".mcp-row") as HTMLElement;
+    const mine = await openServer("mine");
     fireEvent.click(within(mine).getByRole("button", { name: "Edit" }));
     expect(within(mine).queryByText(/Changes here apply to every space/)).toBeNull();
   });
 
   it("'Edit in profile' is the PRIMARY affordance and jumps to the profile page's Connections tab (Plan 14 W2)", async () => {
     const { store } = await mount({ mcpServers: scopedServers() });
-    const row = (await screen.findByText("shared")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("shared");
     fireEvent.click(within(row).getByRole("button", { name: "Edit in profile" }));
     await waitFor(() => expect((store.getState().pageOverlay?.kind === "profile-page")).toBe(true));
     expect(store.getState().profilePageTab.p1).toBe("connections");
     // A jump, not the inline editor: no form opened in the row.
     expect(within(row).queryByRole("textbox", { name: "Server name" })).toBeNull();
     // A this-space row offers no jump — it is already at its defining scope.
-    const mine = screen.getByText("mine").closest(".mcp-row") as HTMLElement;
+    const mine = await openServer("mine");
     expect(within(mine).queryByRole("button", { name: "Edit in profile" })).toBeNull();
   });
 
   it("the inherited row's Enabled toggle rides the per-space wire with the vantage space id (named mutant: writing the defining scope)", async () => {
     const { api } = await mount({ mcpServers: scopedServers() });
-    const row = (await screen.findByText("shared")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("shared");
     fireEvent.click(within(row).getByRole("switch", { name: "shared in this space" }));
     await waitFor(() => expect(api.calls).toContain("setMcpEnabled:s1:m-shared=false"));
     expect(api.calls.some((c) => c.startsWith("promoteMcpServer") || c.startsWith("demoteMcpServer"))).toBe(false);
@@ -368,7 +394,7 @@ describe("scoped server groups (W4)", () => {
 
   it("Move to profile: confirm copy states the reach; Cancel fires nothing; confirm fires mcp.promote with the vantage space id and SERVER id (named mutant: wrong RPC / wrong scope id)", async () => {
     const { api } = await mount({ mcpServers: scopedServers() });
-    const row = (await screen.findByText("mine")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("mine");
     fireEvent.click(within(row).getByRole("button", { name: "Move to profile…" }));
     expect(within(row).getByText("Move “mine” to Work? Other spaces in Work will see it; spaces that had it stay as they are.")).toBeInTheDocument();
     fireEvent.click(within(row).getByRole("button", { name: "Cancel" }));
@@ -378,80 +404,74 @@ describe("scoped server groups (W4)", () => {
     await waitFor(() => expect(api.calls).toContain("promoteMcpServer:s1:m-mine"));
     expect(api.calls.some((c) => c.startsWith("demoteMcpServer"))).toBe(false);
     // The re-read regroups the row under the profile.
-    await waitFor(() => expect(within(screen.getByRole("region", { name: "From Work" })).getByText("mine")).toBeInTheDocument());
+    await waitFor(() => expect(within(listed("mine")).getByText("Every space")).toBeInTheDocument());
   });
 
   it("the symmetric demote from an inherited row fires mcp.demote with the same ids", async () => {
     const { api } = await mount({ mcpServers: scopedServers() });
-    const row = (await screen.findByText("shared")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("shared");
     fireEvent.click(within(row).getByRole("button", { name: "Move to this space…" }));
     fireEvent.click(within(row).getByRole("button", { name: "Move to this space" }));
     await waitFor(() => expect(api.calls).toContain("demoteMcpServer:s1:m-shared"));
     expect(api.calls.some((c) => c.startsWith("promoteMcpServer"))).toBe(false);
-    await waitFor(() => expect(within(screen.getByRole("region", { name: "This space" })).getByText("shared")).toBeInTheDocument());
+    await waitFor(() => expect(within(listed("shared")).getByText("Versed")).toBeInTheDocument());
   });
 
   it("removing an inherited server names its reach before the destructive click", async () => {
     await mount({ mcpServers: scopedServers() });
-    const row = (await screen.findByText("shared")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("shared");
     fireEvent.click(within(row).getByRole("button", { name: "Remove…" }));
     expect(within(row).getByText("Removes it for every space of Work.")).toBeInTheDocument();
   });
 
-  it("Realm's own tools render as provider rows whose switch rides mcp.setProviderEnabled for THIS space", async () => {
+  // Realm's own toolsets are folded under "Built into Realm", called by name, each with this space's switch.
+  const toolset = (name: string) => screen.getByText(name, { selector: ".n" }).closest(".cxr") as HTMLElement;
+
+  it("Realm's own tools render as toolset rows whose switch rides mcp.setProviderEnabled for THIS space", async () => {
     const { api } = await mount();
-    const toggle = await screen.findByRole("switch", { name: "Provider realm-browser in this space" });
-    expect(toggle).toBeChecked(); // default ON — Realm's own code
+    const toggle = await screen.findByRole("switch", { name: "Browser in this space", hidden: true });
+    expect(toggle).toBeChecked(); // default ON, Realm's own code
     fireEvent.click(toggle);
     await waitFor(() => expect(api.calls).toContain("setMcpProviderEnabled:s1:realm-browser=false"));
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Provider realm-browser in this space" })).not.toBeChecked());
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Browser in this space", hidden: true })).not.toBeChecked());
   });
 
-  it("a provider this Mac cannot run says what it needs, where a switch would claim it was enabled", async () => {
+  it("a toolset this Mac cannot run says what it needs, where a switch would claim it was enabled", async () => {
     await mount({ mcpProviders: [
       { name: "realm-browser", enabled: true, offered: true, needs: null },
       { name: "realm-simulator", enabled: true, offered: false, needs: "Xcode or Android Studio" },
     ] });
-    const row = (await screen.findByText("realm-simulator")).closest(".mcp-row") as HTMLElement;
+    await screen.findByText("Built into Realm");
+    const row = toolset("Simulators");
     expect(within(row).getByText("Needs Xcode or Android Studio")).toBeInTheDocument();
-    // THE MUTANT: draw the switch whatever `offered` says. The space's switch is on, so the row would
-    // read "Enabled" over tools that are doing nothing on this Mac — the request shown as the outcome.
-    expect(within(row).queryByRole("switch")).toBeNull();
-    expect(within(row).queryByText("Enabled")).toBeNull();
-    // A provider that runs here is untouched by its neighbour's state.
-    expect(screen.getByRole("switch", { name: "Provider realm-browser in this space" })).toBeChecked();
+    // THE MUTANT: draw the switch whatever `offered` says, the request shown as the outcome.
+    expect(within(row).queryByRole("switch", { hidden: true })).toBeNull();
+    // A toolset that runs here is untouched by its neighbour's state.
+    expect(screen.getByRole("switch", { name: "Browser in this space", hidden: true })).toBeChecked();
   });
 
-  it("a provider whose answer has not come in says Checking…, not Enabled and not a missing install", async () => {
+  it("a toolset whose answer has not come in says Checking…, not a switch and not a missing install", async () => {
     await mount({ mcpProviders: [{ name: "realm-simulator", enabled: true, offered: null, needs: "Xcode or Android Studio" }] });
-    const row = (await screen.findByText("realm-simulator")).closest(".mcp-row") as HTMLElement;
+    await screen.findByText("Built into Realm");
+    const row = toolset("Simulators");
     expect(within(row).getByText("Checking…")).toBeInTheDocument();
-    // THE MUTANT: `offered !== false`. Not knowing reads as a yes, and the switch says "Enabled".
-    expect(within(row).queryByRole("switch")).toBeNull();
-    // …and the other way to be wrong: telling a Mac that has Xcode that it needs Xcode, a second
-    // before the probe answers.
+    expect(within(row).queryByRole("switch", { hidden: true })).toBeNull();
     expect(within(row).queryByText(/Needs/)).toBeNull();
-  });
-
-  it("a provider row has no status dot — in-process, there is no connection to have checked", async () => {
-    await mount();
-    const row = (await screen.findByText("realm-browser")).closest(".mcp-row") as HTMLElement;
-    expect(row.querySelector(".status-dot")).toBeNull();
   });
 
   it("an idle server says 'Not checked yet' — the honest state, never an implied health check", async () => {
     await mount({ mcpServers: [mcpServer("m1", { name: "srv1", status: "idle" })] });
-    await screen.findByText("srv1");
-    expect(screen.getByText("Not checked yet")).toBeInTheDocument();
+    const row = await openServer("srv1");
+    expect(within(row).getByText("Not checked yet")).toBeInTheDocument();
     expect(screen.queryByText("Idle")).toBeNull();
   });
 
   it("says a server's state in words, with no dot of its own (the one signal)", async () => {
     await mount({ mcpServers: [mcpServer("m1", { name: "srv1", status: "connected" }), mcpServer("m2", { name: "srv2", status: "circuit_open" })] });
-    const row = (await screen.findByText("srv1")).closest(".mcp-row") as HTMLElement;
+    const row = await openServer("srv1");
     expect(row.querySelector(".status-dot")).toBeNull();
     expect(within(row).getByText("Connected")).toHaveAttribute("data-state", "connected");
-    const failing = screen.getByText("srv2").closest(".mcp-row") as HTMLElement;
+    const failing = await openServer("srv2");
     expect(within(failing).getByText("Circuit open")).toHaveAttribute("data-state", "circuit_open");
   });
 
@@ -490,6 +510,6 @@ describe("approving agent CLI logins", () => {
     // without it. It does — the terminal and the consent page arrive either way.
     await mount();
     await waitFor(() => expect(screen.getByRole("switch", { name: SWITCH })).toBeInTheDocument());
-    expect(screen.getByText(/approving the sign-in is yours/)).toBeInTheDocument();
+    expect(screen.getByText(/Realm opens the terminal and the sign-in page\./)).toBeInTheDocument();
   });
 });

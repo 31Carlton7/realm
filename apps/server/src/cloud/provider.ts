@@ -27,6 +27,9 @@ export interface CloudProvider {
   /** Null when the provider has no such machine — destroyed, or deleted outside Realm. */
   state(providerRef: string): Promise<CloudHostState | null>;
   endpoint(providerRef: string): Promise<CloudHostEndpoint | null>;
+  /** Headers every request to the endpoint carries besides Realm's own access token, for a provider
+   *  that puts a lock of its own in front of it (a Blaxel private preview's token). */
+  accessHeaders?(providerRef: string): Promise<Record<string, string>>;
   /** List prices, no network: an estimate for a host nobody has made yet. */
   estimate(spec: CloudHostSpec): CloudEstimate;
 }

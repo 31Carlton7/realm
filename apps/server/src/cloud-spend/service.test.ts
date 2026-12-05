@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Fetch } from "./aws";
+import { COST_EXPLORER_NOT_READY, type Fetch } from "./aws";
 import type { RunFile } from "./keychain";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +25,7 @@ function keychain(items: Items): RunFile {
 const xml = (body: string) => `<?xml version="1.0"?>${body}`;
 
 /** Every provider endpoint the service calls, answered from memory, with a count per kind of call. */
-type NetOpts = { gcpQueryStatus?: number; ceStatus?: number; noExportTable?: boolean; awaitingTable?: boolean; emptyMonth?: boolean; staleProject?: boolean };
+type NetOpts = { gcpQueryStatus?: number; ceStatus?: number; ceNotReady?: boolean; noBudget?: boolean; noExportTable?: boolean; awaitingTable?: boolean; emptyMonth?: boolean; staleProject?: boolean };
 
 function cloud(opts: NetOpts = {}) {
   const hits: string[] = [];
@@ -65,11 +65,12 @@ function cloud(opts: NetOpts = {}) {
     if (url.host.startsWith("ec2.")) { hit("aws:instances"); return new Response(xml("<DescribeInstancesResponse><reservationSet/></DescribeInstancesResponse>")); }
     if (url.host === "ce.us-east-1.amazonaws.com") {
       hit("aws:ce");
+      if (opts.ceNotReady) return json({ __type: "com.amazon.insights.cloudcost.exception#DataUnavailableException", Message: "Data is not available. Please try to adjust the time period. If just enabled Cost Explorer, data might not be ingested yet" }, 400);
       return opts.ceStatus
         ? json({ __type: "AccessDeniedException", Message: "not authorized to perform ce:GetCostAndUsage" }, opts.ceStatus)
         : json({ ResultsByTime: [{ Total: { UnblendedCost: { Amount: "8.5", Unit: "USD" } } }] });
     }
-    if (url.host === "budgets.amazonaws.com") { hit("aws:budgets"); return json({ Budgets: [{ BudgetName: "Monthly", BudgetType: "COST", TimeUnit: "MONTHLY", CalculatedSpend: { ActualSpend: { Amount: "3", Unit: "USD" } } }] }); }
+    if (url.host === "budgets.amazonaws.com") { hit("aws:budgets"); return json({ Budgets: opts.noBudget ? [] : [{ BudgetName: "Monthly", BudgetType: "COST", TimeUnit: "MONTHLY", CalculatedSpend: { ActualSpend: { Amount: "3", Unit: "USD" } } }] }); }
     if (url.host === "api.blaxel.ai" && url.pathname === "/v0/sandboxes") { hit("blaxel:sandboxes"); return json([{ metadata: { name: "sb" }, status: "DEPLOYED", state: "STANDBY" }]); }
     if (url.host === "api.blaxel.ai" && url.pathname.endsWith("/metrics")) { hit("blaxel:metrics"); return json({ summary: { totalCost: 1.25 } }); }
     throw new Error(`unexpected request ${input}`);
@@ -187,6 +188,17 @@ describe("CloudSpendService", () => {
     const relaunched = setup(aws, { settings, ceStatus: 400 });
     relaunched.clock.now = clock.now + COST_EXPLORER_TTL_MS - 1;
     expect((await relaunched.service.snapshot(true)).providers[1]!.spend?.source).toBe("AWS Budgets: Monthly");
+    expect(net.count("aws:ce") + relaunched.net.count("aws:ce")).toBe(1);
+  });
+
+  it("says plainly that Cost Explorer has no data yet while AWS prepares it, cached answer included", async () => {
+    const aws = { "realm-cloud-aws": ALL["realm-cloud-aws"] };
+    const { service, net, settings, clock } = setup(aws, { ceNotReady: true, noBudget: true });
+    const reading = (await service.snapshot()).providers[1]!;
+    expect(reading).toMatchObject({ status: "connected", spend: null, error: null, spendNote: COST_EXPLORER_NOT_READY });
+    const relaunched = setup(aws, { settings, ceNotReady: true, noBudget: true });
+    relaunched.clock.now = clock.now + 60_000;
+    expect((await relaunched.service.snapshot()).providers[1]!.spendNote).toBe(COST_EXPLORER_NOT_READY);
     expect(net.count("aws:ce") + relaunched.net.count("aws:ce")).toBe(1);
   });
 

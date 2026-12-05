@@ -24,8 +24,11 @@ const add = () => screen.getByRole("button", { name: "Add a machine" });
 const signedOut: CloudStatus = {
   gcp: { account: null, problem: "Not signed in to Google Cloud. Run gcloud auth login in Terminal.", billingAccounts: [], billingAccount: null, projects: [], project: null,
     spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" } },
+  blaxel: { workspace: null, problem: "Not signed in to Blaxel. Run bl login in Terminal.", spec: DEFAULT_CLOUD_HOST_SPECS.blaxel,
+    estimate: { runningPerHour: 0.3312, pausedPerMonth: 7.6, source: "fake" } },
   hosts: [],
 };
+const blaxel = () => within(screen.getByRole("list", { name: "Blaxel" }));
 
 afterEach(cleanup);
 
@@ -97,5 +100,33 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     fireEvent.click(confirm.getByRole("button", { name: "Remove machine" }));
     await machines().findByText("No cloud machines yet.");
     expect(api.calls.filter((c) => c.startsWith("cloudRemoveHost"))).toHaveLength(1);
+  });
+
+  it("Blaxel: names the bl workspace, and says it pauses by itself", async () => {
+    await devices();
+    expect(blaxel().getByText("Signed in to the your-team workspace in bl. Pauses by itself when idle.")).toBeInTheDocument();
+    expect(blaxel().getByRole("button", { name: "Add a sandbox" })).toBeEnabled();
+  });
+
+  it("Blaxel signed out: says how to sign in and offers no Add", async () => {
+    await devices({ cloud: signedOut });
+    expect(blaxel().getByText(/Run bl login/)).toBeInTheDocument();
+    expect(blaxel().queryByRole("button", { name: "Add a sandbox" })).toBeNull();
+  });
+
+  it("makes a sandbox only after its sheet names the memory, the volume, the workspace and the price", async () => {
+    const { api, store } = await devices();
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox?" }));
+    expect(sheet.getByText("8 GB memory, 50 GB volume, us-pdx-1, in your-team.")).toBeInTheDocument();
+    expect(sheet.getByText(/about \$0\.33 an hour while busy/)).toBeInTheDocument();
+    expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
+    fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
+    await machines().findByText("realm-host1");
+    expect(api.calls).toContain(`cloudAddHost:blaxel:${store.getState().activeSpaceId}`);
+    expect(machines().getByText("8 GB · us-pdx-1 · Running")).toBeInTheDocument();
+
+    fireEvent.click(machines().getByRole("button", { name: "Remove realm-host1" }));
+    expect(within(screen.getByRole("dialog", { name: "Remove realm-host1?" })).getByText("Deletes it on Blaxel, with its 50 GB volume.")).toBeInTheDocument();
   });
 });
