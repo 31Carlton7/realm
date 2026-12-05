@@ -214,8 +214,7 @@
    same reason: inset 2px, the shadow's inner edge showed through a thinned face as a dark rim.
    The lift fades out as the card thins, gone by `--prompter-lift-until`: a dark halo under a card you
    can see through reads as dirt round it rather than as height. */
-:root[data-squircle] .composer::before,
-:root[data-squircle] .commit-card::before {
+:root[data-squircle] .composer::before {
   inset: 0; background: none; filter: none;
   border-radius: var(--r-xl); corner-shape: var(--corner-xl); box-shadow: var(--prompter-lift);
   opacity: calc((var(--prompter-alpha) - var(--prompter-lift-until)) / (100% - var(--prompter-lift-until)));
@@ -254,7 +253,11 @@
 /* The commit card is the prompter as a session wears it: its face (diff.css), no ring at rest or in
    focus, and the raised lift cast from a box with no fill. */
 :root[data-squircle] .commit-card { --sq-fill: var(--commit-face); --sq-ring-w: 0px; }
-:root[data-squircle] .commit-card::before { box-shadow: var(--shadow-raised); }
+:root[data-squircle] .commit-card::before {
+  inset: 0; background: none; filter: none;
+  border-radius: var(--r-xl); corner-shape: var(--corner-xl); box-shadow: var(--shadow-raised);
+  opacity: calc((var(--prompter-alpha) - var(--prompter-lift-until)) / (100% - var(--prompter-lift-until)));
+}
 /* The lift thins with the face only where the face follows the pane, as the prompter's does. */
 :root[data-squircle]:not([data-prompter-follows-pane]) .commit-card::before { opacity: 1; }
 /* The attachment tile's well. An uploaded file is a picture the eye rests on rather than a row it
