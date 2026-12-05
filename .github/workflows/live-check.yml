@@ -25,6 +25,7 @@ on:
           - notify-done-live.mjs
           - schedule-mode-live.mjs
           - settings-set-live.mjs
+          - sidebar-subagents-cap-live.mjs
 
 permissions:
   contents: read
