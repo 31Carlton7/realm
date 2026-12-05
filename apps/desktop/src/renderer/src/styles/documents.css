@@ -308,36 +308,13 @@ span.documents-name:hover { background: none; }
 .documents-rich .documents-rich-surface pre { white-space: pre; overflow-wrap: normal; }
 .documents-rich-surface pre code { background: none; padding: 0; }
 .documents-rich-surface img { max-width: 100%; height: auto; border-radius: var(--r-panel); corner-shape: var(--corner-lg); outline: 1px solid var(--picture-outline); outline-offset: -1px; }
-/* Tables. `fixed` layout because a table in a document pane must not widen the column it lives in —
-   a long cell wraps instead, which is what a reader wants and what `auto` refuses to do. */
-/* Separate borders, because a collapsed table cannot round its corners: the rules are drawn INSIDE
-   the table, under and between cells, and its edge is the curve of its tint. */
-.documents-rich-surface table {
-  width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; margin: 0.9em 0; font-size: var(--t-small);
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); overflow: hidden;
-}
-.documents-rich-surface th, .documents-rich-surface td {
-  padding: 7px 12px; text-align: left; vertical-align: top;
-  border: 0; border-bottom: var(--hairline-w) solid var(--line); overflow-wrap: anywhere;
-}
-.documents-rich-surface :is(th, td) + :is(th, td) { border-left: var(--hairline-w) solid var(--line); }
-.documents-rich-surface tr:last-child > :is(th, td) { border-bottom: 0; }
-.documents-rich-surface tr:nth-child(even) > td { background: var(--fill-1); }
-/* The corner cells round with the table, in case its clip does not reach a cell's own tint. */
-.documents-rich-surface tr:first-child > :first-child { border-top-left-radius: var(--r-sm); corner-shape: var(--corner-sm); }
-.documents-rich-surface tr:first-child > :last-child { border-top-right-radius: var(--r-sm); corner-shape: var(--corner-sm); }
-.documents-rich-surface tr:last-child > :first-child { border-bottom-left-radius: var(--r-sm); corner-shape: var(--corner-sm); }
-.documents-rich-surface tr:last-child > :last-child { border-bottom-right-radius: var(--r-sm); corner-shape: var(--corner-sm); }
-/* The header row is the table's own label, so it carries the weight and the tint — a rule alone
-   leaves a reader counting rows to find out which one names the columns. */
-.documents-rich-surface th { background: var(--fill-1); font-weight: var(--t-weight-medium); color: var(--ink); }
-.documents-rich-surface th > p, .documents-rich-surface td > p { margin: 0; }
+/* Tables are the transcript's card (`.md-table`, session.css), drawn by `TableCard`. */
 /* ProseMirror's own cell-selection overlay, tinted to the theme rather than its default blue. */
 .documents-rich-surface .selectedCell::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
-.documents-rich-surface td, .documents-rich-surface th { position: relative; }
+.documents-rich-surface td { position: relative; }
 /* Content the schema cannot represent (tables, HTML, front-matter): shown as its exact source, and
    preserved byte-for-byte on save rather than edited here. */
 .documents-raw {

@@ -1700,44 +1700,56 @@ button.edit-file:hover { background: var(--fill-2); }
 .md input[type="checkbox"]:checked { background: var(--accent-fill) no-repeat center /8px 8px
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E");
   box-shadow: none; }
-/* Tables (AICSS "Data Table"): rules between rows only, a quiet header, numbers right-aligned on
-   tabular figures so a column of them lines up on the decimal point. The head and every other row
-   are the ink's tint over the table's own, so the whole table follows the pane under it. */
-.md table { width: 100%; margin: 0; border-collapse: collapse; font-size: var(--t-small); }
-.md th, .md td { border: 0; border-bottom: var(--hairline-w) solid var(--line); padding: 7px 12px; text-align: left; vertical-align: top; }
-.md thead th { position: sticky; top: 0; font-size: var(--t-meta); font-weight: var(--t-weight-medium);
-  color: var(--ink-2); background: var(--fill-1); }
-.md tbody tr:nth-child(even) { background: var(--fill-1); }
-.md tbody tr:last-child td { border-bottom: 0; }
-.md tbody tr:hover > td { background: var(--fill-2); }
-/* A tint over rows scrolled up under the head would let them read through it, so only while there
-   are rows under it does the head take the pane's own canvas beneath its tint. At rest it is the
-   tint alone. */
-@container scroll-state(scrollable: top) {
-  .md thead th { background: linear-gradient(var(--fill-1), var(--fill-1)) var(--canvas); }
+/* Tables: one card for the transcript, a document and Expand's sheet (42-transcript-elements). The
+   card is the transcript's material on the card curve; its head is a --fill-2 band and its rows are
+   divided by hairlines inset from both ends, with no stripes.
+   The card and the scroller are two boxes. A scroller's bars run along its own edges, so the scroller
+   is square and starts half the curve in from the card's top and foot, where the curve has all but
+   met the side, and neither bar reaches a corner. The card clips on its own curve (`corner-shape`),
+   so what scrolls is cut on the line the face is drawn on. The band above the scroller wears the
+   head's tint, so the head runs on into the curve.
+   The head pins to the scroller's top, opaque: it is the card's face and its band at full strength,
+   so a row passing under it never reads through. Heads never break inside a word, and neither does a
+   cell; a table too wide for its column scrolls sideways instead. */
+.md-table {
+  --md-table-inset: calc(var(--sq-lg) / 2); --md-table-head: linear-gradient(var(--fill-2), var(--fill-2));
+  position: relative; margin: 16px 0; padding-block: var(--md-table-inset);
+  background: var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--tx-face); box-shadow: var(--tx-edge);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); overflow: hidden;
 }
-.md td[align="right"], .md th[align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
-/* renderMarkdown wraps every table in this (A-M1): a wide one scrolls itself rather than the
-   transcript, and it is the scroll container the sticky header above sticks to. */
-/* On the card rung's curve with no ring: the tint is its boundary, as a card's fill is. */
-/* The card and the scroller are two boxes. A scroller's bars run along its own edges, so when the card
-   itself scrolled, both bars ran into its rounded corners and were cut off by them. The scroller is
-   square and starts half the curve in from the card's top and foot, which is where the clip's curve
-   ends, so neither bar can reach a corner; the rows still run the card's full width. */
-/* The two bands that inset leaves are where the corners are, so each wears the tint of the row beside
-   it: the head's above, and the last row's below when that row is striped. The head and the last
-   stripe then run on into the curve rather than stopping half the curve short of it as square boxes
-   (the owner, 11-17: "Fix the corners on the tables here"). The bands are background layers, so they
-   round with the card's own corner. */
-.md-table { margin: 6px 0 8px; padding-block: calc(var(--r-squircle-card) / 2);
-  border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: var(--fill-1); overflow: hidden;
-  --md-table-head-band: linear-gradient(var(--fill-1), var(--fill-1)) top / 100% calc(var(--r-squircle-card) / 2) no-repeat;
-  --md-table-foot-band: none;
-  background-image: var(--md-table-head-band), var(--md-table-foot-band); }
-.md-table:has(> .md-scroll > table > tbody > tr:last-child:nth-child(even)) {
-  --md-table-foot-band: linear-gradient(var(--fill-1), var(--fill-1)) bottom / 100% calc(var(--r-squircle-card) / 2) no-repeat;
+.md-scroll { max-height: 420px; overflow: auto; }
+.md-table table { width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; }
+.md-table :is(th, td) { padding: 0 10px; border: 0; text-align: left; overflow-wrap: break-word; }
+.md-table :is(th, td):first-child { padding-left: 18px; }
+.md-table :is(th, td):last-child { padding-right: 18px; }
+.md-table :is(th, td) > p { margin: 0; }
+/* The head is 28 under the 16 band, its words at the top of it, so the two read as one head with its
+   words in the middle. */
+.md-table th {
+  position: sticky; top: 0; z-index: var(--z-local-overlay); height: 28px; vertical-align: top; white-space: nowrap;
+  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2);
+  background: var(--md-table-head), var(--tx-face-solid);
 }
-.md-scroll { max-height: 420px; overflow: auto; container-type: scroll-state; }
+.md-table td { height: 40px; padding-block: 10px; vertical-align: middle; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+/* A rule over every row but the first under the head, inset 18 from both ends. Drawn by the cells:
+   a pseudo-element on a row is laid out by the table as one more cell. */
+.md-table tr:has(> td) + tr > td { background: linear-gradient(var(--tx-rule), var(--tx-rule)) left top / 100% var(--hairline-w) no-repeat; }
+.md-table tr:has(> td) + tr > td:first-child { background-position: right top; background-size: calc(100% - 18px) var(--hairline-w); }
+.md-table tr:has(> td) + tr > td:last-child { background-size: calc(100% - 18px) var(--hairline-w); }
+.md-table :is(td, th)[align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
+.md-table :is(td, th)[align="center"] { text-align: center; }
+/* The toolbar sits in the head's top right, on the head's own colour, and shows while the table is
+   under the pointer or holds the focus. */
+.md-table-tools {
+  position: absolute; top: 6px; right: 6px; z-index: var(--z-local-control); display: flex; gap: 2px; padding: 2px;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--md-table-head), var(--tx-face-solid);
+  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
+}
+.md-table:is(:hover, :focus-within) > .md-table-tools { opacity: 1; transition-duration: var(--dur-instant); }
+.md-table-tools .btn { color: var(--ink-2); }
+/* Expanded, the table takes the sheet's width and scrolls under its head within the window. */
+.md-table-expanded { margin: 0; }
+.md-table-expanded .md-scroll { max-height: calc(100vh - 220px); }
 /* KaTeX (rich/math.ts). Display math gets its own scrolling row — a wide derivation must not be the
    thing that widens the transcript column. */
 .math-display { margin: 10px 0; padding: 2px 0; overflow-x: auto; overflow-y: hidden; }
@@ -2176,7 +2188,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   background: var(--fill-2); box-shadow: none; color: var(--ink);
 }
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p .md-file-mark { display: none; }
-:root .session-pane .transcript-col :is(.md-code, .md-table, .edit-summary) {
+:root .session-pane .transcript-col :is(.md-code, .edit-summary) {
   position: relative; margin: 16px 0;
   background: var(--tx-face); backdrop-filter: var(--tx-blur);
   box-shadow: var(--tx-edge); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
@@ -2205,37 +2217,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 :root[data-mode="light"] .session-pane .md-code .hljs-keyword { color: #2c67c5; }
 :root[data-mode="light"] .session-pane .md-code :is(.hljs-number, .hljs-string) { color: #b25a10; }
 
-:root .session-pane .transcript-col .md-table { padding: 2px 0 4px; }
-.session-pane .transcript-col .md-table :is(th, td) { border: 0; padding: 0 18px; vertical-align: middle; }
-.session-pane .transcript-col .md-table thead { position: sticky; top: 0; z-index: var(--z-local-overlay); }
-.session-pane .transcript-col .md-table th {
-  position: static; height: 36px; background: none;
-}
-.session-pane .transcript-col .md-table :is(thead tr, th) {
-  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3);
-}
-.session-pane .transcript-col .md-table tbody tr { position: relative; background: none; }
-.session-pane .transcript-col .md-table tbody tr::before {
-  content: ""; position: absolute; top: 0; left: 18px; right: 18px; height: 1px; background: var(--tx-rule); pointer-events: none;
-}
-.session-pane .transcript-col .md-table td {
-  height: 40px; padding-block: 10px;
-}
-.session-pane .transcript-col .md-table :is(tbody tr, td) {
-  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
-}
-.session-pane .transcript-col .md-table tr:has(> :nth-child(2):last-child) {
-  display: grid; grid-template-columns: 176px minmax(0, 1fr); column-gap: 20px; align-items: center; padding-inline: 18px;
-  position: relative;
-}
-.session-pane .transcript-col .md-table tbody tr:has(> :nth-child(2):last-child) {
-  min-height: 40px; padding-block: 10px;
-}
-.session-pane .transcript-col .md-table tr:has(> :nth-child(2):last-child) > :is(th, td) { height: auto; padding: 0; }
-.session-pane .transcript-col .md-table thead tr:has(> :nth-child(2):last-child) { height: 36px; }
-@container scroll-state(scrollable: top) {
-  .session-pane .transcript-col .md-table thead { background: var(--canvas); }
-}
+:root .session-pane .transcript-col .md-table { backdrop-filter: var(--tx-blur); }
 .session-pane .transcript-col .md-table .md-file {
   display: flex; align-items: center; gap: 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--accent-ink);
 }

@@ -9,6 +9,8 @@ import { UiCodeBlock } from "./UiBlockNode";
 import { LinkPopover } from "./LinkPopover";
 import { altFromFileName, relativePicturePath } from "./insert-markdown";
 import { recallCaret, rememberCaret, useScrollMemory } from "../scroll-memory";
+import { useTableTools } from "../../components/table-tools";
+import { TableCard } from "./table-card";
 
 /**
  * The WYSIWYG half of the docs editor (Plan 17 W2). Markdown in, markdown out; the file on disk stays
@@ -39,12 +41,15 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
   const lastEmitted = useRef<string | null>(null);
   /** The caret is put back once, when the document first arrives; afterwards it is the reader's. */
   const caretBack = useRef(false);
+  const host = useRef<HTMLDivElement>(null);
+  const tableTools = useTableTools(host);
 
   const editor = useEditor({
     editable: !readOnly,
     // The same code block the schema has (`docSchema`), with a view that draws the block fences an
-    // agent writes — a chart, a diagram, a comparison — rather than showing their source.
-    extensions: [StarterKit.configure({ codeBlock: false }), UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root) }), ...TABLE_EXTENSIONS, RawBlock, BareUrls],
+    // agent writes — a chart, a diagram, a comparison — rather than showing their source. Tables are
+    // drawn as the transcript's (`TableCard`).
+    extensions: [StarterKit.configure({ codeBlock: false }), UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root) }), TABLE_EXTENSIONS[0].configure({ View: TableCard }), ...TABLE_EXTENSIONS.slice(1), RawBlock, BareUrls],
     editorProps: {
       attributes: { class: "documents-rich-surface", "aria-label": "Rich text editor" },
       handleDOMEvents: {
@@ -101,9 +106,9 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
     if (kept) editor.commands.setTextSelection({ from: kept.anchor, to: kept.head });
   }, [editor, text, scrollKey]);
 
-  if (!editor) return <div className="documents-rich" />;
+  if (!editor) return <div className="documents-rich" ref={host} />;
   return (
-    <div className="documents-rich">
+    <div className="documents-rich" ref={host}>
       {!readOnly && <RichToolbar editor={editor} root={root} path={path} />}
       {/* The class is load-bearing, not decorative. `EditorContent` renders a plain wrapper div
           between this flex column and the ProseMirror element that actually scrolls, and a wrapper
@@ -116,6 +121,7 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
           class does: that div is what scrolls. It attaches while the div is still EMPTY — ProseMirror
           appends into it a beat later — which is exactly the case the hook's settle loop exists for. */}
       <EditorContent editor={editor} className="documents-rich-scroll" ref={scroll} />
+      {tableTools}
     </div>
   );
 }
