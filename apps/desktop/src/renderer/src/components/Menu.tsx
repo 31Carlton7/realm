@@ -110,8 +110,9 @@ function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef }: MenuProps
         // A section head is a line of information: drawn, never chosen (main/native-menu.ts).
         if (it.kind === "header") return { label: it.label, enabled: false };
         const row = rows[i];
+        const picture = row?.querySelector<HTMLImageElement>("[data-icon] img[data-app-icon]");
         const svg = row?.querySelector<SVGSVGElement>("[data-icon] svg");
-        const icon = svg ? await rasteriseIcon(svg).catch(() => undefined) : undefined;
+        const icon = picture?.src ?? (svg ? await rasteriseIcon(svg).catch(() => undefined) : undefined);
         const accelerator = it.kbd ? acceleratorFor(it.kbd) : undefined;
         // Its index as its id: the OS answers with the id of the row chosen (main/native-menu.ts).
         return {
@@ -122,6 +123,7 @@ function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef }: MenuProps
           ...(it.title || it.detail ? { toolTip: it.title ?? it.detail } : {}),
           ...(accelerator ? { accelerator } : {}),
           ...(icon ? { icon } : {}),
+          ...(picture ? { iconColor: true } : {}),
         };
       }));
       if (!live) return;

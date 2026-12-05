@@ -24,12 +24,12 @@ export type AssistantKeysDeps = {
  * One that works on what the panel shows (scrolling, moving) does nothing while it is put away, and
  * so does a Listen that would stop a run, which needs nothing on screen.
  *
- * The chords are registered only while the setting is on and the first-run sheet has been accepted.
+ * The chords are registered while the setting is on. Listen goes through the page's Start, which puts
+ * up the first-run sheet until it has been accepted, so a key never starts a run before that.
  */
 export class AssistantKeys {
   private returns: (() => void)[] = [];
   private on = false;
-  private consented = false;
   private takesTyping = KEYS_ASSISTANT_TAKES_TYPING_DEFAULT;
 
   constructor(private readonly deps: AssistantKeysDeps) {}
@@ -43,21 +43,14 @@ export class AssistantKeys {
     this.sync();
   }
 
-  /** Whether the first-run sheet has been accepted (`MEETING_CONSENT_KEY`). */
-  setConsented(consented: boolean): void {
-    this.consented = consented;
-    this.sync();
-  }
-
   /** Read from the setting at each connect, and from Settings' switch. */
   setTakesTyping(on: boolean): void {
     this.takesTyping = on;
   }
 
   private sync(): void {
-    const wanted = this.on && this.consented;
-    if (wanted === this.live) return;
-    if (wanted) this.returns = ASSISTANT_CHORDS.map(({ key, action }) => this.deps.register(key, () => this.press(action)));
+    if (this.on === this.live) return;
+    if (this.on) this.returns = ASSISTANT_CHORDS.map(({ key, action }) => this.deps.register(key, () => this.press(action)));
     else for (const give of this.returns.splice(0)) give();
   }
 

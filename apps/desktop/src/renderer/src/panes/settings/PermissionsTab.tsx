@@ -3,6 +3,7 @@ import { Icon } from "@realm/ui";
 import { useEffect } from "react";
 import { useApp } from "../../state/store";
 import { AppIcon, COMPUTER_GRANT_IDS, TCC_STATE_LABEL } from "./SettingsShared";
+import { FileManagerMark } from "../../components/FileManagerMark";
 
 export function PermissionsTab() {
   return (
@@ -166,7 +167,7 @@ function MacAccessRowView({ row }: { row: MacAccessRow }) {
         )}
         {/* Full Disk Access is a drag-the-app list, so hand the user the app to drag. */}
         {row.group === "disk" && row.needsSettings && (
-          <button type="button" className="btn-quiet" onClick={() => run(() => revealRealmApp())}>Show app in Finder</button>
+          <button type="button" className="btn-quiet" onClick={() => run(() => revealRealmApp())}><FileManagerMark size={14} fallback={null} />Show app in Finder</button>
         )}
       </div>
     </li>

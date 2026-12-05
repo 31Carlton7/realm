@@ -5,6 +5,7 @@ import { MediaSessionContext, useOpenViewer } from "../../../components/viewer/o
 import { VideoPlayer, type VideoVariant } from "../../../components/video/VideoPlayer";
 import { useAppStoreMaybe } from "../../../state/store";
 import { useMediaFiles } from "./use-media";
+import { FileManagerMark } from "../../../components/FileManagerMark";
 
 /**
  * Media, drawn where the agent talked about it.
@@ -70,7 +71,7 @@ export function MediaStrip({ files }: { files: readonly MediaFile[] }) {
               <button type="button" className="media-action" title="Reveal in Finder"
                 aria-label={`Reveal ${basenameOf(file.path)} in Finder`}
                 onClick={() => void window.realm?.media?.reveal(file.path)}>
-                <Icon name="folder" size={12} />
+                <FileManagerMark size={12} />
               </button>
               <button type="button" className="media-action" title={file.kind === "video" ? "Open in the documents pane" : "Open"}
                 aria-label={`Open ${basenameOf(file.path)}`}

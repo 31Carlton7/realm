@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { memoryRepoKey, useApp, type MemoryRepoOwner } from "../../state/store";
 import { ago } from "../../panes/code-review/code-review-model";
 import { CommandCopy } from "../CommandCopy";
+import { FileManagerMark } from "../FileManagerMark";
 
 /**
  * The memory repo, as rows: the memory AGENTS write (Agent Memory Repo), beside the documents the
@@ -98,7 +99,7 @@ export function MemoryRepoRow({ owner }: { owner: MemoryRepoOwner }) {
           <span className="settings-row-name">Stored at</span>
           <code className="env-path settings-row-desc">{repo.path}</code>
         </div>
-        {reveal && <button type="button" className="btn-quiet" onClick={() => { void reveal(repo.path); }}>Show in Finder</button>}
+        {reveal && <button type="button" className="btn-quiet" onClick={() => { void reveal(repo.path); }}><FileManagerMark size={14} fallback={null} />Show in Finder</button>}
         <button type="button" className="btn-quiet" title={DETACH[scope]}
           onClick={() => run(() => detachMemoryRepo(owner))}>Detach</button>
       </div>

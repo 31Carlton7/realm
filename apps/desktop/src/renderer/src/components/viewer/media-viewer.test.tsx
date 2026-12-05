@@ -39,7 +39,7 @@ function bridge(known: MediaFile[], stats: Record<string, { size: number; mtimeM
     files: {
       stat: vi.fn(async (path: string) => (path in stats ? stats[path]! && { path, ...stats[path]! } : { path, size: 2048, mtimeMs: 1 })),
       preview: vi.fn(async () => "data:image/png;base64,UEFHRQ=="),
-      reveal: vi.fn(async () => true), saveCopy: vi.fn(async () => null), finderIcon: vi.fn(async () => null),
+      reveal: vi.fn(async () => true), saveCopy: vi.fn(async () => null), fileManagerIcon: vi.fn(async () => null),
     },
     attachmentThumbnail: vi.fn(async () => null),
     openAttachment: vi.fn(async () => undefined),
