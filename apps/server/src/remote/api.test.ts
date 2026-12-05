@@ -1217,7 +1217,7 @@ describe("session.subagents", () => {
 describe("session.info", () => {
   const home = homedir();
   const totals = (extra: Record<string, number> = {}) => ({
-    costUsd: 0, reportedUsd: 0, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 0, sessions: 1, unmeasuredSessions: 0, ...extra,
+    costUsd: 0, reportedUsd: 0, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 0, sessions: 1, unmeasuredSessions: 0, runtimeMs: 0, ...extra,
   });
   function rig(rows: { id: string; totals: ReturnType<typeof totals> }[], log: StoredSessionEvent[] = [], branch: string | null = "theme-mode") {
     const asked: unknown[] = [];
@@ -1463,7 +1463,7 @@ describe("usage.get", () => {
   ];
   const row = (id: string, costUsd: number, title = "Session"): UsageSessionRow => ({
     id, title, spaceId: "s1", spaceName: "Space s1", agentKind: "claude", model: null, createdAt: 0, updatedAt: 0,
-    totals: { costUsd, reportedUsd: costUsd, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 1, sessions: 1, unmeasuredSessions: 0 },
+    totals: { costUsd, reportedUsd: costUsd, estimatedUsd: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, turns: 1, sessions: 1, unmeasuredSessions: 0, runtimeMs: 0 },
   });
   const month = {
     sessions: [row("a", 1), row("b", 7), row("c", 0), row("d", 3, "Its own title"), row("e", 5), row("f", 2), row("g", 4)],

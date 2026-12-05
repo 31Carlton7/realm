@@ -2329,6 +2329,23 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
   });
 
+  it("keeps the media viewer's answer and prompter inside the window at its narrowest", () => {
+    /* At the 900×600 floor a long question ran the answer card and the prompter past the window's right
+       edge (image-viewer-live.mjs). THE mutants: the card's implicit column back, so it grows to the
+       question's one unbroken line, or the column back to the frame's full width, rim against the panel. */
+    expect(bodiesFor(".answer-band").join(" ")).toContain("grid-template-columns: minmax(0, 1fr)");
+    expect(bodiesFor(".media-viewer-chat").join(" ")).toMatch(/width: min\(var\(--prompter-w\), 100% - \d+px\)/);
+    // The markup bar is wider than the stage there: it shrinks and wraps its tools rather than spilling both sides.
+    expect(bodiesFor(".media-viewer-markup").join(" ")).toMatch(/flex: 0 1 auto; flex-wrap: wrap/);
+    expect(bodiesFor(".media-viewer-toolrow").join(" ")).toMatch(/left: \d+px; right: \d+px;.*width: fit-content/);
+    // Under the prompter the marks note yields, not the picker's "Sending to".
+    expect(bodiesFor(".media-viewer-marks-note").join(" ")).toMatch(/flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis/);
+    expect(bodiesFor(".media-viewer-target").join(" ")).toMatch(/flex: none;.*white-space: nowrap/);
+    // Nor the mode switch beside it, whose "Send to session" broke onto two lines at 900 wide.
+    expect(bodiesFor(".media-viewer-versions").join(" ")).toContain("flex: none");
+    expect(bodiesFor(".media-viewer-version").join(" ")).toContain("white-space: nowrap");
+  });
+
   it("everything decorative stops when nobody is looking at the window", () => {
     /* Measured before it was written (`scripts/power-audit.mjs`): with its animations stopped the
        window costs about 1% of a core, and with them running it costs half of one PER PANE — nearly
@@ -3161,6 +3178,7 @@ describe("every scroller dissolves", () => {
     ".code-body": "a file's code lines, scrolling sideways (it dissolves downwards where a tool's body caps it)",
     ".fd-body": "a diff's lines, scrolling sideways",
     ".diff-hunks": "a file's patch in the diff pane, scrolling sideways on its own panel",
+    ".usage-table-scroll": "a usage breakdown's columns, scrolling sideways in a narrow pane",
     ".cr-diffs": "a pull request's diffs, read line by line to the last character, under file heads that pin to its top",
     ".install-cmd code": "one command to copy, scrolling sideways",
     ".code-preview": "the code font's preview lines, scrolling sideways",
@@ -3172,7 +3190,6 @@ describe("every scroller dissolves", () => {
     ".sched-card": "a scheduled task's card, whose own fill and rim a mask would dissolve with its rows",
     ".ql-view": "Quick Look's render on a ground of its own, which a mask would fade with the picture",
     ".pdf-view": "a PDF's white pages, which a mask fades into the window's material as a grey band across the paper",
-    ".media-viewer-canvas[data-pans]": "a zoomed picture being panned: its edges are the picture's pixels, which is what a zoom is for",
     // Editors keep their engines' scrolling, as they keep its rubber-banding (design.md).
     ".documents-rich-scroll": "the rich-text editor's page, where the caret can be on any line",
     ".documents-rich-surface pre": "a code block inside the rich-text editor",

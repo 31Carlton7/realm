@@ -30,7 +30,8 @@ export type Block =
    *  absent throughout, so those transcripts nest nothing and read exactly as before. */
   /** `background` is set only on a call that launched a BACKGROUND sub-agent: `running` from the
    *   moment the launch result lands, `stopped` when the harness notifies. Absent on every ordinary
-   *   call, including a blocking sub-agent — whose "still going" is simply `result === null`. */
+   *   call, including a blocking sub-agent — whose "still going" is simply `result === null`.
+   *   `cutOff`: it stopped without finishing — the agent was stopped, or its process ended under it. */
   /** `toolKind` and `paths` are an ACP call's own account of itself (the `tool_call` event's `kind`
    *  and `paths`) — absent for every other agent, whose tool names say both. */
   /** `view` is the view an MCP server drew for this call (MCP Apps), carried by its result — absent
@@ -38,7 +39,7 @@ export type Block =
   /** `ranUnasked`: the agent's CLI asked about this call and Full access said Allow without a card
    *   (`permission_response.fullAccess`). Absent on every call nobody was asked about, and on every
    *   call a person answered. */
-  | { kind: "tool"; toolUseId: string; name: string; input: Record<string, unknown>; parentToolUseId?: string; result: { content: string; isError: boolean; patch?: string } | null; background?: "running" | "stopped";
+  | { kind: "tool"; toolUseId: string; name: string; input: Record<string, unknown>; parentToolUseId?: string; result: { content: string; isError: boolean; patch?: string } | null; background?: "running" | "stopped"; cutOff?: true;
       /** When the call stopped working: its result landing, or — for a background agent — the stop
        *  notification, which comes minutes after the result. What a finished sub-agent's elapsed
        *  time is measured to. */
@@ -438,7 +439,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       // those arrive naming a real `tool_use_id` — the Bash call's. Marking that block `stopped`
       // would be recording an agent's end on a call that never had an agent behind it.
       const settle = (b: ToolBlock): ToolBlock => e.payload.status === "stopped" && b.background !== "running" ? b
-        : { ...b, background: e.payload.status, ...(e.payload.status === "stopped" ? { endedAt: e.ts } : {}) };
+        : { ...b, background: e.payload.status, ...(e.payload.status === "stopped" ? { endedAt: e.ts } : {}), ...(e.payload.outcome === "stopped" ? { cutOff: true as const } : {}) };
       const i = findLast(blocks, (b) => b.kind === "tool" && b.toolUseId === e.payload.toolUseId);
       const b = i >= 0 ? blocks[i] : undefined;
       if (!b || b.kind !== "tool") return settleEarlierAgent(t, e.payload.toolUseId, settle);

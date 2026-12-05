@@ -418,6 +418,18 @@ export class SessionEventsStore {
     }
     return [...open.values()];
   }
+  /** toolUseIds of every background task that started and never stopped, oldest first. */
+  openBackgroundTasks(sessionId: string): string[] {
+    const rows = this.db.prepare("SELECT payload_json FROM session_events WHERE session_id = ? AND type = 'background_task' ORDER BY seq").all(sessionId) as Pick<EventRow, "payload_json">[];
+    const open = new Set<string>();
+    for (const r of rows) {
+      const payload = parsePayload(r.payload_json) as { toolUseId?: unknown; status?: unknown } | undefined;
+      if (typeof payload?.toolUseId !== "string") continue;
+      if (payload.status === "running") open.add(payload.toolUseId);
+      else open.delete(payload.toolUseId);
+    }
+    return [...open];
+  }
   /** The newest persisted event's timestamp, or null when the session has none. The last moment the
    *  log has evidence for — which is where a run interrupted by a crash is dated. */
   lastTs(sessionId: string): number | null {

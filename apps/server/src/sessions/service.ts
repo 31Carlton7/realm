@@ -2338,8 +2338,11 @@ export class SessionService {
   /** Realm sent this turn without a `user_message` of its own: a retry or a handoff's re-send. */
   private noteRealmTurn(id: string): void { this.realmTurn.add(id); }
 
-  /** The engine is gone, and everything it was holding went with it. */
+  /** The engine is gone, and everything it was holding went with it. A background agent lives in the
+   *  engine's process, so it will never report its own stop: it is recorded here instead. At shutdown
+   *  the next boot records it (`markStaleOnBoot`). */
   private forgetHeld(id: string): void {
+    if (!this.closing) for (const toolUseId of this.background.get(id) ?? []) this.publishServerEvent(id, sessionEvent("background_task", { toolUseId, status: "stopped", outcome: "stopped" }));
     this.background.delete(id);
     this.crons.delete(id);
     this.wakeups.delete(id);
@@ -2405,6 +2408,10 @@ export class SessionService {
       // agent was working — not now, which would count the hours the app was shut down.
       if (s.status === "running" || s.status === "waiting_permission") {
         this.persist(s.id, sessionEvent("status", { status: "idle" }, lastRealTs ?? Date.now()));
+      }
+      // A background agent the log still has running died with the app that ran it.
+      for (const toolUseId of this.d.events.openBackgroundTasks(s.id)) {
+        this.persist(s.id, sessionEvent("background_task", { toolUseId, status: "stopped", outcome: "stopped" }, lastRealTs ?? Date.now()));
       }
       const resumable = s.status === "running" || s.status === "waiting_permission" || (s.status === "ended" && s.providerSessionId !== null);
       if (resumable) this.d.sessions.update({ id: s.id, status: "idle" });
