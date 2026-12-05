@@ -140,4 +140,23 @@ describe("FindBar", () => {
     fireEvent.click(screen.getByRole("option", { name: /Agent/ }));
     expect(screen.getByLabelText("Find in session")).toBeTruthy();
   });
+
+  it("keeps an arrow pressed on rows that have only just been drawn", async () => {
+    Element.prototype.scrollIntoView = () => {};
+    const store = await storeWithTwoSessions();
+    render(<StoreContext.Provider value={store}><Pane>alpha</Pane></StoreContext.Provider>);
+    act(() => finderFor("i1")!.open({ query: "alpha", scope: "all" }));
+    const field = screen.getByLabelText("Find in all sessions");
+    // React yields between drawing the rows and running their passive effects once a time slice is
+    // spent, as on a loaded machine. A clock that jumps spends every slice.
+    let now = performance.now();
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => (now += 10));
+    // THE MUTANT: going back to the first row in an effect, over an arrow already pressed.
+    await waitFor(() => {
+      screen.getByText("2 sessions");
+      fireEvent.keyDown(field, { key: "ArrowDown" });
+    });
+    clock.mockRestore();
+    expect(screen.getByRole("option", { name: /Queue tuning/ }).getAttribute("aria-selected")).toBe("true");
+  });
 });
