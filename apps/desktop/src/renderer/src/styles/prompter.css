@@ -26,16 +26,12 @@
   margin-block-end: max(var(--composer-dock-inset), env(safe-area-inset-bottom));
   transition: transform var(--dur-wallpaper) var(--spring-smooth);
 }
-.session-pane[data-agents-beside] .composer-dock[data-layout="lifted"] {
-  --composer-dock-inset: 12px;
-  width: min(var(--prompter-w), 100% - 32px);
-}
+/* No rule here keys on `data-agents-beside`: which tab the side pane shows is no reason for the
+   prompter to move. One that narrowed its inset and swapped its centring made it jump sideways on
+   every switch to and from Sub-agents, and only there (`subagents-tab-shift-live.mjs`). */
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) {
   --composer-dock-inset: 10px;
   --composer-dock-height: 0px;
-}
-.session-pane[data-composer="docked"][data-agents-beside] {
-  --composer-dock-inset: 12px;
 }
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) > .composer-position > .composer-dock[data-layout="lifted"] {
   position: absolute;
@@ -44,14 +40,6 @@
   transform: translateX(-50%);
   z-index: var(--z-local-floating);
   margin: 0;
-}
-.session-pane[data-composer="docked"][data-agents-beside]:not([data-dock-pinned], [data-dock-bottom]) > .composer-position > .composer-dock[data-layout="lifted"] {
-  left: 16px;
-  right: 16px;
-  width: auto;
-  max-width: var(--prompter-w);
-  margin-inline: auto;
-  transform: none;
 }
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]):has(> .composer-position > .composer-dock[data-layout="lifted"]) > .transcript-wrap {
   margin-block-end: calc(var(--composer-dock-height) + var(--composer-dock-inset) + 8px);
