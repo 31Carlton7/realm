@@ -226,7 +226,7 @@ async function measure(c, label) {
 
 async function main() {
   fs.mkdirSync(shots, { recursive: true });
-  for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
+  for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use, refusing to run`);
 
   const script = path.join(scratch, "script.json");
   fs.writeFileSync(script, JSON.stringify([
