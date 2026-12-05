@@ -433,9 +433,9 @@ async function archivedChecks(c, size) {
   }
   await until(() => evalIn(c, `__live.openSettings()`), 15_000, "settings for archived");
   await evalIn(c, `__live.page("archived")`);
-  await until(() => evalIn(c, `document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .archived-row').length >= 2`), 10_000, "archived rows");
-  const rows = () => evalIn(c, `[...document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .archived-row')].map((r) => ({
-    title: r.querySelector('.settings-row-name').textContent, detail: r.querySelector('.settings-row-detail').textContent, ...__live.box(r) }))`);
+  await until(() => evalIn(c, `document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .sp-row').length >= 2`), 10_000, "archived rows");
+  const rows = () => evalIn(c, `[...document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .sp-row')].map((r) => ({
+    title: r.querySelector('.lbl').textContent, detail: r.querySelector('.cap').textContent, ...__live.box(r) }))`);
   const listed = await rows();
   note("archived rows", listed);
   check("both rooms' archived sessions are listed, newest first, each naming its room",
@@ -448,7 +448,7 @@ async function archivedChecks(c, size) {
   await evalIn(c, `(() => { document.querySelector('input[name="settings-theme"][value="light"]').click(); return true; })()`);
   await sleep(400);
   await evalIn(c, `__live.page("archived")`);
-  await until(() => evalIn(c, `document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .archived-row').length >= 2`), 10_000, "archived rows, light");
+  await until(() => evalIn(c, `document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .sp-row').length >= 2`), 10_000, "archived rows, light");
   const lightPage = await evalIn(c, `__live.box(document.querySelector('.settings-page-pane [aria-label="Archived sessions"]'))`);
   await shoot(c, "archived-light", { x: lightPage.l - 12, y: Math.max(0, lightPage.t - 12), width: lightPage.w + 24, height: lightPage.h + 24 });
 
@@ -463,7 +463,7 @@ async function archivedChecks(c, size) {
   await del(`Delete ${made[0].title}`);
   await sleep(300);
   const stillThere = (await api.call("items.list", { spaceId: first.id })).some((i) => i.id === made[0].item.id);
-  const armedLabel = await evalIn(c, `document.querySelector('.settings-page-pane .archived-row .btn-quiet.danger')?.textContent ?? null`);
+  const armedLabel = await evalIn(c, `document.querySelector('.settings-page-pane [aria-label="Archived sessions"] .btn:is(.danger, .sm-danger)')?.textContent ?? null`);
   check("the first press of Delete only asks, and nothing is gone yet", stillThere && armedLabel === "Really delete?", { stillThere, armedLabel });
   await del(`Really delete ${made[0].title}`);
   const gone = await until(async () => {

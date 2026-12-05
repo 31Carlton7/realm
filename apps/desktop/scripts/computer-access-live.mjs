@@ -111,11 +111,11 @@ const OPEN_SETTINGS = `(async () => {
   return true;
 })()`;
 
-const READ_ROWS = `(() => [...document.querySelectorAll(".computer-access-field .settings-row")].map((r) => ({
-  name: r.querySelector(".settings-row-name")?.textContent,
+const READ_ROWS = `(() => [...document.querySelectorAll(".computer-access-field .sm-grant")].map((r) => ({
+  name: r.querySelector(".sm-name")?.textContent,
   chip: r.querySelector(".tcc-state")?.textContent,
   state: r.querySelector(".tcc-state")?.dataset.state,
-  desc: r.querySelector(".settings-row-desc")?.textContent ?? null,
+  desc: r.querySelector(".cap")?.textContent ?? null,
   buttons: [...r.querySelectorAll("button")].map((b) => ({ text: b.textContent, title: b.getAttribute("title") })),
 })))()`;
 

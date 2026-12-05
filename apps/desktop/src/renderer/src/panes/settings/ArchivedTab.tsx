@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { relativeTime } from "../../components/CheckpointsSheet";
+import { EmptyState } from "../../components/EmptyState";
 import { useApp } from "../../state/store";
 
 /**
@@ -22,11 +23,13 @@ export function ArchivedTab() {
   useEffect(() => { void run(() => refreshArchivedSessions()); }, [run, refreshArchivedSessions]);
   const spaceName = (id: string) => spaces.find((sp) => sp.id === id)?.name ?? null;
   return (
-    <div className="form">
-      {archived === null ? <p className="env-empty">Loading…</p> : archived.length === 0 ? (
-        <p className="env-empty">No archived sessions. Archiving one from its row in the sidebar keeps it here, out of its space's list.</p>
+    <div className="form sm-page">
+      {archived === null ? <div className="sp-card group"><p className="sp-empty"><span className="c">Loading…</span></p></div> : archived.length === 0 ? (
+        <EmptyState icon="settingsArchived" title="No archived sessions">
+          Archive a session from its row in the sidebar to keep it here, out of its space's list.
+        </EmptyState>
       ) : (
-        <ul className="settings-list" aria-label="Archived sessions">
+        <ul className="sp-card group sm-list sm-archived" aria-label="Archived sessions">
           {archived.map((it) => (
             <ArchivedRow key={it.id} itemId={it.id} title={it.title} spaceName={spaceName(it.spaceId)}
               at={activityAt[it.refId] ?? it.createdAt} />
@@ -52,15 +55,15 @@ function ArchivedRow({ itemId, title, spaceName, at }: { itemId: string; title: 
     return () => clearTimeout(t);
   }, [armed]);
   return (
-    <li className="settings-row archived-row">
-      <div className="settings-row-main">
-        <span className="settings-row-name">{title}</span>
-        <span className="settings-row-detail">{[spaceName, at ? relativeTime(at, Date.now()) : null].filter(Boolean).join(" · ")}</span>
-      </div>
-      <div className="archived-actions">
-        <button type="button" className="btn-quiet" aria-label={`Restore ${title}`} title="Back into its space's list, unopened"
+    <li className="sp-row sp-set">
+      <span className="txt">
+        <span className="lbl">{title}</span>
+        <span className="cap">{[spaceName, at ? relativeTime(at, Date.now()) : null].filter(Boolean).join(" · ")}</span>
+      </span>
+      <div className="sp-actions">
+        <button type="button" className="btn ghost" aria-label={`Restore ${title}`} title="Back into its space's list, unopened"
           onClick={() => run(() => restoreArchivedSession(itemId))}>Restore</button>
-        <button type="button" className="btn-quiet danger" aria-label={armed ? `Really delete ${title}` : `Delete ${title}`}
+        <button type="button" className={armed ? "btn danger" : "btn ghost sm-danger"} aria-label={armed ? `Really delete ${title}` : `Delete ${title}`}
           title="Deletes the session and its transcript. Nothing in Realm brings it back."
           onClick={() => {
             if (confirmDelete && !armed) { setArmed(true); return; }
