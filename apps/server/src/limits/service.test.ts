@@ -103,7 +103,7 @@ describe("PlanLimitsService", () => {
 
   it("stamps when the reading was taken, so a stale panel can say how stale", () => {
     const { limits } = serviceWithBroadcasts();
-    limits.apply("claude", reading(), 1_700_000_000_000);
+    limits.apply("claude", reading(), { now: 1_700_000_000_000 });
 
     expect(rowFor(limits.list(), "claude").ts).toBe(1_700_000_000_000);
   });
@@ -114,7 +114,7 @@ describe("PlanLimitsService", () => {
     const db = openDatabase(join(tempDir("realm-limits-"), "realm.db"));
     const settings = new SettingsStore(db);
     const rpc = { broadcast: () => {} } as never;
-    new PlanLimitsService({ rpc, settings }).apply("claude", reading({ windows: [win("five_hour", 62, 1_700_000_900_000)] }), 1_700_000_000_000);
+    new PlanLimitsService({ rpc, settings }).apply("claude", reading({ windows: [win("five_hour", 62, 1_700_000_900_000)] }), { now: 1_700_000_000_000 });
     const row = rowFor(new PlanLimitsService({ rpc, settings }).list(), "claude");
     expect(row.windows).toEqual([win("five_hour", 62, 1_700_000_900_000)]);
     expect(row.ts).toBe(1_700_000_000_000);
@@ -151,8 +151,8 @@ describe("Codex's plan reading from its own rollouts", () => {
       tokenCount("2026-09-05T04:48:59.217Z", CAPTURED),
     ]);
     const found = await latestCodexRateLimits(home);
-    expect(found?.ts).toBe(Date.parse("2026-09-05T04:48:59.217Z"));
-    const svc = new PlanLimitsService({ rpc: { broadcast: () => {} } as never, codexHome: home });
+    expect(found.map((r) => r.ts)).toEqual([Date.parse("2026-09-05T04:48:59.217Z")]);
+    const svc = new PlanLimitsService({ rpc: { broadcast: () => {} } as never, codexHomes: () => [{ id: "default-codex", home }] });
     await svc.readLocal();
     const row = rowFor(svc.list(), "codex");
     expect(row.windows).toEqual([
@@ -166,8 +166,8 @@ describe("Codex's plan reading from its own rollouts", () => {
   it("never rolls a fresher reading back to an older file's", async () => {
     const home = tempDir("realm-codex-");
     rollout(home, "2026-09-04", "rollout-2026-09-04T11-58-25-b.jsonl", [tokenCount("2026-09-05T04:48:59Z", CAPTURED)]);
-    const svc = new PlanLimitsService({ rpc: { broadcast: () => {} } as never, codexHome: home });
-    svc.apply("codex", reading({ subscriptionType: "plus", windows: [win("primary", 80)] }), Date.parse("2026-09-06T00:00:00Z"));
+    const svc = new PlanLimitsService({ rpc: { broadcast: () => {} } as never, codexHomes: () => [{ id: "default-codex", home }] });
+    svc.apply("codex", reading({ subscriptionType: "plus", windows: [win("primary", 80)] }), { now: Date.parse("2026-09-06T00:00:00Z") });
     await svc.readLocal();
     expect(rowFor(svc.list(), "codex").windows[0]!.utilization).toBe(80);
   });
@@ -193,8 +193,110 @@ describe("Codex's plan reading from its own rollouts", () => {
     expect(rowFor(limits.list(), "codex").windows).toEqual([{ id: "primary", label: "30-day", utilization: 11, resetsAt: 1798781181 * 1000 }]);
   });
 
+  /* Both snapshots captured from rollouts on 2026-12-01 and 12-04, under the account each rollout's
+   * session_meta named: a workspace account whose plan reads "unknown", and a free personal account
+   * whose one allowance is monthly and sits in the same `primary` slot. Ids and emails are stand-ins. */
+  const PAID = { limit_id: "codex", limit_name: null, primary: { used_percent: 2.0, window_minutes: 300, resets_at: 1796470840 }, secondary: { used_percent: 94.0, window_minutes: 10080, resets_at: 1796573275 }, credits: { has_credits: true, unlimited: false, balance: null }, individual_limit: null, spend_control_reached: null, plan_type: "unknown", rate_limit_reached_type: null };
+  const FREE = { limit_id: "codex", primary: { used_percent: 11.0, window_minutes: 43200, resets_at: 1798781181 }, secondary: null, credits: { has_credits: false, unlimited: false, balance: null }, plan_type: "free", rate_limit_reached_type: null };
+  const WORK = "0cf99e5d-0000-4000-8000-00000000work";
+  const HOME = "2e3cc2ec-0000-4000-8000-00000000home";
+  const meta = (timestamp: string, account: string) => ({ timestamp, type: "session_meta", payload: { id: "t", account_scoped: true, creator_user_id: "user-x", creator_account_id: account, timestamp, cwd: "/w", originator: "realm", cli_version: "0.173.0", base_instructions: { text: "x".repeat(4000) } } });
+  /** An `auth.json` as Codex's login writes one, with a stand-in ID token carrying the claims read. */
+  const signIn = (home: string, account: string, email: string, plan: string) => {
+    const claims = { email, "https://api.openai.com/auth": { chatgpt_account_id: account, chatgpt_plan_type: plan } };
+    const token = ["e30", Buffer.from(JSON.stringify(claims)).toString("base64url"), "sig"].join(".");
+    mkdirSync(home, { recursive: true });
+    writeFileSync(join(home, "auth.json"), JSON.stringify({ auth_mode: "chatgpt", tokens: { id_token: token, account_id: account } }));
+  };
+  const codexRows = (svc: PlanLimitsService) => svc.list().filter((r) => r.agentKind === "codex");
+
+  it("keeps a card per Codex account found in one folder's rollouts, freshest first", async () => {
+    const home = tempDir("realm-codex-");
+    signIn(home, WORK, "you@school.edu", "education");
+    rollout(home, "2026-12-01", "rollout-2026-12-01T09-00-00-f.jsonl", [meta("2026-12-01T09:00:00Z", HOME), tokenCount("2026-12-01T09:05:00Z", FREE)]);
+    rollout(home, "2026-12-04", "rollout-2026-12-04T22-40-35-p.jsonl", [meta("2026-12-04T22:40:35Z", WORK), tokenCount("2026-12-04T22:45:00Z", PAID)]);
+    const svc = new PlanLimitsService({ rpc: { broadcast: () => {} } as never, codexHomes: () => [{ id: "default-codex", home }] });
+    await svc.readLocal();
+
+    const [work, personal] = codexRows(svc);
+    expect(codexRows(svc)).toHaveLength(2);
+    // The folder is signed in as the workspace account, so that card is named; the other account's
+    // rollouts are still there from when it was signed in, and it keeps its own bars.
+    expect(work!.account).toEqual({ id: WORK, email: "you@school.edu" });
+    expect(work!.windows.map((w) => [w.label, w.utilization])).toEqual([["5-hour", 2], ["Weekly", 94]]);
+    expect(personal!.account).toEqual({ id: HOME, email: null });
+    expect(personal!.subscriptionType).toBe("free");
+    expect(personal!.windows.map((w) => [w.label, w.utilization])).toEqual([["30-day", 11]]);
+  });
+
+  it("never files a rollout that names no account under the folder's login", async () => {
+    const home = tempDir("realm-codex-");
+    signIn(home, WORK, "you@school.edu", "education");
+    // Spaced JSON names its account all the same; a rollout from before `creator_account_id` names none.
+    const spaced = (o: unknown) => JSON.stringify(o, null, 1).replace(/\n\s*/g, " ");
+    const dir = join(home, "sessions", "2026", "12", "04");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "rollout-2026-12-04T10-00-00-f.jsonl"), [spaced(meta("2026-12-04T10:00:00Z", HOME)), JSON.stringify(tokenCount("2026-12-04T10:05:00Z", FREE))].join("\n") + "\n");
+    rollout(home, "2026-12-03", "rollout-2026-12-03T10-00-00-o.jsonl", [{ timestamp: "2026-12-03T10:00:00Z", type: "session_meta", payload: { id: "o" } }, tokenCount("2026-12-03T10:05:00Z", PAID)]);
+    const svc = new PlanLimitsService({ rpc: { broadcast: () => {} } as never, codexHomes: () => [{ id: "default-codex", home }] });
+    await svc.readLocal();
+
+    expect(codexRows(svc).map((r) => [r.account, r.windows.map((w) => w.label), r.unavailable])).toEqual([
+      [{ id: HOME, email: null }, ["30-day"], null],
+      [null, ["5-hour", "Weekly"], null],
+      // The folder's own login has no reading of its own, so it waits rather than borrowing one.
+      [{ id: WORK, email: "you@school.edu" }, [], "not-yet-known"],
+    ]);
+  });
+
+  it("files a session's reading under its folder's login, replacing only that account's", () => {
+    const root = tempDir("realm-codex-");
+    const own = join(root, "own"), added = join(root, "added");
+    signIn(own, WORK, "you@school.edu", "education");
+    signIn(added, HOME, "you@example.com", "free");
+    const svc = new PlanLimitsService({ rpc: { broadcast: () => {} } as never, codexHomes: () => [{ id: "default-codex", home: own }, { id: "acct-2", home: added }] });
+    const snapshot = (s: Record<string, unknown>) => codexRateLimitsReading(camelSnapshot(s))!;
+
+    svc.apply("codex", snapshot(PAID), { now: 1, accountId: null });
+    svc.apply("codex", snapshot(FREE), { now: 2, accountId: "acct-2" });
+    svc.apply("codex", snapshot({ ...PAID, primary: { ...PAID.primary, used_percent: 40 } }), { now: 3, accountId: null });
+
+    const byEmail = new Map(codexRows(svc).map((r) => [r.account?.email, r]));
+    expect(byEmail.get("you@school.edu")!.windows[0]!.utilization).toBe(40);
+    expect(byEmail.get("you@example.com")!.windows).toEqual([{ id: "primary", label: "30-day", utilization: 11, resetsAt: 1798781181 * 1000 }]);
+    expect(byEmail.get("you@example.com")!.subscriptionType).toBe("free");
+  });
+
+  it("gives a signed-in account Codex has not reported on yet a waiting card of its own", () => {
+    const root = tempDir("realm-codex-");
+    signIn(join(root, "own"), WORK, "you@school.edu", "education");
+    signIn(join(root, "added"), HOME, "you@example.com", "free");
+    const svc = new PlanLimitsService({ rpc: { broadcast: () => {} } as never, codexHomes: () => [{ id: "default-codex", home: join(root, "own") }, { id: "acct-2", home: join(root, "added") }] });
+    svc.apply("codex", codexRateLimitsReading(camelSnapshot(PAID))!, { now: 5, accountId: null });
+
+    expect(codexRows(svc).map((r) => [r.account?.email, r.unavailable])).toEqual([["you@school.edu", null], ["you@example.com", "not-yet-known"]]);
+  });
+
+  it("keeps per-account readings across a restart, and drops a Codex row stored before readings named their account", () => {
+    const settings = new SettingsStore(openDatabase(join(tempDir("realm-limits-"), "realm.db")));
+    // As the previous build stored it: one Codex row for every account, its windows whichever account
+    // reported last.
+    settings.set(PLAN_LIMITS_KEY, [
+      { agentKind: "codex", subscriptionType: "free", organization: null, windows: [{ id: "primary", label: "30-day", utilization: 2, resetsAt: 1798781181000 }], alert: "none", alertWindow: null, unavailable: null, detail: null, ts: 1796431708178 },
+      { agentKind: "claude", subscriptionType: "max", organization: null, windows: [{ id: "seven_day", label: "Weekly", utilization: 32, resetsAt: null }], alert: "none", alertWindow: null, unavailable: null, detail: null, ts: 1796453683007 },
+    ]);
+    const rpc = { broadcast: () => {} } as never;
+    const before = new PlanLimitsService({ rpc, settings });
+    expect(codexRows(before)).toEqual([expect.objectContaining({ unavailable: "not-yet-known", windows: [] })]);
+    expect(rowFor(before.list(), "claude").windows[0]!.utilization).toBe(32);
+
+    before.apply("codex", codexRateLimitsReading(camelSnapshot(PAID))!, { now: 7, account: { id: WORK, email: "you@school.edu" } });
+    before.apply("codex", codexRateLimitsReading(camelSnapshot(FREE))!, { now: 6, account: { id: HOME, email: null } });
+    expect(codexRows(new PlanLimitsService({ rpc, settings })).map((r) => [r.account?.id, r.ts])).toEqual([[WORK, 7], [HOME, 6]]);
+  });
+
   it("finds nothing, quietly, in a home with no rollouts", async () => {
-    expect(await latestCodexRateLimits(tempDir("realm-codex-"))).toBeNull();
+    expect(await latestCodexRateLimits(tempDir("realm-codex-"))).toEqual([]);
   });
 });
 

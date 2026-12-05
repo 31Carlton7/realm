@@ -9,7 +9,8 @@ import { useApp } from "../../../state/store";
 import { whenLabel } from "../../schedules/schedule-model";
 
 /**
- * Settings ▸ Usage ▸ Plan limits: how much of each plan is left, and when it comes back.
+ * Settings ▸ Usage ▸ Plan limits: how much of each plan is left, and when it comes back. Codex gets a
+ * group per ChatGPT account, named by its email, because each account has a quota of its own.
  *
  * The page leads with this because it is the question a person opens Usage to ask. Everything else on
  * the page counts what REALM watched go past; this reports what the PROVIDER says about the account,
@@ -99,6 +100,7 @@ function AccountLines({ row, now }: { row: PlanLimits; now: number }) {
     <>
       <div className="who" title={[plan, row.organization, age && windows.length > 0 && !row.unavailable ? age : null].filter(Boolean).join(" · ") || undefined}>
         <b className="dot" style={{ background: engineVar(kind) }} />{AGENT_META[kind].label}
+        {row.account && <span className="acct">{accountWords(row)}</span>}
       </div>
       {row.unavailable ? (
         <div className="l"><span>{planUnavailableNote(kind, row.unavailable)}{row.detail ? ` (${row.detail})` : ""}</span></div>
@@ -113,6 +115,13 @@ function AccountLines({ row, now }: { row: PlanLimits; now: number }) {
       )}
     </>
   );
+}
+
+/** Which login a row is: its email, or, for an account Realm has not seen signed in, its plan. */
+export function accountWords(row: PlanLimits): string {
+  if (row.account?.email) return row.account.email;
+  const tier = row.subscriptionType?.trim();
+  return tier ? `${tier[0]!.toUpperCase()}${tier.slice(1)} account` : "Other account";
 }
 
 /** The kinds a person can actually run, as a set. `AgentKind` also carries `fake` — the harness the
@@ -135,7 +144,7 @@ export function PlanCard() {
         <span className="sp-info" title={`What each provider says is left on your plan.${silentNote}`}><Icon name="info" size={14} /></span>
       </div>
       <div className="lim">
-        {reporting.map((row) => <AccountLines key={row.agentKind} row={row} now={now} />)}
+        {reporting.map((row) => <AccountLines key={`${row.agentKind}:${row.account?.id ?? ""}`} row={row} now={now} />)}
       </div>
     </section>
   );
