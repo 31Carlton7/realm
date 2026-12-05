@@ -99,6 +99,10 @@ const append = (height) => `(() => { const s = document.createElement("section")
 
 try {
   await setupLiveSpace(page, "Bands");
+  // The first-run list keeps the sidebar until a reload, and Settings draws its tabs there.
+  await page.send("Page.reload");
+  await sleep(1000);
+  await until(() => page.eval(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 860, deviceScaleFactor: 2, mobile: false });
   // CI's macOS runners have Reduce Transparency on, which takes the edge blur away.
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
@@ -108,11 +112,7 @@ try {
   // Appearance, because General signs off with a name that has no business in a capture.
   // The tabs are drawn into the sidebar's column, a beat after the page.
   const TAB = `document.querySelector('input[name="settings-page-tab"][value="appearance"]')`;
-  await until(() => page.eval(`!!${TAB}`), 10_000, "the Appearance tab").catch(async (err) => {
-    await app.screenshot(path.join(OUT, "no-appearance-tab.png"));
-    console.log(await page.eval(`JSON.stringify({ width: innerWidth, tabs: [...document.querySelectorAll(".settings-tab")].map((t) => t.textContent), sidebar: document.querySelector(".sb-page-nav")?.outerHTML.slice(0, 600) ?? null, page: document.querySelector(".settings-page-pane").innerText.slice(0, 600) })`));
-    throw err;
-  });
+  await until(() => page.eval(`!!${TAB}`), 10_000, "the Appearance tab");
   await page.eval(`${TAB}.click()`);
   await until(() => page.eval(`!!document.querySelector('input[name="settings-theme"]:checked') && ${COLUMN}.scrollHeight - ${COLUMN}.clientHeight > 200`), 10_000, "a scrolling Appearance page");
   const api = rpc(app.ports.server, await daemonToken(app.home));
