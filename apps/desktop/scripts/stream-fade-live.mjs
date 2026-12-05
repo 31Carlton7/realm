@@ -14,14 +14,13 @@
  * Touches only a scratch dir; kills only what it started, and reaps both ports on the way out —
  * the server is a second Electron that outlives a killed parent.
  */
-import { execSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9234), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8794);
@@ -245,8 +244,6 @@ main()
   .finally(async () => {
     try { electron?.kill("SIGKILL"); } catch {}
     await sleep(300);
-    for (const p of [SERVER_PORT, CDP_PORT]) {
-      try { execSync(`lsof -ti tcp:${p} | xargs kill -9`, { stdio: "ignore" }); } catch {}
-    }
+    for (const p of [SERVER_PORT, CDP_PORT]) reapPort(p);
     fs.rmSync(scratch, { recursive: true, force: true });
   });

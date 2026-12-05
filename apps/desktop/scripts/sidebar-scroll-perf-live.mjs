@@ -22,14 +22,14 @@
  * SCROLL_PERF_EVAL   an expression run in the page before measuring, for trying a change in place
  * Ports: REALM_DEVTOOLS_PORT (9278), REALM_PORT (8838). Reaps only what holds its own two ports.
  */
-import { execFileSync, execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.REALM_DEVTOOLS_PORT ?? 9278), SERVER_PORT = Number(process.env.REALM_PORT ?? 8838);
@@ -125,10 +125,7 @@ async function shutdown(c) {
   try { c?.close(); } catch { /* gone */ }
   electron?.kill("SIGKILL");
   await stopDaemons(HOME, seenPids);
-  for (const port of [SERVER_PORT, CDP_PORT]) {
-    const out = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t || true`, { encoding: "utf8" }).trim();
-    for (const pid of out.split("\n").filter(Boolean)) { try { process.kill(Number(pid), "SIGKILL"); } catch { /* gone */ } }
-  }
+  for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
   await sleep(800);
 }
 

@@ -25,7 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.REALM_DEVTOOLS_PORT ?? 9240), SERVER_PORT = Number(process.env.REALM_PORT ?? 8800);
@@ -267,8 +267,7 @@ main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => {
   try { electron?.kill("SIGTERM"); } catch { /* gone */ }
   setTimeout(() => {
     // The server is a second Electron holding the port; reap it by port, never by name.
-    const r = spawnSync("lsof", ["-ti", `tcp:${SERVER_PORT}`], { encoding: "utf8" });
-    for (const pid of r.stdout.split("\n").filter(Boolean)) try { process.kill(Number(pid), "SIGTERM"); } catch { /* gone */ }
+    reapPort(SERVER_PORT);
     if (!process.env.LIVE_KEEP) fs.rmSync(path.join(scratch, "home"), { recursive: true, force: true });
     process.exit();
   }, 1500);

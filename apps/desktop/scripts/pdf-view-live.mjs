@@ -17,14 +17,13 @@
  * Ports: LIVE_CDP_PORT (9239) and LIVE_SERVER_PORT (8799); refuses to run if either is taken. Touches
  * only its scratch dir, never the real ~/Realm, and no agent is ever sent anything.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { corruptPdf, cjkPdf, jpxPdf, passwordPdf, slidesPdf, textPdf } from "./pdf-fixtures.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9239), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8799);
@@ -431,13 +430,8 @@ main().catch(async (e) => {
   try { if (globalThis.__c) { console.error("STATE", JSON.stringify(await state(globalThis.__c))); console.error("EVENTS", globalThis.__c.events.slice(-12)); } } catch {}
 }).finally(async () => {
   electron?.kill("SIGKILL");
-  // The server is a second process that outlives the app and holds the port. Reap it by port — but
-  // only once its environment shows it is THIS run's, so a real Realm can never be the one that goes.
+  // The server is a second process that outlives the app and holds the port.
   await sleep(500);
-  try {
-    for (const pid of execFileSync("lsof", ["-t", `-iTCP:${SERVER_PORT}`, "-sTCP:LISTEN"]).toString().split("\n").filter(Boolean)) {
-      if (execFileSync("ps", ["eww", "-p", pid]).toString().includes(scratch)) process.kill(Number(pid), "SIGKILL");
-    }
-  } catch {}
+  reapPort(SERVER_PORT);
   setTimeout(() => { fs.rmSync(scratch, { recursive: true, force: true }); process.exit(process.exitCode ?? 0); }, 800);
 });

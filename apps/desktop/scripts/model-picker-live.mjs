@@ -35,7 +35,6 @@
  * Env: LIVE_CDP_PORT / LIVE_SERVER_PORT (defaults 9341 / 8907), LIVE_SHOTS (where screenshots go,
  * default a temp dir), LIVE_TMP (where the scratch home goes, default the OS temp dir).
  */
-import { execSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
@@ -43,7 +42,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { buildFixture } from "../../server/scripts/fixtures/code-review-fixture.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9341), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8907);
@@ -277,10 +276,7 @@ async function setTheme(c, api, mode) {
 async function stop(home) {
   try { electron?.kill("SIGKILL"); } catch { /* gone */ }
   if (home) await stopDaemons(home);
-  for (const port of [SERVER_PORT, CDP_PORT]) {
-    const out = execSync(`lsof -nP -tiTCP:${port} -sTCP:LISTEN || true`, { encoding: "utf8" }).trim();
-    for (const pid of out.split("\n").filter(Boolean)) { try { process.kill(Number(pid), "SIGKILL"); } catch { /* gone */ } }
-  }
+  for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
   await sleep(800);
 }
 
