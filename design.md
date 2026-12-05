@@ -1506,6 +1506,9 @@ state change.
   count.
 - The sidebar answers where the user is and what else is available. Keep primary destinations,
   spaces, open items, and contextual actions visually separate.
+- Closing the sidebar closes whatever its column holds, a page's own sections included, and the
+  toggle brings that column back. Redrawing the sections inside the page puts a second sidebar where
+  the closed one was.
 - A control under a space's list acts on that space. "Show all 10" under a space's Sessions opened
   Activity, every space's sessions by time, so the count named one list and the click showed another;
   it now lists the rest of the space's own sessions in place, and Activity keeps its own toggle. For
