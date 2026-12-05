@@ -3,12 +3,13 @@
  * node apps/desktop/scripts/subagents-tab-shift-live.mjs; `pnpm build` first). The BUILT app on a
  * scratch home, quiet, with the scripted agent standing in for a real engine.
  *
- * The session gets a side pane with Documents, Terminal and Sub-agents tabs. Each tab is clicked in
- * turn, and the prompter's box is read every frame for the next 800 ms: its left edge and width must
- * never move. Dark, then light; a capture of each mode on Documents and on Sub-agents goes to
+ * The session gets a side pane with Documents, Terminal, Sub-agents and a web page's tabs. Each tab is
+ * clicked in turn, and the prompter's box is read every frame for the next 800 ms: its left edge and
+ * width must never move. Dark, then light; a capture of each mode on Documents and on Sub-agents goes to
  * LIVE_OUT_DIR (default: a new folder in the system temp directory), named with LIVE_TAG.
  */
 import fs from "node:fs";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
@@ -42,6 +43,11 @@ function rpc(port, token) {
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), "realm-subagents-tab-shift-"));
 const TAG = process.env.LIVE_TAG ?? "run";
 const MODES = (process.env.LIVE_MODES ?? "dark,light").split(",");
+
+const WEB_TITLE = "Web fixture";
+const site = createServer((_req, res) => res.writeHead(200, { "Content-Type": "text/html" }).end(`<title>${WEB_TITLE}</title><h1>${WEB_TITLE}</h1>`));
+await new Promise((res) => site.listen(0, "127.0.0.1", res));
+const siteUrl = `http://127.0.0.1:${site.address().port}/`;
 
 const check = (name, cond, detail) => {
   if (!cond) process.exitCode = 1;
@@ -109,11 +115,17 @@ try {
   await until(() => ev(`!!document.querySelector('.session-pane .composer') && !document.querySelector('[data-onboarding-ready]')`), 15_000, "the docked prompter");
   await openSideTool(c, null, "Documents");
   await openSideTool(c, null, "Terminal");
+  await openSideTool(c, null, "New tab");
+  await until(() => ev("!!document.querySelector('.browser-pane input[aria-label=Address]')"), 20_000, "address field");
+  await ev(`(() => { const field = document.querySelector(".browser-pane input[aria-label=Address]"); field.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${js(siteUrl)});
+    field.dispatchEvent(new Event("input", { bubbles: true })); field.closest("form").requestSubmit(); })()`);
+  await until(() => ev(`[...document.querySelectorAll('.pane-tab .pane-tab-title')].some((e) => e.textContent === ${js(WEB_TITLE)})`), 20_000, "the web page's tab");
   await openSideTool(c, null, "Agents");
-  const titles = await until(async () => { const t = await ev(`[...document.querySelectorAll('.pane-tab .pane-tab-title')].map((e) => e.textContent)`); return t.length >= 3 ? t : null; }, 15_000, "three side tabs");
+  const titles = await until(async () => { const t = await ev(`[...document.querySelectorAll('.pane-tab .pane-tab-title')].map((e) => e.textContent)`); return t.length >= 4 ? t : null; }, 15_000, "four side tabs");
   console.log(`     side tabs: ${js(titles)}`);
   const agentsTitle = titles.find((t) => /agent/i.test(t));
-  const others = titles.filter((t) => t !== agentsTitle);
+  const others = titles.filter((t) => t !== agentsTitle && t !== WEB_TITLE);
 
   for (const mode of MODES) {
     await theme(mode === "light" ? "Light" : "Dark");
@@ -129,6 +141,18 @@ try {
         check(`${mode}: the prompter holds still, ${dir}`, ...still(frames));
       }
     }
+    // The web page's tab, to and from each of the others.
+    for (const from of [...others, agentsTitle]) {
+      await switchTo(from);
+      await sleep(300);
+      const into = await switchTo(WEB_TITLE);
+      await sleep(300);
+      if (from === others[0]) await shot(`${mode}-web`);
+      const back = await switchTo(from);
+      for (const [dir, frames] of [[`${from} → web page`, into], [`web page → ${from}`, back]]) {
+        check(`${mode}: the prompter holds still, ${dir}`, ...still(frames));
+      }
+    }
     // Control: two tabs that are not Sub-agents.
     if (others.length >= 2) {
       await switchTo(others[0]);
@@ -138,5 +162,6 @@ try {
   console.log(`     captures: ${OUT_DIR}`);
 } finally {
   api?.close();
+  site.close();
   await app.stop();
 }
