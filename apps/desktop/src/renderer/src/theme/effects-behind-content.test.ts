@@ -52,13 +52,6 @@ const EFFECT_LAYERS = [
   ".onboarding-shell .onboarding-art",
   ".onboarding-ready-art",
   ".wn-stage::before",
-  ".model-chip canvas",
-  ".model-chip canvas.burst",
-  ".model-chip .clip",
-  ".model-chip.max::before",
-  ".model-chip.ultra::before",
-  ".model-chip .rim",
-  ".model-chip .rglow",
 ];
 /** Not effects: a surface's own face or lift, painted on a layer under its content. */
 const SURFACE_LAYERS = [
@@ -83,7 +76,7 @@ const zOf = (value: string): number => {
 describe("effects stand behind the content", () => {
   it("names the content level and the effect levels under it", () => {
     expect(zToken("--z-content")).toBe(0);
-    for (const t of ["--z-effect", "--z-effect-plate", "--z-effect-halo"]) expect(zToken(t), t).toBeLessThan(zToken("--z-content"));
+    expect(zToken("--z-effect")).toBeLessThan(zToken("--z-content"));
   });
 
   it("registers every layer drawn behind content as an effect or a surface's own face", () => {

@@ -701,30 +701,31 @@ describe("how it runs", () => {
     }
   });
 
-  it("draws the chip's own effects at Extra high, Max and Ultra, and the streaks while fast mode is on", () => {
+  it("lights only the level's word on the chip: no fill, glow, ring or sparks at any level", () => {
     const LV = ["high", "xhigh", "max", "ultra"].map((id) => ({ id, label: id === "xhigh" ? "Extra high" : id[0]!.toUpperCase() + id.slice(1) }));
     const chipAt = (value: string, on = false) => (
       <ModelPicker kind="claude" model="claude-opus-5" agentProbe={[]} effort={{ levels: LV, value, defaultId: "high", onChange: () => {} }} rows={rowsFor()} info={{}}
         onToggleFavorite={() => {}} onPick={() => {}} fast={fastMode({ on })} />
     );
     const chip = () => screen.getByRole("button", { name: "Model" });
+    const effects = "canvas, .rim, .rglow, .scan, .clip";
     const { rerender } = render(chipAt("high"));
-    expect(chip().querySelector("canvas")).toBeNull();
-    rerender(chipAt("xhigh"));
-    expect(chip()).toHaveClass("xhigh");
-    expect(chip().querySelector('canvas[data-n="4"]')).not.toBeNull();
+    for (const [value, on] of [["xhigh", false], ["max", false], ["ultra", true]] as const) {
+      rerender(chipAt(value, on));
+      // THE MUTANTS: the chip given its level or fast class back (each drew a fill or a glow), or any effect layer.
+      expect(chip().className, value).toBe("chip-base ghost-chip model-chip");
+      expect(chip().querySelector(effects), value).toBeNull();
+    }
+    // Max's light and Ultra's spectrum are on the word inside the suffix, never on the suffix, whose dot stays plain.
     rerender(chipAt("max"));
-    expect(chip()).toHaveClass("max");
-    expect(chip().querySelector('canvas[data-n="12"]')).not.toBeNull();
-    expect(chip().querySelector(".chip-effort")).toHaveClass("shimmer");
+    expect(chip().querySelector(".chip-effort")).not.toHaveClass("shimmer");
+    expect(chip().querySelector(".chip-effort > .shimmer")).toHaveTextContent("Max");
     rerender(chipAt("ultra", true));
-    expect(chip()).toHaveClass("ultra", "fast");
-    expect(chip().querySelector(".chip-effort")).toHaveClass("rainbow-text");
-    for (const part of [".rim", ".rglow", "canvas.burst", "canvas.streaks", ".scan"]) expect(chip().querySelector(part), part).not.toBeNull();
-    // A level below Extra high, with fast mode off, draws nothing on the chip.
+    expect(chip().querySelector(".chip-effort")).not.toHaveClass("rainbow-text");
+    expect(chip().querySelector(".chip-effort > .rainbow-text")).toHaveTextContent("Ultra");
+    expect(chip().querySelector(".chip-fast")).toHaveClass("rb");
     rerender(chipAt("high"));
-    expect(chip().querySelector("canvas, .rim, .rglow, .scan")).toBeNull();
-    expect(chip()).not.toHaveClass("fast");
+    expect(chip().querySelector(".chip-effort")!.children).toHaveLength(0);
   });
 
   it("leaves nothing drawing when the level drops from Max to Medium", () => {
@@ -741,8 +742,8 @@ describe("how it runs", () => {
       rows={rowsFor()} info={{}} onToggleFavorite={() => {}} onPick={() => {}} />;
     const { rerender } = render(ui("max"));
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
-    // The chip's sparks and the track's energy, under one booked frame.
-    expect(liveFx()).toEqual({ canvases: 2, looping: true });
+    // The track's energy, under one booked frame; the chip draws nothing of its own.
+    expect(liveFx()).toEqual({ canvases: 1, looping: true });
     rerender(ui("medium"));
     expect(document.querySelectorAll("canvas")).toHaveLength(0);
     expect(liveFx()).toEqual({ canvases: 0, looping: false });

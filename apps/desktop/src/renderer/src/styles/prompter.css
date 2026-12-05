@@ -904,9 +904,8 @@
   line-height: var(--t-body-line);
   font-weight: var(--t-weight-regular);
 }
-/* The model chip is the row's one selector, told apart by a fill rather than the ring the other chips
-   take under the pointer (the owner, 12-04): its level's fill at rest, a step deeper while pointed at
-   or open (model-picker.css). */
+/* The model chip is plain text with no fill at rest, and lightens a step while pointed at or open,
+   with no raised edge (the owner, 12-05; model-picker.css). */
 .composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip { --fill: var(--model-chip-fill); }
 .composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip:not([data-static]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible)) {
   --fill: var(--model-chip-fill-on);
@@ -917,7 +916,8 @@
 @container (min-width: 441px) {
   .composer-dock[data-layout="lifted"] .model-chip .chip-label:has(+ .chip-effort) { margin-inline-end: -6px; }
 }
-.composer-dock[data-layout="lifted"] .chip-effort::before { content: "\a0·\a0"; }
+/* The dot holds still while the level's word is lit: its own ink, over any light clipped to the word. */
+.composer-dock[data-layout="lifted"] .chip-effort::before { content: "\a0·\a0"; -webkit-text-fill-color: currentcolor; }
 .composer-dock[data-layout="lifted"] .composer-send {
   display: inline-flex;
   align-items: center;
@@ -963,18 +963,6 @@
 }
 .composer-understrip .ghost-chip > svg { color: var(--ink-3); }
 .composer-understrip .understrip-end { min-width: 0; flex-shrink: 1; }
-.composer-understrip .composer-target b {
-  min-width: 0;
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: var(--t-weight-medium);
-  color: var(--ink);
-}
-@container (max-width: 540px) {
-  .composer-understrip .composer-target { display: none; }
-}
 .composer-understrip .composer-space-mark > svg { color: inherit; }
 .composer-space-mark {
   display: grid;

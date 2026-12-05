@@ -173,39 +173,17 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
     <>
       {/* The mark is the HARNESS's, in colour: the one fact the model's own name cannot carry, and the
           only place a session says which CLI is running it. */}
-      <button ref={btn} type="button" className={`chip-base ghost-chip model-chip${fx === "xhigh" || fx === "max" || fx === "ultra" ? ` ${fx}` : ""}${bolt ? " fast" : ""}`} aria-label="Model"
+      <button ref={btn} type="button" className="chip-base ghost-chip model-chip" aria-label="Model"
         title={chipTitle(fullName, kind, level, bolt)}
         aria-haspopup="dialog" aria-expanded={open}
         onClick={() => (open && closePicker.current ? closePicker.current() : setOpen(true))}>
         {showAgentName && model === null && !ran ? <><OnboardingAgentMark kind={kind} size={14} />{kind === "claude" ? "Claude Code" : AGENT_META[kind].label}</> : <>
-          <ChipFx lv={fx} fast={bolt} />
           <ModelChipText kind={kind} label={label} level={level} fast={bolt} levelClass={fx === "max" ? "shimmer" : fx === "ultra" ? "rainbow-text" : undefined} />
           <Icon name="chevronDown" size={12} className="chip-caret" />
         </>}
       </button>
       {open && <ModelPopover kind={kind} name={label === "Default" ? "the default model" : label} rows={rows} info={info} anchorRef={btn} closeRef={closePicker} onClose={() => { closePicker.current = null; setOpen(false); }} onPick={onPick}
         switchAgent={switchAgent} account={account} onToggleFavorite={onToggleFavorite} effort={effort} overflow={overflow} fast={fast} eggs={eggs} onPlace={onPlace} />}
-    </>
-  );
-}
-
-/**
- * What the chip throws off at its level (10-model-picker): a few sparks at Extra high, a breathing neon
- * glow and twelve sparks at Max, the spectrum rim, glow and burst at Ultra with a sheen passing over it,
- * and speed streaks behind the chip while fast mode is on. The CSS half hangs off `.xhigh`, `.max`,
- * `.ultra` and `.fast` on the chip itself.
- */
-function ChipFx({ lv, fast }: { lv: string; fast: boolean }) {
-  return (
-    <>
-      {lv === "xhigh" && <FxCanvas fx="chipsparks" n={4} />}
-      {lv === "max" && <FxCanvas fx="chipsparks" n={12} />}
-      {lv === "ultra" && <>
-        <span className="rim" aria-hidden="true" /><span className="rglow" aria-hidden="true" />
-        <FxCanvas fx="burst" className="burst" />
-      </>}
-      {fast && <FxCanvas fx="streaks" className="streaks" />}
-      {lv === "ultra" && <span className="clip scan" aria-hidden="true" />}
     </>
   );
 }
@@ -220,10 +198,11 @@ export function ModelChipText({ kind, label, level, fast, mark, levelClass }: { 
     <>
       {mark ?? <Icon name={AGENT_META[kind].icon} size={14} colored className="chip-brand" />}
       <span className="chip-label">{label}</span>
-      {level && <span className={`chip-effort${levelClass ? ` ${levelClass}` : ""}`}>{level}</span>}
+      {/* The heavy levels' light is on the word alone, inside the suffix, so the dot before it holds still. */}
+      {level && <span className="chip-effort">{levelClass ? <span className={levelClass}>{level}</span> : level}</span>}
       {/* The bolt Codex's own chip wears for its Fast tier: the speed asked for, on a model nothing
           has said cannot serve it. */}
-      {fast && <Icon name="flash" size={12} className="chip-fast bolt" />}
+      {fast && <Icon name="flash" size={12} className={`chip-fast bolt${levelClass === "rainbow-text" ? " rb" : ""}`} />}
     </>
   );
 }
