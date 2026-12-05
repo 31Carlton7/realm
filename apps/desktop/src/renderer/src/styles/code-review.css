@@ -2,11 +2,10 @@
 
 /* ── Code review (panes/code-review/) ─────────────────────────────────────
    Codex's Code Review in Realm's grammar. The page's own column — the requests — is the sidebar's
-   while the page is up, as the Scheduled page's is (`.sb-page-nav`, above), and stands in the page on
-   the frame's ground with the sidebar folded away. Beside it, the request being read, under one bar:
-   its two tabs at the left, its own actions at the right, ending in Submit review. The prompter is
-   docked at the foot, over the content, which keeps a prompter's height of room under its last line
-   so nothing reads behind it. */
+   while the page is up, as the Scheduled page's is (`.sb-page-nav`, above). Beside it, the request
+   being read, under one bar: its two tabs at the left, its own actions at the right, ending in Submit
+   review. The prompter is docked at the foot, over the content, which keeps a prompter's height of
+   room under its last line so nothing reads behind it. */
 .code-review-page { flex-direction: row; --cr-ask-room: 156px; --cr-tree-w: 272px; }
 .cr-col { flex: none; width: 300px; min-height: 0; display: flex; flex-direction: column;
   background: var(--page); border-right: var(--hairline-w) solid var(--line); }
@@ -306,8 +305,9 @@ button.cr-finding-where:hover { text-decoration: underline; }
 /* The Schedule a task modal: a sheet's `.form` stack, its body scrolling between a head and a foot that
    stay put, as Codex's does, so Create is reachable however long the instructions grow. */
 /* The two text fields wear the card's own fill, so the form reads as one set of surfaces, and a field's
-   edge at the line's weight, so they still read as places to type. */
-.sched-modal-name, .sched-modal-goal { width: 100%; padding: 0 14px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); border: var(--hairline-w) solid var(--line);
+   edge at the line's weight, so they still read as places to type. Their corner is every sheet field's:
+   the card's rounds a 44px line into a pill. */
+.sched-modal-name, .sched-modal-goal { width: 100%; padding: 0 14px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
   background: var(--fill-1); color: var(--ink); font: inherit; font-size: var(--t-body); outline: none;
   transition: box-shadow var(--dur-hover) var(--ease-out); }
 .sched-modal-name { height: 44px; }
