@@ -1,10 +1,11 @@
-import type { CloudHost, CloudHostSpec, CloudHostState, CloudProviderId } from "@realm/contracts";
+import type { CloudHost, CloudHostState, CloudProviderId } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmSheet } from "../../components/ConfirmSheet";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
 import { useApp } from "../../state/store";
+import { cloudAddCopy, sizeWord, type CloudAddProvider } from "./cloud-add";
 
 const STATE_WORD: Record<CloudHostState, string> = {
   unknown: "Not checked yet", creating: "Being made", starting: "Starting", running: "Running",
@@ -16,16 +17,11 @@ const PROVIDER_MARK: Record<CloudProviderId, string> = { gcp: "googleCloud", aws
 
 const PROVIDER_NAME: Record<CloudProviderId, string> = { gcp: "Google Cloud", aws: "AWS", blaxel: "Blaxel", azure: "Azure" };
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
-
-/** A Blaxel size is memory in MB; a VM's is the provider's own shape name. */
-const sizeWord = (spec: CloudHostSpec) => (spec.provider === "blaxel" ? `${Number(spec.size) / 1024} GB` : spec.size);
-
 /**
  * Settings ▸ Devices ▸ Cloud machines: the Google Cloud account gcloud is signed in to, which billing
  * account and project Realm's machines go on, the AWS account the aws CLI is signed in to, the Blaxel
- * workspace bl is signed in to, and the machines themselves. A machine is added and removed here and
- * nowhere else; deleting a space leaves its machines running.
+ * workspace bl is signed in to, and the machines themselves. A machine is added here or from the
+ * machine chip's Add a computer sheet, and removed only here; deleting a space leaves it running.
  */
 export function CloudMachinesSection() {
   const cloud = useApp((s) => s.cloud);
@@ -34,7 +30,7 @@ export function CloudMachinesSection() {
   const addCloudHost = useApp((s) => s.addCloudHost);
   const removeCloudHost = useApp((s) => s.removeCloudHost);
   const run = useApp((s) => s.run);
-  const [adding, setAdding] = useState<"gcp" | "aws" | "blaxel" | null>(null);
+  const [adding, setAdding] = useState<CloudAddProvider | null>(null);
   const [removing, setRemoving] = useState<CloudHost | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const closeAdd = useCallback(() => setAdding(null), []);
@@ -70,8 +66,14 @@ export function CloudMachinesSection() {
             <span className="settings-row-name">Google Cloud</span>
             <span className="settings-row-desc">{g.account !== null ? `Signed in as ${g.account} in gcloud` : g.problem}</span>
           </div>
-          {g.account === null && (
+          {g.account === null ? (
             <button type="button" className="btn" onClick={() => void run(() => loadCloud())}>Check again</button>
+          ) : (
+            <button type="button" className="btn" disabled={g.project === null || busy !== null} onClick={() => setAdding("gcp")}
+              title={g.project === null ? "Choose a billing account and project first." : undefined}>
+              {busy === "add-gcp" && <Spinner size={12} />}
+              {busy === "add-gcp" ? "Making the machine…" : "Add a machine"}
+            </button>
           )}
         </li>
         {g.account !== null && (
@@ -141,13 +143,6 @@ export function CloudMachinesSection() {
         </li>
       </ul>
 
-      <div className="devices-head">
-        <button type="button" className="btn primary" disabled={g.project === null || busy !== null} onClick={() => setAdding("gcp")}
-          title={g.project === null ? "Choose a billing account and project first." : undefined}>
-          {busy === "add" && <Spinner size={12} />}
-          {busy === "add" ? "Making the machine…" : "Add a machine"}
-        </button>
-      </div>
       <ul className="settings-list" aria-label="Cloud machines">
         {cloud.hosts.map((h) => (
           <li key={h.id} className="settings-row device-row">
@@ -173,42 +168,8 @@ export function CloudMachinesSection() {
         )}
       </ul>
 
-      {adding === "gcp" && g.project !== null && (
-        <Sheet title="Add a Google Cloud machine?" onClose={closeAdd} width={420} tone="confirm"
-          footer={<>
-            <button type="button" className="btn ghost" onClick={closeAdd}>Cancel</button>
-            <button type="button" className="btn primary" onClick={() => { closeAdd(); act("add", () => addCloudHost("gcp")); }}>Add machine</button>
-          </>}>
-          <div className="confirm-stack">
-            <p className="confirm-line">{g.spec.size}, {g.spec.diskGb} GB disk, {g.spec.region}, on {g.project}.</p>
-            <p className="confirm-body">It bills about {usd(g.estimate.runningPerHour)} an hour until you remove it.</p>
-          </div>
-        </Sheet>
-      )}
-      {adding === "aws" && a !== null && a.account !== null && (
-        <Sheet title="Add an AWS instance?" onClose={closeAdd} width={420} tone="confirm"
-          footer={<>
-            <button type="button" className="btn ghost" onClick={closeAdd}>Cancel</button>
-            <button type="button" className="btn primary" onClick={() => { closeAdd(); act("add-aws", () => addCloudHost("aws")); }}>Add instance</button>
-          </>}>
-          <div className="confirm-stack">
-            <p className="confirm-line">{a.spec.size}, {a.spec.diskGb} GB disk, {a.spec.region}, on account {a.account}.</p>
-            <p className="confirm-body">It bills about {usd(a.estimate.runningPerHour)} an hour until you remove it.</p>
-          </div>
-        </Sheet>
-      )}
-      {adding === "blaxel" && b.workspace !== null && (
-        <Sheet title="Add a Blaxel sandbox?" onClose={closeAdd} width={420} tone="confirm"
-          footer={<>
-            <button type="button" className="btn ghost" onClick={closeAdd}>Cancel</button>
-            <button type="button" className="btn primary" onClick={() => { closeAdd(); act("add-blaxel", () => addCloudHost("blaxel")); }}>Add sandbox</button>
-          </>}>
-          <div className="confirm-stack">
-            <p className="confirm-line">{sizeWord(b.spec)} memory, {b.spec.diskGb} GB volume, {b.spec.region}, in {b.workspace}.</p>
-            <p className="confirm-body">It bills about {usd(b.estimate.runningPerHour)} an hour while busy and pauses by itself when idle. Paused, it costs about {usd(b.estimate.pausedPerMonth)} a month until you remove it.</p>
-          </div>
-        </Sheet>
-      )}
+      {adding !== null && <CloudAddSheet provider={adding} onClose={closeAdd}
+        onConfirm={() => { const p = adding; closeAdd(); act(`add-${p}`, () => addCloudHost(p)); }} />}
       {removing && (
         <ConfirmSheet title={`Remove ${removing.name}?`}
           line={`Deletes it on ${PROVIDER_NAME[removing.provider]}, with its ${removing.spec.diskGb} GB ${removing.provider === "blaxel" ? "volume" : "disk"}.`}
@@ -217,5 +178,23 @@ export function CloudMachinesSection() {
           onConfirm={() => { const h = removing; setRemoving(null); act(h.id, () => removeCloudHost(h.id)); }} />
       )}
     </>
+  );
+}
+
+function CloudAddSheet({ provider, onClose, onConfirm }: { provider: CloudAddProvider; onClose: () => void; onConfirm: () => void }) {
+  const cloud = useApp((s) => s.cloud);
+  const copy = cloud === null ? null : cloudAddCopy(cloud, provider);
+  if (copy === null) return null;
+  return (
+    <Sheet title={copy.title} onClose={onClose} width={420} tone="confirm"
+      footer={<>
+        <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn primary" onClick={onConfirm}>{copy.confirm}</button>
+      </>}>
+      <div className="confirm-stack">
+        <p className="confirm-line">{copy.line}</p>
+        <p className="confirm-body">{copy.body}</p>
+      </div>
+    </Sheet>
   );
 }

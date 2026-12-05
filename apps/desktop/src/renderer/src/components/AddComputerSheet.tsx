@@ -1,30 +1,98 @@
-import type { HostKind } from "@realm/contracts";
+import { useEffect, useState } from "react";
+import type { CloudStatus } from "@realm/contracts";
 import { useApp } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
+import { cloudAddCopy, type CloudAddProvider } from "../panes/settings/cloud-add";
 import { Sheet } from "./Sheet";
+import { Spinner } from "./Spinner";
 
-const KINDS: { kind: HostKind; name: string; line: string }[] = [
-  { kind: "mac", name: "A Mac on this network", line: "Paired with a code Realm shows on it." },
-  { kind: "gcp", name: "Google Cloud", line: "A VM in your own project, from your gcloud sign-in." },
-  { kind: "aws", name: "AWS", line: "An EC2 instance on your account, from your aws sign-in." },
-  { kind: "blaxel", name: "Blaxel", line: "A sandbox that sleeps when idle and wakes on send." },
-];
+const NAME: Record<CloudAddProvider | "mac", string> = { mac: "A Mac on this network", gcp: "Google Cloud", aws: "AWS", blaxel: "Blaxel" };
 
-/** "Add a computer…" from the machine chip. Realm runs sessions on this Mac only for now, so this says
- *  which computers come next rather than offering controls that could only refuse. */
+const LINE: Record<CloudAddProvider, string> = {
+  gcp: "A VM in your own project, from your gcloud sign-in.",
+  aws: "An EC2 instance on your account, from your aws sign-in.",
+  blaxel: "A sandbox that sleeps when idle and wakes on send.",
+};
+
+/** What a provider's row says and offers: Add once its sign-in is good, or the step that comes first. */
+type RowAction = { line: string; action: "add" | "check" | "settings" };
+
+function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAction {
+  if (cloudAddCopy(cloud, provider) !== null) return { line: LINE[provider], action: "add" };
+  if (provider === "gcp" && cloud.gcp.account !== null) return { line: "Choose its billing account and project in Settings first.", action: "settings" };
+  const problem = provider === "gcp" ? cloud.gcp.problem : provider === "aws" ? cloud.aws?.problem : cloud.blaxel.problem;
+  return { line: problem ?? LINE[provider], action: "check" };
+}
+
+/**
+ * "Add a computer…" from the machine chip. Each cloud row adds a machine on the user's own sign-in,
+ * after a confirm that names its shape and what it bills, the same confirm Settings ▸ Devices shows.
+ * A row whose sign-in isn't ready says what to do instead. AWS shows only where the server offers it.
+ */
 export function AddComputerSheet() {
   const closeSheet = useApp((s) => s.closeSheet);
+  const cloud = useApp((s) => s.cloud);
+  const loadCloud = useApp((s) => s.loadCloud);
+  const addCloudHost = useApp((s) => s.addCloudHost);
+  const openSettingsPage = useApp((s) => s.openSettingsPage);
+  const run = useApp((s) => s.run);
+  const [confirming, setConfirming] = useState<CloudAddProvider | null>(null);
+  const [making, setMaking] = useState<CloudAddProvider | null>(null);
+
+  useEffect(() => { void run(() => loadCloud()); }, [run, loadCloud]);
+
+  const copy = confirming !== null && cloud !== null ? cloudAddCopy(cloud, confirming) : null;
+  if (copy !== null && confirming !== null) {
+    const add = () => {
+      const p = confirming;
+      setConfirming(null);
+      setMaking(p);
+      run(() => addCloudHost(p).then(closeSheet).finally(() => setMaking(null)));
+    };
+    return (
+      <Sheet title={copy.title} onClose={() => setConfirming(null)} width={420} tone="confirm"
+        footer={<>
+          <button type="button" className="btn ghost" onClick={() => setConfirming(null)}>Back</button>
+          <button type="button" className="btn primary" onClick={add}>{copy.confirm}</button>
+        </>}>
+        <div className="confirm-stack">
+          <p className="confirm-line">{copy.line}</p>
+          <p className="confirm-body">{copy.body}</p>
+        </div>
+      </Sheet>
+    );
+  }
+
+  const providers: CloudAddProvider[] = cloud?.aws === null ? ["gcp", "blaxel"] : ["gcp", "aws", "blaxel"];
   return (
-    <Sheet title="Add a computer" onClose={closeSheet} width={440}>
+    <Sheet title="Add a computer" onClose={closeSheet} width={480}>
       <div className="form">
-        <p className="sheet-lede">Sessions run on this Mac for now. These are the computers they can run on next, each on your own sign-in.</p>
+        <p className="sheet-lede">Each machine is made on your own account and stays until you remove it in Settings ▸ Devices.</p>
         <ul className="add-computer-kinds">
-          {KINDS.map((k) => (
-            <li key={k.kind}>
-              <HostMark kind={k.kind} size={20} />
-              <span><b>{k.name}</b><span>{k.line}</span></span>
-            </li>
-          ))}
+          {providers.map((p) => {
+            const row = cloud === null ? null : rowAction(cloud, p);
+            return (
+              <li key={p}>
+                <HostMark kind={p} size={20} />
+                <span><b>{NAME[p]}</b><span>{row === null ? "Checking your sign-in…" : row.line}</span></span>
+                {row === null || row.action === "add" ? (
+                  <button type="button" className="btn" disabled={row === null || making !== null}
+                    onClick={() => setConfirming(p)}>
+                    {making === p && <Spinner size={12} />}
+                    {making === p ? "Adding…" : "Add"}
+                  </button>
+                ) : row.action === "settings" ? (
+                  <button type="button" className="btn" onClick={() => { closeSheet(); openSettingsPage("devices"); }}>Open Settings</button>
+                ) : (
+                  <button type="button" className="btn" onClick={() => void run(() => loadCloud())}>Check again</button>
+                )}
+              </li>
+            );
+          })}
+          <li>
+            <HostMark kind="mac" size={20} />
+            <span><b>{NAME.mac}</b><span>Paired with a code Realm shows on it. Coming later.</span></span>
+          </li>
         </ul>
         <div className="sheet-actions">
           <button type="button" className="btn primary" onClick={closeSheet}>Done</button>

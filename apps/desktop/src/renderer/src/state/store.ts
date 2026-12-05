@@ -7557,8 +7557,25 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async loadLaya() { set({ laya: await api.layaStatus() }); },
       async loadCloud() { set({ cloud: await api.cloudStatus() }); },
       async chooseGcp(billingAccount, project) { set({ cloud: await api.cloudChooseGcp(billingAccount, project) }); },
-      async addCloudHost(provider) { set({ cloud: await api.cloudAddHost(provider, get().activeSpaceId) }); },
-      async removeCloudHost(id) { set({ cloud: await api.cloudRemoveHost(id) }); },
+      /* The machine chip lists hosts from their own read, so it learns of a machine made or removed here
+         from that read too. A create that fails still leaves its row, which Settings shows. */
+      async addCloudHost(provider) {
+        try {
+          set({ cloud: await api.cloudAddHost(provider, get().activeSpaceId) });
+        } catch (e) {
+          await get().loadCloud().catch(() => {});
+          throw e;
+        } finally {
+          await get().loadHosts().catch(() => {});
+        }
+      },
+      async removeCloudHost(id) {
+        try {
+          set({ cloud: await api.cloudRemoveHost(id) });
+        } finally {
+          await get().loadHosts().catch(() => {});
+        }
+      },
       async installLaya() { set({ laya: await api.layaInstall() }); },
       async setLayaMode(mode) { set({ laya: await api.layaSetMode(mode) }); },
       async deleteLayaLog() { set({ laya: await api.layaDeleteLog() }); },
