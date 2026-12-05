@@ -42,6 +42,7 @@ vi.mock("../../rpc/client", () => ({
   }),
 }));
 
+import { ASK_SLOT } from "./AskPrompter";
 import { CodeReviewPage } from "./CodeReviewPage";
 import { forgetHeld } from "./held";
 import { unloadRefusal } from "../../unload-guard";
@@ -101,12 +102,13 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 async function mount(data: FakeData = {}) {
-  const store = createAppStore(fakeApi(data));
+  const api = fakeApi(data);
+  const store = createAppStore(api);
   await store.getState().boot();
   render(<StoreContext.Provider value={store}>
     <CodeReviewPage item={item("cr", "s1", { kind: "code-review-page", title: "Code review", refId: PAGE_REF_IDS["code-review-page"] })} visible />
   </StoreContext.Provider>);
-  return { store };
+  return { store, api };
 }
 const called = (method: string) => calls.filter((c) => c.method === method);
 const openRequest = async () => {
@@ -485,6 +487,15 @@ describe("Review with…", () => {
 });
 
 describe("Ask about this pull request", () => {
+  it("asks main nothing about its stand-in session before a question starts one (#951)", async () => {
+    // THE MUTANT: the prompter's agents row reads sub-agents and runs of the session it is handed —
+    // with none yet, the prompter's slot key, which main refuses as no ULID.
+    const { api } = await mount();
+    await openRequest();
+    await act(async () => {});
+    expect(api.calls.filter((c) => c.split(":").includes(ASK_SLOT))).toEqual([]);
+  });
+
   it("answers the card before there is a session, and the first question starts one at that level and speed", async () => {
     /* THE BUG the owner hit: with no session behind it yet, this prompter held the model picked and
        dropped every press on the card — the bolt and the track were drawn, took the click, and did
