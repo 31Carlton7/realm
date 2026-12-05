@@ -11,7 +11,7 @@ const SHOWS: [Show, string][] = [["all", "All skills"], ["on", "On in this space
 
 /**
  * The space's Skills tab, on the Profile ▸ Skills page's design (mockup 03): a search with its filter,
- * then the skills in cards by where they are defined — this space, the profile, everywhere, then each
+ * then the skills in cards by where they are defined (this space, the profile, everywhere), then each
  * installed folder. Each row is the Library's skill (the name opens its viewer) with this space's switch.
  */
 export function SpaceSkills({ spaceId }: { spaceId: string }) {

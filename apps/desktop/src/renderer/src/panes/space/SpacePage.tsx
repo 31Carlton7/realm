@@ -263,13 +263,6 @@ function TeamTab({ spaceId }: { spaceId: string }) {
   );
 }
 
-/**
- * SEAM (out of scope here): Universe splits a space's memory at a marker line — above it the user's
- * standing instructions, below it what the agent has learned working in the space. When Realm grows an
- * agent-written half, it renders as a SECOND document under the user's (its own field + provenance),
- * never interleaved into it; nothing on the Memory tab fakes that section in the meantime.
- */
-
 /** How a run's state reads in the lens. Deliberately not the raw state word: `blocked` is the one
  *  the user has to ACT on, so it says so. */
 const RUN_STATE_LABEL: Record<RunState, string> = {

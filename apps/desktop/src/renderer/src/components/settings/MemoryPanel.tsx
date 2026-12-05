@@ -23,6 +23,8 @@ const names = (ks: readonly AgentKind[]): string => {
  * The space page's Memory tab, on the Profile ▸ Memory page's design: the space's standing
  * instructions behind their row (open at once when they hold something), the memories its own repo
  * keeps (each opening in the Library's Memory section), how both reach an agent, and the repo itself.
+ * When Realm grows an agent-written half of the space's memory, it renders as a second document under
+ * the user's, never interleaved into it.
  */
 export function MemoryPanel({ spaceId }: { spaceId: string }) {
   const memory = useApp((s) => s.spaceMemory[spaceId]);

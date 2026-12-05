@@ -15,7 +15,6 @@
 .space-skills-about { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
 .space-skills-about .skills-details > summary { display: flex; align-items: center; gap: 6px; }
 
-/* Memory: the standing instructions open under their row. */
 .space-memory > .sp-lede { margin-top: 0; }
 .space-memory-card { margin-top: 16px; }
 .space-memory-doc { margin-top: 8px; }
@@ -26,7 +25,6 @@
 .space-add-row .sp-tile32 { color: var(--ink-2); }
 .space-scripts > .sf-lede-note, .space-sandbox > .sf-lede-note { margin-top: 10px; }
 
-/* Sandbox: a posture is a radio row; the chosen one is lit. */
 .space-sandbox-lede { margin: 0 0 10px; }
 .space-sandbox-lede b { font-weight: var(--t-weight-medium); color: var(--ink); }
 .space-sandbox-choice > .sf-row { align-items: flex-start; }
@@ -39,7 +37,6 @@
 .space-sandbox-more .sandbox-roots code { font-size: var(--t-micro); }
 .space-sandbox .settings-note { margin-top: 10px; }
 
-/* Worktrees and History: a checkout or a record per row. */
 .space-env-list.env-list { display: block; }
 .space-env-list .sf-set { align-items: flex-start; }
 .space-env-list .sf-set > .sf-btn { margin-top: 4px; flex: none; }
