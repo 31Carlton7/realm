@@ -799,6 +799,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
         : install && !ready ? install
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
+            teammate={teammate}
             placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The review keeps running." : repliedAfterResults ? "Reply" : undefined}
             onOpenDiff={() => run(() => openDiff(session.environmentId))}
             attachments={attachments}

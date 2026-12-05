@@ -440,13 +440,14 @@ describe("the chip under the pointer", () => {
     expect(remove()).toBeNull();
   });
 
-  it("gives the command opening the draft no ×: its `/` is typed text, not a mark to swap", async () => {
+  it("gives the command opening the draft its command's mark, which the pointer turns into its ×", async () => {
     await mount();
     typeAt("/goal ship it");
+    expect(mirror().querySelector(".ch-slash .chip-mark")).not.toBeNull();
     layOut([16, 52]);
     at(30);
     expect(hot()).toEqual(["/goal"]);
-    expect(remove()).toBeNull();
+    expect(remove()).toHaveAttribute("aria-label", "Remove goal");
   });
 
   /* Typing shifts every chip after the caret, and the pointer has not moved. Two chips five
