@@ -3045,14 +3045,6 @@ describe("the sidebar and Settings carry one signal", () => {
     expect(bodiesFor('.mcp-state:is([data-state="error"], [data-state="circuit_open"])::before').join(" ")).toContain("var(--orange)");
   });
 
-  it("gives a not-installed engine a plain surface, with no warning stripe down its edge", () => {
-    const edges = RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".engine-card")) && /box-shadow: inset/.test(r.body))
-      .map((r) => r.selectors.join(", "));
-    expect(edges).toEqual([]);
-    const dot = RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".engine-state") && sel.includes("::before")));
-    expect(dot.flatMap((r) => r.selectors)).toEqual([".engine-state:is([data-state=\"logged_out\"], [data-state=\"unchecked\"])::before"]);
-    expect(dot[0]!.body).toContain("var(--orange)");
-  });
 });
 
 describe("scrollbars", () => {
@@ -3739,7 +3731,7 @@ describe("one card", () => {
     ".settings-row", ".card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
     ".stat-tile", ".usage-card", ".machine-route", ".sim-device"];
   /** Cards made of a run of boxes, one card a list long: each box takes its share of the corners. */
-  const RUNS = [".settings-row", ".engine-card"];
+  const RUNS = [".settings-row"];
   /** An edge drawn round a box or along one side of it: a border, a zero-blur ring, a stack with a ring
    *  in it, or an inset line — a light along the top edge read as a top border at 4× (the owner, 10-19). */
   const EDGE = /(^|;\s*)border(-top|-right|-bottom|-left)?:(?!\s*(none|0)\b)|0 0 0 (var\(--hairline-w\)|[\d.]+px) |inset 0 -?[\d.]+px 0 |var\(--shadow-card\)|var\(--line\)|--rl-card-rim/;
@@ -3837,9 +3829,8 @@ describe("one card", () => {
   });
 
   it("draws a run of boxes as one card: no edges, the curve at its two ends, painted", () => {
-    // THE MUTANTS: a run's ends left on the old circular rung, or the engines' run left unpainted.
-    const ends = { ".settings-row": [".settings-row:not(.settings-row + .settings-row)", ".settings-row:not(:has(+ .settings-row))"],
-      ".engine-card": [".engine-card:first-child", ".engine-card:last-child"] } as const;
+    // THE MUTANTS: a run's ends left on the old circular rung, or the run left unpainted.
+    const ends = { ".settings-row": [".settings-row:not(.settings-row + .settings-row)", ".settings-row:not(:has(+ .settings-row))"] } as const;
     for (const sel of RUNS) {
       for (const part of [sel, ...ends[sel as keyof typeof ends]]) expect(bodiesFor(part).join(" "), part).not.toMatch(EDGE);
       expect(bodiesFor(`:root[data-squircle] ${sel}`).join(" "), sel).toContain("background: paint(rl-squircle)");
@@ -3882,8 +3873,7 @@ describe("one card", () => {
   it("casts no lift from a light run of settings rows: a card is its fill (11-15)", () => {
     /* The run of rows takes the card's lift only through the token, and the token is none. THE
        MUTANTS: a drop-shadow written into the run's own rule, or the token given one again. */
-    for (const list of [':root[data-mode="light"] :has(> .settings-row):not(:has(> :not(.settings-row)))', ':root[data-mode="light"] .engines-list'])
-      expect(bodiesFor(list).join(" "), list).not.toContain("drop-shadow");
+    expect(bodiesFor(':root[data-mode="light"] :has(> .settings-row):not(:has(> :not(.settings-row)))').join(" ")).not.toContain("drop-shadow");
     expect(tokensCss).toMatch(/--card-lift-filter: none;/);
   });
 });
@@ -5543,10 +5533,8 @@ describe("Settings' search and grouped rail", () => {
 
   it("marks a landed row with an edge down its inside, never a ring", () => {
     /* A ring on a meshed row redraws the box the mesh removed and crosses the dividers either side
-       of it — the reason the engine cards' warning is an inside edge. THE mutant: `inset 0 0 0 1.5px`. */
-    for (const sel of [".settings-page-pane .settings-row[data-found]", ".settings-page-pane .engine-card[data-found]"]) {
-      expect(bodiesFor(sel).join(" "), sel).toContain("box-shadow: var(--shadow-search-hit)");
-    }
+       of it. THE mutant: `inset 0 0 0 1.5px`. */
+    expect(bodiesFor(".settings-page-pane .settings-row[data-found]").join(" ")).toContain("box-shadow: var(--shadow-search-hit)");
     // It fades because the RESTING row carries the transition; reduced motion's global kill is what
     // turns that into a plain on and off.
     expect(bodiesFor(".settings-page-pane .settings-row").join(" ")).toMatch(/transition: box-shadow var\(--dur-slow\)/);
