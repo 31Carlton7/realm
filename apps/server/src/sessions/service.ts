@@ -176,7 +176,7 @@ export class SessionService {
   /** Engines `reapIdle` is stopping, by session: a send waits for the old process to be gone before it
    *  starts the next, so two never hold the same provider session at once. */
   private reaping = new Map<string, Promise<void>>();
-  /** Sessions shown in Terminal view: the agent's own TUI drives them, so Realm starts no engine for
+  /** Sessions shown in Native terminal: the agent's own TUI drives them, so Realm starts no engine for
    *  them until it ends. Session id → the TUI's terminal, and the id it claimed for a fresh session. */
   private tuis = new Map<string, { terminalId: string; claimedId: string | null }>();
   /** Handles stopped for being idle. Their teardown (an `ended` status, a "session ended" error) is
@@ -2077,7 +2077,7 @@ export class SessionService {
   }
 
   /**
-   * Terminal view: hand the session to its agent's own TUI. Realm's engine for it stops first, so one
+   * Native terminal: hand the session to its agent's own TUI. Realm's engine for it stops first, so one
    * process holds the conversation at a time, and the TUI resumes the id Realm last resumed — the
    * next prompt from the chat, after `closeTui`, resumes that same id with whatever the TUI added.
    * Idempotent while the TUI runs; one that has exited is replaced.
@@ -2085,7 +2085,7 @@ export class SessionService {
   async openTui(id: string, size: { cols: number; rows: number }, face?: "light" | "dark"): Promise<{ terminalId: string }> {
     const open = this.tuis.get(id);
     if (open && this.tuiOwns(id)) return { terminalId: open.terminalId };
-    if (this.turnActive(id) || this.preparing.has(id)) throw new RpcError("SESSION_BUSY", "Wait for this turn to finish, or stop it, before switching to Terminal view.");
+    if (this.turnActive(id) || this.preparing.has(id)) throw new RpcError("SESSION_BUSY", "Wait for this turn to finish, or stop it, before switching to Native terminal.");
     const s = this.get(id);
     const accountEnv = this.d.accounts?.envFor(s.agentKind, s.accountId) ?? {};
     const launch = await tuiLaunch(s, { ...process.env, ...accountEnv }, face);
@@ -2828,7 +2828,7 @@ export class SessionService {
     // task an agent_start is handing its goal to — must not start an engine after that, or the engine
     // outlives the app and its pump writes to a closed database.
     if (this.closing) throw new RpcError("DAEMON_CLOSING", "Realm is shutting down");
-    if (this.tuiOwns(id)) throw new RpcError("SESSION_IN_TERMINAL", "This session is open in Terminal view. Switch it back to Chat view to send from Realm.");
+    if (this.tuiOwns(id)) throw new RpcError("SESSION_IN_TERMINAL", "This session is open in Native terminal. Switch it to Chat view or Terminal view to send from Realm.");
     const row = this.get(id);
     const s = at ? { ...row, environmentId: at.id, cwd: at.path } : row;
     const adapter = this.d.adapters[s.agentKind];

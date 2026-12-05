@@ -1,5 +1,6 @@
 import { DEFAULT_CLOUD_HOST_SPECS, type CloudStatus } from "@realm/contracts";
 import type { SettingsStore } from "../store/settings";
+import type { BlaxelProvider } from "./blaxel";
 import { gcpActiveAccount, gcpBillingAccounts, gcpProjects, GcpProvider, type Gcloud } from "./gcp";
 import type { CloudHostService } from "./hosts";
 
@@ -11,10 +12,10 @@ export const GCP_PROJECT_KEY = "cloud.gcp.project";
  * and project are the user's picks from what gcloud lists; Realm keeps only those two names.
  */
 export class CloudService {
-  constructor(private d: { gcloud: Gcloud; settings: SettingsStore; hosts: CloudHostService; gcp: GcpProvider }) {}
+  constructor(private d: { gcloud: Gcloud; settings: SettingsStore; hosts: CloudHostService; gcp: GcpProvider; blaxel: BlaxelProvider; blaxelWorkspace: () => string | null }) {}
 
   async status(): Promise<CloudStatus> {
-    return { gcp: await this.gcpStatus(), hosts: this.d.hosts.list() };
+    return { gcp: await this.gcpStatus(), blaxel: this.blaxelStatus(), hosts: this.d.hosts.list() };
   }
 
   async chooseGcp(billingAccount: string, project: string | null): Promise<CloudStatus> {
@@ -23,14 +24,21 @@ export class CloudService {
     return this.status();
   }
 
-  async add(spaceId: string | null): Promise<CloudStatus> {
-    await this.d.hosts.add("gcp", spaceId);
+  async add(provider: "gcp" | "blaxel", spaceId: string | null): Promise<CloudStatus> {
+    await this.d.hosts.add(provider, spaceId);
     return this.status();
   }
 
   async remove(id: string): Promise<CloudStatus> {
     await this.d.hosts.remove(id);
     return this.status();
+  }
+
+  /** Reads only where bl is signed in, so opening Settings starts no CLI and reaches no network. */
+  private blaxelStatus(): CloudStatus["blaxel"] {
+    const spec = DEFAULT_CLOUD_HOST_SPECS.blaxel;
+    const workspace = this.d.blaxelWorkspace();
+    return { workspace, problem: workspace === null ? "Not signed in to Blaxel. Run bl login in Terminal." : null, spec, estimate: this.d.blaxel.estimate(spec) };
   }
 
   private async gcpStatus(): Promise<CloudStatus["gcp"]> {

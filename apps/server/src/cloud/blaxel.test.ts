@@ -1,0 +1,250 @@
+import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tempDir } from "@realm/test-utils";
+import { describe, expect, it, vi } from "vitest";
+import { BLAXEL_HOME, BLAXEL_REALM_PORT, BlaxelProvider, blaxelAuth, blaxelWorkspace, onBlaxelLifecycle, SandboxApi, type Bl } from "./blaxel";
+
+type Call = { method: string; url: string; headers: Record<string, string>; body: unknown };
+
+/** A Blaxel API that answers from a table keyed by `METHOD path`, and keeps every request it was sent.
+ *  An answer that is a number is a bare status; a function is asked each time. */
+function fakeBlaxel(answers: Record<string, unknown>) {
+  const calls: Call[] = [];
+  const http = (async (url: string, init: RequestInit) => {
+    const call: Call = { method: init.method!, url, headers: init.headers as Record<string, string>, body: init.body ? JSON.parse(init.body as string) : undefined };
+    calls.push(call);
+    const path = url.replace(/^https:\/\/[^/]+(\/v0)?/, "");
+    const key = `${call.method} ${path}`;
+    if (!(key in answers)) throw new Error(`unexpected ${key}`);
+    let a = answers[key];
+    if (typeof a === "function") a = a();
+    if (typeof a === "number") return new Response(a === 404 ? "not found" : "", { status: a });
+    return new Response(a === undefined ? "" : JSON.stringify(a), { status: 200 });
+  }) as typeof fetch;
+  return { http, calls, said: () => calls.map((c) => `${c.method} ${c.url.replace(/^https:\/\/[^/]+(\/v0)?/, "")}`) };
+}
+
+const signedIn = async () => ({ workspace: "ws-one", token: "tok" });
+const SPEC = DEFAULT_CLOUD_HOST_SPECS.blaxel;
+const SANDBOX = { metadata: { name: "realm-h1", url: "https://sbx-realm-h1.us-pdx-1.bl.run" }, spec: { volumes: [{ name: "realm-h1-home" }] }, status: "DEPLOYED" };
+const PREVIEW_URL = "https://abc.us-pdx-1.preview.bl.run";
+const noWait = async () => {};
+
+describe("reading the Blaxel sign-in", () => {
+  it("takes BL_API_KEY and BL_WORKSPACE when both are set, and asks bl nothing", async () => {
+    const run = vi.fn<Bl>();
+    expect(await blaxelAuth(run, { BL_API_KEY: "key", BL_WORKSPACE: "w" })()).toEqual({ workspace: "w", token: "key" });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("otherwise asks bl for its current workspace and that workspace's token", async () => {
+    const run = vi.fn<Bl>(async (args) => args[0] === "workspaces"
+      ? "NAME                           CURRENT             \nother                                              \ncharm                          *                   \n"
+      : "the-token\n");
+    expect(await blaxelAuth(run, { BL_WORKSPACE: "ignored-alone" })()).toEqual({ workspace: "charm", token: "the-token" });
+    expect(run.mock.calls).toEqual([[["workspaces"]], [["token", "charm"]]]);
+  });
+
+  it("reads the current workspace from bl's config without running bl, and null with no config", () => {
+    const home = tempDir("realm-bl-");
+    expect(blaxelWorkspace({}, home)).toBeNull();
+    mkdirSync(join(home, ".blaxel"));
+    writeFileSync(join(home, ".blaxel", "config.yaml"), "context:\n  workspace: charm\nworkspaces:\n- name: other\n  credentials:\n    access_token: x\n");
+    expect(blaxelWorkspace({}, home)).toBe("charm");
+    expect(blaxelWorkspace({ BL_API_KEY: "k", BL_WORKSPACE: "from-env" }, home)).toBe("from-env");
+  });
+
+  it("is null when bl has no current workspace", async () => {
+    expect(await blaxelAuth(async () => "NAME   CURRENT\n", {})()).toBeNull();
+  });
+});
+
+describe("BlaxelProvider", () => {
+  it("connects as the signed-in workspace, and says how to sign in when nobody is", async () => {
+    expect(await new BlaxelProvider(signedIn, fakeBlaxel({}).http).connect()).toMatchObject({ provider: "blaxel", label: "ws-one" });
+    await expect(new BlaxelProvider(async () => null, fakeBlaxel({}).http).connect()).rejects.toThrow(/bl login/);
+  });
+
+  it("makes the volume, the sandbox with it as the home, then a private preview on realm serve's port", async () => {
+    const b = fakeBlaxel({
+      "POST /volumes": {}, "POST /sandboxes": SANDBOX,
+      "POST /sandboxes/realm-h1/previews": { spec: { url: PREVIEW_URL } },
+    });
+    const made = await new BlaxelProvider(signedIn, b.http).create("realm-h1", SPEC);
+    expect(made).toEqual({ providerRef: "realm-h1", endpoint: { kind: "preview", url: PREVIEW_URL } });
+    expect(b.said()).toEqual(["POST /volumes", "POST /sandboxes", "POST /sandboxes/realm-h1/previews"]);
+    expect(b.calls[0]!.body).toEqual({ metadata: { name: "realm-h1-home", labels: { "made-by": "realm" } }, spec: { size: 50 * 1024, region: "us-pdx-1" } });
+    expect(b.calls[1]!.body).toMatchObject({
+      metadata: { name: "realm-h1", labels: { "made-by": "realm" } },
+      spec: {
+        region: "us-pdx-1",
+        runtime: { memory: 8192, ports: [{ target: BLAXEL_REALM_PORT, protocol: "HTTP" }] },
+        volumes: [{ name: "realm-h1-home", mountPath: BLAXEL_HOME, readOnly: false }],
+      },
+    });
+    expect(b.calls[2]!.body).toEqual({ metadata: { name: "realm" }, spec: { port: BLAXEL_REALM_PORT, public: false } });
+    expect(b.calls[0]!.headers).toMatchObject({ authorization: "Bearer tok", "x-blaxel-workspace": "ws-one" });
+  });
+
+  it("sets no expiry or idle-delete policy and no envs, so nothing deletes or restarts it behind the user's back", async () => {
+    const b = fakeBlaxel({ "POST /volumes": {}, "POST /sandboxes": SANDBOX, "POST /sandboxes/realm-h1/previews": { spec: { url: PREVIEW_URL } } });
+    await new BlaxelProvider(signedIn, b.http).create("realm-h1", SPEC);
+    const sandbox = b.calls[1]!.body as { spec: Record<string, unknown> & { runtime: Record<string, unknown> } };
+    expect(sandbox.spec.lifecycle).toBeUndefined();
+    expect(sandbox.spec.runtime).not.toHaveProperty("ttl");
+    expect(sandbox.spec.runtime).not.toHaveProperty("expires");
+    expect(sandbox.spec.runtime).not.toHaveProperty("envs");
+  });
+
+  it("deletes the volume again when the sandbox cannot be made", async () => {
+    const b = fakeBlaxel({ "POST /volumes": {}, "POST /sandboxes": 400, "DELETE /volumes/realm-h1-home": {} });
+    await expect(new BlaxelProvider(signedIn, b.http).create("realm-h1", SPEC)).rejects.toThrow(/Blaxel refused POST \/sandboxes: 400/);
+    expect(b.said()).toEqual(["POST /volumes", "POST /sandboxes", "DELETE /volumes/realm-h1-home"]);
+  });
+
+  it("deletes the sandbox and the volume when the preview cannot be made", async () => {
+    let gone = false;
+    const b = fakeBlaxel({
+      "POST /volumes": {}, "POST /sandboxes": SANDBOX, "POST /sandboxes/realm-h1/previews": 500,
+      "GET /sandboxes/realm-h1": () => (gone ? 404 : SANDBOX),
+      "DELETE /sandboxes/realm-h1": () => { gone = true; return {}; },
+      "DELETE /volumes/realm-h1-home": {},
+    });
+    await expect(new BlaxelProvider(signedIn, b.http, noWait).create("realm-h1", SPEC)).rejects.toThrow(/500/);
+    expect(b.said()).toContain("DELETE /sandboxes/realm-h1");
+    expect(b.said().at(-1)).toBe("DELETE /volumes/realm-h1-home");
+  });
+
+  it("has nothing to start or pause: Blaxel puts it on standby and wakes it by itself", async () => {
+    const b = fakeBlaxel({});
+    const p = new BlaxelProvider(signedIn, b.http);
+    await p.start("realm-h1");
+    await p.pause("realm-h1");
+    expect(p.pauseKind).toBe("standby");
+    expect(b.calls).toEqual([]);
+  });
+
+  it("destroys the sandbox, waits until it is gone, then deletes its volume", async () => {
+    let reads = 0;
+    const b = fakeBlaxel({
+      "GET /sandboxes/realm-h1": () => (++reads <= 2 ? SANDBOX : 404),
+      "DELETE /sandboxes/realm-h1": {},
+      "DELETE /volumes/realm-h1-home": {},
+    });
+    const waited: number[] = [];
+    await new BlaxelProvider(signedIn, b.http, async (ms) => { waited.push(ms); }).destroy("realm-h1");
+    expect(b.said()).toEqual(["GET /sandboxes/realm-h1", "DELETE /sandboxes/realm-h1", "GET /sandboxes/realm-h1", "GET /sandboxes/realm-h1", "DELETE /volumes/realm-h1-home"]);
+    expect(waited).toEqual([2000]);
+  });
+
+  it("still deletes the volume when the sandbox is already gone, and calls an already-deleted volume done", async () => {
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1": 404, "DELETE /volumes/realm-h1-home": 404 });
+    await new BlaxelProvider(signedIn, b.http).destroy("realm-h1");
+    expect(b.said()).toEqual(["GET /sandboxes/realm-h1", "GET /sandboxes/realm-h1", "DELETE /volumes/realm-h1-home"]);
+  });
+
+  it("keeps the volume and says so when the sandbox never goes", async () => {
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1": SANDBOX, "DELETE /sandboxes/realm-h1": {} });
+    await expect(new BlaxelProvider(signedIn, b.http, noWait).destroy("realm-h1")).rejects.toThrow(/still deleting/);
+    expect(b.said()).not.toContain("DELETE /volumes/realm-h1-home");
+  });
+
+  it("reads the sandbox's status, standby as paused, and null once Blaxel has no such sandbox", async () => {
+    const status = (s: string) => new BlaxelProvider(signedIn, fakeBlaxel({ "GET /sandboxes/realm-h1": { ...SANDBOX, status: s } }).http).state("realm-h1");
+    expect(await status("DEPLOYED")).toBe("running");
+    expect(await status("STANDBY")).toBe("paused");
+    expect(await status("DEPLOYING")).toBe("creating");
+    expect(await status("FAILED")).toBe("failed");
+    expect(await status("SOMETHING-NEW")).toBe("unknown");
+    expect(await new BlaxelProvider(signedIn, fakeBlaxel({ "GET /sandboxes/realm-h1": 404 }).http).state("realm-h1")).toBeNull();
+    await expect(new BlaxelProvider(signedIn, fakeBlaxel({ "GET /sandboxes/realm-h1": 403 }).http).state("realm-h1")).rejects.toThrow(/403/);
+  });
+
+  it("answers the preview URL as the endpoint, or null when there is no preview", async () => {
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1/previews/realm": { spec: { url: PREVIEW_URL } } });
+    expect(await new BlaxelProvider(signedIn, b.http).endpoint("realm-h1")).toEqual({ kind: "preview", url: PREVIEW_URL });
+    expect(await new BlaxelProvider(signedIn, fakeBlaxel({ "GET /sandboxes/realm-h1/previews/realm": 404 }).http).endpoint("realm-h1")).toBeNull();
+  });
+
+  it("makes a preview token that expires when asked", async () => {
+    const at = new Date("2026-12-05T12:00:00Z");
+    const b = fakeBlaxel({ "POST /sandboxes/realm-h1/previews/realm/tokens": { spec: { token: "pv-tok", expiresAt: at.toISOString() } } });
+    expect(await new BlaxelProvider(signedIn, b.http).previewToken("realm-h1", at)).toEqual({ value: "pv-tok", expiresAt: at });
+    expect(b.calls[0]!.body).toMatchObject({ spec: { expiresAt: "2026-12-05T12:00:00.000Z" } });
+  });
+
+  it("locks each request to the host with a day-long preview token", async () => {
+    const b = fakeBlaxel({ "POST /sandboxes/realm-h1/previews/realm/tokens": { spec: { token: "pv-tok" } } });
+    expect(await new BlaxelProvider(signedIn, b.http).accessHeaders("realm-h1")).toEqual({ "X-Blaxel-Preview-Token": "pv-tok" });
+    const asked = Date.parse((b.calls[0]!.body as { spec: { expiresAt: string } }).spec.expiresAt) - Date.now();
+    expect(asked).toBeGreaterThan(86_000_000);
+    expect(asked).toBeLessThanOrEqual(86_400_000);
+  });
+
+  it("prices compute by memory per active second, and a paused host by its volume and snapshot", () => {
+    const p = new BlaxelProvider(signedIn, fakeBlaxel({}).http);
+    expect(p.estimate(SPEC)).toMatchObject({ runningPerHour: 0.3312, pausedPerMonth: 7.6 });
+    expect(p.estimate({ ...SPEC, size: "4096" }).runningPerHour).toBe(0.1656);
+    expect(() => p.estimate({ ...SPEC, size: "large" })).toThrow(/memory size in MB/);
+  });
+});
+
+describe("holding a sandbox awake", () => {
+  it("runs a keep-alive sleep with no timeout through the sandbox's own API, with the user's sign-in", async () => {
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1": SANDBOX, "POST /process": {}, "DELETE /process/realm-keep-awake/kill": {} });
+    const api = await new BlaxelProvider(signedIn, b.http).sandboxApi("realm-h1");
+    await api.holdAwake();
+    await api.releaseAwake();
+    expect(b.calls[1]).toMatchObject({
+      url: "https://sbx-realm-h1.us-pdx-1.bl.run/process",
+      headers: { authorization: "Bearer tok", "x-blaxel-workspace": "ws-one" },
+      body: { name: "realm-keep-awake", command: "sleep infinity", keepAlive: true, timeout: 0 },
+    });
+    expect(b.calls[2]!.url).toBe("https://sbx-realm-h1.us-pdx-1.bl.run/process/realm-keep-awake/kill");
+  });
+
+  it("calls releasing a keep-alive that is not held done", async () => {
+    const b = fakeBlaxel({ "DELETE /process/realm-keep-awake/kill": 404 });
+    await new SandboxApi("https://sbx.example", {}, b.http).releaseAwake();
+    await expect(new SandboxApi("https://sbx.example", {}, fakeBlaxel({ "DELETE /process/realm-keep-awake/kill": 500 }).http).releaseAwake()).rejects.toThrow(/500/);
+  });
+});
+
+describe("Blaxel's lifecycle signals", () => {
+  function fakeProcess() {
+    const handlers = new Map<string, () => void>();
+    const proc = {
+      on: vi.fn((sig: string, fn: () => void) => { handlers.set(sig, fn); return proc; }),
+      off: vi.fn((sig: string) => { handlers.delete(sig); return proc; }),
+      exit: vi.fn(),
+    };
+    return { proc, handlers, raise: async (sig: string) => { handlers.get(sig)!(); await new Promise((r) => setTimeout(r, 0)); } };
+  }
+
+  it("before standby releases the keep-alive, then flushes, and keeps running", async () => {
+    const order: string[] = [];
+    const p = fakeProcess();
+    onBlaxelLifecycle({ releaseAwake: async () => { order.push("release"); } },
+      { beforeStandby: async () => { order.push("standby"); }, beforeDelete: async () => { order.push("delete"); } }, p.proc as never);
+    await p.raise("SIGUSR2");
+    expect(order).toEqual(["release", "standby"]);
+    expect(p.proc.exit).not.toHaveBeenCalled();
+  });
+
+  it("before delete releases the keep-alive, flushes and exits, even when the release fails", async () => {
+    const order: string[] = [];
+    const p = fakeProcess();
+    onBlaxelLifecycle({ releaseAwake: async () => { order.push("release"); throw new Error("api down"); } },
+      { beforeStandby: async () => {}, beforeDelete: async () => { order.push("delete"); } }, p.proc as never);
+    await p.raise("SIGTERM");
+    expect(order).toEqual(["release", "delete"]);
+    expect(p.proc.exit).toHaveBeenCalledWith(0);
+  });
+
+  it("takes both handlers off again", () => {
+    const p = fakeProcess();
+    onBlaxelLifecycle({ releaseAwake: async () => {} }, { beforeStandby: async () => {}, beforeDelete: async () => {} }, p.proc as never)();
+    expect(p.handlers.size).toBe(0);
+  });
+});

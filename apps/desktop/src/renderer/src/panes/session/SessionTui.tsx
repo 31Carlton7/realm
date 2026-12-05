@@ -5,11 +5,11 @@ import { getTerminalHub } from "../terminal-hub";
 import { TerminalView } from "../TerminalPane";
 
 /**
- * Terminal view: the session shown in its agent's own TUI instead of Realm's transcript and prompter.
+ * Native terminal: the session shown in its agent's own TUI instead of Realm's transcript and prompter.
  *
- * The TUI starts when this pane first shows it, never ahead of that — a session in Terminal view that
+ * The TUI starts when this pane first shows it, never ahead of that — a session in Native terminal that
  * nobody opens runs no process. It keeps running while the pane is hidden, and ends when the session
- * goes back to Chat view (the ••• menu, or the default in Settings ▸ Appearance).
+ * goes to Chat view or Terminal view (the ••• menu, or the default in Settings ▸ Appearance).
  */
 export function SessionTui({ sessionId, agentKind, title, visible }: { sessionId: string; agentKind: AgentKind; title: string; visible: boolean }) {
   const tui = useApp((s) => s.sessionTui[sessionId]);
