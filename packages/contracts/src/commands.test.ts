@@ -99,7 +99,7 @@ describe("readCommandDocument", () => {
   });
 
   it("reserves every mode command by construction, not by memory", () => {
-    // The mode half of the list is derived from SESSION_MODES, so a fourth mode reserves its own name
+    // The mode half of the list is derived from SESSION_MODES, so a new mode reserves its own name
     // without anyone remembering to. Dropping the spread would fail here.
     for (const m of SESSION_MODES) expect(isReservedCommandName(m.id), m.id).toBe(true);
   });
@@ -116,7 +116,7 @@ describe("RESERVED_COMMAND_NAMES", () => {
     // A scan that silently matched nothing would pass forever — the same guard `temp.test.ts` puts on
     // its own sweep, for the same reason.
     expect(literals.length).toBeGreaterThanOrEqual(5);
-    expect(literals).toContain("goal");
+    expect(literals).toContain("export");
   });
 
   it("covers every command the prompter already owns", () => {

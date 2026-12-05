@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { ENGINE_IDLE_MINUTES_DEFAULT, ENGINE_IDLE_MINUTES_KEY, AGENT_MEMORY_CHANNEL, AGENT_SESSION_RESUME, AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_PERMISSION_MODE_KEY, DIRECTORY_MIME, MAC_SKILL_ID, MAX_ATTACHMENT_BYTES, MID_TURN_MODE_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, defaultModelKey, readModelDefaults, PERMISSION_MODES, PERSISTED_EVENT_TYPES, TURN_CHANGES_MAX_FILES, TURN_MEDIA_MAX, artifactsFromEvent, SkillIdSchema, elementChipToken, elementContext, fastSupportKey, handoffContextKey, isImageMime, isSecretPath, macSkillContext, mentionRefContext, moveFailedSentence, mimeForPath, newId, readEffortSupport, readFastSupport, sessionRefContext, keepLiveChips, keepLiveRefs, resolveMidTurnMode, scanMentions, sessionEvent, steerInterrupts, stripMentionAts, type AgentKind, type Attachment, type ElementChip, type Environment, type MentionRef, type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove, type SessionRef, type TabRef, type QueuedPrompt, type QueueTurn, type Session, type SessionEvent, type SessionEventPayload, type StoredSessionEvent, type StreamedMessage, type AskAnswers, type AskCard } from "@realm/contracts";
 import { CODEX_SANDBOX_REFUSAL, RestartRequiredError, runsInFullAccess, type AdapterRegistry, type AgentAdapter, type AgentHandle, type PermissionDecision, type ProbeResult, type SkillMention, type UserMessage } from "@realm/adapters";
 import type { Db } from "../db/database";
-import { ASKS_IN_FULL_ACCESS, RUN_LABEL_POOL_VERSION, fullAccessAllows, fullAccessLogLine } from "@realm/contracts";
+import { ASKS_IN_FULL_ACCESS, RUN_LABEL_POOL_VERSION, fullAccessAllows, fullAccessLogLine, isReadOnlyMode } from "@realm/contracts";
 import type { RpcServer } from "../rpc/server";
 import type { ItemsStore } from "../store/items";
 import type { ProjectsStore } from "../store/projects";
@@ -398,6 +398,8 @@ export class SessionService {
       onUsage(sessionId: string, reading: SessionEventPayload<"usage">): void;
       onError(sessionId: string): void;
       onSettled(sessionId: string, opts: { interrupted: boolean; queuedNext?: boolean; turn?: SettledTurn }): Promise<unknown>;
+      /** The session went into Plan or Ask, which ends Goal mode. */
+      leaveGoalMode?(sessionId: string): void;
     };
     /** The views MCP servers draw for tool calls (`apps/views.ts`): told every call the agent
      *  reports, and asked, when its result arrives, for the view that call drew. Optional — without
@@ -1602,6 +1604,7 @@ export class SessionService {
     }
     // A lead's children run in its mode; lowering it lowers them, before this returns.
     if (o.permissionMode !== undefined) await this.d.browserAgents?.modeSet?.(id, o.permissionMode);
+    if (o.permissionMode !== undefined && isReadOnlyMode(o.permissionMode)) this.d.goals?.leaveGoalMode?.(id);
     return s;
   }
 

@@ -1036,14 +1036,15 @@ describe("Ara refresh §3/§4 geometry", () => {
      only place a running session says it is in Plan or Ask — remove these and the mode becomes
      something you can only discover by opening a menu. */
   it("the prompter card still carries its own mode tint, which is now the mode's only ambient signal", () => {
-    const ask = bodiesFor('.composer[data-mode="ask"]').join(" ");
-    const plan = bodiesFor('.composer[data-mode="plan"]').join(" ");
-    expect(ask).toContain("--green");
-    expect(plan).toContain("--orange");
+    // Ask blue, Plan orange, Goal green (the owner, 12-04).
+    expect(bodiesFor('.composer[data-mode="ask"]').join(" ")).toContain("--accent");
+    expect(bodiesFor('.composer[data-mode="plan"]').join(" ")).toContain("--orange");
+    expect(bodiesFor('.composer[data-mode="goal"]').join(" ")).toContain("--green");
     // And the "+" menu's Mode section names it in words, which is where BUILD — the untinted default
-    // — is read, with each read-only mode's mark in the tone the card wears for it.
+    // — is read, with each mode's mark in the tone the card wears for it.
     expect(bodiesFor('.mode-mark[data-mode="plan"]').join(" ")).toContain("var(--orange)");
-    expect(bodiesFor('.mode-mark[data-mode="ask"]').join(" ")).toContain("var(--green)");
+    expect(bodiesFor('.mode-mark[data-mode="ask"]').join(" ")).toContain("var(--accent)");
+    expect(bodiesFor('.mode-mark[data-mode="goal"]').join(" ")).toContain("var(--green)");
   });
 
   it("a hovered chip swaps its mark for its ×, and gains no fill and no underline", () => {
@@ -5250,7 +5251,7 @@ describe("the prompter's mode state draws no ring", () => {
   });
 
   it("washes the card in the state's tone after its alpha, so the tone holds over a thinned pane and a picture", () => {
-    for (const [mode, token] of [["ask", "--green"], ["plan", "--orange"]] as const) {
+    for (const [mode, token] of [["ask", "--accent"], ["plan", "--orange"], ["goal", "--green"]] as const) {
       const wash = `color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(${token}) 6%)`;
       expect(bodiesFor(`.composer[data-mode="${mode}"]`).join(" "), `${mode} fallback`).toContain(`background: ${wash}`);
       expect(bodiesFor(`:root[data-squircle] .composer[data-mode="${mode}"]`).join(" "), `${mode} painted`).toContain(`--sq-fill: ${wash}`);

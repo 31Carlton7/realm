@@ -151,13 +151,13 @@
 .composer:focus-within {
   box-shadow: var(--shadow-card-focus-edge), var(--shadow-card-lift); }
 /* ── The prompter wears its mode ─────────────────────────────────────────
-   Ask and Plan both mean "the agent will not change anything on disk", which is the single most
-   consequential fact about the next send. The row says it in words beside the permission chip; the
-   card says it under them, as a wash of the state's tone, so the mode is still there when a narrow
-   row has given the word up.
+   Ask and Plan both mean "the agent will not change anything on disk", and Goal means it will keep
+   going by itself: each is the single most consequential fact about the next send. The row says it
+   in words beside the permission chip; the card says it under them, as a wash of the state's tone,
+   so the mode is still there when a narrow row has given the word up.
 
-   Green for Ask and orange for Plan, from the state ramp: these ARE states, which is the one job
-   colour has here. Build is the default and stays exactly as it was: a colour that is always on is
+   Blue for Ask, orange for Plan and green for Goal (the owner, 12-04): these ARE states, which is
+   the one job colour has here. Ask's blue is the accent, so a theme's own accent carries it. Build is the default and stays exactly as it was: a colour that is always on is
    a colour that says nothing.
 
    The wash is the ~6% the app uses everywhere it tints a surface by state, and nothing runs round
@@ -165,14 +165,17 @@
    ugly (11-18). The tone is mixed in AFTER the card's own alpha, so
    it stays the same 6% of the state's colour over a pane thinned to nothing and over a picture, where
    the card has no fill of its own to carry it. */
-.composer[data-mode="ask"] { background: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--green) 6%); }
+.composer[data-mode="ask"] { background: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--accent) 6%); }
 .composer[data-mode="plan"] { background: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--orange) 6%); }
+.composer[data-mode="goal"] { background: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--green) 6%); }
 /* The painted card reads its fill from a custom property, not from `background`, so the worklet path
    needs the same tones or the tint would vanish the moment the squircle gate turns on. */
 :root[data-squircle] .composer[data-mode="ask"] {
-  --sq-fill: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--green) 6%); }
+  --sq-fill: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--accent) 6%); }
 :root[data-squircle] .composer[data-mode="plan"] {
   --sq-fill: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--orange) 6%); }
+:root[data-squircle] .composer[data-mode="goal"] {
+  --sq-fill: color-mix(in srgb, color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent), var(--green) 6%); }
 /* The provider's limit warning, above the queue: it is about whether the next message will be
    served at all, which outranks what is already waiting to go. Wears the attachment note's shape
    rather than a card — it is one sentence, and a bordered box for it would shout. */
