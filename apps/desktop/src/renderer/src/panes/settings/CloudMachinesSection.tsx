@@ -108,7 +108,7 @@ export function CloudMachinesSection() {
             <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK[h.provider]} size={16} colored /></span>
             <div className="settings-row-main">
               <span className="settings-row-name">{h.name}</span>
-              <span className="settings-row-desc">{h.spec.size} · {h.region} · {STATE_WORD[h.lastState]}</span>
+              <span className="settings-row-desc">{h.spec.size} · {h.region} · {h.provider === "blaxel" && h.lastState === "paused" ? "Asleep" : STATE_WORD[h.lastState]}</span>
             </div>
             <button type="button" className="btn-quiet danger" aria-label={`Remove ${h.name}`} disabled={busy !== null}
               onClick={() => setRemoving(h)}>

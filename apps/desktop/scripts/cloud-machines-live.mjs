@@ -11,10 +11,12 @@
  *   chosen   a project picked; Add opens its sheet with the shape and the hourly price.
  *   added    Add machine makes the instance (the stand-in logs `compute instances create`).
  *   remove   Remove asks first; confirming deletes the instance and its disk, then the row.
+ *   marks    rows for a GCP, an AWS and a Blaxel machine, written straight into the scratch DB, each
+ *            wearing its provider's own logo in colour. Only the GCP one can be driven yet.
  *
  * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -207,6 +209,17 @@ async function main() {
 
   await press(button("Remove machine"));
   await until(() => evalIn(`document.querySelector('[aria-label="Cloud machines"]').textContent.includes("No cloud machines yet")`), 15_000, "the row gone");
+  const spec = (provider, size, region, diskGb) => js({ provider, region, size, diskGb, idleStopMinutes: provider === "blaxel" ? null : 30, spot: false });
+  const rows = [["01J0000000000000000000000A", "gcp", "realm-gcp-host", "us-central1", spec("gcp", "e2-standard-4", "us-central1", 100)],
+    ["01J0000000000000000000000B", "aws", "realm-aws-host", "us-east-1", spec("aws", "m7g.xlarge", "us-east-1", 100)],
+    ["01J0000000000000000000000C", "blaxel", "realm-blaxel-host", "us-pdx-1", spec("blaxel", "8192", "us-pdx-1", 50)]];
+  const sql = rows.map(([id, p, n, r, sp], i) => `INSERT INTO cloud_hosts (id, provider, name, region, spec_json, provider_ref, last_state, created_at, updated_at) VALUES ('${id}', '${p}', '${n}', '${r}', '${sp.replaceAll("'", "''")}', 'ref-${i}', '${i === 2 ? "paused" : "running"}', ${i + 1}, ${i + 1});`).join("\n");
+  execFileSync("sqlite3", [path.join(app.home, "realm.db"), sql]);
+  await shots("marks", { after: async () => {
+    await until(() => evalIn(`document.querySelectorAll('[aria-label="Cloud machines"] svg[data-brand]').length === 3`), 10_000, "three marked rows");
+  } });
+  check("each machine wears its provider's logo", js(await evalIn(`[...document.querySelectorAll('[aria-label="Cloud machines"] svg[data-brand]')].map((s) => s.dataset.brand)`)) === js(["googleCloud", "aws", "blaxel"]));
+
   check("Remove deletes the instance with its disk, then checks it is gone", calls().some((c) => c.startsWith(`compute instances delete ${name}`) && c.includes("--delete-disks=all")) && calls().some((c) => c.startsWith(`compute instances describe ${name}`)));
 }
 
