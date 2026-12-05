@@ -565,19 +565,22 @@ input.sb-space-name { flex: 1; }
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .sb-session-glyph { color: var(--ink-2); }
+/* Its title starts on its lead's title: the row's 10px inset, the 16px mark and the 10px gap. */
 .sb-subagent-row {
-  display: flex; align-items: center; gap: 10px; height: var(--h-sm); padding: 0 10px 0 30px; flex: none;
+  display: flex; align-items: center; gap: 10px; height: var(--h-sm); padding: 0 10px 0 36px; flex: none;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); text-align: left;
 }
 .sb-subagent-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
 .sb-subagent-status { color: var(--ink-3);
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
-.sb-subagent-status .spinner { color: var(--accent); }
+.sb-subagent-status .spinner { color: var(--ink-2); }
 .sb-subagent-status[data-state="done"] { color: var(--green); }
 .sb-subagent-status:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); }
 .sb-subagent-row[aria-current="true"] { background: var(--fill-2); }
 .sb-subagent-row[aria-current="true"] .sb-subagent-title { color: var(--ink); }
+/* A teammate not selected counts its running sub-agents in the age's place: the team glyph and the number. */
+.sb-subagent-count { gap: var(--sp-1); color: var(--ink-3); }
 
 :is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"] { width: 8px; height: 8px; box-shadow: var(--shadow-sidebar-attention); }
 :is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"]::after { display: none; }

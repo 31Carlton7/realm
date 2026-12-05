@@ -276,8 +276,6 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-more-body { padding: 4px 10px 10px; }
 .sp-tile28 { width: 28px; height: 28px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.sp-space-tile { position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg,#2b2d33,#0e0f11);
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 
 /* The settings sweep (S7): the pages still on `.settings-row` take the new pages' row height, hold their
    captions to two lines and draw their fields the way the new pages do, so no page reads as a different app.

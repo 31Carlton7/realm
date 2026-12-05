@@ -605,7 +605,7 @@
 }
 /* Over a page's wall the Library's fills are the solid ones (main.css, "Over a wall"): the mockup's
    own values above are alphas, and the wall's dither showed through a preview. */
-:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) :is(.library-sidebar, .library-items, .library-search-menu) {
+:root:root .page-wall-host:has(> .hero-backdrop) :is(.library-sidebar, .library-items, .library-search-menu) {
   --library-fill-1: var(--fill-1-solid); --library-fill-2: var(--fill-2-solid); --library-fill-3: var(--fill-3-solid); }
 
 .library-sidebar .sb-row {
