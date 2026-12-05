@@ -25,7 +25,7 @@ function keychain(items: Items): RunFile {
 const xml = (body: string) => `<?xml version="1.0"?>${body}`;
 
 /** Every provider endpoint the service calls, answered from memory, with a count per kind of call. */
-type NetOpts = { gcpQueryStatus?: number; ceStatus?: number; noExportTable?: boolean; staleProject?: boolean };
+type NetOpts = { gcpQueryStatus?: number; ceStatus?: number; noExportTable?: boolean; awaitingTable?: boolean; emptyMonth?: boolean; staleProject?: boolean };
 
 function cloud(opts: NetOpts = {}) {
   const hits: string[] = [];
@@ -51,10 +51,13 @@ function cloud(opts: NetOpts = {}) {
       return json({ projectBillingInfo: ids.map((projectId) => ({ projectId, billingEnabled: true })) });
     }
     if (url.host === "cloudbilling.googleapis.com") { hit("gcp:billingAccount"); return json({ displayName: "Credits account" }); }
+    if (url.pathname.endsWith("/datasets/billing")) { hit("gcp:dataset"); return json({ access: [{ role: "OWNER", userByEmail: "billing-export-bigquery@system.gserviceaccount.com" }] }); }
+    if (opts.awaitingTable && url.pathname.endsWith("/tables")) { hit("gcp:tables"); return json({}); }
     if (url.pathname.endsWith("/datasets")) { hit("gcp:datasets"); return json(opts.noExportTable ? {} : { datasets: [{ datasetReference: { datasetId: "billing" } }] }); }
     if (url.pathname.endsWith("/tables")) { hit("gcp:tables"); return json({ tables: [{ tableReference: { tableId: "gcp_billing_export_v1_AAAAAA_BBBBBB_CCCCCC" } }] }); }
     if (url.pathname.endsWith("/queries")) {
       hit("gcp:query");
+      if (opts.emptyMonth) return json({ jobComplete: true });
       return opts.gcpQueryStatus ? json({ error: { message: "Access Denied" } }, opts.gcpQueryStatus) : json({ jobComplete: true, rows: [{ f: [{ v: "USD" }, { v: "20.5" }] }] });
     }
     if (url.host === "sts.amazonaws.com") { hit("aws:sts"); return new Response(xml("<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>")); }
@@ -124,6 +127,21 @@ describe("CloudSpendService", () => {
     expect(snap.providers[0]).toMatchObject({ billingAccount: "Credits account", creditNote: expect.stringMatching(/no API that reports credit balances/) });
   });
 
+  it("says the export is on and waiting when its dataset has no table yet, and runs no query", async () => {
+    const { service, net } = setup({ "realm-cloud-gcp": ALL["realm-cloud-gcp"] }, { awaitingTable: true });
+    const gcp = (await service.snapshot()).providers[0]!;
+    expect(gcp).toMatchObject({ status: "connected", spend: null, spendNote: expect.stringMatching(/^Billing export to BigQuery is on, but has no data/) });
+    expect(net.count("gcp:query")).toBe(0);
+  });
+
+  it("does not call the export off when its table has nothing for this month, cached answer included", async () => {
+    const { service, net } = setup({ "realm-cloud-gcp": ALL["realm-cloud-gcp"] }, { emptyMonth: true });
+    for (let i = 0; i < 2; i++) {
+      expect((await service.snapshot()).providers[0]!.spendNote).toMatch(/^Billing export to BigQuery is on, but has no data/);
+    }
+    expect(net.count("gcp:query")).toBe(1);
+  });
+
   it("says plainly that the BigQuery export is off, with no spend figure, rather than $0", async () => {
     const { service, net } = setup({ "realm-cloud-gcp": ALL["realm-cloud-gcp"] }, { noExportTable: true });
     const gcp = (await service.snapshot()).providers[0]!;
@@ -137,7 +155,7 @@ describe("CloudSpendService", () => {
     const gcp = (await service.snapshot()).providers[0]!;
     expect(gcp).toMatchObject({ status: "connected", account: "2 projects", billingAccount: "Credits account", spend: null });
     expect(gcp.spendNote).toMatch(/^Billing export to BigQuery is off/);
-    expect(net.count("gcp:datasets")).toBe(2);
+    expect(net.count("gcp:datasets")).toBe(4); // each project: once for the table, once for a pending export
     // One project's Compute refused; the other's machine still shows.
     expect((await service.snapshot()).machines.map((m) => m.id)).toEqual(["gce-1"]);
   });

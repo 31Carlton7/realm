@@ -9,7 +9,7 @@ import {
 import { awsAccountId, awsBudgetSpend, awsCostExplorerSpend, awsInstances, awsRegions, type Fetch } from "./aws";
 import { readAwsCredentials } from "./aws-credentials";
 import { blaxelAccountId, blaxelSandboxes, blaxelSpend, readBlaxelKey } from "./blaxel";
-import { findBillingTable, gcpBillingAccount, gcpBillingSpend, gcpInstances, invoiceMonth, type GcpBillingAccount } from "./gcp";
+import { billingExportAwaitingTable, findBillingTable, gcpBillingAccount, gcpBillingSpend, gcpInstances, invoiceMonth, type GcpBillingAccount } from "./gcp";
 import { GcpTokenSource, readGcpKey } from "./gcp-auth";
 import { KEYCHAIN_SERVICE, readKeychainItem, runFile, type RunFile } from "./keychain";
 
@@ -197,9 +197,13 @@ export class CloudSpendService {
       reading.spendNote = "No open billing account, so nothing is charged.";
     } else {
       try {
-        reading.spend = await this.gcpSpend(projects.map(ctxFor), billing.id);
-        if (!reading.spend) {
+        const spend = await this.gcpSpend(projects.map(ctxFor), billing.id);
+        if (spend === "export-off") {
           reading.spendNote = `Billing export to BigQuery is off, so spend is unknown. Turn on Billing > Billing export > BigQuery export (Standard usage cost) for ${billing.displayName}.`;
+        } else if (spend === "no-data") {
+          reading.spendNote = "Billing export to BigQuery is on, but has no data for this month yet. New data usually appears within a day.";
+        } else {
+          reading.spend = spend;
         }
       } catch (e) {
         reading.spendNote = `Spend could not be read: ${message(e)}`;
@@ -230,10 +234,10 @@ export class CloudSpendService {
    * query otherwise. A failed query is not retried for an hour, so a broken table cannot turn every
    * open of the page into a billed scan.
    */
-  private async gcpSpend(ctxs: Parameters<typeof gcpBillingSpend>[0][], billingAccountId: string): Promise<CloudSpendFigure | null> {
+  private async gcpSpend(ctxs: Parameters<typeof gcpBillingSpend>[0][], billingAccountId: string): Promise<CloudSpendFigure | "export-off" | "no-data"> {
     const cached = GcpSpendCacheSchema.safeParse(this.deps.settings.get(GCP_SPEND_CACHE_KEY));
     if (cached.success && this.now() - cached.data.asOf < METERED_SPEND_TTL_MS && invoiceMonth(cached.data.asOf) === invoiceMonth(this.now())) {
-      return cached.data.figure;
+      return cached.data.figure ?? "no-data";
     }
     if (this.gcpFailure && this.now() - this.gcpFailure.at < FREE_SPEND_TTL_MS) throw this.gcpFailure.error;
     try {
@@ -247,13 +251,16 @@ export class CloudSpendService {
           if (table) break;
         }
         if (!table && refusals.length === ctxs.length) throw refusals[0];
-        if (!table) return null;
+        if (!table) {
+          const awaiting = await Promise.all(ctxs.map((ctx) => billingExportAwaitingTable(ctx).catch(() => false)));
+          return awaiting.includes(true) ? "no-data" : "export-off";
+        }
         this.deps.settings.set(GCP_TABLE_KEY, table);
       }
       const figure = await gcpBillingSpend(ctxs[0]!, table);
       this.deps.settings.set(GCP_SPEND_CACHE_KEY, { asOf: this.now(), figure });
       this.gcpFailure = null;
-      return figure;
+      return figure ?? "no-data";
     } catch (e) {
       this.gcpFailure = { at: this.now(), error: e };
       throw e;

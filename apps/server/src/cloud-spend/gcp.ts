@@ -87,21 +87,43 @@ const exportTableFor = (billingAccountId: string) => `gcp_billing_export_v1_${bi
  * includes a project whose BigQuery API was never turned on: no export can be in it.
  */
 export async function findBillingTable(ctx: Ctx, billingAccountId: string | null = null): Promise<string | null> {
-  let ds: { datasets?: { datasetReference: { datasetId: string } }[] };
-  try {
-    ds = await getJson(ctx, `${BQ}/projects/${ctx.project}/datasets?all=true`);
-  } catch (e) {
-    if (serviceDisabled(e)) return null;
-    throw e;
-  }
   const want = billingAccountId ? exportTableFor(billingAccountId) : null;
-  for (const d of ds.datasets ?? []) {
-    const id = d.datasetReference.datasetId;
-    const tables = await getJson<{ tables?: { tableReference: { tableId: string } }[] }>(ctx, `${BQ}/projects/${ctx.project}/datasets/${id}/tables?maxResults=1000`);
-    const hit = tables.tables?.find((t) => (want ? t.tableReference.tableId === want : /^gcp_billing_export_v1_/.test(t.tableReference.tableId)));
-    if (hit) return `${ctx.project}.${id}.${hit.tableReference.tableId}`;
+  for (const id of await datasetIds(ctx)) {
+    const hit = (await tableIds(ctx, id)).find((t) => (want ? t === want : /^gcp_billing_export_v1_/.test(t)));
+    if (hit) return `${ctx.project}.${id}.${hit}`;
   }
   return null;
+}
+
+/** Turning the export on makes this Google account an owner of the chosen dataset. */
+const EXPORT_WRITER = "billing-export-bigquery@system.gserviceaccount.com";
+
+/**
+ * Whether a dataset in the project is set up to receive the export and has no export table yet,
+ * which lasts up to a day after it is turned on. Metadata reads, unbilled.
+ */
+export async function billingExportAwaitingTable(ctx: Ctx): Promise<boolean> {
+  for (const id of await datasetIds(ctx)) {
+    const { access } = await getJson<{ access?: { userByEmail?: string }[] }>(ctx, `${BQ}/projects/${ctx.project}/datasets/${id}`);
+    if (!access?.some((a) => a.userByEmail === EXPORT_WRITER)) continue;
+    if (!(await tableIds(ctx, id)).some((t) => t.startsWith("gcp_billing_export_"))) return true;
+  }
+  return false;
+}
+
+async function datasetIds(ctx: Ctx): Promise<string[]> {
+  try {
+    const list = await getJson<{ datasets?: { datasetReference: { datasetId: string } }[] }>(ctx, `${BQ}/projects/${ctx.project}/datasets?all=true`);
+    return (list.datasets ?? []).map((d) => d.datasetReference.datasetId);
+  } catch (e) {
+    if (serviceDisabled(e)) return [];
+    throw e;
+  }
+}
+
+async function tableIds(ctx: Ctx, datasetId: string): Promise<string[]> {
+  const list = await getJson<{ tables?: { tableReference: { tableId: string } }[] }>(ctx, `${BQ}/projects/${ctx.project}/datasets/${datasetId}/tables?maxResults=1000`);
+  return (list.tables ?? []).map((t) => t.tableReference.tableId);
 }
 
 /** "202612": the invoice month, which Google keeps in Pacific time. */
