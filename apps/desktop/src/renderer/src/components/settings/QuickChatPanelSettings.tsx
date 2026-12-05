@@ -1,5 +1,5 @@
 import {
-  QUICK_CHAT_HIDE_FROM_SHARING_KEY, QUICK_CHAT_SHORTCUT_KEY, acceleratorForChord, chordFromEvent, displayKeyChord,
+  QUICK_CHAT_HIDE_FROM_SHARING_KEY, QUICK_CHAT_SHORTCUT_KEY, acceleratorForChord, quickChatHiddenFrom, chordFromEvent, displayKeyChord,
   type QuickChatShortcutState,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
@@ -75,12 +75,12 @@ export function QuickChatShortcutRow() {
 
 export function QuickChatHideRow() {
   const run = useApp((s) => s.run);
-  const [hidden, setHidden] = useState(true);
+  const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
     let alive = true;
     void rpc().call("settings.get", { key: QUICK_CHAT_HIDE_FROM_SHARING_KEY })
-      .then(({ value }) => { if (alive) setHidden(value !== false); }).catch(() => {});
+      .then(({ value }) => { if (alive) setHidden(quickChatHiddenFrom(value)); }).catch(() => {});
     return () => { alive = false; };
   }, []);
 
@@ -95,7 +95,7 @@ export function QuickChatHideRow() {
       title="Measured on macOS 27: screenshots and screen recordings of the display, and captures of the window alone, leave it out. The window is still listed, without a name, to an app that captures the screen. What the other side of a call sees was not checked.">
       <div className="txt">
         <div className="lbl">Hide the quick chat from screen sharing</div>
-        <div className="cap with-info">Left out of screenshots and screen recordings on this Mac.<span className="sp-info" title="Not yet checked from the other side of a call."><Icon name="info" size={14} /></span></div>
+        <div className="cap with-info">Left out of screenshots and screen recordings on this Mac. The meeting assistant always is.<span className="sp-info" title="Not yet checked from the other side of a call."><Icon name="info" size={14} /></span></div>
       </div>
       <input type="checkbox" role="switch" className="switch" aria-label="Hide the quick chat from screen sharing"
         checked={hidden} onChange={(e) => toggleHidden(e.target.checked)} />

@@ -1,4 +1,7 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { tildify } from "../skills/discovery";
 
 /**
  * Prepended to EVERY git invocation Realm makes. `core.fsmonitor` is repo-LOCAL config naming an
@@ -59,8 +62,12 @@ export const gitCapture: GitRun = (cwd, args, opts = {}) =>
         // Output past maxBuffer: node kills the child, but the prefix it did capture is exactly what
         // the diff reader wants. Checked BEFORE `killed`, which is also set here.
         if (e?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") { resolve({ code: 0, stdout, stderr, truncated: true }); return; }
-        // ENOENT (no git on PATH) and a timeout kill are not "git said no" — they are unusable tooling.
-        if (e && (e.code === "ENOENT" || e.killed)) { reject(e); return; }
+        // ENOENT (no git on PATH, or no `cwd`: node reports both alike) and a timeout kill are not "git said no".
+        if (e?.code === "ENOENT") {
+          reject(new Error(existsSync(cwd) ? "git isn't installed or isn't on PATH" : `This space's folder is missing: ${tildify(cwd, homedir())}`));
+          return;
+        }
+        if (e?.killed) { reject(e); return; }
         resolve({ code: typeof e?.code === "number" ? e.code : e ? 1 : 0, stdout, stderr });
       });
   });

@@ -1,4 +1,3 @@
-import { DictationCleaner, type DictationCleanup } from "./dictation/clean";
 import { agentBin } from "./cli/bins";
 import { CliService } from "./cli/service";
 import { CliInstaller } from "./cli/install";
@@ -882,10 +881,6 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *  on purpose so tests and live-check scripts never make one; the real server process (`main.ts`)
    *  passes `generateSessionTitle`. */
   titleGenerator?: (text: string) => Promise<string>;
-  /** Tidies a dictated prompt when Settings ▸ Dictation ▸ Clean up dictation is on (`dictation/clean.ts`).
-   *  A billed call, but one the person asks for by turning the switch on and talking, so `main.ts`
-   *  passes it even with the scripted agent on; a test passes a fake, or none. */
-  dictationCleanup?: DictationCleanup;
   /** A meeting's live answers. Unset, `meetings.answer` says they are not available. */
   liveAnswers?: LiveAnswerModel;
   /** One call answering BOTH of a settle's model-written fields — the summary and the prompter's
@@ -2071,7 +2066,6 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     owner,
     appViews: new AppViewService({ views: appViews, hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
     codeReview,
-    dictation: new DictationCleaner({ settings, cleanup: opts.dictationCleanup }),
     memoryLearning: memoryLearner,
     summaries,
     /* A drain was accepted: watch for quiescence and close once it holds. The watcher owns the clock

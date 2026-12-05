@@ -486,3 +486,33 @@ describe("small helpers", () => {
   });
 
 });
+
+describe("UsageService — by host", () => {
+  it("times turns off the status rows, and puts every session on This Mac in a home with no host column", async () => {
+    makeSession("s1");
+    appendEvent("s1", day(2, 9), "status", { status: "running" });
+    appendEvent("s1", day(2, 9) + 90_000, "status", { status: "idle" });
+    const out = await service().summary(range);
+    expect(out.breakdowns.host).toMatchObject([{ key: "local", label: "This Mac", totals: { runtimeMs: 90_000, sessions: 1 } }]);
+  });
+
+  it("keys off sessions.host and names a cloud host from cloud_hosts", async () => {
+    // The device picker's column, as its migration writes it.
+    db.exec("ALTER TABLE sessions ADD COLUMN host TEXT NOT NULL DEFAULT 'local'");
+    db.prepare(`INSERT INTO cloud_hosts (id, provider, name, region, spec_json, created_at, updated_at)
+      VALUES ('h1', 'gcp', 'build-box', 'us-central1', '{}', 1, 1)`).run();
+    makeSession("here");
+    makeSession("there");
+    makeSession("gone");
+    db.prepare("UPDATE sessions SET host = 'h1' WHERE id = 'there'").run();
+    db.prepare("UPDATE sessions SET host = 'h9' WHERE id = 'gone'").run();
+    appendUsage("there", day(2), { costUsd: 0.5, inputTokens: 10, outputTokens: 10, numTurns: 1 });
+    const rows = (await service().summary(range)).breakdowns.host ?? [];
+    expect(rows.map((r) => [r.key, r.label, r.computeUsd])).toEqual([
+      ["local", "This Mac", undefined],
+      ["h1", "build-box (GCP)", null],
+      ["h9", "Cloud host h9", null],
+    ]);
+    expect(rows[1]?.totals.costUsd).toBeCloseTo(0.5, 6);
+  });
+});

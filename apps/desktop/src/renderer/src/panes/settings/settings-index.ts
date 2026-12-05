@@ -200,8 +200,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "session-done-when", tab: "notifications", section: "Notify me about", label: "Tell me", terms: "sessions finishing work done every turn" },
 
   // Dictation
-  { id: "dictation-microphone", tab: "dictation", label: "Microphone", terms: "input device mic airpods headset voice" },
-  { id: "dictation-clean-up", tab: "dictation", label: "Clean up dictation", terms: "dictate speech to text transcript filler punctuation tidy polish voice" },
+  { id: "dictation-microphone", tab: "dictation", label: "Microphone", terms: "input device mic airpods headset voice dictate speech to text" },
 
   // Devices
   { id: "pair-iphone", tab: "devices", label: "Pair an iPhone", terms: "phone mobile qr code scan" },
