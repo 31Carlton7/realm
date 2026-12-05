@@ -133,11 +133,14 @@ function judge(name, rest, hovered) {
 /** One surface at rest and hovered: two captures and a row. */
 async function hoverPair(mode, slug, label, expr, { pad = [40, 14], pseudo = null, also = [] } = {}) {
   await park();
+  // What only shows while its row is pointed at (a row's ⋯) is measured, and shown at rest, inside a hovered row.
+  const clearAlso = also.length ? await forceHover(...also) : null;
   const r = await rectOf(expr);
-  if (!r) throw new Error(`${label} is not on screen`);
+  if (!r || r.width === 0) throw new Error(`${label} is not on screen`);
   const clip = around(r, pad[0], pad[1]);
   const rest = await look(expr, pseudo);
   await shot(`${mode}-${slug}-rest.png`, clip);
+  await clearAlso?.();
   const clear = await forceHover(...also, expr);
   const hovered = await look(expr, pseudo);
   await shot(`${mode}-${slug}-hover.png`, clip);
@@ -219,6 +222,8 @@ try {
       await until(() => page.eval(`(() => { const p = document.querySelector('.model-picker'); return !!p && getComputedStyle(p).visibility === 'visible'; })()`), 8_000, "the picker");
       await mouse("mouseMoved", 1400, 60);
       await sleep(600);
+      // The row's description tooltip would cover the rows beneath it.
+      await page.eval(`(() => { const st = document.createElement("style"); st.id = "hover-no-tooltip"; st.textContent = ".tooltip { display: none !important; }"; document.head.append(st); return true; })()`);
       const ROW = `[...document.querySelectorAll('.model-picker .mp-row')].filter((r) => r.getAttribute('aria-selected') !== 'true')[1]`;
       const clip = around(await rectOf(`document.querySelector('.model-picker')`), 16, 16);
       const rest = await look(ROW);
@@ -230,6 +235,7 @@ try {
       const ways = await page.eval(`(() => { const w = (${ROW}).querySelector('.mp-way[aria-pressed="true"]'); if (!w) return null; const s = getComputedStyle(w); return { background: s.backgroundColor, boxShadow: s.boxShadow }; })()`);
       await shot(`${mode}-picker-row-hover.png`, clip);
       judge(`${mode}: a picker row lightens under the pointer with no shadow, outline or border`, rest, hovered);
+      await page.eval(`(document.getElementById("hover-no-tooltip")?.remove(), true)`);
       if (ways) row(`${mode}: the hovered row's lit route is a plain fill`, ways.boxShadow === "none", ways);
       await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
       await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
