@@ -144,9 +144,13 @@
    (70) and under the toasts and menus, which it raises: its prompter's model list opens over it. */
 .media-viewer {
   position: absolute; inset: 0; z-index: var(--z-media-viewer); display: flex; flex-direction: column; outline: none;
-  background: var(--canvas); color: var(--ink);
+  color: var(--ink);
   animation: rl-fade-in var(--dur-swap) var(--ease-out-strong);
 }
+/* No ground of its own: the viewer stands on the frame the panes stand on — the title row's chrome
+   and, under it, the frame's rim and rounded corner — and what it covers is hidden instead. A ground
+   painted over the whole box ran across the title row and over the frame's edge. */
+body[data-media-viewer] .main > :not(.media-viewer), body[data-media-viewer] .quick-chat { visibility: hidden; }
 /* The window's back and forward stay in view: they are the title bar's, and the viewer's crumb starts after them. */
 body[data-media-viewer] .window-lead { z-index: var(--z-media-viewer-chrome); }
 /* The title bar's row (30-image-viewer .crumb): the window's back and forward ride above it, so it starts after them. */
@@ -176,9 +180,12 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-actions { flex: none; display: flex; align-items: center; gap: 2px; }
 .media-viewer-vr { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
 
-.media-viewer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0; }
-/* The file takes whatever the prompter and its exchange leave, and never less than a picture's worth. */
-.media-viewer-stagewrap { position: relative; flex: 1 1 auto; min-height: 160px; width: 100%; display: flex; padding-bottom: 8px; }
+.media-viewer-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0; }
+/* The file takes whatever the prompter and its exchange leave. No floor: a floor taller than what a
+   short window leaves pushed the prompter off the window's foot, and the picture fits any box. */
+.media-viewer-stagewrap { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; display: flex; padding-bottom: calc(var(--viewer-chat-h) + 8px); }
+/* A picture's canvas runs on under the prompter, which floats over it. */
+.media-viewer-stagewrap:has(.media-viewer-picture) { padding-bottom: 0; }
 .media-viewer-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 12px; }
 .media-viewer-note { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 46ch;
@@ -227,12 +234,18 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-guide { align-items: stretch; justify-content: stretch; }
 .media-viewer-guide .documents-frame { flex: 1; min-height: 0; }
 
-/* A picture: fitted, never above its own size, and panned once it is bigger than the box. The canvas
-   is the scroller and at least the box's size, so a picture smaller than it sits centred in it. */
-.media-viewer-canvas { flex: 1 1 auto; min-height: 0; width: 100%; overflow: hidden; }
-.media-viewer-canvas[data-pans] { overflow: auto; cursor: grab; }
-.media-viewer-canvas[data-pans]:active { cursor: grabbing; }
-.media-viewer-canvas-inner { display: grid; place-items: center; min-width: 100%; min-height: 100%; }
+/* A picture: fitted, never above its own size, and placed by its offset in the canvas (ZoomPicture), so
+   a zoom round the pointer can move it off the middle; dragged once it is bigger than the box, or with
+   Space held over any tool, as in Preview. The canvas takes focus for Space, and shows no ring for it. */
+/* A faint grid of dots says the ground goes on past the picture, so a zoom can spread it out over the
+   whole stage. Faint on purpose: a lattice any stronger reads as content of its own. */
+.media-viewer-canvas { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; overflow: hidden; outline: none;
+  background-image: radial-gradient(circle, var(--viewer-dot) 1px, transparent 1.5px); background-size: 24px 24px; background-position: center; }
+:root { --viewer-dot: oklch(from var(--ink) l c h / .12); --viewer-chat-h: 0px; --toolrow-h: 0px; }
+/* Where fit puts the picture: the canvas less the zoom bar and the prompter floating at its foot. */
+.media-viewer-fit { position: absolute; inset: 16px 24px calc(var(--viewer-chat-h) + var(--toolrow-h) + 28px); pointer-events: none; }
+.media-viewer-canvas:is([data-pans], [data-hand]) { cursor: grab; }
+.media-viewer-canvas:is([data-pans], [data-hand]):active { cursor: grabbing; }
 /* The edge every picture in the app gets (`.md img`): white at low alpha on dark, black on light —
    drawn inside it, so a screenshot of a page on a ground of the same tone still has one. */
 .media-viewer-img { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-select: none;
@@ -253,17 +266,41 @@ span.media-viewer-from { align-self: center; }
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .media-viewer-zoom:hover:not(:disabled) { background: var(--fill-2); transition: none; }
 .media-viewer-tools-sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
+/* The zoom bar and, while marking, the markup bar beside it; on a narrow stage the second wraps under,
+   and at the window's floor its own tools wrap too, clear of the window's edges. */
+.media-viewer-toolrow { position: absolute; left: 16px; right: 16px; bottom: calc(var(--viewer-chat-h) + 12px); z-index: var(--z-local-floating);
+  width: fit-content; margin-inline: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.media-viewer-markup { flex: 0 1 auto; flex-wrap: wrap; justify-content: center; }
 /* Marks: the picture and its marks are one box, the marks an SVG in the picture's own pixels laid
-   exactly over it. The pen takes the crosshair, the cursor every markup tool draws with. */
-.media-viewer-frame { position: relative; line-height: 0; }
+   exactly over it. The tools take the crosshair, the cursor every markup tool draws with; text the
+   I-beam. Each mark's ink is inline, from the palette below. */
+.media-viewer-frame { position: absolute; left: 0; top: 0; line-height: 0; }
 .media-viewer-canvas[data-drawing] .media-viewer-frame { cursor: crosshair; touch-action: none; }
+.media-viewer-canvas[data-drawing][data-tool="text"] .media-viewer-frame { cursor: text; }
 .media-viewer-marks { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-.media-viewer-marks polyline { fill: none; stroke: var(--red); stroke-linecap: round; stroke-linejoin: round; }
-.media-viewer-marks-note { flex: none; white-space: nowrap; color: var(--ink-2); }
-/* Original and v2 (30-image-viewer .vseg): the two pictures one click apart, beside the zoom. */
-.media-viewer-versions { display: inline-flex; gap: 2px; height: 28px; padding: 2px; background: var(--fill-2);
+.media-viewer-marks :is(polyline, rect) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.media-viewer-marks text { font-family: var(--font-ui); font-weight: var(--t-weight-semibold); }
+/* The markup palette: five inks a picture of either face reads, the same in light and dark because the
+   copy they are drawn onto has no face. */
+:root { --mark-red: #ff3b30; --mark-yellow: #ffcc00; --mark-green: #34c759; --mark-blue: #007aff; --mark-white: var(--on-media); }
+.media-viewer-markup .icon-btn[aria-pressed="true"] { background: var(--fill-2); }
+.media-viewer-swatch { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: none; background: none;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.media-viewer-version { --inner: calc(var(--sq-sm) - 3px); display: inline-flex; align-items: center; padding: 0 10px; border: none; background: none; color: var(--ink-2);
+.media-viewer-swatch > span { width: 14px; height: 14px; border-radius: var(--r-pill); box-shadow: var(--shadow-edge-inset-strong); }
+.media-viewer-swatch > span { transition: transform var(--dur-hover) var(--ease-out); }
+.media-viewer-swatch:hover > span { transform: scale(1.1); }
+.media-viewer-swatch[aria-pressed="true"] > span { outline: 1.5px solid var(--ink-2); outline-offset: 2px; }
+.media-viewer-markup-act { height: 28px; padding: 0 10px; font-size: var(--t-small); line-height: var(--t-small-line); white-space: nowrap; }
+/* Where a text mark is typed: on the picture, at the size and in the ink it will be drawn, its
+   baseline on the point that was clicked. */
+.media-viewer-text-mark { position: absolute; z-index: var(--z-local-control); transform: translateY(-82%); min-width: 8ch; padding: 0 2px; border: none; outline: 1px dashed currentColor;
+  background: transparent; font-family: var(--font-ui); font-weight: var(--t-weight-semibold); line-height: 1; }
+/* On a narrow window the note gives way, not the picker beside it, whose label would break onto two lines. */
+.media-viewer-marks-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+/* Original and v2 (30-image-viewer .vseg): the two pictures one click apart, beside the zoom. */
+.media-viewer-versions { flex: none; display: inline-flex; gap: 2px; height: 28px; padding: 2px; background: var(--fill-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.media-viewer-version { --inner: calc(var(--sq-sm) - 3px); white-space: nowrap; display: inline-flex; align-items: center; padding: 0 10px; border: none; background: none; color: var(--ink-2);
   font-size: var(--t-small); line-height: var(--t-small-line); border-radius: var(--inner); corner-shape: superellipse(var(--sq-k)); }
 .media-viewer-version[data-on] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
 :root[data-mode="dark"] .media-viewer-version[data-on] { background: var(--fill-3); }
@@ -277,7 +314,12 @@ span.media-viewer-from { align-self: center; }
 
 /* The quick chat about the file: its exchange, where its questions go, and the prompter — on the
    prompter's own column, so the answer reads where the next question is typed. */
-.media-viewer-chat { flex: none; display: flex; flex-direction: column; min-height: 0; width: min(var(--prompter-w), 100%); }
+/* Kept off the window's edges, as the session's prompter is (prompter.css): at the window's floor the
+   column is the frame's full width otherwise, and the card's rim meets the sidebar. */
+.media-viewer-chat { position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-local-floating); margin-inline: auto;
+  display: flex; flex-direction: column; min-height: 0; width: min(var(--prompter-w), 100% - 32px); }
+/* The file on show is what every message is about, so it is no chip, and nothing else is added here. */
+.media-viewer-chat .composer-attach[aria-haspopup="menu"] { display: none; }
 .media-viewer-thread { display: flex; min-height: 0; max-height: 30vh; }
 /* The transcript's metrics are a pane's; this is a strip under a picture. The ramps shorten and the
    padding clears what is left of them, as the quick chat's do. */
@@ -293,7 +335,9 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-waiting { margin: 0 4px 8px; font-size: var(--t-meta); color: var(--ink-3); }
 /* An answer asked for from a surface that is not a session (AnswerInPlace.tsx), as one raised card
    over that surface's prompter (30-image-viewer): the question, how the turn is going, the answer. */
-.answer-band { display: grid; gap: 4px; margin-bottom: 6px; padding: 10px 12px 10px 16px; background: var(--prompter-fill);
+/* One column no wider than the card: an implicit column is as wide as its widest unbreakable line, so a
+   long question on its one ellipsised row pushed the answer and the card past the window's right edge. */
+.answer-band { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 6px; padding: 10px 12px 10px 16px; background: var(--prompter-fill);
   box-shadow: var(--shadow-raised); backdrop-filter: blur(24px) saturate(1.4); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .answer-band-ask { display: flex; align-items: center; gap: 8px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .answer-band-ask-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -312,8 +356,10 @@ span.media-viewer-from { align-self: center; }
 .answer-band-answer { padding-left: 24px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
 .answer-band-note { padding-left: 24px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 /* The foot under the prompter: the target, a control that says where the words go and changes it. */
-.media-viewer-foot { position: relative; display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 10px; }
-.media-viewer-target { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border: none; background: none; min-width: 0;
+/* Under the prompter, over the canvas: what the next message does, on the zoom bar's glass so it
+   reads over a picture zoomed in under it. */
+.media-viewer-foot { position: relative; display: flex; align-items: center; gap: 4px; max-width: 100%; margin: 0 auto max(10px, env(safe-area-inset-bottom)); }
+.media-viewer-target { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border: none; background: none; white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .media-viewer-target svg { flex: none; color: var(--ink-3); }
 .media-viewer-target b { font-weight: var(--t-weight-medium); color: var(--ink); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -331,10 +377,7 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-pick-row .media-viewer-pick-tick { color: var(--accent); }
 .media-viewer-pick-gap { width: 16px; flex: none; }
 .media-viewer-pick-sep { height: 1px; margin: 6px 10px; background: var(--line); }
-.media-viewer .composer-dock { width: 100%; margin: 0 0 max(14px, env(safe-area-inset-bottom)); }
-/* A file held over the viewer: the pane's own glow round the whole window, naming the gesture in the
-   middle of it, as the quick chat's does — over the file and the prompter alike, since both take it. */
-.media-viewer .media-viewer-drop { inset: 8px; z-index: var(--z-local-floating); display: grid; place-items: center; border-radius: var(--r-float); corner-shape: var(--corner-xl); }
+.media-viewer .composer-dock { width: 100%; margin: 0 0 8px; }
 
 /* The workspace's own frames are hidden while the viewer is up. A <video> is composited on its own
    layer, and Chromium painted that layer OVER the lightbox's 97% ground — translateZ, isolation,

@@ -77,7 +77,7 @@ describe("createApp's Laya seam", () => {
     const py = recordingPython();
     const home = tempDir("realm-laya-app-");
     vi.stubEnv("REALM_BUNDLED_SKILLS", join(home, "no-bundle"));
-    app = await createApp({ home, port: 0, laya: realLayaRuntime({ home, env: { ...process.env, REALM_LAYA_PYTHON: py.bin } }) });
+    app = await createApp({ home, port: 0, laya: realLayaRuntime({ home, platform: "darwin", arch: "arm64", env: { ...process.env, REALM_LAYA_PYTHON: py.bin } }) });
     const c = await rpc(app.port);
     const status = (await c.call("laya.status", {})).result;
     expect(status.runtime).toEqual({ state: "not-installed", python: { path: py.bin, version: "3.13.12" } });
