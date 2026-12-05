@@ -507,7 +507,7 @@ export type Api = TeammatesApi & {
   /** `sessions.openTerminal` — get-or-create the session's terminal side panel. The FIRST call is what
    *  spawns the pty, so this must only ever be called when the panel is actually being shown. */
   openSessionTerminal(sessionId: string): Promise<{ terminalId: string; itemId: string }>;
-  /** `sessions.openTui` — Terminal view: the agent's own TUI on this session, Realm's engine stopped. */
+  /** `sessions.openTui` — Native terminal: the agent's own TUI on this session, Realm's engine stopped. */
   openSessionTui(sessionId: string, cols: number, rows: number, face: "light" | "dark"): Promise<{ terminalId: string }>;
   /** `sessions.closeTui` — back to Chat view; the next prompt resumes the same conversation. */
   closeSessionTui(sessionId: string): Promise<void>;
@@ -3253,7 +3253,7 @@ export type AppState = TeammatesSlice & {
   /** Each session's own choice from its ••• menu, which beats the default. */
   sessionViewOverrides: Record<string, SessionView>;
   setSessionView(sessionId: string, view: SessionView): Promise<void>;
-  /** A session in Terminal view: the terminal its TUI runs in, or why it could not start one. */
+  /** A session in Native terminal: the terminal its TUI runs in, or why it could not start one. */
   sessionTui: Record<string, { terminalId: string } | { error: string }>;
   /** Start (or find) the session's TUI. Called by the pane that shows it, never ahead of that. */
   openSessionTui(sessionId: string): Promise<void>;
@@ -9429,17 +9429,19 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const was = get().sessionViewDefault;
         set({ sessionViewDefault: view });
         await api.setSetting(SESSION_VIEW_KEY, view);
-        // Sessions following the default that leave Terminal view hand their session back now.
-        if (was === "terminal" && view === "chat") {
+        // Sessions following the default that leave Native terminal hand their session back now.
+        if (was === "native" && view !== "native") {
           const overrides = get().sessionViewOverrides;
           await Promise.all(Object.keys(get().sessionTui).filter((id) => !overrides[id]).map((id) => closeTui(id).catch(() => {})));
         }
       },
       async setSessionView(sessionId, view) {
+        const was = get().sessionViewOverrides[sessionId] ?? get().sessionViewDefault;
         const overrides = { ...get().sessionViewOverrides, [sessionId]: view };
         set({ sessionViewOverrides: overrides });
         await api.setSetting(SESSION_VIEW_OVERRIDES_KEY, overrides);
-        if (view === "chat") await closeTui(sessionId);
+        // Chat view and Terminal view share Realm's engine, so only leaving the TUI needs main.
+        if (was === "native" && view !== "native") await closeTui(sessionId);
       },
       async openSessionTui(sessionId) {
         try {
