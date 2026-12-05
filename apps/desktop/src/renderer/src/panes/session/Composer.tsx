@@ -1,13 +1,13 @@
 import { OnboardingGlyph as OnboardingIcon } from "../../components/OnboardingGlyph";
 import realmMark from "../../assets/realm-mark.svg";
-import { LINK_SERVICE_META, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef, type DelegationGroup } from "@realm/contracts";
+import { LINK_SERVICE_META, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type Teammate, type UnlabelledRef, type DelegationGroup } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
-import { Icon, type IconName } from "@realm/ui";
+import { Icon, TeammateIcon, type IconName } from "@realm/ui";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon } from "../../components/SpaceIcon";
 import { Spinner } from "../../components/Spinner";
-import { ScrollFades } from "../../components/ScrollFades";
+import { ScrollFades, useEdgeBlur, useScrollEdges } from "../../components/ScrollFades";
 import { useFileDrop } from "../../components/use-file-drop";
 import { useItemDrop } from "../../components/use-item-drop";
 import type { AgentProbe, DraftTab, PickedAttachment, SessionOptions, SubmitKey } from "../../state/store";
@@ -486,7 +486,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalActive = false, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent, teammate = null }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -502,6 +502,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
    * this prompter's "+" too, and the row above the card is where it is seen.
    */
   compact?: boolean;
+  /** `session` stands in for one the first send will make (`draftSession`): main has no row by its id
+   *  to read sub-agents or runs of, and refuses an id that is no ULID. */
+  unsaved?: boolean;
   /** Words only: no "+" and no model picker, for a prompter whose words go to something that is not
    *  the session's agent (the quick chat panel's meeting assistant). */
   bare?: boolean;
@@ -536,6 +539,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   waitSubagents?: readonly SessionSubagent[];
   agentsBeside?: boolean;
   onOpenSubagent?: (childId: string) => void;
+  /** The teammate whose chat this is: "Sending to" wears its icon. */
+  teammate?: Teammate | null;
   onSend: (text: string, afterGroupId?: string) => void; onStop: () => void; onOptions: (o: SessionOptions) => void;
   /** Dictation into this draft, where this prompter offers it (`voice/use-dictation.ts`). */
   dictation?: DictationPort | null;
@@ -779,6 +784,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const el = ta.current, m = hl.current;
     if (el && m) { m.scrollTop = el.scrollTop; m.scrollLeft = el.scrollLeft; }
   };
+  /* A draft past the cap blurs where it leaves the box, as every scroller under chrome does. The
+     textarea scrolls but paints nothing; the mirror draws the glyphs at the same scroll, so it wears
+     the filter. */
+  useEdgeBlur(hl, useScrollEdges(ta));
   /* @Mac colours as a mention wherever the space has the skill, on or off and whatever the agent —
      it is handed over by its instructions where it cannot be invoked (`macSkillContext`). */
   const macSkill = mentions ? mentions.mac : mentionSkills.find((s) => s.id === MAC_SKILL_ID) ?? null;
@@ -828,8 +837,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     let hit: HTMLElement | null = null;
     if (m && chips.length > 0) {
       for (const el of m.querySelectorAll<HTMLElement>("[data-chip]")) {
-        // A run that wraps has one box per line; the pointer is in the chip if it is in any of them.
-        for (const r of el.getClientRects()) {
+        // A run that wraps has one box per line; the pointer is in the chip if it is in any of them,
+        // or on its mark, which a command hangs outside its run.
+        const mark = el.querySelector(".chip-mark")?.getBoundingClientRect();
+        for (const r of [...el.getClientRects(), ...(mark ? [mark] : [])]) {
           if (e.clientX >= r.left - 2 && e.clientX < r.right + 2 && e.clientY >= r.top && e.clientY < r.bottom) { hit = el; break; }
         }
         if (hit) break;
@@ -875,7 +886,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const [subAgentOpen, setSubAgentOpen] = useState(false);
   const [pickerAbove, setPickerAbove] = useState(false);
   const [modelPickerAbove, setModelPickerAbove] = useState(false);
-  const agents = useRowAgents(session.id);
+  const agents = useRowAgents(unsaved ? null : session.id);
   const waitingGroups = delegationGroups?.filter((group) => group.status === "waiting") ?? [];
   const [deferredPillHost, setDeferredPillHost] = useState<HTMLDivElement | null>(null);
   const groupedAgents = new Set(waitingGroups.flatMap((group) => group.members.map((member) => member.sessionId)));
@@ -932,6 +943,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     ? spliceRun<Painted>(segments, dictatedAt, { text: dictating.text.slice(dictatedAt, dictating.text.length - (draft.length - dictatedAt)), kind: null, heard: { settled: dictating.start - dictatedAt + dictate.live.settled } })
     : landed ? paintRange<Painted>(segments, landed.start + landed.from, landed.end, { settling: true })
     : segments;
+  /* A command opening the draft wears its mark in the first line's indent (`data-opens-command`). */
+  const lead = painted[0];
+  const opensCommand = lead?.kind === "slash" && !!slashCommands.find((c) => c.id === lead.text.slice(1).toLowerCase())?.icon;
   /* The caret rides the end of the words being heard, where it will be once they land, so landing
      moves nothing. */
   const heardEnd = dictating?.end ?? null;
@@ -1494,7 +1508,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             aria-hidden on the mirror: it is a duplicate of text the textarea already exposes. It is
             also where the app's caret reads its place (`data-caret-mirror`, caret.ts): laid out glyph
             for glyph like the textarea, a Range over the character beside the caret IS the caret. */}
-        <div ref={editorRef} className="composer-editor">
+        <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}>
           <div ref={hl} className="composer-highlight" aria-hidden="true" data-caret-mirror>
             {painted.map((s, i) => {
               if (s.heard) {
@@ -1513,10 +1527,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                  `@`, a picked element's `@[`, a link's `@[` with the app's own mark — and the
                  delimiters go transparent. The token keeps every character, so the mirror stays the
                  width of the textarea's text under it (the rule draft-format.ts states), and the
-                 eye sees a pill holding an icon and a name. The sigils are what give the pill its
-                 inside room: a run may not carry padding, but `@[` and `]` are glyph widths of their
-                 own, and the mark hangs in the first of them. A command keeps its `/` — that IS the
-                 mark of a command, and it is part of what was typed. */
+                 eye sees an icon and a name. A run may not carry padding, but `@[` and `]` are glyph
+                 widths of their own, and the mark hangs in the first of them. A command's `/` is too
+                 narrow to hold one, so its mark (the command's own, as the `/` list draws it) sits in
+                 an indent both layers give the first line: a command only ever opens the draft. */
               /* A named file wears its type, an app its own icon (the pointer of computer use until the
                  icon has arrived), and @mac the Apple mark — the special row, special in the text too. */
               const ref = s.kind === "element" && !link ? refOf(s.text) : null;
@@ -1524,7 +1538,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
               const icon = link ? LINK_SERVICE_META[link.service].icon
                 : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
                 : s.kind === "element" ? "target"
-                : s.kind === "mention" || s.kind === "mention-stale" ? (s.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles") : null;
+                : s.kind === "mention" || s.kind === "mention-stale" ? (s.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles")
+                : s.kind === "slash" ? slashCommands.find((c) => c.id === s.text.slice(1).toLowerCase())?.icon ?? null : null;
               const bracketed = s.kind === "element"; // `@[…]`, where a mention is a bare `@`
               const open = bracketed ? 2 : 1;
               const at = paintedStarts[i]!;
@@ -1753,7 +1768,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         <div className="understrip-end">
           {!hero && (draft.trim() || attachments.length > 0) && (
             <span className="chip-base ghost-chip composer-target" data-static title={session.title}>
-              <OnboardingIcon name="BubbleChat" size={14} />
+              {teammate ? <TeammateIcon icon={teammate.icon} size={16} lead={teammate.lead} className="composer-target-mark" /> : <OnboardingIcon name="BubbleChat" size={14} />}
               Sending to <b>{session.title}</b>
             </span>
           )}

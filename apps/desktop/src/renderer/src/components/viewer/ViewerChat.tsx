@@ -1,17 +1,19 @@
 import { basenameOf, isOpenablePath, isPlayablePath, mimeForPath, sessionModeOf, type SessionStatus } from "@realm/contracts";
-import { Icon } from "@realm/ui";
+import { Icon, TeammateIcon } from "@realm/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "../../panes/session/Composer";
 import { draftRun, draftSession as draftAsSession } from "../../panes/session/draft-run";
 import { Transcript } from "../../panes/session/Transcript";
 import { useMediaFiles } from "../../panes/session/media/use-media";
 import { FALLBACK_AGENT, useApp, type PickedAttachment } from "../../state/store";
+import { teammateOfHome } from "../../state/teammates-slice";
 import { VIEWER_SLOT, exchangeResults, exchangeStart, ownerOf, type ViewerFile, type ViewerState } from "../../state/viewer";
 import { ListRow } from "../ListRow";
 import { PopoverSurface } from "../Popover";
 import { AnswerInPlace } from "../AnswerInPlace";
 import { composeMarks, markedName } from "./markup";
 import { ViewerShowContext } from "./open";
+import { textViewFor } from "./ViewerText";
 
 const NO_ATTACHMENTS: PickedAttachment[] = [];
 const NOOP = () => {};
@@ -177,8 +179,8 @@ export function ViewerChat({ viewer, file, size, onSettled }: {
           // until it goes out there is nothing of this exchange's to draw.
           <p className="media-viewer-waiting">{owner ? `Your question goes to ${owner.title} when the turn it is on ends.` : "Your question goes out when the current turn ends."}</p>
         )}
-        <Composer compact session={session} status={status} gitInfo={null} hero={false} spaceName=""
-          placeholder={`Ask about ${name}, or ask for a change`}
+        <Composer compact unsaved={!owner} session={session} status={status} gitInfo={null} hero={false} spaceName=""
+          placeholder={textViewFor(file.path) === "markdown" ? `Ask about ${name} and where it came from, or ask for an edit` : `Ask about ${name}, or ask for a change`}
           onOpenDiff={NOOP} draft={draft} onDraftChange={(t) => setDraft(VIEWER_SLOT, t)}
           attachments={attachments}
           onAttachPick={() => run(() => attachFromPicker(VIEWER_SLOT))}
@@ -242,6 +244,7 @@ function TargetPicker({ viewer, file, ownerId, spaceName }: { viewer: ViewerStat
   const sessions = useApp((s) => s.sessions);
   const sessionSpace = useApp((s) => s.sessionSpace);
   const setViewerTarget = useApp((s) => s.setViewerTarget);
+  const mate = useApp((s) => (ownerId ? teammateOfHome(s.teammates, ownerId) : null));
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -268,7 +271,7 @@ function TargetPicker({ viewer, file, ownerId, spaceName }: { viewer: ViewerStat
     <>
       <button ref={button} type="button" className="media-viewer-target" aria-haspopup="menu" aria-expanded={open} data-hover={open || undefined}
         onClick={() => setOpen((o) => !o)} title="Where your question goes">
-        <Icon name="chat" size={14} />
+        {mate ? <TeammateIcon icon={mate.icon} size={16} lead={mate.lead} /> : <Icon name="chat" size={14} />}
         Sending to <b>{ownerId ? title(ownerId) : `New session in ${spaceName}`}</b>
         <Icon name="chevronDown" size={12} />
       </button>

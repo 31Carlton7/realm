@@ -40,7 +40,7 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
   // A page over the panes whose own rail has this column (components/page-nav.tsx). Its spaces stay
   // mounted underneath, hidden, so coming Back finds them as they were left.
   const pageNav = usePageNavHost();
-  const page = collapsed ? null : pageNav?.claimed ?? null;
+  const page = pageNav?.claimed ?? null;
   const hydrateSidebarPrefs = useApp((s) => s.hydrateSidebarPrefs);
   const run = useApp((s) => s.run);
   useEffect(() => { run(() => hydrateSidebarPrefs()); }, [hydrateSidebarPrefs, run]);

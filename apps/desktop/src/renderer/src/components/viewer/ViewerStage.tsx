@@ -42,6 +42,10 @@ export function ViewerStage({ file, gone, version, onBackdrop, onNatural }: {
   // Only a path the media scheme could serve is put to main as media — a PDF never reaches media:stat.
   const media = useMediaFile(isPlayablePath(file.path) ? file.path : null);
   const v = version === null ? "" : `?v=${version}`;
+  // The space whose folder a Markdown file may be edited in: the one it was made in, else the viewer's.
+  const spaceId = useApp((s) => file.from?.spaceId ?? s.viewer?.spaceId ?? s.activeSpaceId ?? null);
+  const toast = useApp((s) => s.toast);
+  const warn = useCallback((text: string) => { toast({ tone: "warning", text }); }, [toast]);
   if (gone) {
     return (
       <div className="media-viewer-stage" onClick={(e) => { if (e.target === e.currentTarget) onBackdrop(); }}>
@@ -64,7 +68,7 @@ export function ViewerStage({ file, gone, version, onBackdrop, onNatural }: {
   const picture = <DocumentPicture path={file.path} name={name} version={version} onBackdrop={onBackdrop} />;
   if (isGuidePath(file.path)) return <ViewerGuide path={file.path} version={version} fallback={picture} />;
   const text = textViewFor(file.path);
-  if (text) return <ViewerText path={file.path} view={text} version={version} onBackdrop={onBackdrop} fallback={picture} />;
+  if (text) return <ViewerText path={file.path} view={text} version={version} spaceId={spaceId} onWarn={warn} onBackdrop={onBackdrop} fallback={picture} />;
   return picture;
 }
 

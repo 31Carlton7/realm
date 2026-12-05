@@ -33,18 +33,23 @@ const grant = (sessionId: string, requestId: string) =>
   ({ seq: 1, sessionId, event: sessionEvent("permission_request", { requestId, toolName: COMPUTER_ACCESSIBILITY_CARD, input: {}, title: COMPUTER_ACCESSIBILITY_TITLE, suggestions: [] }) });
 
 /** Versed's "Build" waits on a command (the newer wait); Homework's "Schema" on a question. */
-async function mount(over: { popups?: boolean; events?: Record<string, ReturnType<typeof permit>[]> } = {}) {
+async function mount(over: { popups?: boolean; events?: Record<string, ReturnType<typeof permit>[]>; kid?: boolean } = {}) {
+  // "Polish", a sub-agent Lead started (a teammate's task session), with a row of its own in Versed.
+  const kid = over.kid ? { item: [item("i-polish", "s1", { kind: "session", refId: "polish", title: "Polish" })],
+    session: [session("polish", "s1", { title: "Polish", status: "waiting_permission", updatedAt: 20, agentKind: "claude", dispatchedBy: { kind: "agent_run", sessionId: "lead" } })] }
+    : { item: [], session: [] };
   const api = fakeApi({
     profiles: [profile("p1", "Work")],
     spaces: [space("s1", "p1", "Versed"), space("s2", "p1", "Homework")],
     items: {
-      s1: [item("i-lead", "s1", { kind: "session", refId: "lead", title: "Lead" }), item("i-build", "s1", { kind: "session", refId: "build", title: "Build" })],
+      s1: [item("i-lead", "s1", { kind: "session", refId: "lead", title: "Lead" }), item("i-build", "s1", { kind: "session", refId: "build", title: "Build" }), ...kid.item],
       s2: [item("i-schema", "s2", { kind: "session", refId: "schema", title: "Schema" })],
     },
     sessions: [
       session("lead", "s1", { title: "Lead" }),
       session("build", "s1", { title: "Build", status: "waiting_permission", updatedAt: 10, agentKind: "claude" }),
       session("schema", "s2", { title: "Schema", status: "waiting_permission", updatedAt: 5 }),
+      ...kid.session,
     ],
     sessionEvents: over.events ?? { build: [permit("build", "r1", "pnpm db:migrate --env staging")], schema: [asks("schema", "q1")] },
     settings: over.popups === false ? { "notifications.approvalPopups": false } : {},
@@ -96,6 +101,24 @@ describe("Approval popups", () => {
     expect(within(front).getAllByRole("button").map((b) => b.textContent)).toEqual(["Open"]);
     fireEvent.click(within(front).getByRole("button", { name: "Open" }));
     await waitFor(() => expect(store.getState().activeSpaceId).toBe("s2"));
+  });
+
+  it("shows a sub-agent's request while its lead is the session on screen", async () => {
+    // THE MUTANT: build the stack from Needs you's rows alone, which fold a sub-agent's wait into a
+    // count on its lead's row — and the request has no card anywhere until its lead's Agents tab opens.
+    const { api } = await mount({ kid: true, events: { polish: [permit("polish", "p1", "git push origin HEAD")], build: [], schema: [] } });
+    const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Run a command/ });
+    expect(front).toHaveTextContent("git push origin HEAD");
+    fireEvent.click(within(front).getByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(api.calls).toContain("respondPermission:polish:p1:allow"));
+  });
+
+  it("opens a sub-agent's question in its lead's Agents tab", async () => {
+    // THE MUTANT: Open revealing the sub-agent itself, which has no pane of its own to land on.
+    const { store } = await mount({ kid: true, events: { polish: [asks("polish", "q2")], build: [], schema: [] } });
+    const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Which database\?/ });
+    fireEvent.click(within(front).getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(store.getState().agentsShown.lead).toBe("polish"));
   });
 
   it("lets go on Escape and answers nothing", async () => {

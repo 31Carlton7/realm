@@ -25,6 +25,15 @@
     inset 0 0 0 0.5px rgb(255 255 255 / 0.06),
     0 0 0 0.5px rgb(0 0 0 / 0.3),
     0 1px 1.5px rgb(0 0 0 / 0.22);
+  /* The same bevel for a control the painter draws (controls.css): its ring and lit top edge are
+     strokes on the painted curve, and only the short fall stays a box-shadow. Two half-pixel
+     shadows either side of a fitted corner drew two edges that parted round the curve. */
+  --control-ring: rgb(0 0 0 / 0.45);
+  --control-light: rgb(255 255 255 / 0.09);
+  --control-drop: 0 1px 1.5px rgb(0 0 0 / 0.22);
+  --control-fill-ring: rgb(0 0 0 / 0.3);
+  --control-fill-light: rgb(255 255 255 / 0.2);
+  --control-fill-drop: 0 1px 1.5px rgb(0 0 0 / 0.22);
   --session-picture-tint: rgb(0 0 0 / 0.18);
   --tx-face: linear-gradient(rgb(255 255 255 / 0.025), rgb(255 255 255 / 0.025)), rgb(22 23 25 / 0.96);
   /* The same face with its ground made whole, for a transcript over a wall (main.css). */
@@ -118,6 +127,13 @@
   --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.22),
     inset 0 0 0 0.5px rgb(0 0 0 / 0.08),
     0 1px 1.5px rgb(0 0 0 / 0.08);
+  /* The painted ring is the outer and inner edges above as one stroke inside the curve. */
+  --control-ring: rgb(0 0 0 / 0.13);
+  --control-light: rgb(255 255 255 / 0.7);
+  --control-drop: 0 1px 1.5px rgb(0 0 0 / 0.05);
+  --control-fill-ring: rgb(0 0 0 / 0.08);
+  --control-fill-light: rgb(255 255 255 / 0.22);
+  --control-fill-drop: 0 1px 1.5px rgb(0 0 0 / 0.08);
   --session-picture-tint: rgb(255 255 255 / 0.55);
   --tx-face: linear-gradient(rgb(26 28 31 / 0.02), rgb(26 28 31 / 0.02)), rgb(255 255 255 / 0.96);
   --tx-face-solid: linear-gradient(rgb(26 28 31 / 0.02), rgb(26 28 31 / 0.02)), rgb(255 255 255);

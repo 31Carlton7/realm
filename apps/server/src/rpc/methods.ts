@@ -1059,6 +1059,8 @@ export function registerMethods(d: Deps): void {
   reg("documents.listInSpace", async (p) => ({ entries: await d.documents.listInRoot(d.documents.rootForSpace(p.spaceId), p.dir) }));
   reg("documents.read", (p) => d.documents.read(p.documentsId, p.path));
   reg("documents.write", (p) => d.documents.write(p.documentsId, p.path, p.text, p.baseHash));
+  reg("documents.readInSpace", (p) => d.documents.readInSpace(p.spaceId, p.path));
+  reg("documents.writeInSpace", (p) => d.documents.writeInSpace(p.spaceId, p.path, p.text, p.baseHash));
   reg("documents.createFile", (p) => d.documents.createFile(p.documentsId, p.path, p.kind, p.title));
   reg("documents.createFolder", (p) => d.documents.createFolder(p.documentsId, p.path));
   reg("documents.renameFile", (p) => d.documents.renameFile(p.documentsId, p.from, p.to));

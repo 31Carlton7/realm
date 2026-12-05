@@ -198,3 +198,38 @@ it.each([[10, 32], [14, 44], [28, 36], [28, 96]])(
       [width + ax, ay, width + bx, by, width + x, y]));
   },
 );
+
+/* A raised control's lit top edge (controls.css, `--sq-light`). As an inset box-shadow it was a
+   straight line that stopped dead where the corner began, beside a ring that followed the curve. */
+describe("the painter's lit top edge", () => {
+  const W = 120, H = 32, R = 10;
+
+  function paintLight(light: unknown) {
+    const { ctx, strokes } = recorder();
+    const stops: [number, string][] = [];
+    const grads: number[][] = [];
+    const styles: unknown[] = [];
+    const paint = { ...ctx, createLinearGradient: (...a: number[]) => { grads.push(a); return { addColorStop: (o: number, c: string) => stops.push([o, c]) }; } };
+    paint.stroke = function (this: typeof paint) { styles.push(this.strokeStyle); ctx.stroke(); };
+    loadPainter().paint(paint, { width: W, height: H }, props({
+      "--sq-light": light, "--sq-radius-top": { value: R }, "--sq-radius-bottom": { value: R },
+    }));
+    return { strokes, stops, grads, styles };
+  }
+
+  // THE mutants: the light stroked after the ring (it covers the ring's band), faded to `transparent`
+  // (it greys on the way out), or drawn when the control asked for none.
+  it("strokes the closed curve under the ring, fading from the colour to the same colour at no alpha by the corner's end", () => {
+    const { strokes, stops, grads, styles } = paintLight("rgba(255, 255, 255, 0.09)");
+    expect(strokes).toHaveLength(2);
+    expect(typeof styles[0]).toBe("object");
+    expect(styles[1]).toBe("#ffffff14");
+    expect(strokes[0]!.closed).toBe(true);
+    expect(stops).toEqual([[0, "rgba(255, 255, 255, 0.09)"], [1, "rgba(255, 255, 255, 0)"]]);
+    expect(grads[0]).toEqual([0, 0, 0, R * 1.6]);
+  });
+
+  it("draws nothing for a clear or missing light", () => {
+    for (const light of ["rgba(0, 0, 0, 0)", undefined, "transparent"]) expect(paintLight(light).strokes, String(light)).toHaveLength(1);
+  });
+});

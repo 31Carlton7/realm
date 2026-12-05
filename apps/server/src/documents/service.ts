@@ -331,6 +331,28 @@ export class DocumentService {
     return outcome;
   }
 
+  /** A file under the space's folder by its absolute path (`documents.readInSpace`). */
+  async readInSpace(spaceId: string, path: string): Promise<{ text: string; hash: string }> {
+    const abs = this.inSpaceFolder(spaceId, path);
+    const r = await readDocument(abs, { refuseBinary: true });
+    this.watcher.noteWrite(abs, r.hash);
+    return r;
+  }
+
+  async writeInSpace(spaceId: string, path: string, text: string, baseHash: string | null): Promise<WriteOutcome> {
+    const abs = this.inSpaceFolder(spaceId, path);
+    const outcome = await writeDocument(abs, text, baseHash);
+    if (outcome.ok) this.watcher.noteWrite(abs, outcome.hash);
+    return outcome;
+  }
+
+  private inSpaceFolder(spaceId: string, path: string): string {
+    const root = this.rootForSpace(spaceId);
+    const rel = isAbsolute(path) ? relInRoot(root, path) : null;
+    if (rel === null) throw new RpcError("BAD_PATH", `not a file in the space's folder: ${path}`);
+    return resolveInRoot(root, rel);
+  }
+
   /**
    * Rename a document and carry its tab with it.
    *
