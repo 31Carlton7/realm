@@ -1,11 +1,10 @@
-import { MCP_SECRET_STORAGE_NOTE, MCP_SERVER_NAME_MAX, SYSTEM_BROWSER_FRAME, McpServerNameSchema, mcpSupportNote, type AgentKind, type McpServer, type McpServerStatus, type McpTransport } from "@realm/contracts";
+import { MCP_SECRET_STORAGE_NOTE, MCP_SERVER_NAME_MAX, SYSTEM_BROWSER_FRAME, McpServerNameSchema, type McpServer, type McpServerStatus, type McpTransport } from "@realm/contracts";
 import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "@realm/ui";
 import { McpSignInSheet } from "./McpSignInSheet";
 import { useApp, type McpTestResult } from "../../state/store";
-import { Sheet } from "../Sheet";
 import { Radio } from "../Radio";
-import { MoveScopeConfirm, ScopeGroups } from "../scoped/ScopeGroups";
+import { MoveScopeConfirm } from "../scoped/ScopeGroups";
 
 /** The hub's PUSHED state, worded honestly: `idle` means the hub has never dialed this server — it
  *  says nothing about health, so the dot must not imply any was checked (W4's "not checked" rule). */
@@ -16,7 +15,6 @@ const STATUS_LABEL: Record<McpServerStatus, string> = {
  *  Retry is the one-click fix (it reconnects AND silently refreshes OAuth). The breaker also closes by
  *  itself once the server answers again, so the copy says that a wait is all it needs too. */
 const CIRCUIT_OPEN_COPY = "This server's connection keeps failing. Realm tries it again on its own after a short wait; Retry tries now and refreshes the connection.";
-const isAcpKind = (k: AgentKind) => k.startsWith("acp:");
 /** How long a Test waits before it says the server is still starting, and offers to stop. Most
  *  servers answer well inside it; a first `npx -y` or `uvx` run is downloading the server first. */
 export const MCP_STILL_STARTING_MS = 4_000;
@@ -25,149 +23,6 @@ export const MCP_STILL_STARTING_MS = 4_000;
  *  named (never their values, which Realm never receives back) so touching this section is an honest
  *  "replace everything below" rather than a merge nobody can verify. */
 type SecretRow = { key: string; value: string };
-
-/**
- * MCP servers, auth and per-space/per-tool policy — the **Connections** tab of the space page (born
- * in Plan 8 W5's settings sheet, promoted with it in Plan 12 W3), following the sibling panels'
- * idiom (`useApp`, `run()`, a `form settings-panel` root wrapping `.field` sections).
- *
- * Every state here has to say something, per the plan's honesty rule: a server with no cached tools
- * names the action that would get it some; a blocked circuit names its own fix; a secret field never
- * lets the user forget where the value is going.
- */
-export function McpSection({ spaceId, titled = true }: { spaceId: string; titled?: boolean }) {
-  const servers = useApp((s) => s.mcpServers);
-  const sessions = useApp((s) => s.sessions);
-  const refreshMcpServers = useApp((s) => s.refreshMcpServers);
-  const clearMcpServers = useApp((s) => s.clearMcpServers);
-  const openActivity = useApp((s) => s.openActivity);
-  const run = useApp((s) => s.run);
-  const [adding, setAdding] = useState(false);
-
-  // Fetch on mount — since Plan 12 W3 that means the space page's Connections tab being shown.
-  // Clearing first is deliberate — without it, opening Connections for a different space would flash
-  // the PREVIOUS space's server rows (and a stale tools error that belongs to a server not even shown
-  // here) until the fetch lands. `clearMcpServers(spaceId)` also records which space's panel is
-  // mounted (the store's guard against slow responses and `mcp.changed` refetches landing elsewhere);
-  // the cleanup un-records it.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- run/refreshMcpServers/clearMcpServers are stable store actions
-  useEffect(() => {
-    clearMcpServers(spaceId); run(() => refreshMcpServers(spaceId));
-    return () => clearMcpServers(null);
-  }, [spaceId]);
-
-  // Same idiom as EnvironmentList's checkout list: this state only ever holds the active space's data,
-  // so a Connections tab shown for a non-active space would show nothing here either — an existing,
-  // accepted limitation of how `sessions`/`environments` are scoped, not something this section invents.
-  const agentKinds = [...new Set(Object.values(sessions).filter((s) => s.spaceId === spaceId).map((s) => s.agentKind))].sort();
-
-  return (
-    <div className="form settings-panel">
-      <div className="field">
-        <div className="mcp-section-head">
-          {/* Untitled where the page's own head already says "MCP servers". */}
-          {titled && <span>MCP servers</span>}
-          {/* Activity is still a sheet; it opens OVER the page (one sheet slot, ruling 4). */}
-          <button type="button" className="btn-quiet" onClick={() => run(() => openActivity())}>Activity</button>
-        </div>
-        {servers.length === 0
-          ? <p className="env-empty">No MCP servers yet — add one to give this space's agents tools.</p>
-          : (
-            // W4: the shared scope grouping — the same "This space" / "From <profile>" / "Everywhere"
-            // sections the Library renders, over the same rows this list always held.
-            <ScopeGroups listClassName="env-list"
-              entries={servers.map((s) => ({ key: s.id, scope: s.scope, row: <McpServerRow key={s.id} spaceId={spaceId} server={s} /> }))} />
-          )}
-        {/* The form is a MODAL, not a block that unfolds in place.
-            Adding a server is a real sequence — a name, a transport, a url or a command, headers,
-            secrets — and it sat open in the middle of the page as if it were one more row. In a
-            sheet it is a thing you start and finish, and the list behind it stops jumping by four
-            hundred pixels every time someone presses the button. */}
-        <div className="form-actions" style={{ justifyContent: "flex-start" }}>
-          <button type="button" className="btn" onClick={() => setAdding(true)}>
-            <Icon name="add" size={14} /> Add server
-          </button>
-        </div>
-        {adding && (
-          <Sheet title="Add an MCP server" onClose={() => setAdding(false)} width={560}>
-            <McpServerForm spaceId={spaceId} onDone={() => setAdding(false)} />
-          </Sheet>
-        )}
-        <RealmProviders spaceId={spaceId} />
-        <SignInSwitch spaceId={spaceId} />
-        {agentKinds.length > 0 && (
-          <ul className="mcp-agent-notes">
-            {agentKinds.map((k) => (
-              <li key={k} className="muted">
-                {mcpSupportNote(k)}
-                {isAcpKind(k) ? " A build without http MCP support gets no tools." : ""}
-              </li>
-            ))}
-          </ul>
-        )}
-        {/* W5's rule, kept over ours: the storage disclosure is a property of the servers this tab
-            already lists, not only of a form that happens to be open — so it is on screen whenever the
-            tab is, and the copy at each secret field (SecretsFields) is in addition to it, not instead. */}
-        <p className="settings-note">{MCP_SECRET_STORAGE_NOTE}</p>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Realm-native gateway toolsets (`realm-browser`, `realm-agent`), rendered as rows like the servers
- * above but honestly different: no status dot (they are in-process — there is no connection to have
- * checked), no editor, no scope moves (they are code, not config — the same in every profile), just
- * this space's switch.
- *
- * The rows are built from whatever the gateway reports, so a provider added in app.ts appears here
- * without a line of work — which is also why the hint below does not say "on by default" flatly any
- * more. Three of them are not: `realm-computer`, `realm-vm` and `realm-app` start off, and the hint
- * names the property they share rather than listing them, so it stays true as the list grows.
- *
- * The switch is what the space ASKED for. A provider that needs something this Mac may not have —
- * the simulator tools, without Xcode or Android Studio — also reports what HAPPENED (`offered`), and
- * where the two differ the row shows that instead of a switch claiming otherwise.
- */
-function RealmProviders({ spaceId }: { spaceId: string }) {
-  const providers = useApp((s) => s.mcpProviders);
-  const setMcpProviderEnabled = useApp((s) => s.setMcpProviderEnabled);
-  const run = useApp((s) => s.run);
-  if (providers.length === 0) return null;
-  return (
-    <div className="field">
-      <span>Realm's own tools</span>
-      <p className="settings-hint">Built into Realm and served through the same gateway — they run under Realm's own permission flow, not as a process you configured. The switch is this space's. Most are on by default; the ones that reach outside a pane Realm made — other Mac apps, another machine, Realm's own interface — start off.</p>
-      <ul className="env-list">
-        {providers.map((p) => (
-          <li key={p.name} className="env-row mcp-row">
-            <div className="env-main">
-              <span className="env-name">{p.name}</span>
-              <span className="env-kind">Built-in</span>
-            </div>
-            <div className="env-actions">
-              {p.offered === true ? (
-                <input type="checkbox" role="switch" className="switch" aria-label={`Provider ${p.name} in this space`} checked={p.enabled}
-                  onChange={(e) => run(() => setMcpProviderEnabled(spaceId, p.name, e.target.checked))} />
-              ) : (
-                /* What actually happened, where the switch would be. A switch here reads as on over
-                   tools that do nothing on this Mac, so the row says why instead — and tells the two
-                   reasons apart, because one resolves itself in a moment and the other waits on an
-                   install. The space's choice is kept either way; the switch comes back as it was.
-                   Dim text rather than a warning pill: on a Mac that will never have Xcode this row
-                   says it on every visit, and that is a fact about the Mac, not a fault in Realm. */
-                <span className="mcp-provider-state" data-state={p.offered === null ? "checking" : "missing"}
-                  title={p.offered === false ? `This space's switch is kept, and comes back as it was once ${p.needs ?? "what it needs"} is on this Mac.` : undefined}>
-                  {p.offered === null ? "Checking…" : p.needs ? `Needs ${p.needs}` : "Not available on this Mac"}
-                </span>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 export function McpServerRow({ spaceId, server }: { spaceId: string; server: McpServer }) {
   const run = useApp((s) => s.run);
@@ -619,57 +474,3 @@ const CONNECTED_VIA: Record<NonNullable<McpServer["oauthVia"]>, string> = {
   device: "Connected with a code entered on GitHub.",
   token: "Connected with a pasted token.",
 };
-
-/**
- * Whether Realm may finish a sign-in it started — including the click on Authorize.
- *
- * Here rather than in Settings because it is a per-SPACE decision, and this panel is the one surface
- * that already mounts for a single space; an app-level page would have to grow a space picker to ask
- * a question this tab already knows the answer to.
- *
- * Off is the real default and the copy says what off MEANS, because a switch whose label only
- * describes the on state leaves a reader guessing whether the feature works at all without it. It
- * does: Realm opens the terminal, runs the login, and puts the consent page in front of them either
- * way. The switch decides only who presses the button.
- */
-function SignInSwitch({ spaceId }: { spaceId: string }) {
-  const spaceSignInEnabled = useApp((s) => s.spaceSignInEnabled);
-  const setSpaceSignInEnabled = useApp((s) => s.setSpaceSignInEnabled);
-  const run = useApp((s) => s.run);
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-
-  // Loaded per space, for the reason the store action gives. Null until it lands: rendering a switch
-  // as OFF while its real value is still in flight is a claim about a permission, and it would flip
-  // under the pointer a moment later.
-  useEffect(() => {
-    let live = true;
-    void spaceSignInEnabled(spaceId).then((v) => { if (live) setEnabled(v); }).catch(() => { if (live) setEnabled(false); });
-    return () => { live = false; };
-  }, [spaceId, spaceSignInEnabled]);
-
-  if (enabled === null) return null;
-  return (
-    <div className="field">
-      <span>Approve agent CLI logins</span>
-      <p className="settings-hint">
-        When an agent CLI is signed out, Realm can open a terminal, run its login command and open the
-        sign-in page in a pane. It stops there: approving the sign-in is yours. Turn this on and Realm
-        will also press Approve — but only on the page it opened, from a login it started itself, for
-        a few minutes.
-      </p>
-      <label className="mcp-switch-row">
-        Approve logins Realm started
-        <input type="checkbox" role="switch" className="switch" aria-label="Approve agent CLI logins in this space"
-          checked={enabled}
-          onChange={(e) => {
-            const next = e.target.checked;
-            setEnabled(next); // answer the gesture now; the write is the slow part
-            run(async () => {
-              try { await setSpaceSignInEnabled(spaceId, next); }
-              catch (err) { setEnabled(!next); throw err; } // put the switch back rather than lie
-            });
-          }} />
-      </label>
-    </div>
-  );
-}
