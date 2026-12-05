@@ -5292,6 +5292,34 @@ describe("the model picker's light and its fast-mode moment", () => {
     expect(bodiesFor(".model-picker .track .glow").join(" ")).toContain("opacity: 0");
   });
 
+  it("keeps Ultra at full brightness: nothing of it fades in and out on a loop", () => {
+    /* The owner, 12-04: the Ultra rainbow blinked. THE MUTANT: any Ultra layer given back a loop that
+       moves opacity (the throb, the bolt's flicker). Hue may cycle and things may turn; brightness holds. */
+    const fades = new Set([...css.matchAll(/@keyframes ([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].filter((m) => /opacity/.test(m[2]!)).map((m) => m[1]!));
+    expect(fades).toContain("rl-fx-throb");
+    const ultra = RULES.filter((r) => r.selectors.some((s) => /lv-ultra|\.ultra\b|\.rglow|\.rim::before|\.rainbow-text|\.bolt\.rb/.test(s) && !s.startsWith(":root[data-quiet]")));
+    expect(ultra.length).toBeGreaterThan(5);
+    for (const r of ultra) for (const name of r.body.match(/rl-[\w-]+/g) ?? []) expect(fades.has(name), `${r.selectors[0]}: ${name}`).toBe(false);
+  });
+
+  it("stops a level's own loops when the knob leaves it", () => {
+    // THE MUTANT: the swirls of Max or the rim of Ultra left turning under opacity 0 at Medium.
+    for (const sel of [".model-picker .track:not(.lv-max) .l-max i", ".model-picker .track:not(.lv-ultra) .k-rim::before"])
+      expect(bodiesFor(sel).join(" "), sel).toContain("animation-play-state: paused");
+  });
+
+  it("sets the prompter's model chip on a fill, never a ring", () => {
+    // The owner, 12-04 (49): "instead of using a border … just change the background colour".
+    const lifted = '.composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip';
+    expect(bodiesFor(lifted).join(" ")).toContain("--fill: var(--model-chip-fill)");
+    const on = bodiesFor(`${lifted}:not([data-static]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible))`).join(" ");
+    expect(on).toContain("--fill: var(--model-chip-fill-on)");
+    expect(on).toContain("box-shadow: none");
+    expect(bodiesFor(".model-chip").join(" ")).toContain("--model-chip-fill: var(--fill-2); --model-chip-fill-on: var(--fill-3)");
+    // Max keeps its breathing glow and loses the hairline ring inside it.
+    expect(bodiesFor(".model-chip.max::before").join(" ")).not.toContain("inset 0 0 0");
+  });
+
   it("plays the fast-mode moment once, on the ladder, and never as a loop", () => {
     // A moment that looped would be the decorative pulsing §6 forbids; one off the ladder would be a
     // duration of its own (the motion ladder above).
