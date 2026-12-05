@@ -91,7 +91,9 @@ jobs:
 
   # Tests of macOS-only behaviour (Seatbelt, the Dock, sips, /tmp's symlink) skip off the Mac and run
   # in the macOS shards below. Two workers, as on the Mac's three cores: the suite's waits were tuned
-  # there, and a third worker on Linux's four timed out tests that pass on their own.
+  # there, and a third worker on Linux's four timed out tests that pass on their own. A test may take
+  # 15 s rather than 5: a shared runner stalls now and then, and git-heavy tests that take 1 s went
+  # past 5 s there.
   test-linux:
     name: Test (Linux ${{ matrix.shard }}/6)
     needs: changes
@@ -107,7 +109,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
-      - run: pnpm vitest run --shard=${{ matrix.shard }}/6 --maxWorkers=2
+      - run: pnpm vitest run --shard=${{ matrix.shard }}/6 --maxWorkers=2 --testTimeout=15000
 
   test:
     name: Test (macOS ${{ matrix.shard }}/4)
