@@ -53,6 +53,19 @@ describe("the prompter's rich-text mirror", () => {
     expect(painted()).toEqual([["ch-slash", "/goal"]]);
   });
 
+  /* The command's mark sits in a first-line indent both layers take, keyed off this attribute; a
+     draft that opens with anything else keeps its first line where the rest start. */
+  it("indents the first line only while a command opens the draft", async () => {
+    await mount();
+    const editor = () => document.querySelector(".composer-editor")!;
+    type("/goal ship it");
+    expect(editor()).toHaveAttribute("data-opens-command");
+    type("ship /goal it");
+    expect(editor()).not.toHaveAttribute("data-opens-command");
+    type("@mac ship it");
+    expect(editor()).not.toHaveAttribute("data-opens-command");
+  });
+
   it("paints links and live mentions, and reproduces the draft exactly", async () => {
     await mount();
     type("https://piazza.com/usc\n\nyou can use @mac for this");

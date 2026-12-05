@@ -674,9 +674,14 @@
 .ch-mention-stale { --chip-ink: var(--orange); --chip-tone: var(--orange); --chip-tint: var(--orange-tint); --chip-dx: 0.75px; --chip-mark-x: 0.75px;
   text-decoration: underline dotted; text-underline-offset: 2px; }
 :is(.ch-mention, .ch-mention-stale, .ch-element, .ch-slash) .chip-sigil { color: transparent; }
-/* A command's `/` is narrower than its mark, so the mark hangs from the slash's right edge into the
-   box's inset (a command only ever opens the draft). */
-.ch-slash { --chip-mark-x: auto; --chip-mark-end: 3px; }
+/* A command's `/` is narrower than its mark. A command only ever opens the draft, so both layers
+   indent the first line and the mark sits in that room, starting where every other line does. The
+   indent is the mark and the 3px before the name, less the slash the name already sits after. On
+   BOTH layers or on neither: an indent on one alone moves every glyph of the first line off the
+   caret. */
+.composer-editor { --command-indent: calc(15px - 0.3em); }
+.composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input) { text-indent: var(--command-indent); }
+.ch-slash { --chip-mark-x: calc(-1 * var(--command-indent)); }
 /* Selected whole — a click on it, or a range that is exactly it. The textarea's own selection steps
    aside for that range (`.composer-input[data-chip-selected]`), and the chip lights in its own shape:
    a deeper tint, and the bright ink, which is what keeps the name legible on it. Only while the
@@ -696,7 +701,7 @@
    is kept exactly as the textarea keeps it. */
 .chip-sigil { position: relative; }
 .chip-lead { text-wrap-mode: nowrap; }
-.chip-sigil > .chip-mark { position: absolute; left: var(--chip-mark-x, 1px); right: var(--chip-mark-end, auto); top: 50%; translate: 0 -50%; pointer-events: none; color: var(--chip-ink); }
+.chip-sigil > .chip-mark { position: absolute; left: var(--chip-mark-x, 1px); top: 50%; translate: 0 -50%; pointer-events: none; color: var(--chip-ink); }
 /* A hovered chip's mark gives its place to the × (`.chip-remove`, a button over the textarea, since
    the mirror takes no pointer events): at once, as a hover arrives, and back on the shared swap's
    rung when the pointer lets go (`.icon-swap`'s transition list carries the mark). */

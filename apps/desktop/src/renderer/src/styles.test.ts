@@ -1060,6 +1060,25 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(RULES.find((r) => r.selectors.includes(".icon-swap > *"))!.selectors).toContain(".chip-sigil > .chip-mark");
   });
 
+  it("a command's mark starts where the text does — in an indent both layers share, never in the padding", () => {
+    /* after-chips-light.png: `/goal`'s mark hung from the slash's right edge out into the box's inset,
+       10px left of the wrapped line under it and nearly on the card's edge. The mark now sits in a
+       first-line indent, anchored to the line's start. THE mutants: the mark anchored from the slash's
+       right edge again, an indent on one layer alone (the first line slides off the caret), or a
+       mark pulled left past its sigil by any other means. */
+    expect(bodiesFor(".ch-slash").join(" ")).toContain("--chip-mark-x: calc(-1 * var(--command-indent))");
+    expect(bodiesFor(".composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input)").join(" "))
+      .toContain("text-indent: var(--command-indent)");
+    for (const { selectors, body } of RULES) {
+      if (/text-indent/.test(body)) expect(selectors, body).toEqual([".composer-editor[data-opens-command] > :is(.composer-highlight, .composer-input)"]);
+      if (selectors.some((sel) => /chip-mark|\.ch-/.test(sel))) {
+        expect(body, selectors.join(", ")).not.toMatch(/(^|;)\s*(right|margin(-left)?|translate|transform):\s*-/);
+        expect(body, selectors.join(", ")).not.toMatch(/(^|;)\s*right:|--chip-mark-end/);
+        for (const [, x] of body.matchAll(/--chip-mark-x:\s*([^;]+)/g)) expect(x === "calc(-1 * var(--command-indent))" || !x!.trim().startsWith("-"), x).toBe(true);
+      }
+    }
+  });
+
   it("a chip's sigil is never an atomic inline — the mirror may not wrap where the textarea cannot", () => {
     /* An inline-block is an atomic inline, and the line breaker may break on either side of one. The
        textarea reads `@mac` as one word and moves it to the next line whole; a mirror whose `@` was an

@@ -943,6 +943,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     ? spliceRun<Painted>(segments, dictatedAt, { text: dictating.text.slice(dictatedAt, dictating.text.length - (draft.length - dictatedAt)), kind: null, heard: { settled: dictating.start - dictatedAt + dictate.live.settled } })
     : landed ? paintRange<Painted>(segments, landed.start + landed.from, landed.end, { settling: true })
     : segments;
+  /* A command opening the draft wears its mark in the first line's indent (`data-opens-command`). */
+  const lead = painted[0];
+  const opensCommand = lead?.kind === "slash" && !!slashCommands.find((c) => c.id === lead.text.slice(1).toLowerCase())?.icon;
   /* The caret rides the end of the words being heard, where it will be once they land, so landing
      moves nothing. */
   const heardEnd = dictating?.end ?? null;
@@ -1505,7 +1508,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             aria-hidden on the mirror: it is a duplicate of text the textarea already exposes. It is
             also where the app's caret reads its place (`data-caret-mirror`, caret.ts): laid out glyph
             for glyph like the textarea, a Range over the character beside the caret IS the caret. */}
-        <div ref={editorRef} className="composer-editor">
+        <div ref={editorRef} className="composer-editor" data-opens-command={opensCommand || undefined}>
           <div ref={hl} className="composer-highlight" aria-hidden="true" data-caret-mirror>
             {painted.map((s, i) => {
               if (s.heard) {
@@ -1526,9 +1529,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                  width of the textarea's text under it (the rule draft-format.ts states), and the
                  eye sees an icon and a name. A run may not carry padding, but `@[` and `]` are glyph
                  widths of their own, and the mark hangs in the first of them. A command's `/` is too
-                 narrow to hold one, so its mark (the command's own, as the `/` list draws it) hangs
-                 from the slash's right edge out into the box's inset: a command only ever opens the
-                 draft, so there is always room to its left. */
+                 narrow to hold one, so its mark (the command's own, as the `/` list draws it) sits in
+                 an indent both layers give the first line: a command only ever opens the draft. */
               /* A named file wears its type, an app its own icon (the pointer of computer use until the
                  icon has arrived), and @mac the Apple mark — the special row, special in the text too. */
               const ref = s.kind === "element" && !link ? refOf(s.text) : null;
