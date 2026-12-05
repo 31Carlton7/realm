@@ -1916,10 +1916,13 @@ describe("Plan 9 W1 — the BUI bridge", () => {
 
   it("keeps a message's actions on their own row while a sub-agent wait sits under it", () => {
     /* Laid out absolutely, the hovered copy and thumbs came up over "Waiting on 1 sub-agent" (the
-       owner, 12-04). THE mutant: any rule under the wait taking the actions out of flow again. */
+       owner, 12-04). They may lie over the turn's quiet timing line, which has room for them, and over
+       nothing else. THE mutant: a rule under the wait taking them out of flow without that line after. */
     const waiting = RULES.filter((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")));
     expect(waiting.length).toBeGreaterThan(0);
-    for (const rule of waiting) expect(rule.body).not.toMatch(/position:\s*(absolute|fixed)/);
+    for (const rule of waiting.filter((r) => /position:\s*(absolute|fixed)/.test(r.body))) {
+      for (const sel of partsOf(rule).filter((s) => s.includes(".msg-actions"))) expect(sel).toContain(".msg-assistant-row:has(+ .msg-run[data-quiet])");
+    }
   });
 
   it("aligns the page navigation headers under the title bar", () => {
