@@ -288,9 +288,11 @@ async function main() {
   const BRIEF = "Add the font-size picker beside the theme";
   const { childId: mate } = await api.call("delegation.addTeammate", { sessionId: lead, brief: BRIEF });
   await idle(mate);
-  const mateTab = `[...document.querySelectorAll('.subagent-switch-tab')].find((t) => (t.getAttribute('aria-label') ?? t.textContent).startsWith('Add the font-size picker'))`;
-  await until(() => evalIn(c, `!!${mateTab}`), 15_000, "the teammate's tab");
-  await evalIn(c, `(() => { ${mateTab}.click(); return true; })()`);
+  // Opened from its sidebar row, the other way in to the one viewer.
+  const mateRow = `[...document.querySelectorAll('.sb-subagent-row')].find((r) => (r.getAttribute('aria-label') ?? '').startsWith('Add the font-size picker'))`;
+  await until(() => evalIn(c, `!!${mateRow}`), 15_000, "the teammate's row");
+  await evalIn(c, `(() => { ${mateRow}.click(); return true; })()`);
+  await until(() => evalIn(c, `/font-size/.test(document.querySelector('.subagent-view-title')?.textContent ?? '')`), 10_000, "the teammate in the viewer");
   const brief = await until(() => evalIn(c, `document.querySelector('.subagent-view .subagent-view-brief')?.textContent ?? null`), 10_000, "the teammate's brief").catch(() => null);
   note("brief", brief);
   check("a teammate's brief shows only what was written", (brief ?? "").includes(BRIEF) && !/Joining as a teammate|no conversation yet|added you to it/.test(brief ?? ""), brief);
