@@ -81,8 +81,7 @@ export class GcpProvider implements CloudProvider {
 
   async create(name: string, spec: CloudHostSpec): Promise<CreatedHost> {
     const project = this.chosenProject();
-    // The first zone of the region: every Compute Engine region has an `-a`… except a few, none of
-    // which Realm offers.
+    // The region's `-a` zone. us-central1, the only region Realm offers, has one.
     const zone = `${spec.region}-a`;
     const metadata = ["enable-oslogin=TRUE", ...(spec.idleStopMinutes === null ? [] : [`realm-idle-stop-minutes=${spec.idleStopMinutes}`])];
     await this.run([
