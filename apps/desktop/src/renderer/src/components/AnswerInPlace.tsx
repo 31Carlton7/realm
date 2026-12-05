@@ -1,9 +1,11 @@
 import { Icon } from "@realm/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Markdown } from "../panes/session/Markdown";
 import type { Block } from "../panes/session/transcript-model";
 import { formatDuration } from "../panes/session/tool-group";
 import { useApp } from "../state/store";
 import { bandOf } from "../state/viewer";
+import { useDissolve } from "./ScrollFades";
 import { Spinner } from "./Spinner";
 
 /**
@@ -13,12 +15,12 @@ import { Spinner } from "./Spinner";
 export type AnswerHome = "kept" | "unsaved" | "saved";
 
 /**
- * A question asked from a surface that is not a session, such as the media viewer, answered on that
- * surface as one raised card over its prompter (30-image-viewer). Nothing here leaves the surface on
- * its own: going to the session is a button, and a question that made its own session says it is not
- * saved and offers the two ways to keep it, saving it and staying or opening it.
+ * A question asked from a surface that is not a session, such as the media viewer or the code review
+ * page, answered on that surface as one raised card over its prompter (30-image-viewer). Nothing here
+ * leaves the surface on its own: going to the session is a button, and a question that made its own
+ * session says it is not saved and offers the two ways to keep it, saving it and staying or opening it.
  */
-export function AnswerInPlace({ blocks, busy, home, onSave, onOpen }: {
+export function AnswerInPlace({ blocks, busy, home, onSave, onOpen, unsavedNote = "Not saved. Closing this discards it." }: {
   /** The exchange: the surface's own part of the session's transcript, from its first question. */
   blocks: readonly Block[];
   busy: boolean;
@@ -27,10 +29,15 @@ export function AnswerInPlace({ blocks, busy, home, onSave, onOpen }: {
   onSave: () => void;
   /** Go to the session, keeping it first when it is unsaved. */
   onOpen: () => void;
+  /** What becomes of an unsaved exchange when the surface goes away. */
+  unsavedNote?: string;
 }) {
   const band = useMemo(() => bandOf(blocks, busy), [blocks, busy]);
   const initial = useApp((s) => s.userName.trim().charAt(0).toUpperCase() || "Y");
   const [now, setNow] = useState(() => Date.now());
+  // A long answer scrolls inside the card, which stays no taller than the surface leaves it room for.
+  const answer = useRef<HTMLDivElement>(null);
+  useDissolve(answer);
   useEffect(() => {
     if (!busy) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -58,8 +65,8 @@ export function AnswerInPlace({ blocks, busy, home, onSave, onOpen }: {
           </button>
         </span>
       </div>
-      {!busy && band.answer && <div className="answer-band-answer">{band.answer}</div>}
-      {home === "unsaved" && !busy && <div className="answer-band-note">Not saved. Closing this discards it.</div>}
+      {!busy && band.answer && <div ref={answer} className="answer-band-answer"><Markdown text={band.answer} /></div>}
+      {home === "unsaved" && !busy && <div className="answer-band-note">{unsavedNote}</div>}
     </div>
   );
 }

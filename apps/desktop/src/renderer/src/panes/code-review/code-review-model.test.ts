@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Finding, PrDetail, PrFile, PrSummary } from "@realm/contracts";
 import type { AgentProbe } from "../../state/store";
 import {
-  EMPTY_DRAFT, age, ago, appendPage, canSubmit, checksFact, dropComment, isKept, isOwnRequest, keepFinding, keepSummary, mergeFact,
+  EMPTY_DRAFT, age, ago, appendPage, canSubmit, checksFact, dropComment, isKept, isOwnRequest, keepFinding, keepSummary, latestExchange, mergeFact,
   postsLine, readQuery, reviewBlocked, reviewPayload, reviewRun, reviewerCatalog, reviewerRows,
 } from "./code-review-model";
 import { fileTree, filterFiles, treeRows } from "./file-tree";
@@ -194,5 +194,17 @@ describe("the file tree", () => {
   it("filters on every word of the query, anywhere in the path", () => {
     expect(filterFiles(files, "VIEWS b.d").map((x) => x.path)).toEqual(["lib/src/ui/views/b.dart"]);
     expect(filterFiles(files, "  ")).toHaveLength(5);
+  });
+});
+
+describe("the answer card's exchange", () => {
+  const user = (text: string, ts: number) => ({ kind: "user" as const, text, ts });
+  const said = (text: string, ts: number) => ({ kind: "assistant" as const, text, ts }) as never;
+  it("is the latest question and what came after it, in the person's own words", () => {
+    // THE MUTANTS: the first question instead of the last, or the request's lead line left on.
+    const blocks = [user("About pull request acme/widgets#42 (attached): What does it change?", 1), said("The tokenizer.", 2), user("And the tests?", 3), said("Two new ones.", 4)];
+    expect(latestExchange(blocks)).toEqual([user("And the tests?", 3), said("Two new ones.", 4)]);
+    expect(latestExchange(blocks.slice(0, 2))[0]).toEqual(user("What does it change?", 1));
+    expect(latestExchange([])).toEqual([]);
   });
 });

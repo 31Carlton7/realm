@@ -1225,7 +1225,7 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.review", (p) => d.codeReview.review(p));
   reg("codeReview.reviewGet", (p) => ({ review: d.codeReview.reviewOf(p.ref) }));
   reg("codeReview.places", async (p) => ({ places: await d.codeReview.places(p.profileId) }));
-  reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null }; });
+  reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null, kept: t?.kept ?? false }; });
   reg("codeReview.ask", (p) => d.codeReview.ask(p));
   reg("delegation.running", (p) => ({ running: d.delegation.liveRuns(p.sessionId), groups: d.sessions.deferredGroups(p.sessionId) }));
   reg("delegation.retry", (p) => { d.sessions.retryDeferredReports(p.sessionId, p.groupId); return { ok: true as const }; });
