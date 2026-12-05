@@ -94,6 +94,13 @@ describe("Engines tab", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Engines" }));
     return mounted;
   };
+  /** An engine's tile opens its sheet, which holds the commands, the reasons and the accounts. */
+  const open = async (name: RegExp) => {
+    const tile = await screen.findByRole("listitem", { name });
+    fireEvent.click(within(tile).getByRole("button"));
+    const sheet = screen.getByRole("dialog");
+    return { tile, sheet };
+  };
 
   it("mounting rides both caches; Check for updates FORCES both (the named mutant: a cached answer shown as fresh)", async () => {
     // Two halves of one row: only the probe knows sign-in, only the status knows versions, so a
@@ -119,7 +126,8 @@ describe("Engines tab", () => {
     });
     await waitFor(() => expect(api.calls).toContain("cliStatus:false"));
     expect(api.calls.some((c) => c.startsWith("runCli:"))).toBe(false);
-    // And the offer is on screen, command first.
+    // And the offer is in the engine's sheet, command first.
+    await open(/^Codex:/);
     expect(screen.getByText("npm install -g @openai/codex@0.153.4")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Update to v0.153.4" })).toBeInTheDocument();
   });
@@ -133,9 +141,9 @@ describe("Engines tab", () => {
     const claude = await screen.findByRole("listitem", { name: /Claude: Ready/ });
     expect(within(claude).getByText("v2.1.223")).toBeInTheDocument();
     expect(within(claude).queryByText(/Signed/)).toBeNull();
+    expect(within(screen.getByRole("listitem", { name: /Codex: Signed out/ })).getByText("v0.48.0")).toBeInTheDocument();
     // Codex: installed and explicitly signed out — with the LOGIN command, not the install one.
-    const codex = screen.getByRole("listitem", { name: /Codex: Signed out/ });
-    expect(within(codex).getByText("v0.48.0")).toBeInTheDocument();
+    const { sheet: codex } = await open(/Codex: Signed out/);
     expect(within(codex).getByText(AGENT_CLI_COMMANDS.codex.login!, { selector: ".install-cmd code" })).toBeInTheDocument();
     // The help text's command is set as code, never printed between literal backticks.
     const hint = [...codex.querySelectorAll(".settings-hint")].find((p) => p.textContent?.includes("codex login"))!;
@@ -143,17 +151,18 @@ describe("Engines tab", () => {
     expect(hint.textContent).not.toContain("`");
     expect(within(codex).queryByText(AGENT_CLI_COMMANDS.codex.install!)).toBeNull();
     // Cursor: missing — with the exact install command.
-    const cursor = screen.getByRole("listitem", { name: /Cursor: Not installed/ });
+    fireEvent.click(within(codex).getByRole("button", { name: "Close" }));
+    const { sheet: cursor } = await open(/Cursor: Not installed/);
     expect(within(cursor).getByText(AGENT_CLI_COMMANDS["acp:cursor"].install!)).toBeInTheDocument();
   });
 
   it("says why a CLI is missing in a sentence, never Node's errno", async () => {
     // THE MUTANT: the probe's "spawn cursor-agent ENOENT" printed as it came, under every missing engine.
     await engines();
-    const cursor = await screen.findByRole("listitem", { name: /Cursor: Not installed/ });
+    const { tile, sheet: cursor } = await open(/Cursor: Not installed/);
     expect(within(cursor).getByText("Realm found no cursor-agent command on this Mac.")).toBeInTheDocument();
-    const list = cursor.closest("ul")!;
-    expect(list.textContent).not.toMatch(/\bE[A-Z]{3,}\b|\bspawn\b|errno/);
+    expect(cursor.textContent).not.toMatch(/\bE[A-Z]{3,}\b|\bspawn\b|errno/);
+    expect(tile.closest("ul")!.textContent).not.toMatch(/\bE[A-Z]{3,}\b|\bspawn\b|errno/);
   });
 
   it("Gemini is offered again, ONCE, with the auth routes that still work named", async () => {
@@ -165,19 +174,20 @@ describe("Engines tab", () => {
     // Kills the regression this change actually caused: ENGINE_ORDER used to append Gemini by hand
     // AND derive from SELECTABLE_AGENT_KINDS, so re-offering it rendered the row twice.
     expect(rows).toHaveLength(1);
-    expect(within(rows[0]!).queryByText(/Not offered for new sessions/)).toBeNull();
+    const { sheet: gemini } = await open(/Gemini: Not installed/);
+    expect(within(gemini).queryByText(/Not offered for new sessions/)).toBeNull();
     // Gemini has NO login command, so the hint is the only thing that can tell the user what to do.
     // Kills the regression re-offering it caused: the hint used to hang off `!offered`, so an offered
     // Gemini would have shown "Not installed" and nothing else.
-    expect(within(rows[0]!).getByText(/no longer works on a personal account/)).toBeInTheDocument();
-    expect(within(rows[0]!).getByText(/Vertex AI/)).toBeInTheDocument();
+    expect(within(gemini).getByText(/no longer works on a personal account/)).toBeInTheDocument();
+    expect(within(gemini).getByText(/Vertex AI/)).toBeInTheDocument();
   });
 
   it("a ready agent carries no how-to-fix sentence — the hint is for blocked rows only", async () => {
     await engines();
     // opencode probes installed. Kills a mutation that drops the `isBlocked` guard and prints the
     // login hint on every row, which would tell a working agent to go and sign in.
-    const ok = await screen.findByRole("listitem", { name: /OpenCode: Ready/ });
+    const { sheet: ok } = await open(/OpenCode: Ready/);
     expect(within(ok).queryByText(/opencode auth login/)).toBeNull();
   });
 
@@ -186,7 +196,7 @@ describe("Engines tab", () => {
     const crashed = probe.map((r) => r.kind === "acp:opencode"
       ? { ...r, available: false, version: null, crashed: true, reason: "couldn't check: Command failed: opencode --version" } : r);
     await engines({ agentProbe: crashed });
-    const row = await screen.findByRole("listitem", { name: /OpenCode: Couldn't check/ });
+    const { sheet: row } = await open(/OpenCode: Couldn't check/);
     expect(within(row).getByText(/couldn't check: Command failed/)).toBeInTheDocument();
   });
 
@@ -194,7 +204,7 @@ describe("Engines tab", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     await engines();
-    const cursor = await screen.findByRole("listitem", { name: /Cursor: Not installed/ });
+    const { sheet: cursor } = await open(/Cursor: Not installed/);
     fireEvent.click(within(cursor).getByRole("button", { name: "Copy command" }));
     expect(writeText).toHaveBeenCalledTimes(1);
     const copied = writeText.mock.calls[0]![0] as string;

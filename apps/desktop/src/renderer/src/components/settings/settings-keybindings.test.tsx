@@ -22,6 +22,7 @@ vi.mock("../../rpc/client", () => ({
 import { KeybindingsPanel } from "./KeybindingsPanel";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
+import { readStyles } from "../../test-utils/read-styles";
 
 const SCRIPT_ID = `01HQ${"0".repeat(22)}`;
 
@@ -125,6 +126,36 @@ describe("the keybindings panel", () => {
   it("says nothing about errors when there are none", async () => {
     await mount();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("draws a ringed search field that a press anywhere lands in, filters, and empties on the first Escape", async () => {
+    // THE mutant: a field of the page's own whose input drops its outline with nothing drawn in its
+    // place, so a click lands and the page shows no sign of it.
+    await mount();
+    const field = screen.getByRole("searchbox", { name: "Search shortcuts" });
+    const box = field.closest("label")!;
+    const ringed = [...box.classList].filter((c) => new RegExp(`\\.${c}:focus-within \\{[^}]*(--ring-focus|--sq-ring: var\\(--accent\\))`).test(readStyles()));
+    expect(ringed).toEqual(["search-field"]);
+    // The box is the field's label, which is what makes a press anywhere on it land in the input.
+    expect((box as HTMLLabelElement).control).toBe(field);
+    fireEvent.change(field, { target: { value: "palette" } });
+    expect(screen.getByText("Command palette")).toBeInTheDocument();
+    expect(screen.queryByText("Split right")).toBeNull();
+    const outside = vi.fn();
+    window.addEventListener("keydown", outside);
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(field).toHaveValue("");
+    expect(outside).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(outside).toHaveBeenCalledTimes(1);
+    window.removeEventListener("keydown", outside);
+  });
+
+  it("heads its command groups with Shortcuts at the page-title rung", async () => {
+    await mount();
+    const head = screen.getByRole("heading", { level: 2, name: "Shortcuts" });
+    expect(head.matches(".sp-sec-page .t")).toBe(true);
+    expect(/\.sp-sec\.sp-sec-page \.t \{[^}]*var\(--t-title\)\/var\(--t-title-line\)/.test(readStyles())).toBe(true);
   });
 
   it("searches by label and by both spellings of a chord", async () => {

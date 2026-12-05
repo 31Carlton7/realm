@@ -12,7 +12,7 @@
  *   2. "Add account…" in the picker: the CLI's sign-in started, its first step followed in place.
  *   3. A session that has run, picking another agent's model: the question it asks first.
  *   4. The transcript's hand-off line, and its Summary link opening the note in Documents.
- *   5. Settings ▸ Engines: the Claude card's accounts.
+ *   5. Settings ▸ Engines: the accounts in Claude's sheet.
  * Every capture is taken dark and light.
  *
  * Ports: LIVE_SERVER_PORT / LIVE_CDP_PORT (8794 / 9234). Screenshots go to LIVE_OUT; the scratch home
@@ -294,18 +294,19 @@ async function main() {
     console.log(`SCREENSHOT ${path.join(OUT_DIR, "4b-summary-in-documents-dark.png")}`);
   }
 
-  /* ── 5. Settings ▸ Engines: the Claude card's accounts ── */
+  /* ── 5. Settings ▸ Engines: the accounts in Claude's sheet ── */
   await evalIn(c, `(async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", metaKey: true, bubbles: true }));
     return true; })()`);
   const inSettings = await until(() => evalIn(c, `!!__live.q('.settings-page-pane, .settings-page')`), 8_000, "settings").catch(() => false);
   if (inSettings) {
     await evalIn(c, `(() => { const t = __live.qa('label, [role=radio], button').find((x) => x.textContent.trim() === 'Engines'); t?.click(); return true; })()`);
+    await until(() => evalIn(c, `(() => { const tile = __live.q('.sp-engine[data-setting="engine:claude"] .sp-engine-open'); tile?.click(); return !!tile; })()`), 10_000, "Claude's tile").catch(() => false);
     const card = await until(() => evalIn(c, `!!__live.q('.engine-accounts')`), 10_000, "engine accounts").catch(() => false);
-    check("the Claude card lists its accounts", card);
+    check("Claude's sheet lists its accounts", card);
     if (card) {
-      await evalIn(c, `(() => { __live.q('.engine-accounts').closest('.engine-card').setAttribute('data-live-shot', ''); __live.q('.engine-card[data-live-shot]').scrollIntoView({ block: 'center' }); return true; })()`);
-      await shots(c, "5-engine-accounts", ".engine-card[data-live-shot]", 16);
+      await evalIn(c, `(() => { __live.q('.engine-accounts').closest('.sp-engine-card').setAttribute('data-live-shot', ''); __live.q('.sp-engine-card[data-live-shot]').scrollIntoView({ block: 'center' }); return true; })()`);
+      await shots(c, "5-engine-accounts", ".sp-engine-card[data-live-shot]", 16);
     }
   } else check("Settings opened from ⌘,", false);
   c.close();

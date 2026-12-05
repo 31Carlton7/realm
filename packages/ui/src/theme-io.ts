@@ -82,6 +82,7 @@ export function importTheme(text: string, face: Mode): ThemeImport {
   const built = {
     ...Object.fromEntries(SEED_ROLES.map((r) => [r, s[r] as string])),
     syntax: Object.fromEntries(SYNTAX_ROLES.map((r) => [r, syntax[r] as string])),
+    ...(isHexColour(s["skill"]) ? { skill: s["skill"] } : {}),
   } as ThemeSeed;
   const name = typeof d["name"] === "string" && d["name"].trim() ? d["name"].trim().slice(0, 60) : "an imported theme";
   return { ok: true, doc: { realmTheme: THEME_DOC_VERSION, name, mode: face, seed: built } };

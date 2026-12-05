@@ -27,7 +27,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { SHEET_MIN_WIDTH, boundsOf, complementOf, snapBrowserLeaves, type Rect } from "./no-overlay";
@@ -296,7 +296,8 @@ export type Api = TeammatesApi & {
   setSetting(key: string, value: unknown): Promise<void>;
   /** `system.info` — the under-strip's display-only machine label (Plan 12 W1) and the person's
    *  first name for the hero greeting. One call: boot wants both labels at the same moment. */
-  systemInfo(): Promise<{ machineName: string; userName: string; detachedSince: number | null }>;
+  systemInfo(): Promise<{ userName: string; detachedSince: number | null }>;
+  listHosts(): Promise<Host[]>;
   /** Native folder picker; resolves null when cancelled. */
   pickFolder(): Promise<string | null>;
   /** Native multi-select file picker; resolves [] when cancelled. */
@@ -975,13 +976,10 @@ export const SETTING_LAST_AGENT = LAST_AGENT_SETTING;
 export const SETTING_LAST_MODELS = "ui.lastModels";
 /** Whether the app keeps its decorative motion off for good. See `lowPower`. */
 const SETTING_LOW_POWER = "ui.lowPower";
-/** Whether the prompter over a picture shows the picture as it is rather than blurred. See `clearOverPicture`. */
-const SETTING_CLEAR_OVER_PICTURE = "ui.clearOverPicture";
 /** Whether a background keeps its own colours in a session rather than the 3.0 wallpaper treatment. See `backgroundOriginal`. */
 const SETTING_BACKGROUND_ORIGINAL = "ui.backgroundOriginal";
 /** Whether your own messages keep the theme's solid bubble. See `themeBubble`. */
 const SETTING_THEME_BUBBLE = "ui.themeBubble";
-const SETTING_PROMPTER_FOLLOWS_PANE = "ui.prompterFollowsPane";
 /** Whether the playful bits are allowed to run at all. Off unless the stored value is exactly
  *  `true`: a key nobody could read is not a request to be surprised. */
 const SETTING_EASTER_EGGS = "ui.easterEggs";
@@ -1102,6 +1100,8 @@ export type Sheet =
   | { kind: "whats-new" }
   /** Plan 22: start a lecture (title prompt), wrap one up (pick which), import Plynn recordings. */
   | { kind: "new-lecture" }
+  /** The ways to add a computer sessions can run on, from the machine chip's "Add a computer…". */
+  | { kind: "add-computer" }
   | { kind: "wrap-up-lecture" }
   | { kind: "plynn-import" }
   /** One plan out of a session's summary, named by the session that proposed it and the plan's own
@@ -1190,13 +1190,9 @@ export type AppState = TeammatesSlice & {
   background: string;
   /** Whether a background that can move does (`ui.backgroundMotion`). On by default. */
   backgroundMotion: boolean;
-  /** Over a picture, whether the prompter's ground is the picture as it is (`ui.clearOverPicture`)
-   *  rather than the picture blurred and dimmed. Off by default: blurred. */
-  clearOverPicture: boolean;
   /** Whether a background keeps its own colours once a chat has begun (`ui.backgroundOriginal`),
    *  rather than turning black and white in the theme's hue. Off by default: Theme tint. */
   backgroundOriginal: boolean;
-  prompterFollowsPane: boolean;
   /** Whether your own messages keep the theme's solid bubble (`ui.themeBubble`) rather than the
    *  see-through one on the prompter's ground. Off by default: see-through. */
   themeBubble: boolean;
@@ -1889,10 +1885,8 @@ export type AppState = TeammatesSlice & {
    * and the corner it was left in.
    */
   quickChatPos: { x: number; y: number } | null;
-  /** `system.info.machineName` (Plan 12 W1) — the under-strip's machine label. Display only: Realm runs
-   *  agents on this Mac and no other, so there is no selector to back. "" until boot's fetch answers
-   *  (the strip renders nothing rather than a wrong name). */
-  machineName: string;
+  /** The computers a session can run on (`hosts.list`), for the machine chip. Empty until `loadHosts`. */
+  hosts: Host[];
   /** `system.info.userName` — the account's first name, for the hero prompter's greeting. "" when the
    *  host reports no real name (or before boot's fetch answers), which the greeting reads as "greet
    *  the space, not the person" rather than as a blank to print. */
@@ -2095,9 +2089,7 @@ export type AppState = TeammatesSlice & {
   setLowPower(v: boolean): Promise<void>;
   setBackground(v: string): Promise<void>;
   setBackgroundMotion(v: boolean): Promise<void>;
-  setClearOverPicture(v: boolean): Promise<void>;
   setBackgroundOriginal(v: boolean): Promise<void>;
-  setPrompterFollowsPane(v: boolean): Promise<void>;
   setThemeBubble(v: boolean): Promise<void>;
   setSidebarActivityOrder(v: boolean): Promise<void>;
   setConfirmDelete(v: boolean): Promise<void>;
@@ -2345,6 +2337,7 @@ export type AppState = TeammatesSlice & {
 
   setSpacesOpen(open: boolean): void;
   openSheet(sheet: Sheet): void;
+  loadHosts(): Promise<void>;
   closeSheet(): void;
   /** Each browser pane reports the rect its native view paints; null when it stops (unmount, no
    *  page). The registration point for W2's no-overlay invariant. */
@@ -5292,7 +5285,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, clearOverPicture: false, backgroundOriginal: false, prompterFollowsPane: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, backgroundOriginal: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -5308,7 +5301,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
-      machineName: "", userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
+      hosts: [], userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
@@ -5319,7 +5312,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, clearOverPicture, themeBubble, onboardingPending, prompterFollowsPane, backgroundOriginal] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, themeBubble, onboardingPending, backgroundOriginal] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5329,17 +5322,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(SETTING_DOCUMENTS_VIEW),
           // Labels, not dependencies: a failure here must not take boot down with it — the strip
           // simply shows no machine name, and the greeting no name.
-          api.systemInfo().catch(() => ({ machineName: "", userName: "", detachedSince: null })),
+          api.systemInfo().catch(() => ({ userName: "", detachedSince: null })),
           // Same posture: a face that fails to load is an initial, never a failed boot.
           api.getAvatar().catch(() => null),
           api.getSetting(SETTING_SIDE_PANES_HIDDEN),
           api.getSetting(SETTING_LAST_MODELS),
           api.getSetting(BACKGROUND_SETTING),
           api.getSetting(BACKGROUND_MOTION_SETTING),
-          api.getSetting(SETTING_CLEAR_OVER_PICTURE),
           api.getSetting(SETTING_THEME_BUBBLE),
           api.getSetting(SETTING_ONBOARDING_PENDING),
-          api.getSetting(SETTING_PROMPTER_FOLLOWS_PANE),
           api.getSetting(SETTING_BACKGROUND_ORIGINAL),
         ]);
         /* Phase 1 kept the background in this window's localStorage. Carried into the setting once, if the
@@ -5369,8 +5360,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           themeOverrides: parseThemeOverrides(overrides), contrast: typeof contrast === "number" ? clampContrast(contrast) : CONTRAST_RANGE.default, fonts: parseFontPref(fonts),
           groundAlpha: typeof groundAlpha === "number" ? clampGroundAlpha(groundAlpha) : DEFAULT_GROUND_ALPHA, lowPower: lowPower === true,
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
-          clearOverPicture: clearOverPicture === true, backgroundOriginal: backgroundOriginal === true, themeBubble: themeBubble === true,
-          prompterFollowsPane: prompterFollowsPane === true,
+          backgroundOriginal: backgroundOriginal === true, themeBubble: themeBubble === true,
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
           submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
           sidePanesHidden: sidePanesHidden === true,
@@ -5391,7 +5381,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           confirmDelete: askDelete !== false,
           lastAgentKind: agent.success ? agent.data : null, lastModels: parseLastModels(lastModels),
           easterEggs: eggs === true, konamiUnlocked: konami === true,
-          machineName: system.machineName, userName: system.userName, avatarPath, detachedSince: system.detachedSince });
+          userName: system.userName, avatarPath, detachedSince: system.detachedSince });
         // AppShell is already mounted during boot: keep spaces unpublished until each saved custom
         // icon can resolve, rather than visibly rendering its folder fallback first.
         // Same reason, same place: a preference naming a downloaded family needs its `@font-face` in
@@ -5971,17 +5961,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ backgroundMotion: v });
         await api.setSetting(BACKGROUND_MOTION_SETTING, v);
       },
-      async setClearOverPicture(v) {
-        set({ clearOverPicture: v });
-        await api.setSetting(SETTING_CLEAR_OVER_PICTURE, v);
-      },
       async setBackgroundOriginal(v) {
         set({ backgroundOriginal: v });
         await api.setSetting(SETTING_BACKGROUND_ORIGINAL, v);
-      },
-      async setPrompterFollowsPane(v) {
-        set({ prompterFollowsPane: v });
-        await api.setSetting(SETTING_PROMPTER_FOLLOWS_PANE, v);
       },
       async setThemeBubble(v) {
         set({ themeBubble: v });
@@ -6752,6 +6734,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       // Same one-slot rule the palette and the sheets keep: two overlays are never on screen at once.
       setSpacesOpen(open) { set(open ? { spacesOpen: true, paletteOpen: false, sheet: null, ...restoreSnap() } : { spacesOpen: false }); },
       openSheet(sheet) { set({ sheet, paletteOpen: false, spacesOpen: false, ...maybeSnapForSheet() }); },
+      async loadHosts() { set({ hosts: await api.listHosts() }); },
       closeSheet() { set({ sheet: null, ...restoreSnap() }); },
       // Reference-stable: an unchanged rect never produces a new array, so the popover/palette/
       // sheet subscribers only re-place on real movement, not on every rAF echo.

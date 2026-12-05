@@ -10,7 +10,7 @@
  *   2. Open: the agent's two accounts as rows of one kind on one edge, the current one ticked, and
  *      Add account last. The default account carries the email its CLI is signed in as.
  *   3. Signing in: Add account's sign-in, held at the CLI's prompt for a code.
- *   4. The same sign-in as Settings ▸ Engines follows it, on the Claude card.
+ *   4. The same sign-in as Settings ▸ Engines follows it, in Claude's sheet.
  * Every capture is taken dark and light.
  *
  * The renderer is served over http (LIVE_HTTP_PORT), because the squircle paint worklet does not load
@@ -300,9 +300,11 @@ async function main() {
   await evalIn(c, `(window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", metaKey: true, bubbles: true })), true)`);
   await until(() => evalIn(c, `!!__live.q('.settings-page-pane, .settings-page')`), 8_000, "settings");
   await evalIn(c, `(() => { const t = __live.qa('label, [role=radio], button').find((x) => x.textContent.trim() === 'Engines'); t?.click(); return true; })()`);
-  await until(() => evalIn(c, `!!__live.q('.engine-accounts .account-signin')`), 10_000, "engine card sign-in");
-  await evalIn(c, `(() => { const card = __live.q('.engine-accounts').closest('.engine-card'); card.setAttribute('data-live-shot', ''); card.scrollIntoView({ block: 'center' }); return true; })()`);
-  await shots(c, "4-engines-signing-in", ".engine-card[data-live-shot]", 16);
+  await until(() => evalIn(c, `!!__live.q('.sp-engine[data-setting="engine:claude"] .sp-engine-open')`), 10_000, "Claude's tile");
+  await evalIn(c, `__live.click(__live.q('.sp-engine[data-setting="engine:claude"] .sp-engine-open'))`);
+  await until(() => evalIn(c, `!!__live.q('.engine-accounts .account-signin')`), 10_000, "engine sheet sign-in");
+  await evalIn(c, `(() => { const card = __live.q('.engine-accounts').closest('.sp-engine-card'); card.setAttribute('data-live-shot', ''); card.scrollIntoView({ block: 'center' }); return true; })()`);
+  await shots(c, "4-engines-signing-in", ".sp-engine-card[data-live-shot]", 16);
   await evalIn(c, `__live.click(__live.button('Cancel', __live.q('.engine-accounts .account-signin')))`);
   await until(() => evalIn(c, `!__live.q('.engine-accounts .account-signin')`), 10_000, "sign-in cancelled");
   c.close();

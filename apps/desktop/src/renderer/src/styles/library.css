@@ -275,50 +275,7 @@
 /* Narrow: the check buttons drop below the lede rather than squeezing it into a six-word gutter.
    Placed after the `flex: 1` above on purpose — a container query carries no extra specificity. */
 @container (max-width: 640px) { .engines-head .page-lede { flex-basis: 100%; } }
-/* ── Engines: one card per agent ─────────────────────────────────────────────────────────────── */
-/* Twelve engines, meshed into one list rather than stacked as twelve cards — same reasoning as
-   `.settings-row` above, and the same mechanics, on the list where the count makes it matter most. */
-.engines-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
-/* A card, not a row. Twelve engines each carrying a status, a version, a sign-in and sometimes a
-   command block is more than a hairline-separated list can hold legibly. The run is one card drawn as
-   a settings run is: the card's fill (a group of settings is not a well) and its curve at both ends. */
-.engine-card {
-  position: relative;
-  display: flex; flex-direction: column; gap: 8px; padding: 14px 16px;
-  background: var(--fill-1); border-radius: 0; corner-shape: var(--corner-lg);
-}
-.engine-card:first-child { border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
-.engine-card:last-child { border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
-.engine-card + .engine-card::before {
-  content: ""; position: absolute; inset: 0 0 auto 16px; height: var(--hairline-w); background: var(--line);
-}
-.engine-head { display: flex; align-items: center; gap: 12px; }
-.engine-mark { flex: none; display: inline-flex; }
-.engine-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-/* 15px, up from 13. It is the card's title and the only thing on the page you scan for. */
-.engine-name { font-size: var(--t-read); font-weight: var(--t-weight-semibold); color: var(--ink); }
-/* The facts, as words on one line under the name. They were a pill and two chips, which is the
-   "pills for ordinary metadata" design.md rejects: the state is a dot and its word, and the version
-   and the sign-in are secondary text after it. */
-.engine-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: var(--t-small); line-height: var(--t-small-line);
-  color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.engine-fact::before { content: "·"; margin-right: 6px; }
-/* The state is its word. Only what needs you — signed out, or a probe that failed — adds the one amber
-   dot the sidebar uses; Ready and Not installed are ordinary states and read as words alone. */
-.engine-state { display: inline-flex; align-items: center; gap: 6px; }
-.engine-state:is([data-state="logged_out"], [data-state="unchecked"])::before { content: ""; width: 6px; height: 6px;
-  border-radius: var(--r-pill); corner-shape: round; background: var(--orange); }
-.engine-run { flex: none; }
-/* The prose, folded. Open by default only when the engine wants something from you — which is the
-   whole of how this page stopped being a wall: a ready engine is a title and some chips. */
-.engine-details > summary {
-  list-style: none; font-size: var(--t-small); color: var(--ink-2);
-  padding: 2px 0; width: fit-content;
-}
-.engine-details > summary::-webkit-details-marker { display: none; }
-.engine-details > summary:hover { color: var(--ink-2); }
-.engine-details-body { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
-/* An engine's accounts, one line each under its chips: the name, who it is, whether it is signed in,
+/* An engine's accounts, one line each: the name, who it is, whether it is signed in,
    and the row's own actions at its end. Lines rather than cards — they are rows of one card. */
 .engine-accounts { display: flex; flex-direction: column; gap: 2px; }
 .engine-accounts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -343,22 +300,6 @@
 .settings-head { margin: 20px 0 6px; font-size: var(--t-read); line-height: var(--t-read-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
 .settings-row-title { margin: 0; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink); }
 .failover { display: flex; flex-direction: column; gap: 4px; }
-.failover .settings-row { align-items: center; }
-.failover-list { gap: 2px; margin-top: 6px; }
-.failover-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
-.failover-row[data-on] { background: var(--page); }
-/* Reserved whether or not it is filled, so switching a row on does not shove the whole list right.
-   Tabular because it is a rank, and a rank that shifts width jitters as you reorder. */
-.failover-pos {
-  flex: none; width: 14px; text-align: center;
-  font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3);
-}
-.failover-name { flex: 1; min-width: 0; font-size: var(--t-body); color: var(--ink); }
-.failover-note { flex: none; font-size: var(--t-small); color: var(--ink-2); }
-/* Drawn only on a row that is IN the chain, because reordering something that is not in it means
-   nothing — but the buttons keep their box so the switches stay in one column down the list. */
-.failover-order { flex: none; display: inline-flex; gap: 2px; }
-.failover-order .icon-btn:disabled { opacity: 0.3; pointer-events: none; }
 /* A running or finished install. Monospace, scrollable, capped: a package manager's output is read
    at the tail, and an unbounded block would push every row below it off the page. */
 .cli-job { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
@@ -605,7 +546,7 @@
 }
 /* Over a page's wall the Library's fills are the solid ones (main.css, "Over a wall"): the mockup's
    own values above are alphas, and the wall's dither showed through a preview. */
-:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) :is(.library-sidebar, .library-items, .library-search-menu) {
+:root:root .page-wall-host:has(> .hero-backdrop) :is(.library-sidebar, .library-items, .library-search-menu) {
   --library-fill-1: var(--fill-1-solid); --library-fill-2: var(--fill-2-solid); --library-fill-3: var(--fill-3-solid); }
 
 .library-sidebar .sb-row {

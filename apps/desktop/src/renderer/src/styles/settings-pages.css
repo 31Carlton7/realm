@@ -276,8 +276,6 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-more-body { padding: 4px 10px 10px; }
 .sp-tile28 { width: 28px; height: 28px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.sp-space-tile { position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg,#2b2d33,#0e0f11);
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 
 /* The settings sweep (S7): the pages still on `.settings-row` take the new pages' row height, hold their
    captions to two lines and draw their fields the way the new pages do, so no page reads as a different app.
@@ -290,3 +288,74 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .settings-page-pane .settings-row > .settings-text { height: var(--h-md); padding: 0 10px; border: 0;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+
+/* Engines, Failover and Laya (S17). No mockup: the Usage cards' language (25) on a grid of tiles. */
+.sp-engines-page { gap: 0; }
+.sp-dot { flex: none; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--fill-3); }
+.sp-dot:is([data-state="ready"], [data-state="standby"]) { background: var(--green); }
+.sp-dot:is([data-state="logged_out"], [data-state="unchecked"], [data-state="needs-python"]) { background: var(--orange); }
+.sp-dot[data-state="failed"] { background: var(--red); }
+.sp-badge { flex: none; display: inline-flex; align-items: center; height: var(--h-xs); padding: 0 var(--sp-1-5); border-radius: var(--r-xs);
+  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); letter-spacing: 0.01em; color: var(--accent-ink); background: var(--accent-tint); }
+
+.sp-engines { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 12px; }
+.sp-engine { min-width: 0; }
+.sp-engine-open { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 14px; border: 0; text-align: left; color: inherit; font: inherit;
+  background: var(--fill-1); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+  transition: background-color var(--dur-hover) var(--ease-out); }
+.sp-engine-open:hover { background: var(--fill-2); transition-duration: var(--dur-instant); }
+.sp-engine-open:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
+.sp-engine-open:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+.sp-engine .top { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin-bottom: 10px; }
+.sp-engine .nm { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-engine .st, .sp-engine-sum .st { display: flex; align-items: center; gap: 6px; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+.sp-engine .st .v { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.sp-engine .st .v::before { content: "·"; margin-right: 6px; }
+
+.sp-engine-sheet .sp-sub { margin: 16px 0 8px; }
+.sp-engine-sum { display: flex; align-items: center; gap: 12px; }
+.sp-engine-sum .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sp-engine-sum .facts { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sp-engine-card { display: flex; flex-direction: column; gap: 10px; }
+.sp-engine-line { display: flex; align-items: center; gap: 12px; }
+.sp-engine-line .txt { flex: 1; min-width: 0; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); text-wrap: pretty; }
+.sp-engine-line .btn { flex: none; }
+.sp-engine-card .settings-hint { margin: 0; }
+
+.sp-failover { display: flex; flex-direction: column; gap: 12px; }
+.sp-chain-card { display: flex; flex-direction: column; gap: 12px; }
+.sp-chain-head { display: flex; flex-direction: column; gap: 2px; }
+.sp-chain-head .lbl { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.sp-chain-head .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
+.sp-chain { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sp-chain-item { display: flex; align-items: center; gap: 8px; }
+.sp-chain-item[data-dragged] { opacity: 0.5; }
+.sp-chain-arrow { display: flex; color: var(--ink-3); }
+.sp-chain-chip { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 10px 0 var(--sp-1); border: 0; color: var(--ink);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); background: var(--fill-2);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out); }
+.sp-chain-chip:hover, .sp-chain-chip[aria-expanded="true"] { background: var(--fill-3); transition-duration: var(--dur-instant); }
+.sp-chain-chip:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+.sp-chain-chip .pos { display: grid; place-items: center; min-width: var(--h-xs); height: var(--h-xs); border-radius: var(--r-xs);
+  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink-2); background: var(--fill-2); }
+.sp-chain-chip .note { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); }
+.sp-chain-add .btn-quiet { display: inline-flex; align-items: center; gap: var(--sp-1); }
+
+.sp-laya { display: flex; flex-direction: column; gap: 12px; }
+.sp-laya-card .sp-divide { margin: 14px 0; }
+.sp-laya-block { display: flex; flex-direction: column; gap: 6px; }
+.sp-laya-head { display: flex; align-items: center; gap: 8px; min-height: var(--h-md); }
+.sp-laya-head .lbl { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.sp-laya-head .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.sp-laya-line { margin: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); text-wrap: pretty; }
+.sp-laya-bars { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.sp-laya-bar { display: grid; grid-template-columns: minmax(0, 200px) 1fr auto; align-items: center; gap: 12px; }
+.sp-laya-bar .k { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-laya-rows { list-style: none; margin: 0; }
+.sp-laya-details p { margin: 4px 0 8px; max-width: 72ch; text-wrap: pretty; }
+@container (max-width: 640px) {
+  .sp-laya-bar { grid-template-columns: 1fr auto; row-gap: 4px; }
+  .sp-laya-bar .k { grid-column: 1 / -1; }
+}
+.settings-page-pane .sp-engine[data-found] .sp-engine-open { box-shadow: var(--shadow-search-hit); }
+.sp-laya-rows .cap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

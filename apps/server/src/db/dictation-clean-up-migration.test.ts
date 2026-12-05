@@ -31,7 +31,7 @@ it("drops Clean up dictation from a v76 home's dictation row, keeps its micropho
     "keys.doubleTapSide": '"either"',
   };
   try {
-    expect(migrations.length).toBeGreaterThanOrEqual(V);
+    expect(migrations[V - 1]).toContain("'$.cleanUp'");
     expect(rows()).toEqual(expected);
     db.exec(migrations[V - 1]!);
     expect(rows()).toEqual(expected);

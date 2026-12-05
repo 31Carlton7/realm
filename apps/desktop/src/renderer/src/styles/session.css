@@ -366,6 +366,9 @@
 .msg-token { text-wrap-mode: nowrap; }
 .msg-token-name { text-wrap-mode: wrap; }
 .msg-token-app { width: 14px; height: 14px; }
+/* A skill takes its theme's skill colour, as the composer's `.ch-mention` does, and the accent where
+   the theme states none. */
+.msg-token[data-kind="mention"] { color: var(--skill-ink, var(--accent-ink)); }
 :is(.msg-token-name, .md-file-name) { background: linear-gradient(currentColor, currentColor) no-repeat 0 calc(100% - 1px) / 0 1px;
   transition: background-size var(--dur-exit) var(--ease-out); }
 :is(a.msg-token, .msg-token[role="link"], .md .md-file):is(:hover, :focus-visible) :is(.msg-token-name, .md-file-name) {

@@ -112,7 +112,7 @@ globalThis.__live = {
     for (let i = 0; i < 80 && !document.querySelector(".settings-page-pane"); i++) await new Promise((r) => setTimeout(r, 25));
     // Settings opens on General; Laya is under Engines.
     document.querySelector('.page-rail input[value="engines"]')?.click();
-    for (let i = 0; i < 80 && !document.querySelector(".laya-section, .engines-list"); i++) await new Promise((r) => setTimeout(r, 25));
+    for (let i = 0; i < 80 && !document.querySelector(".sp-laya, .sp-engines"); i++) await new Promise((r) => setTimeout(r, 25));
     return !!document.querySelector(".settings-page-pane");
   },
 };
@@ -303,17 +303,16 @@ async function main() {
 
   /* ── 3. Settings ▸ Engines ▸ Laya ───────────────────────────────────────────────────────────── */
   await until(() => evalIn(c, `__live.openSettings()`), 20000, "settings");
-  await until(() => evalIn(c, `!!document.querySelector('.laya-section')`), 20000, "laya section");
-  /** The section's rows as read, and a capture of it: the heading, the three rows and the sentence. */
+  await until(() => evalIn(c, `!!document.querySelector('.sp-laya')`), 20000, "laya section");
+  /** The status card and the three rows as read, and a capture of the section under its heading. */
   const capture = async (face) => {
     const section = await evalIn(c, `(() => {
-      const list = document.querySelector('.laya-section');
-      const head = [...document.querySelectorAll('.settings-head')].find((h) => h.textContent === 'Laya (local decisions)');
+      const list = document.querySelector('.sp-laya');
+      const head = list.previousElementSibling;
       head.scrollIntoView({ block: 'start', behavior: 'instant' });
-      const hint = list.nextElementSibling;
-      const rows = [...list.querySelectorAll('.settings-row')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim());
-      const top = head.getBoundingClientRect().top, bottom = hint.getBoundingClientRect().bottom;
-      return { rows, ground: getComputedStyle(list.querySelector('.settings-row')).backgroundColor,
+      const rows = [...list.querySelectorAll('.sp-laya-card .sp-laya-block:first-child, .sp-laya-rows .sp-set')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim());
+      const top = head.getBoundingClientRect().top, bottom = list.getBoundingClientRect().bottom;
+      return { rows, ground: getComputedStyle(list.querySelector('.sp-laya-card')).backgroundColor,
         clip: { x: Math.round(list.getBoundingClientRect().left) - 16, y: Math.round(top) - 12, width: Math.round(list.getBoundingClientRect().width) + 32, height: Math.round(bottom - top) + 24 } };
     })()`);
     await sleep(300);
@@ -326,7 +325,7 @@ async function main() {
   const section = await capture("dark");
   console.log(`SETTINGS ${JSON.stringify(section.rows)}`);
   check("Settings says it is running, on which device, and the p50", /^Running/.test(section.rows[0]) && /p50 \d+ ms/.test(section.rows[0]), section.rows[0]);
-  check("…and counts the steps logged", new RegExp(`${steps.length} steps logged`).test(section.rows[2]), section.rows[2]);
+  check("…and counts the steps logged", new RegExp(`${steps.length} steps logged`).test(section.rows[3]), section.rows[3]);
   // The light face is its own set of token values, not the dark one inverted (design.md): switched
   // under Settings ▸ Appearance the way a person would, then back to Engines.
   await evalIn(c, `(async () => {
@@ -335,7 +334,7 @@ async function main() {
     (await wait('input[name="settings-theme"][value="light"]')).click();
     await new Promise((r) => setTimeout(r, 400));
     document.querySelector('.page-rail input[value="engines"]').click();
-    return !!(await wait('.laya-section'));
+    return !!(await wait('.sp-laya'));
   })()`);
   const light = await capture("light");
   check("the light face renders the same rows", JSON.stringify(light.rows) === JSON.stringify(section.rows) && light.ground !== section.ground, { dark: section.ground, light: light.ground });

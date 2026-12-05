@@ -109,9 +109,8 @@ describe("effects stand behind the content", () => {
  *  A surface named with a rule takes its fill over the wall from that rule alone. */
 type Surface = string | { cls: string; rule: string };
 const LIBRARY = ":is(.library-sidebar, .library-items, .library-search-menu)";
-/** Prompter over a picture set to Clear (`ui.clearOverPicture`) asks to see the picture as it is, so
- *  every solid ground over a wall is scoped to the setting being off. */
-const SOLID = ":root:not([data-clear-over-picture])";
+/** The scope every solid ground over a wall is written under. */
+const SOLID = ":root:root";
 const WALLS: { mountedBy: string; host: string; scopes: string[]; surfaces: Surface[] }[] = [
   {
     mountedBy: "panes/PageWall.tsx",

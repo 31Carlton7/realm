@@ -663,12 +663,12 @@
 .settings-result-hit:hover { background: var(--fill-2); }
 .settings-result-hit:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 .settings-result-place { flex: none; font-size: var(--t-meta); color: var(--ink-2); }
-/* The row a search landed on, for a moment: an accent edge down its inside, the shape the engine
-   cards already use to make one row of a meshed list stand out. Not a ring — a ring on a meshed row
-   redraws the box the mesh removed and crosses the dividers either side of it. The transition is on
-   the resting row so the edge fades as it goes; under reduced motion it simply comes and goes. */
-.settings-page-pane .settings-row, .settings-page-pane .engine-card { transition: box-shadow var(--dur-slow) var(--ease-fade); }
-.settings-page-pane .settings-row[data-found], .settings-page-pane .engine-card[data-found] { box-shadow: var(--shadow-search-hit); }
+/* The row a search landed on, for a moment: an accent edge down its inside. Not a ring — a ring on a
+   meshed row redraws the box the mesh removed and crosses the dividers either side of it. The
+   transition is on the resting row so the edge fades as it goes; under reduced motion it simply comes
+   and goes. */
+.settings-page-pane .settings-row { transition: box-shadow var(--dur-slow) var(--ease-fade); }
+.settings-page-pane .settings-row[data-found] { box-shadow: var(--shadow-search-hit); }
 /* A section a search landed on takes focus so the keyboard carries on from it, and shows none: the
    heading is not a control, and a ring around it would say it was. */
 .settings-page-pane [data-setting][tabindex="-1"]:focus { outline: none; }
