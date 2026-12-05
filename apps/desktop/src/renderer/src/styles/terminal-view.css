@@ -170,11 +170,11 @@
 .terminal-prompter[data-layout="raised"] .tp-input {
   padding: 16px 20px; border: 0; background: var(--prompter-fill); box-shadow: var(--shadow-raised);
   border-radius: var(--sq-xl); corner-shape: superellipse(var(--sq-k));
-  font: var(--t-weight-medium) var(--t-body)/var(--t-read-line) var(--font-mono);
+  font-weight: var(--t-weight-medium); font-size: var(--t-body); line-height: var(--t-read-line);
 }
 .terminal-prompter[data-layout="raised"] .tp-input > .g { color: var(--accent); }
 .terminal-prompter[data-layout="raised"] textarea::placeholder { font-weight: var(--t-weight-regular); }
-.terminal-prompter[data-layout="raised"] .tp-status { gap: 6px; padding: 6px 20px 0; font: var(--t-meta); }
+.terminal-prompter[data-layout="raised"] .tp-status { gap: 6px; padding: 6px 20px 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
 
 /* A permission printed inline: the question on the waiting dot, and its answers as `[y] Yes` text the
    prompter's keys or a click choose. Text only, like the lines around it. */

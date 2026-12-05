@@ -43,10 +43,10 @@ export function TerminalPrompter({ session, status, placeholder, layout = "compa
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
-    const answer = permission && onDecide && !draft && !e.metaKey && !e.ctrlKey && !e.altKey ? inlineDecisionFor(permission, e.key) : null;
-    if (answer) {
+    const answer = permission && !draft && !e.metaKey && !e.ctrlKey && !e.altKey ? inlineDecisionFor(permission, e.key) : null;
+    if (answer && permission && onDecide) {
       e.preventDefault();
-      onDecide!(permission!.requestId, answer);
+      onDecide(permission.requestId, answer);
     } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       const text = draft.trim();
