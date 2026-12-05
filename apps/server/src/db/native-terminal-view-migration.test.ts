@@ -40,7 +40,7 @@ it("moves #1010's Terminal view to Native terminal in the default and every over
     "terminals.colors": '"terminal"',
   };
   try {
-    expect(db.prepare("SELECT MAX(version) AS v FROM schema_version").get()?.v).toBe(V);
+    expect(db.prepare("SELECT MAX(version) AS v FROM schema_version").get()?.v).toBe(migrations.length);
     expect(rows(db)).toEqual(expected);
     db.exec(migrations[V - 1]!);
     expect(rows(db)).toEqual(expected);
@@ -78,7 +78,7 @@ it("records the migration as applied in a home with no settings table", () => {
   before.close();
   const db = openDatabase(path);
   try {
-    expect(db.prepare("SELECT MAX(version) AS v FROM schema_version").get()?.v).toBe(V);
+    expect(db.prepare("SELECT MAX(version) AS v FROM schema_version").get()?.v).toBe(migrations.length);
   } finally {
     db.close();
   }

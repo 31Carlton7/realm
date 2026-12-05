@@ -1349,9 +1349,9 @@ export function registerMethods(d: Deps): void {
   });
   // A person answers on a socket (Realm's window, the owner's other Mac) or from their phone; a call
   // made in process is Realm's own code, which may not answer Allow on a card kept for a person.
-  reg("sessions.respondPermission", (p, ctx) => {
+  reg("sessions.respondPermission", async (p, ctx) => {
     const by = ctx.client !== null || ctx.principal.startsWith("phone:") ? "person" : "process";
-    d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by, p.scope);
+    await d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by, p.scope);
     return { ok: true as const };
   });
   // A model, level or mode picked on a teammate's chat is the teammate's from then on, and a mode
