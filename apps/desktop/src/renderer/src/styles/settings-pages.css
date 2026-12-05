@@ -28,7 +28,7 @@ button.sp-set { border: 0; background: none; color: inherit; font: inherit; }
 button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .sp-card.group > button.sp-set:hover::before, .sp-card.group > button.sp-set:hover + .sp-set::before { opacity: 0; }
 
-.sp-btn { text-align: start; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-3);
+.sp-btn { --btn-r: var(--r-sm); text-align: start; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-3);
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); border: 0; background: none; color: inherit; white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sp-btn.sm { height: var(--h-sm); padding: 0 var(--sp-2); }
@@ -37,7 +37,9 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
 .sp-btn.secondary.drop .sp-glyph { color: var(--ink-3); }
 .sp-btn.ghost { color: var(--ink-2); }
 .sp-btn.ghost .sp-glyph { color: var(--ink-3); }
-.sp-btn.ghost:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.sp-btn.ghost:hover:not(:disabled) { background: var(--fill-2); }
+.sp-btn:disabled { color: var(--ink-3); opacity: 1; }
+.sp-btn.secondary:disabled { background: var(--fill-1); box-shadow: var(--shadow-button-edge); }
 
 .sp-tile32 { width: 32px; height: 32px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
@@ -47,8 +49,6 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
 .sp-seg > label { display: inline-flex; align-items: center; padding: 0 var(--sp-3); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sp-seg > label input { position: absolute; opacity: 0; pointer-events: none; }
-.sp-seg > label[data-on] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
-:root[data-mode="dark"] .sp-seg > label[data-on] { background: var(--fill-3); }
 .sp-seg > label:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: -2px; }
 
 .sp-chips { display: flex; gap: 6px; margin: 0 0 10px; }

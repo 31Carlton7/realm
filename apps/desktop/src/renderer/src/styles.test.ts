@@ -2708,9 +2708,10 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(offenders).toEqual([]);
     // …and the painter reads that one property rather than one rule per state. There used to be a
     // `--sq-fill` line per button variant down here; ten rules that had to be kept in step with ten
-    // rules above them is the other half of the same mistake.
+    // rules above them is the other half of the same mistake. One line for the chips and rows, one
+    // for the raised buttons.
     expect(css).toContain("--sq-fill: var(--fill);");
-    expect(css.match(/--sq-fill: var\(--fill\)/g)).toHaveLength(1);
+    expect(css.match(/--sq-fill: var\(--fill\)/g)).toHaveLength(2);
   });
 
   it("a switch is a pill, and the text-field rule cannot reach it", () => {
@@ -4309,10 +4310,13 @@ describe("row and control layout", () => {
     // it erased the button under the press that started the work.
     const busy = bodiesFor('.btn.primary:disabled[aria-busy="true"]').join(" ");
     expect(busy).toContain("--fill: var(--accent-fill)");
-    expect(bodiesFor('.btn:disabled[aria-busy="true"]').join(" ")).toContain("opacity: .7");
+    expect(bodiesFor('.btn:disabled[aria-busy="true"]').join(" ")).toContain("--fill: var(--fill-2)");
     // The distinction only exists if the plain disabled treatment is still the dimmer one.
-    expect(bodiesFor(".btn:is(.primary, .danger):disabled").join(" ")).toContain("--fill: var(--fill-2)");
-    expect(bodiesFor(".btn:disabled").join(" ")).toContain("opacity: .45");
+    expect(bodiesFor(".btn:not(.ghost, .icon):disabled").join(" ")).toContain("--fill: var(--fill-1)");
+    // …and neither is see-through: at 45% the wall's dither came through "Scanning…" (12-04).
+    expect(bodiesFor(".btn:disabled").join(" ")).toContain("opacity: 1");
+    expect(RULES.filter((r) => r.selectors.some((s) => /^\.(?:sp-)?btn\b[^ ]*:disabled/.test(s)) && /opacity: (?!1;|1$)/.test(r.body))
+      .flatMap((r) => r.selectors)).toEqual([]);
   });
 });
 
@@ -5561,7 +5565,8 @@ describe("the radius ladder", () => {
 
   it("draws every painted corner on the ladder or its existing device geometry", () => {
     const rung = /^var\(--r-(?:sm|md|lg|xl|frame|squircle(?:-screen|-msg|-card)?)\)$/;
-    const other = ["0px", "inherit", "var(--sim-outer-r)", "calc(var(--btn-h) / 2)"];
+    // A button's painter radius is its own `--btn-r`, held to the ladder in button-skins.test.ts.
+    const other = ["0px", "inherit", "var(--sim-outer-r)", "calc(var(--btn-h) / 2)", "var(--btn-r)"];
     const corners = RULES.flatMap((r) => [...r.body.matchAll(/--sq-radius-(?:top|bottom): ([^;]+)/g)].map((m) => m[1]!.trim()));
     expect(corners.length).toBeGreaterThan(0);
     expect(corners.filter((c) => !rung.test(c) && !other.includes(c))).toEqual([]);
@@ -5849,14 +5854,21 @@ describe("one segmented control", () => {
     return hit[hit.length - 1];
   };
 
-  it("draws Usage's segments and Settings' on one track with one lit segment", () => {
-    /* ST-01: Settings' track was a fill with no edge, Usage's a hairline ring on the frame's fill
-       with a raised, shadowed segment — two skins for one control on one page. THE MUTANT: either
-       track or either lit segment given its own fill again. */
+  it("draws every family's segments on one track with one raised lit segment", () => {
+    /* ST-01 put two skins on one track; 12-04 found a flat lit segment (Cursor colour) beside a raised
+       one (Reduce motion) on one page, and kept the raised one. THE MUTANTS: a family's track given
+       its own fill, or a family's lit segment written again in its own file. */
     expect(prop(".seg", "background")).toBe(prop(".settings-tabs", "background"));
+    expect(prop(".seg", "background")).toBe(prop(".sp-seg", "background"));
     expect(prop(".seg", "border")).toBe("none");
-    expect(prop(".seg-opt[data-selected]", "background")).toBe(prop(".settings-tab[data-selected]", "background"));
-    expect(prop(".seg-opt[data-selected]", "box-shadow")).toBeUndefined();
+    const LIT = [".seg-opt[data-selected]", ".settings-tabs > .settings-tab[data-selected]", ":is(.sp-seg, .sf-seg) > label[data-on]"];
+    for (const sel of LIT) {
+      expect(prop(sel, "background"), sel).toBe("var(--seg-chosen)");
+      expect(prop(sel, "box-shadow"), sel).toBe("var(--shadow-control)");
+    }
+    const lit = RULES.filter((r) => r.selectors.some((s) => /(?:seg-opt|settings-tab|> label)\[data-(?:selected|on)\]/.test(s) && !s.includes(".page-rail"))
+      && /(?:^|;)\s*(?:background|box-shadow):/.test(r.body));
+    expect(lit.map((r) => r.selectors.join(", "))).toEqual([LIT.join(", "), `:root[data-squircle] :is(${LIT.join(", ")})`]);
   });
 
   it("stands a segmented control at its own width, beside its label or under it", () => {
