@@ -22,6 +22,7 @@ on:
         type: choice
         options:
           - header-prompter-live.mjs
+          - hover-audit-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
           - notify-done-live.mjs
