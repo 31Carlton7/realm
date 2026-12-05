@@ -77,7 +77,8 @@ const PANEL = (which) => which === "teammate"
   ? `[...document.querySelectorAll('.panehost .panel')].find((p) => p.querySelector(':scope > .panel-bar .tm-head'))`
   : `[...document.querySelectorAll('.panehost .panel')].find((p) => p.querySelector(':scope > .panel-bar .panel-title')?.textContent === ${JSON.stringify(TITLE)})`;
 const rectOf = (expr) => page.eval(`(() => { const e = ${expr}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
-const inPanel = (which, sel) => `${PANEL(which)}?.querySelector(${JSON.stringify(sel)})`;
+/** Panes switched away from stay mounted and hidden, so only what is drawn counts. */
+const inPanel = (which, sel) => `[...(${PANEL(which)}?.querySelectorAll(${JSON.stringify(sel)}) ?? [])].find((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 0)`;
 const CHIP = inPanel("session", '.composer button[aria-label="Model"]');
 
 const around = (r, left, top, right = left, bottom = top) => {
@@ -100,8 +101,8 @@ async function typeDraft(which, text) {
   await sleep(500);
 }
 
-const understrip = (which) => page.eval(`(() => { const p = ${PANEL(which)};
-  return { draft: p.querySelector('.composer textarea')?.value ?? null, target: !!p.querySelector('.composer-target'), saysSendingTo: /Sending to/.test(p.textContent) }; })()`);
+const understrip = (which) => page.eval(`(() => { const dock = (${inPanel(which, ".composer textarea")}).closest('.composer-dock');
+  return { draft: (${inPanel(which, ".composer textarea")}).value, understrip: dock.querySelector('.composer-understrip')?.textContent ?? null, target: !!dock.querySelector('.composer-target'), saysSendingTo: /Sending to/.test(document.body.innerText) }; })()`);
 
 const prompterClip = async (which) => {
   const dock = await rectOf(`(${inPanel(which, ".composer")})?.closest('.composer-dock')`);
@@ -147,6 +148,14 @@ async function chipOverTime(mode, level) {
     { wordChanged, dotChanged, wordClass: boxes.wordClass, wordAnimation: boxes.wordAnimation, dotAnimation: boxes.dotAnimation, chipClass: boxes.chipClass, canvases: boxes.canvases });
 }
 
+/** One surface that fails is a failing row, and the rest are still captured. */
+async function surface(name, fn) {
+  try { await fn(); } catch (err) {
+    row(name, false, String(err?.stack ?? err));
+    await shot(`failure-${name.replace(/\W+/g, "-")}.png`).catch(() => {});
+  }
+}
+
 try {
   await setupLiveSpace(page, "Realm");
   // The first-run sidebar stays until the window is drawn again.
@@ -163,7 +172,7 @@ try {
   const [space] = await api.call("spaces.list", {});
   await api.call("agents.probe", { force: false });
 
-  const teammate = await api.call("teammates.create", { spaceId: space.id, agentKind: "claude", name: "cto", handle: "cto", icon: { shape: "hexagon", color: "blue" }, brief: BRIEF });
+  const teammate = await api.call("teammates.create", { spaceId: space.id, agentKind: "claude", name: "cto", handle: "cto", model: "claude-opus-5-5", icon: { shape: "hexagon", color: "blue" }, brief: BRIEF });
   await api.call("teammates.message", { id: teammate.id, text: "Can we move search to SQLite?" });
 
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: TITLE, permissionMode: "default" });
@@ -191,68 +200,79 @@ try {
     await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
     await api.call("sessions.setOptions", { id: session.id, effort: null });
 
-    /* The teammate's chat: headed by icon and name, with a draft typed and nothing under it saying
-       where it goes. */
-    await openTeammate();
-    await typeDraft("teammate", DRAFT);
-    await park();
-    const head = await page.eval(`(() => { const bar = (${PANEL("teammate")}).querySelector(':scope > .panel-bar'); return { head: bar.querySelector('.tm-head').textContent, role: !!bar.querySelector('.tm-head-role'), barText: bar.textContent }; })()`);
-    row(`${mode}: the teammate's head is its name, with no brief beside it`, head.head === "cto" && !head.role && !head.barText.includes("architecture"), head);
-    await shot(`${mode}-teammate-window.png`);
-    const tmBar = await rectOf(inPanel("teammate", ":scope > .panel-bar"));
-    await shot(`${mode}-teammate-header.png`, { x: tmBar.x, y: tmBar.y, width: Math.min(520, tmBar.width), height: tmBar.height + 6 });
-    const tmStrip = await understrip("teammate");
-    row(`${mode}: a draft in the teammate's prompter draws no "Sending to" line`, tmStrip.draft === DRAFT && !tmStrip.target && !tmStrip.saysSendingTo, tmStrip);
-    await shot(`${mode}-teammate-prompter.png`, await prompterClip("teammate"));
-    await typeDraft("teammate", "");
+    await surface(`${mode} teammate`, async () => {
+      /* The teammate's chat: headed by icon and name, with a draft typed and nothing under it saying
+         where it goes. */
+      await openTeammate();
+      await typeDraft("teammate", DRAFT);
+      await park();
+      const head = await page.eval(`(() => { const bar = (${PANEL("teammate")}).querySelector(':scope > .panel-bar'); return { head: bar.querySelector('.tm-head').textContent, role: !!bar.querySelector('.tm-head-role'), barText: bar.textContent }; })()`);
+      row(`${mode}: the teammate's head is its name, with no brief beside it`, head.head === "cto" && !head.role && !head.barText.includes("architecture"), head);
+      await shot(`${mode}-teammate-window.png`);
+      const tmBar = await rectOf(inPanel("teammate", ":scope > .panel-bar"));
+      await shot(`${mode}-teammate-header.png`, { x: tmBar.x, y: tmBar.y, width: Math.min(520, tmBar.width), height: tmBar.height + 6 });
+      const tmStrip = await understrip("teammate");
+      row(`${mode}: a draft in the teammate's prompter draws no "Sending to" line`, tmStrip.draft === DRAFT && !tmStrip.target && !tmStrip.saysSendingTo, tmStrip);
+      await shot(`${mode}-teammate-prompter.png`, await prompterClip("teammate"));
+      await typeDraft("teammate", "");
+    });
 
-    /* A plain session: the title at rest and under the pointer. */
-    await openRow();
-    await typeDraft("session", DRAFT);
-    await park();
-    const bar = await rectOf(inPanel("session", ":scope > .panel-bar"));
-    const barClip = { x: bar.x, y: bar.y, width: Math.min(520, bar.width), height: bar.height + 6 };
-    await shot(`${mode}-header-rest.png`, barClip);
-    await hoverOn(await rectOf(inPanel("session", ":scope > .panel-bar button.panel-title")));
-    const title = await page.eval(`(() => { const t = (${PANEL("session")}).querySelector(':scope > .panel-bar button.panel-title'); const s = getComputedStyle(t);
-      return { hovered: t.matches(':hover'), padding: s.padding, marginLeft: s.marginLeft, background: s.backgroundColor }; })()`);
-    row(`${mode}: the hovered title keeps an inset round its words`, title.hovered && parseFloat(title.padding.split(" ")[0]) > 0 && parseFloat(title.padding.split(" ").at(-1)) > 0, title);
-    await shot(`${mode}-header-title-hover.png`, barClip);
-    await park();
-    const strip = await understrip("session");
-    row(`${mode}: a typed draft draws no "Sending to" line`, strip.draft === DRAFT && !strip.target && !strip.saysSendingTo, strip);
-    await shot(`${mode}-prompter-draft.png`, await prompterClip("session"));
-    await shot(`${mode}-session-window.png`);
+    await surface(`${mode} session header and prompter`, async () => {
+      /* A plain session: the title at rest and under the pointer. */
+      await openRow();
+      await typeDraft("session", DRAFT);
+      await park();
+      const bar = await rectOf(inPanel("session", ":scope > .panel-bar"));
+      const barClip = { x: bar.x, y: bar.y, width: Math.min(520, bar.width), height: bar.height + 6 };
+      await shot(`${mode}-header-rest.png`, barClip);
+      await hoverOn(await rectOf(inPanel("session", ":scope > .panel-bar button.panel-title")));
+      const title = await page.eval(`(() => { const t = (${PANEL("session")}).querySelector(':scope > .panel-bar button.panel-title'); const s = getComputedStyle(t);
+        return { hovered: t.matches(':hover'), padding: s.padding, marginLeft: s.marginLeft, background: s.backgroundColor }; })()`);
+      row(`${mode}: the hovered title keeps an inset round its words`, title.hovered && parseFloat(title.padding.split(" ")[0]) > 0 && parseFloat(title.padding.split(" ").at(-1)) > 0, title);
+      await shot(`${mode}-header-title-hover.png`, barClip);
+      await park();
+      const strip = await understrip("session");
+      row(`${mode}: a typed draft draws no "Sending to" line`, strip.draft === DRAFT && !strip.target && !strip.saysSendingTo, strip);
+      await shot(`${mode}-prompter-draft.png`, await prompterClip("session"));
+      await shot(`${mode}-session-window.png`);
+    });
 
-    /* The model chip: plain text at rest, a step lighter under the pointer. */
-    const chipLook = () => page.eval(`(() => { const b = ${CHIP}, s = getComputedStyle(b); return { text: b.textContent, hovered: b.matches(':hover'), fill: s.getPropertyValue('--fill').trim(), background: s.backgroundColor, boxShadow: s.boxShadow }; })()`);
-    const chipClip = around(await rectOf(CHIP), 150, 14, 90, 14);
-    await park();
-    const rest = await chipLook();
-    await shot(`${mode}-chip-rest.png`, chipClip);
-    await hoverOn(await rectOf(CHIP));
-    const hovered = await chipLook();
-    await shot(`${mode}-chip-hover.png`, chipClip);
-    row(`${mode}: the chip's fill is transparent at rest and changes under the pointer`, /transparent|rgba\(0, 0, 0, 0\)/.test(rest.fill || rest.background) && hovered.hovered && (hovered.fill !== rest.fill || hovered.background !== rest.background), { rest, hovered });
+    await surface(`${mode} model chip`, async () => {
+      /* The model chip: plain text at rest, a step lighter under the pointer. */
+      const chipLook = () => page.eval(`(() => { const b = ${CHIP}, s = getComputedStyle(b); return { text: b.textContent, hovered: b.matches(':hover'), fill: s.getPropertyValue('--fill').trim(), background: s.backgroundColor, boxShadow: s.boxShadow }; })()`);
+      const chipClip = around(await rectOf(CHIP), 150, 14, 90, 14);
+      await park();
+      const rest = await chipLook();
+      await shot(`${mode}-chip-rest.png`, chipClip);
+      await hoverOn(await rectOf(CHIP));
+      const hovered = await chipLook();
+      await shot(`${mode}-chip-hover.png`, chipClip);
+      row(`${mode}: the chip's fill is transparent at rest and changes under the pointer`, /transparent|rgba\(0, 0, 0, 0\)/.test(rest.fill || rest.background) && hovered.hovered && (hovered.fill !== rest.fill || hovered.background !== rest.background), { rest, hovered });
+    });
 
     for (const [level, word] of [["max", "Max"], ["ultra", "Ultra"]]) {
-      await api.call("sessions.setOptions", { id: session.id, effort: level });
-      await until(() => page.eval(`(${CHIP})?.querySelector('.chip-effort')?.textContent === ${JSON.stringify(word)}`), 15_000, `the chip at ${word}`);
-      await chipOverTime(mode, level);
+      await surface(`${mode} chip at ${word}`, async () => {
+        await api.call("sessions.setOptions", { id: session.id, effort: level });
+        await until(() => page.eval(`(${CHIP})?.querySelector('.chip-effort')?.textContent === ${JSON.stringify(word)}`), 15_000, `the chip at ${word}`);
+        await chipOverTime(mode, level);
+      });
     }
 
-    await clickAt(await rectOf(CHIP));
-    await until(() => page.eval(`(() => { const p = document.querySelector('.model-picker'); return !!p && getComputedStyle(p).visibility === 'visible'; })()`), 8_000, "the picker");
-    await park();
-    await sleep(1200);
-    const level = await page.eval(`({ level: document.querySelector('.model-picker .mp-run-level')?.textContent ?? null, track: document.querySelector('.model-picker [role=slider]')?.getAttribute('aria-valuetext') ?? null })`);
-    row(`${mode}: the picker is open with Ultra selected`, level.level === "Ultra", level);
-    const p = await rectOf(`document.querySelector('.model-picker')`), k = await rectOf(CHIP);
-    const x = Math.min(p.x, k.x), y = Math.min(p.y, k.y);
-    await shot(`${mode}-picker-ultra.png`, around({ x, y, width: Math.max(p.x + p.width, k.x + k.width) - x, height: Math.max(p.y + p.height, k.y + k.height) - y }, 20, 20));
-    for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
-    await until(() => page.eval(`!document.querySelector('.model-picker')`), 5_000, "the picker closed");
-    await typeDraft("session", "");
+    await surface(`${mode} picker at Ultra`, async () => {
+      await clickAt(await rectOf(CHIP));
+      await until(() => page.eval(`(() => { const p = document.querySelector('.model-picker'); return !!p && getComputedStyle(p).visibility === 'visible'; })()`), 8_000, "the picker");
+      await park();
+      await sleep(1200);
+      const level = await page.eval(`({ level: document.querySelector('.model-picker .mp-run-level')?.textContent ?? null, track: document.querySelector('.model-picker [role=slider]')?.getAttribute('aria-valuetext') ?? null })`);
+      row(`${mode}: the picker is open with Ultra selected`, level.level === "Ultra", level);
+      const p = await rectOf(`document.querySelector('.model-picker')`), k = await rectOf(CHIP);
+      const x = Math.min(p.x, k.x), y = Math.min(p.y, k.y);
+      await shot(`${mode}-picker-ultra.png`, around({ x, y, width: Math.max(p.x + p.width, k.x + k.width) - x, height: Math.max(p.y + p.height, k.y + k.height) - y }, 20, 20));
+      for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+      await until(() => page.eval(`!document.querySelector('.model-picker')`), 5_000, "the picker closed");
+    });
+
+    await surface(`${mode} clear the draft`, async () => { await openRow(); await typeDraft("session", ""); });
   }
   api.close();
 } catch (err) {
