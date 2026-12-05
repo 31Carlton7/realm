@@ -1,10 +1,10 @@
 import { Icon, type IconName } from "@realm/ui";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { basenameOf, isPlayablePath, mediaUrl } from "@realm/contracts";
 import { MediaFrame } from "../../panes/session/media/MediaView";
 import { useMediaFile } from "../../panes/session/media/use-media";
 import { useApp, useAppStore } from "../../state/store";
-import { VIEWER_SLOT, type Mark, type MarkColour, type MarkTool, type ViewerFile } from "../../state/viewer";
+import { type Mark, type MarkColour, type MarkTool, type ViewerFile } from "../../state/viewer";
 import { HIGHLIGHTER_ALPHA, MARK_COLOURS, MARK_TOOLS, addMark, arrowHead, boxOf, composeMarks, keepable, markWidth, pointsAttr, undoMark } from "./markup";
 import { EmptyState } from "../EmptyState";
 import { ViewerGuide, isGuidePath } from "./ViewerGuide";
@@ -126,27 +126,38 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
   const version = useApp((s) => s.viewer?.version);
   const showViewerFile = useApp((s) => s.showViewerFile);
   const canvas = useRef<HTMLDivElement>(null);
+  /* The canvas is the whole stage, under the zoom bar and the prompter that float over it; a zoomed
+     picture spreads across all of it. Fit is the part of it those leave clear (`fitArea`). */
+  const fitArea = useRef<HTMLDivElement>(null);
+  const toolrow = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Size>({ w: 0, h: 0 });
+  const [fitBox, setFitBox] = useState<Point & Size>({ x: 0, y: 0, w: 0, h: 0 });
+  const [toolrowH, setToolrowH] = useState(0);
   const [natural, setNatural] = useState<Size | null>(null);
   const [zoom, setZoom] = useState<Zoom>("fit");
   const [failed, setFailed] = useState(false);
-  const scale = natural ? scaleOf(zoom, natural, box) : 1;
+  const scale = natural ? scaleOf(zoom, natural, fitBox) : 1;
   const w = natural ? Math.round(natural.w * scale) : 0;
   const h = natural ? Math.round(natural.h * scale) : 0;
-  const pans = natural !== null && (w > box.w + 1 || h > box.h + 1);
+  const pans = natural !== null && (w > fitBox.w + 1 || h > fitBox.h + 1);
   /** The picture's top left in the canvas, once it has been zoomed round a point or dragged; null is
-   *  centred, which fit always is. Kept in view against the box as it is now, so a resize never
-   *  strands it. */
+   *  centred in the fit area, which fit always is. Kept in view against the canvas as it is now, so a
+   *  resize never strands it. */
   const [placed, setPlaced] = useState<Point | null>(null);
-  const offset = placed === null ? centred({ w, h }, box) : clampOffset(placed, { w, h }, box);
+  const fitted = centred({ w, h }, fitBox);
+  const offset = placed === null ? { x: fitBox.x + fitted.x, y: fitBox.y + fitted.y } : clampOffset(placed, { w, h }, box);
 
   useLayoutEffect(() => {
-    const el = canvas.current; if (!el) return;
-    const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    const el = canvas.current, area = fitArea.current, row = toolrow.current; if (!el || !area || !row) return;
+    const measure = () => {
+      setBox({ w: el.clientWidth, h: el.clientHeight });
+      setFitBox({ x: area.offsetLeft, y: area.offsetTop, w: area.clientWidth, h: area.clientHeight });
+      setToolrowH(row.offsetHeight);
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return; // jsdom
     const ro = new ResizeObserver(measure);
-    ro.observe(el);
+    for (const x of [el, area, row]) ro.observe(x);
     return () => ro.disconnect();
   }, []);
 
@@ -154,15 +165,15 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
   const zoomTo = useCallback((to: Zoom, at?: Point) => {
     setZoom(to === "fit" ? "fit" : clampZoom(to));
     if (to === "fit" || !natural) { setPlaced(null); return; }
-    const point = at ?? { x: box.w / 2, y: box.h / 2 };
+    const point = at ?? { x: fitBox.x + fitBox.w / 2, y: fitBox.y + fitBox.h / 2 };
     setPlaced(zoomAt({ at: point, offset, from: scale, to: clampZoom(to), natural, box }));
-  }, [natural, box, offset, scale]);
+  }, [natural, box, fitBox, offset, scale]);
 
   /* Every wheel zooms round the pointer — a mouse's, a pinch (a wheel with ctrlKey), two trackpad
      fingers — since a mouse's notch and a trackpad's scroll reach the page with the same deltas; a
      picture past the stage pans by dragging. Native and non-passive: React's wheel listener cannot
      prevent the page's own zoom. */
-  const fit = natural ? fitScale(natural, box) : 1;
+  const fit = natural ? fitScale(natural, fitBox) : 1;
   const latest = useRef({ zoomTo, scale, fit });
   latest.current = { zoomTo, scale, fit };
   useEffect(() => {
@@ -200,7 +211,6 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
 
   const marking = useApp((s) => (markPath && s.viewer?.marking?.path === markPath ? s.viewer.marking : null));
   const setViewerMarks = useApp((s) => s.setViewerMarks);
-  const attachFiles = useApp((s) => s.attachFiles);
   const toast = useApp((s) => s.toast);
   const run = useApp((s) => s.run);
   const drawing = marking?.drawing ?? false;
@@ -266,24 +276,12 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
     const now = store.getState().viewer?.marking;
     if (now) setViewerMarks({ ...now, ...next, drawing: true });
   };
-  /** The marks drawn onto a copy of the file; a toast, and null, when no copy could be made. */
-  const markedCopy = async () => {
-    if (!marking || !markPath) return null;
-    const copy = await composeMarks(markPath, marking.natural, marking.marks);
-    if (!copy) toast({ tone: "warning", text: `Your marks could not be drawn onto a copy of ${basenameOf(markPath)}.` });
-    return copy;
-  };
   const saveCopy = () => run(async () => {
-    const copy = await markedCopy(); if (!copy) return;
+    if (!marking || !markPath) return;
+    const copy = await composeMarks(markPath, marking.natural, marking.marks);
+    if (!copy) { toast({ tone: "warning", text: `Your marks could not be drawn onto a copy of ${basenameOf(markPath)}.` }); return; }
     const saved = await window.realm?.files?.saveImage?.(new Uint8Array(await copy.arrayBuffer()), copy.name);
     if (saved) toast({ tone: "info", text: `Saved ${basenameOf(saved)}` });
-  });
-  const sendToPrompter = () => run(async () => {
-    const copy = await markedCopy(); if (!copy) return;
-    await attachFiles(VIEWER_SLOT, [copy]);
-    // The copy carries the marks now; left on the stage too, the next send would attach them twice.
-    setViewerMarks(null);
-    document.querySelector<HTMLElement>(".media-viewer textarea.composer-input")?.focus();
   });
 
   /* Dragging pans a picture bigger than the window: with no tool out, with the middle button, or with
@@ -333,6 +331,7 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
           const r = e.currentTarget.getBoundingClientRect();
           zoomTo(zoom === "fit" ? 1 : "fit", { x: e.clientX - r.left, y: e.clientY - r.top });
         }}>
+        <div ref={fitArea} className="media-viewer-fit" aria-hidden="true" style={{ "--toolrow-h": `${toolrowH}px` } as CSSProperties} />
         {/* Sized from its own pixels once they are known, and held back until then: before its load a
             picture has no size to fit, and a frame of it at full size would flash past. */}
         <div ref={frame} className="media-viewer-frame" style={natural ? { transform: `translate(${offset.x}px, ${offset.y}px)` } : undefined} {...pen}>
@@ -361,7 +360,7 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
           )}
         </div>
       </div>
-      <div className="media-viewer-toolrow">
+      <div ref={toolrow} className="media-viewer-toolrow">
         {/* The readout names the scale and is the way between fit and actual size, which is what a
             click on a number in every image viewer does. */}
         <div className="media-viewer-tools" role="group" aria-label="Zoom">
@@ -424,10 +423,6 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
             <button type="button" className="btn-quiet media-viewer-markup-act" disabled={marking.marks.length === 0} onClick={saveCopy}
               aria-label="Save copy" title="Save a copy of the picture with your marks">
               Save copy
-            </button>
-            <button type="button" className="btn-quiet media-viewer-markup-act" disabled={marking.marks.length === 0} onClick={sendToPrompter}
-              aria-label="Send to prompter" title="Put the marked copy in the prompter, to send with your next message">
-              Send to prompter
             </button>
           </div>
         )}

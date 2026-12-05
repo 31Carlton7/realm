@@ -303,11 +303,45 @@ describe("the prompter docked under it", () => {
     store.getState().applySessionEvent({ seq: seq + 1, sessionId: "lead", ephemeral: false, event: sessionEvent("assistant_text", { messageId: "m1", text }) });
   });
 
+  /** The foot's third mode, where the session the message goes to is chosen. */
+  const toSession = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole("radio", { name: "Send to session" }));
+
   it("asks the session the picture came from, with the picture attached", async () => {
     const { api } = await openAndAsk();
     expect(api.sent[0]).toEqual({ id: "lead", text: "Make the sky warmer", attachments: [{ path: "/work/hero.png", mime: "image/png" }] });
-    // And says so before anything is typed: where the question goes is what the send means.
-    expect(within(viewerEl()!).getByRole("button", { name: /Sending to Logo rework/ })).toBeInTheDocument();
+    // Ask is where it starts, and names no session: the answer is read here.
+    expect(within(viewerEl()!).getByRole("radio", { name: "Ask" })).toHaveAttribute("aria-checked", "true");
+    expect(within(viewerEl()!).queryByRole("button", { name: /Sending to/ })).toBeNull();
+  });
+
+  it("sends an edit as a request for a new version of the picture", async () => {
+    // THE MUTANT: send Edit's words as they were typed, which reads to the agent as a question.
+    bridge([media("/work/hero.png")]);
+    const { api, store } = await mount([]);
+    act(() => store.getState().openViewer({ sessionId: "lead", files: [{ path: "/work/hero.png" }] }));
+    const dialog = await screen.findByRole("dialog", { name: "hero.png" });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Edit" }));
+    fireEvent.change(prompter(), { target: { value: "make the sky warmer" } });
+    fireEvent.keyDown(prompter(), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]!.text).toBe("Edit hero.png: make the sky warmer Save the result as a new image beside the original and give its path.");
+    // An edit is answered on the file, as a question is.
+    expect(viewerEl()).not.toBeNull();
+  });
+
+  it("sends to the session and goes there", async () => {
+    // THE MUTANT: stay on the file, as Ask does, so the message went somewhere the person cannot see.
+    bridge([media("/work/hero.png")]);
+    const { api, store } = await mount([]);
+    act(() => store.getState().openViewer({ sessionId: "lead", files: [{ path: "/work/hero.png" }] }));
+    const dialog = await screen.findByRole("dialog", { name: "hero.png" });
+    toSession(dialog);
+    expect(within(dialog).getByRole("button", { name: /Sending to Logo rework/ })).toBeInTheDocument();
+    fireEvent.change(prompter(), { target: { value: "Use this one" } });
+    fireEvent.keyDown(prompter(), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]!.id).toBe("lead");
+    await waitFor(() => expect(viewerEl()).toBeNull());
   });
 
   it("changes where the question goes from the foot's list, and can aim at a new session", async () => {
@@ -320,6 +354,7 @@ describe("the prompter docked under it", () => {
     act(() => store.getState().openViewer({ sessionId: "lead", files: [{ path: "/banner/wallpaper.png",
       from: { sessionId: "other", spaceId: "s2", sessionTitle: "Banner", kind: "output" } }] }));
     const dialog = await screen.findByRole("dialog", { name: "wallpaper.png" });
+    toSession(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: /Sending to Logo rework/ }));
     fireEvent.click(within(dialog).getByRole("menuitemradio", { name: /Banner/ }));
     expect(within(dialog).getByRole("button", { name: /Sending to Banner/ })).toBeInTheDocument();
@@ -335,8 +370,10 @@ describe("the prompter docked under it", () => {
     const { api, store } = await mount([]);
     act(() => store.getState().openViewer({ sessionId: "lead", files: [{ path: "/work/hero.png" }] }));
     const dialog = await screen.findByRole("dialog", { name: "hero.png" });
+    toSession(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: /Sending to Logo rework/ }));
     fireEvent.click(within(dialog).getByRole("menuitemradio", { name: /New session in/ }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ask" }));
     fireEvent.change(prompter(), { target: { value: "What is this?" } });
     fireEvent.keyDown(prompter(), { key: "Enter" });
     await waitFor(() => expect(api.sent).toHaveLength(1));
@@ -357,7 +394,9 @@ describe("the prompter docked under it", () => {
     act(() => store.getState().openViewer({ sessionId: "lead", files: [{ path: "/banner/wallpaper.png",
       from: { sessionId: "other", spaceId: "s2", sessionTitle: "Banner", kind: "output" } }] }));
     const dialog = await screen.findByRole("dialog", { name: "wallpaper.png" });
+    toSession(dialog);
     expect(within(dialog).getByRole("button", { name: /Sending to Logo rework/ })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ask" }));
     fireEvent.change(prompter(), { target: { value: "Make it warmer" } });
     fireEvent.keyDown(prompter(), { key: "Enter" });
     await waitFor(() => expect(api.sent).toHaveLength(1));
@@ -430,21 +469,19 @@ describe("the prompter docked under it", () => {
     await waitFor(() => expect(stageImg()?.getAttribute("src")).toMatch(/\?v=2$/));
   });
 
-  it("takes a file dropped anywhere on it into the next question, beside the one on show", async () => {
-    // A reference picture, the palette to match. THE MUTANT: leave the handlers off the viewer — the
-    // compact prompter takes no drag of its own, so a drop would fall through to the window and vanish.
+  it("adds no files of its own: the one on show goes, and nothing is shown or dropped beside it", async () => {
+    // One picture is what this prompter is about. THE MUTANT: the file as a chip, or a drop taken in,
+    // which reads as a prompter for several files.
     bridge([media("/work/hero.png")]);
     const { store } = await mount([media("/work/hero.png")]);
     fireEvent.click(await screen.findByRole("button", { name: "Open hero.png larger" }));
     const dialog = await screen.findByRole("dialog", { name: "hero.png" });
+    expect(dialog.querySelector(".media-viewer-chat .composer-attachments")).toBeNull();
     const file = Object.assign(new File([new Uint8Array(4)], "palette.png", { type: "image/png" }), { path: "/ref/palette.png" }) as unknown as File;
     const drag = { dataTransfer: { files: [file], items: [{ kind: "file" }], types: ["Files"] } };
     fireEvent.dragEnter(dialog, drag);
-    expect(dialog.querySelector(".media-viewer-drop")).not.toBeNull();
     fireEvent.drop(dialog, drag);
-    await waitFor(() => expect(store.getState().pendingAttachments[VIEWER_SLOT]?.map((a) => a.path)).toEqual(["/ref/palette.png"]));
-    // The prompter shows both: the file on show, and the one that will go beside it.
-    expect(within(dialog).getAllByRole("button", { name: /^Open (hero|palette)\.png$/ })).toHaveLength(2);
+    expect(store.getState().pendingAttachments[VIEWER_SLOT] ?? []).toEqual([]);
   });
 
   it("holds the card's level and speed for the session a first question starts, with none to ask", async () => {
@@ -474,6 +511,7 @@ describe("the prompter docked under it", () => {
     act(() => store.getState().openViewer({ files: [{ path: "/x/orphan.png",
       from: { sessionId: "deleted", spaceId: "s2", sessionTitle: "Gone", kind: "output" } }] }));
     const dialog = await screen.findByRole("dialog", { name: "orphan.png" });
+    toSession(dialog);
     expect(within(dialog).getByText("New session in Homework")).toBeInTheDocument();
     expect(within(dialog).getByText(/that session is gone/)).toBeInTheDocument();
   });
@@ -550,17 +588,6 @@ describe("marking up a picture", () => {
     expect(viewerEl()).not.toBeNull();
     expect(within(viewerEl()!).queryByRole("textbox", { name: "Text on the picture" })).toBeNull();
     expect(store.getState().viewer!.marking!.marks).toHaveLength(1);
-  });
-
-  it("puts the marked copy in the prompter as an attachment, and takes the marks off the stage", async () => {
-    const { store, api } = await openMarkable();
-    fireEvent.click(within(screen.getByRole("group", { name: "Zoom" })).getByRole("button", { name: "Mark up" }));
-    draw([10, 10], [60, 40]);
-    fireEvent.click(within(screen.getByRole("group", { name: "Markup" })).getByRole("button", { name: "Send to prompter" }));
-    await waitFor(() => expect(store.getState().pendingAttachments[VIEWER_SLOT]?.map((a) => a.name)).toContain("hero-marked.png"));
-    expect(marksDrawn()).toBe(0);
-    // Nothing went yet: it waits in the prompter for the next message.
-    expect(api.sent).toHaveLength(0);
   });
 
   it("saves the marked copy through the save dialog's bridge", async () => {

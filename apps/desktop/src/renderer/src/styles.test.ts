@@ -2327,7 +2327,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(bodiesFor(".media-viewer-chat").join(" ")).toMatch(/width: min\(var\(--prompter-w\), 100% - \d+px\)/);
     // The markup bar is wider than the stage there: it shrinks and wraps its tools rather than spilling both sides.
     expect(bodiesFor(".media-viewer-markup").join(" ")).toMatch(/flex: 0 1 auto; flex-wrap: wrap/);
-    expect(bodiesFor(".media-viewer-toolrow").join(" ")).toMatch(/max-width: calc\(100% - \d+px\)/);
+    expect(bodiesFor(".media-viewer-toolrow").join(" ")).toMatch(/left: \d+px; right: \d+px;.*width: fit-content/);
     // Under the prompter the marks note yields, not the picker's "Sending to".
     expect(bodiesFor(".media-viewer-marks-note").join(" ")).toMatch(/flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis/);
     expect(bodiesFor(".media-viewer-target").join(" ")).toMatch(/flex: none;.*white-space: nowrap/);

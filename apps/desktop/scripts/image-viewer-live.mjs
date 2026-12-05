@@ -8,7 +8,9 @@
  * - zoom: a wheel notch zooms round the pointer, and the point under it stays under it;
  * - pan: a middle-drag and a space-drag move a zoomed picture; a double-click goes between fit and 100%;
  * - markup: pen, highlighter, arrow, box and text in the palette's colours, undo, Save copy (main's save
- *   dialog stood in for) and Send to prompter, which lands as an attachment.
+ *   dialog stood in for), and the marks going with the next question;
+ * - the prompter: no attachment chips, the Ask / Edit / Send to session modes, and Send to session
+ *   going to the session.
  * LIVE_BEFORE=1 only takes the fit captures, for a build without these. LIVE_IMAGE is the picture
  * (an ffmpeg test card otherwise). Ports: LIVE_SERVER_PORT (8841), LIVE_CDP_PORT (9251),
  * LIVE_MAIN_INSPECT_PORT (9252). Shots go to LIVE_OUT_DIR.
@@ -269,6 +271,13 @@ async function main() {
   /** A shot in each face; the viewer is left in the dark one. */
   const both = async (tag) => { await light(false); await shot(c, `${tag}-dark`); await light(true); await shot(c, `${tag}-light`); await light(false); };
 
+  const typeAndSend = async (text) => {
+    await evalIn(c, `(() => { const el = document.querySelector('.media-viewer textarea.composer-input');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(text)});
+      el.dispatchEvent(new Event("input", { bubbles: true })); el.focus(); return true; })()`);
+    await key(c, "Enter", "Enter", 13);
+  };
+
   const openSession = async () => {
     await evalIn(c, `(() => { const row = document.querySelector(${JSON.stringify(`button.item-row[aria-label="${TITLE}"]`)}); row?.click(); return !!row; })()`);
     try { await until(() => evalIn(c, `!!document.querySelector('.transcript img.attach-thumb')`), 15_000, "the session's picture"); }
@@ -294,6 +303,7 @@ async function main() {
     check(`${where}: the prompter is inside the window, not past its foot`, inside(f.chat, f.viewer), { chat: f.chat, viewer: f.viewer });
     check(`${where}: nothing in the prompter's column runs past its right edge`, f.chatReach <= f.chat.r + 1, { reach: f.chatReach, chat: f.chat, band: f.band });
     check(`${where}: the zoom bar is on screen, under the picture`, inside(f.tools, f.viewer) && f.tools.y >= f.img.b - 1, { tools: f.tools, img: f.img });
+    check(`${where}: the zoom bar floats clear of the prompter, which floats at the foot`, f.tools.b <= f.chat.y + 1 && f.chat.b >= f.viewer.b - 1, { tools: f.tools, chat: f.chat });
     check(`${where}: the crumb is in view and nothing covers it`, !!f.crumb && f.crumb.y >= 0 && f.crumb.h > 0 && f.crumbOnTop, { crumb: f.crumb, onTop: f.crumbOnTop });
   };
 
@@ -323,10 +333,7 @@ async function main() {
   // At the window's floor, with an answer on the viewer: the exchange takes room from the stage.
   await size(SMALL); await sleep(800);
   await openPicture();
-  await evalIn(c, `(() => { const el = document.querySelector('.media-viewer textarea.composer-input');
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(LONG_QUESTION)});
-    el.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
-  await key(c, "Enter", "Enter", 13);
+  await typeAndSend(LONG_QUESTION);
   await until(() => evalIn(c, `(() => { const b = document.querySelector('.answer-band'); return !!b && b.getAttribute('data-state') === 'done'; })()`), 25_000, "the answer");
   await sleep(800);
   fitChecks("smallest window, with a long answer", await facts(c));
@@ -484,15 +491,27 @@ async function main() {
   check("the marked copy keeps the original's resolution", px(dims) === px(original), { copy: px(dims), original: px(original) });
   fs.copyFileSync(saved, OUT("save-copy-result"));
   console.log(`SCREENSHOT save-copy-result ${OUT("save-copy-result")}`);
-  await evalIn(c, click(`.media-viewer-markup button[aria-label="Send to prompter"]`));
-  await until(() => evalIn(c, `document.querySelectorAll('.media-viewer-chat img.attach-thumb').length === 2`), 10_000, "the attachment in the prompter");
-  await sleep(600);
-  const att = await evalIn(c, `({ marks: document.querySelectorAll('.media-viewer-marks > *').length,
-    thumbs: document.querySelectorAll('.media-viewer-chat img.attach-thumb').length,
-    named: (document.querySelector('.media-viewer-chat')?.innerText ?? '').includes('wallpaper-01-marked.png') })`);
-  check("Send to prompter lands the marked copy as a second attachment and clears the marks", att.thumbs === 2 && att.named && att.marks === 0, att);
-  await both("send-to-prompter");
-  await close();
+  // The marks go with the next question, drawn into a copy; the prompter shows no file chips for it.
+  const foot = await evalIn(c, `({ chips: document.querySelectorAll('.media-viewer-chat .composer-attachments').length,
+    modes: [...document.querySelectorAll('.media-viewer-foot [role="radio"]')].map((b) => b.textContent),
+    note: document.querySelector('.media-viewer-marks-note')?.textContent ?? null })`);
+  check("the prompter shows no attachment chips, and names the three modes", foot.chips === 0 && foot.modes.join("|") === "Ask|Edit|Send to session", foot);
+  check("the foot says the marks go with the next question", (foot.note ?? "").includes("wallpaper-01-marked.png"), foot.note);
+  await typeAndSend("What did I circle?");
+  await until(() => evalIn(c, `document.querySelectorAll('.media-viewer-marks > *').length === 0`), 15_000, "the marks to go with the question");
+  await until(() => evalIn(c, `document.querySelector('.answer-band')?.getAttribute('data-state') === 'done'`), 25_000, "the answer");
+  check("asking leaves the viewer up, with the answer on it", await evalIn(c, `!!document.querySelector('.media-viewer .answer-band')`));
+  await evalIn(c, click(`.media-viewer-foot [role="radio"]:last-child`));
+  await sleep(300);
+  const target = await evalIn(c, `document.querySelector('.media-viewer-target')?.textContent ?? null`);
+  check("Send to session shows where it goes", /Sending to/.test(target ?? ""), target);
+  await both("modes");
+  await typeAndSend("Use this picture for the banner");
+  await until(() => evalIn(c, `!document.querySelector('.media-viewer')`), 15_000, "the viewer to give way to the session");
+  await sleep(800);
+  const landed = await evalIn(c, `(document.querySelector('.transcript')?.innerText ?? '').includes('Use this picture for the banner')`);
+  check("Send to session goes to the session, where the message is", landed);
+  await both("sent-to-session");
   check("no page exceptions along the way", c.errors.length === 0, c.errors.slice(0, 3));
 }
 

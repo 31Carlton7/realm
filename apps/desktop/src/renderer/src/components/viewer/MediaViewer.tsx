@@ -1,14 +1,13 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { basenameOf, formatAttachmentSize, isOpenableArtifact, isOpenablePath } from "@realm/contracts";
 import { useApp } from "../../state/store";
-import { VIEWER_SLOT, type FileProvenance, type ViewerState } from "../../state/viewer";
+import { type FileProvenance, type ViewerState } from "../../state/viewer";
 import { Menu, type MenuItem } from "../Menu";
 import { SpaceIcon } from "../SpaceIcon";
 import { canQuickLook, canShare, quickLook, shareFile } from "../file-actions";
 import { downloadPdfItems, removeFromLibraryItem } from "../file-menu";
-import { useFileDrop } from "../use-file-drop";
 import { ViewerChat } from "./ViewerChat";
 import { ViewerStage, typingIn } from "./ViewerStage";
 
@@ -122,29 +121,33 @@ function ViewerWindow({ viewer }: { viewer: ViewerState }) {
   /* A file dropped anywhere on the viewer goes with the next question — a reference picture, the
      palette to match — the way the quick chat's whole window takes one: the prompter is the bottom
      strip of a window that is otherwise the file, and aiming at it with a file in hand is a chore. */
-  const attachFiles = useApp((s) => s.attachFiles);
-  const run = useApp((s) => s.run);
-  const fileDrop = useFileDrop((files) => run(() => attachFiles(VIEWER_SLOT, files)));
+  /* The prompter floats over the stage, so the stage is told how tall it is: a picture fits above it,
+     and anything else stops short of it. */
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = body.current, chat = el?.querySelector<HTMLElement>(".media-viewer-chat");
+    if (!el || !chat) return;
+    const measure = () => el.style.setProperty("--viewer-chat-h", `${chat.offsetHeight}px`);
+    measure();
+    if (typeof ResizeObserver === "undefined") return; // jsdom
+    const ro = new ResizeObserver(measure);
+    ro.observe(chat);
+    return () => ro.disconnect();
+  }, []);
 
   return createPortal(
-    <div ref={ref} className="media-viewer" role="dialog" aria-modal="true" aria-label={name} tabIndex={-1}
-      data-dropping={fileDrop.dropping || undefined} {...fileDrop.handlers}>
+    <div ref={ref} className="media-viewer" role="dialog" aria-modal="true" aria-label={name} tabIndex={-1}>
       <ViewerCrumb viewer={viewer} name={name} />
       <ViewerHead viewer={viewer} facts={facts} pixels={pixels?.path === file.path ? pixels : null} onClose={closeViewer} />
-      <div className="media-viewer-body">
+      <div ref={body} className="media-viewer-body">
         <div className="media-viewer-stagewrap">
           {facts !== undefined && (
             <ViewerStage key={file.path} file={file} gone={facts === null} version={facts?.mtimeMs ?? null} onBackdrop={closeViewer}
               onNatural={(size) => setPixels({ path: file.path, ...size })} />
           )}
         </div>
-        <ViewerChat viewer={viewer} file={file} size={facts ? facts.size ?? 0 : null} onSettled={settled} />
+        <ViewerChat viewer={viewer} file={file} onSettled={settled} />
       </div>
-      {fileDrop.dropping && (
-        <div className="session-drop media-viewer-drop" aria-hidden="true">
-          <span className="quick-chat-drop-label"><Icon name="attach" size={14} />Drop files to send with your question</span>
-        </div>
-      )}
     </div>,
     // The frame's own content box: the rail and the title bar stay, so the person still sees which space this is.
     document.querySelector("main.main") ?? document.body,
