@@ -5,7 +5,9 @@
    somebody else's screen, inset from the window so it reads as a picture rather than as the app's
    own content. What differs is only what a phone is — tall, so the letterbox is wide rather than
    short, and `place-items: center` is doing more work here than it does there. */
-.sim-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* The pane stands on the theme's own canvas, as the browser beside it does, never the see-through
+   pane ground (the owner, 12-05). */
+.sim-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--canvas); }
 /* No ground of its own, and that is where it parts company with the machine pane. A guest desktop
    fills its box, so the fill under it is a letterbox — a few pixels at two edges. A PHONE is
    portrait in a landscape pane, so the same fill is most of what you see.
