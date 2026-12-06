@@ -33,6 +33,7 @@ on:
           - sidebar-subagents-cap-live.mjs
           - smooth-pills-live.mjs
           - subagent-tables-live.mjs
+          - viewer-ground-live.mjs
 
 permissions:
   contents: read
