@@ -6,7 +6,8 @@
  *   2. A folder opens in the pane, with Back, Forward and a crumb, and never in the Finder.
  *   3. The bar is one row at the side pane's width, and the search a compact field.
  *   4. While a list is on the way the pane shows the blue mark with a white glow crossing it.
- *      (The CI runner asks for reduced motion, which drops both glows, so the run turns it off.)
+ *      (The CI runner asks for reduced motion, which drops both glows, so the run turns Realm's own
+ *      Reduce motion setting off.)
  *
  * `shell.showItemInFolder` and `shell.openPath` are replaced with recorders over main's inspector, so
  * a folder handed to the Finder shows up as a failure rather than as a Finder window. Nothing is sent
@@ -56,12 +57,13 @@ const page = app.page;
 try {
   fs.mkdirSync(SHOTS, { recursive: true });
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await app.main.eval(`(() => { const { shell } = require("electron"); globalThis.__handed = [];
     shell.showItemInFolder = (p) => { globalThis.__handed.push(p); }; shell.openPath = async (p) => { globalThis.__handed.push(p); return ""; }; return true; })()`);
   const handed = () => app.main.eval("globalThis.__handed.splice(0)");
 
   await setupLiveSpace(page, "notes");
+  await page.eval(`window.realm.motion.set("off")`);
+  await until(() => page.eval(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 5000, "motion on");
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   await page.eval(`(() => { const h = document.documentElement; h.removeAttribute('data-window-inactive');
     new MutationObserver(() => h.hasAttribute('data-window-inactive') && h.removeAttribute('data-window-inactive')).observe(h, { attributes: true }); return true; })()`);
