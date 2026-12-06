@@ -5,7 +5,8 @@
  * The BUILT app, quiet, on a scratch REALM_HOME and a scratch HOME, through `launchLiveApp`, with the
  * renderer over http so the squircle worklet loads. `gcloud` and `aws` on the PATH are stand-ins that
  * answer from a table and log every call, so the section's reads, Add and Remove run Realm's real code
- * end to end and nothing reaches Google Cloud or AWS. REALM_AWS_HOSTS=1 shows the AWS row.
+ * end to end and nothing reaches Google Cloud or AWS. The app's SHELL answers nothing, so no login
+ * PATH goes ahead of the stand-ins. REALM_AWS_HOSTS=1 shows the AWS row.
  *
  *   empty    signed in, one open billing account picked for you, no project yet: Add is off.
  *   chosen   a project picked; Add opens its sheet with the shape and the hourly price.
@@ -13,6 +14,9 @@
  *   remove   Remove asks first; confirming deletes the instance and its disk, then the row.
  *   aws      the AWS row names the account; Add an instance opens its sheet, launches one m7g.xlarge
  *            in the realm-hosts group, and Remove terminates it and waits until it is gone.
+ *   picker   the machine chip's Add a computer sheet: every provider's row has Add (the Blaxel row from
+ *            a stand-in bl config); AWS's Add confirms with the same sheet Settings shows, makes the
+ *            instance through the stand-in, and the chip's menu lists it.
  *   marks    rows for a GCP, an AWS and a Blaxel machine, written straight into the scratch DB, each
  *            wearing its provider's own logo in colour.
  *
@@ -33,11 +37,13 @@ const check = (name, ok, detail) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail !== undefined ? ` ${js(detail)}` : ""}`);
 };
 
-const scratch = fs.mkdtempSync(path.join(os.homedir(), "realm-scratch", "cloud-machines-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-cloud-machines-"));
 const home = path.join(scratch, "home");
 const bin = path.join(scratch, "bin");
 fs.mkdirSync(home, { recursive: true });
 fs.mkdirSync(bin, { recursive: true });
+fs.mkdirSync(path.join(home, ".blaxel"), { recursive: true });
+fs.writeFileSync(path.join(home, ".blaxel", "config.yaml"), "context:\n  workspace: your-team\nworkspaces:\n- name: your-team\n");
 const gcloudLog = path.join(scratch, "gcloud.log");
 const instances = path.join(scratch, "instances.json");
 fs.writeFileSync(instances, "[]");
@@ -188,7 +194,7 @@ async function main() {
   app = await launchLiveApp({
     name: "cloud-machines", inspect: true, rendererUrl, timeoutMs: 60_000,
     args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
-    env: { HOME: home, PATH: `${bin}:${process.env.PATH}`, REALM_LIVE_SCRATCH: "1", REALM_AWS_HOSTS: "1" },
+    env: { HOME: home, SHELL: "/usr/bin/false", PATH: `${bin}:${process.env.PATH}`, REALM_LIVE_SCRATCH: "1", REALM_AWS_HOSTS: "1" },
   });
 
   api = rpc(app.ports.server, await daemonToken(app.home));
@@ -265,6 +271,8 @@ async function main() {
   check("Remove terminates the instance, waits for it, then checks it is gone",
     ["ec2 terminate-instances", "ec2 wait instance-terminated", "ec2 describe-instances"].every((v) => awsCalls().some((c) => c.startsWith(v))), awsCalls());
 
+  await picker(space);
+
   const spec = (provider, size, region, diskGb) => js({ provider, region, size, diskGb, idleStopMinutes: provider === "blaxel" ? null : 30, spot: false });
   const rows = [["01J0000000000000000000000A", "gcp", "realm-gcp-host", "us-central1", spec("gcp", "e2-standard-4", "us-central1", 100)],
     ["01J0000000000000000000000B", "aws", "realm-aws-host", "us-east-1", spec("aws", "m7g.xlarge", "us-east-1", 100)],
@@ -277,6 +285,78 @@ async function main() {
   check("each machine wears its provider's logo", js(await evalIn(`[...document.querySelectorAll('[aria-label="Cloud machines"] svg[data-brand]')].map((s) => s.dataset.brand)`)) === js(["googleCloud", "aws", "blaxel"]));
 
   check("Remove deletes the instance with its disk, then checks it is gone", calls().some((c) => c.startsWith(`compute instances delete ${name}`) && c.includes("--delete-disks=all")) && calls().some((c) => c.startsWith(`compute instances describe ${name}`)));
+}
+
+/** The Add a computer sheet, from the machine chip of a session in `space`. */
+async function picker(space) {
+  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Train the ranking model" });
+  await api.call("sessions.send", { id: session.id, text: "Train the ranking model on the new set." });
+  const escape = () => app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  // Settings is up from the checks before; Escape puts the page away.
+  await escape();
+  await until(() => evalIn(`!document.querySelector('input[name="settings-page-tab"]')`), 5_000, "Settings put away");
+  await until(() => evalIn(`!!document.querySelector('[data-session="${session.id}"]')`), 20_000, "the session row");
+  await press(`document.querySelector('[data-session="${session.id}"]')`);
+  await until(() => evalIn(`!!document.querySelector('.strip-machine')`), 20_000, "the machine chip");
+  const openSheet = async () => {
+    await press(`document.querySelector('.strip-machine')`);
+    await until(() => evalIn(`!!document.querySelector('.machine-menu')`), 5_000, "the chip's menu");
+    await press(`[...document.querySelectorAll('.machine-menu .list-row')].find((r) => r.textContent.includes('Add a computer'))`);
+    await until(() => evalIn(`[...document.querySelectorAll('.add-computer-kinds button')].filter((b) => b.textContent === "Add" && !b.disabled).length === 3`), 15_000, "Add on every provider");
+  };
+  const rowAdd = (name) => `[...document.querySelectorAll('.add-computer-kinds li')].find((li) => li.querySelector('b')?.textContent === ${js(name)})?.querySelector('button')`;
+  // The Mac's name is its real ComputerName ("Name's MacBook Pro"); stills are posted, so drop the owner.
+  const hideOwner = () => evalIn(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/^[^\\n]*?[\\u2019']s (.*?Mac)/, "$1"); return true; })()`);
+  const capture = async (tag, mode, sel) => {
+    await sleep(350);
+    await hideOwner();
+    const b = await evalIn(`__live.box(document.querySelector(${js(sel)}))`);
+    const r = await app.page.send("Page.captureScreenshot", { format: "png", clip: { x: Math.max(0, b.x - 16), y: Math.max(0, b.y - 16), width: b.w + 32, height: b.h + 32, scale: 2 } });
+    const file = path.join(OUT_DIR, `${tag}-${mode}.png`);
+    fs.writeFileSync(file, Buffer.from(r.data, "base64"));
+    console.log(`SCREENSHOT ${file}`);
+  };
+
+  for (const mode of ["dark", "light"]) {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => evalIn(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
+    await openSheet();
+    const rows = await evalIn(`[...document.querySelectorAll('.add-computer-kinds li')].map((li) => li.querySelector('b').textContent + ": " + (li.querySelector('button')?.textContent ?? "-"))`);
+    check(`${mode}: every cloud provider has Add, and the Mac row has none`, js(rows) === js(["Google Cloud: Add", "AWS: Add", "Blaxel: Add", "A Mac on this network: -"]), rows);
+    await capture("picker", mode, '.sheet[role="dialog"]');
+    await press(rowAdd("AWS"));
+    await until(() => evalIn(`!!${button("Add instance")}`), 5_000, "the AWS confirm");
+    const confirm = await evalIn(`document.querySelector('.sheet[role="dialog"]').textContent`);
+    check(`${mode}: the picker's confirm names the shape, the account and the price`, /m7g\.xlarge/.test(confirm) && /000000000000/.test(confirm) && /\$0\.17 an hour/.test(confirm), confirm);
+    await capture("picker-confirm", mode, '.sheet[role="dialog"]');
+    await press(button("Back"));
+    await until(() => evalIn(`!!document.querySelector('.add-computer-kinds')`), 5_000, "back on the list");
+    await escape();
+    await until(() => evalIn(`!document.querySelector('[role="dialog"]')`), 5_000, "the sheet closed");
+  }
+
+  const launched = () => awsCalls().filter((c) => c.startsWith("ec2 run-instances")).length;
+  const before = launched();
+  await openSheet();
+  await press(rowAdd("AWS"));
+  await until(() => evalIn(`!!${button("Add instance")}`), 5_000, "the AWS confirm");
+  await press(button("Add instance"));
+  await until(() => evalIn(`!document.querySelector('[role="dialog"]')`), 15_000, "the sheet closed after the add");
+  check("Add instance from the picker launches one instance", launched() === before + 1, awsCalls().slice(-4));
+  const added = (await api.call("cloud.status", {})).hosts.at(-1);
+  for (const mode of ["dark", "light"]) {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => evalIn(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
+    await press(`document.querySelector('.strip-machine')`);
+    await until(() => evalIn(`!!document.querySelector('.machine-menu')`), 5_000, "the chip's menu");
+    check(`${mode}: the chip's menu lists the new instance at once`, (await evalIn(`document.querySelector('.machine-menu').textContent`)).includes(added.name));
+    await capture("picker-added", mode, ".machine-menu");
+    await escape();
+    await until(() => evalIn(`!document.querySelector('.machine-menu')`), 5_000, "the menu closed");
+  }
+  await api.call("cloud.hosts.remove", { id: added.id });
+  await openSettings("devices");
 }
 
 try {

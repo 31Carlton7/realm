@@ -21,6 +21,7 @@ on:
         required: true
         type: choice
         options:
+          - cloud-machines-live.mjs
           - docs-library-live.mjs
           - edge-band-live.mjs
           - header-prompter-live.mjs

@@ -114,9 +114,10 @@
 .machine-menu .menu-detail { grid-column: 2; grid-row: 2; color: var(--ink-2);
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
 .machine-menu .menu-check { grid-column: 3; grid-row: 1 / 3; }
-/* The computers "Add a computer" names: the menu's two-line grammar, as a list rather than rows to press. */
+/* The computers "Add a computer" names: the menu's two-line grammar, each with its own action at the end. */
 .add-computer-kinds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.add-computer-kinds li { display: flex; align-items: center; gap: 12px; }
-.add-computer-kinds li > span { display: flex; flex-direction: column; min-width: 0; }
+.add-computer-kinds li { display: flex; align-items: center; gap: 12px; min-height: var(--h-md); }
+.add-computer-kinds li > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.add-computer-kinds .btn { flex: none; }
 .add-computer-kinds b { font-weight: var(--t-weight-medium); font-size: var(--t-body); line-height: var(--t-body-line); }
 .add-computer-kinds li > span > span { color: var(--ink-2); font-size: var(--t-small); line-height: var(--t-small-line); }
