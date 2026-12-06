@@ -247,7 +247,15 @@ async function main() {
     for (const id of ["default", ...mono]) {
       await pick(c, id);
       await until(async () => (await checked(c)) === id, 5000, `${id} selected`);
-      await evalIn(c, `document.querySelector('.app-icon-grid').scrollIntoView({ block: "center", behavior: "instant" }); true`);
+      // scrollIntoView leaves the settings column where it was, so its scroller is moved by hand.
+      await evalIn(c, `(() => { const grid = document.querySelector('.app-icon-grid'), r = grid.getBoundingClientRect();
+        for (let p = grid.parentElement; p; p = p.parentElement) {
+          if (!/auto|scroll/.test(getComputedStyle(p).overflowY) || p.scrollHeight <= p.clientHeight) continue;
+          const top = p.getBoundingClientRect().top;
+          p.scrollTop += r.top - top - (p.clientHeight - r.height) / 2;
+          return p.className;
+        }
+        return null; })()`);
       await sleep(500);
       const name = `picker-${mode}-${palette?.toLowerCase() ?? "default"}-${id}`;
       console.log(`  ${name} grid at ${JSON.stringify(await boxOf2(c, ".app-icon-grid", 0))}`);
