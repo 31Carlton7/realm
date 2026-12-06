@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
+import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
 import type { CloudProvider, CreatedHost } from "./provider";
 
 /** Runs `aws <args>` as the user's own sign-in and hands back its JSON output. Realm never reads or
@@ -10,20 +11,27 @@ export type Aws = (args: string[]) => Promise<unknown>;
 
 const SIGNED_OUT = /Unable to locate credentials|The config profile \(.*\) could not be found|Token has expired|ExpiredToken|sso login|InvalidClientTokenId|AuthFailure/;
 
-export const aws: Aws = (args) => new Promise((resolve, reject) => {
-  execFile("aws", [...args, "--output", "json"], { timeout: 900_000, maxBuffer: 16 << 20, env: { ...process.env, AWS_PAGER: "" } }, (err, stdout, stderr) => {
-    const said = String(stderr).trim();
-    if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
-      reject(new CtlError("CLOUD_SIGNED_OUT", "The AWS CLI is not installed. Install it, then run aws configure or aws sso login."));
-    } else if (err && SIGNED_OUT.test(said)) {
-      reject(new CtlError("CLOUD_SIGNED_OUT", `Not signed in to AWS. Run aws configure or aws sso login. (${said})`));
-    } else if (err) {
-      reject(new CtlError("CLOUD_PROVIDER_FAILED", said || err.message));
-    } else {
-      resolve(stdout.trim() === "" ? null : JSON.parse(stdout));
-    }
+/** aws with `env` laid over each call: a stored account's key and config files, or nothing for the
+ *  user's own sign-in. */
+export const awsIn = (envOf: CliEnvOf = noCliEnv): Aws => async (args) => {
+  const env = cliEnv({ ...await envOf(), AWS_PAGER: "" });
+  return new Promise((resolve, reject) => {
+    execFile("aws", [...args, "--output", "json"], { timeout: 900_000, maxBuffer: 16 << 20, env }, (err, stdout, stderr) => {
+      const said = String(stderr).trim();
+      if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+        reject(new CtlError("CLOUD_SIGNED_OUT", "The AWS CLI is not installed. Install it, then run aws configure or aws sso login."));
+      } else if (err && SIGNED_OUT.test(said)) {
+        reject(new CtlError("CLOUD_SIGNED_OUT", `Not signed in to AWS. Run aws configure or aws sso login. (${said})`));
+      } else if (err) {
+        reject(new CtlError("CLOUD_PROVIDER_FAILED", said || err.message));
+      } else {
+        resolve(stdout.trim() === "" ? null : JSON.parse(stdout));
+      }
+    });
   });
-});
+};
+
+export const aws = awsIn();
 
 /** The account id the aws CLI is signed in to, or null when it is signed in to none. */
 export async function awsAccount(run: Aws): Promise<string | null> {

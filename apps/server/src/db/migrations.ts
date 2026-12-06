@@ -10,6 +10,10 @@ const sessionHostMigration = "ALTER TABLE sessions ADD COLUMN host TEXT NOT NULL
  *  disconnected and the host is counted as made on it. */
 const cloudHostAccountMigration = "ALTER TABLE cloud_hosts ADD COLUMN account TEXT;";
 
+/** The account Realm stores that a cloud host was made on (`cloud_hosts.account_id`, a
+ *  `CloudStoredAccount.id`). Null for a host made with the CLI's own sign-in, every host before it. */
+const cloudHostAccountIdMigration = "ALTER TABLE cloud_hosts ADD COLUMN account_id TEXT;";
+
 const goalModeMigration = `
   UPDATE sessions SET permission_mode = 'default'
   WHERE permission_mode IN ('plan', 'ask')
@@ -1493,6 +1497,7 @@ export const migrations: string[] = [
   CREATE UNIQUE INDEX IF NOT EXISTS host_sessions_remote ON host_sessions(host_id, remote_session_id);
   `,
   cloudHostAccountMigration,
+  cloudHostAccountIdMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1500,6 +1505,7 @@ export const migrations: string[] = [
 export const migrationAdds = new Map<string, [string, string]>([
   [sessionHostMigration, ["sessions", "host"]],
   [cloudHostAccountMigration, ["cloud_hosts", "account"]],
+  [cloudHostAccountIdMigration, ["cloud_hosts", "account_id"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1511,4 +1517,5 @@ export const migrationReads = new Map<string, [string, string][]>([
   [dropDictationCleanUpMigration, [["settings", "value_json"]]],
   [nativeTerminalViewMigration, [["settings", "value_json"]]],
   [cloudHostAccountMigration, [["cloud_hosts", "id"]]],
+  [cloudHostAccountIdMigration, [["cloud_hosts", "id"]]],
 ]);

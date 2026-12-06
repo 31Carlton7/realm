@@ -9,6 +9,7 @@ type Row = {
   id: string; provider: string; space_id: string | null; name: string; region: string; spec_json: string;
   provider_ref: string | null; endpoint_json: string | null; realm_version: string | null;
   last_state: string; last_state_at: number | null; created_at: number; updated_at: number;
+  account: string | null; account_id: string | null;
 };
 
 /** Null for a row whose provider this build has never heard of: it cannot drive that host, and a
@@ -26,6 +27,7 @@ function toHost(r: Row): CloudHost | null {
     lastState: state.success ? state.data : "unknown",
     lastStateAt: r.last_state_at,
     createdAt: r.created_at, updatedAt: r.updated_at,
+    account: r.account, accountId: r.account_id,
   };
 }
 
@@ -35,12 +37,13 @@ function toHost(r: Row): CloudHost | null {
 export class CloudHostsStore {
   constructor(private db: Db) {}
 
-  /** `account` is the CLI account the host is made on, null where none could be read. */
-  insert(input: { id: string; spaceId: string | null; name: string; spec: CloudHostSpec; account?: string | null }): CloudHost {
+  /** `account` is who the host is made as, null where that could not be read. `accountId` is the
+   *  stored account it is made on, null for the CLI sign-in. */
+  insert(input: { id: string; spaceId: string | null; name: string; spec: CloudHostSpec; account?: string | null; accountId?: string | null }): CloudHost {
     const t = now();
-    this.db.prepare(`INSERT INTO cloud_hosts (id, provider, space_id, name, region, spec_json, account, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(input.id, input.spec.provider, input.spaceId, input.name, input.spec.region, JSON.stringify(input.spec), input.account ?? null, t, t);
+    this.db.prepare(`INSERT INTO cloud_hosts (id, provider, space_id, name, region, spec_json, account, account_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(input.id, input.spec.provider, input.spaceId, input.name, input.spec.region, JSON.stringify(input.spec), input.account ?? null, input.accountId ?? null, t, t);
     return this.get(input.id)!;
   }
 
@@ -52,7 +55,12 @@ export class CloudHostsStore {
   /** Counts every host of `provider` made before hosts recorded their account as made on `account`,
    *  the one signed in when the user disconnects it. Hosts with an account keep theirs. */
   claimUnowned(provider: string, account: string): void {
-    this.db.prepare("UPDATE cloud_hosts SET account = ?, updated_at = ? WHERE provider = ? AND account IS NULL").run(account, now(), provider);
+    this.db.prepare("UPDATE cloud_hosts SET account = ?, updated_at = ? WHERE provider = ? AND account IS NULL AND account_id IS NULL").run(account, now(), provider);
+  }
+
+  /** How many hosts a stored account has, hidden ones included. */
+  countOn(accountId: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM cloud_hosts WHERE account_id = ?").get(accountId) as { n: number }).n;
   }
 
   get(id: string): CloudHost | null {

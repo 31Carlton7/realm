@@ -3,7 +3,7 @@ import type { CloudHostSpec, CloudStatus } from "@realm/contracts";
 import { useApp, useAppStore } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { BlaxelSandboxSheet } from "../panes/settings/BlaxelSandboxSheet";
-import { cloudAccount, cloudAddCopy, isDisconnected, type CloudAddProvider } from "../panes/settings/cloud-add";
+import { cloudAccount, cloudAddCopy, defaultStoredAccount, isDisconnected, type CloudAddProvider } from "../panes/settings/cloud-add";
 import { Sheet } from "./Sheet";
 import { Spinner } from "./Spinner";
 
@@ -19,6 +19,12 @@ const LINE: Record<CloudAddProvider, string> = {
 type RowAction = { line: string; action: "add" | "check" | "settings" };
 
 function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAction {
+  const stored = defaultStoredAccount(cloud, provider);
+  if (stored) {
+    if (stored.disconnected) return { line: `Disconnected from ${stored.name}. Reconnect it in Settings.`, action: "settings" };
+    if (cloudAddCopy(cloud, provider, stored) !== null) return { line: `On ${stored.name}, your default account.`, action: "add" };
+    return { line: "Give its default account a project in Settings first.", action: "settings" };
+  }
   if (isDisconnected(cloud, provider)) return { line: `Disconnected from ${cloudAccount(cloud, provider)}. Reconnect it in Settings.`, action: "settings" };
   if (cloudAddCopy(cloud, provider) !== null) return { line: LINE[provider], action: "add" };
   if (provider === "gcp" && cloud.gcp.account !== null) return { line: "Choose its billing account and project in Settings first.", action: "settings" };
@@ -27,7 +33,8 @@ function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAction {
 }
 
 /**
- * "Add a computer…" from the machine chip. Each cloud row adds a machine on the user's own sign-in,
+ * "Add a computer…" from the machine chip. Each cloud row adds a machine on the provider's default
+ * account, the user's own sign-in unless Settings ▸ Devices picked an account Realm stores,
  * after a confirm that names its shape and what it bills, the same confirm Settings ▸ Devices shows.
  * Blaxel's confirm is the sheet of its options, the defaults chosen.
  * A row whose sign-in isn't ready, or was disconnected from Realm, says what to do instead. AWS shows only where the server offers it.
@@ -45,7 +52,7 @@ export function AddComputerSheet() {
 
   useEffect(() => { void run(() => loadCloud()); }, [run, loadCloud]);
 
-  const copy = confirming !== null && cloud !== null ? cloudAddCopy(cloud, confirming) : null;
+  const copy = confirming !== null && cloud !== null ? cloudAddCopy(cloud, confirming, defaultStoredAccount(cloud, confirming)) : null;
   if (copy !== null && confirming !== null) {
     const add = (spec?: CloudHostSpec) => {
       const p = confirming;
@@ -55,8 +62,9 @@ export function AddComputerSheet() {
       const closeOwn = () => { if (store.getState().sheet?.kind === "add-computer") closeSheet(); };
       run(() => addCloudHost(p, spec).then(closeOwn).finally(() => setMaking(null)));
     };
-    if (confirming === "blaxel" && cloud?.blaxel.workspace) {
-      return <BlaxelSandboxSheet base={cloud.blaxel.spec} workspace={cloud.blaxel.workspace} cancelLabel="Back"
+    const workspace = cloud && (defaultStoredAccount(cloud, "blaxel")?.name ?? cloud.blaxel.workspace);
+    if (confirming === "blaxel" && cloud && workspace) {
+      return <BlaxelSandboxSheet base={cloud.blaxel.spec} workspace={workspace} cancelLabel="Back"
         onClose={() => setConfirming(null)} onConfirm={add} />;
     }
     return (
