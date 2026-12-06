@@ -71,8 +71,10 @@ const rectOf = (expr) => page.eval(`(() => { const e = ${expr}; if (!e) return n
 const PROBE = `(() => {
   if (window.__hl) return true;
   const hl = window.__hl = { overs: [], longs: [] };
-  window.addEventListener("pointerover", (e) => { hl.overStart = performance.now(); hl.overStamp = e.timeStamp; }, { capture: true });
-  window.addEventListener("pointerover", () => { hl.overs.push({ at: hl.overStart, stamp: hl.overStamp, js: performance.now() - hl.overStart }); }, { capture: false });
+  window.addEventListener("pointerover", (e) => { hl.overStart = performance.now(); hl.overStamp = e.timeStamp; if (hl.block) e.stopImmediatePropagation(); }, { capture: true });
+  /* Registered after the tooltip layer's document capture listener, so it runs right after it. */
+  document.addEventListener("pointerover", () => { hl.tipEnd = performance.now(); }, { capture: true });
+  window.addEventListener("pointerover", () => { const now = performance.now(); hl.overs.push({ at: hl.overStart, stamp: hl.overStamp, js: now - hl.overStart, tip: (hl.tipEnd ?? now) - hl.overStart }); }, { capture: false });
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) hl.longs.push({ at: e.startTime, ms: e.duration }); }).observe({ type: "longtask", buffered: false }); } catch {}
   return true;
 })()`;
@@ -100,7 +102,7 @@ function analyse(s) {
     toFirstMs: firstIdx < 0 ? null : +(after[firstIdx].t - over.stamp).toFixed(1), firstFrame: firstIdx < 0 ? null : firstIdx + 1,
     toSettleMs: settleIdx < 0 ? null : +(after[settleIdx].t - over.stamp).toFixed(1), settleFrame: settleIdx < 0 ? null : settleIdx + 1,
     intermediate: [...new Set(after.slice(0, Math.max(0, settleIdx)).map((x) => x.v))].filter((v) => v !== s.rest).length,
-    overJsMs: +s.overs.reduce((a, o) => a + o.js, 0).toFixed(2), overs: s.overs.length,
+    overJsMs: +s.overs.reduce((a, o) => a + o.js, 0).toFixed(2), tipMs: +s.overs.reduce((a, o) => a + o.tip, 0).toFixed(2), overs: s.overs.length,
     longTasks: s.longs.map((l) => +l.ms.toFixed(1)),
   };
 }
@@ -112,7 +114,9 @@ async function measure(label, hoverExpr, reads, park) {
   const r = await rectOf(hoverExpr);
   if (!r || !r.width) { row(`${label}: not on screen`, null); return; }
   const x = r.x + Math.min(r.width / 2, 30), y = r.y + r.height / 2;
-  for (const zero of [false, true]) {
+  for (const variant of ["shipped", "transitions zeroed", "pointerover listeners blocked"]) {
+    const zero = variant === "transitions zeroed";
+    await page.eval(`(window.__hl.block = ${variant === "pointerover listeners blocked"}, true)`);
     await page.eval(`(() => { let s = document.getElementById("hl-zero"); if (${zero}) { if (!s) { s = document.createElement("style"); s.id = "hl-zero"; s.textContent = "*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; }"; document.head.append(s); } } else s?.remove(); return true; })()`);
     for (const [prop, expr, pseudo] of reads) {
       const runs = [];
@@ -125,16 +129,16 @@ async function measure(label, hoverExpr, reads, park) {
         runs.push(analyse(await sampling));
       }
       const ok = runs.filter(Boolean);
-      row(`${label} [${prop}${pseudo ? " " + pseudo : ""} of ${expr.slice(0, 60)}]${zero ? " transitions zeroed" : ""}`, {
+      row(`${label} [${prop}${pseudo ? " " + pseudo : ""} of ${expr.slice(0, 60)}] ${variant}`, {
         rest: ok[0]?.rest, final: ok[0]?.final, changed: ok.some((o) => o.changed),
         toFirstMs: med(ok.map((o) => o.toFirstMs)), toSettleMs: med(ok.map((o) => o.toSettleMs)),
         firstFrame: med(ok.map((o) => o.firstFrame)), settleFrame: med(ok.map((o) => o.settleFrame)),
-        intermediateFrames: med(ok.map((o) => o.intermediate)), overJsMs: med(ok.map((o) => o.overJsMs)),
+        intermediateFrames: med(ok.map((o) => o.intermediate)), overJsMs: med(ok.map((o) => o.overJsMs)), tipMs: med(ok.map((o) => o.tipMs)),
         maxOverJsMs: Math.max(0, ...ok.map((o) => o.overJsMs ?? 0)), longTasks: ok.flatMap((o) => o.longTasks ?? []),
       });
     }
   }
-  await page.eval(`(document.getElementById("hl-zero")?.remove(), true)`);
+  await page.eval(`(document.getElementById("hl-zero")?.remove(), window.__hl.block = false, true)`);
 }
 
 try {
@@ -143,6 +147,8 @@ try {
   await until(() => page.eval(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20_000, "the ordinary sidebar");
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // The runner's Mac may ask for reduced motion, which stops every transition this measures.
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   const found = await page.eval(`(() => { const root = document.getElementById('root'); const key = Object.keys(root).find((k) => k.startsWith('__reactContainer$'));
     const stack = [root[key]]; while (stack.length) { const f = stack.pop(); if (!f) continue; const v = f.memoizedProps?.value;
       if (v && typeof v.getState === 'function' && typeof v.getState().openDocuments === 'function') { window.__hlStore = v; return true; }
@@ -168,6 +174,7 @@ try {
   await until(() => page.eval(`document.querySelectorAll('[data-leaf-id="${sideLeaf}"] .pane-tab').length >= 2`), 10_000, "two tabs").catch(() => null);
   await sleep(1000);
   await page.eval(PROBE);
+  row("motion", await page.eval(`(() => { const t = document.querySelector(".pane-tab"); const s = t && getComputedStyle(t); return { reduce: matchMedia("(prefers-reduced-motion: reduce)").matches, tabTransition: s ? s.transitionProperty + " " + s.transitionDuration : null }; })()`));
 
   const PARK = [720, 520];
   const IDLE_TAB = VISIBLE(`[data-leaf-id="${sideLeaf}"] .pane-tab:not([data-active])`);
@@ -183,6 +190,19 @@ try {
   await measure("top strip icon button", VISIBLE(`[data-leaf-id="${sideLeaf}"] .panel-bar .panel-actions .icon-btn`),
     [["background-color", VISIBLE(`[data-leaf-id="${sideLeaf}"] .panel-bar .panel-actions .icon-btn`)]], PARK);
   await measure("prompter +", VISIBLE('.composer .composer-attach[aria-label="Add"]'), [["background-color", VISIBLE('.composer .composer-attach[aria-label="Add"]')]], [720, 300]);
+  // Where the pointerover time goes on a titled button: a sampled CPU profile over ten hovers.
+  {
+    const btn = VISIBLE('.composer .composer-attach[aria-label="Add"]');
+    const r = await rectOf(btn);
+    await page.send("Profiler.enable");
+    await page.send("Profiler.setSamplingInterval", { interval: 100 });
+    await page.send("Profiler.start");
+    for (let i = 0; i < 10; i++) { await mouse("mouseMoved", 720, 300); await sleep(250); await mouse("mouseMoved", r.x + r.width / 2, r.y + r.height / 2); await sleep(250); }
+    const { profile } = await page.send("Profiler.stop");
+    const self = new Map(); const dt = profile.timeDeltas; const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+    profile.samples.forEach((id, i) => { const n = byId.get(id); const f = n.callFrame; const k = `${f.functionName || "(anon)"} ${f.url.split("/").pop()}:${f.lineNumber + 1}`; self.set(k, (self.get(k) ?? 0) + (dt[i] ?? 0) / 1000); });
+    row("cpu self time over ten hovers of the prompter + (ms)", [...self].filter(([k]) => !/\(idle\)|\(program\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${v.toFixed(1)} ${k}`));
+  }
   api.close();
 } catch (err) {
   row("the check ran to its end", String(err?.stack ?? err));
