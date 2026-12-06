@@ -203,7 +203,12 @@ span.documents-name:hover { background: none; }
 .docs-home-scroll { flex: 1; min-height: 0; overflow-y: auto; display: block; --fade-h: 28px; --fade-top-h: 24px; }
 .docs-lib .lib-scroll > section { flex: none; }
 .docs-lib .lib-h.cols { grid-template-columns: 40px minmax(0, 1fr) 116px 52px; }
-.docs-lib .lib-h .end { margin-left: auto; }
+/* Open the Library is taller than the head's words, and laid by its box its text stands 3px above
+   "Library N". The head's parts share a baseline, and the button takes no more room than the words'
+   line, so the words still set the head's foot and stand where every other head's do. The columns'
+   grid stays end-aligned: on a baseline, the chevron beside "Modified" lifts its word. */
+.docs-lib .lib-h:not(.cols), .docs-lib .lib-h.cols .lbl { align-items: last baseline; }
+.docs-lib .lib-h .end { margin-left: auto; margin-bottom: calc(var(--t-small-line) - var(--btn-h)); }
 .docs-lib .gi .glass-more.attach { right: 38px; }
 .docs-lib .attach[aria-pressed="true"] { color: var(--library-accent); }
 /* In the next message, the control stays, and the time gives way to it as it does under the pointer. */
