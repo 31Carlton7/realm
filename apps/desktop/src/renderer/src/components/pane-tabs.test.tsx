@@ -52,6 +52,21 @@ async function mount(items = ITEMS, settings: Record<string, unknown> = {}) {
 const side = (store: Awaited<ReturnType<typeof mount>>["store"]) => findSidePane(store.getState().layout!, "i-lead")!;
 const strip = () => within(screen.getByRole("tablist", { name: "Tabs" }));
 
+/** A bridge every listener hears, as the preload's is: the strip and the sound store both listen. */
+function broadcastingBridge() {
+  const listeners = new Set<(s: BrowserViewState) => void>();
+  const muted: [string, boolean][] = [];
+  setBrowserBridgesForTests(fakeBrowserBridges({ host: {
+    onState: (cb: (s: BrowserViewState) => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; },
+    setMuted: async (id: string, m: boolean) => { muted.push([id, m]); },
+  } }));
+  const push = (state: Partial<BrowserViewState>) => act(() => {
+    for (const cb of listeners) cb({ id: "br", url: "https://example.com/", title: "Delta careers", loading: false, canGoBack: false, canGoForward: false, device: null, favicon: null, error: null, ready: true, audible: false, muted: false, ...state });
+  });
+  return { push, muted };
+}
+
+
 describe("a side pane's tab strip", () => {
   it("names every tab in the bar, the one showing selected", async () => {
     await mount();
@@ -157,15 +172,46 @@ describe("a side pane's tab strip", () => {
   });
 
   it("spins a browser tab's mark while its page loads, and gives the mark back after", async () => {
-    let push: ((s: BrowserViewState) => void) | null = null;
-    setBrowserBridgesForTests(fakeBrowserBridges({ host: { onState: (cb: (s: BrowserViewState) => void) => { push = cb; return () => {}; } } }));
+    const { push } = broadcastingBridge();
     await mount();
-    const state = (loading: boolean) => ({ id: "br", url: "https://example.com/", title: "Delta careers", loading, canGoBack: false, canGoForward: false, device: null, favicon: null, error: null, ready: true });
-    act(() => push!(state(true)));
+    push({ loading: true });
     // THE MUTANT: no loading state on the tab, so a typed address and a reload look like nothing happened.
     expect(strip().getByRole("tab", { name: "Delta careers" }).querySelector(".spinner")).not.toBeNull();
-    act(() => push!(state(false)));
+    push({ loading: false });
     expect(strip().getByRole("tab", { name: "Delta careers" }).querySelector(".spinner")).toBeNull();
+  });
+
+  it("wears a speaker left of a page's close while it plays, and mutes the tab on a click", async () => {
+    // THE MUTANTS: no speaker on a playing tab, one drawn after the close, a click that mutes nothing,
+    // or a muted tab that drops its speaker so nothing says why the page went quiet.
+    const { push, muted } = broadcastingBridge();
+    await mount();
+    const tab = () => strip().getByRole("tab", { name: "Delta careers" }).closest(".pane-tab")!;
+    expect(within(tab() as HTMLElement).queryByRole("button", { name: /^Mute|^Unmute/ })).toBeNull();
+    push({ audible: true, muted: false });
+    const speaker = within(tab() as HTMLElement).getByRole("button", { name: "Mute Delta careers" });
+    const close = tab().querySelector(".pane-tab-close")!;
+    expect(speaker.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(speaker);
+    await waitFor(() => expect(muted).toEqual([["br", true]]));
+    push({ audible: true, muted: true });
+    fireEvent.click(within(tab() as HTMLElement).getByRole("button", { name: "Unmute Delta careers" }));
+    await waitFor(() => expect(muted).toEqual([["br", true], ["br", false]]));
+    push({ audible: false, muted: false });
+    expect(within(tab() as HTMLElement).queryByRole("button", { name: /^Mute|^Unmute/ })).toBeNull();
+  });
+
+  it("mutes and unmutes a page from its tab's menu", async () => {
+    const { push, muted } = broadcastingBridge();
+    await mount();
+    push({});
+    fireEvent.contextMenu(strip().getByRole("tab", { name: "Delta careers" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Tab Delta careers" })).getByRole("menuitem", { name: "Mute tab" }));
+    await waitFor(() => expect(muted).toEqual([["br", true]]));
+    push({ audible: false, muted: true });
+    fireEvent.contextMenu(strip().getByRole("tab", { name: "Delta careers" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Tab Delta careers" })).getByRole("menuitem", { name: "Unmute tab" }));
+    await waitFor(() => expect(muted).toEqual([["br", true], ["br", false]]));
   });
 
   it("settles in a tab that arrives after the strip is drawn, and not the ones that were there", async () => {
@@ -177,14 +223,13 @@ describe("a side pane's tab strip", () => {
     expect(marked).toEqual([false, true, false]);
   });
 
-  it("opens the tab's menu on a right-click: Duplicate for a page, Close others and Close", async () => {
-    let push: ((s: BrowserViewState) => void) | null = null;
-    setBrowserBridgesForTests(fakeBrowserBridges({ host: { onState: (cb: (s: BrowserViewState) => void) => { push = cb; return () => {}; } } }));
+  it("opens the tab's menu on a right-click: Duplicate and Mute for a page, Close others and Close", async () => {
+    const { push } = broadcastingBridge();
     const { store, api } = await mount();
-    act(() => push!({ id: "br", url: "https://example.com/jobs", title: "Delta careers", loading: false, canGoBack: false, canGoForward: false, device: null, favicon: null, error: null, ready: true }));
+    push({ url: "https://example.com/jobs" });
     fireEvent.contextMenu(strip().getByRole("tab", { name: "Delta careers" }));
     const menu = within(screen.getByRole("menu", { name: "Tab Delta careers" }));
-    expect(menu.getAllByRole("menuitem").map((r) => r.textContent)).toEqual(["Duplicate", "Close others", "Close"]);
+    expect(menu.getAllByRole("menuitem").map((r) => r.textContent)).toEqual(["Duplicate", "Mute tab", "Close others", "Close"]);
     fireEvent.click(menu.getByRole("menuitem", { name: "Duplicate" }));
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("createBrowser:") && c.endsWith(":https://example.com/jobs"))).toBe(true));
     // Close others ends the other session's tab only; the page whose menu it was stays.

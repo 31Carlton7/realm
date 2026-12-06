@@ -34,9 +34,9 @@ const stylesheetOrder = {
     "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator", "simulator-duo",
     "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "approvals",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
-    "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "schedules",
+    "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
     "code-review", "library", "file-cards", "documents", "media", "themes-fonts", "you", "session-files",
-    "teammates", "settings-pages", "whats-new", "find",
+    "teammates", "settings-pages", "settings-passwords", "settings-misc", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view", "terminal-prompter",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",
@@ -104,9 +104,9 @@ describe("renderer elevation and focus", () => {
 
   it("uses z-index tokens and gives pickers priority over toasts and pages", () => {
     const layered = RULES.filter(({ body }) => /(?:^|;)\s*z-index:/.test(body));
-    // The effort effects stack their own layers inside the track and the chip, which are each a stacking
-    // context, so those z-indexes order a few siblings and are not a place among the app's layers.
-    const withinEffects = ({ selectors }: { selectors: string[] }) => selectors.every((sel) => /\.model-picker \.track|\.model-chip|\.model-picker \.list-row\.fastrow/.test(sel));
+    // The effort effects stack their own layers inside the track, which is a stacking context, so those
+    // z-indexes order a few siblings and are not a place among the app's layers.
+    const withinEffects = ({ selectors }: { selectors: string[] }) => selectors.every((sel) => /\.model-picker \.track|\.model-picker \.list-row\.fastrow/.test(sel));
     expect(layered.filter((rule) => !withinEffects(rule) && Number.isNaN(zIndexOf(rule.body, tokensCss)))).toEqual([]);
     const layer = (selector: string) => zIndexOf(bodiesFor(selector).join(" "), tokensCss);
     for (const picker of [".popover", ".icon-picker", ".app-picker", ".documents-picker"]) {
@@ -439,6 +439,22 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".delegation-line .tool-row > .tool-name:last-child").join(" ")).toMatch(/max-width:\s*none/);
   });
 
+  it("gives the sub-agent viewer's foot the session prompter's card, and a solid ground (#993, #994)", () => {
+    // The card's curve, fill and lift are `.composer`'s, its width and centring `.composer-dock`'s.
+    // Mutant: the compose row paints its own box again, full width beside a prompter it imitates.
+    const compose = bodiesFor(".composer.subagent-view-compose").join(" ");
+    expect(compose).toContain("flex-direction: row");
+    expect(compose).not.toMatch(/border-radius|background|box-shadow|width/);
+    expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), 100% - 48px)");
+    // The viewer stands on the wait tray's step, solid: the see-through peek was the second viewer.
+    expect(bodiesFor(".subagent-view").join(" ")).toContain("background: var(--fill-1-solid)");
+    expect(bodiesFor(".subagent-view").join(" ")).toContain("--prompter-alpha: 100%");
+    // One row: Stop at its end, the prompter's stop in ink, and a Back that only lightens on hover.
+    expect(bodiesFor(".subagent-view-return").join(" ")).toContain("display: flex; align-items: center");
+    expect(bodiesFor('.subagent-view-return > .composer-send[data-state="stop"]').join(" ")).toContain("margin-left: auto");
+    expect(bodiesFor(".subagent-ghost:hover").join(" ")).not.toMatch(/box-shadow/);
+  });
+
   it("uses the mockup's report padding and reading size in the viewer", () => {
     const card = bodiesFor(":root .subagent-view .subagent-view-result[data-viewer]").join(" ");
     expect(card).toContain("margin: 12px 0 16px; padding: 4px 0 6px");
@@ -528,6 +544,28 @@ describe("§6 motion table", () => {
     // A tracked press is instant BOTH ways: dragged off a held button, the highlight goes at once.
     expect(sel).toContain(":is(:hover, :active, [data-press-tracking])");
     for (const control of ["button", '[role="button"]', '[role^="menuitem"]', ".item-row"]) expect(sel).toContain(control);
+  });
+
+  it("a control revealed by hovering its parent appears on the frame the pointer arrives", () => {
+    const instant = (selector: string) =>
+      RULES.some((r) => r.selectors.includes(selector) && /(^|;)\s*transition-duration: var\(--dur-instant\)/.test(r.body));
+    const reveals = [
+      ".pane-tab:hover .pane-tab-close",
+      ".skill-row:hover .skill-more",
+      ".msg-teammate-row:hover .msg-user-at",
+      ".msg-user-row:hover .msg-user-at",
+      ".composer-queue-item:is(:hover, :focus-within) .queue-grip",
+      ".composer-queue-item:is(:hover, :focus-within) .queue-steps",
+      ".attach-tile:hover .attach-tip",
+      ".attach-tile:hover .attach-remove",
+      ".composer-goal:hover .composer-goal-actions",
+      ".plan-card:hover .plan-actions",
+      ".library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption",
+    ];
+    for (const selector of reveals) expect(instant(selector), selector).toBe(true);
+    // A tab is a div, not a button, so the hovered-control list has to name it for its own fill.
+    const list = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.includes(":is(:hover, :active, [data-press-tracking])")));
+    expect(list!.selectors.join(", ")).toContain(".pane-tab");
   });
 
   it("draws nothing of a folded sidebar once its slide has run (TN-02)", () => {
@@ -653,11 +691,10 @@ describe("§6 motion table", () => {
   it("an icon button can finally show that it is ON, more than under the pointer", () => {
     // Bold, Italic, and the terminal drawer's ⌘J are `.icon-btn[aria-pressed]` and had no pressed
     // treatment of any kind — a toggle you could not tell the state of. The approved ghost's `.on` is
-    // the hover's fill and edge with the label in full ink, so "on" and "under the pointer" differ.
+    // the hover's fill with the label in full ink, so "on" and "under the pointer" differ.
     const on = bodiesFor('.icon-btn[aria-pressed="true"]').join(" ");
     expect(on).toContain("background: var(--fill-2)");
     expect(on).toContain("color: var(--ink)");
-    expect(on).toContain("box-shadow: var(--shadow-control)");
     expect(bodiesFor(".icon-btn:hover").join(" ")).toContain("background: var(--fill-2)");
     expect(bodiesFor(".icon-btn:hover").join(" ")).not.toContain("color: var(--ink)");
     // …and it moves on the hover rung the button already carries — §6 gives it no rule of its own.
@@ -1008,23 +1045,45 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor(".ch-code").join(" ")).toContain("border-radius: var(--r-xs)");
   });
 
-  it("a chip is the same chip once the message is SENT — one pill, one tone, no per-kind fill", () => {
-    /* `.msg-chip[data-kind="element"]` once took `--fill-1` under bright ink: 1.05:1 on the bubble,
-       a chip that existed only as text with a smudge behind it. Then the fill went altogether and the
-       log's chip stopped matching the prompter's the moment the prompter's grew a shape. What is held
-       is the SAMENESS: the prompter's accent chips and the log's wear one tint, one ink and one corner.
-       THE mutant: re-add a `[data-kind]` rule with a fill in it, or let the two corners part. */
-    const chip = bodiesFor(".msg-chip").join(" ");
-    expect(chip).toContain("background: var(--accent-tint)");
-    expect(chip).toContain("color: var(--accent-ink)");
-    expect(bodiesFor(".ch-element").join(" ")).toContain("--chip-tint: var(--accent-tint)");
+  it("a chip is the prompter's chip at rest once the message is SENT — a token, its tone and a weight up, no pill", () => {
+    /* The owner, 12-05: in the log, what the prompter draws as a chip is drawn as the prompter draws it
+       at rest — the accent ink, a little bolder, no background — rather than a tinted card. THE mutants:
+       put a fill or padding back on the token, give it a per-kind fill, or let its ink part from the
+       prompter's chip. A skill is the one kind with a tone of its own, its theme's skill colour, the
+       same tone in both places and the accent where the theme states none. */
+    const token = bodiesFor(".msg-token").join(" ");
+    expect(token).toContain("color: var(--accent-ink)");
+    expect(token).toContain("font-weight: var(--t-weight-medium)");
+    expect(token).not.toMatch(/(?:^|[;\s])(?:background(?:-color)?|padding|border-radius|box-shadow):/);
+    // A token's mark never ends a line without its name, and the name still wraps with the sentence.
+    expect(token).toContain("text-wrap-mode: nowrap");
+    expect(bodiesFor(".msg-token-name").join(" ")).toContain("text-wrap-mode: wrap");
     expect(bodiesFor(".ch-element").join(" ")).toContain("--chip-ink: var(--accent-ink)");
-    expect(chip).toContain("border-radius: var(--r-chip)");
     const variants = RULES.flatMap((rule) => rule.selectors.map((sel) => ({ sel, body: rule.body })))
-      .filter(({ sel }) => /^\.msg-chip\[/.test(sel))
+      .filter(({ sel }) => /^\.msg-token\[/.test(sel))
       .filter(({ body }) => /(?:^|[;\s])(?:background(?:-color)?|color):/.test(body))
       .map(({ sel }) => sel);
-    expect(variants).toEqual([]);
+    expect(variants).toEqual(['.msg-token[data-kind="mention"]']);
+    const sentSkill = bodiesFor('.msg-token[data-kind="mention"]').join(" ");
+    expect(sentSkill).not.toMatch(/(?:^|[;\s])background(?:-color)?:/);
+    expect(sentSkill).toContain("color: var(--skill-ink, var(--accent-ink))");
+    expect(bodiesFor(".ch-mention").join(" ")).toContain("--chip-ink: var(--skill-ink, var(--accent-ink))");
+  });
+
+  it("a token that opens something underlines its name on the hover and exit rungs, and one that opens nothing does not", () => {
+    /* The underline grows in rather than arriving (the owner, 12-05: "very quick and snappy, not
+       instant"), and leaves faster than it came, as every exit does. It is keyed to a token that is a
+       link: one with no target has no underline to offer. THE mutants: an instant underline, a
+       duration written as a number, or the underline on every token. */
+    const name = bodiesFor(":is(.msg-token-name, .md-file-name)").join(" ");
+    expect(name).toContain("background: linear-gradient(currentColor, currentColor) no-repeat 0 calc(100% - 1px) / 0 1px");
+    expect(name).toContain("transition: background-size var(--dur-exit) var(--ease-out)");
+    const lit = ':is(a.msg-token, .msg-token[role="link"], .md .md-file):is(:hover, :focus-visible) :is(.msg-token-name, .md-file-name)';
+    expect(bodiesFor(lit).join(" ")).toContain("background-size: 100% 1px");
+    expect(bodiesFor(lit).join(" ")).toContain("transition-duration: var(--dur-hover)");
+    const underlined = RULES.flatMap((rule) => rule.selectors.filter(() => /background-size: 100%/.test(rule.body)))
+      .filter((sel) => /msg-token/.test(sel));
+    expect(underlined).toEqual([lit]);
   });
 
   /* The chip GROUP is gone. The session mode moved into the "+" menu, and a group of one segment was
@@ -1400,10 +1459,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     /* What's new's scrim blurs the session behind it by 3px, as the approved 56 mockup draws it. */
     const whatsNewScrim = (sel: string) => sel === ".sheet-backdrop.wn-backdrop";
     const library = new Set([
-      ".sp-opt .pv .ui",
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
-      ".sf-search-field", ".sf-search-action",
       // 31-documents-pane: the PDF's page and zoom bar floats over the pages as a glass bar.
       ".pdf-glassbar",
       // The glass bar over a device's picture while its touch and keyboard connect (approved mockup 33).
@@ -1412,32 +1469,21 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     // The seek time over a video's own picture (32-video-pane): glass because the picture is behind it.
     const overVideo = new Set([".video-scrub-hover"]);
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
-    const onboardingArt = new Set([
-      ".onboarding-shell .onboarding",
-      ".onboarding-ready-shell .onboarding-ready",
-      ".onboarding-shell .step-body :is(.agent-card, .theme-choice):has(input:checked)",
-      ".session-pane[data-onboarding-ready] .composer",
-      ".session-pane[data-onboarding-ready] .composer-understrip",
-    ]);
-    const prompterFace = ':is(.composer, .composer-status, .composer-wait > .delegation-wait)';
-    const prompter = new Set([
-      `:root:not([data-prompter-follows-pane]) .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}:not(.session-pane:has(> .hero-backdrop) *)`,
-      `:root:not([data-clear-over-picture]) .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] ${prompterFace}`,
-    ]);
+    // The ready step's prompter over the artwork. The setup panel and its pill are opaque (12-05).
+    const onboardingArt = new Set([".session-pane[data-onboarding-ready] .composer"]);
+    const prompterFace = ':is(.composer, .composer-status)';
+    const prompter = new Set([`:root:root .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}`]);
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
-    // 10-model-picker: the menu is glass in dark, blurring the session behind it.
-    const modelMenu = new Set(['html[data-mode="dark"] .model-picker']);
     const transcript = [
       ":root .session-pane .transcript-col :is(.md-code, .edit-summary)",
-      ":root .session-pane .transcript-col .md-table",
       ":is(.subagent-view, .transcript-col) .tool-body",
     ];
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
       !overPicture(sel) && !overVideo.has(sel) && !whatsNewScrim(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
-      !onboardingArt.has(sel) && !wait.has(sel) && !modelMenu.has(sel) && !transcript.includes(sel));
+      !onboardingArt.has(sel) && !wait.has(sel) && !transcript.includes(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {
       expect(RULES.find((r) => partsOf(r).includes(sel))?.body, sel).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
@@ -1493,7 +1539,6 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       [".library-items .pv .dur", "500 11px/1 var(--font-ui)"],
       [".library-items .pv-guide .q b", "600 10px/13px var(--font-ui)"],
       [".library-items .pv-guide .q span", "500 8px/1 var(--font-ui)"],
-      [".sb-team-mark", "600 9px/1 var(--font-ui)"],
       [".session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path)",
         "500 calc(12.5px * var(--code-text-scale, 1))/var(--t-body-line) var(--font-mono)"],
     ]);
@@ -1606,6 +1651,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // inline, because a value that is randomised cannot be written in a stylesheet. Every one is
       // used with a fallback, so a surface that never receives them is still a finished surface.
       "--grain-hue", "--grain-x", "--grain-y", "--grain-spread",
+      // A theme's skill colour (packages/ui/src/themes.ts, `skillVars`): written on the root only by
+      // a theme whose seed states one, and read with the accent as the fallback, so a skill chip under
+      // any other theme is the accent chip it always was.
+      "--skill", "--skill-ink", "--skill-tint",
       // The slider's filled fraction (SettingsPage's `Slider`): computed from the same min/max/value
       // the input is given and set inline, because a track cannot know its own value from CSS. Used
       // with a 0% fallback, so a slider that never receives it is an empty track rather than a
@@ -1924,15 +1973,26 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".sb-space-title").join(" ")).toMatch(/padding: 0 \S+ 0 0/);
   });
 
-  it("keeps a message's actions on their own row while a sub-agent wait sits under it", () => {
-    /* Laid out absolutely, the hovered copy and thumbs came up over "Waiting on 1 sub-agent" (the
-       owner, 12-04). They may lie over the turn's quiet timing line, which has room for them, and over
-       nothing else. THE mutant: a rule under the wait taking them out of flow without that line after. */
-    const waiting = RULES.filter((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")));
-    expect(waiting.length).toBeGreaterThan(0);
-    for (const rule of waiting.filter((r) => /position:\s*(absolute|fixed)/.test(r.body))) {
-      for (const sel of partsOf(rule).filter((s) => s.includes(".msg-actions"))) expect(sel).toContain(".msg-assistant-row:has(+ .msg-run[data-quiet])");
-    }
+  it("keeps an answer's actions, its time and the closing line in the column's flow", () => {
+    /* Laid out absolutely, the hovered copy and thumbs came up over "Waiting on 1 sub-agent" (the owner,
+       12-04), and the time over the message's last words with the actions over the closing line (12-05).
+       Each keeps a row of its own. THE mutant: any rule taking one of them, or the sub-agent button in
+       the row, out of flow. */
+    const pieces = [".msg-actions", ".msg-action", ".msg-footer-timing", ".msg-run", ".msg-transcript-summary", ".msg-implement-with"];
+    const lastOf = (sel: string) => sel.trim().split(/\s+|>|~|\+/).filter(Boolean).pop() ?? "";
+    const outOfFlow = RULES.filter((r) => /position:\s*(absolute|fixed)/.test(r.body))
+      .flatMap((r) => partsOf(r).filter((sel) => pieces.some((p) => lastOf(sel).startsWith(p) && !/::?(after|before)$/.test(lastOf(sel)))));
+    expect(outOfFlow).toEqual([]);
+    expect(RULES.some((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")))).toBe(true);
+  });
+
+  it("lightens a hovered message action with a fill and no raised edge", () => {
+    /* The thumbs-up lifted on --shadow-control under the pointer, which read as a hard ring (the owner,
+       12-05). Hover is one step up the fill ladder and nothing else. THE mutant: the lift back. */
+    const hovered = RULES.filter((r) => partsOf(r).some((sel) => /\.msg-action:hover/.test(sel)));
+    expect(hovered.length).toBeGreaterThan(0);
+    for (const rule of hovered) expect(rule.body).not.toMatch(/box-shadow|outline|border/);
+    expect(hovered.map((r) => r.body).join(" ")).toContain("background: var(--fill-2)");
   });
 
   it("aligns the page navigation headers under the title bar", () => {
@@ -2014,11 +2074,14 @@ describe("Plan 9 W1 — the BUI bridge", () => {
   });
 
   it("gives the panes their own translucent ground below the title bar", () => {
-    expect(bodiesFor(".sidebar::before").join(" ")).toContain("var(--sidebar-ground)");
-    // The ring of chrome round the panes — the title row, the rail and the frame's rim — is one ground.
-    for (const selector of [".app::before", ".app-rail", ".workspace-frame::before"]) {
+    // The column and the rim's edge are opaque for now (12-05, theme/opaque-surfaces.test.ts).
+    expect(bodiesFor(".sidebar::before").join(" ")).toContain("var(--page)");
+    expect(bodiesFor(".workspace-frame::before").join(" ")).toContain("solid var(--page)");
+    // The ring of chrome round the panes — the title row, the rail and the frame's corners — is one ground.
+    for (const selector of [".app::before", ".app-rail"]) {
       expect(bodiesFor(selector).join(" ")).toContain("var(--chrome-ground)");
     }
+    expect(bodiesFor(".workspace-frame::before").join(" ")).toContain("var(--shadow-frame-ground)");
     expect(bodiesFor(".main::before").join(" ")).toContain("background: var(--pane-ground)");
     for (const selector of [".app", ".main", ".panehost", ".view-main", ".view-panel", ".panel", ".page-overlay"]) {
       const body = RULES.filter((r) => partsOf(r).includes(selector)).map((r) => r.body).join(" ");
@@ -2558,7 +2621,6 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     const card = bodiesFor(".commit-card").join(" ");
     expect(card).toContain("background: var(--commit-face)");
     expect(card).toContain("box-shadow: var(--shadow-raised)");
-    expect(bodiesFor(":root[data-prompter-follows-pane] .commit-card").join(" ")).toContain("var(--prompter-alpha)");
     expect(bodiesFor(":root[data-squircle] .commit-card").join(" ")).toContain("--sq-fill: var(--commit-face)");
     // No ring at rest or in focus.
     expect(bodiesFor(":root[data-squircle] .commit-card").join(" ")).toContain("--sq-ring-w: 0px");
@@ -3023,14 +3085,6 @@ describe("the sidebar and Settings carry one signal", () => {
     expect(bodiesFor('.mcp-state:is([data-state="error"], [data-state="circuit_open"])::before').join(" ")).toContain("var(--orange)");
   });
 
-  it("gives a not-installed engine a plain surface, with no warning stripe down its edge", () => {
-    const edges = RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".engine-card")) && /box-shadow: inset/.test(r.body))
-      .map((r) => r.selectors.join(", "));
-    expect(edges).toEqual([]);
-    const dot = RULES.filter((r) => r.selectors.some((sel) => sel.startsWith(".engine-state") && sel.includes("::before")));
-    expect(dot.flatMap((r) => r.selectors)).toEqual([".engine-state:is([data-state=\"logged_out\"], [data-state=\"unchecked\"])::before"]);
-    expect(dot[0]!.body).toContain("var(--orange)");
-  });
 });
 
 describe("scrollbars", () => {
@@ -3193,6 +3247,7 @@ describe("every scroller dissolves", () => {
     // Editors keep their engines' scrolling, as they keep its rubber-banding (design.md).
     ".documents-rich-scroll": "the rich-text editor's page, where the caret can be on any line",
     ".documents-rich-surface pre": "a code block inside the rich-text editor",
+    ".terminal-prompter textarea": "Terminal view's prompt, where the caret can be on any line",
     // A selector whose elements are all held to it under their own classes above.
     ".tool-body pre": "the wells a tool's body holds — .tool-well, .term-out, .code-body — each held here by its own class",
   };
@@ -3335,10 +3390,11 @@ describe("the side panel's surfaces", () => {
   it("stands the tab strip on the window's chrome ground, so it wears the theme's hue in both faces", () => {
     /* The strip's ground was `transparent` in dark: with the panes see-through it was the bare system
        material, grey under every theme (reported 12-04, on Catppuccin with the panes at 0). THE
-       mutants: a transparent or neutral-fill strip again, in either face. */
+       mutants: a transparent or neutral-fill strip again, in either face. The panel showing Documents
+       takes the chrome's solid end, the theme's own page, while nothing is see-through (12-05). */
     const grounds = RULES.filter((r) => r.body.includes("--tabs-ground:")).map((r) => r.body);
     expect(grounds.length).toBeGreaterThan(0);
-    for (const body of grounds) expect(body).toContain("--tabs-ground: var(--chrome-ground)");
+    for (const body of grounds) expect(body).toMatch(/--tabs-ground: var\(--(chrome-ground|page)\)/);
   });
 
   it("rings a painted tab on the curve it is painted with, never round its square box", () => {
@@ -3499,8 +3555,7 @@ describe("dividers", () => {
     // The picker's foot has no rule of its own: its seams are the `.hr` rules between its sections.
     for (const sel of [".permission-footer", ".question-footer", ".spaces-foot"])
       expect(bodiesFor(sel).join(" "), sel).toMatch(/border-top: var\(--hairline-w\) solid/);
-    // A table's rules ARE its structure, and the sidebar's edge is the app's one column boundary.
-    expect(bodiesFor(".md-table tr:has(> td) + tr > td").join(" ")).toContain("var(--hairline-w)");
+    // The sidebar's edge is the app's one column boundary.
     expect(bodiesFor(".usage-table th").join(" ")).toContain("border-bottom: var(--hairline-w) solid");
     /* The sidebar's rule is gone with the edge it divided. It was a full-height column flush to the
        window with a line down its right side — the shape of a panel bolted on. It floats now, inset
@@ -3717,7 +3772,7 @@ describe("one card", () => {
     ".settings-row", ".card", ".cr-note", ".library-offer", ".saved-turn-open", ".library-tile", ".memory-reader",
     ".stat-tile", ".usage-card", ".machine-route", ".sim-device"];
   /** Cards made of a run of boxes, one card a list long: each box takes its share of the corners. */
-  const RUNS = [".settings-row", ".engine-card"];
+  const RUNS = [".settings-row"];
   /** An edge drawn round a box or along one side of it: a border, a zero-blur ring, a stack with a ring
    *  in it, or an inset line — a light along the top edge read as a top border at 4× (the owner, 10-19). */
   const EDGE = /(^|;\s*)border(-top|-right|-bottom|-left)?:(?!\s*(none|0)\b)|0 0 0 (var\(--hairline-w\)|[\d.]+px) |inset 0 -?[\d.]+px 0 |var\(--shadow-card\)|var\(--line\)|--rl-card-rim/;
@@ -3780,6 +3835,20 @@ describe("one card", () => {
     expect(bodiesFor(".subagent-card + .subagent-card > .subagent-summary::before").join(" ")).toContain("background: var(--line)");
   });
 
+  /* #1016: a light-only rule painted every row's title and "Runs inside …" line #b25a10, an orange
+     that read as Claude's. The engine shows in the mark alone. THE MUTANTS: that rule back, or any
+     rule in either face colouring the row's text with an engine, accent or literal colour. */
+  it("draws a sub-agent row's title in ink and its line in quiet ink, in both faces", () => {
+    expect(bodiesFor(".subagent-top").join(" ")).toContain("color: var(--ink)");
+    expect(bodiesFor(".subagent-step").join(" ")).toContain("color: var(--ink-2)");
+    const subject = (sel: string) => sel.split(/\s+(?![^(]*\))/).at(-1)!;
+    const rowText = RULES.flatMap(({ selectors, body }) => selectors
+      .filter((sel) => /\.subagent-(summary|top|task|step|step-text)(?![\w-])/.test(subject(sel)))
+      .flatMap((sel) => [...body.matchAll(/(?:^|;)\s*color:\s*([^;]+)/g)].map((m) => `${sel} { color: ${m[1]!.trim()} }`)));
+    expect(rowText.length).toBeGreaterThan(0);
+    expect(rowText.filter((rule) => !/color: var\(--ink(-2)?\) }$/.test(rule))).toEqual([]);
+  });
+
   it("draws a card as its fill alone: no lift, no ring and no inset line, in both faces", () => {
     // The owner, 11-15: cards should have no shadow. Once per face, dark's then light's. THE MUTANTS:
     // a lift back on either face, or its filter twin on light's.
@@ -3801,9 +3870,8 @@ describe("one card", () => {
   });
 
   it("draws a run of boxes as one card: no edges, the curve at its two ends, painted", () => {
-    // THE MUTANTS: a run's ends left on the old circular rung, or the engines' run left unpainted.
-    const ends = { ".settings-row": [".settings-row:not(.settings-row + .settings-row)", ".settings-row:not(:has(+ .settings-row))"],
-      ".engine-card": [".engine-card:first-child", ".engine-card:last-child"] } as const;
+    // THE MUTANTS: a run's ends left on the old circular rung, or the run left unpainted.
+    const ends = { ".settings-row": [".settings-row:not(.settings-row + .settings-row)", ".settings-row:not(:has(+ .settings-row))"] } as const;
     for (const sel of RUNS) {
       for (const part of [sel, ...ends[sel as keyof typeof ends]]) expect(bodiesFor(part).join(" "), part).not.toMatch(EDGE);
       expect(bodiesFor(`:root[data-squircle] ${sel}`).join(" "), sel).toContain("background: paint(rl-squircle)");
@@ -3846,8 +3914,7 @@ describe("one card", () => {
   it("casts no lift from a light run of settings rows: a card is its fill (11-15)", () => {
     /* The run of rows takes the card's lift only through the token, and the token is none. THE
        MUTANTS: a drop-shadow written into the run's own rule, or the token given one again. */
-    for (const list of [':root[data-mode="light"] :has(> .settings-row):not(:has(> :not(.settings-row)))', ':root[data-mode="light"] .engines-list'])
-      expect(bodiesFor(list).join(" "), list).not.toContain("drop-shadow");
+    expect(bodiesFor(':root[data-mode="light"] :has(> .settings-row):not(:has(> :not(.settings-row)))').join(" ")).not.toContain("drop-shadow");
     expect(tokensCss).toMatch(/--card-lift-filter: none;/);
   });
 });
@@ -3861,13 +3928,16 @@ describe("one card", () => {
    a device box, which beside the translucent band read as a lighter strip. THE mutants: a `background`
    back on the host's own rule, or on the chrome. Only the page's white, and only while the page shows. */
 describe("the browser pane is one ground", () => {
-  it("paints nothing behind its chrome or in the view's rectangle, but the page's white while a page shows", () => {
-    for (const sel of [".browser-pane", ".browser-chrome", ".browser-view-host", ".new-tab", ".browser-error", ".browser-connecting"]) {
+  it("paints nothing behind its chrome or in the view's rectangle", () => {
+    // The pane itself is the one ground, opaque for now (12-05, theme/opaque-surfaces.test.ts); nothing
+    // inside it paints a second one.
+    expect(RULES.filter((r) => partsOf(r).includes(".browser-pane")).map((r) => r.body).join(" ")).toContain("background: var(--canvas)");
+    for (const sel of [".browser-chrome", ".browser-view-host", ".new-tab", ".browser-error", ".browser-connecting"]) {
       for (const body of RULES.filter((r) => partsOf(r).includes(sel)).map((r) => r.body)) expect(body, sel).not.toMatch(/(^|;|\s)background(-color)?:/);
     }
+    // Not white under a page either: the view trailing its host by a pixel showed it as a ring round the page.
     const painted = RULES.filter((r) => /(^|;|\s)background(-color)?:/.test(r.body)).flatMap(partsOf).filter((s) => s.includes(".browser-view-host"));
-    // Not while the window's toasts hold the view's foot either: the strip it gives up is the ground.
-    expect(painted).toEqual([".browser-view-host[data-page]:not([data-device]):not([data-yielded])"]);
+    expect(painted).toEqual([]);
   });
 });
 
@@ -3937,7 +4007,7 @@ describe("light mode", () => {
     [".sp-appearance", "the mode cards' fixed shadows"], [".sp-mode .w.d .pr", "a picture of the dark window"],
     [".sp-mode .w.d .sp-win", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
     [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .sp-win", "a picture of the light window"],
-    [".radio::after", "the dot is white on the accent"], [".sp-space-tile", "white glyph on the tile"],
+    [".radio::after", "the dot is white on the accent"],
     [".ap-head .space-tile", "white glyph on the space's own colour"],
     [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
@@ -3953,11 +4023,10 @@ describe("light mode", () => {
     [".attach-tile[data-image] .attach-ext", "on the attached picture"],
     // The Library tile's caption, which comes up over the file's own picture.
     [".library-tile-caption", "on the file's own picture"],
+    [".loading-mark-glow", "the white glow crossing the blue mark, white in both modes as the boot mark's is"],
     [":is(.library-sidebar, .library-items, .library-search-menu)", "approved paper, ink on previews, and media overlays"],
     [':root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu)', "Library’s approved dark control edge"],
     [".sf-skillspage", "the profile Skills search’s glass highlight (mockup 03)"],
-    [".sf-search-field", "the search field’s glass highlight"],
-    [".sf-search-action", "the search button’s glass highlight"],
     /* A switch knob is white in both modes, the way it is on every platform that has one. It used to
        take `--fill-1`, which flips — so in dark mode the OFF state was a dark dot on a light track,
        backwards from every switch a person has ever used, and the ON state was a dark dot on the
@@ -3970,11 +4039,12 @@ describe("light mode", () => {
     [".mp-track-knob", "the same knob the switch wears"],
     [".mp-switch-pill::after", "the same knob the switch wears"],
     // The effort effects (10-model-picker) are light: white sheens, the knob's face and the passed stops are the same white in both faces.
-    [".model-chip .scan::before", "a sheen of white light"], [".model-chip .shimmer", "the Max word's white highlight"], [".eff-head .shimmer", "the Max word's white highlight"],
+    [".model-chip .shimmer", "the Max word's white highlight"], [".eff-head .shimmer", "the Max word's white highlight"],
     [".model-picker .track .knob i.k-face", "the knob's face is white in both faces"], [".model-picker .track .stop.in", "a passed stop is white on the accent fill"],
     [".model-picker .track.lv-max .k-face", "the knob's face is white in both faces"], [".model-picker .track.lv-ultra .stop.in", "a passed stop is white on the spectrum"],
-    // 10-model-picker's dark menu: a glass face with white and black hairlines, drawn for dark only.
-    ['html[data-mode="dark"] .model-picker', "a menu face made for dark mode alone"],
+    [".model-picker .track .l-ultra::after", "a white sheen over the spectrum"],
+    // 10-model-picker's charge colour, drawn for dark only.
+    ['html[data-mode="dark"] .model-picker', "the effort charge made for dark mode alone"],
     [".attach-remove", "on the attached picture"], [".attach-remove:hover", "on the attached picture"],
     [".backdrop-moves", "on the background's own picture"],
     // An element's name, drawn over the DEVICE's own screen — whatever the simulator is showing is
@@ -3985,8 +4055,8 @@ describe("light mode", () => {
     [".browser-view-host[data-page]:not([data-device]):not([data-yielded])", "the browser view's own ground"],
     // The stop square on the rail's recording light: white on the red fill, one value for both modes.
     [".rail-recording-stop", "ink on a filled control"],
-    // Mockups 20 and 21: white on a space's or teammate's own colour, and on the danger fill, in both modes.
-    [".sf-tile", "white glyph on the space's colour"], [".sf-tm-mark", "white letter on the teammate's colour"],
+    // Mockups 20 and 21: white on a space's own colour, and on the danger fill, in both modes.
+    [".sf-tile", "white glyph on the space's colour"],
     [".sf-btn.danger", "white on the danger fill"],
     // …and the paper itself, white in both modes: the file is the file, never inverted for dark.
     [".pdf-page[data-painted]", "a page of the file is white paper on both faces"],
@@ -4568,6 +4638,22 @@ describe("narrow panes", () => {
     expect(narrow).toMatch(/\.question-tag \{[^}]*flex: 1 0 100%[^}]*max-width: none[^}]*white-space: normal/);
     // A line that starts with the separator reads as a stray dot.
     expect(narrow).toMatch(/\.question-tag::before \{[^}]*content: none/);
+  });
+
+  it("Terminal view's keys hint drops whole keys from its end in a narrow pane, never cutting one", () => {
+    // Each key is its own item; one that does not fit wraps onto a second line the hint's one-line
+    // height clips. THE MUTANTS: an ellipsis, which cuts a key mid-word ("⇧⇥ for m…"); no wrap, so the
+    // last key is cut at the edge; no clip, so the dropped keys show on a second line.
+    const hint = bodiesFor(".terminal-prompter .tp-hint").join(" ");
+    expect(hint).toContain("flex-wrap: wrap");
+    expect(hint).toContain("height: 1lh");
+    expect(hint).toContain("overflow: hidden");
+    expect(hint).not.toContain("text-overflow");
+    // The empty first item, so even the first key wraps away rather than being cut in a pane too narrow
+    // for it. A line tall, or its line has no height and the wrapped key shows at the top of the clip.
+    const first = bodiesFor(".terminal-prompter .tp-hint::before").join(" ");
+    expect(first).toContain('content: ""');
+    expect(first).toContain("height: 1lh");
   });
 
   it("the question card's key hints flow whole onto a second line, never a column of keys over words", () => {
@@ -5238,23 +5324,13 @@ describe("the machine pane's screen", () => {
 /* The prompter's mode is a word on its row and a wash on its card, and nothing round it. THE MUTANTS:
    a ring in the mode's colour back on the card, its focus, or the strips stacked on it. */
 describe("the prompter's wait tray and drop state", () => {
-  const TRAY = ".composer-wait > .delegation-wait";
-  /** The rules that paint the tray: any part naming it, scoped to the lifted dock. */
-  const trayRules = RULES.filter((r) => partsOf(r).some((sel) => sel.includes('.composer-dock[data-layout="lifted"]') && sel.includes(TRAY)));
-
-  it("fills the tray attached to the prompter with the prompter's own surface, never a copy of it", () => {
-    expect(trayRules.length).toBeGreaterThan(0);
-    const fills = trayRules.flatMap((r) => [...r.body.matchAll(/(?:^|;)\s*background(?:-color)?:\s*([^;]+)/g)].map((m) => m[1]!.trim()));
-    expect(fills.length).toBeGreaterThan(0);
-    expect([...new Set(fills)]).toEqual(["var(--composer-surface)"]);
-    // Where the card is the picture, blurred, the tray stands in the same rule as the card.
-    const face = RULES.filter((r) => partsOf(r).some((sel) => sel.includes(`:is(.composer, .composer-status, ${TRAY})`)));
-    expect(face.length).toBe(1);
-    expect(face[0]!.body).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
-    // No literal blur of its own beside the prompter's.
-    for (const r of RULES.filter((x) => partsOf(x).some((sel) => /\.composer-wait \.delegation-wait|\.composer-wait > \.delegation-wait/.test(sel)))) {
-      expect(r.body, partsOf(r).join(", ")).not.toMatch(/blur\(\d/);
-    }
+  it("gives the tray its own fill, never the prompter's surface", () => {
+    // The owner, 12-04: the tray keeps the colour it had in 3.0.0, a step apart from the card under it.
+    const tray = RULES.filter((r) => partsOf(r).some((sel) => /\.delegation-wait(?![\w-])/.test(sel)));
+    for (const r of tray) expect(r.body, partsOf(r).join(", ")).not.toContain("--composer-surface");
+    expect(bodiesFor(".delegation-wait").join(" ")).toContain("background: var(--fill-1)");
+    expect(bodiesFor(':root[data-mode="light"] .delegation-wait').join(" ")).toContain("background: color-mix(in srgb, var(--page) 92%, transparent)");
+    expect(bodiesFor(".composer-wait .delegation-wait").join(" ")).toContain("backdrop-filter: blur(24px) saturate(1.4)");
   });
 
   it("marks a drop with a hairline and no glow: no blurred or spread shadow, no thick ring", () => {
@@ -5321,10 +5397,10 @@ describe("the prompter's mode state draws no ring", () => {
  * frame is parity rather than a departure from it.
  */
 describe("the model picker's light and its fast-mode moment", () => {
-  const LOOPS = [".model-picker .track.lv-max .glow", ".model-picker .track.lv-ultra .glow", ".model-picker .track .l-max i.sa", ".model-picker .track .l-max i.sb",
-    ".model-picker .track .l-max i.sc", ".model-picker .track.lv-max .k-ring", ".model-picker .track .l-ultra canvas", ".model-picker .track .k-rim::before",
-    ".model-picker .track.lv-ultra .k-halo", ".model-picker .track.lv-ultra .knob", ".model-picker .list-row.fastrow.on-fx::after", ".bolt", ".ultra .bolt",
-    ".model-chip.max::before", ".model-chip .rim::before", ".model-chip .rglow", ".model-chip .shimmer", ".model-chip .rainbow-text", ".model-chip .scan::before", ".eff-head .shimmer", ".eff-head .rainbow-text"];
+  const LOOPS = [".model-picker .track.lv-max .glow", ".model-picker .track .l-max i.sa", ".model-picker .track .l-max i.sb",
+    ".model-picker .track .l-max i.sc", ".model-picker .track.lv-max .k-ring", ".model-picker .track .k-rim::before",
+    ".model-picker .list-row.fastrow.on-fx::after",
+    ".model-chip .shimmer", ".model-chip .rainbow-text", ".eff-head .shimmer", ".eff-head .rainbow-text"];
 
   it("pauses every looping layer with every other ambient loop", () => {
     // THE MUTANT: a layer of the effects left off the quiet list keeps a core busy in a window nobody
@@ -5341,10 +5417,86 @@ describe("the model picker's light and its fast-mode moment", () => {
     expect(bodiesFor(".model-picker .track .glow").join(" ")).toContain("opacity: 0");
   });
 
+  it("keeps Ultra at full brightness: nothing of it fades in and out on a loop", () => {
+    /* The owner, 12-04: the Ultra rainbow blinked. THE MUTANT: any Ultra layer given back a loop that
+       moves opacity (the throb, the bolt's flicker). Hue may cycle and things may turn; brightness holds. */
+    const fades = new Set([...css.matchAll(/@keyframes ([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].filter((m) => /opacity/.test(m[2]!)).map((m) => m[1]!));
+    expect(fades).toContain("rl-fx-throb");
+    const ultra = RULES.filter((r) => r.selectors.some((s) => /lv-ultra|\.rainbow-text|\.bolt\.rb/.test(s) && !s.startsWith(":root[data-quiet]")));
+    expect(ultra.length).toBeGreaterThan(5);
+    for (const r of ultra) for (const name of r.body.match(/rl-[\w-]+/g) ?? []) expect(fades.has(name), `${r.selectors[0]}: ${name}`).toBe(false);
+  });
+
+  it("holds Ultra in the picker steady: no hue cycle, no beat", () => {
+    /* The owner, 12-05: Ultra still flashed brighter and duller. A hue rotation over a spectrum moves
+       each pixel's brightness, and the knob's beat pulsed it. THE MUTANTS: either loop put back on any
+       Ultra layer, or the keyframes themselves restored. The rim may still turn and the word may slide. */
+    const ultra = RULES.filter((r) => r.selectors.some((s) => /lv-ultra|\.k-halo|\.l-ultra|\.rainbow-text/.test(s)));
+    expect(ultra.length).toBeGreaterThan(3);
+    for (const r of ultra) expect(r.body, r.selectors[0]).not.toMatch(/rl-fx-(?:hue|beat|throb|breathe)\b/);
+    expect(css).not.toMatch(/@keyframes rl-fx-(?:hue|beat)\b/);
+  });
+
+  it("lights Ultra's fill the way Max's is lit: a sheen along its top, over a glow at full strength", () => {
+    /* The owner, 12-06: Max reads as 3D and Ultra as flat. Max's depth is the light on its edges, so
+       Ultra wears the same sheen, in white over its spectrum. THE MUTANTS: Ultra's sheen taken off or
+       drawn somewhere other than Max's, or its glow dimmed. */
+    const sheen = (sel: string) => RULES.filter((r) => r.selectors.includes(sel)).map((r) => r.body).join(" ");
+    for (const decl of ['content: ""', "position: absolute", "top: 2px", "height: 5px", "filter: blur(1px)"]) {
+      expect(sheen(".model-picker .track .l-max::after"), decl).toContain(decl);
+      expect(sheen(".model-picker .track .l-ultra::after"), decl).toContain(decl);
+    }
+    expect(sheen(".model-picker .track .l-ultra::after")).toContain("linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45) 60%, rgb(255 255 255 / 0.7))");
+    // Ultra's glow is the knob's halo and the blur under the fill, both at full strength.
+    expect(bodiesFor(".model-picker .track.lv-ultra .k-halo").join(" ")).toContain("opacity: 1");
+    expect(bodiesFor(".model-picker .track.lv-ultra .glow").join(" ")).toContain("opacity: 1");
+  });
+
+  it("keeps every spark and particle inside the card", () => {
+    /* 3.0.2: at Ultra with the knob at the end, the particles flew about 50 px past the card's right
+       edge. The energy canvas reaches 44 px past the track on purpose, so the effort section clips it,
+       out to the card's edge and no further: its clip margin is the popover's padding and its radius
+       grows by that margin to the card's. THE MUTANTS: the clip taken off, or a margin or radius that
+       lets the clip pass the card's edge or corner. */
+    const eff = bodiesFor(".eff").join(" ");
+    const popover = bodiesFor(".popover").join(" ");
+    const pad = popover.match(/(?:^|;)\s*padding:\s*([^;]+)/)![1]!.trim();
+    const radius = popover.match(/(?:^|;)\s*border-radius:\s*([^;]+)/)![1]!.trim();
+    expect(eff).toMatch(/(?:^|;)\s*overflow: clip(?:;|$)/);
+    expect(eff).toContain(`overflow-clip-margin: ${pad}`);
+    expect(eff).toContain(`border-radius: calc(${radius} - ${pad})`);
+  });
+
+  it("stops a level's own loops when the knob leaves it", () => {
+    // THE MUTANT: the swirls of Max or the rim of Ultra left turning under opacity 0 at Medium.
+    for (const sel of [".model-picker .track:not(.lv-max) .l-max i", ".model-picker .track:not(.lv-ultra) .k-rim::before"])
+      expect(bodiesFor(sel).join(" "), sel).toContain("animation-play-state: paused");
+  });
+
+  it("sets the prompter's model chip as plain text that lightens under the pointer", () => {
+    // The owner, 12-05: "plain text, like everything else". No fill at rest, the hover step and no raised edge on.
+    const lifted = '.composer-dock[data-layout="lifted"] .composer-bar .ghost-chip.model-chip';
+    expect(bodiesFor(lifted).join(" ")).toContain("--fill: var(--model-chip-fill)");
+    const on = bodiesFor(`${lifted}:not([data-static]):is(:hover, [aria-expanded="true"], :is([data-pressed], :active:focus-visible))`).join(" ");
+    expect(on).toContain("--fill: var(--model-chip-fill-on)");
+    expect(on).toContain("box-shadow: none");
+    expect(bodiesFor(".model-chip").join(" ")).toContain("--model-chip-fill: transparent; --model-chip-fill-on: var(--fill-2)");
+    // THE MUTANT: a level given its fill, glow or ring back. Nothing styles the chip by its level.
+    const byLevel = RULES.filter((r) => r.selectors.some((s) => /\.model-chip(?:\.|:is\()(?:xhigh|max|ultra|fast)|\.model-chip \.(?:rim|rglow|scan|clip)|\.model-chip canvas/.test(s)));
+    expect(byLevel.map((r) => r.selectors[0])).toEqual([]);
+  });
+
+  it("keeps the dot between the model and its level still", () => {
+    // The level's word is lit by text-clipped light; the dot is drawn in the same box, so it paints its own ink over it.
+    const dot = bodiesFor('.composer-dock[data-layout="lifted"] .chip-effort::before').join(" ");
+    expect(dot).toContain("-webkit-text-fill-color: currentcolor");
+    expect(dot).not.toMatch(/animation/);
+  });
+
   it("plays the fast-mode moment once, on the ladder, and never as a loop", () => {
     // A moment that looped would be the decorative pulsing §6 forbids; one off the ladder would be a
     // duration of its own (the motion ladder above).
-    for (const sel of [".mp-bolt[data-charge]", ".mp-track-glint", '.model-chip[data-sweep] :is(.chip-label, .chip-effort)']) {
+    for (const sel of [".mp-bolt[data-charge]", ".mp-track-glint", '.model-chip[data-sweep] .chip-effort']) {
       const body = bodiesFor(sel).join(" ");
       expect(body, sel).toMatch(/animation: rl-[a-z-]+ var\(--(mp-moment|dur-move)\)/);
       expect(body, sel).not.toContain("infinite");
@@ -5489,10 +5641,8 @@ describe("Settings' search and grouped rail", () => {
 
   it("marks a landed row with an edge down its inside, never a ring", () => {
     /* A ring on a meshed row redraws the box the mesh removed and crosses the dividers either side
-       of it — the reason the engine cards' warning is an inside edge. THE mutant: `inset 0 0 0 1.5px`. */
-    for (const sel of [".settings-page-pane .settings-row[data-found]", ".settings-page-pane .engine-card[data-found]"]) {
-      expect(bodiesFor(sel).join(" "), sel).toContain("box-shadow: var(--shadow-search-hit)");
-    }
+       of it. THE mutant: `inset 0 0 0 1.5px`. */
+    expect(bodiesFor(".settings-page-pane .settings-row[data-found]").join(" ")).toContain("box-shadow: var(--shadow-search-hit)");
     // It fades because the RESTING row carries the transition; reduced motion's global kill is what
     // turns that into a plain on and off.
     expect(bodiesFor(".settings-page-pane .settings-row").join(" ")).toMatch(/transition: box-shadow var\(--dur-slow\)/);
@@ -5725,7 +5875,7 @@ describe("the radius ladder", () => {
           return !/^(?:token|0|inherit|unset|initial|revert(?:-layer)?|calc|max|min|clamp|[-+*\/(),\s])+$/.test(radius);
         })
         .map(([radius]) => `${selectors.join(", ")}: ${radius.trim()}`));
-    // The Max fill's top sheen is a 5px strip with its own 3px corner (10-model-picker).
+    // The Max and Ultra fills' top sheen is a 5px strip with its own 3px corner (10-model-picker).
     expect(raw.filter((r) => !r.startsWith(".model-picker .track .l-max::after"))).toEqual([]);
   });
 
@@ -6036,17 +6186,17 @@ describe("one segmented control", () => {
     return hit[hit.length - 1];
   };
 
-  it("draws every family's segments on one track with one raised lit segment", () => {
+  it("draws every family's segments on one track with one smooth lit segment", () => {
     /* ST-01 put two skins on one track; 12-04 found a flat lit segment (Cursor colour) beside a raised
-       one (Reduce motion) on one page, and kept the raised one. THE MUTANTS: a family's track given
-       its own fill, or a family's lit segment written again in its own file. */
+       one (Reduce motion) on one page, and 12-05 made the one lit segment smooth. THE MUTANTS: a
+       family's track given its own fill, or a family's lit segment written again in its own file. */
     expect(prop(".seg", "background")).toBe(prop(".settings-tabs", "background"));
     expect(prop(".seg", "background")).toBe(prop(".sp-seg", "background"));
     expect(prop(".seg", "border")).toBe("none");
     const LIT = [".seg-opt[data-selected]", ".settings-tabs > .settings-tab[data-selected]", ":is(.sp-seg, .sf-seg) > label[data-on]"];
     for (const sel of LIT) {
       expect(prop(sel, "background"), sel).toBe("var(--seg-chosen)");
-      expect(prop(sel, "box-shadow"), sel).toBe("var(--shadow-control)");
+      expect(prop(sel, "box-shadow"), sel).toBeUndefined();
     }
     const lit = RULES.filter((r) => r.selectors.some((s) => /(?:seg-opt|settings-tab|> label)\[data-(?:selected|on)\]/.test(s) && !s.includes(".page-rail"))
       && /(?:^|;)\s*(?:background|box-shadow):/.test(r.body));
@@ -6166,14 +6316,6 @@ describe("dictation in the prompter", () => {
   });
 });
 
-describe("a picture in the Documents pane", () => {
-  it("sits in the middle of the pane, and a tall one still starts at its own top", () => {
-    // THE MUTANTS: no centring, which leaves a short picture against the top with the space under
-    // it; a plain `center`, which cuts the top off a picture taller than the pane.
-    expect(bodiesFor(".ql-view[data-picture]").join(" ")).toContain("justify-content: safe center");
-  });
-});
-
 describe("ink over a picture behind the chat", () => {
   it("moves quiet text and links toward body ink over processed wallpapers in both faces", () => {
     // THE mutants: the move left to one face (a dark theme whose link sits near 4.5:1 keeps no picture),
@@ -6184,8 +6326,18 @@ describe("ink over a picture behind the chat", () => {
     expect(bodiesFor(":root").join(" ")).toContain("--ink-2-over-picture: color-mix(in oklab, var(--ink) 50%, var(--ink-2))");
     expect(bodiesFor(':root[data-mode="light"]').join(" ")).toContain("--link-over-picture: var(--accent-ink)");
     expect(bodiesFor(':root[data-mode="dark"]').join(" ")).toContain("--link-over-picture: color-mix(in oklab, var(--accent) 50%, var(--ink))");
-    expect(bodiesFor(scope + " .md a:not(.msg-chip, [data-footnote-ref], [data-footnote-backref])").join(" "))
+    expect(bodiesFor(scope + " .md a:not(.msg-token, [data-footnote-ref], [data-footnote-backref])").join(" "))
       .toContain("color: var(--chat-link, var(--accent))");
+  });
+
+  it("steps Terminal view's quiet ink up to the plain secondary ink over a picture, so no star matches it", () => {
+    // Terminal view prints its head, glyph column, output and times in the quiet ink, which a star
+    // behind them could match dot for dot. THE MUTANTS: the step dropped, or written on every session
+    // pane, which would lift Chat view's timestamps and counts too.
+    expect(bodiesFor('.session-pane[data-view="terminal"]:has(> canvas.hero-backdrop[data-phase="chat"])').join(" ")).toContain("--ink-3: var(--ink-3-over-picture)");
+    expect(bodiesFor(".session-pane:has(> canvas.hero-backdrop[data-phase=\"chat\"])").join(" ")).not.toContain("--ink-3");
+    // Read at the root, where the secondary ink is still its own and not the lifted one.
+    expect(bodiesFor(":root").join(" ")).toContain("--ink-3-over-picture: var(--ink-2)");
   });
 
   it("leaves a footnote's number and back arrow in their quiet ink", () => {
@@ -6221,7 +6373,7 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
 
   it("the check sees the rules it guards", () => {
     // A selector pattern that matched nothing would pass the check above by default.
-    for (const sel of [".md code", ".md-code", ".md-table", ".md-table th", ".md-table-tools", ".md .md-callout", ".ui-block",
+    for (const sel of [".md code", ".md-code", ".md-table", ".md-table th", ".md .md-callout", ".ui-block",
       ".documents-rich-surface code", ".documents-rich-surface pre", ".md a[data-footnote-ref]"]) {
       expect(MARKDOWN.test(sel), sel).toBe(true);
       expect(bodiesFor(sel).flatMap(fills), `${sel} has no fill to check`).not.toEqual([]);
@@ -6229,11 +6381,12 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
   });
 
   /* The owner, 12-04: tables in a session "look pretty messed up", their corners and scrollbar track
-     "all out of place". One card for the transcript and a document: the transcript's face on the card
-     curve, clipped on that same curve, a --fill-2 head and hairline rows (42-transcript-elements).
-     THE mutants: the painter back on a table (its fill and the scroll clip on two curves), a stripe
-     back, a document's table styled on its own, or the head see-through again. */
-  it("a table is one card on one curve, with a --fill-2 head and no stripes, in the transcript and a document", () => {
+     "all out of place". One card for the transcript and a document, clipped on its own curve, with a
+     --fill-2 head (42-transcript-elements). 12-05: the rows were too dark beside the theme, and should
+     alternate. THE mutants: the painter back on a table (its fill and the scroll clip on two curves),
+     the stripe gone, the darker transcript face back, a document's table styled on its own, or the
+     head see-through again. */
+  it("a table is one card on one curve, on a card's fill, with a --fill-2 head and striped rows", () => {
     const decl = (sel: string, prop: string) =>
       bodiesFor(sel).flatMap((b) => [...b.matchAll(new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`, "g"))].map((m) => m[1]!.trim())).at(-1);
     expect(decl(".md-table", "border-radius")).toBe("var(--sq-lg)");
@@ -6242,13 +6395,15 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(decl(".md-table", "box-shadow")).toBe("var(--tx-edge)");
     const tableRules = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table(?![\w-])|\.documents-rich-surface (table|th|tr)/.test(sel)));
     expect(tableRules.filter((r) => r.body.includes("paint(rl-squircle)")).map((r) => partsOf(r).join(", "))).toEqual([]);
-    expect(tableRules.filter((r) => /nth-child\((even|odd)\)/.test(partsOf(r).join(" "))).map((r) => partsOf(r).join(", "))).toEqual([]);
+    const stripes = tableRules.filter((r) => /nth-child\((even|odd)\b/.test(partsOf(r).join(" ")));
+    expect(stripes.map((r) => partsOf(r).join(", "))).toEqual([".md-table tr:nth-child(even of :has(> td)) > td"]);
+    expect(stripes[0]!.body).toMatch(/background: var\(--fill-1\)/);
     expect(RULES.filter((r) => partsOf(r).some((sel) => /\.documents-rich-surface (table|th\b|tr)/.test(sel))).map((r) => partsOf(r).join(", "))).toEqual([]);
     // The head: the band above the scroller and the pinned cells are the same --fill-2, and the cells
     // stand on the card's face at full strength so a row passing under them never reads through.
     expect(decl(".md-table", "--md-table-head")).toBe("linear-gradient(var(--fill-2), var(--fill-2))");
-    expect(decl(".md-table", "background")).toBe("var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--tx-face)");
-    expect(decl(".md-table th", "background")).toBe("var(--md-table-head), var(--tx-face-solid)");
+    expect(decl(".md-table", "background")).toBe("var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--fill-1-solid)");
+    expect(decl(".md-table th", "background")).toBe("var(--md-table-head), var(--fill-1-solid)");
     expect(decl(".md-table th", "position")).toBe("sticky");
   });
 
@@ -6280,8 +6435,15 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(decl(".md-table", "padding-block")).toBe("var(--md-table-inset)");
     expect(decl(".md-table", "--md-table-inset")).toBe(`calc(${decl(".md-table", "border-radius")} / 2)`);
     expect(decl(".md-table", "overflow")).toBe("hidden");
-    const square = RULES.filter((r) => partsOf(r).some((sel) => /\.md-scroll(?![\w-])/.test(sel)) && /border-radius|background/.test(r.body));
+    // Its own bar's thumb may be rounded; the box that scrolls may not.
+    const square = RULES.filter((r) => partsOf(r).some((sel) => /\.md-scroll(?![\w-])/.test(sel) && !sel.includes("::-webkit-scrollbar")) && /border-radius|background/.test(r.body));
     expect(square.map((r) => partsOf(r).join(", ")), "the table's scroller is rounded or filled again").toEqual([]);
+    // A classic bar (12-05: "the scrollbars don't fit naturally") is thin, starts under the pinned
+    // head and stops short of the curve at both ends.
+    const bar = ":root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar";
+    expect(bodiesFor(bar).join(" ")).toContain("width: 8px; height: 8px");
+    expect(bodiesFor(`${bar}-track:vertical`).join(" ")).toContain(`margin-block: ${decl(".md-table th", "height")} 0`);
+    expect(bodiesFor(`${bar}-track:horizontal`).join(" ")).toContain("margin-inline: var(--md-table-inset)");
     // A drawn block's source while edited is the one bare pre: inset by a transparent border.
     expect(decl(".documents-rich-surface .ui-block-node-code", "border-width")).toBe("10px 12px");
     expect(decl(".documents-rich-surface .ui-block-node-code", "padding")).toBe("0");
@@ -6299,10 +6461,20 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(bodiesFor(".md-table td[data-prose]").join(" ")).toContain("min-width: 24ch");
     const broken = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table(?![\w-])/.test(sel)) && /word-break|overflow-wrap: (anywhere|break-word)/.test(r.body));
     expect(broken.map((r) => partsOf(r).join(", "))).toEqual([]);
-    // The toolbar sits over the head's right end, so the last head keeps that width clear.
-    expect(bodiesFor('.md-table tr:first-child > th:last-child:not([align="right"])').join(" ")).toContain("padding-right: 76px");
+    // The toolbar is a row of its own over the card (table-tools.test.tsx), so no head reserves room
+    // for it and nothing lays it over the head. Mutant: the toolbar positioned back into the card.
+    expect(bodiesFor(".md-table-tools").join(" ")).not.toMatch(/position: absolute/);
+    expect(RULES.filter((r) => partsOf(r).some((sel) => /th:last-child/.test(sel) && sel.includes(".md-table"))).map((r) => partsOf(r).join(", "))).toEqual([]);
     const rowPseudo = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table\b.*tr(:[\w-]+(\([^)]*\))?)*::?(before|after)/.test(sel)));
     expect(rowPseudo.map((r) => partsOf(r).join(", "))).toEqual([]);
+  });
+
+  /* The Documents column centres its direct children, and a table's is the frame `TableCard` builds
+     round the card. THE mutants: the width rule aimed at the card, which holds the table to the prose's
+     measure, or the `text-wrap` shorthand on a document's paragraphs, which wraps a head's words. */
+  it("lets a document's table run past the measure with its head on one line", () => {
+    expect(bodiesFor(".documents-editor .documents-rich-surface > .md-table-frame").join(" ")).toContain("width: fit-content");
+    expect(bodiesFor(".documents-rich-surface p").join(" ")).not.toMatch(/text-wrap:/);
   });
 });
 
@@ -6330,9 +6502,8 @@ describe("the prompter's mode label", () => {
 });
 
 it("draws a space's head icon and checkouts in tints that thin with the pane", () => {
-  /* THE MUTANTS: the checkout card back on a solid fill; the head icon's tile off the space's own colour
-     or no longer thinned with the pane. The General page itself is mockup 20's (`.sf-*`). */
-  expect(bodiesFor(".space-page-pane .env-row").join(" ")).toContain("color-mix(in srgb, var(--prompter-ground) var(--prompter-alpha), transparent)");
+  /* THE MUTANT: the head icon's tile off the space's own colour or no longer thinned with the pane.
+     The pages themselves are mockup 20's cards (`.sf-*`), checkouts included. */
   // The head's icon stands in a tile of the rail's tint, the space's own colour, thinned with the pane.
   const tile = bodiesFor(".space-page-icon").join(" ");
   expect(tile).toContain("--tile-h: 36px");
@@ -6400,5 +6571,141 @@ describe("the Usage page at a narrow pane", () => {
     // The wide layout is the base rule's, untouched: four figures and two cards side by side.
     expect(bodiesFor(".sp-stats").join(" ")).toContain("grid-template-columns: repeat(4, 1fr)");
     expect(bodiesFor(".sp-usage .two")[0]).toContain("grid-template-columns: 1fr 1fr");
+  });
+});
+
+describe("hover", () => {
+  /* Hover is a plain lighten: the fill steps up the ink ladder and nothing else changes. The top strip's
+     buttons, a tab's ×, the device chip and the prompter's + and mic all took the control's raised edge
+     under the pointer, which read as a button turning 3D (the owner, 12-05: "a plain semi-transparent
+     highlight… like the model switcher"). Pressed and chosen icon toggles answer the same way. */
+  const HOVER = /:hover|\.hover(?![\w-])|\[data-hover\]/;
+  const EDGE = /(?:^|;)\s*(box-shadow|outline(?:-[a-z]+)?|border(?!-[a-z-]*radius)(?:-[a-z-]+)?)\s*:\s*([^;]+)/g;
+  /** Each is an edge that is not a control's raised look, with the reason it stays. */
+  const ALLOWED = new Map([
+    [".quick-chat:hover", "a floating window's own edge, lit to say it can be taken hold of; not a control"],
+    [".cxr:hover .sdot", "the status dot's cut-out ring, recoloured to the hovered row's ground so it stays a cut-out"],
+    [".sim-ax-box:hover", "the simulator inspector's outline over an on-screen element, which is the element's box itself"],
+  ]);
+
+  it("never raises, rings or borders anything under the pointer", () => {
+    const offenders = RULES.flatMap((r) => {
+      const edges = [...`;${r.body}`.matchAll(EDGE)].filter((m) => m[2]!.trim() !== "none").map((m) => m[1]);
+      if (!edges.length) return [];
+      return partsOf(r).filter((sel) => HOVER.test(sel) && !ALLOWED.has(sel)).map((sel) => `${sel} → ${edges.join(", ")}`);
+    });
+    expect(offenders).toEqual([]);
+  });
+
+  it("keeps its allowlist to rules that exist and still need it", () => {
+    for (const sel of ALLOWED.keys()) {
+      const bodies = bodiesFor(sel).join(" ");
+      expect(bodies, sel).toMatch(/box-shadow|border/);
+    }
+  });
+
+  it("lights the ghost controls the owner named with the fill alone", () => {
+    const named = [
+      ".icon-btn:hover",
+      ".ap-btn.ghost:hover",
+      ".library-items .library-row-more:hover",
+      ".media-viewer-target:is(:hover, [data-hover])",
+      ".tool-open-changes:hover",
+    ];
+    // The library's fill is the same rung on the library's own ink.
+    for (const sel of named) expect(bodiesFor(sel).join(" "), sel).toMatch(/^background: var\(--(library-)?fill-2\);$/);
+    // The prompter's chips, the + and the mic: the same fill, and no raised edge while pointed at or open.
+    const chips = RULES.filter((r) => partsOf(r).some((sel) => sel.includes(".composer-attach") && sel.includes(":hover")));
+    expect(chips.length).toBeGreaterThan(0);
+    for (const r of chips) expect(r.body).not.toContain("box-shadow");
+    // A tab's × had no fill under the pointer at all, only a darker glyph.
+    expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close)::before").join(" ")).toContain("background: var(--fill-2)");
+    expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close):hover::before").join(" ")).toContain("opacity: 1");
+  });
+
+  it("lights a pressed or chosen icon toggle with a fill alone", () => {
+    /* The side panel's toggle at the window's top right is `.icon-btn[data-on]`, and it stood raised (a
+       dark rim, a lit top and a short fall) beside the session toggle drawn flat (the release captain,
+       12-05, on the top strip's shots). Every icon and ghost toggle's on or pressed state is one fill. */
+    const STATES = [
+      '.icon-btn[aria-pressed="true"]',
+      ".icon-btn[data-on]",
+      '.btn.ghost:is(.on, [aria-pressed="true"])',
+      '.btn.icon:not(.primary, .danger, .ghost):is(.on, [aria-pressed="true"], [data-pressed]):not(:disabled)',
+      ".subagent-ghost:is([data-pressed], :active:focus-visible)",
+      ".sf-btn.secondary.icon:is([data-pressed], :active:focus-visible)",
+      ":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-btn.icon.secondary.on",
+    ];
+    for (const sel of STATES) {
+      const rules = RULES.filter((r) => partsOf(r).includes(sel));
+      expect(rules.length, sel).toBeGreaterThan(0);
+      for (const r of rules) {
+        const edges = [...`;${r.body}`.matchAll(EDGE)].filter((m) => m[2]!.trim() !== "none").map((m) => m[1]);
+        expect(edges, sel).toEqual([]);
+        expect(r.body, sel).toMatch(/(?:background|--fill): var\(--fill-[23]\)/);
+      }
+    }
+    // Nothing more specific gives the window's toggles back an edge.
+    const trail = RULES.filter((r) => partsOf(r).some((sel) => sel.includes(".window-trail") && sel.includes(".icon-btn")));
+    for (const r of trail) expect(r.body).not.toMatch(/box-shadow:\s*(?!none)/);
+  });
+
+  it("lays a chosen segment, an on chip or a pressed pill flat, as a fill with nothing round it", () => {
+    /* Segmented pills, the Settings filter chips and the other chosen pills kept the raised edge after
+       hover went flat: a ring, a lit top and a short fall (the owner, 12-05: "smooth raised pills").
+       THE MUTANT: any one of them given a box-shadow, border or outline back, or a painted ring or lit
+       top under the squircle. */
+    const CHOSEN = [
+      ".seg-opt[data-selected]",
+      ".settings-tabs > .settings-tab[data-selected]",
+      ":is(.sp-seg, .sf-seg) > label[data-on]",
+      ".sp-chip.on",
+      ".mp-seg-opt[aria-pressed=\"true\"]",
+      ".ap-seg > button.on",
+      ".media-viewer-version[data-on]",
+      ".documents-modes button[aria-pressed=\"true\"]",
+      ":is(.libpage, .docs-lib) .library-view > button.on",
+      ".chip-filter[aria-pressed=\"true\"]",
+    ];
+    for (const sel of CHOSEN) {
+      const rules = RULES.filter((r) => partsOf(r).some((part) => part === sel || part.includes(sel)));
+      expect(rules.length, sel).toBeGreaterThan(0);
+      expect(rules.some((r) => /(?:^|;)\s*(?:background|--seg-chosen|--sq-fill): var\(--(?:library-)?fill-[23]\)/.test(`;${r.body}`)), sel).toBe(true);
+      for (const r of rules) {
+        const edges = [...`;${r.body}`.matchAll(EDGE)].filter((m) => m[2]!.trim() !== "none").map((m) => m[1]);
+        expect(edges, `${sel} in ${r.selectors.join(", ")}`).toEqual([]);
+        expect(r.body, sel).not.toMatch(/--sq-(?:ring|light):/);
+      }
+    }
+    // The sweep: no chosen, on or pressed pill anywhere states a raised edge.
+    const RAISED = /var\(--(?:library-)?shadow-control\)|var\(--control-(?:ring|light|drop)\)/;
+    const STATE = /\[data-selected\]|\[data-on\]|\[data-pressed\]|\[aria-pressed="true"\]|\.on(?![\w-])/;
+    const lifted = RULES.flatMap((r) => (RAISED.test(r.body) ? partsOf(r).filter((sel) => STATE.test(sel)) : []));
+    expect(lifted).toEqual([]);
+  });
+
+  it("separates a switch's knob by its own soft fall, with no ring or lit top", () => {
+    // White on the light face's off track is too small a step to read alone, so the knob keeps the
+    // softest lift there is. THE MUTANT: a ring or an inset highlight added to it.
+    const knob = bodiesFor(".switch::after").join(" ");
+    expect(knob).toContain("box-shadow: var(--shadow-knob)");
+    for (const r of RULES.filter((x) => partsOf(x).some((sel) => /\.switch\b.*::after/.test(sel)))) {
+      expect(r.body).not.toMatch(/border(?!-radius)|outline|--shadow-knob-edge|inset/);
+    }
+  });
+
+  it("does not grow a button under the pointer", () => {
+    // A press is a fill, not a size (§ Controls); the video's play button scaled up on hover.
+    expect(bodiesFor(".media-play:hover").join(" ")).not.toContain("transform");
+  });
+});
+
+describe("the fast-mode bolt", () => {
+  it("sits still: no rule animates it, on the chip or in the picker", () => {
+    // The bolt flickered forever (a 1.1s opacity blink), which read as a fault. THE MUTANT: an
+    // `animation` put back on `.bolt` or `.bolt.rb`.
+    for (const selector of [".bolt", ".bolt.rb"]) {
+      for (const body of bodiesFor(selector)) expect(body).not.toMatch(/animation/);
+    }
   });
 });

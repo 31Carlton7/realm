@@ -1,10 +1,10 @@
 import { Icon, type IconName } from "@realm/ui";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { basenameOf, isPlayablePath, mediaUrl } from "@realm/contracts";
 import { MediaFrame } from "../../panes/session/media/MediaView";
 import { useMediaFile } from "../../panes/session/media/use-media";
 import { useApp, useAppStore } from "../../state/store";
-import { type Mark, type MarkColour, type MarkTool, type ViewerFile } from "../../state/viewer";
+import { type Mark, type MarkColour, type MarkTool, type Marking, type ViewerFile } from "../../state/viewer";
 import { HIGHLIGHTER_ALPHA, MARK_COLOURS, MARK_TOOLS, addMark, arrowHead, boxOf, composeMarks, keepable, markWidth, pointsAttr, undoMark } from "./markup";
 import { EmptyState } from "../EmptyState";
 import { ViewerGuide, isGuidePath } from "./ViewerGuide";
@@ -72,6 +72,39 @@ export function ViewerStage({ file, gone, version, onBackdrop, onNatural }: {
   return picture;
 }
 
+/**
+ * Where a picture's marks are kept while it is shown in a pane rather than over the window. The window
+ * viewer keeps them in the store, beside the prompter they go with; a pane has no prompter of its own,
+ * so it keeps them here, and the picture's keys answer only while the keyboard is in it.
+ */
+type PaneMarks = { marking: Marking | null; set: (m: Marking | null) => void; read: () => Marking | null };
+const PaneMarksContext = createContext<PaneMarks | null>(null);
+
+/**
+ * A picture opened in a pane: the window viewer's own stage (the dotted canvas, the zoom, the pan and
+ * the markup tools), so an image looks the same opened from the Library, a session's files or a
+ * documents tab. A picture main can serve is drawn itself; anything else macOS renders, as the window
+ * viewer does. `version` is the file's hash, so an agent's rewrite draws the new picture.
+ */
+export function PaneStage({ path, version }: { path: string; version: string | null }) {
+  const media = useMediaFile(isPlayablePath(path) ? path : null);
+  const [marking, setMarking] = useState<Marking | null>(null);
+  const latest = useRef(marking);
+  latest.current = marking;
+  const marks = useMemo<PaneMarks>(() => ({
+    marking, read: () => latest.current, set: (m) => { latest.current = m; setMarking(m); },
+  }), [marking]);
+  const name = basenameOf(path);
+  const none = () => {};
+  return (
+    <PaneMarksContext.Provider value={marks}>
+      {media === undefined ? <div className="media-viewer-stage" />
+        : media?.kind === "image" ? <ZoomPicture key={path} src={`${mediaUrl(media.path)}?v=${version ?? ""}`} alt={name} onBackdrop={none} markPath={path} />
+        : <DocumentPicture path={path} name={name} version={version} onBackdrop={none} />}
+    </PaneMarksContext.Provider>
+  );
+}
+
 function StageNote({ children, onBackdrop }: { children: React.ReactNode; onBackdrop: () => void }) {
   return (
     <div className="media-viewer-stage" onClick={(e) => { if (e.target === e.currentTarget) onBackdrop(); }}>
@@ -85,7 +118,7 @@ function StageNote({ children, onBackdrop }: { children: React.ReactNode; onBack
  * shows, at the size of the window. Fetched for this file and this version only, never from the
  * thumbnail cache: a cached picture of a document the agent has just rewritten is the old document.
  */
-function DocumentPicture({ path, name, version, onBackdrop }: { path: string; name: string; version: number | null; onBackdrop: () => void }) {
+function DocumentPicture({ path, name, version, onBackdrop }: { path: string; name: string; version: number | string | null; onBackdrop: () => void }) {
   const [still, setStill] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
@@ -110,8 +143,8 @@ function DocumentPicture({ path, name, version, onBackdrop }: { path: string; na
 /**
  * A picture that fits the window, never above its own size, and zooms: the wheel or a pinch round the
  * pointer, the − and + under it, a double-click between fit and actual size, and the keys every image
- * viewer has (+, −, 0). Past the window it pans — a drag, a middle-drag, or a drag with Space held,
- * which works with a markup tool out too.
+ * viewer has (+, −, 0). Past the window it pans with a drag or with Space held; the middle button pans
+ * at any zoom and over any markup tool.
  *
  * And it takes marks: pen, highlighter, arrow, box and text in five colours, in the picture's own
  * pixels so a mark stays where it was put at any zoom. The marks go with the next question as a copy
@@ -123,7 +156,11 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
   /** The picture's own pixel size, once it has loaded: the viewer's head says it. */
   onNatural?: (size: Size) => void;
 }) {
-  const version = useApp((s) => s.viewer?.version);
+  const pane = useContext(PaneMarksContext);
+  const inPane = pane !== null;
+  // Original and v2 are the window viewer's exchange; a pane has none.
+  const storedVersion = useApp((s) => s.viewer?.version);
+  const version = inPane ? undefined : storedVersion;
   const showViewerFile = useApp((s) => s.showViewerFile);
   const canvas = useRef<HTMLDivElement>(null);
   /* The canvas is the whole stage, under the zoom bar and the prompter that float over it; a zoomed
@@ -195,6 +232,8 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (typingIn(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Over the window the viewer has the keyboard; in a pane, only once a press has put it there.
+      if (inPane && !(e.target instanceof Node && canvas.current?.contains(e.target))) return;
       const { zoomTo: to, scale: s } = latest.current;
       if (e.key === "+" || e.key === "=") { e.preventDefault(); to(stepZoom(s, 1)); }
       else if (e.key === "-" || e.key === "_") { e.preventDefault(); to(stepZoom(s, -1)); }
@@ -207,10 +246,12 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
     window.addEventListener("keyup", onUp);
     window.addEventListener("blur", off);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onUp); window.removeEventListener("blur", off); };
-  }, []);
+  }, [inPane]);
 
-  const marking = useApp((s) => (markPath && s.viewer?.marking?.path === markPath ? s.viewer.marking : null));
-  const setViewerMarks = useApp((s) => s.setViewerMarks);
+  const storedMarks = useApp((s) => (markPath && s.viewer?.marking?.path === markPath ? s.viewer.marking : null));
+  const marking = pane ? (pane.marking?.path === markPath ? pane.marking : null) : storedMarks;
+  const setStoredMarks = useApp((s) => s.setViewerMarks);
+  const setViewerMarks = pane ? pane.set : setStoredMarks;
   const toast = useApp((s) => s.toast);
   const run = useApp((s) => s.run);
   const drawing = marking?.drawing ?? false;
@@ -273,7 +314,7 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
      render between them would put the colour on the old tool. */
   const store = useAppStore();
   const choose = (next: { tool?: MarkTool; colour?: MarkColour }) => {
-    const now = store.getState().viewer?.marking;
+    const now = pane ? pane.read() : store.getState().viewer?.marking;
     if (now) setViewerMarks({ ...now, ...next, drawing: true });
   };
   const saveCopy = () => run(async () => {
@@ -284,29 +325,37 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
     if (saved) toast({ tone: "info", text: `Saved ${basenameOf(saved)}` });
   });
 
-  /* Dragging pans a picture bigger than the window: with no tool out, with the middle button, or with
-     Space held. A press that never moved is a click, which on the ground around the picture closes
-     the viewer and on the picture does nothing. */
-  const drag = useRef<{ x: number; y: number; from: Point; moved: boolean } | null>(null);
+  /* Dragging pans a picture bigger than the window: with no tool out, or with Space held. The middle
+     button pans at any zoom and over any tool, fit included. A press that never moved is a click,
+     which on the ground around the picture closes the viewer and on the picture does nothing. */
+  const drag = useRef<{ x: number; y: number; from: Point; moved: boolean; middle: boolean } | null>(null);
+  const [panning, setPanning] = useState(false);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.button !== 1) return;
     const el = canvas.current; if (!el) return;
     // The canvas takes the keyboard from the prompter, so Space is the hand rather than a typed space.
     el.focus({ preventScroll: true });
-    if (e.button === 1) e.preventDefault();
-    drag.current = { x: e.clientX, y: e.clientY, from: offset, moved: false };
-    if (pans) try { el.setPointerCapture(e.pointerId); } catch { /* jsdom, or a pointer the element cannot hold */ }
+    const middle = e.button === 1;
+    if (middle) { e.preventDefault(); setPanning(true); }
+    drag.current = { x: e.clientX, y: e.clientY, from: offset, moved: false, middle };
+    if (pans || middle) try { el.setPointerCapture(e.pointerId); } catch { /* jsdom, or a pointer the element cannot hold */ }
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
     // A drag is not a click whether or not there was anywhere to pan to: it must not close the viewer.
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
-    if (!pans) return;
+    if (!pans && !d.middle) return;
     setPlaced(clampOffset({ x: d.from.x + e.clientX - d.x, y: d.from.y + e.clientY - d.y }, { w, h }, box));
   };
-  // A middle press ends in no click, so it lets go here; a left press ends in the click below.
-  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => { if (e.button === 1) drag.current = null; };
+  // A middle press ends in no click, so it lets go here, or wherever the capture is lost; a left press
+  // ends in the click below.
+  const endMiddle = () => {
+    if (!drag.current?.middle) return;
+    drag.current = null;
+    setPanning(false);
+  };
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => { if (e.button === 1) endMiddle(); };
   /* Whether a point is on the picture, by its box rather than the event's target: a press on a picture
      that pans captures the pointer, and the click that ends it is the canvas's. */
   const onPicture = (e: { clientX: number; clientY: number }) => {
@@ -323,9 +372,14 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
   if (failed) return <StageNote onBackdrop={onBackdrop}>This picture could not be read.</StageNote>;
   return (
     <div className="media-viewer-stage media-viewer-picture" data-page={page || undefined}>
-      <div ref={canvas} className="media-viewer-canvas" tabIndex={-1} data-pans={pans || undefined} data-drawing={(drawing && !space) || undefined}
-        data-hand={space || undefined} data-tool={drawing ? tool : undefined}
-        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={onClick}
+      <div ref={canvas} className="media-viewer-canvas" tabIndex={-1} data-pans={pans || undefined}
+        data-drawing={(drawing && !space && !panning) || undefined} data-hand={space || undefined} data-panning={panning || undefined}
+        data-tool={drawing ? tool : undefined}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+        onPointerCancel={endMiddle} onLostPointerCapture={endMiddle} onClick={onClick}
+        // Chromium starts its autoscroll, and Linux its paste, on the middle button's own mouse events.
+        onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
+        onAuxClick={(e) => { if (e.button === 1) e.preventDefault(); }}
         onDoubleClick={(e) => {
           if (drawing || !onPicture(e)) return;
           const r = e.currentTarget.getBoundingClientRect();
@@ -380,7 +434,7 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
             <>
               <span className="media-viewer-tools-sep" aria-hidden="true" />
               <button type="button" className="icon-btn" aria-label="Mark up" aria-pressed={drawing} disabled={!natural}
-                title="Mark up: your marks go with the next message" onClick={togglePen}>
+                title={inPane ? "Mark up: draw on the picture, then save a copy" : "Mark up: your marks go with the next message"} onClick={togglePen}>
                 <Icon name="markup" size={16} />
               </button>
             </>

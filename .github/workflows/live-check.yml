@@ -21,10 +21,39 @@ on:
         required: true
         type: choice
         options:
+          - aws-gate-off-live.mjs
+          - browser-design-live.mjs
+          - blaxel-options-live.mjs
+          - cloud-disconnect-live.mjs
+          - close-tab-live.mjs
+          - cloud-machines-live.mjs
+          - doc-readonly-strip-live.mjs
+          - docs-home-first-grid-live.mjs
+          - docs-library-live.mjs
+          - docs-tabs-viewer-live.mjs
+          - documents-open-live.mjs
+          - edge-band-live.mjs
+          - effort-sparks-live.mjs
+          - fast-bolt-live.mjs
+          - flat-controls-live.mjs
+          - header-prompter-live.mjs
+          - hover-audit-live.mjs
+          - hover-reveal-live.mjs
+          - hover-latency-live.mjs
+          - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
+          - modal-over-web-live.mjs
           - notify-done-live.mjs
+          - opaque-menus-live.mjs
+          - opaque-surfaces-live.mjs
           - schedule-mode-live.mjs
           - settings-set-live.mjs
+          - sidebar-subagents-cap-live.mjs
+          - smooth-pills-live.mjs
+          - space-pages-flat-live.mjs
+          - space-team-icons-live.mjs
+          - subagent-tables-live.mjs
+          - viewer-ground-live.mjs
 
 permissions:
   contents: read

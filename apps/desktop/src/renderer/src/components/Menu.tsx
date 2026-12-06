@@ -24,11 +24,15 @@ export type MenuItem =
        *  starts something only the person may start. Drawn in the app only — an OS menu row is out of
        *  an agent's reach already. */
       noAgent?: string }
+  /** A row that opens more rows beside it — "Group sessions by › Project". `value` is the choice in
+   *  force, quiet at the row's end, so the menu says it without being opened further. */
+  | { kind: "submenu"; label: string; items: MenuItem[]; icon?: ReactNode; value?: string; disabled?: boolean }
   | { kind: "separator" }
   /** A section's name, over the rows that follow it up to the next one — "Add", "Mode". */
   | { kind: "header"; label: string };
 
 type MenuRow = Extract<MenuItem, { onSelect: () => void }>;
+type SubmenuRow = Extract<MenuItem, { kind: "submenu" }>;
 /** What the last menu was opened with. A menu a press opened lights no row until the pointer moves or
  *  a key is pressed: its first row still takes the focus for the arrows, but lit, it was a second
  *  highlight beside the row under a pointer that had not moved. One the keyboard opened lights its
@@ -39,7 +43,15 @@ if (typeof document !== "undefined") {
   document.addEventListener("keydown", () => { openedBy = "key"; }, true);
 }
 
-const isRow = (it: MenuItem | undefined): it is MenuRow => it !== undefined && it.kind !== "separator" && it.kind !== "header";
+const isRow = (it: MenuItem | undefined): it is MenuRow => it !== undefined && it.kind !== "separator" && it.kind !== "header" && it.kind !== "submenu";
+const isSubmenu = (it: MenuItem | undefined): it is SubmenuRow => it?.kind === "submenu";
+
+/** The row an OS menu answered with: its id is the path of indices down to it, "3" or "0.1". */
+function rowAt(items: MenuItem[], path: string): MenuItem | undefined {
+  const [head, ...rest] = path.split(".");
+  const it = items[Number(head)];
+  return rest.length > 0 && isSubmenu(it) ? rowAt(it.items, rest.join(".")) : it;
+}
 
 /** Small popup menu, rendered in a portal with fixed positioning so no ancestor overflow can clip
  *  it. Anchor it to a control via `anchorRef` (opens below, flips above near the bottom edge — or
@@ -104,28 +116,33 @@ function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef }: MenuProps
     // main: two OS menus for one click is not something a cleanup can take back.
     const timer = setTimeout(async () => {
       const current = itemsRef.current;
-      const rows = Array.from(rowsRef.current?.children ?? []);
-      const spec = await Promise.all(current.map(async (it, i): Promise<NativeMenuItem> => {
+      const describe = (list: MenuItem[], prefix: string): Promise<NativeMenuItem[]> => Promise.all(list.map(async (it, i): Promise<NativeMenuItem> => {
         if (it.kind === "separator") return { separator: true };
         // A section head is a line of information: drawn, never chosen (main/native-menu.ts).
         if (it.kind === "header") return { label: it.label, enabled: false };
-        const row = rows[i];
-        const picture = row?.querySelector<HTMLImageElement>("[data-icon] img[data-app-icon]");
-        const svg = row?.querySelector<SVGSVGElement>("[data-icon] svg");
+        // Its path as its id: the OS answers with the id of the row chosen (main/native-menu.ts).
+        const id = prefix + String(i);
+        const row = rowsRef.current?.querySelector(`[data-path="${id}"]`);
+        const picture = row?.querySelector<HTMLImageElement>(":scope > [data-icon] img[data-app-icon]");
+        const svg = row?.querySelector<SVGSVGElement>(":scope > [data-icon] svg");
         const icon = picture?.src ?? (svg ? await rasteriseIcon(svg).catch(() => undefined) : undefined);
+        const label = row?.querySelector(":scope > [data-label]") ? menuLabelText(row.querySelector(":scope > [data-label]")!) : "";
+        const drawn = { ...(icon ? { icon } : {}), ...(picture ? { iconColor: true } : {}) };
+        // An OS menu row has no quiet end of its own, so the choice in force rides its name.
+        if (isSubmenu(it)) {
+          return { label: it.value ? `${label} · ${it.value}` : label, enabled: !it.disabled, submenu: await describe(it.items, `${id}.`), ...drawn };
+        }
         const accelerator = it.kbd ? acceleratorFor(it.kbd) : undefined;
-        // Its index as its id: the OS answers with the id of the row chosen (main/native-menu.ts).
         return {
-          id: String(i),
-          label: row?.querySelector("[data-label]") ? menuLabelText(row.querySelector("[data-label]")!) : "",
+          id, label,
           enabled: !it.disabled,
           ...(it.checked !== undefined ? { checked: it.checked } : {}),
           ...(it.title || it.detail ? { toolTip: it.title ?? it.detail } : {}),
           ...(accelerator ? { accelerator } : {}),
-          ...(icon ? { icon } : {}),
-          ...(picture ? { iconColor: true } : {}),
+          ...drawn,
         };
       }));
+      const spec = await describe(current, "");
       if (!live) return;
       const anchor = anchorRef?.current?.getBoundingClientRect();
       const point = at ?? (anchor ? { x: anchor.left, y: anchor.bottom + 4 } : { x: 0, y: 0 });
@@ -133,7 +150,7 @@ function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef }: MenuProps
       const picked = await window.realm.popupMenu!(spec, point);
       showing = false;
       if (!live) return;
-      const it = picked === null ? undefined : current[Number(picked)];
+      const it = picked === null ? undefined : rowAt(current, picked);
       if (isRow(it)) {
         it.onSelect();
         if (it.keepOpen) { setRound((r) => r + 1); return; }
@@ -151,17 +168,29 @@ function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef }: MenuProps
 
   // Portalled like the drawn menu, so the hidden rows never land inside a button or a list that
   // could not hold them; a portal still carries the app's context to the labels.
+  const hidden = (list: MenuItem[], prefix: string): ReactNode => list.map((it, i) => !isRow(it) && !isSubmenu(it)
+    ? null
+    : (
+      <div key={i} data-path={prefix + String(i)}>
+        <span data-icon="">{it.icon}</span><span data-label="">{it.label}</span>
+        {isSubmenu(it) && hidden(it.items, `${prefix}${i}.`)}
+      </div>
+    ));
   return createPortal(
-    <div ref={rowsRef} hidden aria-hidden="true" data-native-menu="">
-      {items.map((it, i) => !isRow(it)
-        ? <div key={i} />
-        : <div key={i}><span data-icon="">{it.icon}</span><span data-label="">{it.label}</span></div>)}
-    </div>,
+    <div ref={rowsRef} hidden aria-hidden="true" data-native-menu="">{hidden(items, "")}</div>,
     document.body,
   );
 }
 
-function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left", placement = "down", label, className }: MenuProps) {
+/** `byKey`: the keyboard opened it, so the keyboard goes into it. */
+type OpenSubmenu = { index: number; at: { x: number; y: number }; byKey: boolean };
+
+function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left", placement = "down", label, className, submenu = false, focusOnOpen = true }: MenuProps & {
+  /** Opened from a row of another menu: ArrowLeft goes back to it. */
+  submenu?: boolean;
+  /** Take the keyboard on opening. A submenu the pointer opened leaves it on the row it opened from. */
+  focusOnOpen?: boolean;
+}) {
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
   const popover = usePopover({ anchorRef, at, align, placement, onClose, returnFocusRef, exit: true });
@@ -183,9 +212,31 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
   useLayoutEffect(() => {
     if (!pos || focusedIn.current) return;
     focusedIn.current = true;
-    focusItem(0);
+    if (focusOnOpen) focusItem(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the first placement
   }, [pos]);
+
+  const [sub, setSub] = useState<OpenSubmenu | null>(null);
+  const subAnchor = useRef<HTMLButtonElement | null>(null);
+  /** Where the keyboard goes when the submenu closes: its own row, the row the pointer moved on to,
+   *  or, after a pick in it, wherever this menu hands the keyboard back. */
+  const subReturn = useRef<HTMLElement | null>(null);
+  const opener = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  /* Beside this menu, its first row level with the row that opened it, as an OS submenu stands. */
+  const openSubmenu = (index: number, row: HTMLButtonElement, byKey: boolean) => {
+    const surface = ref.current;
+    if (!surface) return;
+    const edge = surface.getBoundingClientRect().right;
+    const pad = parseFloat(getComputedStyle(surface).paddingTop) || 0;
+    subAnchor.current = row;
+    subReturn.current = row;
+    setSub({ index, at: { x: edge + 4, y: row.getBoundingClientRect().top - pad }, byKey });
+  };
+  const closeSubmenu = (next: HTMLElement) => {
+    if (!sub) return;
+    subReturn.current = next;
+    setSub(null);
+  };
 
   const buttons = () =>
     Array.from(ref.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
@@ -193,7 +244,10 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
   /** Focus the enabled item at index `i`, wrapping both ways (disabled items never match the selector). */
   const focusItem = (i: number) => {
     const bs = buttons(); if (bs.length === 0) return;
-    bs[((i % bs.length) + bs.length) % bs.length]?.focus();
+    const b = bs[((i % bs.length) + bs.length) % bs.length];
+    b?.focus();
+    // The arrows leaving a row with its submenu open take the submenu away.
+    if (b) closeSubmenu(b);
   };
   const onKeyDown = (e: ReactKeyboardEvent) => {
     setResting(false);
@@ -204,11 +258,28 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
     else if (e.key === "Home") { e.preventDefault(); focusItem(0); }
     else if (e.key === "End") { e.preventDefault(); focusItem(bs.length - 1); }
     else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bs[cur]?.click(); }
+    else if (e.key === "ArrowRight" && bs[cur]?.dataset.submenu !== undefined) { e.preventDefault(); openSubmenu(Number(bs[cur]!.dataset.submenu), bs[cur]!, true); }
+    else if (e.key === "ArrowLeft" && submenu) { e.preventDefault(); close(); }
   };
 
   /** Whether ANY item carries a glyph. One reserved slot for the whole menu, or none — see `icon`. */
-  const anyIcon = items.some((it) => isRow(it) && it.icon !== undefined);
-  const row = (it: MenuItem, i: number) => !isRow(it)
+  const anyIcon = items.some((it) => (isRow(it) || isSubmenu(it)) && it.icon !== undefined);
+  const row = (it: MenuItem, i: number) => isSubmenu(it)
+    ? (
+      <ListRow as="button" key={i} role="menuitem" aria-haspopup="menu" aria-expanded={sub?.index === i}
+        active={sub?.index === i} disabled={it.disabled} data-submenu={i}
+        onPointerMove={(e) => {
+          if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
+          if (sub?.index !== i) openSubmenu(i, e.currentTarget, false);
+        }}
+        onClick={(e) => openSubmenu(i, e.currentTarget, openedBy === "key")}>
+        {anyIcon && <span className="menu-icon" aria-hidden="true">{it.icon}</span>}
+        <span className="menu-label">{it.label}</span>
+        {it.value && <span className="menu-value">{it.value}</span>}
+        <Icon name="chevronRight" size={14} className="menu-chevron" />
+      </ListRow>
+    )
+    : !isRow(it)
     ? <div key={i} className="menu-sep" role="separator" />
     : (
       /* The pointer moves the one highlight the keyboard moves, as an OS menu's does: two lit rows —
@@ -217,7 +288,10 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
         disabled={it.disabled} title={it.title} aria-checked={it.checked !== undefined ? it.checked : undefined}
         aria-describedby={it.detail ? `${id}-d${i}` : undefined}
         className={(it.checked ? "checked" : "") + (it.danger ? " danger" : "")} data-no-agent={it.noAgent}
-        onPointerMove={(e) => { if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true }); }}
+        onPointerMove={(e) => {
+          if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
+          closeSubmenu(e.currentTarget);
+        }}
         onClick={() => { it.onSelect(); if (!it.keepOpen) close(); }}>
         {anyIcon && <span className="menu-icon" aria-hidden="true">{it.icon}</span>}
         <span className="menu-label">{it.label}</span>
@@ -236,7 +310,15 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
   });
   /* A menu has no entrance: it opens whole, as NSMenu does, and leaves on the popover's fade. Leaving,
      it is `inert`, so the app behind it behaves as though the menu had already gone. */
+  const opened = sub ? items[sub.index] : undefined;
+  /* A pick in the submenu is this menu's pick: both go, and the keyboard goes back where this menu
+     would have sent it. */
+  const subItems = isSubmenu(opened) ? opened.items.map((it): MenuItem => !isRow(it) || it.keepOpen ? it : {
+    ...it, keepOpen: true,
+    onSelect: () => { it.onSelect(); subReturn.current = returnFocusRef?.current ?? opener.current; setSub(null); close(); },
+  }) : [];
   return (
+    <>
     <Popover state={popover} enter={false} role="menu" aria-label={label} className={`menu${className ? ` ${className}` : ""}`}
       style={{ maxHeight: cap }} onKeyDown={onKeyDown}
       data-resting={resting || undefined} onPointerMove={resting ? () => setResting(false) : undefined}>
@@ -251,5 +333,11 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
           ))}
       </div>
     </Popover>
+    {/* Beside the menu rather than inside it, so its keys are its own and never this menu's too. */}
+    {sub && isSubmenu(opened) && (
+      <HtmlMenu items={subItems} at={sub.at} anchorRef={subAnchor} returnFocusRef={subReturn} label={opened.label}
+        onClose={() => setSub(null)} submenu focusOnOpen={sub.byKey} />
+    )}
+    </>
   );
 }

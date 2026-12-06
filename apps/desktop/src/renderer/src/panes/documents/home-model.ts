@@ -1,5 +1,5 @@
 import {
-  artifactTypeOf, basenameOf, documentExtension, documentKindFor, extOf, extsOfType,
+  artifactTypeOf, basenameOf, documentExtension, documentKindFor, extOf, extsOfType, isPictureFile,
   type ArtifactType, type DocumentKind, type LibraryBrowseEntry, type LibraryEntry, type LibraryFileKind,
 } from "@realm/contracts";
 import type { FileProvenance } from "../../state/viewer";
@@ -121,9 +121,10 @@ export function meetingFileOf(note: { path: string; modifiedAt: number }, folder
 
 /**
  * Kinds the pane draws from text it reads itself — a document, a deck, source, LaTeX — and so the ones
- * it can draw for a file OUTSIDE its root. The rest it shows through a frame the preview server feeds
- * from the root (a guide, a PDF, a Quick Look render), which reaches nothing outside it; those, and
- * media, go to the viewer.
+ * it can draw for a file OUTSIDE its root. A picture is drawn from its own path too, on the viewer's
+ * stage (`PaneStage`). The rest it shows through a frame the preview server feeds from the root (a
+ * guide, a PDF, a Quick Look render), which reaches nothing outside it; those, and video and sound,
+ * go to the viewer.
  */
 const OUTSIDE_KINDS: ReadonlySet<DocumentKind> = new Set<DocumentKind>(["doc", "slides", "code", "latex"]);
 
@@ -139,7 +140,7 @@ export const isOutsideTab = (tab: string): boolean => tab.startsWith("/");
  */
 export function paneTabOf(f: Pick<HomeFile, "rel" | "abs">): string | null {
   if (f.rel !== null) return documentKindFor(f.rel) !== "unsupported" ? f.rel : null;
-  return f.abs && OUTSIDE_KINDS.has(documentKindFor(f.abs)) ? f.abs : null;
+  return f.abs && (OUTSIDE_KINDS.has(documentKindFor(f.abs)) || isPictureFile(f.abs)) ? f.abs : null;
 }
 
 /** The same file listed by two sections is one file: the later section drops it. Keyed on where the

@@ -15,14 +15,14 @@
  * nothing is sent. Ports: LIVE_SERVER_PORT / LIVE_CDP_PORT (8793 / 9233). Scratch under LIVE_SCRATCH,
  * screenshots under LIVE_SHOTS. Kills only what holds its own two ports, and only if it is this run's.
  */
-import { execFileSync, execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8793);
@@ -181,7 +181,6 @@ async function launch() {
   fs.writeFileSync(wrapper, ['import { app } from "electron";', 'app.setPath("userData", process.env.LIVE_USER_DATA);', "await import(process.env.LIVE_MAIN);"].join("\n"));
   const serverWrapper = path.join(scratch, "server.mjs");
   fs.writeFileSync(serverWrapper, ["process.env.HOME = process.env.LIVE_SERVER_HOME;", "await import(process.env.LIVE_SERVER_MAIN);"].join("\n"));
-  // LIVE_ELECTRON: a checkout whose Electron was never downloaded can run one already on the Mac.
   electron = spawnLiveElectron([wrapper, ...UNTHROTTLED], {
     env: {
       ...process.env,
@@ -417,15 +416,6 @@ async function main() {
   c.close();
 }
 
-/** Kill whatever still listens on one of this run's ports, but only if it is this run's. */
-function killPort(port) {
-  const pids = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t || true`, { encoding: "utf8" }).trim().split("\n").filter(Boolean);
-  for (const pid of pids) {
-    const cmd = execSync(`ps -o command= -p ${pid} || true`, { encoding: "utf8" });
-    if (cmd.includes(scratch) || cmd.includes(path.join(repoRoot, "node_modules/.pnpm/electron@")) || (process.env.LIVE_ELECTRON && cmd.includes(process.env.LIVE_ELECTRON))) { try { process.kill(Number(pid), "SIGKILL"); } catch { /* gone */ } }
-  }
-}
-
 async function teardown() {
   try { await api?.call("daemon.stop", {}); } catch { /* already gone */ }
   try { api?.close(); } catch { /* gone */ }
@@ -433,7 +423,7 @@ async function teardown() {
   await sleep(1200);
   electron?.kill("SIGKILL");
   await stopDaemons(home, daemonPids);
-  for (const port of [SERVER_PORT, CDP_PORT]) killPort(port);
+  for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
 }
 
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { void teardown().finally(() => process.exit(130)); });

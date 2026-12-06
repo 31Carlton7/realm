@@ -29,15 +29,15 @@ export function ComputerUseTab() {
   }, [ids, refreshComputerControl, refreshComputerAllowedApps, run]);
   const profileName = (id: string) => profiles.find((p) => p.id === id)?.name ?? null;
   return (
-    <div className="form">
+    <div className="form sm-page">
       <ComputerAccessSection />
-      <h3 className="settings-head" data-setting="computer-spaces">Spaces</h3>
+      <div className="sp-sec" data-setting="computer-spaces"><span className="t" role="heading" aria-level={2}>Spaces</span></div>
       {/* The two things the switches below do not say on their face: they start off, and turning one
           on still asks before each app. */}
-      <p className="settings-hint" title="An app is listed under a space when you answer Always allow on its permission card there, and removing it takes effect at once, in sessions already running too. Realm, System Settings, password prompts and terminals can never be driven.">
+      <p className="sp-lede sm-caption" title="An app is listed under a space when you answer Always allow on its permission card there, and removing it takes effect at once, in sessions already running too. Realm, System Settings, password prompts and terminals can never be driven.">
         Off until a space turns it on. Agents still ask before each app that is not listed under it.
       </p>
-      {spaces.length === 0 ? <p className="env-empty">No spaces yet.</p> : spaces.map((sp) => (
+      {spaces.length === 0 ? <div className="sp-card group"><p className="sp-empty"><span className="c">No spaces yet.</span></p></div> : spaces.map((sp) => (
         <ComputerSpaceRows key={sp.id} spaceId={sp.id} name={sp.name} icon={sp.icon}
           profile={profiles.length > 1 ? profileName(sp.profileId) : null} />
       ))}
@@ -56,13 +56,13 @@ function ComputerSpaceRows({ spaceId, name, icon, profile }: { spaceId: string; 
   const run = useApp((s) => s.run);
   const listed = apps ?? [];
   return (
-    <ul className="settings-list" aria-label={`Computer control in ${name}`}>
-      <li className="settings-row computer-space">
-        <span className="computer-space-mark" aria-hidden="true"><SpaceIcon icon={icon} size={16} /></span>
-        <div className="settings-row-main">
-          <span className="settings-row-name">{name}</span>
-          {profile && <span className="settings-row-detail">{profile}</span>}
-        </div>
+    <ul className="sp-card group sm-list" aria-label={`Computer control in ${name}`}>
+      <li className="sp-row sp-set">
+        <span className="sm-mark" aria-hidden="true"><SpaceIcon icon={icon} size={20} /></span>
+        <span className="txt">
+          <span className="lbl">{name}</span>
+          {profile && <span className="cap">{profile}</span>}
+        </span>
         {provider === undefined || provider?.offered === null ? <span className="mcp-provider-state" data-state="checking">Checking…</span>
           : provider === null ? <span className="mcp-provider-state" data-state="missing">Not available</span>
           : provider.offered ? (
@@ -76,9 +76,9 @@ function ComputerSpaceRows({ spaceId, name, icon, profile }: { spaceId: string; 
           )}
       </li>
       {listed.map((bundleId) => (
-        <li key={bundleId} className="settings-row computer-app">
-          <div className="settings-row-main"><code className="computer-app-id">{bundleId}</code></div>
-          <button type="button" className="btn-quiet" aria-label={`Remove ${bundleId} from ${name}`}
+        <li key={bundleId} className="sp-row sp-set sm-app">
+          <span className="txt"><code className="computer-app-id">{bundleId}</code></span>
+          <button type="button" className="btn ghost" aria-label={`Remove ${bundleId} from ${name}`}
             onClick={() => run(() => setComputerAllowedApps(spaceId, listed.filter((a) => a !== bundleId)))}>Remove</button>
         </li>
       ))}
@@ -111,27 +111,27 @@ function ComputerAccessSection() {
 
   return (
     <div className="computer-access-field" data-setting="computer-control">
-      <h3 className="settings-head">Computer control</h3>
+      <div className="sp-sec sm-first"><span className="t" role="heading" aria-level={2}>Computer control</span></div>
       {/* One line on the page; the qualifications live in its title. A settings tab is scanned for
           the control you came for, and three sentences before the first switch is three sentences
           between every visit and that control. */}
-      <p className="settings-hint" title="Off until you switch it on for a space, and every action against an app asks you first.">
+      <p className="sp-lede sm-caption" title="Off until you switch it on for a space, and every action against an app asks you first.">
         What agents need to read and drive other apps on this Mac.
       </p>
-      {status === null ? <p className="env-empty">Checking…</p> : (
+      {status === null ? <div className="sp-card group"><p className="sp-empty"><span className="c">Checking…</span></p></div> : (
         <>
           {!status.helperAvailable && (
-            <p className="settings-hint">This build has no accessibility helper, so computer control is unavailable whatever macOS has granted.</p>
+            <p className="sp-note">This build has no accessibility helper, so computer control is unavailable whatever macOS has granted.</p>
           )}
           {!status.packaged && (
-            <p className="settings-hint">Running from source: macOS will attribute these grants to “{status.hostName}”, not to Realm.app — they will not carry into a packaged build.</p>
+            <p className="sp-note">Running from source: macOS will attribute these grants to “{status.hostName}”, not to Realm.app — they will not carry into a packaged build.</p>
           )}
           {status.packaged && !status.signed && (
-            <p className="settings-hint" title="A signed Realm's grants are tied to its bundle id and team, and survive updates.">
+            <p className="sp-note" title="A signed Realm's grants are tied to its bundle id and team, and survive updates.">
               This copy of Realm is unsigned, so macOS ties these grants to this exact build and the next update will ask for them again.
             </p>
           )}
-          <ul className="settings-list">
+          <ul className="sp-card group sm-list">
             {status.rows.map((r) => (
               <ComputerAccessRowView key={r.id} row={r} hostName={status.hostName}
                 requesting={requesting} awaiting={awaiting === r.id} />
@@ -168,31 +168,33 @@ function ComputerAccessRowView({ row: r, hostName, requesting, awaiting }: {
   // where the switch is, on this macOS, by the name System Settings itself uses.
   const desc = awaiting ? `Switch ${hostName} on in System Settings ▸ ${r.settingsPlace}. This row changes when you do.` : r.detail;
   const repair = (
-    <button type="button" className="btn-quiet" disabled={busy} title={r.repairExplanation ?? undefined}
+    <button type="button" className="btn ghost" disabled={busy} title={r.repairExplanation ?? undefined}
       onClick={() => run(() => repairComputerAccess(r.id))}>
       {mine ? "Waiting for macOS…" : r.stale ? "Repair" : "Already on?"}
     </button>
   );
   return (
-    <li className="settings-row tcc-row" aria-label={`${r.label}: ${chip}`} title={plainCode(r.detail)}>
+    <li className="sp-row sp-set sm-grant" aria-label={`${r.label}: ${chip}`} title={plainCode(r.detail)}>
       <AppIcon id={r.id} />
-      <div className="settings-row-main">
-        <span className="settings-row-name">{r.label}</span>
-        <span className="tcc-state" data-state={r.state}>
-          {granted && <Icon name="check" size={12} />}
-          {chip}
+      <span className="txt">
+        <span className="lbl">
+          <span className="sm-name">{r.label}</span>
+          <span className="tcc-state" data-state={r.state}>
+            {granted && <Icon name="check" size={12} />}
+            {chip}
+          </span>
         </span>
         {/* What a grant BUYS is worth a sentence while you are deciding, and worth nothing once you
             have decided: a granted row's chip already says the only thing left to know. The sentence
             stays on the row's title either way. */}
-        {!granted && <span className="settings-row-desc" aria-live="polite">{withCode(desc)}</span>}
-      </div>
+        {!granted && <span className="cap" aria-live="polite">{withCode(desc)}</span>}
+      </span>
       {!granted && (
-        <div className="mac-row-actions">
+        <div className="sp-actions">
           {r.stale && r.canRepair ? repair : (
             /* `askExplanation` rides the BUTTON: it is a sentence about what clicking does, which is
                a thing to read at the button, not two lines above it and again for every row. */
-            <button type="button" className="btn-quiet" disabled={busy} title={r.askExplanation ?? undefined}
+            <button type="button" className="btn" disabled={busy} aria-busy={mine || undefined} title={r.askExplanation ?? undefined}
               onClick={() => run(() => requestComputerAccess(r.id))}>
               {mine ? "Waiting for macOS…" : "Allow in System Settings"}
             </button>

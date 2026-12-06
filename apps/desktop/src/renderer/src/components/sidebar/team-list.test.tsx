@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { TeammateTaskSession } from "@realm/contracts";
+import type { Session, TeammateTaskSession } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, profile, session, space, teammate, type FakeData } from "../../state/store.test-fakes";
 import { exited } from "../popover-exit.test-fakes";
@@ -59,6 +59,16 @@ describe("the space's team", () => {
     fireEvent.click(within(teamList()).getByRole("button", { name: "Team" }));
     expect(store.getState().pageOverlay).toMatchObject({ kind: "space-page", refId: "s1" });
     expect(store.getState().spacePageTab.s1).toBe("team");
+  });
+
+  it("draws a circle Lead as its own icon with the star on the corner, not a star in a dot", async () => {
+    const { container } = await mount();
+    await waitFor(() => expect(titles()[0]).toBe("Lead"));
+    const lead = container.querySelector(".sb-teammate")!;
+    const icon = lead.querySelector('svg[data-shape="circle"]')!;
+    expect(icon).not.toBeNull();
+    expect(icon.querySelectorAll("mask")).toHaveLength(1);
+    expect(lead.textContent).not.toContain("★");
   });
 
   it("draws no disclosure on a teammate, and none of its sessions in the column", async () => {
@@ -165,6 +175,69 @@ describe("the space's team", () => {
   });
 });
 
+describe("a teammate's sub-agents", () => {
+  const child = (id: string, title: string, status: Session["status"]) =>
+    session(id, "s1", { title, status, dispatchedBy: { kind: "agent_run", sessionId: "home-lead" } });
+  const security = child("security", "Security review", "running");
+  const coverage = child("coverage", "Test coverage", "running");
+  const changelog = child("changelog", "Changelog", "idle");
+  /** The Lead's chat has three sub-agents: two still running, one done. cto has none. */
+  async function mountLead(running = [security, coverage]) {
+    const t = Date.now() - 60_000;
+    const r = await mount({
+      sessions: [...team().sessions!, security, coverage, changelog],
+      delegatedRuns: { "home-lead": running.map((c, i) => ({ sessionId: c.id, startedAt: t + i, detached: true, owned: true })) },
+      delegatedChildren: { "home-lead": [
+        { session: security, goal: security.title, startedAt: t, settledAt: null, outcome: null, report: null, activity: null },
+        { session: coverage, goal: coverage.title, startedAt: t + 1, settledAt: null, outcome: null, report: null, activity: null },
+        { session: changelog, goal: changelog.title, startedAt: t + 2, settledAt: t + 10, outcome: "done", report: "Written.", activity: null },
+      ] },
+    });
+    await act(async () => { await r.store.getState().refreshDelegatedRuns("home-lead"); });
+    return r;
+  }
+  const count = (row: HTMLElement) => row.querySelector(".sb-subagent-count");
+
+  it("counts the running ones at the row's end while it is not selected, in the age's place", async () => {
+    // THE MUTANTS: the count left out, the finished one counted, the age kept beside the count, the
+    // sub-rows drawn under a teammate nobody selected.
+    const { container } = await mountLead();
+    const lead = await screen.findByRole("button", { name: "Lead, the Lead, 2 sub-agents running" });
+    expect(count(lead)?.textContent).toBe("2");
+    expect(count(lead)?.querySelector("svg")).not.toBeNull();
+    expect(lead.querySelector(".item-age")).toBeNull();
+    expect(container.querySelector(".sb-subagent-row")).toBeNull();
+  });
+
+  it("shows nothing when none is running", async () => {
+    // THE MUTANT: a "0" with the team glyph on every teammate.
+    await mountLead([]);
+    const lead = await screen.findByRole("button", { name: "Lead, the Lead" });
+    expect(count(lead)).toBeNull();
+    expect(count(screen.getByRole("button", { name: /^cto/ }))).toBeNull();
+  });
+
+  it("lists them under the row once it is selected, each opening in the Lead's Agents tab", async () => {
+    // THE MUTANTS: the rows somewhere other than straight under the teammate; the count kept beside
+    // rows that already say it; a click that only opens the Lead's chat.
+    const { store } = await mountLead();
+    fireEvent.click(await screen.findByRole("button", { name: /^Lead, the Lead/ }));
+    // Opening a teammate puts its computer beside its chat the first time; let that land first.
+    await waitFor(() => expect(store.getState().layout?.type).toBe("split"));
+    // The latest started comes first.
+    const working = await within(teamList()).findByRole("button", { name: "Test coverage — Working" });
+    const lead = screen.getByRole("button", { name: /^Lead, the Lead/ });
+    expect(lead).toHaveAccessibleName("Lead, the Lead");
+    expect(count(lead)).toBeNull();
+    expect(lead.closest(".sb-teammate")?.nextElementSibling).toBe(working);
+    expect(within(teamList()).getByRole("button", { name: "Security review — Working" })).toBeInTheDocument();
+    const done = within(teamList()).getByRole("button", { name: "Changelog — Done" });
+    fireEvent.click(done);
+    await waitFor(() => expect(store.getState().agentsShown["home-lead"]).toBe("changelog"));
+    await waitFor(() => expect(within(teamList()).getByRole("button", { name: "Changelog — Done" })).toHaveAttribute("aria-current", "true"));
+  });
+});
+
 describe("pinned teammates", () => {
   const pinnedTeam = (over: FakeData = {}) => team({
     items: { s1: [sessionItem("mine", "Alpha"), sessionItem("home-cto", "cto", { pinned: true }), sessionItem("home-lead", "Lead", { pinned: true })] },
@@ -197,5 +270,64 @@ describe("pinned teammates", () => {
     fireEvent.contextMenu(await within(pinned).findByRole("button", { name: "cto — working" }), { clientX: 40, clientY: 100 });
     fireEvent.click(within(await screen.findByRole("menu", { name: "cto" })).getByRole("menuitem", { name: "Unpin" }));
     await waitFor(() => expect(api.data.items.s1!.find((i) => i.id === "i-home-cto")!.pinned).toBe(false));
+  });
+});
+
+describe("Group sessions by", () => {
+  const group = (name: string) => screen.getByRole("group", { name });
+  const titles = (el: HTMLElement) => [...el.querySelectorAll(".item-title")].map((t) => t.textContent);
+
+  it("keeps the column as it was until a grouping is picked: the team, then one list of your sessions", async () => {
+    // THE MUTANT: a default other than Project, which moves the column under him before he picks.
+    const { store } = await mount();
+    expect(store.getState().sessionGrouping).toBe("project");
+    expect(titles(group("Sessions"))).toEqual(["Alpha"]);
+    expect(screen.queryByRole("group", { name: "cto's sessions" })).toBeNull();
+  });
+
+  it("by teammate, lists each teammate's sessions under its row, then yours", async () => {
+    // THE MUTANTS: the team after the person's own; a teammate's chat listed again under its own row;
+    // the person's sessions still captioned as though they were everything.
+    const { store } = await mount();
+    await act(() => store.getState().setSessionGrouping("teammate"));
+    expect(titles(group("cto's sessions"))).toEqual(["cto - sqlite search"]);
+    expect(titles(group("Your sessions"))).toEqual(["Alpha"]);
+    expect(screen.queryByRole("group", { name: "Sessions" })).toBeNull();
+    // A teammate with nothing started has no empty group under it.
+    expect(screen.queryByRole("group", { name: "Lead's sessions" })).toBeNull();
+    const team = group("Team");
+    expect(team.compareDocumentPosition(group("Your sessions")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(team.contains(group("cto's sessions"))).toBe(true);
+  });
+
+  it("by where it runs, heads every session with this Mac until sessions carry a host", async () => {
+    // THE MUTANT: the host group dropped when the space has nothing in it, which takes its + with it.
+    const { store } = await mount();
+    await act(() => store.getState().setSessionGrouping("host"));
+    expect(titles(group("This Mac"))).toEqual(["Alpha"]);
+    expect(screen.queryByRole("group", { name: "Sessions" })).toBeNull();
+    cleanup();
+    const empty = await mount({ items: { s1: [] }, sessions: [] });
+    await act(() => empty.store.getState().setSessionGrouping("host"));
+    expect(within(group("This Mac")).getByRole("button", { name: "New session in this space" })).toBeInTheDocument();
+  });
+
+  it("is picked from the title's ···, which names the choice in force and remembers the new one", async () => {
+    // THE MUTANTS: the row offered as "Sort by"; the current choice unnamed; the pick not written.
+    const { api } = await mount();
+    fireEvent.click(screen.getByRole("button", { name: "More for Versed" }));
+    const menu = within(await screen.findByRole("menu", { name: "Versed" }));
+    const row = menu.getByRole("menuitem", { name: /^Group sessions by/ });
+    expect(row).toHaveTextContent("Group sessions byProject");
+    expect(menu.queryByText(/Sort by/)).toBeNull();
+    fireEvent.click(row);
+    const sub = within(await screen.findByRole("menu", { name: "Group sessions by" }));
+    expect(sub.getAllByRole("menuitemcheckbox").map((r) => [r.textContent, r.getAttribute("aria-checked")]))
+      .toEqual([["Project", "true"], ["Where it runs", "false"], ["Teammate", "false"]]);
+    fireEvent.click(sub.getByRole("menuitemcheckbox", { name: "Where it runs" }));
+    await waitFor(() => expect(api.calls).toContain("setSetting:ui.sidebarGroupBy=host"));
+    expect(await screen.findByRole("group", { name: "This Mac" })).toBeInTheDocument();
+    await exited();
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });

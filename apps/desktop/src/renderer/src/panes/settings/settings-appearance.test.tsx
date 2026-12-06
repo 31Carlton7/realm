@@ -1,12 +1,18 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PAGE_REF_IDS, REDUCED_MOTION_KEY, type BackgroundImage } from "@realm/contracts";
 import { CODE_SIZE_RANGE, DEFAULT_PANE_ALPHA, PANE_ALPHA_RANGE, UI_SIZE_RANGE, paneAlphaFromGround } from "@realm/ui";
 import { SettingsPage } from "./SettingsPage";
+import { searchSettings } from "./settings-index";
+import { APP_ICONS } from "../../components/settings/AppIconPicker";
 import { GALLERY } from "../session/backdrop-gallery";
 import { SETTING_PANE_ALPHA, StoreContext, createAppStore } from "../../state/store";
 import { resetYourBackgrounds } from "../../state/your-backgrounds";
 import { fakeApi, item, type FakeData } from "../../state/store.test-fakes";
+
+/* Vitest serves an asset as its path even under `?inline`; the built renderer gets a data: URL, which
+   is what a pick decodes. */
+vi.mock("../../assets/app-icons/mint.png?inline", () => ({ default: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==" }));
 
 const pageItem = item("set-s1", "s1", { kind: "settings-page", title: "Settings", refId: PAGE_REF_IDS["settings-page"] });
 
@@ -42,44 +48,44 @@ describe("Reduce motion", () => {
   });
 });
 
-describe("Your messages and the prompter over a picture", () => {
-  it("start see-through and blurred, and each writes its own key when changed", async () => {
+describe("Your messages", () => {
+  const bubble = () => within(screen.getByRole("group", { name: "Your messages" }));
+
+  it("starts see-through and writes its key when changed", async () => {
     const { api, store } = await appearance();
-    const bubble = within(screen.getByRole("group", { name: "Your messages" }));
-    const prompter = within(screen.getByRole("group", { name: "Prompter over a picture" }));
-    expect(bubble.getByRole("radio", { name: "See-through" })).toBeChecked();
-    expect(prompter.getByRole("radio", { name: "Blur" })).toBeChecked();
-    fireEvent.click(bubble.getByRole("radio", { name: "Theme colour" }));
+    expect(bubble().getByRole("radio", { name: "See-through" })).toBeChecked();
+    fireEvent.click(bubble().getByRole("radio", { name: "Theme colour" }));
     await waitFor(() => expect(store.getState().themeBubble).toBe(true));
     expect(api.calls).toContain("setSetting:ui.themeBubble=true");
-    // THE mutant: one control writing the other's key.
-    expect(store.getState().clearOverPicture).toBe(false);
-    fireEvent.click(prompter.getByRole("radio", { name: "Clear" }));
-    await waitFor(() => expect(store.getState().clearOverPicture).toBe(true));
-    expect(api.calls).toContain("setSetting:ui.clearOverPicture=true");
   });
 
   it("reads a saved choice back on launch", async () => {
-    await appearance({ settings: { "ui.themeBubble": true, "ui.clearOverPicture": true } });
-    expect(within(screen.getByRole("group", { name: "Your messages" })).getByRole("radio", { name: "Theme colour" })).toBeChecked();
-    expect(within(screen.getByRole("group", { name: "Prompter over a picture" })).getByRole("radio", { name: "Clear" })).toBeChecked();
+    await appearance({ settings: { "ui.themeBubble": true } });
+    expect(bubble().getByRole("radio", { name: "Theme colour" })).toBeChecked();
   });
 });
 
-describe("Prompter on plain panes", () => {
-  const ground = () => within(screen.getByRole("group", { name: "Prompter on plain panes" }));
-
-  it("defaults to Canvas and persists Match pane when chosen", async () => {
-    const { api, store } = await appearance();
-    expect(ground().getByRole("radio", { name: "Canvas" })).toBeChecked();
-    fireEvent.click(ground().getByRole("radio", { name: "Match pane" }));
-    expect(store.getState().prompterFollowsPane).toBe(true);
-    expect(api.calls).toContain("setSetting:ui.prompterFollowsPane=true");
+describe("The retired prompter settings", () => {
+  it("are offered nowhere, and a home that saved the other value still loads", async () => {
+    const { store } = await appearance({ settings: { "ui.clearOverPicture": true, "ui.prompterFollowsPane": true, "ui.themeBubble": true } });
+    expect(store.getState().booted).toBe(true);
+    expect(store.getState().themeBubble).toBe(true);
+    expect(screen.queryByRole("group", { name: /Prompter/ })).toBeNull();
+    expect(searchSettings("prompter").filter((e) => e.tab === "appearance").map((e) => e.label)).not.toContainEqual(expect.stringMatching(/^Prompter/));
   });
+});
 
-  it("restores a saved Match pane choice", async () => {
-    await appearance({ settings: { "ui.prompterFollowsPane": true } });
-    expect(ground().getByRole("radio", { name: "Match pane" })).toBeChecked();
+describe("App icon", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("wears the Dock's icon on its row, and the new one as soon as it is picked", async () => {
+    vi.stubGlobal("realm", { platform: "darwin", appIcon: { get: async () => "ocean", set: async () => true } });
+    await appearance();
+    const art = () => screen.getByText("App icon", { selector: ".lbl" }).closest("summary")!.querySelector("img")!;
+    const src = (id: string) => APP_ICONS.find((i) => i.id === id)!.src;
+    await waitFor(() => expect(art().getAttribute("src")).toBe(src("ocean")));
+    fireEvent.click(screen.getByRole("radio", { name: "Mint", hidden: true }));
+    await waitFor(() => expect(art().getAttribute("src")).toBe(src("mint")));
   });
 });
 
@@ -248,6 +254,14 @@ describe("Background", () => {
     await waitFor(() => expect(store.getState().background).toBe("off"));
     // No pictures yet: the empty state offers the way to add one.
     expect(screen.getByRole("button", { name: "Add image…" })).toBeInTheDocument();
+  });
+
+  it("names no image generator under the grid, only in Picture credits", async () => {
+    const made = GALLERY.find((g) => g.credit.includes("OpenAI image generation"))!;
+    const { store } = await appearance({ settings: { "ui.background": made.id } });
+    expect(store.getState().background).toBe(made.id);
+    expect(screen.queryByTestId("background-credit")).toBeNull();
+    expect(document.querySelector('[data-setting="background-credits"]')!.textContent).toContain(`${made.name}. ${made.credit}`);
   });
 
   it("marks a look that moves on its tile and in its name, and no still one", async () => {

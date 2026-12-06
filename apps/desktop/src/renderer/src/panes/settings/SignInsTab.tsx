@@ -6,8 +6,7 @@ import { Sheet } from "../../components/Sheet";
 import { relativeTime } from "../../components/CheckpointsSheet";
 import { Spinner } from "../../components/Spinner";
 import { useApp } from "../../state/store";
-import { ShareWith } from "../../components/profiles/ShareWith";
-import { EditPasswordSheet, ImportPasswordsButton, KeychainNeededNotice, KeychainPasswords, PasswordExceptions, PasswordRowActions, SecurityCodesSwitch, UnreadablePasswordsNotice, matchesPasswordSearch } from "./PasswordsSection";
+import { AddPasswordMenu, EditPasswordSheet, KeychainNeededNotice, KeychainPasswords, PasskeyRowActions, PasswordExceptions, PasswordRowActions, SecurityCodesSwitch, UnreadablePasswordsNotice, matchesPasskeySearch, matchesPasswordSearch, usePasswordsImport } from "./PasswordsSection";
 import { AgentSigninsSection } from "./AgentSigninsSection";
 
 /** How long one Touch ID check licenses further fills. "Every time" is the default and the honest
@@ -213,6 +212,8 @@ export function SignInsTab() {
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<BrowserCredential | null>(null);
   const shown = credentials?.filter((c) => matchesPasswordSearch(c, search)) ?? null;
+  const shownPasskeys = passkeys?.filter((p) => matchesPasskeySearch(p, search)) ?? null;
+  const importer = usePasswordsImport(profileId, () => { if (profileId) void run(() => refreshCredentials(profileId)); });
 
   const canSave = origin.trim() !== "" && value !== "" && !saving && profileId !== null;
 
@@ -263,103 +264,90 @@ export function SignInsTab() {
           <span className="sp-info" title="Each profile keeps its own passwords, passkeys and browser cookies. Share with ▸ copies one into another profile."><Icon name="info" size={14} /></span>
         </div>
       )}
-      <AgentSigninsSection profileId={profileId} profileName={profile?.name ?? "this profile"} />
-
-      <div className="sp-sec" data-setting="saved-signins">
-        <span className="t">Saved passwords</span>
-        <span className="end">
-          <label className="sp-field sm">
-            <Icon name="search" size={16} className="sp-glyph" />
-            <input type="search" aria-label="Search saved passwords" placeholder="Search passwords"
-              value={search} onChange={(e) => setSearch(e.target.value)} />
-          </label>
-          {profileId && <ImportPasswordsButton profileId={profileId} onImported={() => { void run(() => refreshCredentials(profileId)); }} />}
-          {/* A saved sign-in is a secret. Composing one is a sequence — an address, a username, a
-              password, and the pinning rule that governs all three — so it is a sheet you start and
-              finish, not four fields sitting open in the middle of the page. */}
-          <button type="button" className="sp-btn secondary" disabled={status !== null && !status.available}
-            onClick={() => setAdding(true)}>
-            <Icon name="add" size={16} className="sp-glyph" />Add password
-          </button>
-        </span>
+      {/* Search first, then one compact list: a password is found by typing, and a passkey is a row of
+          the same list with a badge, since a person looks for the site, not for the kind of secret.
+          Adding and importing share the one "+": a saved sign-in is a sequence (an address, a
+          username, a password and the pinning rule over all three), so Add opens a sheet. Passkeys
+          have no Add, and the absence is the feature: one exists because a site asked for it in a
+          pane and the person answered Touch ID, so there is nothing to type and no IPC to call. */}
+      <div className="pw-tools" data-setting="saved-signins">
+        <label className="sp-field sm">
+          <Icon name="search" size={16} className="sp-glyph" />
+          <input type="search" aria-label="Search saved passwords" placeholder="Search passwords"
+            value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        <AddPasswordMenu canAdd={!(status !== null && !status.available)} onAdd={() => setAdding(true)} importer={importer} />
       </div>
-      {credentials === null || shown === null ? <p className="env-empty">Loading…</p> : (
-        <div className="sp-card group creds-list" role="list">
-          {credentials.length === 0 ? (
+      {importer?.note != null && <p className="sp-lede passwords-import-note" role="status">{importer.note}</p>}
+      {shown === null || shownPasskeys === null || credentials === null || passkeys === null ? <p className="env-empty">Loading…</p> : (
+        <div className="sp-card group creds-list pw-list" role="list" data-setting="passkeys">
+          {credentials.length === 0 && passkeys.length === 0 ? (
             /* The empty state carries the one thing a person needs before saving a secret in an app:
                what happens to it. One line of it; the rest is in the sheet that takes the secret. */
             <div className="sp-empty">
               <span className="sp-tile32"><Icon name="key" size={16} /></span>
               <div>
                 <div className="t">No saved passwords yet</div>
-                <div className="c" style={{ display: "flex", alignItems: "center", gap: 6 }}>An agent types one into its site without ever seeing it.
-                  <span className="sp-info" title="Or Realm makes a new one for a sign-up. You approve each fill, and unlock it as set under Security."><Icon name="info" size={14} /></span></div>
+                <div className="c pw-empty-line">An agent types one into its site without ever seeing it.
+                  <span className="sp-info" title="Or Realm makes a new one for a sign-up. You approve each fill, and unlock it as set under Security. A passkey you set up on a site in a browser pane is kept here too."><Icon name="info" size={14} /></span></div>
               </div>
             </div>
-          ) : shown.length === 0 ? (
+          ) : shown.length === 0 && shownPasskeys.length === 0 ? (
             <div className="sp-empty"><div className="t">Nothing saved matches “{search.trim()}”.</div></div>
-          ) : shown.map((c) => (
-            <div key={c.id} role="listitem" className="sp-row sp-set" aria-label={`${c.origin}${c.username ? `: ${c.username}` : ""}`}>
-              <span className="sp-tile32"><Icon name="padlock" size={16} /></span>
-              <div className="txt">
-                <div className="lbl">{c.origin}</div>
-                {/* "Generated by Realm" earns its place on the row rather than in the hint below: it is
-                    the one fact that changes what this sign-in means to the person reading it. Text,
-                    not a pill — the list is metadata and a pill would read as a control. */}
-                <div className="cap">
-                  {[c.username, c.label, c.generated ? "Generated by Realm" : "", c.source === "imported" ? "Imported" : ""].filter(Boolean).join(" · ") || "No username or label"}
+          ) : (
+            <>
+              {shown.map((c) => (
+                <div key={c.id} role="listitem" className="sp-row sp-set pw-row" aria-label={`${c.origin}${c.username ? `: ${c.username}` : ""}`}>
+                  <span className="sp-tile32"><Icon name="padlock" size={16} /></span>
+                  <div className="txt">
+                    <div className="lbl">{c.origin}</div>
+                    {/* "Generated by Realm" earns its place on the row: it is the one fact that changes
+                        what this sign-in means to the person reading it. */}
+                    <div className="cap">
+                      {[c.username, c.label, c.generated ? "Generated by Realm" : "", c.source === "imported" ? "Imported" : ""].filter(Boolean).join(" · ") || "No username or label"}
+                    </div>
+                  </div>
+                  {profileId && (
+                    <PasswordRowActions profileId={profileId} credential={c} onEdit={() => setEditing(c)}
+                      onRemove={() => { void run(() => removeCredential(profileId, c.id)); }}
+                      share={(to) => shareCredential(profileId, c.id, to)} />
+                  )}
                 </div>
-              </div>
-              {profileId && <PasswordRowActions profileId={profileId} credential={c} onEdit={() => setEditing(c)} />}
-              {profileId && <ShareWith fromProfileId={profileId} what={`the sign-in for ${c.origin}`} share={(to) => shareCredential(profileId, c.id, to)} />}
-              <button type="button" className="sp-btn ghost sm" onClick={() => { if (profileId) run(() => removeCredential(profileId, c.id)); }}>Remove</button>
-            </div>
-          ))}
+              ))}
+              {shownPasskeys.map((p) => (
+                <div key={p.id} role="listitem" className="sp-row sp-set pw-row" aria-label={`${p.rpId}${p.userName ? `: ${p.userName}` : ""}`}>
+                  <span className="sp-tile32"><Icon name="fingerprint" size={16} /></span>
+                  <div className="txt">
+                    <div className="lbl">{p.rpId}<span className="sp-badge">Passkey</span></div>
+                    <div className="cap">
+                      {[p.userName || p.userDisplayName, p.lastUsedAt === null ? "Never used" : `Used ${relativeTime(p.lastUsedAt, Date.now())}`]
+                        .filter(Boolean).join(" · ")}
+                    </div>
+                  </div>
+                  {profileId && (
+                    <PasskeyRowActions profileId={profileId} passkey={p}
+                      onRemove={() => { void run(() => removePasskey(profileId, p.id)); }}
+                      share={(to) => sharePasskey(profileId, p.id, to)} />
+                  )}
+                </div>
+              ))}
+            </>
+          )}
         </div>
       )}
       {/* Only when there is one to explain. A note that appears every session is a note nobody reads
           by the third, and the recovery story for a password the user chose themselves is not this. */}
       {credentials?.some((c) => c.generated) && <p className="sp-lede">{GENERATED_CREDENTIAL_NOTE}</p>}
-
-      {/* Passkeys have no Add button, and the absence is the feature: one exists because a site asked
-          for it in a pane and the user answered Touch ID. There is nothing to type and no IPC an
-          agent could call to mint one. */}
-      <div className="sp-sec" data-setting="passkeys"><span className="t">Passkeys</span></div>
-      {passkeys === null ? <p className="env-empty">Loading…</p> : (
-        <div className="sp-card group creds-list" role="list">
-          {passkeys.length === 0 ? (
-            <div className="sp-empty">
-              <span className="sp-tile32"><Icon name="fingerprint" size={16} /></span>
-              <div>
-                <div className="t">No passkeys yet</div>
-                <div className="c">Set one up on a site in a browser pane and Realm keeps it here.</div>
-              </div>
-            </div>
-          ) : passkeys.map((p) => (
-            <div key={p.id} role="listitem" className="sp-row sp-set" aria-label={`${p.rpId}${p.userName ? `: ${p.userName}` : ""}`}>
-              <span className="sp-tile32"><Icon name="fingerprint" size={16} /></span>
-              <div className="txt">
-                <div className="lbl">{p.rpId}</div>
-                <div className="cap">
-                  {[p.userName || p.userDisplayName, p.lastUsedAt === null ? "Never used" : `Used ${relativeTime(p.lastUsedAt, Date.now())}`]
-                    .filter(Boolean).join(" · ")}
-                </div>
-              </div>
-              {profileId && <ShareWith fromProfileId={profileId} what={`the passkey for ${p.rpId}`} share={(to) => sharePasskey(profileId, p.id, to)} />}
-              <button type="button" className="sp-btn ghost sm" onClick={() => { if (profileId) run(() => removePasskey(profileId, p.id)); }}>Remove</button>
-            </div>
-          ))}
-        </div>
-      )}
-      {/* The half a Remove button cannot do, which is the half that locks someone out if they
-          assume it did. Only where there is something to remove. */}
+      {/* The half a Remove cannot do, which is the half that locks someone out if they assume it did. */}
       {passkeys !== null && passkeys.length > 0 && (
         <p className="sp-lede">
-          Removing one deletes Realm's copy of the key. The site still lists the passkey, so remove it there too.
+          Removing a passkey deletes Realm's copy of the key. The site still lists the passkey, so remove it there too.
         </p>
       )}
 
-      {profileId && <KeychainPasswords profileId={profileId} />}
+      <AgentSigninsSection profileId={profileId} profileName={profile?.name ?? "this profile"} />
+
+      {profileId && <KeychainPasswords profileId={profileId} search={search} />}
       <SecurityCodesSwitch />
       {profileId && credentials && <PasswordExceptions profileId={profileId} credentials={credentials} />}
       {editing && profileId && (

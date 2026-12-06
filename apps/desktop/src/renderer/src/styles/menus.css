@@ -79,6 +79,8 @@
    Dimmer than the label because it qualifies the choice rather than naming it. Menu-scoped: the
    model chip's own `.chip-effort` suffix is scoped to `.model-chip` and styles nothing out here. */
 .menu-hint { color: var(--ink-3); }
+.menu-value { flex: none; color: var(--ink-2); }
+.menu-chevron { flex: none; color: var(--ink-3); }
 
 /* ── Mention picker (prompter, W4): @-completion over the space's enabled skills ── */
 /* Same raised-surface language as .menu; rows echo .mp-row but focus never enters — the highlight is
@@ -99,3 +101,37 @@
 .mention-row-name { flex: none; max-width: 62%; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mention-head:not(:first-child) { margin-top: 4px; }
+/* ── The machine chip's menu (MachineChip.tsx): each computer on two lines, its name over where it is
+   and what it is doing, its vendor's mark beside both. A row is a settings row's grammar at menu
+   size: the name at the body, the line under it at the caption rung in the secondary ink. A row with
+   no second line ("Add a computer…") centres its name against the mark. */
+.menu.machine-menu { width: 340px; }
+.machine-menu .list-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 0 10px;
+  height: auto; min-height: var(--h-md); padding-block: 6px; }
+.machine-menu .menu-icon { grid-row: 1 / 3; width: 20px; height: 20px; }
+.machine-menu .menu-label { grid-column: 2; grid-row: 1 / 3; }
+.machine-menu .list-row:has(> .menu-detail) > .menu-label { grid-row: 1; }
+.machine-menu .menu-detail { grid-column: 2; grid-row: 2; color: var(--ink-2);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.machine-menu .menu-check { grid-column: 3; grid-row: 1 / 3; }
+/* The computers "Add a computer" names: the menu's two-line grammar, each with its own action at the end. */
+.add-computer-kinds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.add-computer-kinds li { display: flex; align-items: center; gap: 12px; min-height: var(--h-md); }
+.add-computer-kinds li > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.add-computer-kinds .btn { flex: none; }
+.add-computer-kinds b { font-weight: var(--t-weight-medium); font-size: var(--t-body); line-height: var(--t-body-line); }
+.add-computer-kinds li > span > span { color: var(--ink-2); font-size: var(--t-small); line-height: var(--t-small-line); }
+/* A Blaxel sandbox's options: the fields Realm always asks, then More options folded under them. A port
+   or a variable is one row of its fields with its remove at the end. */
+.blaxel-more > summary { list-style: none; width: fit-content; padding: 2px 0; font-size: var(--t-small); color: var(--ink-2); }
+.blaxel-more > summary::-webkit-details-marker { display: none; }
+.blaxel-more > .form { padding-top: 10px; }
+.blaxel-pair { display: flex; align-items: center; gap: 6px; }
+.blaxel-pair > :is(input, select) { flex: 1; min-width: 0; }
+.blaxel-pair > .icon-btn { flex: none; }
+.blaxel-secret { display: flex; align-items: center; gap: 4px; flex: none; font-size: var(--t-small); color: var(--ink-2); }
+.blaxel-note { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.blaxel-note[data-tone="danger"] { color: var(--red); }
+.cloud-restarting { display: inline-flex; align-items: center; gap: var(--sp-1); vertical-align: bottom; }
+.cloud-restart-problem { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ink); }
+.cloud-restart-problem svg { flex: none; color: var(--orange); }

@@ -33,7 +33,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -186,15 +186,6 @@ function rpc(port, token) {
     }),
     close: () => ws.close(),
   };
-}
-
-/** Whatever is listening on a port this script started. Never a name match. */
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
 }
 
 async function boot() {
@@ -442,9 +433,9 @@ async function archivedChecks(c, size) {
   }
   await until(() => evalIn(c, `__live.openSettings()`), 15_000, "settings for archived");
   await evalIn(c, `__live.page("archived")`);
-  await until(() => evalIn(c, `document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .archived-row').length >= 2`), 10_000, "archived rows");
-  const rows = () => evalIn(c, `[...document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .archived-row')].map((r) => ({
-    title: r.querySelector('.settings-row-name').textContent, detail: r.querySelector('.settings-row-detail').textContent, ...__live.box(r) }))`);
+  await until(() => evalIn(c, `document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .sp-row').length >= 2`), 10_000, "archived rows");
+  const rows = () => evalIn(c, `[...document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .sp-row')].map((r) => ({
+    title: r.querySelector('.lbl').textContent, detail: r.querySelector('.cap').textContent, ...__live.box(r) }))`);
   const listed = await rows();
   note("archived rows", listed);
   check("both rooms' archived sessions are listed, newest first, each naming its room",
@@ -457,7 +448,7 @@ async function archivedChecks(c, size) {
   await evalIn(c, `(() => { document.querySelector('input[name="settings-theme"][value="light"]').click(); return true; })()`);
   await sleep(400);
   await evalIn(c, `__live.page("archived")`);
-  await until(() => evalIn(c, `document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .archived-row').length >= 2`), 10_000, "archived rows, light");
+  await until(() => evalIn(c, `document.querySelectorAll('.settings-page-pane [aria-label="Archived sessions"] .sp-row').length >= 2`), 10_000, "archived rows, light");
   const lightPage = await evalIn(c, `__live.box(document.querySelector('.settings-page-pane [aria-label="Archived sessions"]'))`);
   await shoot(c, "archived-light", { x: lightPage.l - 12, y: Math.max(0, lightPage.t - 12), width: lightPage.w + 24, height: lightPage.h + 24 });
 
@@ -472,7 +463,7 @@ async function archivedChecks(c, size) {
   await del(`Delete ${made[0].title}`);
   await sleep(300);
   const stillThere = (await api.call("items.list", { spaceId: first.id })).some((i) => i.id === made[0].item.id);
-  const armedLabel = await evalIn(c, `document.querySelector('.settings-page-pane .archived-row .btn-quiet.danger')?.textContent ?? null`);
+  const armedLabel = await evalIn(c, `document.querySelector('.settings-page-pane [aria-label="Archived sessions"] .btn:is(.danger, .sm-danger)')?.textContent ?? null`);
   check("the first press of Delete only asks, and nothing is gone yet", stillThere && armedLabel === "Really delete?", { stillThere, armedLabel });
   await del(`Really delete ${made[0].title}`);
   const gone = await until(async () => {
@@ -769,7 +760,7 @@ async function teardown() {
   electron?.kill("SIGKILL");
   await sleep(500);
   await stopDaemons(home);
-  for (const p of [SERVER_PORT, CDP_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT]) reapPort(p);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 

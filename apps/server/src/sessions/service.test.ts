@@ -77,6 +77,17 @@ describe("SessionService over rpc", () => {
     c.close();
   });
 
+  it("lists where each session runs, and refuses one made for a computer this Mac has no record of", async () => {
+    const { c, sp } = await boot();
+    const made = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result.session;
+    expect(made.host).toBe("local");
+    expect((await c.call("sessions.listAll", {})).result.map((s: Any) => s.host)).toEqual(["local"]);
+    const refused = await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake", host: "cloud-1" });
+    expect(refused.error.code).toBe("HOST_UNAVAILABLE");
+    expect((await c.call("sessions.listAll", {})).result).toHaveLength(1);
+    c.close();
+  });
+
   it("sessions.listAll answers list rows, a fraction of the whole sessions sessions.listAllFull answers", async () => {
     const { c, sp } = await boot();
     for (let i = 0; i < 20; i++) {

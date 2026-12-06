@@ -10,6 +10,7 @@ import {
   commandEntries, describeRules, filterEntries, groupEntries, type CommandEntry, type RuleView,
 } from "./keybindings-model";
 import { FileManagerMark } from "../FileManagerMark";
+import { SearchField } from "../SearchField";
 
 /**
  * Every shortcut Realm answers to, and what the user's file currently says about each.
@@ -73,14 +74,13 @@ export function KeybindingsPanel() {
           </>
         )}
 
-      <div className="sp-sec" data-setting="keys">
-        <span className="t">Shortcuts</span>
+      <div className="sp-sec sp-sec-page" data-setting="keys">
+        <h2 className="t">Shortcuts</h2>
         <span className="end">
-          <label className="sp-field sm">
-            <Icon name="search" size={16} className="sp-glyph" />
-            <input type="search" placeholder={`Search ${KEY_COMMANDS.length} commands…`}
-              aria-label="Search shortcuts" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </label>
+          {/* Escape empties a filled search first; only an empty one lets it through to close the page. */}
+          <SearchField placeholder={`Search ${KEY_COMMANDS.length} commands…`} aria-label="Search shortcuts"
+            value={query} spellCheck={false} onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape" && query !== "") { e.preventDefault(); e.stopPropagation(); setQuery(""); } }} />
         </span>
       </div>
       {/* Each group is a field of its own, so its heading is the panel's own label type rather than a

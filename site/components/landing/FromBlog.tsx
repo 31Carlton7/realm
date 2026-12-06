@@ -11,7 +11,7 @@ import s from "./landing.module.css"
 
 /**
  * Four covers in a row, each a way into an article or a release: the newest articles first, then the
- * newest releases, skipping one whose cover is already in the row (3.0.0 shares its article's). A
+ * newest releases, skipping one whose cover is already in the row (3.0.3 shares its article's). A
  * release is named only in its link's label, never in words on the page, so the page still names no
  * version but the newest (scripts/check-release-drift.mjs).
  */

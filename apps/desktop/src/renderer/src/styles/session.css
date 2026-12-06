@@ -3,6 +3,14 @@
 /* ── Session pane ──────────────────────────────────────────────────────── */
 /* A size container so the prompter's hero lift can be expressed in cqh (pane-height units). */
 .session-pane { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: transparent; container-type: size; }
+/* Terminal view (SessionTui.tsx): the agent's own TUI fills the pane where the transcript and the
+   prompter were, on the pane's ground, with a line under it when its process has ended. */
+.session-tui .terminal-pane { padding: 12px 16px; }
+.session-tui-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px 12px;
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.session-tui-bar > span { flex: 1; min-width: 0; }
+.session-tui-note { margin: auto; max-width: 44ch; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 24px; text-align: center; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
 /* A session's backdrop (HeroBackdrop.tsx): a picture printed in the theme's tones under the
    greeting and the prompter, and once the chat begins the same picture, softened, under the
    transcript. The pane isolates so the canvas can sit under its in-flow content without dropping
@@ -44,8 +52,14 @@
 :root[data-mode="dark"] { --link-over-picture: color-mix(in oklab, var(--accent) 50%, var(--ink)); }
 .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) {
   --ink-2: var(--ink-2-over-picture); --chat-link: var(--link-over-picture); }
+/* Terminal view prints much of itself in the quiet ink (its head, the glyph column, a call's output,
+   the times), and a picture's star could match it dot for dot, reading as part of the words. Over a
+   picture its quiet ink steps up to the plain secondary ink, and the picture is held under it as it is
+   under links (chatInks), so no dot behind it comes near its brightness. */
+:root { --ink-3-over-picture: var(--ink-2); }
+.session-pane[data-view="terminal"]:has(> canvas.hero-backdrop[data-phase="chat"]) { --ink-3: var(--ink-3-over-picture); }
 /* A footnote's number and back arrow keep their quiet ink: this rule outranks theirs. */
-.session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .md a:not(.msg-chip, [data-footnote-ref], [data-footnote-backref]) {
+.session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .md a:not(.msg-token, [data-footnote-ref], [data-footnote-backref]) {
   color: var(--chat-link, var(--accent)); }
 /* Dropping a file anywhere on the pane. Inset from the panel edge rather than flush to it, so the
    glow reads as this pane's — in a four-way split a flush ring would run straight into its
@@ -342,26 +356,30 @@
 .msg-user-row:first-child { margin-top: 0; }
 /* Ara refresh §4: the user's message is a raised card on the column's RIGHT edge — radius 14,
    14px 16px padding, 85% max. */
-/* A chip in a sent message. Unlike the composer's, this one may have a shape: nothing in a bubble
-   shares a box with a caret, so padding costs nothing here. `vertical-align: baseline` with a
-   line-height of 1 keeps a chip from stretching the line it sits in.
-   No ring: the tint and the accent ink already separate the chip from the prose around it, and
-   surface contrast comes before a border. At 0.88em inside a sentence the extra hairline was
-   reading as a rendered box around every skill name rather than as a highlight of one word. */
-/* The prompter's chip a moment later: the same pill on the same rung, the same tint and ink, the same
-   mark. Here it is real padding — nothing in a bubble shares a box with a caret — sized to land the
-   pill where the composer's lands (22px tall on 15px type, its mark and name inset alike). Weight
-   does a little more of the separating here, which the mirror cannot. A link chip in a reply is the
-   same object, and its hover is the tint lifting, as in the prompter, never an underline. */
-.msg-chip { display: inline-flex; align-items: center; vertical-align: baseline; line-height: 1;
-  padding: 3.5px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
-  color: var(--accent-ink); background: var(--accent-tint); font-weight: var(--t-weight-medium); text-decoration: none; }
-a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--accent) 10%); }
-/* No `[data-kind]` variant. A picked element and a skill mention are the same chip in the composer —
-   told apart by what they SAY — and they have to stay the same chip a moment later, in the log. The
-   element chip had `--inset` under bright ink, which is one step off the bubble's own `raised` fill:
-   on the surface it actually lands on, that is a dark box on a dark box, legible only as text with a
-   faint smudge behind it. The accent tint is what makes a chip read as a chip on either face. */
+/* A token in the log: the prompter's chip at rest, a moment later (the owner, 12-05). Its mark and its
+   name in the accent ink, a weight up from the words round it, no fill and no padding, so it reads as
+   a word of the sentence and wraps with it. The prompter gets its weight from a stroke because a
+   caret shares its box; nothing here does, so here it is the label weight. One that opens something
+   underlines its name under the pointer or the keyboard: the line grows from the left on the hover
+   rung and retracts on the exit rung. It is the background of the name rather than a text
+   decoration, because a decoration cannot move, and a background with the run sliced across its
+   lines draws one line through a name that wraps. Reduce motion stops the transition, so it is
+   simply drawn. A token with nowhere to go (a picked element, an app) has no underline and no hand. */
+.msg-token { color: var(--accent-ink); font-weight: var(--t-weight-medium); text-decoration: none; }
+.msg-token-mark { display: inline-block; margin-right: 4px; vertical-align: -2px; }
+/* A line never breaks between a token's mark and its name: the mark is an atomic inline, which Chromium
+   breaks after whatever character follows it, so the token holds its wrap and the name takes it back. */
+.msg-token { text-wrap-mode: nowrap; }
+.msg-token-name { text-wrap-mode: wrap; }
+.msg-token-app { width: 14px; height: 14px; }
+/* A skill takes its theme's skill colour, as the composer's `.ch-mention` does, and the accent where
+   the theme states none. */
+.msg-token[data-kind="mention"] { color: var(--skill-ink, var(--accent-ink)); }
+:is(.msg-token-name, .md-file-name) { background: linear-gradient(currentColor, currentColor) no-repeat 0 calc(100% - 1px) / 0 1px;
+  transition: background-size var(--dur-exit) var(--ease-out); }
+:is(a.msg-token, .msg-token[role="link"], .md .md-file):is(:hover, :focus-visible) :is(.msg-token-name, .md-file-name) {
+  background-size: 100% 1px; transition-duration: var(--dur-hover); }
+:is(a.msg-token, .msg-token[role="link"]):focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 /* The sent message wears the prompter's corner, one rung down. It is the same object a moment later —
    what you typed, now in the log — and giving it the composer's continuous curve is what makes the
    send read as a move rather than a hand-off between two differently-shaped boxes. Declarative
@@ -382,7 +400,7 @@ a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--acc
 .msg-teammate-head { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-small); line-height: var(--t-small-line);
   font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .msg-teammate-row .msg-user-at { padding-right: 0; }
-.msg-teammate-row:hover .msg-user-at { opacity: 1; transition-duration: 0s; }
+.msg-teammate-row:hover .msg-user-at { opacity: 1; transition-duration: var(--dur-instant); }
 /* A scheduled run's name sits as close to its bubble as an attribution does, without the ring: the
    words in it are the person's own, written into the task, and only the clock sent them. */
 .msg-user-row[data-scheduled] { gap: 3px; }
@@ -392,7 +410,7 @@ a.msg-chip:hover { background: color-mix(in oklab, var(--accent-tint), var(--acc
    once and only the release fades. */
 .msg-user-at { padding-right: 2px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: var(--t-meta); line-height: var(--t-meta-line);
   color: var(--ink-3); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.msg-user-row:hover .msg-user-at, .msg-user-at:focus-visible { opacity: 1; transition-duration: 0s; }
+.msg-user-row:hover .msg-user-at, .msg-user-at:focus-visible { opacity: 1; transition-duration: var(--dur-instant); }
 /* The goal's own turns: the attribution IS the control that opens them. Right-aligned with the rest
    of the user column, and quiet — it is a label first and a disclosure second. */
 .msg-goal-turn { display: inline-flex; align-items: center; gap: 2px; }
@@ -549,11 +567,10 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .md .md-path:hover { color: var(--accent); text-decoration: none; }
 .md .md-path:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 /* A file in the session's checkout, named in the prose (file-links.ts): Codex's file reference — the
-   file type's mark, then the path and the line — and otherwise a link like any other here: the
-   accent and the label weight, no box, the underline on hover. Inline, so a long path wraps with the
-   sentence; the mark sits on the text's x-height rather than its baseline. */
-.md .md-file { color: var(--accent); font-weight: var(--t-weight-medium); border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
-.md .md-file:hover .md-file-name { text-decoration: underline; text-underline-offset: 2px; }
+   file type's mark, then the path and the line — and otherwise a token like the others here: the
+   token's ink and the label weight, no box, the underline on hover. Inline, so a long path wraps with
+   the sentence; the mark sits on the text's x-height rather than its baseline. */
+.md .md-file { color: var(--accent-ink); font-weight: var(--t-weight-medium); border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 .md .md-file:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 .md-file-mark { display: inline-block; margin-right: 4px; vertical-align: -2px; }
 .md pre { margin: 6px 0 8px; padding: 10px 12px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); overflow-x: auto; }
@@ -686,10 +703,10 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    underline under every link in a paragraph of prose is a paragraph of rules. Hover restores it. */
 .md a { color: var(--accent); font-weight: var(--t-weight-medium); text-decoration: none; }
 .md a:hover { text-decoration: underline; text-underline-offset: 2px; }
-/* …except a link Realm drew as a chip (an app's issue, thread or page), which is the chip family's,
-   ink and hover alike — the same object the user's own message shows. */
-.md a.msg-chip { color: var(--accent-ink); }
-.md a.msg-chip:hover { text-decoration: none; }
+/* …except a link Realm drew as a token (an app's issue, thread or page, a session), which is the
+   token's, ink and hover alike — the same object the user's own message shows. */
+.md a.msg-token { color: var(--accent-ink); }
+.md a.msg-token:hover { text-decoration: none; }
 .md blockquote { margin: 0 0 8px; padding: 2px 12px; border-left: 2px solid var(--line-strong); color: var(--ink-2); }
 /* A 1px low-alpha outline keeps an image's edge legible on any surface it lands on. Pure white in
    dark mode / pure black in light — a tinted neutral would pick up the ground and read as dirt. */
@@ -785,7 +802,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
   height: var(--h-sm); padding: 0 var(--sp-2); font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
   border: 0; background: none; color: var(--ink-2); white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.subagent-ghost:hover, .subagent-ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+/* Hover and press only lighten (design.md: no state adds a bevel or a lift). */
+.subagent-ghost:hover { background: var(--fill-2); }
+.subagent-ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
 .subagent-ghost > svg { flex: none; display: block; }
 .subagent-ghost-icon { width: var(--h-sm); padding: 0; }
 /* None yet: centred in the space above the composer, both ways. A sentence pinned to the top left of
@@ -801,7 +820,6 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-card + .subagent-card > .subagent-summary::before {
   content: ""; position: absolute; top: 0; left: 48px; right: 10px; height: 1px; background: var(--line); }
 .subagent-summary:hover { background: var(--fill-2); }
-:root[data-mode="light"] .subagent-summary :is(.subagent-top, .subagent-step) { color: #b25a10; }
 .subagent-summary:hover::before, .subagent-card:has(> .subagent-summary:hover) + .subagent-card > .subagent-summary::before { opacity: 0; }
 .subagent-summary:focus-visible { outline: none; box-shadow: var(--ring-focus); }
 .subagent-mark-tile { width: 24px; height: 24px; flex: none; display: grid; place-items: center; margin-top: 1px;
@@ -894,7 +912,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 /* The siblings, one click apart. A row of tabs that scrolls sideways and dissolves where it has more;
    no bar under it, which would be the tallest thing in the row. The chosen one is lit by fill, as a
    segment is, and its mark keeps the state's shape, so the strip reads without colour. */
-.subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--canvas); }
+.subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--fill-1-solid); }
 .subagent-view-head { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 10px; flex: none;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .subagent-view-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
@@ -1094,7 +1112,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .tool-diff-mark { flex: none; color: var(--ink-3); }
 .tool-open-changes { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 var(--sp-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
   font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-3); white-space: nowrap; }
-.tool-open-changes:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.tool-open-changes:hover { background: var(--fill-2); }
 .tool-diff-note { padding: 0 14px 8px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .tool-diff { padding: 4px 0 8px; font: 400 12px/20px var(--font-mono); box-shadow: var(--tx-top-rule); }
 .tool-diff-line { display: grid; grid-template-columns: 36px 18px 1fr; padding-right: 14px; color: var(--ink); white-space: pre; }
@@ -1115,20 +1133,25 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .tool-hit-more { grid-template-columns: 1fr; font-family: var(--font-ui); font-size: var(--t-meta); color: var(--ink-3); }
 .subagent-view .subagent-view-prose code { font-size: var(--t-meta); line-height: 1; font-weight: var(--t-weight-medium);
   padding: 2px 5px; border-radius: var(--r-xs); background: var(--tx-code); box-shadow: var(--tx-code-edge); }
-.subagent-view-return { display: flex; align-items: center; gap: 6px; height: 24px; margin-top: -4px;
+/* The log's closing row (57-subagent-viewer's `.worked`): the run's state while it works, Back, and the
+   prompter's Stop at its end. */
+.subagent-view-return { display: flex; align-items: center; gap: 6px; height: 28px; margin-top: -4px;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); }
-.subagent-view-return > button { margin-left: -8px; color: var(--ink-2); }
+.subagent-view-return > .subagent-ghost { margin-left: -8px; color: var(--ink-2); }
+.subagent-view-return > .msg-working + .subagent-ghost { margin-left: 0; }
+.subagent-view-return > .composer-send[data-state="stop"],
+.subagent-view-return > .composer-send[data-state="stop"]:hover { width: var(--h-sm); height: var(--h-sm); margin-left: auto; background: var(--ink); color: var(--canvas); }
 .subagent-view-section { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: var(--t-meta); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
 .subagent-view-count { margin-left: auto; font-weight: var(--t-weight-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .subagent-view-steps { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .subagent-view-empty { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
-/* What can be done about it: Stop and Open as session, then a line to it on the prompter's curve. */
-.subagent-view-foot { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 16px 16px; }
-.subagent-view-actions { display: flex; align-items: center; gap: 4px; margin-left: -7px; }
-.subagent-view-actions .btn-quiet { display: inline-flex; align-items: center; gap: 5px; }
-.subagent-view-compose { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px;
-  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); background: var(--prompter-fill); box-shadow: var(--shadow-raised); }
-.subagent-view-compose:focus-within { box-shadow: var(--shadow-raised), var(--ring-focus); }
+/* A line to it, on the session prompter's own dock and card (`.composer-dock`, `.composer`): its width,
+   its centring, its curve, fill and lift. Only the row inside is the viewer's. */
+.subagent-view-foot { flex: none; display: flex; flex-direction: column; }
+/* Solid, as the prompters of the quick chat, the media viewer and code review's ask are: the viewer
+   stands on a solid ground, and nothing of the window shows through it. */
+.subagent-view { --prompter-alpha: 100%; }
+.composer.subagent-view-compose { flex-direction: row; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; }
 .subagent-view-compose input { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0; border: none; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-body); }
 .subagent-view-compose input::placeholder { color: var(--ink-3); }
 
@@ -1705,8 +1728,8 @@ button.edit-file:hover { background: var(--fill-2); }
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E");
   box-shadow: none; }
 /* Tables: one card for the transcript, a document and Expand's sheet (42-transcript-elements). The
-   card is the transcript's material on the card curve; its head is a --fill-2 band and its rows are
-   divided by hairlines inset from both ends, with no stripes.
+   card is a card's fill, laid solid on the pane's own canvas so it sits a step off the theme's ground
+   rather than under it; its head is a --fill-2 band, and its rows alternate with a --fill-1 stripe.
    The card and the scroller are two boxes. A scroller's bars run along its own edges, so the scroller
    is square and starts half the curve in from the card's top and foot, where the curve has all but
    met the side, and neither bar reaches a corner. The card clips on its own curve (`corner-shape`),
@@ -1715,10 +1738,11 @@ button.edit-file:hover { background: var(--fill-2); }
    The head pins to the scroller's top, opaque: it is the card's face and its band at full strength,
    so a row passing under it never reads through. No word in a head or a cell is ever broken; a table
    too wide for its column scrolls sideways instead. */
+.md-table-frame { margin: 8px 0 16px; }
 .md-table {
   --md-table-inset: calc(var(--sq-lg) / 2); --md-table-head: linear-gradient(var(--fill-2), var(--fill-2));
-  position: relative; margin: 16px 0; padding-block: var(--md-table-inset);
-  background: var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--tx-face); box-shadow: var(--tx-edge);
+  position: relative; padding-block: var(--md-table-inset);
+  background: var(--md-table-head) top / 100% var(--md-table-inset) no-repeat, var(--fill-1-solid); box-shadow: var(--tx-edge);
   border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); overflow: hidden;
 }
 .md-scroll { max-height: 420px; overflow: auto; }
@@ -1737,30 +1761,35 @@ button.edit-file:hover { background: var(--fill-2); }
 .md-table th {
   position: sticky; top: 0; z-index: var(--z-local-overlay); height: 28px; vertical-align: top; white-space: nowrap;
   font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2);
-  background: var(--md-table-head), var(--tx-face-solid);
+  background: var(--md-table-head), var(--fill-1-solid);
 }
 .md-table td { height: 40px; padding-block: 10px; vertical-align: middle; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
-/* A rule over every row but the first under the head, inset 18 from both ends. Drawn by the cells:
-   a pseudo-element on a row is laid out by the table as one more cell. */
-.md-table tr:has(> td) + tr > td { background: linear-gradient(var(--tx-rule), var(--tx-rule)) left top / 100% var(--hairline-w) no-repeat; }
-.md-table tr:has(> td) + tr > td:first-child { background-position: right top; background-size: calc(100% - 18px) var(--hairline-w); }
-.md-table tr:has(> td) + tr > td:last-child { background-size: calc(100% - 18px) var(--hairline-w); }
+/* Every other row under the head takes a stripe of the ink, drawn by its cells: a pseudo-element on a
+   row is laid out by the table as one more cell. Rows are counted among rows of cells, so a head row
+   in the body (a document's) shifts nothing. The stripe is the rows' boundary; no rule is drawn. */
+.md-table tr:nth-child(even of :has(> td)) > td { background: var(--fill-1); }
 .md-table :is(td, th)[align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
 .md-table :is(td, th)[align="center"] { text-align: center; }
-/* The toolbar sits in the head's top right, on the head's own colour, and shows while the table is
-   under the pointer or holds the focus. */
+/* The toolbar stands in a row of its own over the card's right end, outside it, so it never covers
+   the head or a column's name. It shows while the table is under the pointer or holds the focus. */
 .md-table-tools {
-  position: absolute; top: 6px; right: 6px; z-index: var(--z-local-control); display: flex; gap: 2px; padding: 2px;
-  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: var(--md-table-head), var(--tx-face-solid);
+  display: flex; justify-content: flex-end; gap: 2px; height: var(--h-sm); margin-bottom: 4px;
   opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
 }
-.md-table:is(:hover, :focus-within) > .md-table-tools { opacity: 1; transition-duration: var(--dur-instant); }
-/* The last head keeps the toolbar's width clear (two buttons, its padding and inset, and a gap), so the
-   toolbar never sits on a column's name. A head aligned right stays over its numbers instead. */
-.md-table tr:first-child > th:last-child:not([align="right"]) { padding-right: 76px; }
-.md-table-expanded tr:first-child > th:last-child:not([align="right"]) { padding-right: 18px; }
+.md-table-frame:is(:hover, :focus-within) > .md-table-tools { opacity: 1; transition-duration: var(--dur-instant); }
+/* Classic scroll bars (a mouse plugged in) are thin and inset: a 4px thumb in an 8px channel, its
+   track held off the card's curve at both ends, and the vertical one starting under the pinned head
+   so it never runs beside the column names. Overlay bars take none of this (scrollbars.css). */
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll { scrollbar-color: auto; scrollbar-width: auto; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar-track { background: transparent; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar-track:vertical { margin-block: 28px 0; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar-track:horizontal { margin-inline: var(--md-table-inset); }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar-thumb {
+  background: transparent; border-radius: var(--r-pill); corner-shape: round; border: 2px solid transparent; background-clip: content-box; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll:hover::-webkit-scrollbar-thumb { background: var(--line-strong); background-clip: content-box; }
+:root:not([data-overlay-scrollbars]) .md-table .md-scroll::-webkit-scrollbar-corner { background: transparent; }
 /* Expanded, the table takes the sheet's width and scrolls under its head within the window. */
-.md-table-expanded { margin: 0; }
 .md-table-expanded .md-scroll { max-height: calc(100vh - 220px); }
 /* KaTeX (rich/math.ts). Display math gets its own scrolling row — a wide derivation must not be the
    thing that widens the transcript column. */
@@ -2101,7 +2130,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   border-radius: var(--sq-sm);
   corner-shape: superellipse(var(--sq-k));
 }
-.delegation-group-open:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.delegation-group-open:hover { background: var(--fill-2); }
 .delegation-group-retry { justify-content: space-between; color: var(--ink-2); }
 
 .session-pane .transcript-wrap[data-delegation-review] { overflow: hidden; }
@@ -2165,33 +2194,24 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 .session-pane .msg-action > .copied-icon { position: absolute; }
 .session-pane .msg-actions[data-turn-footer] .msg-action { color: var(--ink-2); }
-.session-pane .msg-action:hover:not(:disabled) { background: var(--fill-2); box-shadow: var(--shadow-control); }
 .session-pane .msg-action-divider { width: 1px; height: 14px; background: var(--line-strong); margin: 0 8px 0 6px; }
 .session-pane .msg-footer-timing {
   display: inline-flex; align-items: center; gap: 6px;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui);
   color: var(--ink-2); font-variant-numeric: tabular-nums;
 }
-.session-pane .msg-footer-timing :is(.msg-timing-separator, svg) { color: var(--ink-3); }
-.session-pane .msg-implement-with { position: absolute; inset-inline-end: 0; opacity: 0; }
-.session-pane .msg-actions:is(:hover, :focus-within) .msg-implement-with { opacity: 1; }
+.session-pane .msg-footer-timing .msg-timing-separator { color: var(--ink-3); }
 
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin: 0 0 14px; }
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant-row { gap: 0; }
-/* While a wait is open the actions stay quiet until the message is pointed at. They share the row of the
-   turn's quiet timing line when one follows, its words at the far end; with nothing there they keep a
-   row of their own, because laid out over whatever came next they covered the wait line (the owner, 12-04). */
+/* While a wait is open the actions and the time stay quiet until the answer is pointed at. They keep
+   their row in the column, because laid out over whatever came next they covered the wait line and the
+   message's last words (the owner, 12-04 and 12-05). */
 .session-pane .transcript-wrap[data-delegation-waiting] .msg-actions { opacity: 0; pointer-events: none; }
-.session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row:has(+ .msg-run[data-quiet]) { position: relative; }
-.session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row:has(+ .msg-run[data-quiet]) .msg-actions {
-  position: absolute; inset: 100% 0 auto;
-}
-.session-pane .transcript-wrap[data-delegation-waiting] .msg-assistant-row:is(:hover, :focus-within) .msg-actions {
+.session-pane .transcript-wrap[data-delegation-waiting] :is(.msg-assistant-row:is(:hover, :focus-within) .msg-actions,
+  .transcript-col > :is(.msg-assistant-row, .edit-summary):hover ~ .msg-actions, .msg-actions:is(:hover, :focus-within)) {
   opacity: 1; pointer-events: auto;
 }
-/* An edited turn's footer bar sits after the message rather than in it, so pointing at the message never
-   showed it; it stays out of the column while the wait is open instead of holding an empty row. */
-.session-pane .transcript-wrap[data-delegation-waiting] .msg-actions[data-turn-footer] { display: none; }
 .session-pane[data-agents-beside] .delegation-starts > summary { color: var(--ink); }
 .delegation-viewing { margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--accent-ink); }
 .delegation-wait-inline .spinner { color: var(--accent); }
@@ -2236,7 +2256,6 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 :root[data-mode="light"] .session-pane .md-code .hljs-keyword { color: #2c67c5; }
 :root[data-mode="light"] .session-pane .md-code :is(.hljs-number, .hljs-string) { color: #b25a10; }
 
-:root .session-pane .transcript-col .md-table { backdrop-filter: var(--tx-blur); }
 .session-pane .transcript-col .md-table .md-file {
   display: flex; align-items: center; gap: 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--accent-ink);
 }

@@ -1,0 +1,55 @@
+import type {
+  CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind, CloudProviderId,
+} from "@realm/contracts";
+import { CtlError } from "../ctl/errors";
+
+/** What create made: the provider's id for the machine, and where its realm-server answers when the
+ *  provider knows that up front (a Blaxel preview URL does; a VM's tailnet name comes once it joins). */
+export type CreatedHost = { providerRef: string; endpoint: CloudHostEndpoint | null };
+
+/**
+ * One cloud account Realm can make hosts on. Credentials are the user's own CLI sign-in (gcloud,
+ * aws, bl), read and never written. Nothing here installs agent logins: every host signs in as its
+ * own device, and Codex auth is never copied off the Mac.
+ */
+export interface CloudProvider {
+  readonly id: CloudProviderId;
+  /** `stop` hosts are started and stopped by Realm or their own idle timer; `standby` hosts pause and
+   *  wake by themselves, so `start` and `pause` do nothing for them. */
+  readonly pauseKind: CloudPauseKind;
+  /** The account the user's sign-in reaches, or a CtlError saying how to sign in. */
+  connect(): Promise<CloudAccount>;
+  create(name: string, spec: CloudHostSpec): Promise<CreatedHost>;
+  /** Changes a made machine to `spec`, for a provider that allows changes after create. The caller has
+   *  already refused a change to anything that can only be chosen at create. */
+  update?(providerRef: string, spec: CloudHostSpec): Promise<void>;
+  /** Whether the machine itself answers, for a provider whose control plane can say it is up first. */
+  answers?(providerRef: string): Promise<boolean>;
+  start(providerRef: string): Promise<void>;
+  pause(providerRef: string): Promise<void>;
+  /** Deletes the machine and its disk, logins included. */
+  destroy(providerRef: string): Promise<void>;
+  /** Null when the provider has no such machine — destroyed, or deleted outside Realm. */
+  state(providerRef: string): Promise<CloudHostState | null>;
+  endpoint(providerRef: string): Promise<CloudHostEndpoint | null>;
+  /** Headers every request to the endpoint carries besides Realm's own access token, for a provider
+   *  that puts a lock of its own in front of it (a Blaxel private preview's token). */
+  accessHeaders?(providerRef: string): Promise<Record<string, string>>;
+  /** List prices, no network: an estimate for a host nobody has made yet. */
+  estimate(spec: CloudHostSpec): CloudEstimate;
+}
+
+/** The providers this build can drive, by id. One not registered is refused by name. */
+export class CloudProviders {
+  private byId = new Map<CloudProviderId, CloudProvider>();
+
+  constructor(providers: CloudProvider[]) {
+    for (const p of providers) this.byId.set(p.id, p);
+  }
+
+  get(id: CloudProviderId): CloudProvider {
+    const p = this.byId.get(id);
+    if (!p) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", `Realm cannot run hosts on ${id} yet`);
+    return p;
+  }
+}

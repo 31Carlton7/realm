@@ -40,12 +40,9 @@ const bridge = () => window.realm?.appIcon;
 /** Only where there is a Dock to put the icon on (platform.ts). */
 export const canChooseAppIcon = (): boolean => capabilities().dockIcons && typeof bridge()?.set === "function";
 
-/**
- * Settings ▸ App ▸ App icon. A tile per icon; picking one puts it on the Dock at once and keeps it for
- * the next launch. The picture main is handed is the one the tile draws, so what you click is
- * exactly what the Dock shows.
- */
-export function AppIconPicker() {
+/** The icon the Dock is wearing, and the way to change it. A pick shows at once and goes back if main
+ *  refuses it. */
+export function useAppIcon() {
   const [chosen, setChosen] = useState<string>("default");
   useEffect(() => {
     let live = true;
@@ -63,11 +60,20 @@ export function AppIconPicker() {
     }
   };
 
+  return { icon: APP_ICONS.find((i) => i.id === chosen) ?? APP_ICONS[0], choose };
+}
+
+/**
+ * Settings ▸ App ▸ App icon. A tile per icon; picking one puts it on the Dock at once and keeps it for
+ * the next launch. The picture main is handed is the one the tile draws, so what you click is
+ * exactly what the Dock shows.
+ */
+export function AppIconPicker({ icon: chosen, choose }: ReturnType<typeof useAppIcon>) {
   return (
     <fieldset className="app-icon-grid" aria-label="App icon">
       {APP_ICONS.map((icon) => (
-        <label key={icon.id} className="app-icon-opt" data-selected={chosen === icon.id || undefined}>
-          <input type="radio" name="settings-app-icon" value={icon.id} checked={chosen === icon.id}
+        <label key={icon.id} className="app-icon-opt" data-selected={chosen.id === icon.id || undefined}>
+          <input type="radio" name="settings-app-icon" value={icon.id} checked={chosen.id === icon.id}
             onChange={() => void choose(icon.id, icon.src)} />
           <img src={icon.src} alt="" width={56} height={56} draggable={false} />
           <span className="app-icon-name">{icon.label}</span>

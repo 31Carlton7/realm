@@ -1,19 +1,27 @@
-import { Icon, TeammateIcon, teammateFill } from "@realm/ui";
-import { useState, type CSSProperties, type DragEvent, type MouseEvent } from "react";
+import { Icon, TeammateIcon } from "@realm/ui";
+import { useState, type DragEvent, type MouseEvent } from "react";
 import { itemIdOfLeaf, type Teammate } from "@realm/contracts";
+import { isLive } from "../../panes/agents-tab/subagent-state";
+import { useSessionSubagents } from "../../panes/session/session-subagents";
 import { rowSignal } from "../../state/attention";
 import { useApp } from "../../state/store";
+import { visibleAgentsSession } from "../../state/view-room";
 import { groupKey } from "../../state/teammates-slice";
 import { groupTeammates } from "../../panes/teammate/teammate-model";
 import { useTeammateMenu } from "../../panes/teammate/TeammateHead";
+import { useSessionAudible } from "../audio-state";
 import { Menu, type MenuItem } from "../Menu";
-import { SignalTrail } from "./SessionRows";
+import type { SessionRow } from "./model";
+import { ListRowView, SignalTrail, SubagentRows } from "./SessionRows";
 import { usePrefetchOnHover } from "./prefetch";
 import { useNow, useOpenSpacePage } from "./use-sidebar-model";
 
 const TEAMMATE_DRAG_TYPE = "application/x-realm-teammate";
 
-export function TeamSection({ spaceId, pinned }: { spaceId: string; pinned: ReadonlySet<string> }) {
+/** Each teammate's own sessions, listed under its row ("Group sessions by › Teammate"). */
+type TeamSessions = { of: (teammateId: string) => SessionRow[]; onChanged: () => void };
+
+export function TeamSection({ spaceId, pinned, sessions }: { spaceId: string; pinned: ReadonlySet<string>; sessions?: TeamSessions }) {
   const all = useApp((s) => s.teammates[spaceId]);
   const reorderTeammates = useApp((s) => s.reorderTeammates);
   const openSheet = useApp((s) => s.openSheet);
@@ -35,7 +43,7 @@ export function TeamSection({ spaceId, pinned }: { spaceId: string; pinned: Read
     const order = [...rest.slice(0, at), { ...moved, group }, ...rest.slice(at)].map((t) => ({ id: t.id, group: t.group }));
     run(() => reorderTeammates({ spaceId, order }));
   };
-  const drag = { dragging, start: setDragging, drop };
+  const drag = { dragging, start: setDragging, drop, sessions };
   return (
     <div className="sb-team" role="group" aria-label="Team">
       <div className="sb-section-head">
@@ -52,7 +60,7 @@ export function TeamSection({ spaceId, pinned }: { spaceId: string; pinned: Read
   );
 }
 
-type Drag = { dragging: string | null; start: (id: string | null) => void; drop: (target: { before: string } | { group: string }) => void };
+type Drag = { dragging: string | null; start: (id: string | null) => void; drop: (target: { before: string } | { group: string }) => void; sessions?: TeamSessions };
 
 /**
  * A group the person made, as a caption over its teammates. A click folds it, and a folded group with
@@ -78,26 +86,26 @@ function TeamGroup({ spaceId, name, members, drag }: { spaceId: string; name: st
   const said = `${name}, ${members.length} teammate${members.length === 1 ? "" : "s"}${waiting ? `, ${waiting} need${waiting === 1 ? "s" : ""} you` : ""}`;
   return (
     <>
-      <div className="item sb-row sb-team-group" data-actions="0" data-drag-over={over || undefined}
-        onDragOver={(e) => { if (drag.dragging) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); drag.drop({ group: name }); }}
-        onContextMenu={(e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); }}>
-        {renaming
-          ? <GroupNameInput name={name} onDone={rename} />
-          : (
-            <button type="button" className="item-row sb-caption" aria-expanded={!folded} aria-label={said} data-tip="clipped"
-              onClick={() => run(() => setTeamGroupFolded(spaceId, name, !folded))}>
-              <span className="item-title" data-tip-text>{name}</span>
-              <span className="sb-caret" data-open={!folded || undefined}><Icon name="chevronRight" size={12} /></span>
-              {folded && waiting > 0 && <span className="item-trail"><span className="status-dot item-status" data-status="waiting_permission" /></span>}
-            </button>
-          )}
-        {menuAt && <Menu at={menuAt} label={name} onClose={() => setMenuAt(null)} items={[
-          { label: "Rename group…", icon: <Icon name="edit" size={16} />, onSelect: () => setRenaming(true) },
-          { label: folded ? "Show its teammates" : "Fold it", onSelect: () => run(() => setTeamGroupFolded(spaceId, name, !folded)) },
-        ]} />}
-      </div>
-      {!folded && <div className="sb-team-members">{members.map((t) => <TeammateRow key={t.id} teammate={t} drag={drag} />)}</div>}
+        <div className="item sb-row sb-team-group" data-actions="0" data-drag-over={over || undefined}
+          onDragOver={(e) => { if (drag.dragging) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); drag.drop({ group: name }); }}
+          onContextMenu={(e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); }}>
+          {renaming
+            ? <GroupNameInput name={name} onDone={rename} />
+            : (
+              <button type="button" className="item-row sb-caption" aria-expanded={!folded} aria-label={said} data-tip="clipped"
+                onClick={() => run(() => setTeamGroupFolded(spaceId, name, !folded))}>
+                <span className="item-title" data-tip-text>{name}</span>
+                <span className="sb-caret" data-open={!folded || undefined}><Icon name="chevronRight" size={12} /></span>
+                {folded && waiting > 0 && <span className="item-trail"><span className="status-dot item-status" data-status="waiting_permission" /></span>}
+              </button>
+            )}
+          {menuAt && <Menu at={menuAt} label={name} onClose={() => setMenuAt(null)} items={[
+            { label: "Rename group…", icon: <Icon name="edit" size={16} />, onSelect: () => setRenaming(true) },
+            { label: folded ? "Show its teammates" : "Fold it", onSelect: () => run(() => setTeamGroupFolded(spaceId, name, !folded)) },
+          ]} />}
+        </div>
+        {!folded && <div className="sb-team-members">{members.map((t) => <TeammateRow key={t.id} teammate={t} drag={drag} />)}</div>}
     </>
   );
 }
@@ -139,6 +147,10 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
     const itemId = itemIdOfLeaf(s.layout, s.focusedLeafId);
     return !!itemId && s.items.some((i) => i.id === itemId && i.kind === "session" && i.refId === t.homeSessionId);
   });
+  const activeChild = useApp((s) => (t.homeSessionId && visibleAgentsSession(s) === t.homeSessionId ? s.agentsShown[t.homeSessionId] : undefined));
+  const selected = focused || !!activeChild;
+  const running = useRunningSubagents(t.homeSessionId);
+  const counted = selected ? 0 : running;
   const lastMoved = useApp((s) => teammateLastMoved(t, s.sessionActivityAt));
   const now = useNow();
   const run = useApp((s) => s.run);
@@ -147,11 +159,15 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
   const pin = usePinTeammate(t);
   const menu = useTeammateMenu(t);
   const prefetch = usePrefetchOnHover(t.homeSessionId);
+  const audible = useSessionAudible(t.homeSessionId);
   const subtitle = t.brief.trim().split("\n", 1)[0];
   const signal = rowSignal(t.state, t.unread);
-  const said = [`${t.name}${t.lead ? ", the Lead" : ""}`, signal.words, t.liveTask ? `on ${t.liveTask}` : ""].filter(Boolean).join(" — ");
+  const agents = counted > 0 ? `${counted} sub-agent${counted === 1 ? "" : "s"} running` : "";
+  const said = [`${t.name}${t.lead ? ", the Lead" : ""}${agents ? `, ${agents}` : ""}`, signal.words, t.liveTask ? `on ${t.liveTask}` : ""].filter(Boolean).join(" — ");
   const onContextMenu = (e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); };
+  const sessions = drag.sessions?.of(t.id) ?? [];
   return (
+    <>
     <div className="item sb-row sb-teammate" data-session={t.homeSessionId ?? undefined} data-active={focused || undefined} data-unread={signal.unread || undefined}
       data-needs-you={signal.needsYou || undefined} data-actions="0" data-dragging={drag.dragging === t.id || undefined} data-drag-over={over || undefined} draggable
       onDragStart={(e: DragEvent) => { e.dataTransfer.setData(TEAMMATE_DRAG_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; drag.start(t.id); }}
@@ -159,15 +175,31 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
       onDragOver={(e) => { if (drag.dragging && drag.dragging !== t.id) { e.preventDefault(); setOver(true); } }}
       onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); drag.drop({ before: t.id }); }}
       onContextMenu={onContextMenu}>
-      <button type="button" className="item-row" aria-label={said} aria-description={subtitle || undefined} data-tip="clipped" {...prefetch} onClick={() => run(() => openTeammate(t.id))}>
-        {t.icon.shape === "circle" ? (
-          <span className="sb-team-mark" data-color={t.icon.color} aria-hidden="true"
-            style={{ "--teammate-color": teammateFill(t.icon.color) } as CSSProperties}>{t.lead ? "★" : null}</span>
-        ) : <TeammateIcon icon={t.icon} size={16} lead={t.lead} />}
+      <button type="button" className="item-row" aria-label={audible ? `${said}, playing sound` : said} aria-description={subtitle || undefined} data-tip="clipped" {...prefetch} onClick={() => run(() => openTeammate(t.id))}>
+        <TeammateIcon icon={t.icon} size={16} lead={t.lead} />
         <span className="item-title" data-tip-text>{t.name}</span>
-        <span className="item-trail"><SignalTrail signal={signal} at={lastMoved} now={now} /></span>
+        <span className="item-trail">
+          {counted > 0 && (
+            <span className="item-tally sb-subagent-count" title={agents}><Icon name="team" size={14} /><span className="item-count">{counted}</span></span>
+          )}
+          {/* The count takes the age's place; a state the teammate is in still shows beside it. */}
+          <SignalTrail signal={signal} at={counted > 0 ? null : lastMoved} now={now} audible={audible} />
+        </span>
       </button>
       {menuAt && <Menu at={menuAt} label={t.name} onClose={() => setMenuAt(null)} items={pin ? [pin, { kind: "separator" }, ...menu] : menu} />}
     </div>
+    {selected && t.homeSessionId && <SubagentRows sessionId={t.homeSessionId} spaceId={t.spaceId} activeChild={activeChild} />}
+    {sessions.length > 0 && (
+      <div className="item-list sb-sessions sb-teammate-sessions" role="group" aria-label={`${t.name}'s sessions`}>
+        {sessions.map((r) => <ListRowView key={r.id} row={r} nestSubagents onChanged={drag.sessions!.onChanged} />)}
+      </div>
+    )}
+    </>
   );
+}
+
+/** How many sub-agents a teammate's chat has still going: what its row counts while not selected. */
+function useRunningSubagents(sessionId: string | null): number {
+  const agents = useSessionSubagents(sessionId ?? "");
+  return sessionId ? agents.filter((a) => isLive(a.state)).length : 0;
 }

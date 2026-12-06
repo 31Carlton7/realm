@@ -7,6 +7,7 @@ import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, Resourc
 import { TEAMMATE_CLOCK_PROMPT, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
 /** Zeroed usage totals — the shape every row of a `UsageSummary` carries. */
@@ -61,7 +62,7 @@ export const item = (id: string, spaceId: string, extra: Partial<Item> = {}): It
   ({ id, spaceId, kind: "terminal", title: "t", sortOrder: 0, pinned: false, archived: false, refId: id, createdAt: 0, updatedAt: 0, ...extra });
 export const session = (id: string, spaceId: string, extra: Partial<Session> = {}): Session =>
   ({ id, spaceId, projectId: null, agentKind: "fake", model: null, effort: null, fastMode: false, permissionMode: "default", environmentId: "01ARZ3NDEKTSV4RRFFQ69G5FAV", cwd: "/tmp", status: "idle",
-    providerSessionId: null, title: "Fake agent session", lastEventSeq: 0, seenSeq: 0, terminalItemId: null, dispatchedBy: null, teammateId: null, teammateHome: false, activityAt: 0, createdAt: 0, updatedAt: 0, ...extra });
+    providerSessionId: null, title: "Fake agent session", lastEventSeq: 0, seenSeq: 0, terminalItemId: null, dispatchedBy: null, teammateId: null, teammateHome: false, activityAt: 0, host: "local", createdAt: 0, updatedAt: 0, ...extra });
 /** A teammate with its chat made, idle, in no group. */
 export const teammate = (id: string, spaceId: string, extra: Partial<Teammate> = {}): Teammate =>
   ({ id, spaceId, handle: id, name: id, brief: "", icon: { shape: "circle", color: "blue" }, agentKind: "fake", model: null, effort: null,
@@ -319,6 +320,9 @@ export type FakeData = {
   /** Laya's status. Defaults to what a fresh install on a Mac with Homebrew's 3.13 says: not
    *  installed, and off. */
   laya?: LayaStatus;
+  /** Cloud machines. Defaults to a gcloud signed in with one open billing account, two projects
+   *  billed to it, none chosen, and no machines. */
+  cloud?: CloudStatus;
   /** The code editors `editors.list` reports as installed. None by default — a test that wants the
    *  path menu's editor item says which. */
   editors?: InstalledEditor[];
@@ -635,6 +639,17 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     tabCards: overrides.tabCards ?? {},
     appIcons: overrides.appIcons ?? {},
     workspaceFiles: overrides.workspaceFiles ?? {},
+    cloud: overrides.cloud ?? {
+      gcp: {
+        account: "you@example.com", problem: null,
+        billingAccounts: [{ id: "000000-AAAAAA-000000", name: "Credits", open: true }], billingAccount: "000000-AAAAAA-000000",
+        projects: ["realm-hosts", "side-project"], project: null,
+        spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" }, realmKey: false,
+      },
+      aws: { account: "000000000000", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.aws, estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" }, realmKey: false },
+      blaxel: { workspace: "your-team", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.blaxel, estimate: { runningPerHour: 0.3312, pausedPerMonth: 6, source: "fake" }, realmKey: false },
+      hosts: [],
+    },
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
     cliStatus: overrides.cliStatus ?? [],
     // The model catalog the picker's detail pane reads. Empty by default because that is the state
@@ -1214,7 +1229,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const row = data.sessions.find((x) => x.id === id);
       if (row) row.seenSeq = Math.max(row.seenSeq, seq);
     },
-    systemInfo: async () => { calls.push("systemInfo"); return { machineName: "Carlton's M4 MacBook Pro", userName: "Carlton", detachedSince: data.detachedSince ?? null }; },
+    listHosts: async () => [{ id: "local", kind: "mac", name: "This Mac", machine: "Carlton's M4 MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true }],
+    systemInfo: async () => { calls.push("systemInfo"); return { userName: "Carlton", detachedSince: data.detachedSince ?? null }; },
     pickFolder: async () => "/tmp/picked-repo",
     // Whatever a test parks in `data.pickFiles` is what the native picker "returns".
     pickFiles: async () => { calls.push("pickFiles"); return data.pickFiles.splice(0, data.pickFiles.length); },
@@ -1644,6 +1660,47 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const s = { ...data.sessions[i]!, ...o }; data.sessions[i] = s; return s;
     },
     failoverGet: async (spaceId) => { calls.push(`failoverGet:${spaceId}`); return data.failover; },
+    cloudStatus: async () => { calls.push("cloudStatus"); return data.cloud; },
+    cloudChooseGcp: async (billingAccount, project) => {
+      calls.push(`cloudChooseGcp:${billingAccount}:${project}`);
+      data.cloud = { ...data.cloud, gcp: { ...data.cloud.gcp, billingAccount, project } };
+      return data.cloud;
+    },
+    cloudAddHost: async (provider, spaceId, given) => {
+      calls.push(provider === "gcp" ? `cloudAddHost:${spaceId}` : `cloudAddHost:${provider}:${spaceId}`);
+      const n = data.cloud.hosts.length + 1;
+      const spec = given ?? DEFAULT_CLOUD_HOST_SPECS[provider];
+      const host: CloudHost = {
+        id: `01J0000000000000000000000${n}`, provider, spaceId, name: `realm-host${n}`, region: spec.region, spec,
+        providerRef: provider === "gcp" ? `projects/${data.cloud.gcp.project}/zones/us-central1-a/instances/realm-host${n}`
+          : provider === "aws" ? `us-east-1/i-0000000000000000${n}` : `realm-host${n}`,
+        endpoint: provider !== "blaxel" ? null : { kind: "preview", url: `https://host${n}.preview.example.invalid` }, realmVersion: null,
+        lastState: "running", lastStateAt: 1, createdAt: 1, updatedAt: 1,
+      };
+      data.cloud = { ...data.cloud, hosts: [...data.cloud.hosts, host] };
+      return data.cloud;
+    },
+    cloudUpdateHost: async (id, spec) => {
+      calls.push(`cloudUpdateHost:${id}`);
+      data.cloud = { ...data.cloud, hosts: data.cloud.hosts.map((h) => (h.id === id ? { ...h, spec } : h)) };
+      return data.cloud;
+    },
+    cloudHostAnswers: async (id) => { calls.push(`cloudHostAnswers:${id}`); return { answers: true }; },
+    cloudRemoveHost: async (id) => {
+      calls.push(`cloudRemoveHost:${id}`);
+      data.cloud = { ...data.cloud, hosts: data.cloud.hosts.filter((h) => h.id !== id) };
+      return data.cloud;
+    },
+    cloudDisconnect: async (provider) => {
+      calls.push(`cloudDisconnect:${provider}`);
+      const { gcp, aws, blaxel } = data.cloud;
+      data.cloud = {
+        ...data.cloud,
+        gcp: provider === "gcp" ? { ...gcp, realmKey: false } : gcp,
+        aws: provider === "aws" && aws ? { ...aws, realmKey: false } : aws,
+        blaxel: provider === "blaxel" ? { ...blaxel, realmKey: false } : blaxel,
+      };
+    },
     layaStatus: async () => { calls.push("layaStatus"); return data.laya; },
     layaInstall: async () => {
       calls.push("layaInstall");
@@ -1817,6 +1874,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       if (i >= 0) data.sessions[i] = { ...data.sessions[i]!, terminalItemId: made.itemId };
       return made;
     },
+    openSessionTui: async (id) => { calls.push(`openSessionTui:${id}`); return { terminalId: `tui-${id}` }; },
+    closeSessionTui: async (id) => { calls.push(`closeSessionTui:${id}`); },
     prefillTerminal: async (terminalId, command) => { calls.push(`prefillTerminal:${terminalId}=${command}`); },
     tccProbe: async () => { calls.push("tccProbe"); return [...data.tccRows]; },
     // The fake store mirrors main's asymmetry exactly: `credentials` holds no value field, and

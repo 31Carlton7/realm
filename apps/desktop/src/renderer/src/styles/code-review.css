@@ -16,10 +16,12 @@
 .cr-section { display: flex; flex-direction: column; }
 .cr-section-label { margin: 0; padding-top: 14px; }
 .cr-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-/* A row is its title and one line under it, one hit — chosen, it takes the active fill; under a
-   passing pointer, nothing (design.md: a sidebar row does not light on hover). */
+/* A row is its title and one line under it, one hit — chosen, it takes the active fill; under the
+   pointer, the hover fill, as the other pages' columns do. */
 .cr-row { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; text-align: left;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
+.cr-row, .cr-tree-row { transition: background-color var(--dur-hover) var(--ease-out); }
+.cr-row:not([data-active]):hover, .cr-tree-row:not([data-current]):hover { background: var(--fill-2); }
 .cr-row[data-active] { background: var(--fill-3); }
 .cr-row-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); color: var(--ink); }
@@ -158,16 +160,17 @@
   .cr-facts { flex: none; align-self: stretch; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; padding-top: 8px; }
 }
 
-/* A reviewer's run: a panel the eye rests in, so the prompter's curve and no ring (design.md). */
+/* A reviewer's run: a card the eye rests in, on the card's rung with no ring (design.md). */
 .cr-review { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px;
-  background: var(--fill-1); border-radius: var(--r-squircle); corner-shape: var(--corner-xl); }
+  background: var(--fill-1); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 .cr-review-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--t-small); color: var(--ink-2); }
 .cr-review-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-body); font-weight: var(--t-weight-semibold); color: var(--ink); }
 .cr-review[data-state="running"] .cr-review-title { color: var(--ink-2); }
 .cr-review-note { margin: 0; font-size: var(--t-small); color: var(--ink-3); }
 .cr-review-summary { font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink-2); }
 .cr-findings { gap: 6px; }
-.cr-finding { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); }
+/* A well inside the review's card: the card's corner less its padding, a fill a step further in. */
+.cr-finding { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
 .cr-finding-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cr-finding-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink); text-align: left; }
@@ -180,13 +183,13 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .cr-changes { flex: 1; min-height: 0; display: flex; }
 .cr-diffs { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: 4px 12px var(--cr-ask-room) 16px; }
 .cr-diffs-none { padding-top: 32px; text-align: center; }
-.cr-file { margin-bottom: 12px; background: var(--fill-1); box-shadow: var(--shadow-hairline); border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
+.cr-file { margin-bottom: 12px; background: var(--fill-1); border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
 /* The file's head scrolls with its file, as every head does (the owner, 10-05), and draws no rule
    over its own lines: the head and the patch are one panel, and the bands already mark the patch. */
 .cr-file-head { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 12px; }
 .cr-file-head .diff-path { font-size: var(--t-small); }
 .cr-file > .diff-note, .cr-file > .diff-loading { padding: 12px; }
-.cr-file > .diff-hunks { box-shadow: none; border-radius: 0 0 var(--r-panel) var(--r-panel); corner-shape: var(--corner-lg); background: transparent; }
+.cr-file > .diff-hunks { box-shadow: none; border-radius: 0 0 var(--r-squircle-card) var(--r-squircle-card); corner-shape: var(--corner-lg); background: transparent; }
 .cr-file-notes { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
 
 /* The side-by-side patch (PatchView.tsx): two columns that wrap rather than scroll, so a line keeps
@@ -224,7 +227,7 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .cr-note-by > svg { flex: none; }
 .cr-note-body { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .cr-note-actions { display: flex; align-items: center; gap: 6px; }
-.cr-field { width: 100%; padding: 10px 12px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); border: var(--hairline-w) solid var(--line);
+.cr-field { width: 100%; padding: 10px 12px; border-radius: var(--r-md); corner-shape: var(--corner-md); border: var(--hairline-w) solid var(--line);
   background: var(--fill-1); color: var(--ink); font: inherit; font-size: var(--t-body); line-height: var(--t-body-line); resize: vertical; outline: none;
   transition: box-shadow var(--dur-hover) var(--ease-out); }
 .cr-field::placeholder { color: var(--ink-3); }
@@ -242,8 +245,8 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .cr-tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container cr-main (max-width: 760px) { .cr-tree { display: none; } }
 
-/* The prompter, docked at the foot of the request: where the question goes, the exchange it has had,
-   and the card — on the prompter's own column, over the content. Beside the file tree it centres on
+/* The prompter, docked at the foot of the request: the answer to its latest question (AnswerInPlace),
+   where the question goes, and the card — on the prompter's own column, over the content. Beside the file tree it centres on
    the diffs and leaves the tree whole: the tree is a list to be read to its last row. */
 .cr-view:has(.cr-tree) { --cr-aside: var(--cr-tree-w); }
 @container cr-main (max-width: 760px) { .cr-view:has(.cr-tree) { --cr-aside: 0px; } }
@@ -264,10 +267,12 @@ button.cr-finding-where:hover { text-decoration: underline; }
 .cr-ask .composer-dock { position: relative; z-index: var(--z-local-overlay); }
 .cr-ask-place { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 60%; padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   font-size: var(--t-meta); color: var(--ink-2); }
+.cr-ask-place, .cr-ask-fold { transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .cr-ask-place:hover { background: var(--fill-2); color: var(--ink); }
 .cr-ask-place-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cr-ask-owner { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 0; font-size: var(--t-meta); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cr-ask-owner:hover { color: var(--ink); text-decoration: underline; }
+.cr-ask-owner { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--t-meta); color: var(--ink-2); }
+.cr-ask-owner > svg { flex: none; }
+.cr-ask-owner-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cr-ask-new { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cr-ask-fold { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
   font-size: var(--t-meta); color: var(--ink-3); }

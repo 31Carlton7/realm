@@ -27,7 +27,7 @@ const classWord = (cls: string) => new RegExp(`(?<=["'\`\\s])${cls}(?=["'\`\\s$]
 const wearing = (member: string) => LINES.filter(({ text }) => /className/.test(text) && classWord(member).test(text));
 
 const BASES = [
-  { base: "chip-base", members: ["ghost-chip", "composer-chip", "msg-chip", "settings-chip"] },
+  { base: "chip-base", members: ["ghost-chip", "composer-chip", "settings-chip"] },
   { base: "pill", members: ["new-msgs-pill", "cr-pill"] },
   { base: "seg", members: ["mp-seg"] },
   { base: "seg-opt", members: ["mp-seg-opt"] },

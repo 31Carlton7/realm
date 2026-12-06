@@ -8,7 +8,7 @@ let versions = [
   { id: "a", label: "Make it a pill", createdAt: 1, applied: true },
   { id: "b", label: "Bluer", createdAt: 2, applied: false },
 ];
-vi.mock("../../rpc/client", () => ({
+vi.mock("../../../rpc/client", () => ({
   rpc: () => ({
     on: () => () => {},
     call: async (method: string, params: unknown) => {
@@ -19,8 +19,8 @@ vi.mock("../../rpc/client", () => ({
     },
   }),
 }));
-import { DesignAsk } from "./DesignAsk";
-import { Inspector } from "./design/Inspector";
+import { Versions } from "./Versions";
+import { Inspector } from "./Inspector";
 
 const element: DesignElement = {
   selector: "main > div > a", url: "http://localhost:3000/", text: "Start", rect: { x: 0, y: 0, w: 168, h: 44 }, parents: ["body"], source: null,
@@ -31,41 +31,25 @@ const element: DesignElement = {
     shape: { radius: "10px", border: ["0px none", "0px none", "0px none", "0px none"] },
   },
 };
-const handlers = { onAsked: vi.fn(), onStop: vi.fn(), onRestore: vi.fn(), onError: vi.fn() };
 const run = { sessionId: "s1", kind: "claude" as const, model: "Opus 5.5", file: "Hero.tsx", elapsedMs: 6000 };
+const onRestore = vi.fn(), onError = vi.fn();
 
 afterEach(() => { cleanup(); calls.length = 0; vi.clearAllMocks(); });
 
-describe("the design Ask box", () => {
-  it("scopes the ask to the selected element and sends it through designAsk", async () => {
-    render(<DesignAsk browserId="b1" sessionId="s1" element={element} run={null} {...handlers} />);
-    expect(screen.getByText("Link")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Design prompt"), { target: { value: "Make it a pill" } });
-    fireEvent.click(screen.getByLabelText("Apply design edit"));
-    await waitFor(() => expect(handlers.onAsked).toHaveBeenCalled());
-    expect(calls).toContainEqual(["browsers.designAsk", { browserId: "b1", sessionId: "s1", element, prompt: "Make it a pill" }]);
-  });
-  it("says what it is editing, and for how long, while the edit runs", () => {
-    const { container } = render(<DesignAsk browserId="b1" sessionId="s1" element={element} run={run} {...handlers} />);
-    expect(container.textContent).toContain("Editing Hero.tsx");
-    expect(container.textContent).toContain("6s");
-    expect(container.textContent).toContain("Opus 5.5");
-    expect(screen.queryByLabelText("Design prompt")).toBeNull();
-    expect((screen.getByLabelText("Undo design edit") as HTMLButtonElement).disabled).toBe(true);
-  });
-  it("stops the turn from the Stop button on the applying card", () => {
-    render(<DesignAsk browserId="b1" sessionId="s1" element={element} run={run} {...handlers} />);
-    fireEvent.click(screen.getByLabelText("Stop the design edit"));
-    expect(handlers.onStop).toHaveBeenCalledTimes(1);
-  });
+describe("the inspector's Versions", () => {
   it("lists the versions the session made and moves between them with undo and redo", async () => {
-    const { container } = render(<DesignAsk browserId="b1" sessionId="s1" element={element} run={null} {...handlers} />);
+    const { container } = render(<Versions sessionId="s1" applying={false} onRestore={onRestore} onError={onError} />);
     await waitFor(() => expect(container.textContent).toContain("v3"));
     const pills = [...container.querySelectorAll(".dm-v-pill")].map((p) => [p.textContent, p.hasAttribute("data-on")]);
     expect(pills).toEqual([["Original", false], ["v2", true], ["v3", false]]);
     fireEvent.click(screen.getByLabelText("Undo design edit"));
-    await waitFor(() => expect(handlers.onRestore).toHaveBeenCalled());
+    await waitFor(() => expect(onRestore).toHaveBeenCalled());
     expect(calls).toContainEqual(["browsers.designRestore", { sessionId: "s1", direction: "undo" }]);
+  });
+  it("shows the run in flight as the next version, and holds undo while it runs", async () => {
+    const { container } = render(<Versions sessionId="s1" applying onRestore={onRestore} onError={onError} />);
+    await waitFor(() => expect(container.textContent).toContain("v4"));
+    expect((screen.getByLabelText("Undo design edit") as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

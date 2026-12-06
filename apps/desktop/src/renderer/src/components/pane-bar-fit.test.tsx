@@ -63,6 +63,7 @@ const barActions = () =>
     .filter((n) => !/^(Pane menu|Close|Delete|Really delete)/.test(n));
 const menuRows = () => [...document.querySelectorAll('.menu [role^="menuitem"] .menu-label')].map((n) => n.textContent);
 const openMenu = () => fireEvent.click(screen.getByRole("button", { name: /^Pane menu/ }));
+const VIEW_ROWS = ["Chat view", "Terminal view", "Native terminal"];
 
 describe("what a narrowing pane bar gives up", () => {
   it("spends width on actions only after the title has had enough", () => {
@@ -120,10 +121,11 @@ describe("what a narrowing pane bar gives up", () => {
     // A checkbox ROW, not a plain one — that is what carries the state into the menu at all.
     const row = () => {
       const rows = screen.getAllByRole("menuitemcheckbox");
-      // Two toggles reach the menu: the summary-and-files dock and the terminal. The terminal is the
-      // one whose NAME holds still, which is what `pressed` — and therefore this row — is about.
-      expect(rows.map((r) => r.textContent)).toEqual(["Summary and files", "Terminal"]);
-      return rows[1]!;
+      // The three session views are the menu's own rows. Two toggles reach the menu from the bar: the
+      // summary-and-files dock and the terminal. The terminal is the one whose NAME holds still,
+      // which is what `pressed` — and therefore this row — is about.
+      expect(rows.map((r) => r.textContent)).toEqual([...VIEW_ROWS, "Summary and files", "Terminal"]);
+      return rows[4]!;
     };
     expect(row()).toHaveAttribute("aria-checked", "false");
     fireEvent.click(row());
@@ -139,7 +141,7 @@ describe("what a narrowing pane bar gives up", () => {
     // a bar that no longer carries the tools a session opens beside itself.
     await mountAt(widthFor(0));
     openMenu();
-    expect(screen.getAllByRole("menuitemcheckbox").map((r) => r.textContent)).toEqual(["Summary and files"]);
+    expect(screen.getAllByRole("menuitemcheckbox").map((r) => r.textContent)).toEqual([...VIEW_ROWS, "Summary and files"]);
     expect(screen.queryByRole("menuitem", { name: /Terminal/ })).toBeNull();
   });
 });

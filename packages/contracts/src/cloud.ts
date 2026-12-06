@@ -1,0 +1,245 @@
+import { z } from "zod";
+
+/**
+ * Cloud sessions: a session that runs on a machine Realm made on the user's own cloud account, where
+ * a headless realm-server does the work and this Mac forwards to it and mirrors what it writes.
+ *
+ * Three providers, and they are not the same kind of thing:
+ *
+ *   - `gcp` — a Compute Engine VM with a persistent disk.
+ *   - `aws` — an EC2 instance with an EBS volume. The same shape as `gcp`.
+ *   - `blaxel` — a sandbox: a micro-VM Blaxel puts on standby by itself when no request reaches it,
+ *     and wakes on the next one. There is no "stop" to call and no tailnet to join; Realm reaches it
+ *     through the sandbox's preview URL.
+ *
+ * `azure` is reserved so a row written by a later build still parses; every provider not built is
+ * refused by name rather than doing nothing.
+ */
+export const CloudProviderIdSchema = z.enum(["gcp", "aws", "blaxel", "azure"]);
+export type CloudProviderId = z.infer<typeof CloudProviderIdSchema>;
+
+/**
+ * Where a host is in its life, as its provider last said. `paused` is a stopped VM on gcp and aws,
+ * and a sandbox in standby on blaxel; either way the disk is kept and compute is not billed.
+ * `unknown` is a row nobody has asked about since this Mac started.
+ */
+export const CloudHostStateSchema = z.enum([
+  "unknown", "creating", "starting", "running", "pausing", "paused", "destroying", "failed",
+]);
+export type CloudHostState = z.infer<typeof CloudHostStateSchema>;
+
+/**
+ * How a host pauses. `stop` is something Realm (or the host's own idle timer) asks for, and `start`
+ * undoes it in tens of seconds. `standby` is the provider's: it happens on its own once traffic stops
+ * and the next request resumes it, so `pause` and `start` are no-ops for such a host.
+ */
+export const CloudPauseKindSchema = z.enum(["stop", "standby"]);
+export type CloudPauseKind = z.infer<typeof CloudPauseKindSchema>;
+
+/**
+ * How this Mac reaches the host's realm-server.
+ *   - `tailnet` — `realm serve --tailscale` on the host; the Mac dials its tailnet name. No port open.
+ *   - `preview` — an HTTPS URL the provider serves in front of a port in the sandbox (blaxel). The
+ *     provider terminates TLS, so Realm's access token is the only lock on it.
+ */
+export const CloudHostEndpointSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("tailnet"), hostname: z.string().min(1), port: z.number().int().min(1).max(65535) }),
+  z.object({ kind: z.literal("preview"), url: z.string().url() }),
+]);
+export type CloudHostEndpoint = z.infer<typeof CloudHostEndpointSchema>;
+
+/** The regions Blaxel offers self-service sandboxes in (docs.blaxel.ai/Infrastructure/Regions). */
+export const BLAXEL_REGIONS = ["us-pdx-1", "us-was-1", "eu-lon-1", "eu-fra-1"] as const;
+
+/** Sandbox memory sizes in MB that Realm offers. Blaxel gives a sandbox one CPU for every 2 GB. */
+export const BLAXEL_MEMORY_MB = [2048, 4096, 8192, 16384, 32768] as const;
+
+/** Blaxel's public sandbox images (docs.blaxel.ai/Sandboxes/Templates). Any other image the workspace
+ *  can pull, one built with `bl deploy` included, is typed in instead. */
+export const BLAXEL_IMAGES = [
+  "blaxel/base-image:latest", "blaxel/py-app:latest", "blaxel/ts-app:latest", "blaxel/node:latest",
+  "blaxel/claude-code:latest", "blaxel/codex:latest", "blaxel/nextjs:latest", "blaxel/vite:latest",
+  "blaxel/astro:latest", "blaxel/expo:latest", "blaxel/chromium:latest", "blaxel/lightpanda:latest",
+  "blaxel/playwright-chromium:latest", "blaxel/playwright-firefox:latest", "blaxel/docker-in-sandbox:latest",
+  "blaxel/xfce-vnc:latest", "blaxel/cua-xfce:latest", "blaxel/jupyter-notebook:latest",
+  "blaxel/jupyter-server:latest", "blaxel/benchmark:latest",
+] as const;
+
+/** Ports a sandbox cannot declare: 80, 443 and 8080 are Blaxel's own, and realm serve listens on 8787. */
+export const BLAXEL_RESERVED_PORTS = [80, 443, 8080, 8787] as const;
+
+/** A Blaxel duration: a whole number of seconds, minutes, hours, days or weeks ("30m", "7d"). */
+const BlaxelDurationSchema = z.string().regex(/^[1-9]\d*[smhdw]$/, "a duration such as 30m, 24h or 7d");
+
+/**
+ * Everything about a Blaxel sandbox besides its region, memory and volume size, which are the spec's
+ * own `region`, `size` and `diskGb`. Each field defaults to what Realm made before the options
+ * existed, so a spec with no `blaxel` at all makes the same sandbox it always did.
+ *
+ * The three expiry fields become Blaxel expiration policies (`ttl-max-age`, `ttl-idle`, `date`), and
+ * each deletes the sandbox when it comes due. Its volume is a separate resource and stays.
+ *
+ * Variable values are sent to Blaxel at create and never kept: a stored spec has only their names.
+ */
+export const BlaxelSandboxOptionsSchema = z.object({
+  image: z.string().trim().min(1).default("blaxel/base-image:latest"),
+  /** What Blaxel's console shows instead of the sandbox's name. */
+  displayName: z.string().max(63).nullable().default(null),
+  labels: z.record(z.string()).default({}),
+  /** Ports besides realm serve's, reachable through the sandbox API. */
+  ports: z.array(z.object({
+    target: z.number().int().min(1).max(65535),
+    protocol: z.enum(["HTTP", "TCP", "UDP", "TLS"]).default("HTTP"),
+  })).default([]),
+  envs: z.array(z.object({
+    name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "letters, digits and underscores, not starting with a digit"),
+    value: z.string().optional(),
+    secret: z.boolean().default(false),
+  })).default([]),
+  /** Delete this long after it was made. */
+  maxAge: BlaxelDurationSchema.nullable().default(null),
+  /** Delete after this long with no standby or wake. A sandbox busy the whole time counts as idle. */
+  idleDelete: BlaxelDurationSchema.nullable().default(null),
+  /** Delete at this moment, ISO 8601. */
+  deleteAt: z.string().datetime({ offset: true }).nullable().default(null),
+  /** Seconds the sandbox keeps running after Blaxel's standby signal before it is frozen. */
+  standbyGraceSeconds: z.number().int().nonnegative().default(0),
+}).superRefine((o, ctx) => {
+  const ports = o.ports.map((p) => p.target);
+  ports.forEach((port, i) => {
+    if ((BLAXEL_RESERVED_PORTS as readonly number[]).includes(port)) {
+      ctx.addIssue({ code: "custom", path: ["ports", i, "target"], message: `Port ${port} is taken by Blaxel or realm serve` });
+    } else if (ports.indexOf(port) !== i) {
+      ctx.addIssue({ code: "custom", path: ["ports", i, "target"], message: `Port ${port} is listed twice` });
+    }
+  });
+  const names = o.envs.map((e) => e.name);
+  names.forEach((name, i) => {
+    if (names.indexOf(name) !== i) ctx.addIssue({ code: "custom", path: ["envs", i, "name"], message: `${name} is listed twice` });
+  });
+});
+export type BlaxelSandboxOptions = z.infer<typeof BlaxelSandboxOptionsSchema>;
+
+/** What a host is made as. `size` is the provider's own word (`e2-standard-4`, `m7i.xlarge`, a Blaxel
+ *  memory in MB as a string) because a size translated between providers is a size nobody asked for. */
+export const CloudHostSpecSchema = z.object({
+  provider: CloudProviderIdSchema,
+  region: z.string().min(1),
+  size: z.string().min(1),
+  diskGb: z.number().int().positive(),
+  /** Minutes with no turn running before a `stop` host stops itself. Null leaves it running. */
+  idleStopMinutes: z.number().int().positive().nullable(),
+  /** Spot or preemptible capacity, where the provider has it. A reclaim kills the turn in flight. */
+  spot: z.boolean().default(false),
+  /** A Blaxel sandbox's other options. Absent means every default. */
+  blaxel: BlaxelSandboxOptionsSchema.optional(),
+});
+export type CloudHostSpec = z.infer<typeof CloudHostSpecSchema>;
+
+/** What a new host is made as unless the user picks otherwise: a 4 vCPU / 16 GB VM with a 100 GB disk
+ *  that stops after 30 idle minutes, or an 8 GB Blaxel sandbox with a 50 GB volume, which pauses by
+ *  itself. Spot is opt-in everywhere. */
+export const DEFAULT_CLOUD_HOST_SPECS = {
+  gcp: { provider: "gcp", region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 30, spot: false },
+  aws: { provider: "aws", region: "us-east-1", size: "m7g.xlarge", diskGb: 100, idleStopMinutes: 30, spot: false },
+  blaxel: { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 50, idleStopMinutes: null, spot: false },
+} as const satisfies Record<Exclude<CloudProviderId, "azure">, CloudHostSpec>;
+
+/** Blaxel list prices, USD (blaxel.ai/pricing, Dec 4 2026). Compute is billed per GB of memory per
+ *  active second, CPU scaling with it; standby compute is free, its memory snapshot is not. */
+const BLAXEL_PER_GB_SECOND = 0.0000115;
+const BLAXEL_VOLUME_PER_GB_MONTH = 0.12;
+const BLAXEL_SNAPSHOT_PER_GB_MONTH = 0.20;
+
+/** What a Blaxel sandbox of this memory (MB, as the spec's `size`) and volume costs, or null for a
+ *  size that is not a number of MB. Shared so the create sheet can price a choice as it is made. */
+export function blaxelEstimate(spec: Pick<CloudHostSpec, "size" | "diskGb">): CloudEstimate | null {
+  const memoryGb = Number(spec.size) / 1024;
+  if (!(memoryGb > 0)) return null;
+  const round = (n: number) => Math.round(n * 10_000) / 10_000;
+  return {
+    runningPerHour: round(BLAXEL_PER_GB_SECOND * 3600 * memoryGb),
+    pausedPerMonth: round(BLAXEL_VOLUME_PER_GB_MONTH * spec.diskGb + BLAXEL_SNAPSHOT_PER_GB_MONTH * memoryGb),
+    source: "Blaxel list price, Dec 2026",
+  };
+}
+
+export const CloudHostSchema = z.object({
+  id: z.string(),
+  provider: CloudProviderIdSchema,
+  /** Null once the space it was made for is deleted: the host still exists and still bills. */
+  spaceId: z.string().nullable(),
+  name: z.string(),
+  region: z.string(),
+  spec: CloudHostSpecSchema,
+  /** The provider's id for it — instance name, instance id, sandbox name. Null until create returns. */
+  providerRef: z.string().nullable(),
+  endpoint: CloudHostEndpointSchema.nullable(),
+  realmVersion: z.string().nullable(),
+  lastState: CloudHostStateSchema,
+  lastStateAt: z.number().nullable(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+});
+export type CloudHost = z.infer<typeof CloudHostSchema>;
+
+/** The account a provider is signed in as, read from the user's own CLI sign-in and never written. */
+export const CloudAccountSchema = z.object({
+  provider: CloudProviderIdSchema,
+  /** A GCP project, an AWS account id and profile, a Blaxel workspace. */
+  label: z.string(),
+  regions: z.array(z.string()),
+});
+export type CloudAccount = z.infer<typeof CloudAccountSchema>;
+
+/** List prices for a spec, in USD. `pausedPerMonth` is what a paused host still costs: the disk, or a
+ *  Blaxel volume and standby snapshot. `source` says where the numbers came from and when. */
+export const CloudEstimateSchema = z.object({
+  runningPerHour: z.number().nonnegative(),
+  pausedPerMonth: z.number().nonnegative(),
+  source: z.string(),
+});
+export type CloudEstimate = z.infer<typeof CloudEstimateSchema>;
+
+/** A Google Cloud billing account as gcloud lists it. `id` is the bare id, without `billingAccounts/`. */
+export const GcpBillingAccountSchema = z.object({ id: z.string(), name: z.string(), open: z.boolean() });
+export type GcpBillingAccount = z.infer<typeof GcpBillingAccountSchema>;
+
+/** What Settings shows about cloud machines. For GCP: the gcloud account (null with `problem` saying
+ *  why), the billing accounts it can see and the projects billed to the chosen one, the user's two
+ *  picks, and the shape and price a new machine would have. */
+export const CloudStatusSchema = z.object({
+  gcp: z.object({
+    account: z.string().nullable(),
+    problem: z.string().nullable(),
+    billingAccounts: z.array(GcpBillingAccountSchema),
+    billingAccount: z.string().nullable(),
+    projects: z.array(z.string()),
+    project: z.string().nullable(),
+    spec: CloudHostSpecSchema,
+    estimate: CloudEstimateSchema,
+    /** Realm holds a key of its own for this provider in the Keychain, which Disconnect deletes.
+     *  Separate from the CLI sign-in above, which stays whatever Disconnect does. */
+    realmKey: z.boolean().default(false),
+  }),
+  /** The workspace the bl CLI is signed in to (null with `problem` saying why), and the shape and
+   *  price a new sandbox would have. */
+  blaxel: z.object({
+    workspace: z.string().nullable(),
+    problem: z.string().nullable(),
+    spec: CloudHostSpecSchema,
+    estimate: CloudEstimateSchema,
+    realmKey: z.boolean().default(false),
+  }),
+  /** The account id the aws CLI is signed in to (null with `problem` saying why), and the shape and
+   *  price a new instance would have. Null unless the server runs with REALM_AWS_HOSTS=1. */
+  aws: z.object({
+    account: z.string().nullable(),
+    problem: z.string().nullable(),
+    spec: CloudHostSpecSchema,
+    estimate: CloudEstimateSchema,
+    realmKey: z.boolean().default(false),
+  }).nullable(),
+  hosts: z.array(CloudHostSchema),
+});
+export type CloudStatus = z.infer<typeof CloudStatusSchema>;

@@ -57,6 +57,9 @@ export const PLAN_LIMITS_UNAVAILABLE = [
 export const PlanLimitsUnavailableSchema = z.enum(PLAN_LIMITS_UNAVAILABLE);
 export type PlanLimitsUnavailable = z.infer<typeof PlanLimitsUnavailableSchema>;
 
+export const PlanAccountSchema = z.object({ id: z.string().min(1), email: z.string().nullable() });
+export type PlanAccount = z.infer<typeof PlanAccountSchema>;
+
 export const PlanLimitsSchema = z.object({
   agentKind: z.string().min(1),
   /** The provider's word for the tier, verbatim (`pro`, `max`, `team`, `enterprise`). Kept raw and
@@ -75,6 +78,10 @@ export const PlanLimitsSchema = z.object({
   detail: z.string().nullable(),
   /** When this was last heard. A stale panel says how stale rather than looking current. */
   ts: z.number(),
+  /** The login the reading belongs to, where one engine can run on several and each has a quota of
+   *  its own: Codex's ChatGPT account (a workspace and a personal account are two), with the email
+   *  its login carries once Realm has read one. Absent for a kind that reports for one account. */
+  account: PlanAccountSchema.nullable().optional(),
 });
 export type PlanLimits = z.infer<typeof PlanLimitsSchema>;
 

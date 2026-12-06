@@ -405,9 +405,11 @@ interface Window {
       search(id: string, query: string): Promise<string | null>;
       historyMenu(id: string, dir: "back" | "forward", at: { x: number; y: number }): Promise<void>;
       /** Arms the element picker. See `BrowserHostBridge` for the promise's lifetime. */
-      pickElement(id: string, accent?: string, design?: import("@realm/contracts").DesignTheme): Promise<import("@realm/contracts").BrowserPickedElement | null>;
+      pickElement(id: string, accent?: string, design?: import("@realm/contracts").DesignTheme, model?: string): Promise<import("@realm/contracts").BrowserPickedElement | null>;
       cancelPick(id: string): Promise<void>;
-      setDesignPending(id: string, pending: boolean): Promise<void>;
+      setDesignPending(id: string, pending: import("@realm/contracts").DesignPending | null): Promise<void>;
+      waitDesignAsk(id: string): Promise<import("@realm/contracts").DesignAsk | null>;
+      designEdit(id: string, selector: string, edits: import("@realm/contracts").DesignEdit[]): Promise<boolean>;
       /** Plan 26 W7d: annotate — pending until Send in the page's toolbar, or the session ends. */
       annotate(id: string, accent?: string, dir?: string | null): Promise<import("@realm/contracts").BrowserAnnotateResult>;
       cancelAnnotate(id: string): Promise<void>;
@@ -439,8 +441,10 @@ interface Window {
       onDevTools(cb: (m: { browserId: string; open: boolean }) => void): () => void;
       zoom(id: string, step: "in" | "out" | "reset" | null): Promise<number>;
       print(id: string): Promise<void>;
+      setMuted(id: string, muted: boolean): Promise<void>;
       setDevice(id: string, preset: "phone" | "tablet" | "desktop" | null): Promise<void>;
       screenshot(id: string, dir: string): Promise<import("@realm/contracts").BrowserScreenshotSaved>;
+      still(id: string): Promise<string | null>;
       /** Clears the PANE's profile's partition, after main asks; answers whose it was. */
       clearData(id: string): Promise<{ cleared: boolean; profileId: string | null }>;
       /** Copy the page's site's cookies into another profile's partition. */
@@ -539,7 +543,9 @@ interface BrowserViewState { id: string; url: string; title: string; loading: bo
   /** The page did not load — main's `PageLoad` — and the pane draws its error page in the view's place. */
   error: import("@realm/contracts").BrowserLoadError | null;
   /** The view has a document of its own to show; until then the pane shows its own ground. */
-  ready: boolean }
+  ready: boolean;
+  /** The page is making sound, and whether its tab is muted. */
+  audible: boolean; muted: boolean }
 
 /**
  * noVNC ships no types (Plan 25 W3). Declared here rather than pulled from DefinitelyTyped, which

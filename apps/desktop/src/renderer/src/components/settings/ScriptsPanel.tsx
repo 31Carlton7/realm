@@ -65,38 +65,37 @@ export function ScriptsPanel({ spaceId }: { spaceId: string }) {
   const reorder = (ids: string[]) => run(async () => { await reorderScripts(spaceId, ids); });
 
   return (
-    <div className="form settings-panel">
-      <div className="field">
-        <span>Scripts in this space</span>
-        {!scripts ? <p className="env-empty">Loading…</p> : scripts.length === 0 ? (
-          <p className="env-empty">
-            No scripts yet. A script is a command you run here often — <code>pnpm test</code>,
-            {" "}<code>make dev</code> — kept with this space and started in a terminal beside your sessions.
-          </p>
-        ) : (
-          <ul className="settings-list">
-            {scripts.map((script, i) => (
-              <ScriptRow key={script.id} script={script} spaceName={space?.name ?? "this space"}
-                rules={rules} first={i === 0} last={i === scripts.length - 1}
-                onEdit={() => setEditing(draftFrom(script))}
-                onRemove={() => setRemoving(script)}
-                onMove={(by) => { const ids = reorderedIds(scripts, i, by); if (ids) reorder(ids); }} />
-            ))}
-          </ul>
-        )}
-        <div className="form-actions" style={{ justifyContent: "flex-start" }}>
-          <button type="button" className="btn" onClick={() => setEditing(emptyDraft())}>
-            <Icon name="add" size={14} /> Add script
+    <div className="space-scripts">
+      {!scripts ? <p className="sf-lede-note">Loading…</p> : (
+        <div className="sf-card group">
+          {scripts.length === 0 ? (
+            <div className="sf-row sf-set">
+              <span className="sp-tile32"><Icon name="terminal" size={16} /></span>
+              <div className="txt">
+                <div className="lbl">No scripts yet</div>
+                <div className="cap space-wrap">A command you run here often, like <code>pnpm test</code> or <code>make dev</code>, kept with this space and started in a terminal beside your sessions.</div>
+              </div>
+            </div>
+          ) : scripts.map((script, i) => (
+            <ScriptRow key={script.id} script={script} spaceName={space?.name ?? "this space"}
+              rules={rules} first={i === 0} last={i === scripts.length - 1}
+              onEdit={() => setEditing(draftFrom(script))}
+              onRemove={() => setRemoving(script)}
+              onMove={(by) => { const ids = reorderedIds(scripts, i, by); if (ids) reorder(ids); }} />
+          ))}
+          <button type="button" className="sf-row sf-set space-add-row" onClick={() => setEditing(emptyDraft())}>
+            <span className="sp-tile32"><Icon name="add" size={16} /></span>
+            <div className="txt"><div className="lbl">Add script</div></div>
           </button>
         </div>
-        {/* One sentence, and it carries the fact neither the row nor its controls can: the key is not
-            here. Saying it once under the list beats a "no key" on every row that has none. */}
-        <p className="settings-hint">
-          Each one runs in a terminal in this space. To put a script on a key, copy its command id from
-          the row's ⋯ menu into a rule in your <code>keybindings.json</code>; Settings shows where that
-          file is.
-        </p>
-      </div>
+      )}
+      {/* One sentence, and it carries the fact neither the row nor its controls can: the key is not
+          here. Saying it once under the list beats a "no key" on every row that has none. */}
+      <p className="sf-lede-note">
+        Each one runs in a terminal in this space. To put a script on a key, copy its command id from
+        the row's ⋯ menu into a rule in your <code>keybindings.json</code>; Settings shows where that
+        file is.
+      </p>
 
       {/* A modal, on McpSection's reasoning: adding a script is a thing you start and finish, and a
           form that unfolds in place moves every row under it by a few hundred pixels. */}
@@ -147,26 +146,29 @@ function ScriptRow({ script, spaceName, rules, first, last, onEdit, onRemove, on
   const press = () => run(async () => { setRefused(!(await runScriptCommand(commandId))); });
 
   return (
-    <li className="settings-row">
-      <div className="settings-row-main">
-        <span className="settings-row-name">{script.name}</span>
-        {/* Mono, and deliberately: a column of chords down a list is an aligned comparison, which is
-            the one place fixed advance widths help rather than hurt. */}
-        {chords.map((chord) => (
-          <kbd key={chord} className="chip-base settings-chip" title={`${displayKeyChord(chord)} runs this script`}>{displayKeyChord(chord)}</kbd>
-        ))}
-        <span className="settings-row-desc">
+    <div className="sf-row sf-set">
+      <span className="sp-tile32"><Icon name="terminal" size={16} /></span>
+      <div className="txt">
+        <div className="lbl">
+          <b>{script.name}</b>
+          {/* Mono, and deliberately: a column of chords down a list is an aligned comparison, which is
+              the one place fixed advance widths help rather than hurt. */}
+          {chords.map((chord) => (
+            <kbd key={chord} className="chip-base settings-chip" title={`${displayKeyChord(chord)} runs this script`}>{displayKeyChord(chord)}</kbd>
+          ))}
+        </div>
+        <div className="cap">
           <code className="env-path">{script.command}</code>
           {script.cwd !== null && <> in <code className="env-path">{script.cwd}</code></>}
-        </span>
+        </div>
         {refused && (
           <span className="settings-row-problem" role="status">
             <Icon name="alert" size={12} /> Realm runs a script in the space you are in. Open {spaceName} first.
           </span>
         )}
       </div>
-      <button type="button" className="btn-quiet" onClick={press} aria-label={`Run ${script.name}`}>
-        <Icon name="play" size={12} /> Run
+      <button type="button" className="sf-btn secondary sm" onClick={press} aria-label={`Run ${script.name}`}>
+        <Icon className="sf-glyph space-run-glyph" name="play" size={16} />Run
       </button>
       <button ref={menuBtn} type="button" className="icon-btn" aria-haspopup="menu" aria-expanded={menuOpen}
         aria-label={`More for ${script.name}`} onClick={() => setMenuOpen((v) => !v)}>
@@ -185,7 +187,7 @@ function ScriptRow({ script, spaceName, rules, first, last, onEdit, onRemove, on
             { label: "Remove…", icon: <Icon name="trash" size={14} />, danger: true, onSelect: onRemove },
           ]} />
       )}
-    </li>
+    </div>
   );
 }
 

@@ -10,7 +10,7 @@
  *   2. Open: the agent's two accounts as rows of one kind on one edge, the current one ticked, and
  *      Add account last. The default account carries the email its CLI is signed in as.
  *   3. Signing in: Add account's sign-in, held at the CLI's prompt for a code.
- *   4. The same sign-in as Settings ▸ Engines follows it, on the Claude card.
+ *   4. The same sign-in as Settings ▸ Engines follows it, in Claude's sheet.
  * Every capture is taken dark and light.
  *
  * The renderer is served over http (LIVE_HTTP_PORT), because the squircle paint worklet does not load
@@ -26,7 +26,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -103,20 +103,6 @@ function rpc(port, token) {
     }),
     close: () => s.ws.close(),
   };
-}
-
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) {
-      // Only a process started for THIS scratch home: the owner's daemon never shares these ports,
-      // but a guess by port alone is how a sweep once killed someone else's run.
-      let cmd = "";
-      try { cmd = execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" }); } catch { continue; }
-      if (cmd.includes(scratch)) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
-    }
-  } catch { /* nothing listening */ }
 }
 
 const HELPERS = `
@@ -314,9 +300,11 @@ async function main() {
   await evalIn(c, `(window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", metaKey: true, bubbles: true })), true)`);
   await until(() => evalIn(c, `!!__live.q('.settings-page-pane, .settings-page')`), 8_000, "settings");
   await evalIn(c, `(() => { const t = __live.qa('label, [role=radio], button').find((x) => x.textContent.trim() === 'Engines'); t?.click(); return true; })()`);
-  await until(() => evalIn(c, `!!__live.q('.engine-accounts .account-signin')`), 10_000, "engine card sign-in");
-  await evalIn(c, `(() => { const card = __live.q('.engine-accounts').closest('.engine-card'); card.setAttribute('data-live-shot', ''); card.scrollIntoView({ block: 'center' }); return true; })()`);
-  await shots(c, "4-engines-signing-in", ".engine-card[data-live-shot]", 16);
+  await until(() => evalIn(c, `!!__live.q('.sp-engine[data-setting="engine:claude"] .sp-engine-open')`), 10_000, "Claude's tile");
+  await evalIn(c, `__live.click(__live.q('.sp-engine[data-setting="engine:claude"] .sp-engine-open'))`);
+  await until(() => evalIn(c, `!!__live.q('.engine-accounts .account-signin')`), 10_000, "engine sheet sign-in");
+  await evalIn(c, `(() => { const card = __live.q('.engine-accounts').closest('.sp-engine-card'); card.setAttribute('data-live-shot', ''); card.scrollIntoView({ block: 'center' }); return true; })()`);
+  await shots(c, "4-engines-signing-in", ".sp-engine-card[data-live-shot]", 16);
   await evalIn(c, `__live.click(__live.button('Cancel', __live.q('.engine-accounts .account-signin')))`);
   await until(() => evalIn(c, `!__live.q('.engine-accounts .account-signin')`), 10_000, "sign-in cancelled");
   c.close();
@@ -332,6 +320,6 @@ main()
     try { electron?.kill("SIGKILL"); } catch { /* gone */ }
     await stopDaemons(home);
     web?.kill("SIGKILL");
-    killPort(SERVER_PORT); killPort(CDP_PORT);
+    reapPort(SERVER_PORT); reapPort(CDP_PORT);
     process.exit(process.exitCode ?? 0);
   });

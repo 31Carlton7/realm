@@ -36,7 +36,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 /** A window this script starts from the background opens behind whatever is in front, and Chromium
@@ -146,15 +146,6 @@ function rpc(port, token, onEvent) {
     }),
     close: () => ws.close(),
   };
-}
-
-/** Whatever is listening on a port this script started. Never a name match. */
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
 }
 
 /* ── The fixtures ─────────────────────────────────────────────────────────────────────────────── */
@@ -419,7 +410,7 @@ async function shutDown() {
   electron = null;
   await sleep(500);
   daemonPids.push(...(await stopDaemons(home, daemonPids)));
-  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) reapPort(p);
 }
 
 async function main() {
@@ -644,7 +635,6 @@ async function main() {
 async function teardown() {
   await shutDown().catch(() => {});
   for (const s of servers) await new Promise((r) => s.close(() => r()));
-  for (const p of [SITE_PORT, CLOSED_PORT, TLS_PORT]) killPort(p);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 

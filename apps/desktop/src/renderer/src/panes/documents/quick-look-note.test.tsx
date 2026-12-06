@@ -26,12 +26,4 @@ describe("the note under a Quick Look render", () => {
     await screen.findByAltText("Preview of report.docx");
     expect(screen.getByText(/the text cannot be selected/)).toBeTruthy();
   });
-
-  it("says nothing under a picture, which has no text and no pages", async () => {
-    // THE MUTANT: drop the picture test from the note's condition. A screenshot then sits over a
-    // line saying its text cannot be selected and it may show only its first page.
-    mount("shots/gradient.png");
-    await screen.findByAltText("Preview of gradient.png");
-    expect(screen.queryByText(/the text cannot be selected/)).toBeNull();
-  });
 });

@@ -26,6 +26,9 @@ script that does otherwise.
 - `launchLiveApp({ name, env, inspect, rendererUrl })` does the whole boot: a scratch home, free
   ports, quiet mode, CDP to the page (`app.page`) and, with `inspect`, to main (`app.main`).
   `app.stop()` tears it all down.
+- The app never gets the `REALM_HOME` the script inherited, which in an agent's shell is the owner's.
+  `launchLiveApp` refuses the owner's `~/Realm` in `env`, and `spawnLiveElectron` swaps it for a
+  scratch home and says so. A home the check seeded itself goes in `env.REALM_HOME`.
 - `spawnLiveElectron(args, options)` is a drop-in for `spawn(electronBin, args, options)`, for a
   script with its own wrapper.
 - A `*-live.cjs` requires `./lib/quiet-electron.cjs` first. It constructs windows with
@@ -44,6 +47,11 @@ How quiet mode works, and what it records instead of showing (`quietWindowsLog`)
 - The calendar is never read. The launcher points `REALM_MEETINGWATCH_BIN` at a stand-in that
   says access was never asked for, on the seen paths too. A check of the helper itself passes its
   own (`meeting-watch-live.mjs`).
+- The machine is called "MacBook Pro" (`REALM_MACHINE_NAME`), because captures are posted and the
+  real ComputerName names its owner. A check that wants another name passes its own.
+- A script kills by port only with `reapPort`, which leaves alone any port that somebody held before
+  the run took it. `spawnLiveElectron` takes the app's ports; take any other with `claimPorts`
+  before starting what listens on it.
 - `Page.captureScreenshot` is the DOM only. For a native pane, capture the view's own
   `webContents.capturePage()` through `app.main`.
 

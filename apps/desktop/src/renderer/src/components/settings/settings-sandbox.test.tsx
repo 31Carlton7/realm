@@ -41,13 +41,13 @@ describe("the sandbox panel", () => {
     await waitFor(() => expect(api.calls).toContain("setSandbox:s1:workspace-write/net"));
   });
 
-  it("draws Network's checkbox in the app's checkbox skin, on the box and not on the words beside it", async () => {
-    // THE MUTANT: `.checkbox` back on the label, which draws the whole label as a 16px square with
-    // "Allow network access" spilling out of it over the hint below.
+  it("draws Network as the app's switch, on the control and not on the words beside it", async () => {
+    // THE MUTANT: `.switch` on the label, which draws the whole row as a pill with
+    // "Allow network access" spilling out of it.
     await mount(state({ prefs: { posture: "workspace-write", network: true }, inherited: false }));
-    const box = screen.getByRole("checkbox", { name: /Allow network access/ });
-    expect(box).toHaveClass("checkbox");
-    expect(box.closest("label")).not.toHaveClass("checkbox");
+    const box = screen.getByRole("switch", { name: /Allow network access/ });
+    expect(box).toHaveClass("switch");
+    expect(box.closest("label")).not.toHaveClass("switch");
   });
 
   it("clears the override back to the default", async () => {

@@ -49,7 +49,9 @@ export function leadStar(size: number): { d: string; soften: number; cut: number
  * beside it.
  *
  * `size` is the rendered square in px (16 in a row, 24 in a head, 64 in the maker), and the eyes are
- * laid on that size's pixel grid. Give it a `title` where nothing beside it names the teammate; leave
+ * laid on that size's pixel grid. Every stroke width is an inline style, not an attribute: each is in
+ * the 64-unit square, and chrome that sets every glyph's stroke to its 24-unit weight would otherwise
+ * thin the eyes to a quarter. Give it a `title` where nothing beside it names the teammate; leave
  * it out beside the name, where it is decoration.
  */
 export function TeammateIcon({ icon, size, lead = false, title, className }: {
@@ -70,7 +72,7 @@ export function TeammateIcon({ icon, size, lead = false, title, className }: {
       {lead && (
         <mask id={mask} maskUnits="userSpaceOnUse" x="-8" y="-8" width="80" height="80">
           <rect x="-8" y="-8" width="80" height="80" fill="#fff" />
-          <path d={star.d} fill="#000" stroke="#000" strokeWidth={star.cut} strokeLinejoin="round" />
+          <path d={star.d} fill="#000" stroke="#000" strokeLinejoin="round" style={{ strokeWidth: star.cut }} />
         </mask>
       )}
       <g mask={lead ? `url(#${mask})` : undefined}>
@@ -79,12 +81,12 @@ export function TeammateIcon({ icon, size, lead = false, title, className }: {
             ? <circle key={i} cx={p.circle[0]} cy={p.circle[1]} r={p.circle[2]} />
             : <path key={i} d={p.d} />))}
         </g>
-        <path d={eyes.d} fill="none" strokeWidth={eyes.width} strokeLinecap="round"
-          style={{ stroke: bothFaces((face) => EYE_OKLCH[face]) }} />
+        <path d={eyes.d} fill="none" strokeLinecap="round"
+          style={{ stroke: bothFaces((face) => EYE_OKLCH[face]), strokeWidth: eyes.width }} />
       </g>
       {lead && (
-        <path d={star.d} strokeLinejoin="round" strokeWidth={star.soften}
-          style={{ fill: bothFaces((face) => BADGE_OKLCH[face]), stroke: bothFaces((face) => BADGE_OKLCH[face]) }} />
+        <path d={star.d} strokeLinejoin="round"
+          style={{ fill: bothFaces((face) => BADGE_OKLCH[face]), stroke: bothFaces((face) => BADGE_OKLCH[face]), strokeWidth: star.soften }} />
       )}
     </svg>
   );

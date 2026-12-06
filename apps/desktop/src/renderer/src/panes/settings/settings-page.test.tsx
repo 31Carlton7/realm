@@ -81,7 +81,7 @@ describe("the Settings page (Plan 12 W6)", () => {
     const { store } = await mount();
     act(() => { store.getState().openSettingsPage("signins"); });
     expect(screen.getByRole("radio", { name: "Passwords" })).toBeChecked();
-    expect(await screen.findByText("Saved passwords")).toBeInTheDocument();
+    expect(await screen.findByRole("searchbox", { name: "Search saved passwords" })).toBeInTheDocument();
     // …and a click on the rail is what moves it from there.
     fireEvent.click(screen.getByRole("radio", { name: "Keys" }));
     expect(store.getState().settingsPageTab).toBe("keys");
@@ -93,6 +93,13 @@ describe("Engines tab", () => {
     const mounted = await mount(overrides);
     fireEvent.click(screen.getByRole("radio", { name: "Engines" }));
     return mounted;
+  };
+  /** An engine's tile opens its sheet, which holds the commands, the reasons and the accounts. */
+  const open = async (name: RegExp) => {
+    const tile = await screen.findByRole("listitem", { name });
+    fireEvent.click(within(tile).getByRole("button"));
+    const sheet = screen.getByRole("dialog");
+    return { tile, sheet };
   };
 
   it("mounting rides both caches; Check for updates FORCES both (the named mutant: a cached answer shown as fresh)", async () => {
@@ -119,7 +126,8 @@ describe("Engines tab", () => {
     });
     await waitFor(() => expect(api.calls).toContain("cliStatus:false"));
     expect(api.calls.some((c) => c.startsWith("runCli:"))).toBe(false);
-    // And the offer is on screen, command first.
+    // And the offer is in the engine's sheet, command first.
+    await open(/^Codex:/);
     expect(screen.getByText("npm install -g @openai/codex@0.153.4")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Update to v0.153.4" })).toBeInTheDocument();
   });
@@ -133,9 +141,9 @@ describe("Engines tab", () => {
     const claude = await screen.findByRole("listitem", { name: /Claude: Ready/ });
     expect(within(claude).getByText("v2.1.223")).toBeInTheDocument();
     expect(within(claude).queryByText(/Signed/)).toBeNull();
+    expect(within(screen.getByRole("listitem", { name: /Codex: Signed out/ })).getByText("v0.48.0")).toBeInTheDocument();
     // Codex: installed and explicitly signed out — with the LOGIN command, not the install one.
-    const codex = screen.getByRole("listitem", { name: /Codex: Signed out/ });
-    expect(within(codex).getByText("v0.48.0")).toBeInTheDocument();
+    const { sheet: codex } = await open(/Codex: Signed out/);
     expect(within(codex).getByText(AGENT_CLI_COMMANDS.codex.login!, { selector: ".install-cmd code" })).toBeInTheDocument();
     // The help text's command is set as code, never printed between literal backticks.
     const hint = [...codex.querySelectorAll(".settings-hint")].find((p) => p.textContent?.includes("codex login"))!;
@@ -143,17 +151,18 @@ describe("Engines tab", () => {
     expect(hint.textContent).not.toContain("`");
     expect(within(codex).queryByText(AGENT_CLI_COMMANDS.codex.install!)).toBeNull();
     // Cursor: missing — with the exact install command.
-    const cursor = screen.getByRole("listitem", { name: /Cursor: Not installed/ });
+    fireEvent.click(within(codex).getByRole("button", { name: "Close" }));
+    const { sheet: cursor } = await open(/Cursor: Not installed/);
     expect(within(cursor).getByText(AGENT_CLI_COMMANDS["acp:cursor"].install!)).toBeInTheDocument();
   });
 
   it("says why a CLI is missing in a sentence, never Node's errno", async () => {
     // THE MUTANT: the probe's "spawn cursor-agent ENOENT" printed as it came, under every missing engine.
     await engines();
-    const cursor = await screen.findByRole("listitem", { name: /Cursor: Not installed/ });
+    const { tile, sheet: cursor } = await open(/Cursor: Not installed/);
     expect(within(cursor).getByText("Realm found no cursor-agent command on this Mac.")).toBeInTheDocument();
-    const list = cursor.closest("ul")!;
-    expect(list.textContent).not.toMatch(/\bE[A-Z]{3,}\b|\bspawn\b|errno/);
+    expect(cursor.textContent).not.toMatch(/\bE[A-Z]{3,}\b|\bspawn\b|errno/);
+    expect(tile.closest("ul")!.textContent).not.toMatch(/\bE[A-Z]{3,}\b|\bspawn\b|errno/);
   });
 
   it("Gemini is offered again, ONCE, with the auth routes that still work named", async () => {
@@ -165,19 +174,20 @@ describe("Engines tab", () => {
     // Kills the regression this change actually caused: ENGINE_ORDER used to append Gemini by hand
     // AND derive from SELECTABLE_AGENT_KINDS, so re-offering it rendered the row twice.
     expect(rows).toHaveLength(1);
-    expect(within(rows[0]!).queryByText(/Not offered for new sessions/)).toBeNull();
+    const { sheet: gemini } = await open(/Gemini: Not installed/);
+    expect(within(gemini).queryByText(/Not offered for new sessions/)).toBeNull();
     // Gemini has NO login command, so the hint is the only thing that can tell the user what to do.
     // Kills the regression re-offering it caused: the hint used to hang off `!offered`, so an offered
     // Gemini would have shown "Not installed" and nothing else.
-    expect(within(rows[0]!).getByText(/no longer works on a personal account/)).toBeInTheDocument();
-    expect(within(rows[0]!).getByText(/Vertex AI/)).toBeInTheDocument();
+    expect(within(gemini).getByText(/no longer works on a personal account/)).toBeInTheDocument();
+    expect(within(gemini).getByText(/Vertex AI/)).toBeInTheDocument();
   });
 
   it("a ready agent carries no how-to-fix sentence — the hint is for blocked rows only", async () => {
     await engines();
     // opencode probes installed. Kills a mutation that drops the `isBlocked` guard and prints the
     // login hint on every row, which would tell a working agent to go and sign in.
-    const ok = await screen.findByRole("listitem", { name: /OpenCode: Ready/ });
+    const { sheet: ok } = await open(/OpenCode: Ready/);
     expect(within(ok).queryByText(/opencode auth login/)).toBeNull();
   });
 
@@ -186,7 +196,7 @@ describe("Engines tab", () => {
     const crashed = probe.map((r) => r.kind === "acp:opencode"
       ? { ...r, available: false, version: null, crashed: true, reason: "couldn't check: Command failed: opencode --version" } : r);
     await engines({ agentProbe: crashed });
-    const row = await screen.findByRole("listitem", { name: /OpenCode: Couldn't check/ });
+    const { sheet: row } = await open(/OpenCode: Couldn't check/);
     expect(within(row).getByText(/couldn't check: Command failed/)).toBeInTheDocument();
   });
 
@@ -194,7 +204,7 @@ describe("Engines tab", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     await engines();
-    const cursor = await screen.findByRole("listitem", { name: /Cursor: Not installed/ });
+    const { sheet: cursor } = await open(/Cursor: Not installed/);
     fireEvent.click(within(cursor).getByRole("button", { name: "Copy command" }));
     expect(writeText).toHaveBeenCalledTimes(1);
     const copied = writeText.mock.calls[0]![0] as string;
@@ -938,9 +948,9 @@ describe("Permissions tab (macOS TCC)", () => {
     return mounted;
   };
   const computerRow = (label: string) => {
-    const rows = [...document.querySelectorAll(".computer-access-field .settings-row")];
-    const row = rows.find((r) => r.querySelector(".settings-row-name")?.textContent === label);
-    if (!row) throw new Error(`no computer-control row "${label}" (have: ${rows.map((r) => r.querySelector(".settings-row-name")?.textContent).join(", ")})`);
+    const rows = [...document.querySelectorAll(".computer-access-field .sm-grant")];
+    const row = rows.find((r) => r.querySelector(".sm-name")?.textContent === label);
+    if (!row) throw new Error(`no computer-control row "${label}" (have: ${rows.map((r) => r.querySelector(".sm-name")?.textContent).join(", ")})`);
     return row as HTMLElement;
   };
 
@@ -1067,12 +1077,24 @@ describe("Sign-ins tab", () => {
     return r;
   }
 
+  /** Add password… and Import passwords… share the one "+" beside the search. */
+  function openAdd() {
+    fireEvent.click(screen.getByRole("button", { name: "Add or import passwords" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add password…" }));
+  }
+
+  /** A row's ⋯ menu, opened. */
+  function rowMenu(row: HTMLElement, name: string) {
+    fireEvent.click(within(row).getByRole("button", { name: `Actions for ${name}` }));
+    return screen.getByRole("menu", { name });
+  }
+
   /** The tab with the add-a-sign-in sheet open. The form is a MODAL now: composing a secret is a
    *  sequence you start and finish, not four fields sitting open in the middle of a page whether or
    *  not anyone is adding anything. */
   async function addForm(overrides: FakeData = {}) {
     const r = await signIns(overrides);
-    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
+    openAdd();
     return r;
   }
 
@@ -1080,7 +1102,9 @@ describe("Sign-ins tab", () => {
     await signIns({ credentials: [cred] });
     const row = await screen.findByRole("listitem", { name: "https://example.com: ada" });
     expect(within(row).getByText(/ada · Work/)).toBeInTheDocument();
-    expect(within(row).getByRole("button", { name: "Remove" })).toBeInTheDocument();
+    // One ⋯ per row: Show, Copy, Edit and Remove are in it rather than a row of buttons.
+    expect(within(row).getAllByRole("button")).toHaveLength(1);
+    expect(within(rowMenu(row, "https://example.com")).getByRole("menuitem", { name: "Remove" })).toBeInTheDocument();
   });
 
   describe("Show, Copy, search (Realm 2.3)", () => {
@@ -1109,6 +1133,36 @@ describe("Sign-ins tab", () => {
       fireEvent.change(screen.getByRole("searchbox", { name: "Search saved passwords" }), { target: { value: "example" } });
       expect(screen.queryByRole("listitem", { name: "https://other.org: bob" })).toBeNull();
       expect(screen.getByRole("listitem", { name: "https://example.com: ada" })).toBeInTheDocument();
+    });
+    it("finds a passkey and a keychain password from the same search (mutant: only Realm's own rows filtered)", async () => {
+      /* Ask 59: with one saved password and four from the keychain, a search for a keychain site said
+         nothing matched while the row sat further down the page, unfiltered. */
+      const kc: BrowserCredential = { ...cred, id: "kc_1", origin: "https://www.instagram.com", username: "versed", label: "" };
+      const kc2: BrowserCredential = { ...cred, id: "kc_2", origin: "https://news.ycombinator.com", username: "pg", label: "" };
+      realm.realm = { ...(saved ?? {}), credentials: { ...(saved?.credentials ?? {}),
+        keychainStatus: async () => ({ supported: true, enabled: true, count: 2, error: null }), keychainList: async () => [kc, kc2] } };
+      await signIns({ credentials: [cred], passkeys: [{ id: "pk-1", rpId: "github.com", userName: "ada@example.com", userDisplayName: "Ada", createdAt: 1, lastUsedAt: null }] });
+      // Folded until asked for, or until a search reaches into it.
+      expect(await screen.findByRole("button", { name: "Show 2 keychain passwords" })).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByLabelText("https://www.instagram.com: versed")).toBeNull();
+      const search = screen.getByRole("searchbox", { name: "Search saved passwords" });
+      fireEvent.change(search, { target: { value: "insta" } });
+      expect(screen.getByLabelText("https://www.instagram.com: versed")).toBeInTheDocument();
+      expect(screen.queryByLabelText("https://news.ycombinator.com: pg")).toBeNull();
+      fireEvent.change(search, { target: { value: "github" } });
+      const passkey = screen.getByRole("listitem", { name: "github.com: ada@example.com" });
+      expect(within(passkey).getByText("Passkey")).toBeInTheDocument();
+      expect(screen.queryByRole("listitem", { name: "https://example.com: ada" })).toBeNull();
+    });
+
+    it("puts Add and Import behind the one + beside the search", async () => {
+      realm.realm = { ...(saved ?? {}), credentials: { ...(saved?.credentials ?? {}), import: async () => ({ cancelled: true }) } };
+      await signIns();
+      await screen.findByText("No saved passwords yet");
+      expect(screen.queryByRole("button", { name: "Add password" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Add or import passwords" }));
+      const menu = screen.getByRole("menu", { name: "Add or import passwords" });
+      expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Add password…", "Import passwords…"]);
     });
   });
 
@@ -1188,7 +1242,7 @@ describe("Sign-ins tab", () => {
   it("saves a sign-in through a native password field, and clears it on success", async () => {
     const { api } = await signIns();
     await screen.findByText("No saved passwords yet");
-    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
+    openAdd();
 
     const password = screen.getByLabelText("Password");
     expect(password).toHaveAttribute("type", "password");
@@ -1202,7 +1256,7 @@ describe("Sign-ins tab", () => {
     // the fields were CLEARED rather than merely unmounted — a form that comes back holding the
     // password you just saved is the mutant this guards.
     await waitFor(() => expect(screen.queryByLabelText("Password")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
+    openAdd();
     expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Site address") as HTMLInputElement).value).toBe("");
     // The list re-reads from main rather than being patched locally with what was typed.
@@ -1221,7 +1275,7 @@ describe("Sign-ins tab", () => {
 
   it("a rejected save shows main's reason and KEEPS what was typed (mutant: the password cleared on failure)", async () => {
     const { api } = await signIns();
-    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
+    openAdd();
     api.credentialAdd = async () => { throw new Error('"nope" is not an http(s) address Realm can pin a sign-in to.'); };
 
     fireEvent.change(screen.getByLabelText("Site address"), { target: { value: "nope" } });
@@ -1326,13 +1380,14 @@ describe("Sign-ins tab", () => {
     expect(await screen.findByText(/Two-factor steps are not automated/)).toBeInTheDocument();
     // The origin rule lives beside the address field it constrains — a person needs it BEFORE
     // typing an address, not under the button that commits one.
-    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
+    openAdd();
     expect(screen.getByText(/never on a lookalike/)).toBeInTheDocument();
   });
 
   it("removing a sign-in goes through main and re-reads the list", async () => {
     const { api } = await signIns({ credentials: [cred] });
-    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    const row = await screen.findByRole("listitem", { name: "https://example.com: ada" });
+    fireEvent.click(within(rowMenu(row, "https://example.com")).getByRole("menuitem", { name: "Remove" }));
     await waitFor(() => expect(api.calls).toContain("credentialRemove:cred-1"));
     await screen.findByText("No saved passwords yet");
   });
@@ -1360,9 +1415,9 @@ describe("Sign-ins tab", () => {
   it("removing a passkey goes through main and re-reads the list", async () => {
     const { api } = await signIns({ passkeys: [pk] });
     const row = await screen.findByRole("listitem", { name: "github.com: ada@example.com" });
-    fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(rowMenu(row, "github.com")).getByRole("menuitem", { name: "Remove" }));
     await waitFor(() => expect(api.calls).toContain("passkeyRemove:pk-1"));
-    await screen.findByText("No passkeys yet");
+    await screen.findByText("No saved passwords yet");
   });
 
   it("states plainly that the passkeys in iCloud Keychain are out of reach, rather than letting a user wonder", async () => {
@@ -1388,7 +1443,7 @@ describe("Sign-ins tab", () => {
   it("a sign-in saved here is saved into the window's profile, and nobody else's", async () => {
     const { api } = await signIns();
     await screen.findByText("No saved passwords yet");
-    fireEvent.click(screen.getByRole("button", { name: "Add password" }));
+    openAdd();
     fireEvent.change(screen.getByLabelText("Site address"), { target: { value: "https://example.com" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "hunter2" } });
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
@@ -1399,7 +1454,7 @@ describe("Sign-ins tab", () => {
   it("Share with ▸ School COPIES the sign-in — the row stays, and the receipt says where it went", async () => {
     const { api } = await signIns({ credentials: [cred] });
     const row = await screen.findByRole("listitem", { name: "https://example.com: ada" });
-    fireEvent.click(within(row).getByRole("button", { name: "Share with…" }));
+    fireEvent.click(within(rowMenu(row, "https://example.com")).getByRole("menuitem", { name: /^Share the sign-in for https:\/\/example\.com with/ }));
     // The menu offers the OTHER profiles — never the one it is already in.
     const menu = screen.getByRole("menu", { name: "Share the sign-in for https://example.com with" });
     expect(within(menu).queryByRole("menuitem", { name: /Work/ })).toBeNull();
@@ -1414,7 +1469,7 @@ describe("Sign-ins tab", () => {
   it("Share with ▸ School copies a passkey too", async () => {
     const { api } = await signIns({ passkeys: [pk] });
     const row = await screen.findByRole("listitem", { name: "github.com: ada@example.com" });
-    fireEvent.click(within(row).getByRole("button", { name: "Share with…" }));
+    fireEvent.click(within(rowMenu(row, "github.com")).getByRole("menuitem", { name: /^Share the passkey for github\.com with/ }));
     fireEvent.click(within(screen.getByRole("menu", { name: "Share the passkey for github.com with" })).getByRole("menuitem", { name: /School/ }));
     await waitFor(() => expect(api.calls).toContain("passkeyShare:p1:pk-1:p2"));
     expect(await within(row).findByRole("status")).toHaveTextContent("Shared with School.");
@@ -1423,7 +1478,7 @@ describe("Sign-ins tab", () => {
   it("offers no Share button at all with one profile — there is nowhere to share into", async () => {
     await signIns({ credentials: [cred], profiles: [profile("p1", "Work")], spaces: [space("s1", "p1", "Versed")] });
     const row = await screen.findByRole("listitem", { name: "https://example.com: ada" });
-    expect(within(row).queryByRole("button", { name: "Share with…" })).toBeNull();
+    expect(within(rowMenu(row, "https://example.com")).queryByRole("menuitem", { name: /^Share/ })).toBeNull();
   });
 });
 
@@ -1468,6 +1523,17 @@ describe("Permissions tab — Apps on this Mac (the grantable half)", () => {
     await openPermissions();
     const granted = await screen.findByRole("listitem", { name: "Calendar: Granted" });
     expect(within(granted).queryAllByRole("button")).toEqual([]);
+  });
+
+  it("draws a grant in the success colour and puts the system's mark on Ask macOS", async () => {
+    await openPermissions();
+    const granted = await screen.findByRole("listitem", { name: "Calendar: Granted" });
+    expect(granted.querySelector('.tcc-state[data-state="granted"]')).not.toBeNull();
+    const asked = screen.getByRole("listitem", { name: "Mail: Not asked yet" });
+    const ask = within(asked).getByRole("button", { name: "Ask macOS" });
+    expect(ask.querySelector('svg[data-brand="apple"]')).not.toBeNull();
+    // Grouped cards: each group is a list named by its heading.
+    expect(screen.getByRole("list", { name: "App control (Automation)" })).toContainElement(asked);
   });
 
   it("Full Disk Access offers the drag, not a dialog macOS does not have", async () => {
@@ -1545,7 +1611,19 @@ describe("Permissions tab — Apps on this Mac (the grantable half)", () => {
     await openPermissions();
     const field = document.querySelector(".mac-access-field")!;
     await waitFor(() => expect(field.textContent).toContain("1 of 4 granted"));
-    expect(field.textContent).toContain("Reminders, Full Disk Access can't be asked for at all and stay for System Settings.");
+    expect(field.textContent).toContain("Reminders and Full Disk Access can't be asked for here; turn them on in System Settings.");
+  });
+
+  it.each([
+    [["Music"], "Music can't be asked for here; turn it on in System Settings."],
+    [["Music", "Notes", "Full Disk Access"], "Music, Notes and Full Disk Access can't be asked for here; turn them on in System Settings."],
+  ])("lists %j as a sentence", async (labels, sentence) => {
+    await openPermissions({ macAccess: {
+      cli: { present: true, path: "/opt/homebrew/bin/mac", version: "0.6.0" },
+      host: { name: "Realm", bundlePath: "/Applications/Realm.app", packaged: true },
+      rows: labels.map((label) => macRow(label, label, "data", "denied")),
+    } });
+    await waitFor(() => expect(document.querySelector(".mac-access-field")!.textContent).toContain(sentence));
   });
 
   it("a refusal mid-walk does not abandon the rest of it", async () => {

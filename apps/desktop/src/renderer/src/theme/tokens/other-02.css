@@ -280,10 +280,9 @@
  * laid on the picture's colour (the owner, 11-17, over Synth Coast: "the coloring isn't the same like
  * purplish coloring"). Its ground is the picture itself, blurred and taken toward black (light: toward
  * white) by one number, `--picture-dim`, inside the same backdrop filter, so the purple stays purple.
- * Clear (Settings ▸ Appearance) drops the blur and the dim and leaves the picture as it is. A bubble
- * of yours over the picture cannot reach it with a backdrop filter (the transcript is the edge
- * blur's backdrop root), and stands on the track's blur already, so it takes the dim as a veil of
- * pure black or white at the same share, which is the same brightness step. */
+ * A bubble of yours over the picture cannot reach it with a backdrop filter (the
+ * transcript is the edge blur's backdrop root), and stands on the track's blur already, so it takes
+ * the dim as a veil of pure black or white at the same share, which is the same brightness step. */
 :root {
   --prompter-lift-until: 92%;
   --prompter-alpha: min(100%, calc(40% + var(--pane-alpha) * 60 / 84));

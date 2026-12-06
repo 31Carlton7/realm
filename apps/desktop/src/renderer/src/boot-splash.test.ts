@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { dismissBootSplash, resetBootSplashForTests } from "./boot-splash";
+import { MARK_FACES } from "./components/LoadingMark";
 
 const html = readFileSync(join(dirname(new URL(import.meta.url).pathname), "../index.html"), "utf8");
 
@@ -72,6 +73,9 @@ describe("the boot mark's markup", () => {
     expect(fills(boot)).toEqual(fills(mark));
     expect(shapes(asset)).toEqual(shapes(mark));
     expect(fills(asset)).toEqual(fills(mark));
+    // The loading mark (LoadingMark.tsx) draws the same faces from its own copy.
+    expect(MARK_FACES.map((f) => f.d)).toEqual(shapes(mark).slice(1));
+    expect(MARK_FACES.map((f) => f.fill)).toEqual(fills(mark));
   });
 
   it("is the flat mark, not the old shaded one: no graded faces and no lit doorway", () => {

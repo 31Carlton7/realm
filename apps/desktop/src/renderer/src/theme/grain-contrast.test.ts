@@ -91,10 +91,10 @@ function decorate(vars: Record<string, string>, mode: Mode, ground: string, hue:
 
 describe("the decorative wash never costs text its contrast floor", () => {
   /* Every sweep below iterates FACES, and every one of them would pass on an empty list. The count
-     is also the "all twenty-two faces" that grain.ts states in prose, so pinning it
+     is also the "all twenty-three faces" that grain.ts states in prose, so pinning it
      here is what stops a palette gaining or losing a face and leaving that comment wrong. */
   it("sweeps every face the app ships, so none of the guarantees below can pass vacuously", () => {
-    expect(FACES.length).toBe(22);
+    expect(FACES.length).toBe(23);
   });
 
   for (const surface of SURFACES) {

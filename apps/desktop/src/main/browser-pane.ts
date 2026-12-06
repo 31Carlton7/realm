@@ -1,7 +1,7 @@
 import { WebContentsView, app, nativeImage, screen, session, type BrowserWindow, type HandlerDetails, type WebContents, type WindowOpenHandlerResponse } from "electron";
 import { FAVICON_MAX_BYTES, type BrowserLoadError, type PaneHealth } from "@realm/contracts";
 import {
-  BrowserPaneHost, FAVICON_FETCH_MS, PageLoad, UserActivation, browserUserAgent, createFaviconResolver, hostedTab, isFindShortcut, normalizeAddress, popupBounds, popupTitle, readCapped,
+  BrowserPaneHost, FAVICON_FETCH_MS, PageLoad, UserActivation, browserUserAgent, createFaviconResolver, hostedTab, isCloseShortcut, isFindShortcut, normalizeAddress, popupBounds, popupTitle, readCapped,
   sendAsAgent, shownPage, windowOpenAction, type FaviconFetch, type HiddenViews, type KeepReason, type PageProcess, type ViewFactory,
 } from "./browser-host";
 import { attachTextContextMenu } from "./text-context-menu";
@@ -306,7 +306,7 @@ export function electronViewFactory(
 
     const stateEvents = [
       "did-start-loading", "did-stop-loading", "did-navigate", "did-navigate-in-page",
-      "page-title-updated", "did-fail-load", "did-fail-provisional-load", "dom-ready",
+      "page-title-updated", "did-fail-load", "did-fail-provisional-load", "dom-ready", "audio-state-changed",
     ] as const;
     for (const ev of stateEvents) wc.on(ev as Parameters<typeof wc.on>[0], () => hooks.emitState());
     // Gone without `destroy` asking (Realm closing it) and from a window still up (the window taking
@@ -324,6 +324,7 @@ export function electronViewFactory(
     // handler (or Chromium's, which there is none of here) does not also run.
     wc.on("before-input-event", (e, input) => {
       if (isFindShortcut(input, process.platform)) { e.preventDefault(); hooks.findShortcut(); }
+      else if (isCloseShortcut(input, process.platform)) { e.preventDefault(); hooks.closeShortcut(); }
       else if (devtools && isDevToolsShortcut(input, process.platform)) { e.preventDefault(); devtools.toggle(id); }
     });
 
@@ -399,6 +400,7 @@ export function electronViewFactory(
       hasKeyboard: () => (wc.isDestroyed() ? keyboard : wc.isFocused()),
       isAudioMuted: () => !wc.isDestroyed() && wc.isAudioMuted(),
       setAudioMuted: (muted) => { if (!wc.isDestroyed()) wc.setAudioMuted(muted); },
+      isAudible: () => !wc.isDestroyed() && wc.isCurrentlyAudible(),
       getOSProcessId: () => (wc.isDestroyed() ? null : wc.getOSProcessId()),
       destroy: () => {
         for (const popup of popups) if (!popup.isDestroyed()) popup.destroy();
@@ -450,6 +452,8 @@ export type BrowserPane = {
    *  The VIEW's own capture: the window's `capturePage` composites no child view and comes back blank
    *  over the whole of the page. */
   capture(id: string): Promise<Uint8Array | null>;
+  /** The view as it is on screen, as a JPEG data URL; null when there is no view or nothing was drawn. */
+  still(id: string): Promise<string | null>;
   /** The panes whose page is loaded now: what a phone may watch. */
   phoneViews(): string[];
   /** The page as a phone is shown it (phone-frame.ts): a JPEG at most `maxSide` long, its secret
@@ -610,6 +614,12 @@ export function createBrowserPane(win: BrowserWindow, installPasskeysFor?: Passk
       }
       const image = await wc.capturePage();
       return image.isEmpty() ? null : new Uint8Array(image.toPNG());
+    },
+    still: async (id) => {
+      const wc = views.get(id);
+      if (!wc || wc.isDestroyed()) return null;
+      const image = await wc.capturePage();
+      return image.isEmpty() ? null : `data:image/jpeg;base64,${image.toJPEG(90).toString("base64")}`;
     },
     phoneViews: () => [...views].filter(([, wc]) => !wc.isDestroyed()).map(([id]) => id),
     phoneFrame: async (id, o) => {

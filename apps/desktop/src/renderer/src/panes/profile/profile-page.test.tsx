@@ -3,7 +3,7 @@ import { render, screen, act, fireEvent, waitFor, within } from "@testing-librar
 import { PAGE_REF_IDS } from "@realm/contracts";
 import { ProfilePage } from "./ProfilePage";
 import { StoreContext, createAppStore } from "../../state/store";
-import { fakeApi, fakeMemoryRepo, item, mcpServer, profile, session, skillRow, space, type FakeData } from "../../state/store.test-fakes";
+import { fakeApi, fakeMemoryRepo, iconAsset, item, mcpServer, profile, session, skillRow, space, type FakeData } from "../../state/store.test-fakes";
 
 /** The page pane as PaneHost mounts it: a destination item whose refId is the kind's sentinel
  *  (Plan 14 W2) — the PROFILE is derived live from the item's space, never stored. */
@@ -458,6 +458,17 @@ describe("ProfilePage · Claude memory", () => {
  * what goes with it, and the last profile offered for deletion.
  */
 describe("ProfilePage · General", () => {
+  it("fills a picture space's row tile with its picture and no colour, and keeps the colour tile otherwise", async () => {
+    // THE MUTANT: the picture shrunk onto the colour tile, the colour a ring around it (direction A).
+    const { store } = await mount({ spaces: [space("s1", "p1", "Versed", { color: "#7c6cff", icon: "asset:pic" }), space("s3", "p1", "Side project", { color: "#f0883e" })] });
+    act(() => store.setState({ iconAssets: { p1: [iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,ZmFrZQ==" })] } }));
+    const tile = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}.*session`) }).querySelector<HTMLElement>(".sf-tile")!;
+    expect(tile("Versed").querySelector("img.space-picture")).toHaveAttribute("src", "data:image/png;base64,ZmFrZQ==");
+    expect(tile("Versed").style.background).toBe("");
+    expect(tile("Side project").style.background).not.toBe("");
+    expect(tile("Side project").querySelector(".space-picture")).toBeNull();
+  });
+
   it("renames on commit — Enter or leaving the field — and puts a blank name back", async () => {
     const { api, store } = await mount();
     const field = screen.getByRole("textbox", { name: "Profile name" });

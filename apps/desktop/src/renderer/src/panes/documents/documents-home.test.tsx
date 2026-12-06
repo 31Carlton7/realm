@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
-import { findLeafOfItem, sessionEvent, type Environment, type LibraryEntry, type MeetingNotesFile } from "@realm/contracts";
+import { findLeafOfItem, sessionEvent, type DocumentEntry, type Environment, type LibraryEntry, type MeetingNotesFile } from "@realm/contracts";
 
 // The pane listens on the rpc singleton for file changes, which needs a real server port.
 const rpcListeners = new Map<string, Set<(payload: unknown) => void>>();
@@ -19,6 +19,7 @@ import { exited } from "../../components/popover-exit.test-fakes";
 import { MediaViewer } from "../../components/viewer/MediaViewer";
 import { resetCardPreviews } from "./card-preview";
 import { forgetHomeBrowses, recallHomeBrowse } from "./view-memory";
+import { cascaded } from "../../test-utils/cascade";
 
 /**
  * The documents pane's home (DocumentsHome.tsx): what a pane beside a session shows before a file
@@ -38,7 +39,7 @@ const art = (id: string, sessionId: string, path: string, ts: number, extra: Par
 
 /** The pane as a tab of the lead session's side pane — the way its bar's Documents button opens it —
  *  or, with `owned: false`, as a pane of its own. */
-async function mount(o: { librarySeenSince?: number; paneRoot?: string; meetingNotes?: MeetingNotesFile[]; artifacts?: LibraryEntry[]; addedProfiles?: Record<string, string>; files?: Record<string, string>; checkout?: string[]; owned?: boolean; settings?: Record<string, unknown> } = {}) {
+async function mount(o: { librarySeenSince?: number; paneRoot?: string; meetingNotes?: MeetingNotesFile[]; artifacts?: LibraryEntry[]; addedProfiles?: Record<string, string>; files?: Record<string, string>; checkout?: string[]; owned?: boolean; settings?: Record<string, unknown>; entries?: Record<string, DocumentEntry[]> } = {}) {
   const api = fakeApi({
     items: { s1: [item("i-lead", "s1", { kind: "session", refId: "lead", title: "Pricing page" }), docsItem] },
     sessions: [session("lead", "s1", { environmentId: ENV.id, cwd: o.paneRoot ?? ROOT, title: "Pricing page" })],
@@ -52,6 +53,11 @@ async function mount(o: { librarySeenSince?: number; paneRoot?: string; meetingN
     ...(o.settings ? { settings: o.settings } : {}),
     ...(o.librarySeenSince !== undefined ? { librarySeenSince: o.librarySeenSince } : {}),
   });
+  // A checkout with folders in it, listed one folder at a time as the server lists them.
+  if (o.entries) {
+    const entries = o.entries;
+    api.listDocumentEntries = async (documentsId, dir) => { api.calls.push(`listDocumentEntries:${documentsId}:${dir}`); return entries[dir] ?? []; };
+  }
   const store = createAppStore(api);
   await store.getState().boot();
   if (o.owned !== false) {
@@ -232,10 +238,9 @@ describe("the documents home", () => {
     expect(surface.querySelector("h1")!.textContent).toBe("Tool rejection");
     expect(surface.getAttribute("contenteditable")).toBe("false");
     expect(screen.queryByRole("button", { name: "Bold" })).toBeNull();
-    expect(screen.getByText("Outside this space · read-only")).toBeTruthy();
-    expect(screen.getByText("~/work/other-worktree/.verify/tool-rejection")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Show in Finder" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("Read-only");
+    expect(screen.getByText("~/work/other-worktree/.verify/tool-rejection").title).toMatch(/^Outside this space/);
+    expect(document.querySelector(".documents-outside")).toBeNull();
     expect(document.querySelector("button.documents-name")).toBeNull();
   });
 
@@ -253,7 +258,7 @@ describe("the documents home", () => {
     });
     expect(view.state.readOnly).toBe(true);
     expect(view.state.doc.toString()).toBe("export const a = 1;\n");
-    expect(screen.getByText("Outside this space · read-only")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Read-only");
     await new Promise((r) => setTimeout(r, 800));
     expect(api.calls.some((c) => c.startsWith("writeDocument:"))).toBe(false);
   });
@@ -272,17 +277,21 @@ describe("the documents home", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("opens a picture in the media viewer even inside the checkout, asked about in this session", async () => {
-    /* Media is looked at in the viewer, with the session's prompter under it — a tab of Quick Look's
-       render of a screenshot was the one way a picture opened without it. The pane is still a click
-       away on the viewer's own bar. THE MUTANT: let a picture take the tab branch with the rest. */
-    const { api, store } = await mount({ artifacts: [art("a4", "lead", "shots/hero.png", 300)] });
+  it("opens a picture here, as a tab on the viewer's stage, inside the checkout or out of it", async () => {
+    /* The owner, 12-05: the same picture from this list as from a session's, inside the right pane.
+       THE MUTANT: the old exclusion back in `opensHere` sends a picture to the window viewer instead. */
+    const { api, store } = await mount({ artifacts: [art("a4", "lead", "shots/hero.png", 300), art("a5", "lead", "/Users/ada/Realm/library/shot.png", 200)] });
     await screen.findByRole("region", { name: "This session" });
     fireEvent.click(rowFor("hero.png"));
-    expect(await screen.findByRole("dialog", { name: "hero.png" })).toBeTruthy();
-    expect(store.getState().viewer).toMatchObject({ sessionId: "lead", files: [{ path: `${ROOT}/shots/hero.png`, inPane: true }] });
-    expect(screen.getByRole("button", { name: "Open in the documents pane" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: /^hero/ })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(document.querySelector(".documents-editor .media-viewer-stage")).not.toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(store.getState().viewer).toBeNull();
     expect(api.calls.some((c) => c.startsWith("readDocument:"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    fireEvent.click(await waitFor(() => { const row = rowFor("shot.png"); if (!row) throw new Error("no row"); return row; }));
+    expect(await screen.findByRole("tab", { name: /^shot/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("adds a file to the next message to the session, and takes it back out", async () => {
@@ -498,21 +507,38 @@ describe("the documents home as a grid", () => {
     expect(document.querySelector(".li")).toBeNull();
   });
 
-  it("opens from a card what its row opens: a document as the pane's tab, a picture in the viewer", async () => {
+  it("lays the cards across the pane's width when it opens on the grid, not one to a row", async () => {
+    /* The scroller is drawn only once the lists arrive, after the loading mark. THE MUTANT: the
+       columns measured on mount, when there is no scroller yet, and never again — every card on its
+       own row until the view is switched away and back. */
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("docs-home-scroll") ? 700 : 0;
+    });
+    await mount({ artifacts: [art("a1", "lead", "a.md", 300), art("a2", "lead", "b.md", 200)], settings: { "ui.documentsView": "grid" } });
+    expect(await cardsIn("This session")).toEqual(["a.md", "b.md"]);
+    await waitFor(() => expect(document.querySelector<HTMLElement>(".docs-home-scroll")!.style.getPropertyValue("--cols")).toBe("4"));
+    vi.restoreAllMocks();
+  });
+
+  it("opens from a card what its row opens: a document and a picture as the pane's tabs, a video in the viewer", async () => {
     /* One file, one way in, whichever view shows it. THE MUTANT: the card's click wired to something
-       other than the row's `open` — the viewer for everything, or the tab for a picture. */
+       other than the row's `open` — the viewer for everything, or the tab for a video. */
     const { api, store } = await mount({
-      artifacts: [art("a1", "lead", "notes/plan.md", 100), art("a4", "lead", "shots/hero.png", 300)],
+      artifacts: [art("a1", "lead", "notes/plan.md", 100), art("a4", "lead", "shots/hero.png", 300), art("a6", "lead", "shots/clip.mp4", 200)],
       files: { "notes/plan.md": "# Plan\n" }, settings: { "ui.documentsView": "grid" },
     });
-    expect(await cardsIn("This session")).toEqual(["hero.png", "plan.md"]);
-    fireEvent.click(cardFor("hero.png"));
-    expect(await screen.findByRole("dialog", { name: "hero.png" })).toBeTruthy();
-    expect(store.getState().viewer).toMatchObject({ sessionId: "lead", files: [{ path: `${ROOT}/shots/hero.png`, inPane: true }] });
+    expect(await cardsIn("This session")).toEqual(["hero.png", "clip.mp4", "plan.md"]);
+    fireEvent.click(cardFor("clip.mp4"));
+    expect(await screen.findByRole("dialog", { name: "clip.mp4" })).toBeTruthy();
+    expect(store.getState().viewer).toMatchObject({ sessionId: "lead", files: [{ path: `${ROOT}/shots/clip.mp4`, inPane: true }] });
     act(() => store.getState().closeViewer());
     fireEvent.click(cardFor("plan.md"));
     await waitFor(() => expect(api.calls).toContain("readDocument:docs1:notes/plan.md"));
     expect(await screen.findByRole("tab", { name: /^plan/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    fireEvent.click(await waitFor(() => { const card = cardFor("hero.png"); if (!card) throw new Error("no card"); return card; }));
+    expect(await screen.findByRole("tab", { name: /^hero/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("walks the cards with the arrow keys, and goes up from the first row to the search", async () => {
@@ -601,5 +627,122 @@ describe("the documents home's new files", () => {
     await waitFor(() => expect(screen.getByText(/2 items · 1 new/)).toBeTruthy());
     expect(rowFor("fresh.md").closest("[data-entry]")!.querySelector(".nd")).not.toBeNull();
     expect(rowFor("old.md").closest("[data-entry]")!.querySelector(".nd")).toBeNull();
+  });
+});
+
+const dir = (path: string): DocumentEntry => ({ path, name: path.split("/").pop()!, isDir: true, size: 0 });
+const file = (path: string): DocumentEntry => ({ path, name: path.split("/").pop()!, isDir: false, size: 10 });
+const CHECKOUT: Record<string, DocumentEntry[]> = {
+  "": [dir("reports"), file("README.md")],
+  reports: [dir("reports/old"), file("reports/q3.md")],
+  "reports/old": [file("reports/old/q2.md")],
+};
+const crumb = () => [...document.querySelectorAll(".lib-crumb .seg")].map((n) => n.textContent);
+
+describe("the documents home's folders, opened in place", () => {
+  beforeEach(() => forgetHomeBrowses());
+
+  it("opens a folder in the pane, and walks back, forward and up the crumb", async () => {
+    // THE MUTANTS: a folder handed to the Finder, as it was; Back or Forward walking nowhere; the
+    // crumb's Library leaving the folder on screen.
+    await mount({ artifacts: [art("a1", "lead", "plan.md", 100)], entries: CHECKOUT, files: { "reports/q3.md": "# Q3" } });
+    const back = await screen.findByRole("button", { name: "Back" });
+    const forward = screen.getByRole("button", { name: "Forward" });
+    expect(back).toBeDisabled();
+    fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+    expect(await namesIn("Files")).toEqual(["q3.md"]);
+    expect(crumb()).toEqual(["Library", "reports"]);
+    expect(screen.queryByRole("region", { name: "This session" })).toBeNull();
+
+    fireEvent.click(await screen.findByRole("button", { name: "old" }));
+    expect(await namesIn("Files")).toEqual(["q2.md"]);
+    expect(crumb()).toEqual(["Library", "reports", "old"]);
+
+    fireEvent.click(back);
+    await waitFor(() => expect(crumb()).toEqual(["Library", "reports"]));
+    expect(await namesIn("Files")).toEqual(["q3.md"]);
+    expect(forward).not.toBeDisabled();
+    fireEvent.click(forward);
+    await waitFor(() => expect(crumb()).toEqual(["Library", "reports", "old"]));
+    expect(forward).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Library" }));
+    expect(await namesIn("This session")).toEqual(["plan.md"]);
+    expect(crumb()).toEqual(["Library"]);
+  });
+
+  it("opens a file from a folder as a tab of the pane", async () => {
+    // THE MUTANT: the folder's rows drawn with no way to open them.
+    const { api } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], files: { "reports/q3.md": "# Q3" } });
+    fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+    await namesIn("Files");
+    fireEvent.click(rowFor("q3.md"));
+    await waitFor(() => expect(api.calls).toContain("readDocument:docs1:reports/q3.md"));
+  });
+
+  it("makes a new folder inside the folder on screen", async () => {
+    // THE MUTANT: the folder made at the top of the checkout, whatever folder is open.
+    const { api } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+    await namesIn("Files");
+    fireEvent.click(screen.getByRole("button", { name: "New folder" }));
+    const field = await screen.findByRole("textbox", { name: "Folder name" });
+    fireEvent.change(field, { target: { value: "Drafts" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(api.calls).toContain("createDocumentFolder:docs1:reports/Drafts"));
+  });
+
+  it("lists the checkout's folders when the Library has no file yet", async () => {
+    // THE MUTANT: the empty Library's welcome drawn over a checkout of folders, leaving none to open.
+    await mount({ entries: CHECKOUT, artifacts: [] });
+    fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+    expect(await namesIn("Files")).toEqual(["q3.md"]);
+    expect(screen.queryByText("Nothing in this library yet")).toBeNull();
+  });
+
+  it("lists every file of an open folder, with nothing folded away", async () => {
+    // THE MUTANT: a folder folded to the home's eight rows, which left nothing in it to scroll.
+    const many = Array.from({ length: 20 }, (_, i) => file(`reports/r${String(i).padStart(2, "0")}.md`));
+    await mount({ entries: { "": [dir("reports")], reports: many }, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+    expect(await namesIn("Files")).toHaveLength(20);
+    expect(screen.queryByRole("button", { name: "Show all 20" })).toBeNull();
+  });
+
+  it("says a folder is empty rather than showing nothing", async () => {
+    await mount({ entries: { "": [dir("empty")] }, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    fireEvent.click(await screen.findByRole("button", { name: "empty" }));
+    expect(await screen.findByText("This folder is empty.")).toBeTruthy();
+  });
+});
+
+describe("the documents home's first look", () => {
+  it("shows the Realm mark while its lists are on the way", async () => {
+    // THE MUTANT: an empty pane under the bar until the lists land.
+    await mount({ artifacts: [art("a1", "lead", "plan.md", 100)] });
+    const loading = await screen.findByRole("status", { name: "Loading files" });
+    expect(loading.querySelectorAll("path[fill]")).toHaveLength(3);
+    await namesIn("This session");
+    expect(screen.queryByRole("status", { name: "Loading files" })).toBeNull();
+  });
+
+  it("holds its scroller to the room the pane has, so the list and the grid scroll", async () => {
+    // jsdom lays nothing out, so the cascade is read instead. THE MUTANT is the bug as shipped: the
+    // Library page's `.library-items .lib-scroll { flex: 1 0 auto }` out-weighing the home's own rule,
+    // which grew the scroller to its content and left nothing to scroll. docs-library-live.mjs measures it.
+    const { store } = await mount({ artifacts: [art("a1", "lead", "plan.md", 100)] });
+    for (const view of ["list", "grid"] as const) {
+      await act(() => store.getState().setDocumentsView(view));
+      await namesIn("This session");
+      const scroller = document.querySelector(".docs-home-scroll")!;
+      expect(cascaded(scroller, "overflow-y"), view).toBe("auto");
+      expect(cascaded(scroller, "flex-shrink"), view).not.toBe("0");
+      expect(cascaded(scroller, "flex-basis"), view).not.toBe("auto");
+      expect(cascaded(scroller, "min-height"), view).toBe("0");
+      const home = scroller.closest(".docs-home")!;
+      expect(cascaded(home, "display")).toBe("flex");
+      expect(cascaded(home, "flex-direction")).toBe("column");
+      expect(cascaded(home, "min-height")).toBe("0");
+    }
   });
 });
