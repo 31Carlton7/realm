@@ -11,7 +11,7 @@ const NAME: Record<CloudAddProvider | "mac", string> = { mac: "A Mac on this net
 const LINE: Record<CloudAddProvider, string> = {
   gcp: "A VM in your own project, from your gcloud sign-in.",
   aws: "An EC2 instance, from your aws sign-in.",
-  blaxel: "A sandbox that sleeps when idle and wakes on send.",
+  blaxel: "A sandbox in your own workspace that pauses by itself when idle.",
 };
 
 /** What a provider's row says and offers: Add once its sign-in is good, or the step that comes first. */

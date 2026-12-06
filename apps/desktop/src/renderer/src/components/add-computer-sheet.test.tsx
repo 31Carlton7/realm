@@ -23,6 +23,12 @@ const row = (name: string) => within(screen.getByText(name).closest("li")!);
 afterEach(cleanup);
 
 describe("Add a computer sheet", () => {
+  it("says only what a cloud machine does in this build: no session runs on it, so nothing wakes on send", async () => {
+    await mount();
+    await row("Blaxel").findByText("A sandbox in your own workspace that pauses by itself when idle.");
+    expect(screen.queryByText(/wakes on send|wake/i)).toBeNull();
+  });
+
   it("adds a Blaxel sandbox from its row, after the confirm names the shape and the price", async () => {
     const { api, store } = await mount();
     const add = await row("Blaxel").findByRole("button", { name: "Add" });
