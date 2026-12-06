@@ -8,7 +8,9 @@
  * names the columns), about 740 px wide; the Library holds a few files with two of them starred, and
  * the view is List. In light and dark, the button is read with no filter and with Filter ▸ Starred on: it has
  * to sit on the head's own line, right of "Library N", at its full width (squeezed into the icon
- * column it measured 54 px).
+ * column it measured 54 px), with its text on the baseline of "Library" (it sat about 3 px above).
+ * Then a folder is made, so a Folders head comes first and the Library's head is a plain one, and the
+ * same baseline is read there.
  *
  * Quiet window, scratch REALM_HOME and HOME, nothing billed. Shots and results.json go to LIVE_OUT_DIR
  * (LIVE_TAG prefixes the shot names, so a run on the old build can sit beside this one).
@@ -71,16 +73,44 @@ const settle = async () => {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: 900, deviceScaleFactor: 2, mobile: false });
 };
-/** Where the button sits against the Library head and its first row. */
+/** Where the button sits against the Library head and its first row. A baseline is read off the text
+    itself, a Range's box less the font's descent, because the button and the label are padded and
+    sized differently and their boxes say nothing about where their letters stand. */
 const measure = () => ev(`(() => { const pane = ${PANE}; if (!pane) return null;
   const b = [...pane.querySelectorAll('button')].find((x) => x.textContent === 'Open the Library'); if (!b) return null;
   const head = b.closest('.lib-h');
+  const ctx = document.createElement('canvas').getContext('2d');
+  const baseline = (text) => {
+    const range = document.createRange(); range.selectNodeContents(text);
+    const box = range.getClientRects()[0];
+    const cs = getComputedStyle(text.parentElement);
+    ctx.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    return box.bottom - ctx.measureText(text.data).fontBoundingBoxDescent;
+  };
+  const textIn = (root, data) => { const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) if (t.data.trim() === data) return t; return null; };
+  const label = textIn(head, 'Library');
+  const buttonText = [...b.childNodes].find((t) => t.nodeType === 3);
+  const labelBase = label ? baseline(label) : null; const buttonBase = buttonText ? baseline(buttonText) : null;
+  /* Where the words stand from the foot of their head: the Library's against the Folders head's, which
+     has no button, so a fix that lifts "Library" to the button is caught. */
+  const fromFoot = (h, t) => t ? +(h.getBoundingClientRect().bottom - baseline(t)).toFixed(2) : null;
+  const madeBy = textIn(head, 'Made by'); const modified = textIn(head, 'Modified');
+  const foldersHead = pane.querySelector('section[aria-label=Folders] .lib-h');
+  const foldersTitle = foldersHead && textIn(foldersHead, 'Folders');
   const r = b.getBoundingClientRect(); const h = head.getBoundingClientRect();
   const first = pane.querySelector('section[aria-label=Library] [data-entry]')?.getBoundingClientRect();
   return { pane: Math.round(pane.getBoundingClientRect().width), chips: !!pane.querySelector('[aria-label="Remove Starred"]'),
     cols: head.classList.contains('cols'), button: { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
     headTop: Math.round(h.top), headBottom: Math.round(h.bottom),
-    firstRowTop: first ? Math.round(first.top) : null }; })()`);
+    firstRowTop: first ? Math.round(first.top) : null,
+    labelBase: labelBase && +labelBase.toFixed(2), buttonBase: buttonBase && +buttonBase.toFixed(2),
+    baselineDelta: labelBase !== null && buttonBase !== null ? +(buttonBase - labelBase).toFixed(2) : null,
+    madeByDelta: madeBy && labelBase !== null ? +(baseline(madeBy) - labelBase).toFixed(2) : null,
+    modifiedDelta: modified && labelBase !== null ? +(baseline(modified) - labelBase).toFixed(2) : null,
+    labelFromFoot: fromFoot(head, label), foldersFromFoot: foldersHead ? fromFoot(foldersHead, foldersTitle) : null }; })()`);
+const onHeadLine = (m) => !!m && m.button.top >= m.headTop - 2 && m.button.top + m.button.height <= m.headBottom + 2;
+const onBaseline = (m) => !!m && m.baselineDelta !== null && Math.abs(m.baselineDelta) <= 1;
 const shoot = async (name) => {
   const box = await ev(`(() => { const r = ${PANE}?.getBoundingClientRect(); return r ? { x: r.left, y: r.top, width: r.width, height: Math.min(r.height, 420) } : null; })()`);
   await app.screenshot(path.join(OUT, `${TAG}-${name}`), box ?? undefined);
@@ -106,7 +136,7 @@ try {
   const docs = await api.call("documents.create", { spaceId: space.id });
   await api.call("settings.set", { key: "ui.documentsView", value: "list" });
 
-  for (const mode of ["light", "dark"]) {
+  const showIn = async (mode) => {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await page.send("Page.reload");
     await sleep(1000);
@@ -117,13 +147,17 @@ try {
     await until(() => ev(`(async () => { const s = __live.st(); if (!s?.items.some((i) => i.id === ${JSON.stringify(docs.itemId)})) return false; await s.openItem(${JSON.stringify(docs.itemId)}); return true; })()`), 10_000, "the documents pane of its own");
     await until(() => measure(), 20_000, `${mode}: the Library head`);
     await sleep(600);
+  };
 
+  for (const mode of ["light", "dark"]) {
+    await showIn(mode);
     const check = async (state) => {
       const m = await measure();
       await shoot(`${mode}-${state}.png`);
-      const onHeadLine = !!m && m.button.top >= m.headTop - 2 && m.button.top + m.button.height <= m.headBottom + 2;
       const aboveRows = !!m && (m.firstRowTop === null || m.button.top + m.button.height <= m.firstRowTop);
-      row(`${mode}, ${state}: Open the Library is whole, on the Library head, above the rows`, onHeadLine && aboveRows && m.button.width > 80, m);
+      row(`${mode}, ${state}: Open the Library is whole, on the Library head, above the rows`, onHeadLine(m) && aboveRows && m.button.width > 80 && m.cols, m);
+      row(`${mode}, ${state}: Open the Library's text is on the baseline of "Library"`, onBaseline(m), m);
+      row(`${mode}, ${state}: "Made by" and "Modified" are on the baseline of "Library"`, !!m && [m.madeByDelta, m.modifiedDelta].every((d) => d !== null && Math.abs(d) <= 1), m);
     };
     await check("no-filter");
 
@@ -138,6 +172,17 @@ try {
 
     await clickByText("button", "Remove Starred");
     await sleep(300);
+  }
+
+  await api.call("documents.createFolder", { documentsId: docs.documentsId, path: "Projects" });
+  for (const mode of ["light", "dark"]) {
+    await showIn(mode);
+    await until(() => measure().then((m) => m && !m.cols), 10_000, `${mode}: the Library under a Folders head`);
+    const m = await measure();
+    await shoot(`${mode}-folders-above.png`);
+    row(`${mode}, folders above: the Library's head is a plain one, with Open the Library on its line`, !m.cols && onHeadLine(m), m);
+    row(`${mode}, folders above: Open the Library's text is on the baseline of "Library"`, onBaseline(m), m);
+    row(`${mode}, folders above: "Library" stands as high in its head as "Folders" does in its own`, m.foldersFromFoot !== null && Math.abs(m.labelFromFoot - m.foldersFromFoot) <= 0.5, m);
   }
   api.close();
 } catch (err) {
