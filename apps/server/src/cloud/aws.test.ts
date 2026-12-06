@@ -165,6 +165,11 @@ describe("the aws runner", () => {
     try {
       await expect(aws(["sts", "get-caller-identity"])).rejects.toMatchObject({ code: "CLOUD_SIGNED_OUT", message: expect.stringMatching(/aws sso login/) });
     } finally { restore(); }
+    // The CLI's own console sign-in (aws login) lapses with its own words.
+    restore = onPath(`echo "aws: [ERROR]: Your session has expired. Please reauthenticate using 'aws login'." >&2; exit 255`);
+    try {
+      await expect(aws(["sts", "get-caller-identity"])).rejects.toMatchObject({ code: "CLOUD_SIGNED_OUT", message: expect.stringMatching(/Run aws login/) });
+    } finally { restore(); }
     restore = onPath(`echo "An error occurred (UnauthorizedOperation) when calling the RunInstances operation" >&2; exit 254`);
     try {
       await expect(aws(["ec2", "run-instances"])).rejects.toMatchObject({ code: "CLOUD_PROVIDER_FAILED", message: expect.stringMatching(/UnauthorizedOperation/) });

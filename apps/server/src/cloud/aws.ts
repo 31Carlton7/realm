@@ -8,7 +8,7 @@ import type { CloudProvider, CreatedHost } from "./provider";
  *  answers with is the account machines are made on. */
 export type Aws = (args: string[]) => Promise<unknown>;
 
-const SIGNED_OUT = /Unable to locate credentials|The config profile \(.*\) could not be found|Token has expired|ExpiredToken|sso login|InvalidClientTokenId|AuthFailure/;
+const SIGNED_OUT = /Unable to locate credentials|The config profile \(.*\) could not be found|Token has expired|ExpiredToken|session has expired|sso login|InvalidClientTokenId|AuthFailure/;
 
 export const aws: Aws = (args) => new Promise((resolve, reject) => {
   execFile("aws", [...args, "--output", "json"], { timeout: 900_000, maxBuffer: 16 << 20, env: { ...process.env, AWS_PAGER: "" } }, (err, stdout, stderr) => {
@@ -16,7 +16,7 @@ export const aws: Aws = (args) => new Promise((resolve, reject) => {
     if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
       reject(new CtlError("CLOUD_SIGNED_OUT", "The AWS CLI is not installed. Install it, then run aws configure or aws sso login."));
     } else if (err && SIGNED_OUT.test(said)) {
-      reject(new CtlError("CLOUD_SIGNED_OUT", `Not signed in to AWS. Run aws configure or aws sso login. (${said})`));
+      reject(new CtlError("CLOUD_SIGNED_OUT", `Not signed in to AWS. Run aws login, aws configure or aws sso login. (${said})`));
     } else if (err) {
       reject(new CtlError("CLOUD_PROVIDER_FAILED", said || err.message));
     } else {
@@ -85,7 +85,7 @@ export class AwsProvider implements CloudProvider {
 
   async connect(): Promise<CloudAccount> {
     const account = await awsAccount(this.run);
-    if (account === null) throw new CtlError("CLOUD_SIGNED_OUT", "Not signed in to AWS. Run aws configure or aws sso login.");
+    if (account === null) throw new CtlError("CLOUD_SIGNED_OUT", "Not signed in to AWS. Run aws login, aws configure or aws sso login.");
     return { provider: "aws", label: account, regions: ["us-east-1"] };
   }
 
