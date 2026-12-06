@@ -6661,3 +6661,13 @@ describe("hover", () => {
     expect(bodiesFor(".media-play:hover").join(" ")).not.toContain("transform");
   });
 });
+
+describe("the fast-mode bolt", () => {
+  it("sits still: no rule animates it, on the chip or in the picker", () => {
+    // The bolt flickered forever (a 1.1s opacity blink), which read as a fault. THE MUTANT: an
+    // `animation` put back on `.bolt` or `.bolt.rb`.
+    for (const selector of [".bolt", ".bolt.rb"]) {
+      for (const body of bodiesFor(selector)) expect(body).not.toMatch(/animation/);
+    }
+  });
+});

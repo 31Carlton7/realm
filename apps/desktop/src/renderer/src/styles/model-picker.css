@@ -236,10 +236,11 @@ html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
   background: linear-gradient(90deg, transparent, var(--charge)); opacity: .8; animation: rl-fx-streak 2.6s cubic-bezier(.6, 0, .2, 1) infinite; }
 .model-picker .list-row.fastrow.on-fx .hi { color: var(--charge); }
 .model-picker .list-row.fastrow.on-fx.rb::after { height: 1.5px; background: linear-gradient(90deg, transparent, var(--rb-2), var(--rb-4), var(--rb-6), var(--rb-8)); }
-.bolt { color: var(--charge); animation: rl-fx-flicker 1.1s steps(1) infinite; }
+.bolt { color: var(--charge); }
 :root[data-mode="dark"] .bolt { color: var(--charge-hot); filter: drop-shadow(0 0 4px rgb(from var(--charge) r g b / 0.9)); }
-/* At Ultra the bolt walks the spectrum without the flicker, which on a rainbow read as a blink. */
-.bolt.rb { animation: rl-fx-huewalk 1.2s linear infinite; }
+/* The bolt sits still: it says fast mode is on, and a blinking one read as a fault. At Ultra it takes
+   the top of the spectrum instead of walking it. */
+.bolt.rb { color: var(--rb-8); }
 :root[data-mode="dark"] .bolt.rb { filter: drop-shadow(0 0 4px currentColor); }
 
 /* ---------- The chip ----------
@@ -262,9 +263,7 @@ html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
 @keyframes rl-fx-turn { to { rotate: 360deg; } }
 @keyframes rl-fx-flow { to { background-position: 200% 0; } }
 @keyframes rl-fx-ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2.3); opacity: 0; } }
-@keyframes rl-fx-huewalk { 0%, 100% { color: var(--rb-1); } 12.5% { color: var(--rb-2); } 25% { color: var(--rb-3); } 37.5% { color: var(--rb-4); } 50% { color: var(--rb-5); } 62.5% { color: var(--rb-6); } 75% { color: var(--rb-7); } 87.5% { color: var(--rb-8); } }
 @keyframes rl-fx-streak { 0% { left: -100px; } 40%, 100% { left: 110%; } }
-@keyframes rl-fx-flicker { 0%, 100% { opacity: 1; } 8% { opacity: .45; } 12% { opacity: 1; } 52% { opacity: .6; } 55% { opacity: 1; } }
 
 /* ── Fast mode, switched on ──
    One short moment, and only on the way on: the bolt charges — a pop, a spark in the glyph and a ring
@@ -374,7 +373,6 @@ html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
 :root[data-quiet] .model-picker .track.lv-max .k-ring,
 :root[data-quiet] .model-picker .track .k-rim::before,
 :root[data-quiet] .model-picker .list-row.fastrow.on-fx::after,
-:root[data-quiet] .bolt,
 :root[data-quiet] .model-chip .shimmer, :root[data-quiet] .eff-head .shimmer, :root[data-quiet] .eff-head .rainbow-text,
 :root[data-quiet] .model-chip .rainbow-text { animation-play-state: paused !important; }
 
