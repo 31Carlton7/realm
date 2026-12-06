@@ -1,7 +1,7 @@
 import { Icon, TeammateIcon } from "@realm/ui";
 import type { Item, Teammate } from "@realm/contracts";
 import { useApp } from "../../state/store";
-import { briefLine, teammateOfHome } from "../../state/teammates-slice";
+import { teammateOfHome } from "../../state/teammates-slice";
 import type { MenuItem } from "../../components/Menu";
 
 /** The teammate a pane is the chat of: a `session` item whose session is a teammate's home. */
@@ -10,17 +10,15 @@ export function useTeammateOfItem(item: Item): Teammate | null {
 }
 
 /**
- * A teammate's chat is headed by the teammate, not by its session: the icon, the name, and the one
- * line of what it does, in the place a session's space › title crumb stands. The name is the
- * teammate's, so it is changed by Edit, never renamed in the bar.
+ * A teammate's chat is headed by the teammate, not by its session: the icon and the name, in the
+ * place a session's space › title crumb stands. Its brief stays in Edit, not beside the name (12-05).
+ * The name is the teammate's, so it is changed by Edit, never renamed in the bar.
  */
 export function TeammateHead({ teammate: t }: { teammate: Teammate }) {
-  const role = briefLine(t.brief);
   return (
-    <span className="tm-head" title={role || undefined}>
+    <span className="tm-head">
       <TeammateIcon icon={t.icon} size={24} lead={t.lead} />
       <span className="tm-head-name">{t.name}</span>
-      {role && <span className="tm-head-role">{role}</span>}
     </span>
   );
 }

@@ -45,6 +45,31 @@ describe("the Import panel", () => {
     expect(screen.getByText(/never writes to them/)).toBeInTheDocument();
   });
 
+  it("leads with a card per source, each in its scanning state until the scan answers", async () => {
+    const api = fakeApi({ profiles: [profile("p1", "Work")], spaces: [space("s1", "p1", "Versed")] });
+    const store = createAppStore(api);
+    await store.getState().boot();
+    store.setState({ importScan: () => new Promise<ImportScan>(() => {}) });
+    render(<StoreContext.Provider value={store}><ImportPanel /></StoreContext.Provider>);
+    const sources = await screen.findByRole("list", { name: "Sources" });
+    expect(within(sources).getAllByRole("listitem").map((li) => li.getAttribute("aria-label")))
+      .toEqual(["Claude: Scanning…", "Codex: Scanning…", "Cursor: Scanning…"]);
+    // Busy, not dimmed: the press that started the scan stays a solid button saying so.
+    const rescan = screen.getByRole("button", { name: "Scanning…" });
+    expect(rescan).toBeDisabled();
+    expect(rescan).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("gives each source's card what the scan found there", async () => {
+    await mount({ importScan: scanWith({ sources: [
+      { source: "claude", root: "/Users/me/.claude", available: true, sessions: 12, unreadable: 2, note: null },
+      { source: "cursor", root: "/Users/me/.cursor", available: false, sessions: 0, unreadable: 0, note: null },
+    ] }) });
+    expect(await screen.findByRole("listitem", { name: "Claude: 12 sessions · 2 unreadable" })).toBeInTheDocument();
+    expect(screen.getByRole("listitem", { name: "Cursor: Not installed" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Re-scan" })).toBeEnabled();
+  });
+
   it("hides Realm's own, scratch and already-imported rows BY DEFAULT but says how many it hid", async () => {
     await mount({
       importScan: scanWith({

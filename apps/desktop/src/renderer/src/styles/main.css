@@ -73,8 +73,10 @@
 .panel-icon { color: var(--ink-2); display: grid; place-items: center; }
 .panel-title { font-weight: var(--t-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* Click-to-rename affordance (spec §A2): the title is a quiet button. */
-button.panel-title { text-align: left; padding: 2px 6px; margin-left: -6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
-.panel-crumb-sep + button.panel-title { padding: 0; margin-left: 0; }
+button.panel-title { text-align: left; padding: var(--sp-0-5) var(--sp-1-5); margin-left: calc(-1 * var(--sp-1-5)); border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
+/* After the crumb the highlight keeps the same inset round the words, and gives back only what keeps
+   it clear of the chevron. */
+.panel-crumb-sep + button.panel-title { margin-left: calc(-1 * var(--sp-0-5)); }
 button.panel-title:hover { background: var(--fill-2); }
 .panel-rename { display: flex; min-width: 120px; max-width: 280px; }
 /* A session's breadcrumb (Plan 27): the space it works in, its icon in the space's colour and its
@@ -86,6 +88,7 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel-crumb-icon { flex: none; display: grid; place-items: center; width: 18px; height: 18px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: currentColor; }
 .panel-crumb-icon > * { color: white; }
+.panel-crumb-icon[data-picture] { background: none; }
 .panel-crumb-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-crumb-sep { flex: none; color: var(--ink-3); }
 .panel-crumb-sep > [aria-hidden] { display: flex; }
@@ -124,6 +127,11 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel[data-window-top] > .panel-bar { height: calc(var(--frame-top) + var(--frame-border)); padding-bottom: var(--frame-border); }
 .panel[data-tabbed] > .panel-bar { padding-inline: 10px 8px; }
 .panel[data-tabbed]:not([data-window-top]) > .panel-bar { height: 44px; background: var(--tabs-ground); border-bottom: var(--frame-border) solid var(--line); }
+/* Nothing is see-through for now (12-05), so the panel showing Documents stands its strip and the
+   open files' row under it on the chrome's solid end, as the frame's rim does, rather than on a ground
+   the sliders thin to the desktop. */
+.panel:has(.pane-slot:not([hidden]) .documents-pane) { --tabs-ground: var(--page); }
+.panel:has(.pane-slot:not([hidden]) .documents-pane) > .panel-bar { background: var(--tabs-ground); }
 .panel-bar :is(.pane-tab, .documents-tab) { -webkit-app-region: no-drag; }
 /* Where one pane's strip meets the next in the title row, a short hairline at the seam, the height of
    a tab's label: the line between the sheets starts at the rim, and the row above it is one ground. */
@@ -170,9 +178,25 @@ button.panel-title:hover { background: var(--fill-2); }
   flex: none; color: var(--ink-3); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
 .pane-tab:not([data-active]) .pane-tab-close { position: absolute; right: 6px; pointer-events: none; }
 .pane-tab:not([data-active]):hover .pane-tab-close { pointer-events: auto; }
-.pane-tab:hover .pane-tab-close, .pane-tab[data-active] .pane-tab-close, .pane-tab-close:focus-visible { opacity: 1; }
+.pane-tab:hover .pane-tab-close, .pane-tab[data-active] .pane-tab-close, .pane-tab-close:focus-visible { opacity: 1; transition-duration: var(--dur-instant); }
 .pane-tab-close:hover { color: var(--ink); }
+/* The × lightens like every other button: a plain fill round the glyph, drawn behind it on a layer of
+   its own so the 12px box, and the title's room beside it, stay as they are. */
+.pane-tab-close, .documents-tab-close { isolation: isolate; }
+.documents-tab-close { position: relative; }
+:is(.pane-tab-close, .documents-tab-close)::before { content: ""; position: absolute; inset: -3px; z-index: var(--z-local-background); border-radius: var(--r-pill);
+  background: var(--fill-2); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+:is(.pane-tab-close, .documents-tab-close):hover::before { opacity: 1; transition-duration: 0s; }
 .pane-tab-close::after { content: ""; position: absolute; inset: -8px -6px; }
+/* A page making sound: its speaker left of the close, a button that mutes the tab. A background tab
+   keeps the close's slot in the row, hidden until hover, so the close never lands on the speaker and
+   the tab does not widen under the pointer. */
+.pane-tab .pane-tab-sound { display: grid; place-items: center; position: relative; flex: none; width: 14px; height: 14px;
+  color: var(--ink-3); transition: color var(--dur-hover) var(--ease-out-strong); }
+.pane-tab[data-active] .pane-tab-sound { color: var(--ink-2); }
+.pane-tab .pane-tab-sound:hover { color: var(--ink); }
+.pane-tab-sound::after { content: ""; position: absolute; inset: -8px -3px; }
+.pane-tab[data-sound]:not([data-active]) .pane-tab-close { position: relative; right: auto; }
 .pane-tab-confirm { width: auto; padding: 0 8px; font-size: var(--t-meta); white-space: nowrap; }
 .pane-tab .pane-tab-confirm::after { inset: 0 -6px; }
 /* A tab's focus ring is drawn INSIDE it. The strip is a scroller exactly one tab tall, so the ring the
@@ -218,6 +242,13 @@ button.panel-title:hover { background: var(--fill-2); }
 /* The summary panel's measuring point, left in the bar whether or not its button is (SessionSummary
    .tsx). Zero-size and out of the a11y tree: it is a coordinate, not a control. */
 .panel-anchor { width: 0; height: 0; }
+/* Settings ▸ Keys: "Shortcuts" heads the groups under it, so it takes the page-title rung over their
+   section names, and its search field keeps a field's width in that row. */
+.sp-sec.sp-sec-page .t { margin: 0; font: var(--t-weight-semibold) var(--t-title)/var(--t-title-line) var(--font-ui); letter-spacing: var(--t-tracking-title); }
+.sp-sec.sp-sec-page .search-field { width: 220px; }
+/* Settings ▸ Appearance ▸ App icon's row wears the icon the Dock is wearing. The art carries the Mac
+   grid's own margin, so it overhangs the row's 28px glyph box by that much. */
+.sp-app-icon { flex: none; width: 32px; height: 32px; margin: -2px; }
 /* Browser panes (W2.3): the header's actions are inline buttons, never a dropdown. The two-step
    delete confirm swaps the trash icon for a small labelled button in place. */
 .panel-actions .icon-btn.danger:hover { color: var(--red); }
@@ -234,13 +265,12 @@ button.panel-title:hover { background: var(--fill-2); }
    dither through, and the dots read as lying on the words. Over a wall each fill is the same step laid
    on the canvas as one solid colour, which is what the wall's own ground is, so a card looks as it
    does without one. The transcript over a session's wall is held to the same; the prompter keeps its
-   own rules over a picture. The documents pane is a page of writing and takes the canvas whole.
-   Prompter over a picture set to Clear asks to see the picture as it is, so none of this applies. */
-:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop),
-:root:not([data-clear-over-picture]) .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript {
+   own rules over a picture. The documents pane is a page of writing and takes the canvas whole. */
+:root:root .page-wall-host:has(> .hero-backdrop),
+:root:root .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript {
   --fill-1: var(--fill-1-solid); --fill-2: var(--fill-2-solid); --fill-3: var(--fill-3-solid); }
-:root:not([data-clear-over-picture]) .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript { --tx-face: var(--tx-face-solid); }
-:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) .documents-pane { background: var(--canvas); }
+:root:root .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript { --tx-face: var(--tx-face-solid); }
+:root:root .page-wall-host:has(> .hero-backdrop) .documents-pane { background: var(--canvas); }
 .pane-placeholder { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; color: var(--ink-2); }
 /* An empty page or pane (`EmptyState`): a 44 tile holding the glyph, a title of five words or fewer,
    a caption of two lines at most and one action, centred in whatever it fills. The tile is a card's
@@ -314,10 +344,13 @@ button.panel-title:hover { background: var(--fill-2); }
 /* The side panel's edge (PanelEdge) is the same line and the same light, drawn by the app rather than
    the split library, and a separator the keyboard can move: its focus is the lit line, as the
    sidebar's edge's is. */
-.panel-edge { cursor: col-resize; touch-action: none; }
+/* Opaque for now (the owner, 12-05): the edge beside the browser strip is the line laid on the pane's
+   opaque face, so the desktop never shows through the seam whatever the pane slider says. */
+.panel-edge { cursor: col-resize; touch-action: none; background: linear-gradient(var(--line), var(--line)), var(--canvas); }
+.panel-edge:hover, .panel-edge[data-resize-handle-active] { background: linear-gradient(var(--line-strong), var(--line-strong)), var(--canvas); }
 .panel-edge::before { inset-inline: -1px; }
 .panel-edge[data-resizing]::before, .panel-edge:focus-visible::before { opacity: 1; }
-.panel-edge[data-resizing] { background: var(--line-strong); }
+.panel-edge[data-resizing] { background: linear-gradient(var(--line-strong), var(--line-strong)), var(--canvas); }
 .panel-edge:focus-visible { outline: none; }
 :root[data-panel-resizing] * { cursor: col-resize !important; user-select: none !important; }
 

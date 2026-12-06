@@ -112,7 +112,9 @@ describe("a teammate's page", () => {
     await mountChat();
     const bar = document.querySelector(".panel-bar")!;
     expect(bar.querySelector(".tm-head-name")).toHaveTextContent("cto");
-    expect(bar.querySelector(".tm-head-role")).toHaveTextContent("You own the architecture.");
+    // The brief is not repeated beside the name.
+    expect(bar.querySelector(".tm-head")).toHaveTextContent(/^cto$/);
+    expect(bar).not.toHaveTextContent("You own the architecture.");
     expect(bar.querySelector(".panel-crumb, .panel-title")).toBeNull();
     expect(await screen.findByPlaceholderText("Message cto")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pane menu for cto" }));

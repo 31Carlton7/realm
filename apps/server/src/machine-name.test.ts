@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { cleanHostname } from "./machine-name";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanHostname, machineName } from "./machine-name";
 
 describe("cleanHostname", () => {
   it("strips the mDNS .local suffix, case-insensitively, and only at the end", () => {
@@ -14,3 +14,17 @@ describe("cleanHostname", () => {
   });
 });
 
+
+describe("machineName", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("is REALM_MACHINE_NAME when that is set", async () => {
+    vi.stubEnv("REALM_MACHINE_NAME", "  Studio Mac ");
+    expect(await machineName()).toBe("Studio Mac");
+  });
+
+  it("reads the host's own name when it is blank", async () => {
+    vi.stubEnv("REALM_MACHINE_NAME", " ");
+    expect(await machineName()).toMatch(/\S/);
+  });
+});

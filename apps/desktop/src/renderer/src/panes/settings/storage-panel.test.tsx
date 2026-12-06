@@ -43,6 +43,16 @@ async function mount(over: FakeData = {}) {
 const cleanRow = (kind: string) => document.querySelector(`[data-storage-clean="${kind}"]`) as HTMLElement;
 
 describe("Settings ▸ Storage", () => {
+  it("draws where the total goes as one bar, a slice per kind that holds anything, in the chart palette", async () => {
+    await mount();
+    const slices = [...document.querySelectorAll<HTMLElement>(".sm-split > span")];
+    // Backups hold nothing, so they get no sliver; the rest are as wide as their share.
+    expect(slices.map((s) => s.style.background)).toEqual(["var(--series-1)", "var(--series-2)", "var(--series-3)"]);
+    expect(slices.map((s) => Number(s.style.flexGrow))).toEqual([955 * MB, Math.round(5.3 * GB), Math.round(2.7 * GB)]);
+    const key = screen.getByRole("list", { name: "Where it goes" });
+    expect(within(key).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Realm's database955 MB", "Worktrees5.3 GB", "Browser data2.7 GB"]);
+  });
+
   it("totals the rows, and says how much of it can be given back", async () => {
     await mount();
     expect(screen.getByText(/Realm keeps/).textContent).toBe("Realm keeps 8.9 GB on disk");

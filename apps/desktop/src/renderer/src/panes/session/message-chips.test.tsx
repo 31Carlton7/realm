@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { render, act, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { render, act, waitFor, fireEvent } from "@testing-library/react";
 import { sessionEvent, type MentionRef, type Skill } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session, skillRow } from "../../state/store.test-fakes";
@@ -29,7 +29,7 @@ async function mount(text: string, opts: { skills?: Skill[]; agentKind?: "claude
 }
 
 const bubble = () => document.querySelector(".msg-user")!;
-const chips = () => Array.from(bubble().querySelectorAll(".msg-chip")).map((el) => [el.getAttribute("data-kind"), el.textContent]);
+const chips = () => Array.from(bubble().querySelectorAll(".msg-token")).map((el) => [el.getAttribute("data-kind"), el.textContent]);
 
 /**
  * Chips in a sent message: that they survive the send, that they are recognised by the same rules the
@@ -44,7 +44,7 @@ describe("chips in the user message bubble", () => {
 
   it("an element chip drops only its delimiters, and keeps the whole token on the title", async () => {
     await mount('make @[button "Sign in"] blue');
-    const chip = bubble().querySelector(".msg-chip")!;
+    const chip = bubble().querySelector(".msg-token")!;
     expect(chip.textContent).toBe('button "Sign in"');
     expect(chip.getAttribute("title")).toBe('@[button "Sign in"]');
     // The prose around it is untouched — a chip is drawn over the text, never in place of it.
@@ -65,7 +65,7 @@ describe("chips in the user message bubble", () => {
   it("…save @mac, which is handed over by its instructions there, and wears the Apple mark", async () => {
     await mount("use @mac now", { agentKind: "acp:cursor" });
     await waitFor(() => expect(chips()).toEqual([["mention", "@mac"]]));
-    expect(bubble().querySelector(".msg-chip [data-brand=apple]")).not.toBeNull();
+    expect(bubble().querySelector(".msg-token [data-brand=apple]")).not.toBeNull();
   });
 
   it("an element chip still draws where a skill library never loads — it depends on no library", async () => {
@@ -78,17 +78,80 @@ describe("chips in the user message bubble", () => {
       { kind: "file", label: "auth.ts", path: "/repo/src/auth.ts" },
       { kind: "app", label: "Messages", name: "Messages", bundleId: "com.apple.MobileSMS", path: "/System/Applications/Messages.app" }] });
     expect(chips()).toEqual([["element", "auth.ts"], ["element", "Messages"]]);
-    const [file, app] = Array.from(bubble().querySelectorAll<HTMLElement>(".msg-chip"));
+    const [file, app] = Array.from(bubble().querySelectorAll<HTMLElement>(".msg-token"));
     expect(file!.getAttribute("data-ref")).toBe("file");
     expect(file!.getAttribute("title")).toBe("/repo/src/auth.ts");
     expect(file!.querySelector("[data-brand]")).toBeNull(); // a glyph of the file's type, not a target
     // The icon is asked for when the log first carries the app — after a relaunch as much as live.
-    await waitFor(() => expect(app!.querySelector("img.msg-chip-app")).toHaveAttribute("src", "data:image/png;base64,TUVTUw=="));
+    await waitFor(() => expect(app!.querySelector("img.msg-token-app")).toHaveAttribute("src", "data:image/png;base64,TUVTUw=="));
     expect(app!.getAttribute("title")).toBe("Messages — computer use for this session (com.apple.MobileSMS)");
   });
 
   it("keeps the message's own newlines around the chips", async () => {
     await mount("first\n@mac\nlast");
     expect(bubble().textContent).toBe("first\n@mac\nlast");
+  });
+});
+
+/**
+ * The prompter's chip at rest, in the log (the owner, 12-05): plain inline text in its tone, no card,
+ * and a link to whatever it names, opened by the opener that thing already has.
+ */
+describe("tokens in the user message bubble", () => {
+  const token = (name: string) => Array.from(bubble().querySelectorAll<HTMLElement>(".msg-token")).find((el) => el.textContent === name)!;
+
+  it("is inline text, not a chip: no chip class, no chip base, and its name in a run of its own", async () => {
+    await mount("@mac look at @[auth.ts]", { refs: [{ kind: "file", label: "auth.ts", path: "/repo/src/auth.ts" }] });
+    expect(bubble().querySelector(".msg-chip, .chip-base")).toBeNull();
+    for (const el of bubble().querySelectorAll(".msg-token")) {
+      expect(el.tagName).toBe("SPAN");
+      expect(el.querySelector(".msg-token-name")).not.toBeNull();
+    }
+  });
+
+  it("a skill opens its page in the Library, by click and by Return", async () => {
+    const { store } = await mount("try @mac now");
+    const openSkillPage = vi.fn(async () => {});
+    act(() => store.setState({ openSkillPage }));
+    const mac = token("@mac");
+    expect(mac).toHaveAttribute("role", "link");
+    expect(mac).toHaveAttribute("tabindex", "0");
+    fireEvent.click(mac);
+    await waitFor(() => expect(openSkillPage).toHaveBeenCalledWith("mac"));
+    fireEvent.keyDown(mac, { key: "Enter" });
+    await waitFor(() => expect(openSkillPage).toHaveBeenCalledTimes(2));
+  });
+
+  it("a file opens in the viewer, a sub-agent in the Agents tab, and a teammate's chat beside this one", async () => {
+    const { store } = await mount("see @[auth.ts], ask @[scout] and @[Rae]", { refs: [
+      { kind: "file", label: "auth.ts", path: "/repo/src/auth.ts" },
+      { kind: "agent", label: "scout", sessionId: "se7", delivered: true },
+      { kind: "role", label: "Rae", roleId: "r1", sessionId: "se8", delivered: true }] });
+    const openViewer = vi.fn();
+    const openAgentsTab = vi.fn(async () => {});
+    const peekSession = vi.fn(async () => true);
+    act(() => store.setState({ openViewer, openAgentsTab, peekSession }));
+    fireEvent.click(token("auth.ts"));
+    expect(openViewer).toHaveBeenCalledWith(expect.objectContaining({ files: [{ path: "/repo/src/auth.ts", name: "auth.ts" }] }));
+    fireEvent.click(token("scout"));
+    await waitFor(() => expect(openAgentsTab).toHaveBeenCalledWith("se1", { childId: "se7" }));
+    fireEvent.click(token("Rae"));
+    await waitFor(() => expect(peekSession).toHaveBeenCalledWith("se8"));
+  });
+
+  it("a token with nowhere to go is only its tone: no link role, no focus stop", async () => {
+    await mount('make @[button "Go"] blue and text @[Messages] ', { refs: [
+      { kind: "app", label: "Messages", name: "Messages", bundleId: "com.apple.MobileSMS", path: "/System/Applications/Messages.app" }] });
+    for (const name of ['button "Go"', "Messages"]) {
+      expect(token(name)).not.toHaveAttribute("role");
+      expect(token(name)).not.toHaveAttribute("tabindex");
+    }
+  });
+
+  it("a pasted link stays an anchor to its address", async () => {
+    await mount("look at https://github.com/acme/realm/pull/42 please");
+    const link = bubble().querySelector<HTMLAnchorElement>("a.msg-token")!;
+    expect(link).toHaveAttribute("href", "https://github.com/acme/realm/pull/42");
+    expect(link).toHaveAttribute("target", "_blank");
   });
 });

@@ -70,13 +70,15 @@ layer. Check the painted blur in the built app with detailed artwork behind it.
 - App icon: `resources/icon-src/`
 - The mark is a cube lying on its side with a doorway cut through its right wall
   (`resources/icon-src/mark.mjs`): a space, and the way into it. It is flat, drawn two ways. Where the
-  brand is the subject — the app icon, the boot mark, onboarding — it is three planes, the top
-  `#9cc1ff`, the left wall `#4f8cf5`, the right wall `#2457c4`, with the doorway knocked out so what is
-  behind the mark shows through. Everywhere small — a glyph, a loading state, the menu bar's template
-  image — it is the silhouette in one ink (`mark-flat.svg`, `currentColor`; `RealmMark.tsx` in the
-  renderer), because three tones blur into one at that size. A loading mark dims and a glint crosses
-  it, the boot mark's sweep at the same tempo; under Reduce motion it is simply drawn. Every drawing of
-  the mark is written from that one file.
+  brand is the subject — the app icon, the boot mark, onboarding, a pane waiting on its first answer —
+  it is three planes, the top `#9cc1ff`, the left wall `#4f8cf5`, the right wall `#2457c4`, with the
+  doorway knocked out so what is behind the mark shows through. Everywhere small — a glyph, the menu
+  bar's template image — it is the silhouette in one ink (`mark-flat.svg`, `currentColor`;
+  `RealmMark.tsx` in the renderer), because three tones blur into one at that size. While Realm or a
+  pane loads, a white glow crosses the blue mark (`LoadingMark.tsx`, and the boot mark's sweep at the
+  same tempo), clipped to it and blooming only where it crosses: a sweep at half strength read as a
+  paler blue rather than light (the owner, 12-05: "it's a blue shimmer… should be a white glow"). Under
+  Reduce motion the mark is simply drawn. Every drawing of the mark is written from that one file.
 - The app icon is the three-plane mark on a near-black body (`#15161a`), one look that holds in a
   light Dock and a dark one. It and its eight Dock alternates (the shaded mark in eight colourings)
   are one vector drawing (`resources/icon-src/icons.mjs`), rendered natively at every size. The body
@@ -131,8 +133,9 @@ Treat a Realm screen as a field of work, not a stack of cards.
   full mark on its own pages, where the column is not a space's.
 - The prompter is three things stacked, and only the middle one is a card. The card holds the
   message and nothing else: the attached chips, the words and one row of controls, with no rule
-  inside it. What the session is doing floats over the card as a pill, and where the words will go
-  sits under it as a quiet line. Both are about the send rather than part of it, and as rows inside
+  inside it. What the session is doing floats over the card as a pill, and where it works (the
+  checkout and its usage) sits under it as a quiet line, which never repeats the session's name
+  (the owner, 12-05, on "Sending to"). Both are about the send rather than part of it, and as rows inside
   the card they were what the owner was not sold on (12-01: the borders, and how the top and bottom
   rows were arranged). In an empty session the greeting and the card are one block, centred a little
   above the pane's middle, and the line under the card hangs below the block.
@@ -162,6 +165,12 @@ Treat a Realm screen as a field of work, not a stack of cards.
   page keeps paying for at every scroll position to repeat a name the bar already holds. What stays
   put is what is used while the content moves — a page's rail, a sheet's title and its decision, a
   long table's column heads — and nothing else.
+- Every page in a space's column starts its content the same step below the head, and a list's
+  toolbar is one row: the view, the search and the action at one height, flush with the rows' left
+  edge, the search taking the slack. Stacked, the Sessions page's three controls at three heights
+  read as crammed and misaligned (the owner, 12-05, circling them). Its controls and rows are flat,
+  and under the pointer they take a tint of the ink rather than the solid step a wall turns the
+  fills into (12-05: "slightly transparent, not fully full").
 - Preserve source order as reading order. A visual split must still read sensibly when stacked.
 - Use empty space to isolate a focal object, not to make sparse content look premium.
 - Repetition is for true peers. If one object is decisive, give it different scale or placement.
@@ -306,6 +315,19 @@ Rules:
   11-17: "just show the icon itself and no background"). A picture in the transcript stays its own
   frame. Floating things (menus, popovers, sheets, toasts) are not cards: they hang over whatever is
   behind them, and keep the floating lift.
+- For now, the sidebar's column, the browser pane (its strip included) and the edges beside them
+  are opaque, under every look and both faces, Glass included (the owner, 12-05: "I don't want any
+  more transparent elements in the app for now", and maybe later). They stand on the grounds the
+  translucency controls come to at their solid end: the column on `--page`, the browser and the
+  side panel's edge on `--canvas`, the frame's rim on `--page`. The controls and their tokens are
+  kept, and still move the rail, the title row and the other panes, so translucency here can come
+  back by pointing these surfaces at their old grounds. Under the same ask, every menu and popover
+  (the model picker included, which was glass in dark), first run's setup panel over its artwork, and
+  the Documents pane, head and body, are opaque too: the menus and the panel on `--canvas`, and the
+  Documents pane on `--canvas` whatever the pane slider says. The slider is kept and still moves the
+  other panes. `opaque-surfaces.test.ts` holds them to it. Where the rest of this section describes
+  the column, a picker or the setup panel as see-through, read it as the design waiting to return,
+  not the current one.
 - No liquid glass, and no translucent slab, anywhere (the owner, 11-04: "I don't want this liquid
   glass like nav background anywhere else in the app"). A bar, a menu, a sheet, a card or a button
   never wears a backdrop blur or a see-through fill of its own, unless a person turns Glass on
@@ -384,10 +406,8 @@ Rules:
   grey slabs laid on glass (the owner, 11-18). They are tints of the ink, the lit row one rung more with
   the rim's light round it, so the picture's colour runs under them and the row still reads as chosen.
   Plain follows the same rule wherever there is something to see through. The account switcher's well
-  and the row under the pointer are those tints in either look, and over a picture the Plain picker is
-  a surface over a picture like any other: no fill and no lift, the picture blurred and dimmed by the
-  prompter's own ground, its wells and lit row on the tints and no rim, because rims are glass. With no
-  picture it keeps its surface, since a plain pane cannot blur and the transcript would read through it.
+  and the row under the pointer are those tints in either look. The picker itself keeps its opaque
+  surface over a picture as well as without one, for now (the owner, 12-05: no transparent elements).
 - Chrome over scrolling content takes the edge blur, the Photos toolbar's treatment: the content
   softens and runs out as it reaches the bar, and no band is drawn. Two parts, each doing one job.
   The scroller's mask (`data-dissolve`, depth `--fade-h` / `--fade-top-h`) takes the content's alpha
@@ -447,7 +467,10 @@ Rules:
   owner, 12-04: "small dividers between the pane upper strips"). The side panel's tabs are in the row
   itself, beside the window's toggles, and what the tab shows (a document's head, a page's toolbar)
   starts right under the rim; a row of tabs of their own under the strip was a row of chrome paid
-  for twice. A pane in a rounded
+  for twice. Documents is the one tab with a second row, because what it holds is many: its tab
+  names the pane, and the open files are a row of tabs under the strip, as a page's toolbar sits
+  under its tab (the owner, 12-05). Laid into the strip beside the panel's own tabs, the files read
+  as peers of a browser and a terminal, and he asked for the row back. A pane in a rounded
   corner rounds its content to it; a native view there still draws square. Move the CHROME a step,
   not the sheet: the grounds are the ones the translucency controls are calibrated on. The rim is
   the rung lighter than both sides of it, as Codex's is (chrome 60, sheet 47, rim 65, measured).
@@ -490,6 +513,13 @@ Rules:
   pages assume a white canvas, so anything drawn inside it is a slab of another colour under the
   pane's translucent chrome; the browser pane's "lighter strip" was its host painting the panel tone
   where the view would be. The view comes back once its page has something of its own to show.
+  Nor does the host paint the page's white behind a page that is showing: the view trails its box by
+  a pixel through a resize, and that white read as a ring round the page (the owner, 12-04).
+- What belongs to one element on a page is drawn on the page beside that element, not in a dock at
+  the pane's foot. Design mode's Ask box opens under the selected element, opaque in the prompter's
+  colour with the prompter's lift; the inspector beside the page holds what is about the edit as a
+  whole (its fields, its versions, where the edits go). A bottom pane for one element read as a
+  second window (the owner, 12-04).
 - Something that must be SEEN beside a native view moves off it rather than being drawn under it: the
   toast stack slides along the window's foot, a tooltip flips or goes beside its control, and where no
   spot is clear a tooltip goes back to the system's own (macOS draws it above every view) while the view
@@ -593,7 +623,8 @@ Rules:
   that must stay legible while the content moves belongs OUTSIDE the scroller, and a z-index on a
   control inside one is a claim the browser ignores.
 - First run puts chapter artwork behind the setup panel, inside the workspace frame. The panel
-  carries the decision and keeps the same readable face as the artwork changes.
+  carries the decision on an opaque `--canvas`, with no blur, so it keeps the same readable face as
+  the artwork changes (the owner, 12-05: no transparent elements for now).
 - An empty session is the one working surface that wears a picture in colour (the owner, 11-10: "a
   bunch of different options… custom images would be really cool"), and it is on by default. Its
   default is a picture printed through the colour-kept dither, a soft sky by day and a deep-space
@@ -663,34 +694,35 @@ a session's closing line take `--ink-2`.
 
 ## Elevation
 
-Lift has one order. From low to high: a card, which has none; the selected tab in a pane's strip
-(`--shadow-tab`); the window's frame (`--shadow-frame`); the prompter (`--shadow-raised`); a popover
+Lift has one order. From low to high: a card and every control, which have none; the window's frame
+and the prompter (`--shadow-raised`, which the frame wears as `--shadow-frame`); a popover
 (`--shadow-float`); a sheet (`--shadow-sheet`).
 
 - Every lift is a contact edge and a short soft fall, tuned for each face, never a halo. One heavy
   drop under the model menu in dark is the shadow the owner asked to have replaced (12-01), and
   under Glass it read worst.
-- Three things are raised, a step below floating: the frame, the prompter and the selected tab (the
-  owner, 12-01, asked for all three to look a little raised). The frame's lift wraps its top as well
-  as its side, and its fall stays short. Beside a hairline the eye adds the fall's darkness to the
-  line, and a blur cast from a squircle is weakest at 45°, where the curve bends tightest (12px on
-  the frame's 25.6). A long fall pulled in by a negative spread (`18px -6px`) put 40% less beside
-  the curve than beside the straight edge, and the owner saw the frame's line thin in the corner
-  (12-03). Keep a lift's blur no wider than that curve; `frame-lift.test.ts` holds the frame to it.
-  The selected tab stands on a strip with a ground of its own, so the light face gives
-  it something to stand on. What sits in a pane the way the prompter does shares its lift: its
+- Two things are raised, a step below floating: the frame and the prompter (the owner, 12-01). The
+  selected tab was the third, and is flat now with the other controls (12-05). The frame wears exactly the
+  prompter's lift, its contact edge and lit top as well as its fall. A stronger lift of its own was
+  asked for and then taken back (the owner, 12-04: the shadow and texture the prompter uses).
+  `frame-lift.test.ts` holds the frame to the prompter's token in both faces.
+  What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
 - What floats shares one lift: popovers, menus drawn in the app, toasts and the tooltip. A sheet
   takes the same shape one step deeper.
-- A button with a fill carries the tab's feel one step quieter (`--shadow-control`): a faint rim and
-  a lit top edge. Primary and destructive buttons take the highlight alone, and send keeps its plain
-  fill. Where the painter draws it, the rim is one stroke on the button's own curve and the lit top
-  fades as the corner turns (`--control-*`): as half-pixel box-shadows either side of a fitted corner,
-  the two edges parted round the curve and read as choppy (the owner, 12-04).
-- An icon button is flat at rest, ghost or secondary: in the title bar, among a turn's actions, in
-  the prompter, in a pane's toolbar. A secondary one lifts when hovered, pressed or chosen, a ghost
-  one only when chosen, and the primary always. A row of raised icon boxes reads as clutter (the
-  owner, 12-01).
+- No control wears glass or a bevel: not a field, a search field, a button, an icon button, a pill,
+  a chip, a tab or a segment (the owner, 12-05: "NO GLASS INPUTS OR BUTTONS, I thought we've been
+  through this"). A control is its fill from the tokens and nothing round it: no backdrop blur, no
+  gradient or shine border, no lit top edge and no fall. Under the pointer the fill lightens a rung.
+  The bevel a filled button once carried (`--shadow-control`, and the painter's `--control-*`
+  strokes) was what read as glass, and those tokens are flat now. Over a picture a control stands
+  on a solid fill rather than blurring the picture. `flat-controls.test.ts` holds every control in
+  the stylesheets to this, and names the few things whose names read as controls but are not.
+- An icon button is flat in every state, ghost or secondary: in the title bar, among a turn's
+  actions, in the prompter, in a pane's toolbar. Hovered, pressed or chosen, only its fill answers.
+  A row of raised icon boxes reads as clutter (the owner,
+  12-01), and the side panel's toggle, chosen and raised beside the flat session toggle, was the one
+  3D box in the top strip (the release captain, 12-05).
 - Moved to another ground, a shade keeps its depth in levels, not its alpha: the dark rail is
   lighter than the panes, so the same depth takes less black there. Measure it on solid grounds,
   where a capture is what the screen shows.
@@ -726,10 +758,13 @@ row on `--r-sm`.
 
 A segmented control stands on that ladder twice: its track on `--r-md` and its chosen segment on
 `--r-sm`, the track's corner less the gap between them. There is one segmented control, whatever
-family of markup draws it: a fill track and a RAISED chosen segment, the plain button's edge and lit
-top on a step of its own (the owner, 12-04, on two looks for one control: "I like the 3D design").
-One rule in `controls.css` draws the chosen segment for every family, and a family states only its
-size. A glass segment's corner is a blur, which
+family of markup draws it: a fill track and a SMOOTH chosen segment, one step up the fill ladder
+(`--fill-3`) on the painter's curve, with no ring, lit top or fall. It was raised once, the plain
+button's edge on a step of its own (12-04, "I like the 3D design"), and the owner then asked for the
+selected pills to be smooth (12-05): a rim and a fall round a choice read as one more button in a row
+of them. One rule in `controls.css` draws the chosen segment for every family, and a family states
+only its size. Every other chosen pill (a filter chip that is on, the Library's view switch, the
+viewer's versions, the picker's levels) is the same flat fill. A glass segment's corner is a blur, which
 only its own border box can cut, so there Chromium draws the curve (a `corner-shape` fitted to the
 painter's), and the rim takes the curve along with the radius. With the radius alone the rim traced
 a circle round the squircle, lit unevenly and doubled at each corner, inside a track whose corner
@@ -905,14 +940,16 @@ The controls are a closed set. A screen picks from it, and a control that needs 
 its own is the inconsistency the owner asked to have cleaned up (12-01: a few consistent variants
 and no others). Each skin lives with its control in `apps/desktop/src/renderer/src/styles/`.
 
-- A button is one of four (`.btn`). The plain one is a quiet fill with an edge, and it is every
+- A button is one of four (`.btn`). The plain one is a quiet fill, and it is every
   action that is simply a button. Primary is the accent fill, for the one main action of a surface.
   Ghost has no fill until the pointer is on it: Cancel, and an action in a row or a toolbar.
   Destructive is the red fill, and it is only ever the confirming button of a destructive action.
   The way INTO such an action is a quiet red word or glyph with no fill (`.danger`), so the filled
   red is seen once, at the moment it counts.
 - One switch, the pill (`.switch`): a white knob on a track that is a fill when off and the accent
-  when on. It sits at the end of its row with the row's label on the left, and it acts at once.
+  when on. It sits at the end of its row with the row's label on the left, and it acts at once. The
+  knob has no ring and no lit top; it keeps the knob's own short fall (`--shadow-knob`), the softest
+  lift there is, because white on the light face's off track is a step too small to read alone.
 - A checkbox and a radio are Realm's own drawing where Realm draws them, never the system's tinted
   with the accent. The radio is a ring that fills with the accent round a white dot at its centre,
   and first run's choices wear it.
@@ -1015,8 +1052,18 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   fill ladder (a bare control takes `--fill-2`), and nothing else changes. It rides the one hover
   timing in `styles/motion.css`. Hover never adds a bevel, an edge or a lift: a text button that
   turned raised under the pointer read as a different control (the owner, 12-04: "the background
-  should just get lighter instead of turning 3D"). The raised edge belongs to a filled button and to
-  what is chosen or pressed. A segment's hover is its ink alone, because its fill is the choice.
+  should just get lighter instead of turning 3D"). No control has a raised edge in any state;
+  a chosen segment, an on chip and a pressed pill are a fill and nothing round it (12-05). A
+  segment's hover is its ink alone, because its fill is the choice.
+- Hover is a plain semi-transparent lighten, one rung up the ink fill ladder (`--fill-2`, or the next
+  rung where the control already rests on it), and nothing else. Never a raised edge, a shadow, a
+  border, an outline ring or a change of size: the top strip's buttons, a tab's ×, the device chip
+  and the prompter's + and mic all took the control's raised edge under the pointer, and a toolbar
+  that turns 3D wherever the pointer passes reads as a row of little boxes. A pressed or chosen icon
+  or ghost toggle answers the same way, with a fill a rung up and no edge. Focus rings are keyboard state, not hover,
+  and stay. `styles.test.ts` fails on a hover rule that sets an edge, and the few edges that are not a
+  control's look (a floating window's own border, a cut-out ring matched to its row) are named there
+  with their reason.
 - Hover and press ARRIVE instantly and only a hover's release fades. A highlight that eases in is the
   window making the pointer wait, which no Mac control does; the fade on the way out is what keeps a
   sweep across a row of buttons from strobing.
@@ -1107,6 +1154,12 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   you or a check failed (Signed out, Couldn't check). Ready wore a green dot and every missing engine
   an orange stripe down its edge, so a page of twelve read as a dashboard of alarms over engines
   nobody had asked for. Not installed is an ordinary state on a plain card; its Install says the rest.
+  The Engines page is the one grid of them, and there each tile wears a dot beside its word (the
+  owner, 12-04): green for Ready, amber for what needs you, red for a failure, and the idle fill for
+  Not installed, so a grid of twelve reads quiet where most are missing. The green Ready dot is a
+  named exception, made because it shows each engine's status at a glance across the grid; do not
+  copy it to another surface. A tile is the mark, the dot, the version and an Update badge;
+  everything wordy is in the sheet the tile opens.
   A probe's failure is a sentence Realm writes ("Realm found no cursor-agent command on this Mac."),
   never Node's `spawn cursor-agent ENOENT`.
 - A row is a label and its control. A sentence under it has to say something neither of them says:
@@ -1156,14 +1209,22 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   chip is the SAME chip as a mention, a picked element or the command opening a draft: its mark and
   its name in its kind's tone, with no fill at rest, a touch bolder than the words round it, as
   ChatGPT draws them (the owner, 12-04) — the accent for what reaches the agent, the success hue for
-  a command that runs here, the warning tone for a skill that will go as plain text. The pill on the
+  a command that runs here, the warning tone for a skill that will go as plain text. A theme whose
+  upstream gives skills a hue of their own states it in its seed (Absolutely's purple), and a skill
+  wears that instead of the accent, its mark in the stated colour and its name lifted to the link
+  floor; every other theme states none and its skills keep the accent. The pill on the
   chip rung is drawn only when the chip is selected. The extra weight is a stroke round the glyphs,
   never a heavier face, which would move every glyph after it off the caret. Bare accent text with no shape of its own was what a click turned into the
   textarea's square selection; a chip with a shape is selected, hovered and removed as one thing —
   a selection that is exactly a chip is the chip's to draw, and under the pointer its mark becomes
   its ×. The icon says which kind of thing it is (a skill's spark, a picked element's target, an
   app's mark, a command's own mark from the `/` list), drawn over the token's opening sigil, and the
-  pill is a shadow outside the glyphs, so the painted run keeps every character's width. The sent message wears the same pill. Links in
+  pill is a shadow outside the glyphs, so the painted run keeps every character's width. In the log,
+  in your message, a teammate's or a reply, the same thing is the chip at rest and never a card: its
+  mark and name in the tone, a weight up from the words round it, no fill (the owner, 12-05). One that
+  opens something (a skill's page, a file, a session, a sub-agent) underlines its name under the
+  pointer or the keyboard, and that line grows in on the hover rung rather than arriving, because he
+  asked for it quick but not instant; a token with nothing to open has no underline and no hand. Links in
   prose are colour and weight, no underline; hover restores it.
 - A vendor that issues no client on the fly gets the user's own app, asked for BEFORE the sign-in
   and with the one fact nobody guesses right (the redirect URL) printed in the steps. A Connect that
@@ -1209,8 +1270,8 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A drop state and a tray attached to the prompter wear no glow (the owner, 12-04). A file over the
   prompter leaves the card exactly as it was and adds one accent hairline on its curve; a 2px ring
   round a card that also swapped its face read as a purple halo. The tray that holds a session's
-  wait on its sub-agents is part of the prompter, so it takes the card's own surface variable in
-  every mode, never a copy of its value, and over a picture it is the card's blur.
+  wait on its sub-agents keeps its own fill, a step apart from the card under it, as it was in 3.0.0
+  (the owner, 12-04, taking back the prompter's fill he had asked for that morning).
 - A prompter that is listening says so with its whole card, the way a drop does: the mic pill's red
   as one hairline on the card's curve, drawn by the same means as the drop's accent edge, and a soft
   glow inside that edge, never outside it (the owner, 12-04). The words heard stream in at the caret,
@@ -1388,10 +1449,12 @@ state change.
   rather than chosen — the palette's other hues already mean something. Amplitude is calibrated to the
   hero greeting's nod, not to what the effect could do.
 - One standing exception, the owner's, is charge: a session asked to run at a heavy effort level
-  draws its light in the picker's effort track and on the model chip, calmer at Extra high than at
-  Max and Ultra, which share one light, and switching fast mode on is one short moment: the bolt
-  charges, a glint
-  runs the track and then the chip's words. Each states something (the level in force; a switch that
+  draws its light in the picker's effort track, calmer at Extra high than at Max and Ultra, and
+  switching fast mode on is one short moment: the bolt charges, a glint runs the track and then the
+  chip's level. On the prompter's chip the light is the level's word and nothing else, with no fill,
+  glow, ring or sparks round the chip and the dot before the word held still (the owner, 12-05): Max
+  is the neon flow through the word, Ultra the spectrum sliding along it. Ultra keeps one brightness
+  everywhere, because a hue cycle over a rainbow, a beat or a pulse reads as blinking. Each states something (the level in force; a switch that
   just took), the moment plays only on the way ON, and both still under Reduce motion and Low power.
   The easter eggs run the same light hot rather than laying a second treatment over it.
 - The landing page is still. Its sky and its pictures are drawn once, and again only when their box
@@ -1675,6 +1738,10 @@ state change.
   true and tells a reader coming back nothing; the ask, the files that changed, whether anything
   ran or failed, and then what came out is the shape of an answer. Derive it from the transcript
   — a fold is free and cannot lie — and say nothing at all for a session that only talked.
+- The newest answer ends on one quiet row: its actions, a hairline, then the turn's time, as the
+  transcript mockup draws it, and the closing line sits under that row. Each is a row of the column,
+  never laid over a neighbour: the time on the message's last words and the actions over the closing
+  line was the footer the owner asked to have polished (12-05).
 - The context an agent works with belongs in one place: folder, branch, model, permission, the
   memory files that actually reach it, the connections it can call. Each is already a chip or a
   pane somewhere; standing them together is what "show me this agent's context" asks for. Draw
@@ -1779,7 +1846,8 @@ state change.
 - A teammate is a permanent agent in a space that you message (the owner, 11-02: different teammates
   for different things, rather than a new session for everything). Its chat IS a session — its home
   session — so its page is that session's pane, headed by the teammate instead of a crumb: its icon,
-  its name, the one line of what it does, and its own rows at the top of the menu. Everything a
+  its name and its own rows at the top of the menu. Its brief stays in Edit; a line of it beside the
+  name was chrome repeating what the person wrote (the owner, 12-05). Everything a
   session does, the chat does — streaming, tool calls, questions, permissions — because it is the
   same pane. The first Teams assembled a chat out of run reports and drew none of that, and a page
   that imitates a conversation cannot hold one.
@@ -1828,6 +1896,11 @@ state change.
   pairs that miss: low on the dark face, where those colours were chosen for a dark ground, AA on
   the light one, where they were not. A tab names what its terminal runs; only an agent wears its
   vendor's colour there, on its tile, so colour in a strip of tabs means an agent and nothing else.
+- A footer of keys that runs out of room drops whole keys from its end, as a terminal agent fits its
+  own; it never ends in a key cut short ("⇧⇥ for m…"), because an ellipsis cuts at a letter, not a
+  word. Terminal view prints whole lines in the quiet ink, so over a picture that ink steps up a rung
+  and the picture is held under it as under a link: a star the hush left at the quiet ink's brightness
+  read as part of the words beside it (the release captain, 12-05).
 - Tabs identify open work; the active document also has a clear title and save state.
 - Rich and source modes preserve the same document identity.
 - Diffs use color plus signs, line structure, and labels. Color alone never carries add/delete state.
@@ -1838,20 +1911,23 @@ state change.
   ink at low alpha (`--stripe`), so the pane under them shows through at whatever the person set it
   to, and over their picture; a surface colour there is a patch of another ground on a pane they
   thinned. A table is the one exception: it is one card wherever it is
-  drawn, in the transcript, in a document and across Expand's sheet, on the transcript's own face
-  (42-transcript-elements), because a table read beside a code block and a changed-files card is a
-  peer of theirs. Its corner and its clip are one curve, so what scrolls is cut where the face is
-  drawn; its head is a `--fill-2` band and its rows are hairlines inset from both ends, never
-  stripes. The scroller stands half the curve in from the card's top and foot, so its bars never
-  reach a corner, and the band it leaves wears the head's tint. The pinned head is the card's face
+  drawn, in the transcript, in a document and across Expand's sheet (42-transcript-elements),
+  because a table read beside a code block and a changed-files card is a peer of theirs. Its face is
+  a card's fill laid solid on the canvas, a step off the theme's ground: the transcript's darker face
+  under it read as a hole in the pane (the owner, 12-05: the rows were "too dark"). Its corner and
+  its clip are one curve, so what scrolls is cut where the face is drawn; its head is a `--fill-2`
+  band and every other row takes a `--fill-1` stripe, which is the rows' only boundary (12-05:
+  "alternate the row colours"). The scroller stands half the curve in from the card's top and foot,
+  so its bars never reach a corner, and the band it leaves wears the head's tint. A classic bar is
+  thin, starts under the pinned head and stops short of the curve. The pinned head is the card's face
   at full strength under that tint, because a row passing under a see-through head reads through it
   (the owner, 12-04: the head "overlaps" a row). No word in a head or a cell is ever broken, not at a
   hyphen either: a short cell such as a time or a region stays on one line, prose wraps between its
   words, columns grow to fit, and a table too wide for its column scrolls sideways. A row's rule is
   drawn by its cells, never by a pseudo-element on the row, which the table lays out as one more cell
   and shifts the body a column right. Its toolbar (Expand, Copy as Markdown or CSV) shows under the
-  pointer in the head's corner, and the last head keeps its width clear so a column's name is never
-  under it. A document's code block is the transcript's panel, its language and copy over the code
+  pointer in a row of its own over the card's right end, outside the card: laid in the head's
+  corner, its buttons covered the last column's name (the owner, 12-05: "move them to the side"). A document's code block is the transcript's panel, its language and copy over the code
   and the same theme colours, so a fence reads alike in both.
   `styles.test.ts` fails a markdown rule that fills with an opaque token.
 - Charts exist only when a relationship is faster to see than read. Direct-label when possible and
@@ -1920,6 +1996,15 @@ state change.
   that lights while it narrows and says so as a chip by the tabs, undone from there: a list that is
   shorter than it should be has to say why. The toolbar rides under the page's head, in the column,
   and scrolls away with it.
+- A folder in a list of files opens in place, as the Finder opens one in its window, never by handing
+  it to the Finder (the owner, 12-05). The Library home shows the folder's folders and files where its
+  lists were, with Back and Forward through the folders shown and a crumb up to the Library; Show in
+  Finder stays in the menu for the folder on screen. That head is one row — where you are, a compact
+  search with its Filter and Sort, the view switch, the actions — where the search takes only the
+  room the crumb leaves, down to its magnifier, and only a pane under 480px gives it a short row of
+  its own (the owner, 12-05: the search was "far too wide"). An open
+  folder lists everything in it: the home's folded sections are a summary, and a folder asked for is
+  not.
 - A documents pane with nothing open is a home, not a void: what this session made and was given,
   then the space's meetings, then the Library's, under one search that also reaches the checkout's
   own names, and a New that
@@ -1942,6 +2027,11 @@ state change.
   leave to taste: an image decodes in process, and everything else goes out to the platform's
   preview generator — one child process per tile, sixty per page of a grid. A deliberately opened
   preview may ask for anything; a list that scrolls may not.
+- A picture opened in the side panel is the viewer's own stage, not a lesser picture of it: the
+  dotted canvas, the zoom, the middle-button pan and the markup tools, read-only or not, whichever
+  list opened it (the owner, 12-05: "the experiences need to be the same"). There the stage keeps its
+  marks itself and answers its keys only once a press has put the keyboard in it, since the panel
+  shares the window with a prompter.
 - A file being looked at has its session's prompter under it. One viewer shows every file the app
   shows — a message's picture, a prompter's chip, a Library tile, the documents home — and a question
   asked there is a turn of the session the file came from, carrying the file, because that agent knows
@@ -1955,7 +2045,8 @@ state change.
   A page of HTML is rendered, not photographed: a study guide fills the stage as the documents pane
   frames it. Back and forward through the files sit in the head beside the name, on the row that
   holds the close. The ground is opaque: at 97% every label in the window ghosted beside the file's name, which
-  reads as noise rather than context.
+  reads as noise rather than context. A picture's dotted canvas, like the simulator's pane, is the theme's
+  canvas, never the frame's grey (the owner, 12-05), and the middle button pans it at any zoom over any tool.
 - Measure what every source can report. A metric only some sources emit becomes a chart of which
   source reports it rather than of the thing it names — and where a figure genuinely cannot be
   stated, draw nothing at all rather than an empty meter, which is itself a claim.

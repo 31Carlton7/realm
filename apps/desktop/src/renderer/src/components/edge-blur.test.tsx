@@ -230,6 +230,76 @@ describe("a scroller wearing it", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(["there at attach", "mounted after"])("comes in as padding alone grows a child %s past the bar", async (when) => {
+    // THE mutant: a child watched by its content box, which padding or a border grows without
+    // changing, so the foot band stayed 15% in until the next scroll.
+    canvases();
+    let pad = () => {};
+    // Like the real one, it reports a target once on being asked to watch it, and padding alone only
+    // to a watch on the border box.
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private cb: () => void) {}
+      observe(t: Element, options?: ResizeObserverOptions) {
+        queueMicrotask(() => this.cb());
+        if (t.tagName === "SECTION" && options?.box === "border-box") pad = this.cb;
+      }
+      unobserve() {}
+      disconnect() {}
+    });
+    const el = document.createElement("div");
+    const content = document.createElement("section");
+    if (when === "there at attach") el.append(content);
+    let height = 3000;
+    Object.defineProperties(el, { clientWidth: { value: 700 }, clientHeight: { value: 800 }, scrollHeight: { get: () => height },
+      scrollTop: { value: 3000 - 800 - 10 } });
+    document.body.append(el);
+    el.style.setProperty("--fade-h", "68px");
+    el.style.setProperty("--dur-fast", "0ms");
+    const blur = attachEdgeBlur(el);
+    blur.set(true, true);
+    if (when === "mounted after") el.append(content);
+    await frames(4);
+    const id = el.style.getPropertyValue("--edge-blur").slice(5, -1);
+    const foot = () => +document.getElementById(id)!.querySelector('feImage[result^="bottom-"]')!.getAttribute("y")!;
+    expect(foot()).toBeCloseTo(800 - 10);
+    height = 3400;
+    pad();
+    expect(foot()).toBe(800 - 68);
+    blur.stop();
+    vi.unstubAllGlobals();
+  });
+
+  it("goes back out as a row unmounts and shortens the column, with no scroll", async () => {
+    // THE mutant: a removed child only unwatched. The scroller keeps its size, so nothing reported
+    // and the foot band stayed all the way in with 10px left under it.
+    canvases();
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const el = document.createElement("div");
+    const row = el.appendChild(document.createElement("div"));
+    let height = 3400;
+    Object.defineProperties(el, { clientWidth: { value: 700 }, clientHeight: { value: 800 }, scrollHeight: { get: () => height },
+      scrollTop: { value: 3000 - 800 - 10 } });
+    document.body.append(el);
+    el.style.setProperty("--fade-h", "68px");
+    el.style.setProperty("--dur-fast", "0ms");
+    const blur = attachEdgeBlur(el);
+    blur.set(true, true);
+    await frames(4);
+    const id = el.style.getPropertyValue("--edge-blur").slice(5, -1);
+    const foot = () => +document.getElementById(id)!.querySelector('feImage[result^="bottom-"]')!.getAttribute("y")!;
+    expect(foot()).toBe(800 - 68);
+    height = 3000;
+    row.remove();
+    await frames(2);
+    expect(foot()).toBeCloseTo(800 - 10);
+    blur.stop();
+    vi.unstubAllGlobals();
+  });
+
   it("follows the scroll at once, without easing after it", async () => {
     // THE mutant: the scroll left to the slide, which lags a band behind the content under it.
     canvases();

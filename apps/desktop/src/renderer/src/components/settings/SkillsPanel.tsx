@@ -108,6 +108,17 @@ export function SkillsPanel({ spaceId, onOpen }: {
         )}
       </div>
 
+      <SkillsDetails spaceId={spaceId} sources={sources} root={root} empty={skills !== undefined && all.length === 0} hasSkills={all.length > 0} />
+    </div>
+  );
+}
+
+/** Where the skills come from and how each agent uses them: two questions, each behind its own disclosure. */
+export function SkillsDetails({ spaceId, sources, root, empty, hasSkills }: {
+  spaceId: string; sources: SkillSource[] | undefined; root: string; empty: boolean; hasSkills: boolean;
+}) {
+  return (
+    <>
       {/*
         Two questions, each behind its own disclosure.
         This was four blocks stacked under the list at equal weight — a library-path hint, a sources
@@ -119,10 +130,10 @@ export function SkillsPanel({ spaceId, onOpen }: {
           have occasionally — except when nothing showed up, which is the one moment it is the whole
           question, and a folder that was read and found nothing is the answer. Folding it away then
           would answer "I added that folder and nothing appeared" with silence. */}
-      <details className="skills-details" open={skills !== undefined && all.length === 0 ? true : undefined}>
+      <details className="skills-details" open={empty ? true : undefined}>
         <summary><Icon name="chevronRight" size={12} className="disclosure-mark" />Where these come from</summary>
         <div className="skills-details-body">
-          {all.length > 0 && (
+          {hasSkills && (
             <p className="settings-hint">
               Skills in Realm's own library are on by default; skills found in your installed folders
               are off until you switch them on. Library: <code className="env-path">{root}</code>
@@ -158,7 +169,7 @@ export function SkillsPanel({ spaceId, onOpen }: {
           </p>
         </div>
       </details>
-    </div>
+    </>
   );
 }
 

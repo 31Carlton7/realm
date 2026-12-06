@@ -33,4 +33,12 @@ describe("a multicolour brand mark", () => {
     expect(renderToStaticMarkup(<Icon name="antigravity" />))
       .toBe(`${open("antigravity", "12.4 14 86 86")}<path d="${brandMarks.antigravity.d}" fill="currentColor"></path></svg>`);
   });
+
+  it("draws Google Cloud and the AWS smile in their own flat colours where colored, and in ink where not", () => {
+    const fills = (name: string, colored: boolean) => [...new DOMParser().parseFromString(renderToStaticMarkup(<Icon name={name} colored={colored} />), "image/svg+xml")
+      .documentElement.querySelectorAll("path")].map((p) => p.getAttribute("fill"));
+    expect(fills("googleCloud", true)).toEqual(["#EA4335", "#4285F4", "#34A853", "#FBBC05"]);
+    expect(fills("aws", true)).toEqual(["currentColor", "#FF9900"]);
+    expect(fills("googleCloud", false)).toEqual(Array(4).fill("currentColor"));
+  });
 });

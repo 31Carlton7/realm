@@ -5,7 +5,7 @@ import type { Mode } from "./theme";
 import { accentFill } from "./accent-fill";
 import { accentProperties, neutralOverlays, paletteContrast } from "./palette-colours";
 import { CODEX_EXTRA_VARS, CODEX_LIGHT_SEED, deriveCodex } from "./codex-theme";
-import { ABSOLUTELY_DARK_SEED } from "./absolutely-theme";
+import { ABSOLUTELY_DARK_SEED, ABSOLUTELY_LIGHT_SEED } from "./absolutely-theme";
 
 /** Custom themes.
  *
@@ -223,6 +223,11 @@ const contrastScale = (level: number): number => {
  *  this is a bug in the theme, and the contrast suite says so by name. */
 export const LIFT_BUDGET = 0.12;
 
+/** A text tier is not a stated hue but one derived from it, as Codex's account colours carry a text
+ *  tier well under their mark (purple #a67df2, its text #7849d1). So it walks as far as its floor
+ *  needs. */
+const TEXT_TIER_BUDGET = 1;
+
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 /** A step along the L axis, holding hue and offsetting chroma. Lightness is clamped to the display's
  *  range rather than allowed to wrap: a theme whose ground is already near black would otherwise
@@ -285,10 +290,15 @@ export const THEME_VARS = [
   "--syn-title", "--syn-type", "--syn-attr", "--syn-meta", "--syn-deleted",
 ] as const;
 
-/** The tokens a theme with its own derivation may set beyond `THEME_VARS` — the border, fill and
- *  scrim ramps, which Realm's own ramp leaves to tokens.css. Cleared on every switch alongside
- *  `THEME_VARS`, so leaving Codex cannot leave its borders behind on the next palette. */
-export const THEME_EXTRA_VARS: readonly string[] = CODEX_EXTRA_VARS;
+/** The skill chip's tokens, written only by a theme whose seed states `skill`. The chips read them
+ *  with the accent as the fallback, so a theme that states none draws its skills exactly as before. */
+export const SKILL_VARS = ["--skill", "--skill-ink", "--skill-tint"] as const;
+
+/** The tokens a theme may set beyond `THEME_VARS`: the ramps a theme with its own derivation draws,
+ *  which Realm's own ramp leaves to tokens.css, and the skill colour. Cleared on every switch
+ *  alongside `THEME_VARS`, so leaving Codex cannot leave its borders behind on the next palette, nor
+ *  Absolutely its purple. */
+export const THEME_EXTRA_VARS: readonly string[] = [...CODEX_EXTRA_VARS, ...SKILL_VARS];
 
 /** The derivation a named palette is expanded with: its own, or Realm's ramp. */
 export function derivationFor(name: ThemeName): Derivation {
@@ -302,7 +312,10 @@ export function themeVars(name: ThemeName, mode: Mode,
   { override = {}, contrast = CONTRAST_RANGE.default }: { override?: ThemeOverride; contrast?: number } = {},
 ): Record<string, string> {
   const seed = seedFor(name, mode, override);
-  if (seed) return derivationFor(name)(seed, mode, contrast);
+  if (seed) {
+    const vars = derivationFor(name)(seed, mode, contrast);
+    return seed.skill ? { ...vars, ...skillVars(seed.skill, vars, mode) } : vars;
+  }
   if (name !== "realm" || clampContrast(contrast) === CONTRAST_RANGE.default) return {};
   const derived = deriveVars(REALM_SEED[mode], mode, contrast);
   const keys = ["--ink-2", "--ink-3", "--fill-1", "--fill-2", "--fill-3", "--fill-1-mix", "--fill-2-mix", "--fill-3-mix", "--line", "--line-strong"];
@@ -424,6 +437,23 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
   };
 }
 
+/** A seed's skill colour as the chip's tokens, on whichever palette the theme's derivation drew. The
+ *  tone (the chip's mark) is the stated colour exactly. Its text is the same colour lifted to the link
+ *  floor on the grounds a chip sits on, the prompter and a sent message's bubble, as `--accent-ink`
+ *  is; and its wash is the mode's tint, as `--accent-tint` is. */
+export function skillVars(skill: string, vars: Record<string, string>, mode: Mode): Record<(typeof SKILL_VARS)[number], string> {
+  const tone = hexToOklch(skill);
+  const ground = parseOklch(vars["--prompter-ground"]!);
+  const onBubble = (o: Oklch): number => paletteContrast(o, vars["--fill-1"]!, vars["--canvas"]!);
+  const ink = lift(tone, ground, CONTRAST_FLOOR.accentInk, TEXT_TIER_BUDGET, onBubble);
+  const t = (mode === "dark" ? DARK : LIGHT).tint;
+  return {
+    "--skill": css(tone),
+    "--skill-ink": css(ink),
+    "--skill-tint": "alpha" in t ? css(tone, t.alpha) : css({ l: t.lightness, c: tone.c * t.chroma, h: tone.h }),
+  };
+}
+
 export type ContrastMiss = { role: string; ratio: number; floor: number };
 
 /** Which of a seed's colours the derivation could not get to their floor, and how far short they
@@ -455,6 +485,11 @@ export function contrastMisses(seed: ThemeSeed, mode: Mode, contrastLevel: numbe
     check(role, token, ["--fill-1"], CONTRAST_FLOOR.chrome);
   }
   check("Link text", "--accent-ink", ["--fill-1"], CONTRAST_FLOOR.accentInk);
+  if (seed.skill) {
+    const ink = parseOklch(skillVars(seed.skill, v, mode)["--skill-ink"]);
+    const ratio = Math.min(...["--prompter-ground", "--fill-1"].map((g) => paletteContrast(ink, v[g]!, v["--canvas"]!)));
+    if (ratio < CONTRAST_FLOOR.accentInk) out.push({ role: "Skill text", ratio, floor: CONTRAST_FLOOR.accentInk });
+  }
   const accentFill = at("--accent-fill");
   for (const delta of [0, Number(v["--accent-hover-delta"]), Number(v["--accent-press-delta"])]) {
     const ratio = contrast(at("--on-accent"), { ...accentFill, l: accentFill.l + delta });
@@ -649,6 +684,21 @@ export function isThemeName(x: unknown): x is ThemeName {
   return typeof x === "string" && allThemes().some((t) => t.name === x);
 }
 
+/** Codex's own derivation for a light face, Realm's ramp for a dark one. Codex writes an accent that
+ *  is not one of its account colours as its own mark and its own text, unlifted, so those two are held
+ *  to Realm's floors here; on Codex's own accent they already clear and nothing moves. */
+const codexInLight: Derivation = (seed, mode, level) => {
+  if (mode === "dark") return deriveVars(seed, mode, level);
+  const v = deriveCodex(seed, level);
+  const ground = parseOklch(v["--prompter-ground"]!);
+  const onCard = (o: Oklch): number => paletteContrast(o, v["--fill-1"]!, v["--canvas"]!);
+  const held = (token: string, floor: number, budget: number): string => {
+    const stated = parseOklch(v[token]!), lifted = lift(stated, ground, floor, budget, onCard);
+    return lifted.l === stated.l ? v[token]! : css(lifted);
+  };
+  return { ...v, "--accent": held("--accent", CONTRAST_FLOOR.chrome, LIFT_BUDGET), "--accent-ink": held("--accent-ink", CONTRAST_FLOOR.accentInk, TEXT_TIER_BUDGET) };
+};
+
 export const THEMES: readonly ThemeDef[] = [
   {
     name: "realm",
@@ -668,17 +718,19 @@ export const THEMES: readonly ThemeDef[] = [
     blurb: "The Codex app's white, near-neutral light mode. Light only.",
     dark: null,
     light: CODEX_LIGHT_SEED,
-    derive: (seed, mode, level) => (mode === "light" ? deriveCodex(seed, level) : deriveVars(seed, mode, level)),
+    derive: codexInLight,
   },
   {
-    /* Absolutely — the Codex desktop app's dark theme of that name, read from its export the way an
-     * imported theme is (absolutely-theme.ts). Dark only, as the export is. */
+    /* Absolutely — the Codex desktop app's theme of that name (absolutely-theme.ts). Dark is read
+     * from its export the way an imported theme is and drawn by Realm's ramp; light is Codex's light
+     * variant of it, drawn by Codex's own light derivation. */
     name: "absolutely",
     label: "Absolutely",
     credit: "Codex desktop app Absolutely theme — © OpenAI",
-    blurb: "Warm charcoal and clay, from the Codex app. Dark only.",
+    blurb: "Warm charcoal and clay, from the Codex app.",
     dark: ABSOLUTELY_DARK_SEED,
-    light: null,
+    light: ABSOLUTELY_LIGHT_SEED,
+    derive: codexInLight,
   },
   {
     /* One — atom/one-dark-syntax and atom/one-light-syntax, MIT © GitHub Inc. Hex values read off

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
-import type { BlockedDownload, Browser, BrowserAnnotateResult, BrowserDownloadResult, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, PasskeyNotice, PasswordPaneEvent, PasswordSaveOffer } from "@realm/contracts";
+import type { BlockedDownload, Browser, BrowserAnnotateResult, BrowserDownloadResult, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, DesignAsk, BrowserSignInShare, PasskeyNotice, PasswordPaneEvent, PasswordSaveOffer } from "@realm/contracts";
+vi.mock("../../rpc/client", () => ({ rpc: () => ({ on: () => () => {}, call: async (method: string) => (method === "browsers.designRuns" || method === "browsers.designVersions" ? [] : {}) }) }));
 import { BrowserPane, SUGGEST_DEBOUNCE_MS } from "./BrowserPane";
 import { Toasts } from "../../components/Toasts";
 import { setBrowserBridgesForTests, type BrowserBridges, type BrowserHostBridge, type BrowserServerBridge } from "./browser-client";
@@ -55,6 +56,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   let saveResult: BrowserDownloadResult = { ok: true, name: "week-3.pdf", bytes: 2048, relPath: "downloads/week-3.pdf" };
   /** The armed pick's resolver — the real bridge stays pending until the user clicks in the view. */
   let pickResolve: ((el: BrowserPickedElement | null) => void) | null = null;
+  let askResolve: ((a: DesignAsk | null) => void) | null = null;
   /** The armed annotation's resolver — pending until the user presses Send in the page's toolbar. */
   let annotateResolve: ((r: BrowserAnnotateResult) => void) | null = null;
   const host: BrowserHostBridge = {
@@ -75,6 +77,8 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     pickElement: (id) => { calls.push(`pick:${id}`); return new Promise((resolve) => { pickResolve = resolve; }); },
     cancelPick: async (id) => { calls.push(`cancel-pick:${id}`); pickResolve?.(null); pickResolve = null; },
     setDesignPending: async () => {},
+    waitDesignAsk: (id) => { calls.push(`wait-ask:${id}`); return new Promise((resolve) => { askResolve = resolve; }); },
+    designEdit: async (id, selector, edits) => { calls.push(`design-edit:${id}:${selector}:${JSON.stringify(edits)}`); return true; },
     annotate: (id, accent, dir) => { calls.push(`annotate:${id}:${dir}`); return new Promise((resolve) => { annotateResolve = resolve; }); },
     cancelAnnotate: async (id) => { calls.push(`cancel-annotate:${id}`); annotateResolve?.({ outcome: "closed" }); annotateResolve = null; },
     setAccent: (accent) => { calls.push(`set-accent:${accent}`); },
@@ -101,8 +105,10 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     onDevTools: (cb) => { devtoolsCbs.add(cb); return () => devtoolsCbs.delete(cb); },
     zoom: async (id, step) => { calls.push(`zoom:${id}:${step}`); return 1; },
     print: async (id) => { calls.push(`print:${id}`); },
+    setMuted: async (id, muted) => { calls.push(`set-muted:${id}:${muted}`); },
     setDevice: async (id, preset) => { calls.push(`set-device:${id}:${preset}`); },
     screenshot: async (id, dir) => { calls.push(`screenshot:${id}:${dir}`); return screenshotResult; },
+    still: async (id) => { calls.push(`still:${id}`); return "data:image/jpeg;base64,c3RpbGw="; },
     clearData: async (id) => { calls.push(`clear-data:${id}`); return { cleared, profileId: cleared ? "p1" : null }; },
     shareSignIn: async (id, to) => { calls.push(`share-signin:${id}:${to}`); return shareResult; },
     reveal: async (path) => { calls.push(`reveal:${path}`); return !path.includes("/gone/"); },
@@ -124,7 +130,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   };
   /** A page that is up unless the test says otherwise: no error, and something to show. */
   function emitState(s: Partial<StateMsg>) {
-    const full: StateMsg = { id: "b1", url: "", title: "", loading: false, canGoBack: false, canGoForward: false, device: null, favicon: null, error: null, ready: true, ...s };
+    const full: StateMsg = { id: "b1", url: "", title: "", loading: false, canGoBack: false, canGoForward: false, device: null, favicon: null, error: null, ready: true, audible: false, muted: false, ...s };
     for (const cb of cbs) cb(full);
   }
   const bridges: BrowserBridges = { host, server };
@@ -134,6 +140,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     setDownloadDir: (d: string | null) => { downloadDir = d; },
     setSaveResult: (r: BrowserDownloadResult) => { saveResult = r; },
     settlePick: (el: BrowserPickedElement | null) => { pickResolve?.(el); pickResolve = null; },
+    ask: (a: DesignAsk | null) => { askResolve?.(a); askResolve = null; },
     settleAnnotate: (r: BrowserAnnotateResult) => { annotateResolve?.(r); annotateResolve = null; },
     menus,
     setMenuState: (m: Partial<BrowserMenuState>) => { menuState = { ...menuState, ...m }; },
@@ -382,7 +389,7 @@ describe("BrowserPane", () => {
       expect(f.bounds.at(-1)!.visible).toBe(false);
       expect(host(container)).not.toHaveAttribute("data-page");
       // …and there is nothing on the error document to pick from.
-      expect(screen.getByLabelText("Pick an element")).toBeDisabled();
+      expect(screen.getByLabelText("Design mode")).toBeDisabled();
     });
 
     it("Reload retries the failed address, and the page stays up with its mark busy while it does", async () => {
@@ -539,6 +546,31 @@ describe("BrowserPane", () => {
       expect(store.getState().browserRects).toEqual([]);
       await act(async () => { store.getState().closeViewer(); await settle(); });
       expect(shows.at(-1)).toBe(true);
+    });
+
+    /* A modal centres in the whole window and its scrim dims everything behind it, but a native
+       view paints over the scrim. So while one is up the view hides and a still of its page stands
+       in, in the pane's own DOM, where the scrim reaches it. THE mutants: leave the modal out of
+       what hides the view (the page stays bright over the scrim), or hide it with no still (the page
+       blanks out behind the modal). */
+    it("MUTANT: while a modal is up, a still of the page stands in for the view, and the view comes back when it closes", async () => {
+      const shows: boolean[] = [];
+      const f = fakeBridges({ url: "https://example.com" });
+      f.bridges.host.setBounds = (_id, _rect, _dpr, show) => { shows.push(show); };
+      const { store, container } = mountWithStore(f);
+      await settle();
+      expect(shows.at(-1)).toBe(true);
+      expect(container.querySelector(".browser-still")).toBeNull();
+      let close = () => {};
+      await act(async () => { close = store.getState().openModalLayer(); await settle(); });
+      expect(f.calls).toContain("still:b1");
+      expect(shows.at(-1)).toBe(false);
+      expect(container.querySelector<HTMLImageElement>(".browser-still")?.src).toBe("data:image/jpeg;base64,c3RpbGw=");
+      expect(store.getState().browserRects).toEqual([]);
+      await act(async () => { close(); await settle(); });
+      expect(shows.at(-1)).toBe(true);
+      expect(container.querySelector(".browser-still")).toBeNull();
+      expect(store.getState().browserRects).toHaveLength(1);
     });
 
     /* The window's toasts, with no clear spot along its foot, hold a corner — and the view under it
@@ -892,113 +924,90 @@ describe("the blocked-download bar (Plan 23 W4)", () => {
 });
 
 /**
- * The element picker. What these pin is the round trip a user actually makes: press the button, click
- * something in a rectangle React cannot see into, and find a chip waiting in a composer that may be
- * in another pane entirely. Nothing here asserts on the highlight — that is Chrome's overlay, drawn
- * inside the native view, and the pane deliberately draws nothing of its own.
+ * Design mode. One icon in the toolbar: picking an element for the prompter, and asking about it, live
+ * inside it. What these pin is the pane's half — the page draws the selection and its Ask box, and
+ * what the user does there arrives as `waitDesignAsk`'s answer.
  */
-describe("BrowserPane — element picker", () => {
+describe("BrowserPane — design mode", () => {
   paneTestEnv();
+  afterEach(async () => { await act(async () => { cleanup(); }); });
 
-  const PICKED: BrowserPickedElement = {
-    ref: 42, url: "https://example.com/login", title: "Sign in",
-    rect: { x: 4, y: 8, w: 90, h: 32 },
-    selector: "#submit", tag: "button", role: "button", name: "Sign in",
-    text: "Sign in", html: '<button id="submit">Sign in</button>',
-  };
+  const PICKED = (url: string): BrowserPickedElement => ({
+    ref: 42, url, title: "Fieldnote", rect: { x: 4, y: 8, w: 168, h: 44 },
+    selector: "main > div > a", tag: "a", role: "link", name: "Start free trial", text: "Start free trial", html: "<a>Start free trial</a>",
+    inspection: {
+      parents: ["body", "main", "main > div"], source: { file: "src/Hero.tsx", line: 42, column: null },
+      styles: {
+        type: { family: "Inter", size: "15px", weight: "600", leading: "20px", tracking: "0px" },
+        colour: { ink: "rgb(255, 255, 255)", fill: "rgb(47, 107, 223)" },
+        spacing: { padding: "12px 20px", margin: "0px" },
+        shape: { radius: "10px", border: ["0px none", "0px none", "0px none", "0px none"] },
+      },
+    },
+  });
   const sessionItem = item("i2", "s1", { kind: "session", refId: "se1", title: "Session" });
 
-  const mount = async (over: { withSession?: boolean } = {}) => {
-    const f = fakeBridges({ url: "https://example.com/login" });
+  const mount = async (url = "http://localhost:3000/") => {
+    const f = fakeBridges({ url });
     setBrowserBridgesForTests(f.bridges);
     const store = createAppStore(fakeApi());
-    const items = over.withSession === false ? [browserItem()] : [browserItem(), sessionItem];
+    const items = [browserItem(), sessionItem];
     store.setState({ items, layout: gridPreset("two-col", items.map((i) => i.id)), focusedLeafId: null });
-    // The receipts are the window's toasts, drawn by the host beside the pane.
-    const { unmount } = render(<StoreContext.Provider value={store}><BrowserPane item={browserItem()} visible /><Toasts /></StoreContext.Provider>);
+    const view = render(<StoreContext.Provider value={store}><BrowserPane item={browserItem()} visible /><Toasts /></StoreContext.Provider>);
     await settle();
-    return { f, store, unmount };
+    return { f, store, ...view };
   };
+  const toggle = async () => { await act(async () => { fireEvent.click(screen.getByLabelText("Design mode")); }); };
+  const pick = async (f: ReturnType<typeof fakeBridges>, url = "http://localhost:3000/") => { await act(async () => { f.settlePick(PICKED(url)); }); };
 
-  const press = async () => { await act(async () => { fireEvent.click(screen.getByLabelText("Pick an element")); }); };
-
-  it("has no page, has nothing to pick from", async () => {
-    const f = fakeBridges();
-    setBrowserBridgesForTests(f.bridges);
-    render(<BrowserPane item={browserItem()} visible />);
-    await settle();
-    expect(screen.getByLabelText("Pick an element")).toBeDisabled();
+  it("is one icon in the toolbar, with no separate pick or pin buttons beside it", async () => {
+    await mount();
+    expect(screen.getByLabelText("Design mode").textContent).toBe("");
+    expect(screen.queryByLabelText("Pick an element")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Annotate" })).toBeNull();
   });
 
-  it("arms on press and disarms on a second press, without waiting for a pick", async () => {
-    const { f } = await mount();
-    await press();
-    expect(screen.getByLabelText("Pick an element")).toHaveAttribute("aria-pressed", "true");
+  it("selects on a pick, applies an inspector edit to the live page, and turns a local page's edits into a change request", async () => {
+    const { f, store } = await mount();
+    await toggle();
     expect(f.calls).toContain("pick:b1");
-    await press();
-    expect(screen.getByLabelText("Pick an element")).toHaveAttribute("aria-pressed", "false");
-    expect(f.calls).toContain("cancel-pick:b1");
+    await pick(f);
+    fireEvent.change(screen.getByLabelText("Corner radius"), { target: { value: "Full" } });
+    expect(f.calls).toContain('design-edit:b1:main > div > a:[{"prop":"border-radius","value":"9999px"}]');
+    expect(screen.getByText(/^1 edit/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Send to prompter" })); });
+    const draft = store.getState().drafts.se1!;
+    expect(draft).toContain("@[");
+    expect(draft).toContain("- Corner radius: 10 → Full");
+    expect(store.getState().draftElements.se1![0]!.element).toMatchObject({ selector: "main > div > a" });
   });
 
-  it("lands the picked element in the session's composer as a chip, with the element kept beside it", async () => {
+  it("says a site that is not local cannot keep its edits, and offers to copy them", async () => {
+    const { f } = await mount("https://example.com/");
+    await toggle();
+    await pick(f, "https://example.com/");
+    fireEvent.change(screen.getByLabelText("Font size"), { target: { value: "18" } });
+    expect(screen.getByText(/isn’t a localhost site/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send to prompter" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy changes" })).toBeTruthy();
+  });
+
+  it("hands what is asked in the page's box to the main prompter, with the element's chip", async () => {
     const { f, store } = await mount();
-    await press();
-    await act(async () => { f.settlePick(PICKED); });
-    expect(store.getState().drafts.se1).toBe('@[button "Sign in"] ');
-    expect(store.getState().draftElements.se1).toEqual([{ label: 'button "Sign in"', element: PICKED }]);
-    expect(screen.getByLabelText("Pick an element")).toHaveAttribute("aria-pressed", "false");
+    await toggle();
+    await pick(f);
+    expect(f.calls).toContain("wait-ask:b1");
+    await act(async () => { f.ask({ action: "prompter", prompt: "Make it a pill" }); });
+    expect(store.getState().drafts.se1).toMatch(/^@\[.*\] Make it a pill$/);
+    expect(screen.getByRole("status")).toHaveTextContent("Added it to Session’s prompter.");
   });
 
-  it("names the session the pick went to — with two open, \"the prompter\" says nothing", async () => {
+  it("ends on a second press, taking the page's selection down", async () => {
     const { f } = await mount();
-    await press();
-    await act(async () => { f.settlePick(PICKED); });
-    expect(screen.getByRole("status")).toHaveTextContent('Added button "Sign in" to Session.');
-  });
-
-  it("a pick with nowhere to go says so rather than being dropped", async () => {
-    const { f, store } = await mount({ withSession: false });
-    await press();
-    await act(async () => { f.settlePick(PICKED); });
-    expect(screen.getByRole("status")).toHaveTextContent("open a session pane in this group first");
-    expect(store.getState().drafts).toEqual({});
-  });
-
-  it("a cancelled pick says nothing at all", async () => {
-    const { f } = await mount();
-    await press();
-    await act(async () => { f.settlePick(null); });
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.getByLabelText("Pick an element")).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("two picks of the same control become two distinguishable chips", async () => {
-    const { f, store } = await mount();
-    await press();
-    await act(async () => { f.settlePick(PICKED); });
-    await press();
-    await act(async () => { f.settlePick({ ...PICKED, ref: 43 }); });
-    expect(store.getState().drafts.se1).toBe('@[button "Sign in"] @[button "Sign in" 2] ');
-    expect(store.getState().draftElements.se1!.map((c) => (c.element as BrowserPickedElement).ref)).toEqual([42, 43]);
-  });
-
-  it("a pick main refuses outright un-arms the button — a lit picker over a view that is not picking", async () => {
-    const f = fakeBridges({ url: "https://example.com/login" });
-    f.bridges.host.pickElement = async () => { throw new Error("could not attach the debugger to browser b1"); };
-    setBrowserBridgesForTests(f.bridges);
-    const store = createAppStore(fakeApi());
-    render(<StoreContext.Provider value={store}><BrowserPane item={browserItem()} visible /><Toasts /></StoreContext.Provider>);
-    await settle();
-    await press();
-    expect(screen.getByLabelText("Pick an element")).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("status")).toHaveTextContent(/could not take control of this page/i);
-  });
-
-  it("closing the pane takes the picker down with it, rather than leaving the page eating clicks", async () => {
-    const { f, unmount } = await mount();
-    await press();
-    await act(async () => { unmount(); });
+    await toggle();
+    await toggle();
     expect(f.calls).toContain("cancel-pick:b1");
+    expect(screen.getByLabelText("Design mode")).toHaveAttribute("aria-pressed", "false");
   });
 });
 
@@ -1524,23 +1533,25 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
     await settle();
     return { f, store, ...view };
   };
-  const press = async () => { await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Annotate" })); await vi.advanceTimersByTimeAsync(0); }); };
+  /** Annotate lives in the ⋯ menu: its row arms it, and pressing it again while armed ends it. */
+  const press = async (f: ReturnType<typeof fakeBridges>) => {
+    f.choose("annotate");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "More" })); await vi.advanceTimersByTimeAsync(0); });
+  };
 
-  it("is a mode the button wears while it is on, armed with where its screenshot goes", async () => {
+  it("arms from the ⋯ menu with where its screenshot goes, and the row again ends it", async () => {
     const { f } = await mount();
-    await press();
-    expect(screen.getByRole("button", { name: "Annotate" })).toHaveAttribute("aria-pressed", "true");
+    await press(f);
     expect(f.calls).toContain("annotate:b1:/tmp/space/screenshots");
-    await press();
+    await press(f);
     expect(f.calls).toContain("cancel-annotate:b1");
-    expect(screen.getByRole("button", { name: "Annotate" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("Send lands as ONE chip carrying every pin, in order, with the screenshot of the pins attached", async () => {
     /* THE mutant: one chip per pin. Three pins would be three chips in the prompter, and the thing the
        user did — mark three places on one page as one remark — would be lost in the draft. */
     const { f, store } = await mount();
-    await press();
+    await press(f);
     await act(async () => { f.settleAnnotate({ outcome: "sent", elements: [el(1), el(2), el(3)], shot: SHOT }); await vi.advanceTimersByTimeAsync(0); });
     const st = store.getState();
     expect(st.drafts.se1).toBe("@[3 annotations] ");
@@ -1549,12 +1560,11 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
     ]);
     expect(st.pendingAttachments.se1).toEqual([{ path: SHOT.path, mime: "image/png", name: SHOT.name, size: 4096 }]);
     expect(screen.getByRole("status")).toHaveTextContent("Added 3 annotations to Session.");
-    expect(screen.getByRole("button", { name: "Annotate" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("a Send whose page would not draw still lands its pins, naming no screenshot", async () => {
     const { f, store } = await mount();
-    await press();
+    await press(f);
     await act(async () => { f.settleAnnotate({ outcome: "sent", elements: [el(1)], shot: null }); await vi.advanceTimersByTimeAsync(0); });
     expect(store.getState().drafts.se1).toBe("@[1 annotation] ");
     expect(store.getState().draftElements.se1![0]).not.toHaveProperty("shot");
@@ -1563,18 +1573,18 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
 
   it("a page that navigates says its pins went with it; a close the user chose says nothing", async () => {
     const { f } = await mount();
-    await press();
+    await press(f);
     await act(async () => { f.settleAnnotate({ outcome: "left" }); await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByRole("status")).toHaveTextContent("The page changed, so its pins were cleared.");
     // Arming again takes the pane's last receipt down; only a new one would put one back.
-    await press();
+    await press(f);
     await act(async () => { f.settleAnnotate({ outcome: "closed" }); await vi.advanceTimersByTimeAsync(0); });
     expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("a Send with nowhere to go says so rather than dropping the pins", async () => {
     const { f, store } = await mount({ withSession: false });
-    await press();
+    await press(f);
     await act(async () => { f.settleAnnotate({ outcome: "sent", elements: [el(1)], shot: SHOT }); await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByRole("status")).toHaveTextContent("open a session pane in this group first");
     expect(store.getState().drafts).toEqual({});
@@ -1583,7 +1593,7 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
   it("a draft that cannot carry that many more elements refuses the whole annotation, and says so", async () => {
     const { f, store } = await mount();
     for (let i = 0; i < 7; i++) store.getState().addElementChip("se1", { ...el(10 + i), name: `Pick ${i}` });
-    await press();
+    await press(f);
     await act(async () => { f.settleAnnotate({ outcome: "sent", elements: [el(1), el(2)], shot: SHOT }); await vi.advanceTimersByTimeAsync(0); });
     expect(store.getState().draftElements.se1).toHaveLength(7);
     expect(store.getState().pendingAttachments.se1 ?? []).toEqual([]);
@@ -1592,17 +1602,9 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
 
   it("closing the pane takes the page's pins and toolbar down with it", async () => {
     const { f, unmount } = await mount();
-    await press();
+    await press(f);
     await act(async () => { unmount(); });
     expect(f.calls).toContain("cancel-annotate:b1");
-  });
-
-  it("has no page, has nothing to annotate", async () => {
-    const f = fakeBridges();
-    setBrowserBridgesForTests(f.bridges);
-    render(<BrowserPane item={browserItem()} visible />);
-    await settle();
-    expect(screen.getByRole("button", { name: "Annotate" })).toBeDisabled();
   });
 });
 

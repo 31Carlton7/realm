@@ -1,4 +1,4 @@
-import { designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
+import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -18,6 +18,7 @@ import type { Answerer } from "../browsers/permissions";
 import { NotFoundError, RpcError } from "../store/rows";
 import { buildHandoffContext, defaultAccountId, hasAccounts, shouldSurfaceWrite, switchNote, type AccountKind } from "@realm/contracts";
 import type { FailoverHooks } from "./failover";
+import type { HostRouter } from "../hosts/router";
 import { handOver, modeAfterSwitch, modelNameOf } from "./handover";
 import { moveFallbackKey, moveInFlightKey, movePrefaceKey, placeOf, runMove, undoInterruptedMove, type MoveFallback, type MoveInFlight, type MovePlan } from "./move";
 import type { Rehomed } from "../accounts/service";
@@ -41,6 +42,7 @@ import { turnDeliverables } from "./turn-deliverables";
 import type { SettledTurn } from "../goals/service";
 import type { GatheredTabs } from "./tab-context";
 import type { DeferredDelegation, DeferredDelivery } from "../delegation/deferred";
+import { claudeTranscriptExists, tuiLaunch } from "./tui";
 
 /**
  * One message as the prompter hands it over. `elements` are the browser-pane elements the user picked
@@ -120,7 +122,9 @@ export type CreateSessionInput = { spaceId: string; agentKind: AgentKind; projec
   /** A teammate's home session, or a session its agent started (`teammates/service.ts`). */
   teammate?: { id: string; home: boolean; askedBy?: string | null } | null;
   /** No item row, and so no place in any list — see `sessions.create`'s schema. */
-  unlisted?: boolean };
+  unlisted?: boolean;
+  /** The computer it runs on; this Mac when absent. */
+  host?: string };
 
 /**
  * The permission mode a session starts in when its creator named none (Plan 12 W6) — every
@@ -173,6 +177,9 @@ export class SessionService {
   /** Engines `reapIdle` is stopping, by session: a send waits for the old process to be gone before it
    *  starts the next, so two never hold the same provider session at once. */
   private reaping = new Map<string, Promise<void>>();
+  /** Sessions shown in Native terminal: the agent's own TUI drives them, so Realm starts no engine for
+   *  them until it ends. Session id → the TUI's terminal, and the id it claimed for a fresh session. */
+  private tuis = new Map<string, { terminalId: string; claimedId: string | null }>();
   /** Handles stopped for being idle. Their teardown (an `ended` status, a "session ended" error) is
    *  not news: the session is as idle as it was, and resumes on its next send. */
   private reapedHandles = new WeakSet<AgentHandle>();
@@ -317,6 +324,9 @@ export class SessionService {
     /** Failover (fallbacks + forks). Optional so a server built without it behaves exactly as
      *  before: no retries, no handoffs, an error is an error. */
     failover?: FailoverHooks;
+    /** Forwards the calls of a session that runs on another computer (`sessions.host`) to it. Absent,
+     *  only this Mac can run a session. */
+    hostRouter?: HostRouter;
     /** Reads the panes a message hands over as cards (`TabContextReader`). Absent, cards are dropped. */
     tabs?: { gather(spaceId: string, refs: readonly TabRef[]): Promise<GatheredTabs> };
     /** What a switch hands the incoming agent (`sessions/handover.ts`): the hand-off note, written on
@@ -389,8 +399,8 @@ export class SessionService {
      *  the real server process passes one, and it is `void`ed off the settle rather than awaited. */
     /** The settle's model-written fields — the summary and the prompter's hint, from one call. */
     summaries?: { onSettled(sessionId: string): Promise<void>; onEnded(sessionId: string): Promise<void>; forget(sessionId: string): void };
-    /** Where a `rate_limit` reading goes. Per agent KIND, not per session — see PlanLimitsService. */
-    planLimits?: { apply(kind: AgentKind, reading: SessionEventPayload<"rate_limit">): void };
+    /** Where a `rate_limit` reading goes. Per account, not per session — see PlanLimitsService. */
+    planLimits?: { apply(kind: AgentKind, reading: SessionEventPayload<"rate_limit">, o: { accountId: string | null }): void };
     /** Goal mode (`GoalService`), which is the one thing here that can start a turn nobody asked
      *  for. Optional and absent in most tests, exactly like the two above: a suite that never
      *  mentions goals must not have a session continue itself behind its back. */
@@ -561,16 +571,19 @@ export class SessionService {
   create(input: CreateSessionInput): { session: Session; itemId: string | null } {
     const space = this.d.spaces.get(input.spaceId); if (!space) throw new NotFoundError("space", input.spaceId);
     if (!this.d.adapters[input.agentKind]) throw new RpcError("AGENT_UNAVAILABLE", `${input.agentKind} is not registered`);
+    if (input.host !== undefined && input.host !== LOCAL_HOST && !this.d.hostRouter?.knows(input.host)) throw new RpcError("HOST_UNAVAILABLE", `Realm has no computer ${input.host} to run a session on`);
     const project = input.projectId ? this.d.projects.get(input.projectId) : null;
     if (input.projectId && !project) throw new NotFoundError("project", input.projectId);
     const env = this.resolveEnvironment(input.spaceId, input.environmentId ?? null, project?.rootPath ?? null);
     const title = input.title?.trim() || DEFAULT_TITLE;
     // A named mode travels verbatim; null (the instant-create paths) is the user's configured default.
     const permissionMode = input.permissionMode ?? resolveDefaultPermissionMode(input.agentKind, this.d.settings.get(DEFAULT_PERMISSION_MODE_KEY));
-    const session = this.d.sessions.create({ spaceId: input.spaceId, projectId: project?.id ?? null, agentKind: input.agentKind, model: input.model, effort: input.effort, permissionMode, environmentId: env.id, title, dispatchedBy: input.dispatchedBy ?? null, teammate: input.teammate ?? null });
+    const session = this.d.sessions.create({ spaceId: input.spaceId, projectId: project?.id ?? null, agentKind: input.agentKind, model: input.model, effort: input.effort, permissionMode, environmentId: env.id, title, dispatchedBy: input.dispatchedBy ?? null, teammate: input.teammate ?? null, host: input.host });
     /* An UNLISTED session gets no item, and so appears in no list anywhere — see `sessions.create`'s
        schema for what that is for. No broadcast either: nothing about this space's items changed,
        and telling every client otherwise would have them all re-fetch to find that out. */
+    // Made on its computer now, so the first message does not wait on it. A failure is on the transcript.
+    if (this.hosted(session)) this.d.hostRouter!.ready(session.id).catch(() => {});
     if (input.unlisted) return { session, itemId: null };
     const item = this.d.items.create({ spaceId: input.spaceId, kind: "session", title, refId: session.id });
     this.d.rpc.broadcast("items.changed", { spaceId: input.spaceId });
@@ -603,6 +616,7 @@ export class SessionService {
    * delegation and run services send into children they have just created — reads the setting.
    */
   async send(id: string, msg: SendMessage, delivery: "auto" | "queue" | "steer" = "auto", opts: { forwardMentions?: boolean } = {}): Promise<void> {
+    if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery);
     if (!msg.designEdit) this.refuseDuringDesign(id);
     const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
     let prepared = false;
@@ -645,7 +659,7 @@ export class SessionService {
       const checkpoint = await checkpoints.startDesign(session, prompt);
       const init = this.d.events.lastOfType(id, "init");
       this.designEdits.set(id, {
-        checkpoint, targetFile: element.source?.file ?? null, element: { name: designElementName(element.selector), selector: element.selector }, startedAt: Date.now(),
+        checkpoint, targetFile: element.source?.file ?? null, element: { name: designElementName(element.selector, element.tag), selector: element.selector }, startedAt: Date.now(),
         model: session.model ?? (init?.type === "init" ? init.payload.model : null), finishing: false,
       });
       await this.send(id, { text: prompt, attachments: [], byPerson: true, designEdit: true, note: designContext(element) }, "queue");
@@ -1488,7 +1502,7 @@ export class SessionService {
   /** `keepDelegated`: the caller has settled this session's delegated runs itself, and only the turn
    *  is stopped (a teammate's clock running past its time keeps the task sessions it started). */
   async interrupt(id: string, opts: { keepDelegated?: boolean } = {}): Promise<void> {
-    this.get(id);
+    if (this.hosted(this.get(id))) return this.d.hostRouter!.interrupt(id);
     // Interrupting a session also cancels its delegated browser-agent run (W5): the child is
     // interrupted and the blocked `browser_agent_run` call resolves as cancelled. BEFORE the handle
     // interrupt, and unconditional — the run wait lives in the gateway, not the adapter, so it must
@@ -1499,8 +1513,8 @@ export class SessionService {
     this.d.failover?.cancel(id);
     await this.live.get(id)?.handle.interrupt();
   }
-  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void {
-    this.get(id);
+  respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void | Promise<void> {
+    if (this.hosted(this.get(id))) return this.d.hostRouter!.respondPermission(id, requestId, decision, answers, scope);
     // A masked answer is remembered BEFORE it goes anywhere, so the first event to quote it back — the
     // agent's tool result, often the very next thing on the wire — already finds it scrubbed.
     const asked = this.asked.get(requestId);
@@ -1584,6 +1598,8 @@ export class SessionService {
     this.onEvent(id, sessionEvent("feedback", { messageId, rating }));
   }
   async setOptions(id: string, o: { model?: string | null; effort?: string | null; permissionMode?: string; fastMode?: boolean }): Promise<Session> {
+    // The host's session takes it first; the row below then says what the host is running.
+    if (this.hosted(this.get(id))) await this.d.hostRouter!.setOptions(id, o);
     const modeInForce = this.get(id).permissionMode;
     const s = this.d.sessions.update({ id, ...o });
     // The row moves whether or not a process is live. A session that has not started yet keeps the
@@ -2068,6 +2084,47 @@ export class SessionService {
     return opened;
   }
 
+  /**
+   * Native terminal: hand the session to its agent's own TUI. Realm's engine for it stops first, so one
+   * process holds the conversation at a time, and the TUI resumes the id Realm last resumed — the
+   * next prompt from the chat, after `closeTui`, resumes that same id with whatever the TUI added.
+   * Idempotent while the TUI runs; one that has exited is replaced.
+   */
+  async openTui(id: string, size: { cols: number; rows: number }, face?: "light" | "dark"): Promise<{ terminalId: string }> {
+    const open = this.tuis.get(id);
+    if (open && this.tuiOwns(id)) return { terminalId: open.terminalId };
+    if (this.turnActive(id) || this.preparing.has(id)) throw new RpcError("SESSION_BUSY", "Wait for this turn to finish, or stop it, before switching to Native terminal.");
+    const s = this.get(id);
+    const accountEnv = this.d.accounts?.envFor(s.agentKind, s.accountId) ?? {};
+    const launch = await tuiLaunch(s, { ...process.env, ...accountEnv }, face);
+    await this.stop(id);
+    const { terminalId } = this.d.terminals.openUnlisted({ spaceId: s.spaceId, cwd: s.cwd, ...size, command: launch.command, env: accountEnv });
+    if (launch.claimedId) this.d.sessions.update({ id, providerSessionId: launch.claimedId });
+    this.tuis.set(id, { terminalId, claimedId: launch.claimedId });
+    return { terminalId };
+  }
+
+  /** Whether a running TUI holds the session. One the person quit (`/exit`) holds nothing, and is
+   *  closed here, so the chat can take the session back without a trip through the menu. */
+  private tuiOwns(id: string): boolean {
+    const open = this.tuis.get(id); if (!open) return false;
+    if (this.d.terminals.has(open.terminalId)) return true;
+    this.closeTui(id);
+    return false;
+  }
+
+  /** Back to Chat view: end the TUI. An id it claimed and never wrote a turn under goes back to none,
+   *  so the next prompt starts a conversation rather than resuming one that does not exist. */
+  closeTui(id: string): void {
+    const open = this.tuis.get(id); if (!open) return;
+    this.tuis.delete(id);
+    this.closeTerminalItem(open.terminalId);
+    const s = this.d.sessions.get(id);
+    if (!open.claimedId || !s || s.providerSessionId !== open.claimedId) return;
+    const env = { ...process.env, ...this.d.accounts?.envFor(s.agentKind, s.accountId) };
+    if (!claudeTranscriptExists(open.claimedId, s.cwd, env)) this.d.sessions.update({ id, providerSessionId: null });
+  }
+
   /** Kill the session's terminal (pty + row + hidden item), if it has one. Tolerates a half-gone trio. */
   private closeTerminalItem(terminalId: string): void {
     try { this.d.terminals.close(terminalId); }
@@ -2079,6 +2136,7 @@ export class SessionService {
     const s = this.get(id);
     // Before the stop: its `ended` must not buy a recap of a session that is going away.
     this.d.summaries?.forget(id);
+    this.closeTui(id);
     await this.stop(id);
     // `stop()` already released it via the pump's `finally` if the session was live — this is a
     // deliberately redundant, idempotent call for the case it was not (never started, or already
@@ -2345,6 +2403,8 @@ export class SessionService {
    */
   markStaleOnBoot(): void {
     for (const s of this.d.sessions.listAll()) {
+      // Its host still has the truth, and the mirror catches up from it when the link is back.
+      if (this.hosted(s)) continue;
       // Read BEFORE the synthetic denies below append rows of their own — they carry `Date.now()`,
       // and dating the run's terminator at one of them would put the crash at boot time.
       const lastRealTs = this.d.events.lastTs(s.id);
@@ -2761,8 +2821,13 @@ export class SessionService {
   /** Start the session's engine before anything is sent to it, so its first message does not wait on
    *  a cold start. The quick chat's spare is the caller (`QuickChatEngines`). */
   async warm(id: string): Promise<void> {
+    if (this.hosted(this.get(id))) { await this.d.hostRouter!.ready(id); return; }
     await this.ensurePorts(id);
     this.ensureLive(id);
+  }
+
+  private hosted(s: Session): boolean {
+    return this.d.hostRouter !== undefined && s.host !== LOCAL_HOST;
   }
 
   /** `at` starts it somewhere other than the row's environment — a move's boot, before the row moves.
@@ -2778,6 +2843,7 @@ export class SessionService {
     // task an agent_start is handing its goal to — must not start an engine after that, or the engine
     // outlives the app and its pump writes to a closed database.
     if (this.closing) throw new RpcError("DAEMON_CLOSING", "Realm is shutting down");
+    if (this.tuiOwns(id)) throw new RpcError("SESSION_IN_TERMINAL", "This session is open in Native terminal. Switch it to Chat view or Terminal view to send from Realm.");
     const row = this.get(id);
     const s = at ? { ...row, environmentId: at.id, cwd: at.path } : row;
     const adapter = this.d.adapters[s.agentKind];
@@ -3191,8 +3257,8 @@ export class SessionService {
     }
     this.noteTurnSeen(id, ev);
     // Not persisted and not this session's: the reading describes the ACCOUNT behind every session on
-    // this agent, so it is folded into per-kind state and never into the transcript.
-    if (ev.type === "rate_limit") this.d.planLimits?.apply(before.agentKind, ev.payload);
+    // that account, so it is folded into per-account state and never into the transcript.
+    if (ev.type === "rate_limit") this.d.planLimits?.apply(before.agentKind, ev.payload, { accountId: before.accountId ?? null });
     // A goal's budget is spent by tokens rather than by turns, and this event is where a turn's cost
     // is reported. Counted even on a turn that errored: the tokens were still spent.
     if (ev.type === "usage") this.d.goals?.onUsage(id, ev.payload);

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils, type IpcRendererEvent } from "electron";
 import type { BrowserCredentialEdit, CalendarAccess, KeychainPasswordsStatus, QuickChatShortcutState, SecurityCodesStatus, AgentSigninsStatus, PasswordFillAllow, PasswordImportResult, PasswordPaneEvent, PasswordRevealResult, PasswordSaveAnswer } from "@realm/contracts";
-import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
+import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignAsk, DesignEdit, DesignPending, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
 import { platformCapabilities } from "@realm/contracts/src/platform";
 import type { NativeMenuItem } from "../main/native-menu";
 import type { BackdropState } from "../main/backdrop-state";
@@ -13,7 +13,7 @@ const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`
 const port = arg("realm-port");
 export type PickedFile = { path: string; mime: string; name: string; size: number };
 export type ScrollPhaseMessage = { phase: string; momentum: string; dx: number; dy: number; ts: number };
-export type BrowserViewState = { id: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; device: "phone" | "tablet" | "desktop" | null; favicon: string | null; error: BrowserLoadError | null; ready: boolean };
+export type BrowserViewState = { id: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; device: "phone" | "tablet" | "desktop" | null; favicon: string | null; error: BrowserLoadError | null; ready: boolean; audible: boolean; muted: boolean };
 contextBridge.exposeInMainWorld("realm", {
   port: port === undefined ? NaN : Number(port), home: arg("realm-home") ?? "",
   /** The RPC token, offered as the `realm.<token>` subprotocol on every dial. Realm's socket binds
@@ -644,10 +644,13 @@ contextBridge.exposeInMainWorld("realm", {
     /** Arms the element picker; unlike every other member here, it stays pending until the user acts.
      *  `accent` is the user's theme colour, so the picker's overlay is the colour of the app it
      *  belongs to rather than a fixed blue. Optional — main falls back to Realm's default. */
-    pickElement: (id: string, accent?: string, design?: DesignTheme): Promise<BrowserPickedElement | null> =>
-      ipcRenderer.invoke("browser:pick-element", id, accent, design),
+    pickElement: (id: string, accent?: string, design?: DesignTheme, model?: string): Promise<BrowserPickedElement | null> =>
+      ipcRenderer.invoke("browser:pick-element", id, accent, design, model),
     cancelPick: (id: string): Promise<void> => ipcRenderer.invoke("browser:cancel-pick", id),
-    setDesignPending: (id: string, pending: boolean): Promise<void> => ipcRenderer.invoke("browser:design-pending", id, pending),
+    setDesignPending: (id: string, pending: DesignPending | null): Promise<void> => ipcRenderer.invoke("browser:design-pending", id, pending),
+    /** Pending until the user acts in the page's design Ask box; null when the selection goes. */
+    waitDesignAsk: (id: string): Promise<DesignAsk | null> => ipcRenderer.invoke("browser:design-wait-ask", id),
+    designEdit: (id: string, selector: string, edits: DesignEdit[]): Promise<boolean> => ipcRenderer.invoke("browser:design-edit", id, selector, edits),
     /** Plan 26 W7d — the picker kept armed. Pending until the user presses Send in the page's toolbar,
      *  or ends it; `dir` is where Send's screenshot of the pins goes (`browsers.screenshotDir`). */
     annotate: (id: string, accent?: string, dir?: string | null): Promise<BrowserAnnotateResult> => ipcRenderer.invoke("browser:annotate", id, accent, dir),
@@ -721,10 +724,13 @@ contextBridge.exposeInMainWorld("realm", {
     /** Step the page's zoom (or with null, read it); resolves the level it is at afterwards. */
     zoom: (id: string, step: "in" | "out" | "reset" | null): Promise<number> => ipcRenderer.invoke("browser:zoom", id, step),
     print: (id: string): Promise<void> => ipcRenderer.invoke("browser:print", id),
+    setMuted: (id: string, muted: boolean): Promise<void> => ipcRenderer.invoke("browser:set-muted", id, muted),
     /** Plan 26 W7e: show the page at a device preset's width, or (null) fit the pane. */
     setDevice: (id: string, preset: "phone" | "tablet" | "desktop" | null): Promise<void> => ipcRenderer.invoke("browser:set-device", id, preset),
     /** Capture the view into `dir` — the server's `browsers.screenshotDir`, never a path made here. */
     screenshot: (id: string, dir: string): Promise<BrowserScreenshotSaved> => ipcRenderer.invoke("browser:screenshot", id, dir),
+    /** The page as it is on screen, for the pane to show while a modal is up. */
+    still: (id: string): Promise<string | null> => ipcRenderer.invoke("browser:still", id),
     /** Asks first, in main, with the OS's own dialog; clears the PANE's profile's partition and
      *  resolves whether anything was cleared, and whose. */
     clearData: (id: string): Promise<{ cleared: boolean; profileId: string | null }> => ipcRenderer.invoke("browser:clear-data", id),

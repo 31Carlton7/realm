@@ -389,14 +389,15 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
 
 /** The inks a transcript's picture is hushed for, as the pane draws them: over a picture each face
  *  moves its quiet text and its links toward body ink (styles.css), and links are held to 3:1 in both
- *  faces. Each is read through a probe in the pane, so a `color-mix()` there arrives as a colour. */
-function chatInks(pane: Element): { inks: Rgb[]; links: Rgb[] } {
+ *  faces. Terminal view's quiet ink is held to 3:1 too, because it prints whole lines in it. Each is
+ *  read through a probe in the pane, so a `color-mix()` there arrives as a colour. */
+export function chatInks(pane: Element): { inks: Rgb[]; links: Rgb[] } {
   const probe = document.createElement("span");
   probe.hidden = true;
   pane.appendChild(probe);
   const ink = (v: string) => { probe.style.color = `var(${v})`; return resolveColor(getComputedStyle(probe).color); };
   const link = getComputedStyle(pane).getPropertyValue("--chat-link").trim() ? "--chat-link" : "--accent";
-  const out = { inks: ["--ink", "--ink-2"].map(ink), links: [ink(link)] };
+  const out = { inks: ["--ink", "--ink-2"].map(ink), links: [ink(link), ...(pane.matches('[data-view="terminal"]') ? [ink("--ink-3")] : [])] };
   probe.remove();
   return out;
 }
@@ -494,6 +495,8 @@ function ChatBackdrop({ backdrop, settle, onSettled, underLoop }: { backdrop: Ba
     resize.observe(pane);
     const watch = new MutationObserver(refresh);
     watch.observe(root, { attributes: true, attributeFilter: ["data-mode", "data-theme", "style"] });
+    // Terminal view holds the picture under one more ink.
+    watch.observe(pane, { attributes: true, attributeFilter: ["data-view"] });
     refresh();
     return () => {
       disposed = true;
@@ -625,6 +628,7 @@ function LoopBackdrop({ backdrop, phase, held = false, settle = false, shown = t
       const unlayout = phase === "hero" ? watchLayout(pane, relayout) : () => {};
       const watch = new MutationObserver(relayout);
       watch.observe(root, { attributes: true, attributeFilter: ["data-mode", "data-theme", "style"] });
+      if (phase === "chat") watch.observe(pane, { attributes: true, attributeFilter: ["data-view"] });
       measure(true);
       return () => {
         unwatch();

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { AGENT_META, AGENT_NOTES, AGENT_SETUP_COMMANDS, MODEL_NOTES, canonicalModelKey, type AgentKind, type ModelInfo } from "@realm/contracts";
 import { exited } from "../../components/popover-exit.test-fakes";
+import { liveFx } from "./effort-charge";
 import { ModelPicker, type AccountControl, type OverflowGroup, type SwitchAgent } from "./ModelPicker";
 import type { Account, AgentSignIn } from "@realm/contracts";
 import { modelRows, type EffortControl, type FastMode, type ModelRow } from "./model-catalog";
@@ -151,6 +152,25 @@ describe("picking", () => {
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
     await exited();
     expect(dialog()).toBeNull();
+  });
+
+  it("leaves on the popover's exit when its chip is pressed again, as it does for a click outside", async () => {
+    /* The owner, 12-04: the picker had no closing animation. The chip's own toggle unmounted it on the
+       spot, the one dismissal that skipped the exit. THE MUTANT: the chip setting `open` false itself. */
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(dialog()).toHaveClass("leave");
+    await exited();
+    expect(dialog()).toBeNull();
+    // Pressed again mid-exit, it ends the exit and opens a fresh picker.
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 1)); }); // the hook arms a tick after mount
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(dialog()).toHaveClass("leave");
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Model" }));
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(dialog()).toBeInTheDocument();
+    expect(dialog()).not.toHaveClass("leave");
   });
 
   it("keeps the keyboard in the search after a press, its words selected for the next search", () => {
@@ -673,36 +693,63 @@ describe("how it runs", () => {
       expect(track()).toHaveClass(cls);
       expect(track()).toHaveAttribute("data-energy", energy);
       expect(track()).toHaveAttribute("data-effort", id);
-      // The spectrum and the energy canvas are the track's only canvases, mounted at every level.
-      expect(track().querySelectorAll("canvas")).toHaveLength(2);
+      // The energy canvas is mounted only where it throws something off (Extra high and up), and the
+      // spectrum only at Ultra.
+      expect(track().querySelectorAll('canvas[data-fx="energy"]')).toHaveLength(["xhigh", "max", "ultra"].includes(id) ? 1 : 0);
+      expect(track().querySelectorAll('canvas[data-fx="spectrum"]')).toHaveLength(id === "ultra" ? 1 : 0);
+      // Inside the effort section, which clips the sparks at the card's edge (styles.test.ts).
+      expect(track().closest(".eff")).not.toBeNull();
       cleanup();
     }
   });
 
-  it("draws the chip's own effects at Extra high, Max and Ultra, and the streaks while fast mode is on", () => {
+  it("lights only the level's word on the chip: no fill, glow, ring or sparks at any level", () => {
     const LV = ["high", "xhigh", "max", "ultra"].map((id) => ({ id, label: id === "xhigh" ? "Extra high" : id[0]!.toUpperCase() + id.slice(1) }));
     const chipAt = (value: string, on = false) => (
       <ModelPicker kind="claude" model="claude-opus-5" agentProbe={[]} effort={{ levels: LV, value, defaultId: "high", onChange: () => {} }} rows={rowsFor()} info={{}}
         onToggleFavorite={() => {}} onPick={() => {}} fast={fastMode({ on })} />
     );
     const chip = () => screen.getByRole("button", { name: "Model" });
+    const effects = "canvas, .rim, .rglow, .scan, .clip";
     const { rerender } = render(chipAt("high"));
-    expect(chip().querySelector("canvas")).toBeNull();
-    rerender(chipAt("xhigh"));
-    expect(chip()).toHaveClass("xhigh");
-    expect(chip().querySelector('canvas[data-n="4"]')).not.toBeNull();
+    for (const [value, on] of [["xhigh", false], ["max", false], ["ultra", true]] as const) {
+      rerender(chipAt(value, on));
+      // THE MUTANTS: the chip given its level or fast class back (each drew a fill or a glow), or any effect layer.
+      expect(chip().className, value).toBe("chip-base ghost-chip model-chip");
+      expect(chip().querySelector(effects), value).toBeNull();
+    }
+    // Max's light and Ultra's spectrum are on the word inside the suffix, never on the suffix, whose dot stays plain.
     rerender(chipAt("max"));
-    expect(chip()).toHaveClass("max");
-    expect(chip().querySelector('canvas[data-n="12"]')).not.toBeNull();
-    expect(chip().querySelector(".chip-effort")).toHaveClass("shimmer");
+    expect(chip().querySelector(".chip-effort")).not.toHaveClass("shimmer");
+    expect(chip().querySelector(".chip-effort > .shimmer")).toHaveTextContent("Max");
     rerender(chipAt("ultra", true));
-    expect(chip()).toHaveClass("ultra", "fast");
-    expect(chip().querySelector(".chip-effort")).toHaveClass("rainbow-text");
-    for (const part of [".rim", ".rglow", "canvas.burst", "canvas.streaks", ".scan"]) expect(chip().querySelector(part), part).not.toBeNull();
-    // A level below Extra high, with fast mode off, draws nothing on the chip.
+    expect(chip().querySelector(".chip-effort")).not.toHaveClass("rainbow-text");
+    expect(chip().querySelector(".chip-effort > .rainbow-text")).toHaveTextContent("Ultra");
+    expect(chip().querySelector(".chip-fast")).toHaveClass("rb");
     rerender(chipAt("high"));
-    expect(chip().querySelector("canvas, .rim, .rglow, .scan")).toBeNull();
-    expect(chip()).not.toHaveClass("fast");
+    expect(chip().querySelector(".chip-effort")!.children).toHaveLength(0);
+  });
+
+  it("leaves nothing drawing when the level drops from Max to Medium", () => {
+    /* The owner, 12-04: switched from Max down to Medium, the wind and the particles kept going. THE
+       MUTANTS: a canvas taken out without leaving the shared loop, the track keeping its energy canvas
+       below Extra high, or the loop's booked frame left running once nothing is on it. */
+    const ctx: unknown = new Proxy(function () {}, { get: () => ctx, apply: () => ctx, set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as CanvasRenderingContext2D);
+    let booked = 0;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => ++booked);
+    const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    const LV = ["medium", "high", "xhigh", "max"].map((id) => ({ id, label: id }));
+    const ui = (value: string) => <ModelPicker kind="claude" model="claude-opus-5" agentProbe={[]} effort={{ levels: LV, value, defaultId: "medium", onChange: () => {} }}
+      rows={rowsFor()} info={{}} onToggleFavorite={() => {}} onPick={() => {}} />;
+    const { rerender } = render(ui("max"));
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    // The track's energy, under one booked frame; the chip draws nothing of its own.
+    expect(liveFx()).toEqual({ canvases: 1, looping: true });
+    rerender(ui("medium"));
+    expect(document.querySelectorAll("canvas")).toHaveLength(0);
+    expect(liveFx()).toEqual({ canvases: 0, looping: false });
+    expect(cancel).toHaveBeenCalledWith(booked);
   });
 
   it("charges the bolt and runs a glint along the track when fast mode goes on, and is quiet when it goes off", () => {

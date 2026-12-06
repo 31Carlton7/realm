@@ -1,0 +1,74 @@
+import type { Db } from "../db/database";
+import {
+  CloudHostEndpointSchema, CloudHostSpecSchema, CloudHostStateSchema, CloudProviderIdSchema,
+  type CloudHost, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
+} from "@realm/contracts";
+import { now } from "./rows";
+
+type Row = {
+  id: string; provider: string; space_id: string | null; name: string; region: string; spec_json: string;
+  provider_ref: string | null; endpoint_json: string | null; realm_version: string | null;
+  last_state: string; last_state_at: number | null; created_at: number; updated_at: number;
+};
+
+/** Null for a row whose provider this build has never heard of: it cannot drive that host, and a
+ *  list that throws on it would hide every host it can. */
+function toHost(r: Row): CloudHost | null {
+  const provider = CloudProviderIdSchema.safeParse(r.provider);
+  if (!provider.success) return null;
+  const state = CloudHostStateSchema.safeParse(r.last_state);
+  return {
+    id: r.id, provider: provider.data, spaceId: r.space_id, name: r.name, region: r.region,
+    spec: CloudHostSpecSchema.parse(JSON.parse(r.spec_json)),
+    providerRef: r.provider_ref,
+    endpoint: r.endpoint_json === null ? null : CloudHostEndpointSchema.parse(JSON.parse(r.endpoint_json)),
+    realmVersion: r.realm_version,
+    lastState: state.success ? state.data : "unknown",
+    lastStateAt: r.last_state_at,
+    createdAt: r.created_at, updatedAt: r.updated_at,
+  };
+}
+
+/** The machines Realm made on the user's cloud accounts. A row is deleted only when the user removes
+ *  the machine and the provider confirms it is gone; deleting its space keeps both. See the
+ *  cloud_hosts migration. */
+export class CloudHostsStore {
+  constructor(private db: Db) {}
+
+  insert(input: { id: string; spaceId: string | null; name: string; spec: CloudHostSpec }): CloudHost {
+    const t = now();
+    this.db.prepare(`INSERT INTO cloud_hosts (id, provider, space_id, name, region, spec_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(input.id, input.spec.provider, input.spaceId, input.name, input.spec.region, JSON.stringify(input.spec), t, t);
+    return this.get(input.id)!;
+  }
+
+  get(id: string): CloudHost | null {
+    const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as Row | undefined;
+    return r ? toHost(r) : null;
+  }
+
+  /** Every host, oldest first, whatever space it was made for — the running-hosts indicator's list. */
+  list(): CloudHost[] {
+    const rows = this.db.prepare("SELECT * FROM cloud_hosts ORDER BY created_at ASC, id ASC").all() as Row[];
+    return rows.map(toHost).filter((h) => h !== null);
+  }
+
+  /** What create returned. */
+  setCreated(id: string, providerRef: string, endpoint: CloudHostEndpoint | null, realmVersion: string | null): void {
+    this.db.prepare("UPDATE cloud_hosts SET provider_ref = ?, endpoint_json = ?, realm_version = ?, updated_at = ? WHERE id = ?")
+      .run(providerRef, endpoint === null ? null : JSON.stringify(endpoint), realmVersion, now(), id);
+  }
+
+  setSpec(id: string, spec: CloudHostSpec): void {
+    this.db.prepare("UPDATE cloud_hosts SET spec_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(spec), now(), id);
+  }
+
+  setState(id: string, state: CloudHostState, at: number): void {
+    this.db.prepare("UPDATE cloud_hosts SET last_state = ?, last_state_at = ?, updated_at = ? WHERE id = ?").run(state, at, now(), id);
+  }
+
+  delete(id: string): void {
+    this.db.prepare("DELETE FROM cloud_hosts WHERE id = ?").run(id);
+  }
+}

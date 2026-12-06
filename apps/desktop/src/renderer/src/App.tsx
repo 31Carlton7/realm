@@ -12,6 +12,7 @@ import { NewSpaceSheet } from "./components/sidebar/NewSpaceSheet";
 import { NewProfileSheet } from "./components/profiles/NewProfileSheet";
 import { ProfileWindowBridge } from "./components/profiles/ProfileWindowBridge";
 import { NewLectureSheet, WrapUpLectureSheet } from "./components/LectureSheets";
+import { AddComputerSheet } from "./components/AddComputerSheet";
 import { SessionPlanSheet } from "./panes/session/SessionSummary";
 import { ShareSheet } from "./panes/session/share/ShareSheet";
 import { MoveSheet } from "./panes/session/MoveSheet";
@@ -371,8 +372,6 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
   const cursorBlink = useApp((s) => s.terminalCursorBlink);
   const cursorStyle = useApp((s) => s.terminalCursorStyle);
   const terminalScheme = useApp((s) => s.terminalColors);
-  const clearOverPicture = useApp((s) => s.clearOverPicture);
-  const prompterFollowsPane = useApp((s) => s.prompterFollowsPane);
   const themeBubble = useApp((s) => s.themeBubble);
   /* The page zoom, onto `:root` as a number the stylesheet multiplies by. Chromium already scales
      every px when you press ⌘−; what this buys is the surfaces that should give up MORE than their
@@ -381,10 +380,8 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
   const mode = useApplyTheme({ color, pref, themes, overrides, contrast, fonts, groundAlpha, paneAlpha, pinDark });
   useEffect(() => {
     const root = document.documentElement;
-    root.toggleAttribute("data-clear-over-picture", clearOverPicture);
     root.toggleAttribute("data-theme-bubble", themeBubble);
-    root.toggleAttribute("data-prompter-follows-pane", prompterFollowsPane);
-  }, [clearOverPicture, themeBubble, prompterFollowsPane]);
+  }, [themeBubble]);
   // xterm reads its font once, at construction, so a terminal already on screen would keep the old
   // face. A plain effect, not a layout one: it has to run AFTER useApplyTheme has written
   // --font-mono, because the hub reads the computed value off :root.
@@ -481,6 +478,7 @@ function SheetHost() {
   if (sheet.kind === "activity") return <ActivitySheet />;
   if (sheet.kind === "whats-new") return <WhatsNewSheet />;
   if (sheet.kind === "new-lecture") return <NewLectureSheet />;
+  if (sheet.kind === "add-computer") return <AddComputerSheet />;
   if (sheet.kind === "wrap-up-lecture") return <WrapUpLectureSheet />;
   if (sheet.kind === "plynn-import") return <PlynnImportSheet />;
   if (sheet.kind === "session-plan") return <SessionPlanSheet sessionId={sheet.sessionId} planId={sheet.planId} />;

@@ -53,5 +53,6 @@ describe("browser design contract", () => {
     expect(designElementName("div.actions > button#trial")).toBe("Button");
     expect(designElementName("main a.cta")).toBe("A");
     expect(designElementName("#root")).toBe("Element");
+    expect(designElementName("#trial", "button")).toBe("Button");
   });
 });

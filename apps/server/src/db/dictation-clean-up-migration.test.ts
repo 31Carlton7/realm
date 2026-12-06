@@ -31,7 +31,7 @@ it("drops Clean up dictation from a v76 home's dictation row, keeps its micropho
     "keys.doubleTapSide": '"either"',
   };
   try {
-    expect(migrations).toHaveLength(V);
+    expect(migrations[V - 1]).toContain("'$.cleanUp'");
     expect(rows()).toEqual(expected);
     db.exec(migrations[V - 1]!);
     expect(rows()).toEqual(expected);
@@ -59,7 +59,7 @@ it.each([
 
   const db = openDatabase(path);
   try {
-    expect(db.prepare("SELECT MAX(version) AS v FROM schema_version").get()?.v).toBe(V);
+    expect(db.prepare("SELECT MAX(version) AS v FROM schema_version").get()?.v).toBe(migrations.length);
     expect(db.prepare("SELECT key, value_json FROM settings").all().map((r) => ({ ...r }))).toEqual(after);
   } finally {
     db.close();
@@ -77,7 +77,7 @@ it("records the migration as applied and changes nothing in a home with no setti
 
   const db = openDatabase(path);
   try {
-    expect(db.prepare("SELECT MAX(version) AS v FROM schema_version").get()?.v).toBe(V);
+    expect(db.prepare("SELECT MAX(version) AS v FROM schema_version").get()?.v).toBe(migrations.length);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").get()).toBeUndefined();
   } finally {
     db.close();

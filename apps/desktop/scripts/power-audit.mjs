@@ -24,7 +24,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9391), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8961);
@@ -353,11 +353,7 @@ main()
     electron?.kill("SIGTERM");
     setTimeout(() => {
       electron?.kill("SIGKILL");
-      try {
-        const pids = execFileSync("lsof", ["-nP", `-iTCP:${SERVER_PORT}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-          .split("\n").map((l) => Number(l.trim())).filter(Boolean);
-        for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
-      } catch { /* nothing listening */ }
+      reapPort(SERVER_PORT);
       fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       process.exit(process.exitCode ?? 0);
     }, 1200);

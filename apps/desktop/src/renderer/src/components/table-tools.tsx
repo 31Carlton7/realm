@@ -7,9 +7,10 @@ import { Sheet } from "./Sheet";
 const COPIED_MS = 1400;
 
 /**
- * The toolbar a table shows under the pointer: Expand, and Copy with its two formats. A transcript
- * table and a document's are drawn by different hands (markdown written as HTML, a ProseMirror node
- * view), so the markup is one string both of them insert, and `useTableTools` answers it by delegation.
+ * The toolbar a table shows under the pointer, in a row over the card so it never covers the head:
+ * Expand, and Copy with its two formats. A transcript table and a document's are drawn by different
+ * hands (markdown written as HTML, a ProseMirror node view), so the markup is one string both of them
+ * insert, and `useTableTools` answers it by delegation.
  * Not editable, so a click in a document never puts the caret inside it.
  */
 export const TABLE_TOOLS_HTML = `<div class="md-table-tools" contenteditable="false">`
@@ -103,7 +104,7 @@ export function useTableTools(root: RefObject<HTMLElement | null>): ReactNode {
     if (!el) return;
     const onClick = (e: MouseEvent) => {
       const button = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-table-tool]") : null;
-      const table = button?.closest(".md-table")?.querySelector("table");
+      const table = button?.closest(".md-table-frame")?.querySelector("table");
       if (!button || !table) return;
       e.preventDefault();
       e.stopPropagation();
