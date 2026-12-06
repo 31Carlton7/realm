@@ -36,7 +36,7 @@ export default page({
       "**Contrast** lifts or quiets the text.",
       "**Sidebar translucency** and **Pane translucency** set how much of the desktop shows through. Both follow macOS's Reduce transparency.",
       "**Reduce motion**: **System**, **On** or **Off**.",
-      "**App icon** puts one of nine icons on the Dock while Realm is open. The Finder and Launchpad keep the standard icon.",
+      "**App icon** puts one of eleven icons on the Dock while Realm is open. The Finder and Launchpad keep the standard icon.",
       "Under **Text**: the UI font and its size, the font for messages and documents, line height, and the code font and its size. **Add a font from Google Fonts…** adds another.",
       "Under **Cursor**: the text cursor's shape, animation and colour, and the terminal cursor's.",
     ),

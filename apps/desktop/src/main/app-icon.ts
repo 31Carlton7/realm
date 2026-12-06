@@ -14,7 +14,7 @@ import { join } from "node:path";
  * signature. A running app can only replace its own Dock tile, so that is all this promises, and
  * Settings says so under the picker.
  */
-export const APP_ICON_IDS = ["default", "indigo", "clay", "frost", "smoke", "sticker", "ocean", "ember", "mint"] as const;
+export const APP_ICON_IDS = ["default", "chalk", "ink", "indigo", "clay", "frost", "smoke", "sticker", "ocean", "ember", "mint"] as const;
 export type AppIconId = (typeof APP_ICON_IDS)[number];
 
 /** A 256 px icon is ~60 KB; anything near this cap is not one of ours. */
