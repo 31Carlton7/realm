@@ -1,0 +1,682 @@
+[
+  {
+    "name": "motion",
+    "observed": {
+      "reduce": false,
+      "tabTransition": "background-color 0.16s"
+    }
+  },
+  {
+    "name": "light reduced motion",
+    "observed": false
+  },
+  {
+    "name": "light inactive pane tab [background-color of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "oklch(0.226 0.0066 258.36 / 0.053)",
+      "changed": true,
+      "toFirstMs": 16.3,
+      "toSettleMs": 182.3,
+      "firstFrame": 1,
+      "settleFrame": 12,
+      "intermediateFrames": 10,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.3,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light inactive pane tab [opacity of ([...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQB] shipped",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 18.2,
+      "toSettleMs": 169.9,
+      "firstFrame": 2,
+      "settleFrame": 11,
+      "intermediateFrames": 9,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.1,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light inactive pane tab [background-color of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "oklch(0.226 0.0066 258.36 / 0.053)",
+      "changed": true,
+      "toFirstMs": 19.8,
+      "toSettleMs": 19.8,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.7,
+      "longTasks": [
+        173
+      ]
+    }
+  },
+  {
+    "name": "light inactive pane tab [opacity of ([...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQB] transitions zeroed",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 3,
+      "toSettleMs": 3,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light active pane tab × [opacity ::before of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] shipped",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 3.3,
+      "toSettleMs": 3.3,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.4,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light active pane tab × [opacity ::before of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] transitions zeroed",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 19,
+      "toSettleMs": 19,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light sidebar session row [background-color of ([...document.querySelectorAll('.item-list .item')].find((i)] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(0, 0, 0, 0)",
+      "changed": false,
+      "toFirstMs": null,
+      "toSettleMs": 3,
+      "firstFrame": null,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.1,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light sidebar session row [opacity of ([...document.querySelectorAll('.item-list .item')].find((i)] shipped",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 6.4,
+      "toSettleMs": 6.4,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0,
+      "tipMs": 0,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light sidebar session row [background-color of ([...document.querySelectorAll('.item-list .item')].find((i)] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(0, 0, 0, 0)",
+      "changed": false,
+      "toFirstMs": null,
+      "toSettleMs": 4.8,
+      "firstFrame": null,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0,
+      "tipMs": 0,
+      "maxOverJsMs": 0.1,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light sidebar session row [opacity of ([...document.querySelectorAll('.item-list .item')].find((i)] transitions zeroed",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 7.3,
+      "toSettleMs": 7.3,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0,
+      "tipMs": 0,
+      "maxOverJsMs": 0.1,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light sidebar space head [background-color of [...document.querySelectorAll(\"button.sb-space-open\")].find(] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "oklch(0.226 0.0066 258.36 / 0.053)",
+      "changed": true,
+      "toFirstMs": 6.2,
+      "toSettleMs": 6.2,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light sidebar space head [background-color of [...document.querySelectorAll(\"button.sb-space-open\")].find(] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "oklch(0.226 0.0066 258.36 / 0.053)",
+      "changed": true,
+      "toFirstMs": 17.9,
+      "toSettleMs": 17.9,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.3,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light rail space [background-color of [...document.querySelectorAll(\".app-rail .rail-space[aria-pr] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(0, 0, 0, 0)",
+      "changed": false,
+      "toFirstMs": null,
+      "toSettleMs": 5.6,
+      "firstFrame": null,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light rail space [background-color of [...document.querySelectorAll(\".app-rail .rail-space[aria-pr] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(0, 0, 0, 0)",
+      "changed": false,
+      "toFirstMs": null,
+      "toSettleMs": 2.9,
+      "firstFrame": null,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light top strip icon button [background-color of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "oklch(0.226 0.0066 258.36 / 0.053)",
+      "changed": true,
+      "toFirstMs": 16.2,
+      "toSettleMs": 16.2,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.2,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.3,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light top strip icon button [background-color of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "oklch(0.226 0.0066 258.36 / 0.053)",
+      "changed": true,
+      "toFirstMs": 14.2,
+      "toSettleMs": 14.2,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.2,
+      "tipMs": 0.2,
+      "maxOverJsMs": 0.5,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light prompter + [background-color of [...document.querySelectorAll(\".composer .composer-attach[ar] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "oklch(0.226 0.0066 258.36 / 0.053)",
+      "changed": true,
+      "toFirstMs": 17.6,
+      "toSettleMs": 17.6,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.2,
+      "tipMs": 0.2,
+      "maxOverJsMs": 0.4,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light prompter + [background-color of [...document.querySelectorAll(\".composer .composer-attach[ar] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "oklch(0.226 0.0066 258.36 / 0.053)",
+      "changed": true,
+      "toFirstMs": 20.6,
+      "toSettleMs": 20.6,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.2,
+      "tipMs": 0.2,
+      "maxOverJsMs": 1,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "light tooltip on the prompter +",
+    "observed": {
+      "openAt80ms": false,
+      "open": true,
+      "label": "Add files, a folder or skills, and set the mode",
+      "titleInTheArrivalEvent": "",
+      "titleWhileShown": ""
+    }
+  },
+  {
+    "name": "light cpu self time over ten hovers of the prompter + (ms)",
+    "observed": [
+      "175.5 getBoundingClientRect :0",
+      "43.9 (garbage collector) :0",
+      "3.5 ji index-BkmxAmSw.js:49",
+      "2.6 (anon) index-BkmxAmSw.js:49",
+      "1.8 dr index-BkmxAmSw.js:49",
+      "1.6 setTimeout :0",
+      "1.1 b index-BkmxAmSw.js:49",
+      "1.0 (anon) index-BkmxAmSw.js:813",
+      "0.9 hasAttribute :0",
+      "0.8 Bt index-BkmxAmSw.js:49",
+      "0.6 Nc index-BkmxAmSw.js:49"
+    ]
+  },
+  {
+    "name": "dark reduced motion",
+    "observed": false
+  },
+  {
+    "name": "dark inactive pane tab [background-color of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(242, 243, 244, 0.08)",
+      "changed": true,
+      "toFirstMs": 26,
+      "toSettleMs": 90.7,
+      "firstFrame": 2,
+      "settleFrame": 6,
+      "intermediateFrames": 4,
+      "overJsMs": 0.2,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.6,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark inactive pane tab [opacity of ([...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQB] shipped",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 33,
+      "toSettleMs": 182.8,
+      "firstFrame": 2,
+      "settleFrame": 11,
+      "intermediateFrames": 9,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark inactive pane tab [background-color of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(242, 243, 244, 0.08)",
+      "changed": true,
+      "toFirstMs": 2,
+      "toSettleMs": 2,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark inactive pane tab [opacity of ([...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQB] transitions zeroed",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 18.4,
+      "toSettleMs": 18.4,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0,
+      "maxOverJsMs": 0.3,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark active pane tab × [opacity ::before of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] shipped",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 4.9,
+      "toSettleMs": 4.9,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.2,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.8,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark active pane tab × [opacity ::before of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] transitions zeroed",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 16.4,
+      "toSettleMs": 16.4,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.2,
+      "tipMs": 0.1,
+      "maxOverJsMs": 1,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark sidebar session row [background-color of ([...document.querySelectorAll('.item-list .item')].find((i)] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(0, 0, 0, 0)",
+      "changed": false,
+      "toFirstMs": null,
+      "toSettleMs": 16.7,
+      "firstFrame": null,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0,
+      "maxOverJsMs": 0.1,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark sidebar session row [opacity of ([...document.querySelectorAll('.item-list .item')].find((i)] shipped",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 16.6,
+      "toSettleMs": 16.6,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark sidebar session row [background-color of ([...document.querySelectorAll('.item-list .item')].find((i)] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(0, 0, 0, 0)",
+      "changed": false,
+      "toFirstMs": null,
+      "toSettleMs": 11.7,
+      "firstFrame": null,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0,
+      "tipMs": 0,
+      "maxOverJsMs": 0.1,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark sidebar session row [opacity of ([...document.querySelectorAll('.item-list .item')].find((i)] transitions zeroed",
+    "observed": {
+      "rest": "0",
+      "final": "1",
+      "changed": true,
+      "toFirstMs": 27.2,
+      "toSettleMs": 27.2,
+      "firstFrame": 2,
+      "settleFrame": 2,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.1,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark sidebar space head [background-color of [...document.querySelectorAll(\"button.sb-space-open\")].find(] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(242, 243, 244, 0.08)",
+      "changed": true,
+      "toFirstMs": 19.2,
+      "toSettleMs": 19.2,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.2,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.5,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark sidebar space head [background-color of [...document.querySelectorAll(\"button.sb-space-open\")].find(] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(242, 243, 244, 0.08)",
+      "changed": true,
+      "toFirstMs": 18,
+      "toSettleMs": 18,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.2,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark rail space [background-color of [...document.querySelectorAll(\".app-rail .rail-space[aria-pr] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(0, 0, 0, 0)",
+      "changed": false,
+      "toFirstMs": null,
+      "toSettleMs": 1.3,
+      "firstFrame": null,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark rail space [background-color of [...document.querySelectorAll(\".app-rail .rail-space[aria-pr] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(0, 0, 0, 0)",
+      "changed": false,
+      "toFirstMs": null,
+      "toSettleMs": 17.6,
+      "firstFrame": null,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark top strip icon button [background-color of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(242, 243, 244, 0.08)",
+      "changed": true,
+      "toFirstMs": 3,
+      "toSettleMs": 3,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark top strip icon button [background-color of [...document.querySelectorAll(\"[data-leaf-id=\\\"01M95AVNBKQBS] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(242, 243, 244, 0.08)",
+      "changed": true,
+      "toFirstMs": 9.5,
+      "toSettleMs": 9.5,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.2,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.3,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark prompter + [background-color of [...document.querySelectorAll(\".composer .composer-attach[ar] shipped",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(242, 243, 244, 0.08)",
+      "changed": true,
+      "toFirstMs": 15.8,
+      "toSettleMs": 15.8,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.2,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark prompter + [background-color of [...document.querySelectorAll(\".composer .composer-attach[ar] transitions zeroed",
+    "observed": {
+      "rest": "rgba(0, 0, 0, 0)",
+      "final": "rgba(242, 243, 244, 0.08)",
+      "changed": true,
+      "toFirstMs": 21.2,
+      "toSettleMs": 21.2,
+      "firstFrame": 1,
+      "settleFrame": 1,
+      "intermediateFrames": 0,
+      "overJsMs": 0.1,
+      "tipMs": 0.1,
+      "maxOverJsMs": 0.1,
+      "longTasks": []
+    }
+  },
+  {
+    "name": "dark tooltip on the prompter +",
+    "observed": {
+      "openAt80ms": false,
+      "open": true,
+      "label": "Add files, a folder or skills, and set the mode",
+      "titleInTheArrivalEvent": "",
+      "titleWhileShown": ""
+    }
+  },
+  {
+    "name": "dark cpu self time over ten hovers of the prompter + (ms)",
+    "observed": [
+      "147.6 getBoundingClientRect :0",
+      "11.1 (garbage collector) :0",
+      "2.6 (anon) index-BkmxAmSw.js:512",
+      "2.4 b index-BkmxAmSw.js:49",
+      "1.8 (anon) index-BkmxAmSw.js:49",
+      "1.8 i index-BkmxAmSw.js:42",
+      "1.8 ji index-BkmxAmSw.js:49",
+      "1.6 Nc index-BkmxAmSw.js:49",
+      "0.9 disconnect :0",
+      "0.3 setAttribute :0"
+    ]
+  }
+]
