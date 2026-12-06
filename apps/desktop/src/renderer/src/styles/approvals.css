@@ -67,7 +67,7 @@
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); border: 0; background: none;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
-.ap-seg > button.on { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: none; }
+.ap-seg > button.on { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); }
 .ap-seg > button:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 .ap-scope code { font-family: var(--font-mono); font-size: var(--t-meta); }
 .ap-scope code { letter-spacing: normal; }

@@ -123,7 +123,7 @@ html[data-mode="dark"] .model-picker {
 /* One row, always, in equal columns: the widest label sets the width and nothing wraps. */
 .seg.mp-seg { --seg-h: 30px; flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .seg-opt.mp-seg-opt { padding: 3px 2px; border: 0; background: none; font: inherit; font-size: var(--t-micro); }
-.mp-seg-opt[aria-pressed="true"] { background: var(--fill-3); color: var(--ink); box-shadow: none; }
+.mp-seg-opt[aria-pressed="true"] { background: var(--fill-3); color: var(--ink); }
 /* Effort: the label and the level in force, then the track. */
 .eff { padding: 6px 10px 16px; }
 .eff-head { display: flex; align-items: center; height: 24px; font-size: var(--t-body); line-height: var(--t-body-line); }

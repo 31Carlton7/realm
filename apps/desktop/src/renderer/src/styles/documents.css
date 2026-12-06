@@ -82,7 +82,7 @@
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
   border-radius: var(--documents-seg-inner); corner-shape: superellipse(var(--sq-k));
 }
-.documents-modes button[aria-pressed="true"] { background: var(--fill-3); color: var(--ink); box-shadow: none; }
+.documents-modes button[aria-pressed="true"] { background: var(--fill-3); color: var(--ink); }
 .documents-reveal, .documents-more { flex: none; }
 
 .documents-bar {

@@ -6146,7 +6146,7 @@ describe("one segmented control", () => {
     const LIT = [".seg-opt[data-selected]", ".settings-tabs > .settings-tab[data-selected]", ":is(.sp-seg, .sf-seg) > label[data-on]"];
     for (const sel of LIT) {
       expect(prop(sel, "background"), sel).toBe("var(--seg-chosen)");
-      expect(prop(sel, "box-shadow"), sel).toBe("none");
+      expect(prop(sel, "box-shadow"), sel).toBeUndefined();
     }
     const lit = RULES.filter((r) => r.selectors.some((s) => /(?:seg-opt|settings-tab|> label)\[data-(?:selected|on)\]/.test(s) && !s.includes(".page-rail"))
       && /(?:^|;)\s*(?:background|box-shadow):/.test(r.body));

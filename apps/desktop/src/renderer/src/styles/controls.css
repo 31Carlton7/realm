@@ -622,10 +622,10 @@
    :root, because a token there would resolve the fill before a wall's solid fills (main.css, "Over a
    wall") could reach it. */
 .seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], :is(.sp-seg, .sf-seg) > label[data-on] {
-  --seg-chosen: var(--fill-3); background: var(--seg-chosen); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: none; }
+  --seg-chosen: var(--fill-3); background: var(--seg-chosen); color: var(--ink); font-weight: var(--t-weight-medium); }
 /* Painted, the fill takes the segment's own curve, and nothing is stroked round it. */
 :root[data-squircle] :is(.seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], :is(.sp-seg, .sf-seg) > label[data-on]) {
-  background: paint(rl-squircle); --sq-fill: var(--seg-chosen); --sq-radius-top: var(--r-sm); --sq-radius-bottom: var(--r-sm); box-shadow: none; }
+  background: paint(rl-squircle); --sq-fill: var(--seg-chosen); --sq-radius-top: var(--r-sm); --sq-radius-bottom: var(--r-sm); }
 /* On a page a segment is read beside 14px labels, so it takes the page's scale. */
 .page .seg { --seg-h: 30px; }
 .page .seg-opt { padding: var(--sp-1) 10px; font-size: var(--t-small); line-height: var(--t-small-line); }

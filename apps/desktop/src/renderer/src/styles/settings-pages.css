@@ -55,7 +55,7 @@ button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: v
 .sp-chip { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 10px;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); background: none; border: 0;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.sp-chip.on { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: none; }
+.sp-chip.on { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); }
 .sp-chip .n { color: var(--ink-3); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
 
 .sp-field { display: flex; align-items: center; gap: var(--sp-2); height: var(--h-lg); padding: 0 14px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
