@@ -10,7 +10,6 @@
   --ob-dialog-scrim: rgb(0 0 0 / 0.28);
   --ob-return-fill: rgb(255 255 255 / 0.16);
   --swatch: currentColor;
-  --onboarding-face: color-mix(in srgb, var(--canvas) 83%, transparent);
   --action-blue: #1764cd;
   --outline-focus: var(--focus-width) solid var(--accent);
 
@@ -23,7 +22,6 @@
 }
 
 :root[data-mode="dark"] :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) {
-  --onboarding-face: color-mix(in srgb, var(--canvas) 81%, transparent);
   --action-blue: var(--accent-fill);
 }
 
@@ -361,8 +359,7 @@
   padding: var(--sp-8);
   border-radius: var(--sq-xl);
   corner-shape: superellipse(var(--sq-k));
-  background: var(--onboarding-face);
-  backdrop-filter: blur(32px) saturate(1.15);
+  background: var(--canvas);
 }
 .onboarding-shell .onboarding { margin-top: 0; }
 .onboarding-ready-shell .onboarding-ready { padding: var(--sp-5) var(--sp-8); }
@@ -588,8 +585,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   padding: 0 var(--sp-3);
   height: 24px;
   border-radius: var(--r-pill);
-  background: var(--onboarding-face);
-  backdrop-filter: blur(24px);
+  background: var(--canvas);
 }
 @media (max-width: 900px) {
   .onboarding-shell .ob-sidebar { width: 196px; }
@@ -627,9 +623,6 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .onboarding-shell .onboarding-chrome .tb-sb { -webkit-app-region: drag; }
 
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-mode] :is(.onboarding-shell, .onboarding-ready-shell) { --onboarding-face: var(--canvas); }
-  .onboarding-shell .onboarding,
-  .onboarding-ready-shell .onboarding-ready,
   .onboarding-shell .step-body :is(.agent-card, .theme-choice):has(input:checked),
   .session-pane[data-onboarding-ready] :is(.composer-understrip, .composer) { backdrop-filter: none; }
 

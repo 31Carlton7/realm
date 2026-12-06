@@ -12,8 +12,11 @@
    surface and one item per leaf, and these tabs stack FILES inside one workspace rather than items. */
 /* flex: 1 because .pane-slot is a flex ROW: without it the pane shrinks to content width and
    floats in half the panel (caught by the live check's screenshot, invisible to jsdom).
-   position: relative because the open-a-file picker floats over the editor. */
-.documents-pane { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; height: 100%; min-height: 0; }
+   position: relative because the open-a-file picker floats over the editor.
+   The pane stands on the canvas, the panes' ground at its solid end, whatever the pane translucency
+   slider says (the owner, 12-05: no transparent elements for now). The slider still moves the rest. */
+.documents-pane { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; height: 100%; min-height: 0;
+  background: var(--canvas); }
 
 /* The open files: a second row of tabs under the panel's strip, one per file, as a page's toolbar sits
    under its tab (the owner, 12-05). No seam: the strip above and the head below are both chrome, and

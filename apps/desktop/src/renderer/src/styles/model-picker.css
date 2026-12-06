@@ -1,13 +1,8 @@
 /* ── Model picker (prompter): search, one list, how it runs, the account ──
-   10-model-picker: one Popover, 360 wide, calm. Glass in dark, plain in light. */
+   10-model-picker: one Popover, 360 wide, calm. It stands on the popover's opaque canvas in both
+   faces (the owner, 12-05: no transparent elements for now); it was glass in dark. */
 .model-picker { --charge: var(--accent); width: 360px; display: flex; flex-direction: column; }
-html[data-mode="dark"] .model-picker {
-  --charge: #3d9aff;
-  --mp-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.10), 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -12px rgb(0 0 0 / 0.3);
-  background: linear-gradient(rgb(255 255 255 / 0.06), transparent 1px), color-mix(in srgb, var(--canvas) 55%, transparent);
-  backdrop-filter: blur(24px) saturate(1.6);
-  box-shadow: var(--mp-shadow);
-}
+html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
 /* Search: 40 tall. The box runs from the popover's top edge to the hairline, which hangs just outside
    it, so the 40 is the whole visible band. Icon, field and key cap are flex items centred on it. */
 .mp-search { position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 40px; margin: -6px -6px 6px; padding: 0 14px 0 16px;

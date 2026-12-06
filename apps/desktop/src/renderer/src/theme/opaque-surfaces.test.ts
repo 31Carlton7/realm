@@ -45,9 +45,18 @@ function isOpaqueColour(value: string): boolean {
   return false;
 }
 
-/** Every value a token takes in the token files, each mode and theme block included. */
-const tokenValues = (name: string): string[] =>
-  [...tokens.matchAll(new RegExp(`(?:^|[;{\\s])${name}:\\s*([^;]+);`, "g"))].map((m) => m[1]!.trim());
+/** Every value a token takes in the token files and the stylesheets, each mode and theme block included.
+ *  A value that is just another token (`var(--canvas)`) stands for every value that token takes. */
+const tokenValues = (name: string, seen = new Set<string>()): string[] => {
+  if (seen.has(name)) return [];
+  seen.add(name);
+  const written = [tokens, css].flatMap((src) =>
+    [...src.matchAll(new RegExp(`(?:^|[;{\\s])${name}:\\s*([^;]+);`, "g"))].map((m) => m[1]!.trim()));
+  return written.flatMap((v) => {
+    const alias = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+    return alias ? tokenValues(alias, seen) : [v];
+  });
+};
 
 const faces = THEMES.flatMap((t) => themeModes(t.name).map((mode) => ({ name: t.name, mode })));
 
@@ -120,6 +129,59 @@ describe("opaque surfaces, for now (12-05)", () => {
       for (const r of rules) expect(r.body, surface).not.toMatch(/backdrop-filter/);
     }
     for (const r of rulesFor(".documents-tab")) expect(r.body, r.selectors.join(", ")).not.toMatch(/backdrop-filter/);
+  });
+
+  /* Ask 7: the menus and popovers, the setup panel over first run's artwork, and the Documents pane
+     go solid too. Each rule that styles the surface itself (any ancestor, any state or attribute on
+     it) paints only an opaque ground, never a backdrop filter, and never a ground the translucency
+     sliders drive. */
+  const SLIDER_DRIVEN = /--(pane|sidebar|chrome)-ground|--(pane|ground)-alpha/;
+  /** Rules whose last compound selector is `cls` itself, with or without states and attributes. */
+  const rulesOn = (cls: string) => {
+    const own = new RegExp(`(^|[\\s>+~])[^\\s>+~]*\\${cls}(?![\\w-])[^\\s>+~:]*(:(?!:)[^\\s>+~]*)?$`);
+    return RULES.filter((r) => r.selectors.some((s) => own.test(s)));
+  };
+  function expectSolid(cls: string, mustPaint: boolean) {
+    const rules = rulesOn(cls);
+    expect(rules.length, `${cls} is never styled`).toBeGreaterThan(0);
+    const painted = rules.flatMap((r) => [...declared(r.body, "background"), ...declared(r.body, "background-color")]);
+    if (mustPaint) expect(painted.length, `${cls} paints no background`).toBeGreaterThan(0);
+    for (const value of painted) {
+      expect(value, `${cls} background: ${value}`).not.toMatch(SLIDER_DRIVEN);
+      expect(backgroundIsOpaque(value), `${cls} background: ${value}`).toEqual([]);
+    }
+    for (const r of rules) expect(r.body, `${cls}: ${r.selectors.join(", ")}`).not.toMatch(/backdrop-filter:\s*(?!none)/);
+  }
+
+  it("every menu and popover stands on the popover's opaque ground", () => {
+    // THE MUTANT: the dark model picker back on a 55% canvas with a blur behind it.
+    expectSolid(".popover", true);
+    for (const cls of [".menu", ".model-picker", ".mention-picker", ".skill-picker", ".subagents-chooser", ".code-file-prompt"]) {
+      expectSolid(cls, false);
+    }
+    expect(tokenIsOpaque("--canvas").why).toEqual([]);
+  });
+
+  it("the tooltip and toasts stand on opaque grounds", () => {
+    expectSolid(".tooltip", true);
+    expectSolid(".toast", true);
+    expect(tokenIsOpaque("--tooltip-bg").why).toEqual([]);
+  });
+
+  it("the setup panel over first run's artwork, and the pill beside it, are opaque", () => {
+    // THE MUTANTS: the panel back on an 81% canvas, or its blur back.
+    expectSolid(".onboarding", true);
+    expectSolid(".onboarding-ready", true);
+    for (const r of rulesFor(".composer-understrip").filter((r) => r.selectors.some((s) => s.includes("[data-onboarding-ready]")))) {
+      for (const value of declared(r.body, "background")) expect(backgroundIsOpaque(value), value).toEqual([]);
+      expect(r.body).not.toMatch(/backdrop-filter:\s*(?!none)/);
+    }
+  });
+
+  it("the Documents pane's head and body stand on a solid ground whatever the pane slider says", () => {
+    // THE MUTANT: the pane left unpainted, so `.main::before`'s `--pane-ground` shows through.
+    expectSolid(".documents-pane", true);
+    for (const cls of [".documents-head", ".documents-surface"]) expectSolid(cls, false);
   });
 
   it("the see-through grounds are kept for when translucency returns, and the rail stays on the chrome", () => {

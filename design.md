@@ -321,9 +321,13 @@ Rules:
   translucency controls come to at their solid end: the column on `--page`, the browser and the
   side panel's edge on `--canvas`, the frame's rim on `--page`. The controls and their tokens are
   kept, and still move the rail, the title row and the other panes, so translucency here can come
-  back by pointing these surfaces at their old grounds. `opaque-surfaces.test.ts` holds them to it.
-  Where the rest of this section describes the column as see-through, read it as the design
-  waiting to return, not the current one.
+  back by pointing these surfaces at their old grounds. Under the same ask, every menu and popover
+  (the model picker included, which was glass in dark), first run's setup panel over its artwork, and
+  the Documents pane, head and body, are opaque too: the menus and the panel on `--canvas`, and the
+  Documents pane on `--canvas` whatever the pane slider says. The slider is kept and still moves the
+  other panes. `opaque-surfaces.test.ts` holds them to it. Where the rest of this section describes
+  the column, a picker or the setup panel as see-through, read it as the design waiting to return,
+  not the current one.
 - No liquid glass, and no translucent slab, anywhere (the owner, 11-04: "I don't want this liquid
   glass like nav background anywhere else in the app"). A bar, a menu, a sheet, a card or a button
   never wears a backdrop blur or a see-through fill of its own, unless a person turns Glass on
@@ -402,10 +406,8 @@ Rules:
   grey slabs laid on glass (the owner, 11-18). They are tints of the ink, the lit row one rung more with
   the rim's light round it, so the picture's colour runs under them and the row still reads as chosen.
   Plain follows the same rule wherever there is something to see through. The account switcher's well
-  and the row under the pointer are those tints in either look, and over a picture the Plain picker is
-  a surface over a picture like any other: no fill and no lift, the picture blurred and dimmed by the
-  prompter's own ground, its wells and lit row on the tints and no rim, because rims are glass. With no
-  picture it keeps its surface, since a plain pane cannot blur and the transcript would read through it.
+  and the row under the pointer are those tints in either look. The picker itself keeps its opaque
+  surface over a picture as well as without one, for now (the owner, 12-05: no transparent elements).
 - Chrome over scrolling content takes the edge blur, the Photos toolbar's treatment: the content
   softens and runs out as it reaches the bar, and no band is drawn. Two parts, each doing one job.
   The scroller's mask (`data-dissolve`, depth `--fade-h` / `--fade-top-h`) takes the content's alpha
@@ -614,7 +616,8 @@ Rules:
   that must stay legible while the content moves belongs OUTSIDE the scroller, and a z-index on a
   control inside one is a claim the browser ignores.
 - First run puts chapter artwork behind the setup panel, inside the workspace frame. The panel
-  carries the decision and keeps the same readable face as the artwork changes.
+  carries the decision on an opaque `--canvas`, with no blur, so it keeps the same readable face as
+  the artwork changes (the owner, 12-05: no transparent elements for now).
 - An empty session is the one working surface that wears a picture in colour (the owner, 11-10: "a
   bunch of different options… custom images would be really cool"), and it is on by default. Its
   default is a picture printed through the colour-kept dither, a soft sky by day and a deep-space
