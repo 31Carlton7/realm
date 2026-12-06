@@ -186,8 +186,8 @@ describe("a card over a wall stands on a solid ground", () => {
           }
         });
       }
-      it("gives the documents pane the canvas over a page's wall", () => {
-        const ground = declared(RULES, `${SOLID} .page-wall-host:has(> .hero-backdrop) .documents-pane`).get("background");
+      it("gives the documents pane's page the canvas over a page's wall", () => {
+        const ground = declared(RULES, `${SOLID} .page-wall-host:has(> .hero-backdrop) .documents-body`).get("background");
         expect(ground).toBe("var(--canvas)");
         expect(seeThrough(resolve(ground!, new Map(), TOKENS[mode]))).toBe(false);
       });

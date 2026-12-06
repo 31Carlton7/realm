@@ -439,16 +439,18 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".delegation-line .tool-row > .tool-name:last-child").join(" ")).toMatch(/max-width:\s*none/);
   });
 
-  it("gives the sub-agent viewer's foot the session prompter's card, and a solid ground (#993, #994)", () => {
+  it("gives the sub-agent viewer's foot the session prompter's card, on the session's ground (#993, #994)", () => {
     // The card's curve, fill and lift are `.composer`'s, its width and centring `.composer-dock`'s.
     // Mutant: the compose row paints its own box again, full width beside a prompter it imitates.
     const compose = bodiesFor(".composer.subagent-view-compose").join(" ");
     expect(compose).toContain("flex-direction: row");
     expect(compose).not.toMatch(/border-radius|background|box-shadow|width/);
     expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), 100% - 48px)");
-    // The viewer stands on the wait tray's step, solid: the see-through peek was the second viewer.
-    expect(bodiesFor(".subagent-view").join(" ")).toContain("background: var(--fill-1-solid)");
-    expect(bodiesFor(".subagent-view").join(" ")).toContain("--prompter-alpha: 100%");
+    // The viewer is the session's ground (12-06) and paints none of its own, but its prompter stays
+    // solid. Mutants: a fill back on the viewer; the prompter thinning to the window at a low pane.
+    const viewer = bodiesFor(".subagent-view").join(" ");
+    expect(viewer).not.toMatch(/background/);
+    expect(viewer).toContain("--prompter-alpha: 100%");
     // One row: Stop at its end, the prompter's stop in ink, and a Back that only lightens on hover.
     expect(bodiesFor(".subagent-view-return").join(" ")).toContain("display: flex; align-items: center");
     expect(bodiesFor('.subagent-view-return > .composer-send[data-state="stop"]').join(" ")).toContain("margin-left: auto");
@@ -5172,11 +5174,11 @@ describe("a terminal's surface", () => {
  * other pane in the app, and the answers are easy to undo by someone tidying up.
  */
 describe("the machine pane's screen", () => {
-  it("is the mockup's well: the neutral fill, the raised lift, and its rim drawn over it", () => {
-    // `--fill-1` and not `--canvas`, which is the working plane's colour and would put a pale border
-    // around a pale screen in exactly the mode it shows most.
+  it("is the mockup's well on the session's ground: no fill, the raised lift, and its rim drawn over it", () => {
+    // No fill (12-06: `--fill-1` read "a bit darker" than the session beside it); the rim and the
+    // lift say where the well ends.
     const body = bodiesFor(".machine-screen").join(" ");
-    expect(body).toContain("background: var(--fill-1)");
+    expect(body).not.toMatch(/background/);
     expect(body).toContain("box-shadow: var(--shadow-raised)");
     expect(body).not.toContain("var(--canvas)");
     expect(bodiesFor(".machine-screen::after").join(" ")).toContain("border: 1px solid var(--line)");
