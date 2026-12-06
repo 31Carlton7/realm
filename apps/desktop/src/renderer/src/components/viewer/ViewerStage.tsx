@@ -159,8 +159,8 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
   const pane = useContext(PaneMarksContext);
   const inPane = pane !== null;
   // Original and v2 are the window viewer's exchange; a pane has none.
-  const stored = useApp((s) => s.viewer?.version);
-  const version = inPane ? undefined : stored;
+  const storedVersion = useApp((s) => s.viewer?.version);
+  const version = inPane ? undefined : storedVersion;
   const showViewerFile = useApp((s) => s.showViewerFile);
   const canvas = useRef<HTMLDivElement>(null);
   /* The canvas is the whole stage, under the zoom bar and the prompter that float over it; a zoomed
@@ -250,8 +250,8 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
 
   const storedMarks = useApp((s) => (markPath && s.viewer?.marking?.path === markPath ? s.viewer.marking : null));
   const marking = pane ? (pane.marking?.path === markPath ? pane.marking : null) : storedMarks;
-  const storeMarks = useApp((s) => s.setViewerMarks);
-  const setViewerMarks = pane ? pane.set : storeMarks;
+  const setStoredMarks = useApp((s) => s.setViewerMarks);
+  const setViewerMarks = pane ? pane.set : setStoredMarks;
   const toast = useApp((s) => s.toast);
   const run = useApp((s) => s.run);
   const drawing = marking?.drawing ?? false;
