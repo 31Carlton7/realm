@@ -92,16 +92,16 @@
 .documents-bar > svg { flex: none; }
 .documents-bar span { flex: 1; min-width: 0; }
 .documents-bar .btn-quiet { flex: none; color: inherit; }
-/* A file from outside the space: a quiet line, not a warning — nothing is wrong, the pane only reads
-   it. Where it lives yields first (it is the unbounded part); what it is and the way out keep theirs. */
-.documents-outside {
-  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; padding: 5px 12px; font-size: var(--t-meta);
-  border-bottom: var(--hairline-w) solid var(--line); color: var(--ink-2);
+/* A file from outside the space says so in the bar: a padlock on Read-only, then the folder it lives in,
+   which is the row's unbounded part and yields first. The full path and the reason are its tooltip. */
+.documents-state { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.documents-where {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3);
 }
-.documents-outside > svg { flex: none; color: var(--ink-3); }
-.documents-outside-says { flex: none; }
-.documents-outside-where { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
-.documents-outside .btn-quiet { flex: none; }
+/* Beside the folder the name keeps every letter (its own max-width still caps it): any share of the
+   shrink at all cut "field-trip" to "field-t…" with half the folder still showing. */
+.documents-head:has(.documents-where) .documents-name { flex-shrink: 0; }
 /* Outside the space the name is not the rename affordance, so it does not answer the pointer. */
 span.documents-name:hover { background: none; }
 .documents-error { padding: 8px 12px; font-size: var(--t-meta); color: var(--red); background: var(--red-tint); }
@@ -272,11 +272,6 @@ span.documents-name:hover { background: none; }
 /* Soft line breaks are preserved as real newlines in the model, so they must render as breaks. */
 .documents-rich-surface { white-space: pre-wrap; font-family: var(--font-content); line-height: calc(var(--t-read-line) + 1em * var(--lh-shift)); font-size: var(--t-read); }
 .documents-rich-surface > * + * { margin-top: 0.7em; }
-.documents-rich-surface :is(h1, h2, h3) { text-wrap: balance; color: var(--ink); }
-.documents-rich-surface h1 { font-size: var(--t-title); line-height: var(--t-title-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
-.documents-rich-surface h2 { font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-title); }
-.documents-rich-surface h3 { font-size: var(--t-read); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-body); }
-.documents-rich-surface ul, .documents-rich-surface ol { padding-left: 1.4em; }
 /* The markers, which the base reset takes off every list: a numbered step read as an indented
    paragraph with nothing to say it was the first of two. */
 .documents-rich-surface ul { list-style: disc; }
@@ -550,15 +545,70 @@ span.documents-name:hover { background: none; }
 /* ── The document column (31-documents-pane .doc) ──────────────────────────── */
 .documents-rich-surface { max-width: 680px; caret-color: var(--accent); }
 .documents-rich-surface > * + * { margin-top: 0; }
-.documents-rich-surface > * { margin-bottom: 12px; }
-.documents-rich-surface h1 { margin-bottom: 12px; letter-spacing: -0.01em; }
-.documents-rich-surface h2 { margin: 24px 0 8px; letter-spacing: -0.01em; }
-.documents-rich-surface p { color: var(--ink); }
-.documents-rich-surface code { font: 500 13px/1 var(--font-mono); padding: 3px 6px; background: var(--fill-2); }
-.documents-rich-surface ul, .documents-rich-surface ol { margin-left: 20px; padding-left: 0; }
-.documents-rich-surface li { margin-bottom: 4px; padding-left: 4px; }
+.documents-rich-surface > * { margin-bottom: var(--sp-4); }
+.documents-rich-surface > :first-child { margin-top: 0; }
+.documents-rich-surface :is(h1, h2, h3, h4, h5, h6) { color: var(--ink); text-wrap: balance; }
+.documents-rich-surface h1 { margin: var(--sp-8) 0 var(--sp-4); font: var(--t-weight-semibold) var(--t-title)/var(--t-title-line) var(--font-content); letter-spacing: var(--t-tracking-title); }
+.documents-rich-surface h2 { margin: var(--sp-8) 0 var(--sp-3); font: var(--t-weight-semibold) var(--t-title-s)/var(--t-title-s-line) var(--font-content); letter-spacing: var(--t-tracking-title); }
+.documents-rich-surface h3 { margin: var(--sp-6) 0 var(--sp-2); font: var(--t-weight-semibold) var(--t-read)/var(--t-read-line) var(--font-content); }
+.documents-rich-surface :is(h4, h5, h6) { margin: var(--sp-5) 0 var(--sp-1); font: var(--t-weight-semibold) var(--t-body)/var(--t-body-line) var(--font-content); }
+.documents-rich-surface :is(h5, h6) { color: var(--ink-2); }
+.documents-rich-surface p { color: var(--ink); text-wrap: pretty; }
+.documents-rich-surface :is(strong, b) { font-weight: var(--t-weight-semibold); }
+/* Inline code is a chip in the line. A long one breaks where the line does and each piece keeps its own
+   ends, so a path split over two lines reads as one chip continued, not two. */
+.documents-rich-surface code { font: 500 13px/1 var(--font-mono); padding: 2px 5px; background: var(--fill-2); box-decoration-break: clone; overflow-wrap: anywhere; }
+.documents-rich-surface :is(ul, ol) { padding-left: 1.5em; }
+.documents-rich-surface li { margin-bottom: var(--sp-1-5); padding-left: var(--sp-1); }
+.documents-rich-surface li > :is(ul, ol) { margin-top: var(--sp-1-5); margin-bottom: 0; }
+.documents-rich-surface ol > li::marker { font-variant-numeric: tabular-nums; }
+.documents-rich-surface blockquote { padding: var(--sp-0-5) 0 var(--sp-0-5) var(--sp-4); border-left-width: 3px; border-left-color: var(--mark); }
+.documents-rich-surface blockquote > :last-child { margin-bottom: 0; }
+.documents-rich-surface hr { margin: var(--sp-8) 0; }
 .documents-rich-surface pre { font: 400 13px/20px var(--font-mono); padding: 14px 16px; border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .documents-rich-surface ::selection { background: var(--accent-tint); }
+
+/* In the Documents pane the column is a reading measure, centred in whatever width the pane has, so a
+   wide pane balances its margins rather than leaving them all on the right. A table may run wider than
+   the prose, up to the pane, because its columns are the evidence; narrower, it keeps the prose's edges.
+   Both are lengths from the reading size, never `ch` or `em`, which a heading would resolve at its own
+   size and centre on a wider box than the paragraph under it. */
+.documents-editor .documents-rich-surface { --doc-measure: calc(var(--t-read) * 35); --doc-wide: calc(var(--t-read) * 56); max-width: none; padding: var(--sp-8) var(--sp-12) var(--sp-12); }
+.documents-editor .documents-rich-surface > * { max-width: var(--doc-measure); margin-inline: auto; }
+.documents-editor .documents-rich-surface > .md-table { width: fit-content; min-width: min(100%, var(--doc-measure)); max-width: min(100%, var(--doc-wide)); }
+
+/* Front-matter as properties, on the ink's tint as every other block of rendered markdown: keys down one
+   side in the quiet ink, each value drawn as what it is — a date as a reader says it, a link, a list as
+   its items, an id in mono, a yes or no as a box — wrapping rather than scrolling. */
+.documents-props { padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-8); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); background: var(--stripe); white-space: normal; }
+.documents-props dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--sp-2) var(--sp-6); margin: 0; }
+.documents-prop { display: contents; }
+.documents-props :is(dt, dd) { margin: 0; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); overflow-wrap: anywhere; }
+.documents-props dt { max-width: 18ch; color: var(--ink-2); }
+.documents-props dd { color: var(--ink); white-space: pre-line; }
+.documents-props dd time { font-variant-numeric: tabular-nums; }
+.documents-props dd code { font-size: var(--t-meta); font-weight: var(--t-weight-regular); line-height: inherit; padding: 0; background: none; color: var(--ink-2); }
+.documents-props dd .documents-task-box { position: static; display: inline-block; vertical-align: -2px; }
+.documents-props dd dl { margin-top: var(--sp-1); }
+.documents-props dd:has(> dl) { grid-column: 1 / -1; padding-left: var(--sp-4); }
+.documents-props dt:has(+ dd > dl) { grid-column: 1 / -1; }
+.documents-prop-items { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.documents-prop-item { padding: 0 var(--sp-1-5); border-radius: var(--r-xs); background: var(--stripe); }
+
+/* A task item's checkbox stands in its list marker; the `[ ]` it replaces stays in the text, hidden. */
+.documents-rich-surface li[data-task] { list-style: none; position: relative; }
+.documents-task-mark { display: none; }
+/* The transcript's checkbox (`.md input[type="checkbox"]`, session.css), at the reading size. */
+.documents-task-box {
+  position: absolute; left: calc(-1.5em + 2px); top: 5px; width: 14px; height: 14px;
+  border-radius: var(--r-xs); corner-shape: var(--corner-sm); box-shadow: var(--shadow-edge-strong);
+}
+.documents-task-box[aria-checked="true"] {
+  background: var(--accent-fill) no-repeat center / 10px 10px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E");
+  box-shadow: none;
+}
+.documents-rich-surface li[data-task="done"] > p { color: var(--ink-2); }
 
 /* ── The PDF stage (31-documents-pane .pdfstage, .pdfbar) ──────────────────── */
 .pdf-body, :root[data-mode="light"] :is(.pdf-body, .pdf-view) { background: var(--fill-1); }
