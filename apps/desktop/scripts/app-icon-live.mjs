@@ -182,7 +182,7 @@ async function openAppTab(c) {
   await evalIn(c, `(() => { const input = document.querySelector('.palette input');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, "Open settings");
     input.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
-  await sleep(300);
+  await until(() => evalIn(c, `[...document.querySelectorAll('.palette-list [role=option]')].some((o) => o.textContent.includes("Open settings"))`), 5000, "palette row");
   await evalIn(c, `[...document.querySelectorAll('.palette-list [role=option]')].find((o) => o.textContent.includes("Open settings"))?.click(); true`);
   await until(() => evalIn(c, `!!document.querySelector('.settings-app') || [...document.querySelectorAll('.page-rail button, .page-rail [role=tab], .page-rail label')].some((b) => ["App", "Appearance"].includes(b.textContent.trim()))`), 10000, "settings");
   await evalIn(c, `[...document.querySelectorAll('.page-rail button, .page-rail [role=tab], .page-rail label')].find((b) => ["App", "Appearance"].includes(b.textContent.trim()))?.click(); true`);
