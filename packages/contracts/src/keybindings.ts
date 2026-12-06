@@ -582,7 +582,9 @@ export const DEFAULT_KEYBINDINGS: readonly Keybinding[] = [
 
   { key: "mod+\\", command: "pane.splitRight", when: WHEN_SPLIT },
   { key: "mod+shift+\\", command: "pane.splitDown", when: WHEN_SPLIT },
-  { key: "mod+w", command: "pane.close", when: WHEN_IDLE },
+  /* From a text field too, like the splits: ⌘W types nothing there, and the focused pane's tab is
+     often a document or an address bar whose field holds the caret. */
+  { key: "mod+w", command: "pane.close", when: WHEN_SPLIT },
   { key: "mod+shift+f", command: "pane.toggleFocus", when: WHEN_IDLE },
   { key: "mod+alt+left", command: "pane.focusLeft", when: WHEN_IDLE },
   { key: "mod+alt+right", command: "pane.focusRight", when: WHEN_IDLE },
