@@ -697,6 +697,8 @@ describe("how it runs", () => {
       // spectrum only at Ultra.
       expect(track().querySelectorAll('canvas[data-fx="energy"]')).toHaveLength(["xhigh", "max", "ultra"].includes(id) ? 1 : 0);
       expect(track().querySelectorAll('canvas[data-fx="spectrum"]')).toHaveLength(id === "ultra" ? 1 : 0);
+      // Inside the effort section, which clips the sparks at the card's edge (styles.test.ts).
+      expect(track().closest(".eff")).not.toBeNull();
       cleanup();
     }
   });
