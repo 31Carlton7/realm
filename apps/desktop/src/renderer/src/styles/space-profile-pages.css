@@ -77,7 +77,6 @@ button.sf-set:hover, .sf-set.hover { background: var(--hover); border-radius: va
 .sf-tile { position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: #fff;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sf-hero .sf-tile { width: 48px; height: 48px; border-radius: var(--sq-md); }
-.sf-tm-mark { width: 32px; height: 32px; flex: none; border-radius: var(--r-pill); display: grid; place-items: center; color: #fff; font: var(--t-weight-semibold) var(--t-small)/var(--t-small-line) var(--font-ui); line-height: 1; }
 .sf-num { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
 .sf-anchor { scroll-margin-top: 0; }
 
