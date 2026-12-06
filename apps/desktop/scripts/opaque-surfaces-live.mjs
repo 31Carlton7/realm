@@ -54,7 +54,7 @@ function rpc(port, token) {
   };
 }
 
-const W = 1440, H = 900;
+let W = 1440, H = 900;
 const app = await launchLiveApp({
   name: "opaque-surfaces", inspect: true, timeoutMs: 60_000, env: { REALM_HTML_MENUS: "1" },
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
@@ -80,7 +80,7 @@ const backdrop = (shift) => page.eval(`(() => {
 
 /** Each surface: what it is, the element whose style is its ground, and the box it fills on screen. */
 const SURFACES = {
-  sidebar: { el: VISIBLE(".sidebar"), pseudo: "::before", prop: "background" },
+  sidebar: { el: `[...document.querySelectorAll(".sidebar")].find((e) => e.getBoundingClientRect().width > 100)`, pseudo: "::before", prop: "background" },
   "browser-strip": { el: VISIBLE(".browser-pane .browser-chrome"), ground: VISIBLE(".browser-pane"), prop: "background" },
   "panel-edge": { el: VISIBLE(".panel-edge"), prop: "background" },
   "frame-rim": { el: VISIBLE(".workspace-frame"), pseudo: "::before", prop: "border" },
@@ -139,10 +139,11 @@ try {
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
   await openSideTool(page, null, "New tab");
   await until(() => page.eval(`!!${VISIBLE(".browser-pane .browser-chrome")}`), 20_000, "the browser strip");
-  if (!(await page.eval(`!!${VISIBLE(".sidebar")}`))) {
-    for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, modifiers: 4, key: "s", code: "KeyS", windowsVirtualKeyCode: 83 });
-  }
-  await until(() => page.eval(`(${VISIBLE(".sidebar")})?.getBoundingClientRect().width > 100`), 10_000, "the sidebar open");
+  const sidebars = () => page.eval(`[...document.querySelectorAll(".sidebar")].map((e) => ({ w: Math.round(e.getBoundingClientRect().width), collapsed: e.hasAttribute("data-collapsed") }))`);
+  try {
+    await until(async () => (await sidebars()).some((b) => b.w > 100), 10_000, "the sidebar open");
+  } catch (err) { throw new Error(`${err.message}: ${JSON.stringify(await sidebars())}`); }
+  W = await page.eval("innerWidth"); H = await page.eval("innerHeight");
 
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
