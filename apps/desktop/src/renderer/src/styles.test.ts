@@ -1447,20 +1447,13 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     // The seek time over a video's own picture (32-video-pane): glass because the picture is behind it.
     const overVideo = new Set([".video-scrub-hover"]);
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
-    const onboardingArt = new Set([
-      ".onboarding-shell .onboarding",
-      ".onboarding-ready-shell .onboarding-ready",
-      ".onboarding-shell .step-body :is(.agent-card, .theme-choice):has(input:checked)",
-      ".session-pane[data-onboarding-ready] .composer",
-      ".session-pane[data-onboarding-ready] .composer-understrip",
-    ]);
+    // The ready step's prompter over the artwork. The setup panel and its pill are opaque (12-05).
+    const onboardingArt = new Set([".session-pane[data-onboarding-ready] .composer"]);
     const prompterFace = ':is(.composer, .composer-status)';
     const prompter = new Set([`:root:root .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}`]);
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
     );
-    // 10-model-picker: the menu is glass in dark, blurring the session behind it.
-    const modelMenu = new Set(['html[data-mode="dark"] .model-picker']);
     const transcript = [
       ":root .session-pane .transcript-col :is(.md-code, .edit-summary)",
       ":is(.subagent-view, .transcript-col) .tool-body",
@@ -1468,7 +1461,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     for (const sel of transcript) expect(bodiesFor(sel).join(" "), sel).toContain("backdrop-filter: var(--tx-blur)");
     const unscoped = filtering.filter((sel) =>
       !overPicture(sel) && !overVideo.has(sel) && !whatsNewScrim(sel) && !library.has(sel) && !prompter.has(sel) && !prompterPicture(sel) &&
-      !onboardingArt.has(sel) && !wait.has(sel) && !modelMenu.has(sel) && !transcript.includes(sel));
+      !onboardingArt.has(sel) && !wait.has(sel) && !transcript.includes(sel));
     expect([...new Set(unscoped)].sort()).toEqual([]);
     for (const sel of prompter) {
       expect(RULES.find((r) => partsOf(r).includes(sel))?.body, sel).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
@@ -4027,8 +4020,8 @@ describe("light mode", () => {
     [".model-chip .shimmer", "the Max word's white highlight"], [".eff-head .shimmer", "the Max word's white highlight"],
     [".model-picker .track .knob i.k-face", "the knob's face is white in both faces"], [".model-picker .track .stop.in", "a passed stop is white on the accent fill"],
     [".model-picker .track.lv-max .k-face", "the knob's face is white in both faces"], [".model-picker .track.lv-ultra .stop.in", "a passed stop is white on the spectrum"],
-    // 10-model-picker's dark menu: a glass face with white and black hairlines, drawn for dark only.
-    ['html[data-mode="dark"] .model-picker', "a menu face made for dark mode alone"],
+    // 10-model-picker's charge colour, drawn for dark only.
+    ['html[data-mode="dark"] .model-picker', "the effort charge made for dark mode alone"],
     [".attach-remove", "on the attached picture"], [".attach-remove:hover", "on the attached picture"],
     [".backdrop-moves", "on the background's own picture"],
     // An element's name, drawn over the DEVICE's own screen — whatever the simulator is showing is
