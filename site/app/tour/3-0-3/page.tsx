@@ -5,6 +5,7 @@ import b from "@/components/blog/blog.module.css"
 import { BackLink } from "@/components/changelog/Contents"
 import { Subpage } from "@/components/landing/Subpage"
 import u from "@/components/site/site.module.css"
+import { shotCorner } from "@/lib/pictures"
 
 export const metadata: Metadata = {
   title: "Realm 3 tour",
@@ -30,7 +31,7 @@ export default function TourPage() {
         </header>
 
         <div className={u.wrap}>
-          <figure className={`${u.shot} ${u.sqXl}`} aria-labelledby="tour-title">
+          <figure className={u.shot} aria-labelledby="tour-title" {...shotCorner({ width: 1920, height: 1080 })}>
             <video className="block aspect-video h-auto w-full" controls playsInline preload="metadata" poster="/tour/3-0-3-poster.webp">
               <source src="/tour/3-0-3.mp4" type="video/mp4" />
             </video>
