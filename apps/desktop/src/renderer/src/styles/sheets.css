@@ -58,8 +58,8 @@
 .profile-add-link:hover { color: var(--ink); }
 /* Buttons: four variants, three sizes, one shape, ported from the approved redesigns/tokens.css.
    A plain `.btn` is the secondary button, the one nearly every action is; `.secondary` names it.
-   Filled buttons carry the control edge (`--shadow-control`), primary and danger the highlight
-   alone (`--shadow-control-fill`). Every fill is `--fill`, so a state changes one property.
+   Every button is flat: the control shadows it names are none (the owner, 12-05). Every fill is
+   `--fill`, so a state changes one property.
    A button is a ROW, not a block of text: inline-flex + nowrap + no shrink keeps an icon-plus-label
    button's glyph centred and its label from wrapping out of the box. */
 .btn { --btn-h: var(--h-md); --btn-r: var(--r-sm); height: var(--btn-h); padding: 0 var(--sp-3); border: 0;

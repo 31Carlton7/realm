@@ -477,7 +477,6 @@
   --library-claude: #d97757;
   --library-codex: #10a37f;
   --library-shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 10px 30px -12px rgb(0 0 0 / 0.14);
-  --library-shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.7), inset 0 0 0 0.5px rgb(0 0 0 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 1.5px rgb(0 0 0 / 0.05);
 }
 :root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu) {
   --library-canvas: #1c1d1f;
@@ -501,7 +500,6 @@
   --library-claude: #e0896b;
   --library-codex: #1fbf95;
   --library-shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -12px rgb(0 0 0 / 0.3);
-  --library-shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.09), inset 0 0 0 0.5px rgb(255 255 255 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.32), 0 1px 1.5px rgb(0 0 0 / 0.22);
 }
 /* Over a page's wall the Library's fills are the solid ones (main.css, "Over a wall"): the mockup's
    own values above are alphas, and the wall's dither showed through a preview. */
@@ -614,7 +612,6 @@
   height: 28px; padding: 0 8px;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium);
   border: 0; background: var(--library-fill-2); color: var(--library-ink); white-space: nowrap;
-  box-shadow: var(--library-shadow-control);
   border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
 }
 :is(.libpage, .docs-lib) .library-view {
@@ -750,9 +747,12 @@
 .library-items .gi .th > .sp { position: absolute; right: 8px; top: 8px; z-index: var(--z-local-control); width: 20px; height: 20px; border-radius: var(--library-preview-space-radius); box-shadow: var(--shadow-library-preview-space); }
 .library-items .gi .glass-more {
   position: absolute; right: 6px; top: 6px; z-index: var(--z-local-floating); width: 28px; height: 28px; display: none; place-items: center; color: var(--library-ink);
-  background: color-mix(in srgb, var(--library-canvas) 70%, transparent); backdrop-filter: blur(16px) saturate(1.6);
-  box-shadow: var(--library-shadow-control); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+  background: var(--library-canvas); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
+/* Over the tile's picture the button is the canvas, solid, and under the pointer the canvas a fill
+   lighter: flat, never a blur of the picture (the owner, 12-05: no glass buttons). */
+.library-items .gi .glass-more:hover { background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), var(--library-canvas)); transition-duration: 0s; }
 
 .library-items .gi.hover .th > .sp, .library-items .gi:hover .th > .sp { display: none; }
 .library-items .pv { position: absolute; inset: 0; background: center / cover no-repeat; }

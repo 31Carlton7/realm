@@ -420,16 +420,11 @@
 :root[data-mode="light"]:not([data-squircle]) .mode-card:not([data-selected]) { background: var(--fill-3); }
 :root[data-squircle] .scope-doc-row:has(.memory-doc:focus) {
   --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); box-shadow: none; }
-/* A raised button paints its face: the fill, its edge as one stroke on the curve, and the lit top
-   fading round the corners, with only the short fall left to a box-shadow. As box-shadows the edge
-   was two half-pixel rings either side of the fitted corner, which parted round the curve and read
-   as a choppy arc (the owner, 12-04: "make corner radii and borders very smooth"). The box keeps its
-   fitted corner, so the fall and the focus ring still follow the curve.
-
-   Only buttons that are raised in every state are painted. A ghost and an icon button are flat at
-   rest and raised only when chosen, and a disabled one is flat, so they keep the box-shadow edge
-   their own state rules switch; a painted ring would have to be switched in step, rule for rule.
-   Every state sets `--fill`, never `background`, so no state can out-specify the paint. */
+/* A filled button paints its face on the curve. Its ring, lit top and fall read from the control
+   tokens, which are flat (the owner, 12-05: no glass or raised buttons), so the paint is the fill
+   alone; the box keeps its fitted corner, so the focus ring still follows the curve. A ghost, an
+   icon button and a disabled one are not painted. Every state sets `--fill`, never `background`,
+   so no state can out-specify the paint. */
 :root[data-squircle] :is(.btn:not(.ghost, .icon), .sp-btn.secondary):not(:disabled) {
   background: paint(rl-squircle); --sq-fill: var(--fill); --sq-radius-top: var(--btn-r); --sq-radius-bottom: var(--btn-r);
   --sq-ring: var(--control-ring); --sq-ring-w: var(--hairline-w); --sq-light: var(--control-light); box-shadow: var(--control-drop); }

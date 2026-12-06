@@ -684,31 +684,33 @@ a session's closing line take `--ink-2`.
 
 ## Elevation
 
-Lift has one order. From low to high: a card, which has none; the selected tab in a pane's strip
-(`--shadow-tab`); the window's frame and the prompter (`--shadow-raised`, which the frame wears as
-`--shadow-frame`); a popover (`--shadow-float`); a sheet (`--shadow-sheet`).
+Lift has one order. From low to high: a card and every control, which have none; the window's frame
+and the prompter (`--shadow-raised`, which the frame wears as `--shadow-frame`); a popover
+(`--shadow-float`); a sheet (`--shadow-sheet`).
 
 - Every lift is a contact edge and a short soft fall, tuned for each face, never a halo. One heavy
   drop under the model menu in dark is the shadow the owner asked to have replaced (12-01), and
   under Glass it read worst.
-- Three things are raised, a step below floating: the frame, the prompter and the selected tab (the
-  owner, 12-01, asked for all three to look a little raised). The frame wears exactly the
+- Two things are raised, a step below floating: the frame and the prompter (the owner, 12-01). The
+  selected tab was the third, and is flat now with the other controls (12-05). The frame wears exactly the
   prompter's lift, its contact edge and lit top as well as its fall. A stronger lift of its own was
   asked for and then taken back (the owner, 12-04: the shadow and texture the prompter uses).
   `frame-lift.test.ts` holds the frame to the prompter's token in both faces.
-  The selected tab stands on a strip with a ground of its own, so the light face gives
-  it something to stand on. What sits in a pane the way the prompter does shares its lift: its
+  What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
 - What floats shares one lift: popovers, menus drawn in the app, toasts and the tooltip. A sheet
   takes the same shape one step deeper.
-- A button with a fill carries the tab's feel one step quieter (`--shadow-control`): a faint rim and
-  a lit top edge. Primary and destructive buttons take the highlight alone, and send keeps its plain
-  fill. Where the painter draws it, the rim is one stroke on the button's own curve and the lit top
-  fades as the corner turns (`--control-*`): as half-pixel box-shadows either side of a fitted corner,
-  the two edges parted round the curve and read as choppy (the owner, 12-04).
+- No control wears glass or a bevel: not a field, a search field, a button, an icon button, a pill,
+  a chip, a tab or a segment (the owner, 12-05: "NO GLASS INPUTS OR BUTTONS, I thought we've been
+  through this"). A control is its fill from the tokens and nothing round it: no backdrop blur, no
+  gradient or shine border, no lit top edge and no fall. Under the pointer the fill lightens a rung.
+  The bevel a filled button once carried (`--shadow-control`, and the painter's `--control-*`
+  strokes) was what read as glass, and those tokens are flat now. Over a picture a control stands
+  on a solid fill rather than blurring the picture. `flat-controls.test.ts` holds every control in
+  the stylesheets to this, and names the few things whose names read as controls but are not.
 - An icon button is flat in every state, ghost or secondary: in the title bar, among a turn's
-  actions, in the prompter, in a pane's toolbar. Hovered, pressed or chosen, only its fill answers,
-  and the primary keeps its fill's highlight. A row of raised icon boxes reads as clutter (the owner,
+  actions, in the prompter, in a pane's toolbar. Hovered, pressed or chosen, only its fill answers.
+  A row of raised icon boxes reads as clutter (the owner,
   12-01), and the side panel's toggle, chosen and raised beside the flat session toggle, was the one
   3D box in the top strip (the release captain, 12-05).
 - Moved to another ground, a shade keeps its depth in levels, not its alpha: the dark rail is
@@ -928,7 +930,7 @@ The controls are a closed set. A screen picks from it, and a control that needs 
 its own is the inconsistency the owner asked to have cleaned up (12-01: a few consistent variants
 and no others). Each skin lives with its control in `apps/desktop/src/renderer/src/styles/`.
 
-- A button is one of four (`.btn`). The plain one is a quiet fill with an edge, and it is every
+- A button is one of four (`.btn`). The plain one is a quiet fill, and it is every
   action that is simply a button. Primary is the accent fill, for the one main action of a surface.
   Ghost has no fill until the pointer is on it: Cancel, and an action in a row or a toolbar.
   Destructive is the red fill, and it is only ever the confirming button of a destructive action.
@@ -1040,7 +1042,7 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   fill ladder (a bare control takes `--fill-2`), and nothing else changes. It rides the one hover
   timing in `styles/motion.css`. Hover never adds a bevel, an edge or a lift: a text button that
   turned raised under the pointer read as a different control (the owner, 12-04: "the background
-  should just get lighter instead of turning 3D"). The raised edge belongs to a filled button alone;
+  should just get lighter instead of turning 3D"). No control has a raised edge in any state;
   a chosen segment, an on chip and a pressed pill are a fill and nothing round it (12-05). A
   segment's hover is its ink alone, because its fill is the choice.
 - Hover is a plain semi-transparent lighten, one rung up the ink fill ladder (`--fill-2`, or the next

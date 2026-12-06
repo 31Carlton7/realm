@@ -107,6 +107,21 @@ describe("opaque surfaces, for now (12-05)", () => {
     }
   });
 
+  it("the Documents pane's strip and its row of open files stand on an opaque ground", () => {
+    // THE MUTANTS: the row's ground back on `--chrome-ground` or `transparent`, or the strip left
+    // unpainted over the title row's see-through chrome.
+    const showing = ".panel:has(.pane-slot:not([hidden]) .documents-pane)";
+    const grounds = RULES.filter((r) => r.selectors.includes(showing)).flatMap((r) => declared(r.body, "--tabs-ground"));
+    expect(grounds).toHaveLength(1);
+    expect(backgroundIsOpaque(grounds[0]!), `--tabs-ground: ${grounds[0]}`).toEqual([]);
+    for (const surface of [`${showing} > .panel-bar`, ".documents-tabs"]) {
+      const rules = RULES.filter((r) => r.selectors.includes(surface));
+      expect(rules.flatMap((r) => declared(r.body, "background")), surface).toEqual(["var(--tabs-ground)"]);
+      for (const r of rules) expect(r.body, surface).not.toMatch(/backdrop-filter/);
+    }
+    for (const r of rulesFor(".documents-tab")) expect(r.body, r.selectors.join(", ")).not.toMatch(/backdrop-filter/);
+  });
+
   it("the see-through grounds are kept for when translucency returns, and the rail stays on the chrome", () => {
     expect(tokenIsOpaque("--sidebar-ground").ok).toBe(false);
     expect(tokenIsOpaque("--pane-ground").ok).toBe(false);

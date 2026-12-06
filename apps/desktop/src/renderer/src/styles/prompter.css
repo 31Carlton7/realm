@@ -235,9 +235,9 @@
 /* Held by an edit, here or in another window: the one row that is not simply waiting sits on the
    field fill. */
 .composer-queue-item[data-held] .queue-item-body { background: var(--fill-2); }
-/* Being edited here: the same fill, raised by the control edge, which is the focus. An accent ring
-   around the words read as an alarm on a message that is only being corrected. */
-.composer-queue-item[data-editing] .queue-item-body { box-shadow: var(--shadow-control); }
+/* Being edited here: a fill a rung up, flat like every control. An accent ring around the words read
+   as an alarm on a message that is only being corrected. */
+.composer-queue-item[data-editing] .queue-item-body { background: var(--fill-3); box-shadow: var(--shadow-control); }
 .composer-queue-item[data-dragging] .queue-item-body { opacity: .4; }
 /* Where a dragged message would land: a line in the accent on the edge it would land against. */
 .composer-queue-item[data-drop="before"] .queue-item-body { box-shadow: var(--shadow-drop-top); }
