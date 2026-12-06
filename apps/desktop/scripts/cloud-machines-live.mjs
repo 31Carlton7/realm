@@ -290,10 +290,13 @@ async function main() {
 async function picker(space) {
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Train the ranking model" });
   await api.call("sessions.send", { id: session.id, text: "Train the ranking model on the new set." });
+  const escape = () => app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  // Settings is up from the checks before; Escape puts the page away.
+  await escape();
+  await until(() => evalIn(`!document.querySelector('input[name="settings-page-tab"]')`), 5_000, "Settings put away");
   await until(() => evalIn(`!!document.querySelector('[data-session="${session.id}"]')`), 20_000, "the session row");
   await press(`document.querySelector('[data-session="${session.id}"]')`);
   await until(() => evalIn(`!!document.querySelector('.strip-machine')`), 20_000, "the machine chip");
-  const escape = () => app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   const openSheet = async () => {
     await press(`document.querySelector('.strip-machine')`);
     await until(() => evalIn(`!!document.querySelector('.machine-menu')`), 5_000, "the chip's menu");

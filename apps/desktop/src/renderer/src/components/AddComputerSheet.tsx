@@ -10,7 +10,7 @@ const NAME: Record<CloudAddProvider | "mac", string> = { mac: "A Mac on this net
 
 const LINE: Record<CloudAddProvider, string> = {
   gcp: "A VM in your own project, from your gcloud sign-in.",
-  aws: "An EC2 instance on your account, from your aws sign-in.",
+  aws: "An EC2 instance, from your aws sign-in.",
   blaxel: "A sandbox that sleeps when idle and wakes on send.",
 };
 
