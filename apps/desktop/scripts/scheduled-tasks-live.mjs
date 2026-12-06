@@ -23,14 +23,13 @@
  * Ports: LIVE_SERVER_PORT / LIVE_CDP_PORT (8794 / 9234). Screenshots go to LIVE_OUT. It touches only
  * its own scratch home, and kills only what holds its own two ports.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -103,15 +102,6 @@ function rpc(port, token) {
     }),
     close: () => s.ws.close(),
   };
-}
-
-/** Whatever is listening on a port this script started. Never a name match. */
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
 }
 
 const HELPERS = `
@@ -409,6 +399,6 @@ main()
     await sleep(800);
     try { electron?.kill("SIGKILL"); } catch {}
     await stopDaemons(home);
-    killPort(SERVER_PORT); killPort(CDP_PORT);
+    reapPort(SERVER_PORT); reapPort(CDP_PORT);
     process.exit(process.exitCode ?? 0);
   });

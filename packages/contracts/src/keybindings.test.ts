@@ -321,8 +321,10 @@ describe("the shipped table", () => {
     expect(commandForChord(DEFAULT_KEYBINDINGS, "mod+\\", { inputFocus: true, sessionFocus: true })).toBe("pane.splitRight");
     expect(commandForChord(DEFAULT_KEYBINDINGS, "mod+shift+\\", { inputFocus: true, sessionFocus: true })).toBe("pane.splitDown");
     expect(commandForChord(DEFAULT_KEYBINDINGS, "mod+\\", { overlayOpen: true, inputFocus: true })).toBeNull();
-    // …and ⌘W, beside them in the table, still does not close a pane from under the caret.
+    // …and ⌘W, beside them in the table, still does not close a pane from under a session's prompter,
+    // but does from a tab's own field — a document or an address bar.
     expect(commandForChord(DEFAULT_KEYBINDINGS, "mod+w", { inputFocus: true, sessionFocus: true })).toBeNull();
+    expect(commandForChord(DEFAULT_KEYBINDINGS, "mod+w", { inputFocus: true, sessionFocus: false })).toBe("pane.close");
   });
 
   it("swallows ⌘W in a spelling the resolver agrees with", () => {

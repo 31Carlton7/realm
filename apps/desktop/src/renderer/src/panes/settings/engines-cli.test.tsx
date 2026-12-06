@@ -35,28 +35,31 @@ async function mount(overrides: FakeData = {}) {
 afterEach(cleanup);
 
 const codexRow = () => screen.getByRole("listitem", { name: /^Codex:/ });
+/** The tile opens a sheet; everything past the tile's facts lives there. */
+async function openCodex() {
+  fireEvent.click(within(await waitFor(() => codexRow())).getByRole("button"));
+  return screen.getByRole("dialog", { name: "Codex" });
+}
 
 describe("an engine row with an update available", () => {
-  it("says which version is available beside the one installed", async () => {
-    /* These were one sentence in the card's accessible name. They are separate chips now, which is
-       the point of the redesign: "which version am I on" and "is there a newer one" are two
-       questions, and welding them meant reading the whole string to answer either. */
+  it("shows the version and an update badge on the tile, and names the newer version in its sheet", async () => {
     await mount({ cliStatus: [behind] });
     await waitFor(() => expect(within(codexRow()).getByText("v0.146.0")).toBeInTheDocument());
-    expect(within(codexRow()).getByText("Signed in")).toBeInTheDocument();
-    // The available version moved out of the chip row and onto the ACTION: a chip saying a newer
-    // version exists, with nothing beside it to do about it, is a dead end. The button NAMES that
-    // version, because the same button also appears when nothing newer is known — a CLI with its own
-    // updater always offers to go and look — and there it reads "Run its updater" instead.
-    expect(within(codexRow()).getByRole("button", { name: "Update to v0.153.4" })).toBeInTheDocument();
+    expect(within(codexRow()).getByText("Ready")).toBeInTheDocument();
+    expect(within(codexRow()).getByText("Update")).toHaveAttribute("title", "v0.153.4 is available");
+    const sheet = await openCodex();
+    expect(within(sheet).getByText(/Signed in/)).toBeInTheDocument();
+    expect(within(sheet).getByText("v0.153.4 is available")).toBeInTheDocument();
+    // The button NAMES the version: the same button reads "Run its updater" where nothing newer is known.
+    expect(within(sheet).getByRole("button", { name: "Update to v0.153.4" })).toBeInTheDocument();
   });
 
   it("runs that command only on the click, and streams what it says", async () => {
     const { store, api } = await mount({ cliStatus: [behind] });
-    await waitFor(() => within(codexRow()).getByRole("button", { name: "Update to v0.153.4" }));
+    const sheet = await openCodex();
     expect(api.calls.some((c) => c.startsWith("runCli:"))).toBe(false);
 
-    fireEvent.click(within(codexRow()).getByRole("button", { name: "Update to v0.153.4" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Update to v0.153.4" }));
     await waitFor(() => expect(api.calls).toContain("runCli:codex:update"));
 
     const id = store.getState().cliJobs.codex!.id;
@@ -71,14 +74,25 @@ describe("an engine row with an update available", () => {
 
   it("keeps a failure's output on screen with the reason it failed", async () => {
     const { store } = await mount({ cliStatus: [behind] });
-    await waitFor(() => within(codexRow()).getByRole("button", { name: "Update to v0.153.4" }));
-    fireEvent.click(within(codexRow()).getByRole("button", { name: "Update to v0.153.4" }));
+    const sheet = await openCodex();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Update to v0.153.4" }));
     await waitFor(() => expect(store.getState().cliJobs.codex).toBeDefined());
     const id = store.getState().cliJobs.codex!.id;
     store.getState().applyCliOutput({ id, kind: "codex", chunk: "npm error EACCES\n" });
     store.getState().applyCliDone({ id, kind: "codex", ok: false, code: 1, error: "exited with code 1" });
     await waitFor(() => expect(screen.getByText(/exited with code 1/)).toBeInTheDocument());
     expect(screen.getByText(/EACCES/)).toBeInTheDocument();
+  });
+
+  it("shows a running job on its tile with the sheet closed", async () => {
+    const { store } = await mount({ cliStatus: [behind] });
+    const sheet = await openCodex();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Update to v0.153.4" }));
+    await waitFor(() => expect(store.getState().cliJobs.codex?.state).toBe("running"));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(within(codexRow()).queryByText("Update")).toBeNull();
+    expect(codexRow().querySelector(".spinner")).not.toBeNull();
   });
 });
 
@@ -89,22 +103,16 @@ describe("an engine row Realm will not update", () => {
     refusal: "Installed with Homebrew, so Realm won’t update it with npm — that would leave a second copy on your PATH instead of upgrading this one.",
   });
 
-  it("still says a newer version exists, and says why it is not offering a button", async () => {
+  it("still says a newer version exists, and says why it offers no button", async () => {
     // The named mutant: hiding the update because it cannot be applied. Both halves are the user's.
-    /* Realm will not run npm over a Homebrew install — that leaves a second copy on the PATH. It
-       still offers a BUTTON, because "there is a newer version" with no affordance is a dead end;
-       that button opens the card's own details, which hold the command and the reason. */
+    /* Realm will not run npm over a Homebrew install, which would leave a second copy on the PATH. The
+       sheet says the version exists and why, with the copy it means, and offers nothing to press. */
     const { api } = await mount({ cliStatus: [brewInstalled] });
-    const button = await waitFor(() => within(codexRow()).getByRole("button", { name: "Update to v0.153.4" }));
-    // With the copy it means: "which one?" is the next question for anyone with two on their PATH.
-    expect(within(codexRow()).getByText(/Homebrew.*\/opt\/homebrew\/bin\/codex/)).toBeInTheDocument();
-    /* The distinction the refusal is about, asserted on BEHAVIOUR rather than on the label. It used
-       to be that this button read "Update to v…" and the one that runs an update read plain
-       "Update"; the runner names its version now, so the two labels are the same string and only
-       what the click does tells them apart. Which is the honest test either way. */
-    fireEvent.click(button);
+    const sheet = await openCodex();
+    expect(within(sheet).getByText("v0.153.4 is available")).toBeInTheDocument();
+    expect(within(sheet).getByText(/Homebrew.*\/opt\/homebrew\/bin\/codex/)).toBeInTheDocument();
+    expect(within(sheet).queryByRole("button", { name: /^Update to|^Install$|^Run its updater$/ })).toBeNull();
     expect(api.calls.some((c) => c.startsWith("runCli:"))).toBe(false);
-    expect(within(codexRow()).queryByRole("button", { name: "Install" })).toBeNull();
   });
 });
 
@@ -114,8 +122,9 @@ describe("an engine row with nothing to offer", () => {
       agentProbe: [{ kind: "codex", available: false, version: null, loggedIn: null, reason: "spawn codex ENOENT" }],
       cliStatus: [status({ kind: "codex", installed: false, action: "install", command: "npm install -g @openai/codex" })],
     });
-    await waitFor(() => expect(within(codexRow()).getByText("npm install -g @openai/codex")).toBeInTheDocument());
-    expect(within(codexRow()).getByRole("button", { name: "Install" })).toBeInTheDocument();
+    const sheet = await openCodex();
+    expect(within(sheet).getByText("npm install -g @openai/codex")).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Install" })).toBeInTheDocument();
   });
 
   it("offers no button for a CLI Realm has no route for, and still explains it", async () => {
@@ -123,7 +132,8 @@ describe("an engine row with nothing to offer", () => {
       agentProbe: [{ kind: "codex", available: true, version: "0.146.0", loggedIn: false, reason: "not logged in — run `codex login`" }],
       cliStatus: [status({ kind: "codex", action: "none" })],
     });
-    const row = await waitFor(() => codexRow());
+    expect(within(await waitFor(() => codexRow())).getByText("Signed out")).toBeInTheDocument();
+    const row = await openCodex();
     // Signing in is a browser flow or an API key, so the command is shown to copy and never run.
     expect(within(row).getByText("codex login", { selector: ".install-cmd code" })).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Install" })).toBeNull();
@@ -168,7 +178,10 @@ describe("the page's one primary", () => {
     const all = await screen.findByRole("button", { name: "Update all (2)" });
     expect(document.querySelectorAll(".btn.primary")).toHaveLength(1);
     expect(all).toHaveClass("primary");
-    expect(within(codexRow()).getByRole("button", { name: "Update to v0.153.4" })).not.toHaveClass("primary");
+    // The engine's own update, in its sheet, stays plain.
+    const sheet = await openCodex();
+    expect(within(sheet).getByRole("button", { name: "Update to v0.153.4" })).not.toHaveClass("primary");
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     fireEvent.click(all);
     await waitFor(() => expect(api.calls.filter((c) => c.startsWith("runCli:"))).toEqual(["runCli:codex:update", "runCli:acp:gemini:update"]));
   });

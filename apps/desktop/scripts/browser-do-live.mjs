@@ -28,7 +28,6 @@
  * Ports: LIVE_SERVER_PORT (8811), LIVE_CDP_PORT (9251), LIVE_SITE_PORT (8812). Touches only a scratch
  * dir; kills only what is listening on its own ports. Browses nothing but its own 127.0.0.1 fixture.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import http from "node:http";
 import fs from "node:fs";
@@ -36,7 +35,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 /** Chromium's switches for a window that is covered or in the background: lay it out and run its timers
@@ -135,15 +134,6 @@ function rpc(port, token, onEvent) {
     }),
     close: () => ws.close(),
   };
-}
-
-/** Whatever is listening on a port this script started. Never a name match. */
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
 }
 
 /* ---------------------------------- the fixture site ---------------------------------- */
@@ -459,7 +449,7 @@ async function teardown() {
   electron?.kill("SIGKILL");
   await sleep(500);
   await stopDaemons(home);
-  for (const p of [SERVER_PORT, CDP_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT]) reapPort(p);
   await new Promise((r) => (site ? site.close(() => r()) : r()));
   fs.rmSync(scratch, { recursive: true, force: true });
 }

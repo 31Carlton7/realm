@@ -42,7 +42,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { CAPTURE_DENSITY, WINDOW } from "../lib/frames.ts"
 import { encode, rawDir } from "./encode-product.mjs"
-import { spawnLiveElectron } from "../../apps/desktop/scripts/lib/live-app.mjs"
+import { spawnLiveElectron, reapPort } from "../../apps/desktop/scripts/lib/live-app.mjs"
 import { daemonState } from "../../apps/desktop/scripts/lib/daemon-token.mjs"
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
@@ -1850,13 +1850,7 @@ main()
      */
     await stopDaemon().catch(() => {})
     electron?.kill("SIGKILL")
-    for (const port of [serverPort, cdpPort]) {
-      try {
-        for (const pid of execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" }).split("\n").filter(Boolean)) {
-          try { process.kill(Number(pid), "SIGKILL") } catch { /* already gone */ }
-        }
-      } catch { /* nothing listening */ }
-    }
+    for (const port of [serverPort, cdpPort]) reapPort(port);
     if (!process.env.REALM_CAPTURE_KEEP) fs.rmSync(scratch, { recursive: true, force: true })
     process.exit(process.exitCode ?? 0)
   })

@@ -95,10 +95,12 @@
 /* Back the rim and its corner cutouts. The sheets start at the rim's outer edge, under it, rather than
    at its inner edge: two translucent edges that merely meet on one curve each cover a pixel's fraction
    of the curve, and where they abut the two fractions leave less than a whole pixel's alpha, a dotted
-   dark seam of whatever is behind the window along the corner. */
+   dark seam of whatever is behind the window along the corner. The rim's own edge is the opaque
+   `--page` rather than `--chrome-ground` for now (12-05): it is the border beside the browser strip,
+   and over a see-through pane it showed the desktop. The corners keep the chrome's ground. */
 .workspace-frame::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
-  border: var(--frame-border) solid var(--chrome-ground); border-bottom: 0;
+  border: var(--frame-border) solid var(--page); border-bottom: 0;
   border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
   box-shadow: var(--shadow-frame-ground); clip-path: inset(0); pointer-events: none;
 }
@@ -112,12 +114,17 @@
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
   pointer-events: none;
 }
+/* The column is opaque for now (the owner, 12-05: "I don't want any more transparent elements in the
+   app for now", glass included; maybe later). It stands on `--page`, the ground `--sidebar-ground`
+   comes to at 100% and under Reduce Transparency, so the Sidebar translucency slider still moves the
+   rail and the title row beside it and no longer the column. To bring the see-through column back,
+   put `--sidebar-ground` back in both rules. */
 .sidebar::before {
-  background: var(--sidebar-ground); border-right: var(--frame-border) solid var(--line);
+  background: var(--page); border-right: var(--frame-border) solid var(--line);
   border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k));
 }
 :root[data-mode="dark"] .sidebar::before {
-  background: linear-gradient(var(--fill-1), var(--fill-1)), var(--sidebar-ground);
+  background: linear-gradient(var(--fill-1), var(--fill-1)), var(--page);
 }
 .main { position: relative; }
 .main::before {
@@ -284,8 +291,6 @@ input.sb-space-name { flex: 1; }
    (`data-top-right`, PaneHost), and the bar's action budget follows, since it measures the bar's
    content box. Above the panes' bars in the document, so its button wins their drag regions. */
 .window-trail { position: absolute; z-index: var(--z-window-chrome); top: 0; right: 14px; height: var(--frame-top); display: flex; align-items: center; gap: 2px; }
-/* The session toggle reads as lit in both of its states, flat, as the design draws it. */
-:root .window-trail .icon-btn.session-toggle[data-on] { background: var(--fill-2); box-shadow: none; }
 .window-trail button { -webkit-app-region: no-drag; }
 .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px - var(--frame-border)); }
 .app:has(> .window-trail) .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px - var(--frame-border)); }
@@ -418,20 +423,21 @@ input.sb-space-name { flex: 1; }
 .space-body { -webkit-app-region: no-drag; }
 
 /* The approved `.btn.icon.sm.ghost` (redesigns/tokens.css), under the class most of the app's icon
-   buttons already carry: flat at rest, the fill and the control edge under the pointer. */
+   buttons already carry: flat at rest, and only the fill under the pointer. */
 .icon-btn { display: grid; place-items: center; width: var(--h-sm); --btn-h: var(--h-sm); height: var(--btn-h);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2); }
-.icon-btn:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.icon-btn:hover { background: var(--fill-2); }
 /* A toggle whose glyph does NOT change has to say so with its fill, and these had no on-state at all:
    the rich-text toolbar's Bold and the terminal drawer's ⌘J looked identical pressed and unpressed.
-   The approved ghost's `.on`: the hover's fill and edge with the label in full ink, so "on" reads as
-   more than "under the pointer". It sits after the hover rule and wins over it, and moves on the
+   The approved ghost's `.on`: the hover's fill with the label in full ink, so "on" reads as more than
+   "under the pointer". It is flat, as everything is in every state: the raised edge it once wore made
+   the side panel's toggle the one 3D box in the top strip beside the flat session toggle (12-05). It sits after the hover rule and wins over it, and moves on the
    hover transition the button already carries (§6), so turning a toggle on settles rather than snaps.
    Both spellings, one fill. `aria-pressed` is for a toggle whose NAME holds still (Bold is Bold
    either way); `data-on` is for one whose name flips to its next action, which may not also claim a
    pressed state — "Unfocus Two, pressed" argues with itself. That is a difference in the accessible
    name, not in what the control looks like, so it may not be a second appearance. */
-.icon-btn[aria-pressed="true"], .icon-btn[data-on] { background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
+.icon-btn[aria-pressed="true"], .icon-btn[data-on] { background: var(--fill-2); color: var(--ink); }
 /* The picker is the one pressed state that is a MODE rather than a formatting toggle, so it takes
    accent where the others take a neutral fill — the same reading the browser's `driving` dot has,
    "Realm is acting here, watch". It also has to carry more weight than the rest: on Realm's side of
@@ -565,19 +571,22 @@ input.sb-space-name { flex: 1; }
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .sb-session-glyph { color: var(--ink-2); }
+/* Its title starts on its lead's title: the row's 10px inset, the 16px mark and the 10px gap. */
 .sb-subagent-row {
-  display: flex; align-items: center; gap: 10px; height: var(--h-sm); padding: 0 10px 0 30px; flex: none;
+  display: flex; align-items: center; gap: 10px; height: var(--h-sm); padding: 0 10px 0 36px; flex: none;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); text-align: left;
 }
 .sb-subagent-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
 .sb-subagent-status { color: var(--ink-3);
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
-.sb-subagent-status .spinner { color: var(--accent); }
+.sb-subagent-status .spinner { color: var(--ink-2); }
 .sb-subagent-status[data-state="done"] { color: var(--green); }
 .sb-subagent-status:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); }
 .sb-subagent-row[aria-current="true"] { background: var(--fill-2); }
 .sb-subagent-row[aria-current="true"] .sb-subagent-title { color: var(--ink); }
+/* A teammate not selected counts its running sub-agents in the age's place: the team glyph and the number. */
+.sb-subagent-count { gap: var(--sp-1); color: var(--ink-3); }
 
 :is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"] { width: 8px; height: 8px; box-shadow: var(--shadow-sidebar-attention); }
 :is(.sb-needs, .sb-section) .item-status[data-status="waiting_permission"]::after { display: none; }
@@ -588,8 +597,8 @@ input.sb-space-name { flex: 1; }
 .sb-space-icon { flex: none; display: grid; place-items: center; width: 24px; height: 24px;
   color: var(--on-media); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sb-gutter, .sb-lead { flex: none; width: 16px; display: grid; place-items: center; color: var(--ink-3); }
-/* A fan-out's sessions sit one step in, under the fan-out's own title. */
-.sb-fanout-rows .sb-row > .item-row { padding-left: 34px; }
+/* A fan-out's sessions sit one step in, under the fan-out's own title, as a teammate's do under its row. */
+:is(.sb-fanout-rows, .sb-teammate-sessions) .sb-row > .item-row { padding-left: 34px; }
 .sb-sessions .sb-fanout-rows { gap: 4px; }
 .sb-more { display: flex; align-items: center; gap: 10px; flex: none; height: var(--h-sm); padding: 0 10px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2);
@@ -600,6 +609,8 @@ input.sb-space-name { flex: 1; }
    that line up down the column. */
 .item-age { font-size: var(--t-meta); line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .item-spinner { color: var(--ink); }
+/* A session making sound: a speaker just before its state, in the age's quiet ink. */
+.item-sound { display: grid; place-items: center; color: var(--ink-3); }
 .sb-recent .sb-day:first-child > .group-label { padding-top: 4px; }
 /* The Activity view's cards (the owner, 10-12). A session there carries more than one line — where
    and when over what — and a list of those is a list of cards (design.md, Shape): air between them,

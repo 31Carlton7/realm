@@ -85,6 +85,8 @@ export function PicturePicker({ mode }: { mode: Mode }) {
   const run = useApp((s) => s.run);
   const pick = (v: string) => run(() => setBackground(v));
   const chosenLook = GALLERY.find((g) => g.id === pref) ?? null;
+  // A generated picture has no maker to name under the grid; Picture credits still says how it was made.
+  const credit = chosenLook?.credit.includes("OpenAI image generation") ? "" : chosenLook?.credit;
   const shown = chosenLook ?? GALLERY[0]!;
   const preview = mode === "dark" ? shown.dark : shown.light;
 
@@ -116,7 +118,7 @@ export function PicturePicker({ mode }: { mode: Mode }) {
             </Tile>
           );
         }} />
-      {chosenLook?.credit && <span className="settings-row-desc" data-testid="background-credit">{chosenLook.credit}</span>}
+      {credit && <span className="settings-row-desc" data-testid="background-credit">{credit}</span>}
       <div className="sp-divide" />
       <div className="sp-sub">Picture treatment
         <span className="sp-info" title="The picture is turned black and white, given a fine dither, then washed in your theme's ground colour so it blends with the app.">

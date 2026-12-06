@@ -63,8 +63,9 @@ it.each([
     ${schema}
     INSERT INTO sessions (id) VALUES ('s');
   `);
-  const rows = (db: DatabaseSync) => db.prepare("SELECT * FROM sessions").all();
-  const was = rows(before);
+  const was = before.prepare("SELECT * FROM sessions").all();
+  // The columns the home had: a later migration may add its own.
+  const rows = (db: DatabaseSync) => db.prepare(`SELECT ${Object.keys(was[0]!).join(", ")} FROM sessions`).all();
   before.close();
 
   const db = openDatabase(path);

@@ -1,6 +1,10 @@
 // Goal became a mode beside Build, Plan and Ask, one at a time. A session saved in Plan or Ask with
 // a goal not yet finished reopens in Goal, on the permission that asks each time. Idempotent: the
 // second run finds no session left in a read-only mode with such a goal.
+/** The computer a session's turns run on (`Session.host`): 'local' for this Mac, or a cloud host's id.
+ *  Every session before it ran here. */
+const sessionHostMigration = "ALTER TABLE sessions ADD COLUMN host TEXT NOT NULL DEFAULT 'local';";
+
 const goalModeMigration = `
   UPDATE sessions SET permission_mode = 'default'
   WHERE permission_mode IN ('plan', 'ask')
@@ -14,6 +18,25 @@ const dropDictationCleanUpMigration = `
   UPDATE settings SET value_json = json_remove(value_json, '$.cleanUp')
   WHERE key = 'ui.voice'
     AND CASE WHEN json_valid(value_json) THEN json_type(value_json, '$.cleanUp') IS NOT NULL ELSE 0 END;
+`;
+
+/** Terminal view now names Realm's own terminal-style transcript, and the agent's own TUI that held
+ *  the name is Native terminal (`SESSION_VIEWS`). A default or a session's choice stored as `terminal`
+ *  before that meant the TUI, so it moves to `native` and nobody's sessions change kind. The overrides
+ *  row is rebuilt value by value, keeping every other entry's JSON as it was: json_each hands an
+ *  object or array back as JSON already, but a boolean or null as a number or nothing. Guarded by
+ *  `json_valid` and a remaining `terminal`, so a second run finds nothing to do. */
+const nativeTerminalViewMigration = `
+  UPDATE settings SET value_json = '"native"' WHERE key = 'sessions.view' AND value_json = '"terminal"';
+  UPDATE settings SET value_json = (
+    SELECT json_group_object(key, CASE
+      WHEN value = 'terminal' THEN 'native'
+      WHEN type IN ('true', 'false', 'null') THEN json(type)
+      ELSE value END)
+    FROM json_each(settings.value_json))
+  WHERE key = 'sessions.viewOverrides'
+    AND CASE WHEN json_valid(value_json) THEN json_type(value_json) = 'object' ELSE 0 END
+    AND EXISTS (SELECT 1 FROM json_each(settings.value_json) WHERE value = 'terminal');
 `;
 
 export const migrations: string[] = [
@@ -1421,12 +1444,63 @@ export const migrations: string[] = [
   `,
   goalModeMigration,
   dropDictationCleanUpMigration,
+  sessionHostMigration,
+  // Cloud hosts: a machine Realm made on the user's own cloud account (GCP, AWS or Blaxel) to run a
+  // headless realm-server for cloud sessions. A row is the only record on this Mac that a billed
+  // resource exists, so losing one leaves a host running that nothing will ever stop: deleting a
+  // space sets `space_id` NULL instead of cascading, and leaves the machine running. Realm never
+  // destroys a machine on its own: the row goes only when the user removes the machine and the
+  // provider confirms it is gone.
+  // `last_state` is the provider's last answer, kept so the running-hosts indicator can draw before
+  // anyone asks the provider again; the provider is the truth. `provider_ref` is NULL until create
+  // returns. Found by its text. Safe to meet twice.
+  `
+  CREATE TABLE IF NOT EXISTS cloud_hosts (
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    space_id TEXT REFERENCES spaces(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    region TEXT NOT NULL,
+    spec_json TEXT NOT NULL,
+    provider_ref TEXT,
+    endpoint_json TEXT,
+    realm_version TEXT,
+    last_state TEXT NOT NULL DEFAULT 'unknown',
+    last_state_at INTEGER,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS cloud_hosts_space ON cloud_hosts(space_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS cloud_hosts_ref ON cloud_hosts(provider, provider_ref) WHERE provider_ref IS NOT NULL;
+  `,
+  nativeTerminalViewMigration,
+  // A session whose turns run on another computer (`sessions.host`), and the session that runs them
+  // there. The host's own realm-server holds the real one; this Mac keeps a mirror of its events, and
+  // `mirrored_seq` is the host's seq of the last event mirrored, which is where a dropped link resumes.
+  // No foreign key to cloud_hosts: a host row may be removed while a mirror of its work is kept.
+  // Found by its text. Safe to meet twice.
+  `
+  CREATE TABLE IF NOT EXISTS host_sessions (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    host_id TEXT NOT NULL,
+    remote_space_id TEXT NOT NULL,
+    remote_session_id TEXT NOT NULL,
+    mirrored_seq INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL);
+  CREATE UNIQUE INDEX IF NOT EXISTS host_sessions_remote ON host_sessions(host_id, remote_session_id);
+  `,
 ];
+
+/** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
+ *  must skip rather than fail on: SQLite has no ADD COLUMN IF NOT EXISTS. */
+export const migrationAdds = new Map<string, [string, string]>([
+  [sessionHostMigration, ["sessions", "host"]],
+]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
  *  database that lacks one. `openDatabase` records it as applied without running it: SQL alone cannot
  *  skip a statement that names a missing column. */
 export const migrationReads = new Map<string, [string, string][]>([
   [goalModeMigration, [["sessions", "permission_mode"], ["session_goals", "status"]]],
+  [sessionHostMigration, [["sessions", "id"]]],
   [dropDictationCleanUpMigration, [["settings", "value_json"]]],
+  [nativeTerminalViewMigration, [["settings", "value_json"]]],
 ]);

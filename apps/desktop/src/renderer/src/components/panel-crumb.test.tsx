@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { spaceColor } from "@realm/ui";
 import { Main } from "../App";
 import { StoreContext, createAppStore } from "../state/store";
-import { fakeApi, item, session, space } from "../state/store.test-fakes";
+import { fakeApi, iconAsset, item, session, space } from "../state/store.test-fakes";
 
 /**
  * A session's pane bar names the space it works in before its title — `Homework › Wants a yes` —
@@ -40,6 +40,20 @@ describe("a session's breadcrumb", () => {
     expect(crumb.querySelector<HTMLElement>(".panel-crumb-icon")!.style.color).toBe(rgb(spaceColor("#3ddc97", "light")));
     // The crumb stands where the kind's glyph stood; there is not a second icon beside it.
     expect(bar.querySelector(".panel-icon")).toBeNull();
+  });
+
+  it("fills the space's tile with its picture and no colour", async () => {
+    // THE MUTANT: the picture shrunk onto the colour tile, the colour a ring around it (direction A).
+    const { store } = await mount();
+    act(() => store.setState({
+      spaces: store.getState().spaces.map((sp) => ({ ...sp, icon: "asset:pic" })),
+      iconAssets: { p1: [iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,ZmFrZQ==" })] },
+    }));
+    await store.getState().openItem("i-s", store.getState().focusedLeafId);
+    const tile = (await screen.findByRole("button", { name: "Open Homework" })).querySelector<HTMLElement>(".panel-crumb-icon")!;
+    expect(tile.querySelector("img.space-picture")).toHaveAttribute("src", "data:image/png;base64,ZmFrZQ==");
+    expect(tile.style.backgroundColor).toBe("");
+    expect(tile).toHaveAttribute("data-picture");
   });
 
   it("opens the space's page from its name", async () => {

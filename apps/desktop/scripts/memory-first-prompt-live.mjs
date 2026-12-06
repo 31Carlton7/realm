@@ -16,14 +16,13 @@
  * dir. Kills only what it started; the scratch home is removed, the evidence (wire capture and
  * screenshot) is copied to LIVE_EVIDENCE when that is set.
  */
-import { execSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8792), CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9232);
@@ -95,18 +94,6 @@ const check = (name, cond, detail) => {
   if (!cond) process.exitCode = 1;
   console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail !== undefined ? ` ${JSON.stringify(detail)}` : ""}`);
 };
-
-/** Our own server and Electron, by port — and only when the process's REALM_HOME is this scratch home. */
-function reapByPort() {
-  for (const port of [SERVER_PORT, CDP_PORT]) {
-    const pids = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t || true`, { encoding: "utf8" }).trim().split("\n").filter(Boolean);
-    for (const pid of pids) {
-      const env = execSync(`ps eww -o command= -p ${pid} || true`, { encoding: "utf8" });
-      if (env.includes(scratch)) { try { process.kill(Number(pid), "SIGKILL"); } catch { /* gone */ } }
-      else console.log(`left port ${port} pid ${pid} alone: not this check's`);
-    }
-  }
-}
 
 async function main() {
   for (const p of [SERVER_PORT, CDP_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
@@ -211,7 +198,7 @@ const teardown = async () => {
   await stopDaemons(home).catch(() => {});
   electron?.kill("SIGKILL");
   await sleep(500);
-  reapByPort();
+  for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
   fs.rmSync(scratch, { recursive: true, force: true });
 };
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { void teardown().then(() => process.exit(1)); });

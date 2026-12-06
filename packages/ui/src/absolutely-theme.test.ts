@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { hexToOklch, parseOklch, vscodeToSeed } from "@realm/contracts";
-import { CONTRAST_RANGE, contrastMisses, deriveVars, THEMES, themeModes, themeVars } from "./themes";
+import { hexToOklch, oklchToHex, parseOklch, vscodeToSeed } from "@realm/contracts";
+import { CODEX_LIGHT_SEED, deriveCodex } from "./codex-theme";
+import { paletteContrast } from "./palette-colours";
+import { CONTRAST_FLOOR, CONTRAST_RANGE, contrastMisses, derivationFor, deriveVars, SKILL_VARS, THEMES, themeModes, themeVars } from "./themes";
 
 /** The export as the Codex app writes it. */
 const SOURCE = JSON.parse('{"codeThemeId":"absolutely","theme":{"accent":"#cc7d5e","accentSource":"custom","contrast":60,"fonts":{"code":null,"ui":null},"ink":"#f9f9f7","opaqueWindows":false,"semanticColors":{"diffAdded":"#00c853","diffRemoved":"#ff5f38","skill":"#ad7bf9"},"surface":"#2d2d2b"},"variant":"dark"}');
@@ -29,15 +31,15 @@ const FILE = {
 describe("the built-in Absolutely theme", () => {
   const theme = THEMES.find((t) => t.name === "absolutely")!;
 
-  it("is dark only, like the export", () => {
+  it("has both faces", () => {
     expect(theme.label).toBe("Absolutely");
-    expect(themeModes("absolutely")).toEqual(["dark"]);
+    expect(themeModes("absolutely")).toEqual(["dark", "light"]);
   });
 
-  it("is what importing the export would make, token for token", () => {
+  it("is what importing the export would make, token for token, with the export's skill colour", () => {
     const { seed } = vscodeToSeed(FILE, "dark");
-    expect(theme.dark).toEqual(seed);
-    expect(themeVars("absolutely", "dark")).toEqual(deriveVars(seed, "dark", SOURCE.theme.contrast));
+    expect(theme.dark).toEqual({ ...seed, skill: SOURCE.theme.semanticColors.skill });
+    expect(themeVars("absolutely", "dark")).toMatchObject(deriveVars(seed, "dark", SOURCE.theme.contrast));
     expect(CONTRAST_RANGE.default).toBe(SOURCE.theme.contrast);
   });
 
@@ -52,7 +54,60 @@ describe("the built-in Absolutely theme", () => {
     }
   });
 
-  it("clears every contrast floor", () => {
-    expect(contrastMisses(theme.dark!, "dark")).toEqual([]);
+  it("clears every contrast floor in both faces", () => {
+    for (const mode of ["dark", "light"] as const) {
+      expect(contrastMisses(theme[mode]!, mode, CONTRAST_RANGE.default, derivationFor("absolutely")), mode).toEqual([]);
+    }
+  });
+});
+
+describe("Absolutely, light", () => {
+  const hex = (v: string): string => oklchToHex(parseOklch(v));
+
+  it("is the Codex app's light variant: its surface and ink, the dark face's accent, Codex's light set for the rest", () => {
+    const v = themeVars("absolutely", "light");
+    expect(hex(v["--canvas"]!)).toBe("#f9f9f7");
+    expect(hex(v["--ink"]!)).toBe("#2d2d2b");
+    const [got, want] = [parseOklch(v["--accent"]!), hexToOklch(SOURCE.theme.accent)];
+    expect(got.h).toBeCloseTo(want.h, 0);
+    expect(got.c).toBeCloseTo(want.c, 3);
+    const { bg: _bg, ink: _ink, accent: _accent, skill: _skill, ...rest } = THEMES.find((t) => t.name === "absolutely")!.light!;
+    const { bg: _b, ink: _i, accent: _a, ...codex } = CODEX_LIGHT_SEED;
+    expect(rest).toEqual(codex);
+  });
+
+  it("is drawn by Codex's light derivation, as the Codex theme is", () => {
+    const seed = THEMES.find((t) => t.name === "absolutely")!.light!;
+    const { "--accent": _mark, "--accent-ink": _text, ...rest } = deriveCodex(seed, CONTRAST_RANGE.default);
+    expect(themeVars("absolutely", "light")).toMatchObject(rest);
+  });
+});
+
+describe("the skill colour", () => {
+  const hex = (v: string): string => oklchToHex(parseOklch(v));
+
+  it("is the export's purple in both of Absolutely's faces", () => {
+    for (const mode of ["dark", "light"] as const) {
+      expect(hex(themeVars("absolutely", mode)["--skill"]!), mode).toBe("#ad7bf9");
+    }
+  });
+
+  it("reads as text on the prompter and on a sent message, in both faces", () => {
+    for (const mode of ["dark", "light"] as const) {
+      const v = themeVars("absolutely", mode);
+      for (const ground of ["--prompter-ground", "--fill-1"]) {
+        const ratio = paletteContrast(parseOklch(v["--skill-ink"]!), v[ground]!, v["--canvas"]!);
+        expect(ratio, `${mode} ${ground}`).toBeGreaterThanOrEqual(CONTRAST_FLOOR.accentInk);
+      }
+    }
+  });
+
+  it("is written by no other theme, so their skills keep the accent", () => {
+    for (const t of THEMES.filter((t) => t.name !== "absolutely")) {
+      for (const mode of themeModes(t.name)) {
+        const v = themeVars(t.name, mode);
+        for (const k of SKILL_VARS) expect(v[k], `${t.name} ${mode} ${k}`).toBeUndefined();
+      }
+    }
   });
 });

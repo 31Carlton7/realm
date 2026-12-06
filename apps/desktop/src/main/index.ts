@@ -1,6 +1,6 @@
 import { logUncaught } from "./uncaught";
 import { clipboard, app, autoUpdater as electronAutoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, powerMonitor, webContents } from "electron";
-import { BrowserCredentialInputSchema, DesignThemeSchema, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
+import { BrowserCredentialInputSchema, DesignThemeSchema, type DesignEdit, PasswordSaveAnswerSchema, newId, parseUnlockPolicy, type UnlockPolicyStatus, type BrowserAction, type BrowserAnnotateResult, type BrowserCredential, type BrowserMenuState, type BrowserScreenshotSaved, type BrowserSignInShare, type MediaFile, type Passkey } from "@realm/contracts";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { spawn, execFileSync } from "node:child_process";
@@ -30,7 +30,7 @@ import { startScrollPhaseStream } from "./scroll-phase";
 import { startBackdropState, windowFrames, windowNumber } from "./backdrop-state";
 import { MeetingWatch, meetingWatchPath, startMeetingWatchHelper } from "./meeting-watch";
 import { RealmKeys } from "./realm-keys";
-import { AssistantKeys, onPageGone, PageInbox } from "./assistant-keys";
+import { AssistantKeys, onPageGone, PageInbox, pageShowsAssistant } from "./assistant-keys";
 import { AssistantAutoStart } from "./assistant-auto-start";
 import { readFileRange, readTextFile } from "./read-text";
 import {
@@ -104,7 +104,7 @@ import { registerAppearance, savedAppearance } from "./appearance";
 import { titleBarOverlay, windowChrome } from "./window-chrome";
 import { windowArguments } from "./window-args";
 import { registerWhatsNew, WhatsNewState } from "./whats-new";
-import { DEFAULT_KEYBINDINGS, KeybindingSchema, QUICK_CHAT_HIDE_FROM_SHARING_KEY, QUICK_CHAT_SHORTCUT_KEY, quickChatShortcutFrom, type Keybinding, type QuickChatShortcutState } from "@realm/contracts";
+import { DEFAULT_KEYBINDINGS, KeybindingSchema, QUICK_CHAT_HIDE_FROM_SHARING_KEY, QUICK_CHAT_SHORTCUT_KEY, quickChatHiddenFrom, quickChatShortcutFrom, type AssistantPageAction, type Keybinding, type QuickChatShortcutState } from "@realm/contracts";
 import { browseFolder, type BrowseResult } from "./browse";
 import { handleBackgroundProtocol, handleMediaProtocol, mediaPoster, registerMediaScheme, servablePath, statMedia } from "./media";
 import { findFfmpeg, playableCopy } from "./media-proxy";
@@ -945,7 +945,7 @@ async function readQuickChatPanelSettings(): Promise<void> {
   try {
     const [chord, hide] = await Promise.all([read(QUICK_CHAT_SHORTCUT_KEY), read(QUICK_CHAT_HIDE_FROM_SHARING_KEY)]);
     quickChatShortcut.set(quickChatShortcutFrom(chord));
-    quickChatPanel.setHiddenFromSharing(hide !== false);
+    quickChatPanel.setHiddenFromSharing(quickChatHiddenFrom(hide));
     preparePanel();
   } catch { /* the bridge dropped; the next connection reads them */ }
 }
@@ -969,7 +969,7 @@ ipcMain.handle("quick-chat-panel:set-shortcut", (_e, chord: unknown): QuickChatS
 });
 // Whether the panel's page was loaded to be opened, or made ahead of time and is to wait for a press.
 ipcMain.handle("quick-chat-panel:opening", (e): boolean => e.sender === quickChatPanel.window()?.webContents && quickChatPanel.isOpen());
-ipcMain.on("quick-chat-panel:set-hide-from-sharing", (_e, on: unknown) => quickChatPanel.setHiddenFromSharing(on !== false));
+ipcMain.on("quick-chat-panel:set-hide-from-sharing", (_e, on: unknown) => quickChatPanel.setHiddenFromSharing(on === true));
 // The page says how tall its shapes are, and the window takes that height with its bottom edge held (the assistant's, its top).
 ipcMain.on("quick-chat-panel:fit", (e, height: unknown) => {
   const win = quickChatPanel.window();
@@ -1382,6 +1382,7 @@ ipcMain.on("browser:devtools-bounds", (e, id: string, rect: ViewRect, dpr: numbe
 ipcMain.handle("browser:zoom", (e, id: string, step: unknown): number =>
   paneFor(String(id), e.sender)?.host.zoom(String(id), step === "in" || step === "out" || step === "reset" ? step : null) ?? 1);
 ipcMain.handle("browser:print", (e, id: string) => { paneFor(String(id), e.sender)?.host.print(String(id)); });
+ipcMain.handle("browser:set-muted", (e, id: string, muted: unknown) => { paneFor(String(id), e.sender)?.host.setMuted(String(id), muted === true); });
 /** Device size (Plan 26 W7e): a preset id, or null to fit the pane. Anything else reads as null. */
 ipcMain.handle("browser:set-device", (e, id: string, preset: unknown) => {
   paneFor(String(id), e.sender)?.host.setDevice(String(id), preset === "phone" || preset === "tablet" || preset === "desktop" ? preset : null);
@@ -1405,6 +1406,9 @@ ipcMain.handle("browser:screenshot", async (e, id: string, dir: unknown): Promis
     writeFile: (p, bytes) => writeFile(p, bytes),
   });
 });
+/** The page as it is on screen, as a JPEG data URL: what the pane shows in its place while a modal
+ *  is up. Never written anywhere. */
+ipcMain.handle("browser:still", (e, id: unknown): Promise<string | null> => paneFor(String(id), e.sender)?.still(String(id)) ?? Promise.resolve(null));
 /**
  * Clear browsing data for the PANE's profile, behind the OS's own confirm — a sheet on the window, its
  * copy in browser-controls.ts. Cancel is the default button: this signs every one of the profile's
@@ -1465,8 +1469,16 @@ ipcMain.handle("browser:share-signin", async (e, id: unknown, toProfileId: unkno
  * pending for as long as a person takes to aim. Kept off the agent bridge on purpose — see
  * `BrowserAgentHost.pickElement`.
  */
-ipcMain.handle("browser:pick-element", (_e, id: string, accent?: string, design?: unknown) => agentHost.pickElement(String(id), typeof accent === "string" ? accent : undefined, DesignThemeSchema.safeParse(design).data));
-ipcMain.handle("browser:design-pending", (_e, id: string, pending: boolean) => { agentHost.setDesignPending(String(id), pending === true); });
+ipcMain.handle("browser:pick-element", (_e, id: string, accent?: string, design?: unknown, model?: unknown) =>
+  agentHost.pickElement(String(id), typeof accent === "string" ? accent : undefined, DesignThemeSchema.safeParse(design).data, typeof model === "string" ? model.slice(0, 80) : undefined));
+ipcMain.handle("browser:design-pending", (_e, id: string, pending: unknown) => {
+  const p = pending as Record<string, unknown> | null;
+  const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+  agentHost.setDesignPending(String(id), p && typeof p === "object" ? { file: text(p.file, 300), model: text(p.model, 80), elapsed: text(p.elapsed, 20), said: text(p.said, 2000) } : null);
+});
+ipcMain.handle("browser:design-wait-ask", (_e, id: string) => agentHost.waitDesignAsk(String(id)));
+ipcMain.handle("browser:design-edit", (_e, id: string, selector: unknown, edits: unknown) =>
+  typeof selector === "string" && Array.isArray(edits) ? agentHost.designEdit(String(id), selector.slice(0, 4096), edits as DesignEdit[]) : false);
 ipcMain.handle("browser:cancel-pick", (_e, id: string) => { agentHost.cancelPick(String(id)); });
 
 /**
@@ -1963,7 +1975,7 @@ const assistantAutoStart = new AssistantAutoStart({
   consented: async () => meetingConsentAccepted((await bridgeClient?.call("settings.get", { key: MEETING_CONSENT_KEY }) as { value?: unknown } | null)?.value),
   listening: () => meetingListening.listening,
   panel: quickChatPanel,
-  start: () => assistantInbox.send(quickChatPanel.window()?.webContents ?? null, "autoStart"),
+  start: () => sendToAssistantPage("autoStart"),
   now: () => Date.now(),
 });
 meetingWatch.on("meetingStarted", (meeting) => void assistantAutoStart.meetingStarted(meeting));
@@ -2440,6 +2452,10 @@ app.on("will-quit", () => realmKeys.stop());
 
 /** The assistant's chords (assistant-keys.ts), told to the panel's page once it says it hears them. */
 const assistantInbox = new PageInbox<WebContents>((page, action) => { if (!page.isDestroyed()) page.send("meeting-assistant:key", action); });
+function sendToAssistantPage(action: AssistantPageAction): void {
+  if (pageShowsAssistant(action)) quickChatPanel.setAssistant(true);
+  assistantInbox.send(quickChatPanel.window()?.webContents ?? null, action);
+}
 const assistantKeys = new AssistantKeys({
   register: (key, run) => realmKeys.registerChord(key, run),
   panel: {
@@ -2454,7 +2470,7 @@ const assistantKeys = new AssistantKeys({
       win.setPosition(quickChatPanelStep(x!, screen.getDisplayMatching(win.getBounds()).workArea, direction, win.getBounds().width), y!);
     },
   },
-  send: (action) => assistantInbox.send(quickChatPanel.window()?.webContents ?? null, action),
+  send: sendToAssistantPage,
   listening: () => meetingListening.listening,
   shown: () => assistantInbox.shown(quickChatPanel.window()?.webContents ?? null),
 });
@@ -2472,6 +2488,7 @@ ipcMain.on("meeting-assistant:shown", (e, on: unknown) => {
   const win = quickChatPanel.window();
   if (!win || e.sender !== win.webContents) return;
   assistantInbox.setShown(e.sender, on === true);
+  quickChatPanel.setAssistant(on === true);
   setQuickChatPanelMode(win, on === true);
 });
 

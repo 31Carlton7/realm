@@ -23,14 +23,13 @@
  * Screenshots go to LIVE_OUT. Ports: LIVE_SERVER_PORT / LIVE_CDP_PORT (8811 / 9223). It touches
  * only its own scratch home, deletes it at the end, and kills only what holds its own two ports.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9223);
@@ -114,15 +113,6 @@ function rpc(port, token) {
     }),
     close: () => s.ws.close(),
   };
-}
-
-/** Whatever is listening on a port this script started. Never a name match. */
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
 }
 
 async function evalIn(c, expr) {
@@ -407,7 +397,7 @@ try {
 } finally {
   try { electron?.kill("SIGKILL"); } catch { /* gone */ }
   await stopDaemons(home).catch(() => {});
-  for (const port of [SERVER_PORT, CDP_PORT]) killPort(port);
+  for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
   fs.rmSync(scratch, { recursive: true, force: true });
   console.log(`out: ${OUT_DIR}`);
 }

@@ -25,7 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9389), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8957);
@@ -546,10 +546,7 @@ async function main() {
 async function reap() {
   electron?.kill("SIGKILL");
   await stopDaemons(home).catch(() => {});
-  for (const port of [SERVER_PORT, CDP_PORT]) {
-    const out = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t || true`, { encoding: "utf8" }).trim();
-    for (const pid of out.split("\n").filter(Boolean)) { try { process.kill(Number(pid), "SIGKILL"); } catch {} }
-  }
+  for (const port of [SERVER_PORT, CDP_PORT]) reapPort(port);
   // Screenshots are kept when they were written into the scratch dir; the home goes either way.
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(path.join(scratch, "userData"), { recursive: true, force: true });

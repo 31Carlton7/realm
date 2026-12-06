@@ -193,7 +193,7 @@ function useLanding(page: RefObject<HTMLDivElement | null>, landing: string | nu
       if (fold && !fold.open) fold.open = true;
       // A row inside a disclosure inside another (Appearance's More rows) needs every one of them open.
       for (let d = el.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
-      const row = el.closest<HTMLElement>(".settings-row, .sp-row, .engine-card");
+      const row = el.closest<HTMLElement>(".settings-row, .sp-row, .sp-engine");
       el.scrollIntoView?.({ block: row ? "center" : "start" });
       const control = el.querySelector<HTMLElement>(FOCUSABLE);
       if (control) control.focus({ preventScroll: true });

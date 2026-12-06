@@ -185,7 +185,7 @@
    its own duration for the release. */
 :is(button, [role="button"], [role="tab"], [role="option"], [role^="menuitem"], [role="switch"], summary,
   .item-row, .tool-row, .tool-group-row, .delegation-row, .delegation-item,
-  .space-card, .question-option, .question-skip):is(:hover, :active, [data-press-tracking]) { transition-duration: var(--dur-instant); }
+  .space-card, .question-option, .question-skip, .pane-tab):is(:hover, :active, [data-press-tracking]) { transition-duration: var(--dur-instant); }
 /* …and a ROW that is chosen from a list changes instantly both ways. An NSMenu's highlight, a
    segmented control's selection, Spotlight's result row: none of them fade, in or out, because the
    highlight IS the current choice and a choice is never half-made. The fade-out above is for a

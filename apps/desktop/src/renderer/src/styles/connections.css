@@ -193,7 +193,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    moment you want them, and three lit buttons over a sentence is a toolbar. */
 .composer-goal-actions { display: flex; align-items: center; gap: 1px; margin-left: auto; opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out); }
-.composer-goal:hover .composer-goal-actions, .composer-goal:focus-within .composer-goal-actions { opacity: 1; }
+.composer-goal:hover .composer-goal-actions, .composer-goal:focus-within .composer-goal-actions { opacity: 1; transition-duration: var(--dur-instant); }
 /* Two lines, clamped. Enough to recognise a goal you set; the transcript holds the whole of it. */
 .composer-goal-objective { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -439,7 +439,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-btn.primary { background: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
 .cx-btn.primary:hover:not(:disabled) { background: var(--accent-fill-hover); }
 .cx-btn.ghost { background: none; box-shadow: none; color: var(--ink-2); }
-.cx-btn.ghost:hover:not(:disabled) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.cx-btn.ghost:hover:not(:disabled) { background: var(--fill-2); }
 .cx-btn.icon { padding: 0; width: 32px; }
 .cx-btn.icon.sm { width: 28px; }
 .cx-btn.redtext { color: var(--red); }

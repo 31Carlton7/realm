@@ -79,11 +79,12 @@ export function effortOptions({ kind, model, agentProbe, info, remembered, init 
 
 /**
  * The level a session runs, where that is not the one it asked for. A Claude session's Ultra is Max
- * with ultracode on, and it is Ultra only while Claude Code says ultracode is applied: on a model that
- * cannot run it the session keeps the request and runs Max. Every other level, and every other
- * harness's Ultra, is the level asked for.
+ * with ultracode on, so on a model Claude Code says cannot run it, or before it has said, the session
+ * keeps the request and runs Max. Whether ultracode is applied right now is not read: an engine
+ * stopped for sitting idle leaves the last handshake saying it was off, and the next turn starts at
+ * Ultra all the same. Every other level, and every other harness's Ultra, is the level asked for.
  */
-export function effortInForce(kind: AgentKind, effort: string | null, init?: { ultracodeAvailable?: boolean; ultracodeApplied?: boolean } | null): string | null {
+export function effortInForce(kind: AgentKind, effort: string | null, init?: { ultracodeAvailable?: boolean } | null): string | null {
   if (kind !== "claude" || effort !== "ultra") return effort;
-  return init?.ultracodeAvailable === true && init.ultracodeApplied === true ? "ultra" : "max";
+  return init?.ultracodeAvailable === true ? "ultra" : "max";
 }

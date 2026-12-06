@@ -70,12 +70,15 @@ describe("a table copied out", () => {
 });
 
 describe("the table's toolbar", () => {
-  it("sits on every table the markdown draws, outside its scroller", () => {
+  it("sits on every table the markdown draws, in a row over the card rather than in its head", () => {
+    // The owner, 12-05: the toolbar in the head's corner covered the last column's name.
+    // Mutant: the toolbar back inside the card, where it sits over the head row.
     render(<Prose md={TABLE} />);
-    const card = document.querySelector(".md-table")!;
-    expect(card.querySelector(":scope > .md-table-tools [data-table-tool=expand]")).not.toBeNull();
-    expect(card.querySelector(":scope > .md-table-tools [data-table-tool=copy]")).not.toBeNull();
-    expect(card.querySelector(".md-scroll .md-table-tools")).toBeNull();
+    const frame = document.querySelector(".md-table-frame")!;
+    expect(frame.querySelector(":scope > .md-table-tools [data-table-tool=expand]")).not.toBeNull();
+    expect(frame.querySelector(":scope > .md-table-tools [data-table-tool=copy]")).not.toBeNull();
+    expect(frame.querySelector(":scope > .md-table-tools + .md-table > .md-scroll > table")).not.toBeNull();
+    expect(frame.querySelector(".md-table .md-table-tools")).toBeNull();
   });
 
   it("Expand opens the table across a sheet, and Escape closes it", () => {

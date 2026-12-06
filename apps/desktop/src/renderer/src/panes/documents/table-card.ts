@@ -6,8 +6,8 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { HYPHENATED, TABLE_TOOLS_HTML, isProseCell } from "../../components/table-tools";
 
 /**
- * A document's table drawn as the transcript draws one: the card, a scroller inside it, and the
- * toolbar. TipTap's own view gives the colgroup and the content; this moves its table into the
+ * A document's table drawn as the transcript draws one: the toolbar over the card, and a scroller
+ * inside the card. TipTap's own view gives the colgroup and the content; this moves its table into the
  * scroller. The toolbar's events are its own, never the editor's.
  */
 export class TableCard extends TableView {
@@ -15,10 +15,12 @@ export class TableCard extends TableView {
 
   constructor(node: PMNode, cellMinWidth: number, view: EditorView, attrs?: Record<string, unknown>) {
     super(node, cellMinWidth, view, attrs);
-    this.dom.className = "md-table";
+    this.dom.className = "md-table-frame";
     this.dom.innerHTML = TABLE_TOOLS_HTML;
     this.tools = this.dom.firstElementChild as HTMLElement;
-    const scroll = this.dom.appendChild(document.createElement("div"));
+    const card = this.dom.appendChild(document.createElement("div"));
+    card.className = "md-table";
+    const scroll = card.appendChild(document.createElement("div"));
     scroll.className = "md-scroll";
     scroll.appendChild(this.table);
   }

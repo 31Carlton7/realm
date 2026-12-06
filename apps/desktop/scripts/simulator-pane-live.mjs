@@ -15,14 +15,13 @@
  *
  * Ports: env-overridable. Touches only a scratch dir; kills only the process it started.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { openSideTool } from "./lib/side-tools.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9356), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8922);
@@ -123,16 +122,6 @@ const check = (name, cond, detail) => {
   if (!cond) process.exitCode = 1;
   console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail !== undefined ? " " + JSON.stringify(detail) : ""}`);
 };
-
-/** Whatever is listening on a port this script started. Never a name match: `pkill electron` on a
- *  developer's Mac is a way to close their editor. */
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* lsof says nothing is listening, which is the happy path */ }
-}
 
 const save = (tag, b64) => {
   const out = path.join(os.tmpdir(), `realm-simulator-${tag}.png`);
@@ -574,10 +563,10 @@ main()
       /* The app spawns the SERVER as its own child, and a SIGKILL to the app orphans it — still
          listening on this run's port, so the NEXT run refuses to start. Killed by port rather than
          by name: the port is the one this script chose, and nothing else on the machine has it. */
-      killPort(SERVER_PORT);
+      reapPort(SERVER_PORT);
       // And the debugging port: a run killed from outside never reaches this teardown, and the app
       // it left behind holds both — so the NEXT run refuses to start on whichever it checks first.
-      killPort(CDP_PORT);
+      reapPort(CDP_PORT);
       /* `force` does not cover ENOTEMPTY: Electron is still flushing its userData when the signal
          lands, and a directory that grows a file mid-walk throws — which would crash the teardown
          before the port above was ever freed. */

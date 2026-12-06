@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import type { StoreApi } from "zustand";
 import { getBrowserBridges } from "../panes/browser/browser-client";
-import { centerOverComplement } from "../state/no-overlay";
+import { complementOf } from "../state/no-overlay";
 import { useApp, useAppStore, useBrowserRects, type AppState, type PickedAttachment } from "../state/store";
 import { accessibleName, componentChain, describeAppElement, roleOf, selectorFor, type AppPickDescription } from "./describe";
 import { armAppPicker, type AppPicker } from "./picker";
@@ -20,9 +20,6 @@ import { armAppPicker, type AppPicker } from "./picker";
  * and the outline follows it there, drawn by that page, and a click in it is a pick of the page's
  * element into the same prompter. Whichever answers first is the pick, and the rest are taken down.
  */
-
-/** The hint's width, for standing it over the part of the window no browser view covers. */
-const HINT_WIDTH = 300;
 
 /** The label's words for an element: what its chip will be called, and the component that drew it. */
 function labelFor(el: Element): { name: string; component: string | null } {
@@ -140,10 +137,10 @@ export function AppPickerBridge() {
   const views = useBrowserRects();
   useEffect(() => (pick ? runAppPick(store, pick.sessionId) : undefined), [store, pick]);
   if (!pick) return null;
-  const spot = centerOverComplement({ width: window.innerWidth, height: window.innerHeight }, views, HINT_WIDTH);
+  const free = views.length > 0 ? complementOf({ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }, views) : null;
   return createPortal(
     <div className="app-picker-hint" data-app-picker="" role="status"
-      style={spot ? { left: spot.left + spot.width / 2 } : undefined}>
+      style={free ? { left: free.x + free.width / 2 } : undefined}>
       <Icon name="select" size={14} />
       <span>Click a part of Realm</span>
       <span className="app-picker-sep" aria-hidden="true">·</span>

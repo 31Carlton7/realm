@@ -76,11 +76,19 @@ function markSvg(service: LinkService): string {
   const m = brandMarks[LINK_SERVICE_META[service].icon as BrandName];
   const paths = typeof m.d === "string" ? [m.d] : m.d;
   const rule = "evenOdd" in m ? ' fill-rule="evenodd"' : "";
-  return `<svg class="msg-chip-mark" width="12" height="12" viewBox="${("viewBox" in m && m.viewBox) || "0 0 24 24"}" fill="currentColor" aria-hidden="true">${paths.map((d) => `<path d="${d}"${rule}/>`).join("")}</svg>`;
+  return `<svg class="msg-token-mark" width="12" height="12" viewBox="${("viewBox" in m && m.viewBox) || "0 0 24 24"}" fill="currentColor" aria-hidden="true">${paths.map((d) => `<path d="${d}"${rule}/>`).join("")}</svg>`;
+}
+
+/** A token's name as markup, escaped: the run its hover underline is drawn under. */
+function tokenName(doc: Document, label: string): string {
+  const name = doc.createElement("span");
+  name.className = "msg-token-name";
+  name.textContent = label;
+  return name.outerHTML;
 }
 
 /**
- * A link to an app the agent can reach is drawn as the same chip the user's own message draws: the
+ * A link to an app the agent can reach is drawn as the same token the user's own message draws: the
  * app's mark and a name a person can read, never the URL. The anchor stays an anchor — clicking it
  * still opens the thing — and the URL stays on the title. A link Realm cannot name is left as the
  * agent wrote it.
@@ -93,17 +101,17 @@ function markAppLinks(doc: Document): void {
     // The agent's own words for the link win when it wrote any that are not the URL itself.
     const said = (a.textContent ?? "").trim();
     const label = said && said !== href && !/^https?:\/\//.test(said) ? said : ref.label;
-    a.className = "chip-base msg-chip";
+    a.className = "msg-token";
     a.setAttribute("data-kind", "link");
     a.setAttribute("data-service", ref.service);
     a.setAttribute("title", href);
-    a.innerHTML = `${markSvg(ref.service)}${doc.createElement("span").appendChild(doc.createTextNode(label)).parentElement!.innerHTML}`;
+    a.innerHTML = `${markSvg(ref.service)}${tokenName(doc, label)}`;
   }
 }
 
 /**
  * A link to a session (`realm://session/<id>`, what a teammate writes beside the work it started) is
- * the session's chip: its glyph and the words the agent gave it, opening that session beside this
+ * the session's token: its glyph and the words the agent gave it, opening that session beside this
  * one rather than handing an address the OS cannot open to the browser.
  */
 function markSessionLinks(doc: Document): void {
@@ -111,13 +119,13 @@ function markSessionLinks(doc: Document): void {
     const id = sessionIdFromLink(a.getAttribute("href") ?? "");
     if (!id) continue;
     const said = (a.textContent ?? "").trim();
-    a.className = "chip-base msg-chip";
+    a.className = "msg-token";
     a.setAttribute("data-kind", "session");
     a.setAttribute("data-session", id);
     a.setAttribute("title", "Open beside this one");
     a.removeAttribute("target");
     a.removeAttribute("rel");
-    a.innerHTML = `${iconSvg("session", 12, "msg-chip-mark")}${doc.createElement("span").appendChild(doc.createTextNode(said || "Session")).parentElement!.innerHTML}`;
+    a.innerHTML = `${iconSvg("session", 12, "msg-token-mark")}${tokenName(doc, said || "Session")}`;
   }
 }
 
@@ -174,13 +182,14 @@ function decorate(html: string, cite: readonly string[]): string {
     quote.setAttribute("data-kind", kind);
   }
   for (const table of Array.from(doc.body.querySelectorAll("table"))) {
-    const card = doc.createElement("div");
+    const frame = doc.createElement("div");
+    frame.className = "md-table-frame";
+    frame.innerHTML = TABLE_TOOLS_HTML;
+    const card = frame.appendChild(doc.createElement("div"));
     card.className = "md-table";
-    card.innerHTML = TABLE_TOOLS_HTML;
-    const wrap = doc.createElement("div");
+    const wrap = card.appendChild(doc.createElement("div"));
     wrap.className = "md-scroll";
-    table.replaceWith(card);
-    card.appendChild(wrap);
+    table.replaceWith(frame);
     wrap.appendChild(table);
     keepTableWords(table);
   }

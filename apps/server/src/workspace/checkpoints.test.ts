@@ -251,7 +251,7 @@ describe("what a turn changed", () => {
       writeFileSync(join(repo, "lib", "new.ts"), "a\nb\n");           // +2, untracked and new
       rmSync(join(repo, "keep.txt"));                                  // -1, captured then deleted
       writeFileSync(join(repo, "debug.log"), "ignored, so never counted\n");
-      const c = await svc().changes({ cwd: repo, beforeTree: state.worktreeTree });
+      const c = await svc().changes({ cwd: repo, before: state, since: Date.now() });
       expect(c.root).toBe(git(repo, "rev-parse", "--path-format=absolute", "--show-toplevel").trim());
       expect(c.totalFiles).toBe(3);
       expect([...c.files].sort((a, b) => a.path.localeCompare(b.path))).toEqual([
@@ -272,7 +272,7 @@ describe("what a turn changed", () => {
       const state = await svc().capture({ cwd: repo, ...ids(), message: "turn 1" });
       git(repo, "mv", "story.md", "chapter.md");
       writeFileSync(join(repo, "pic.bin"), Buffer.from([0, 1, 2, 0, 255]));
-      const c = await svc().changes({ cwd: repo, beforeTree: state.worktreeTree });
+      const c = await svc().changes({ cwd: repo, before: state, since: Date.now() });
       expect(c.files).toContainEqual({ path: "chapter.md", oldPath: "story.md", status: "renamed", additions: 0, deletions: 0 });
       expect(c.files).toContainEqual({ path: "pic.bin", oldPath: null, status: "added", additions: null, deletions: null });
     } finally { cleanup(repo); }
@@ -282,7 +282,7 @@ describe("what a turn changed", () => {
     const repo = makeRepo();
     try {
       const state = await svc().capture({ cwd: repo, ...ids(), message: "turn 1" });
-      expect(await svc().changes({ cwd: repo, beforeTree: state.worktreeTree })).toMatchObject({ files: [], totalFiles: 0 });
+      expect(await svc().changes({ cwd: repo, before: state, since: Date.now() })).toMatchObject({ files: [], totalFiles: 0 });
     } finally { cleanup(repo); }
   });
 
@@ -291,7 +291,7 @@ describe("what a turn changed", () => {
     try {
       const state = await svc().capture({ cwd: repo, ...ids(), message: "turn 1" });
       writeFileSync(join(repo, "tracked.txt"), "one\ntwo\n");
-      const { afterTree } = await svc().changes({ cwd: repo, beforeTree: state.worktreeTree });
+      const { afterTree } = await svc().changes({ cwd: repo, before: state, since: Date.now() });
       // A later edit is not part of the turn: the patch is the two trees', not the checkout's.
       writeFileSync(join(repo, "tracked.txt"), "one\ntwo\nlater\n");
       const patch = await svc().treeFileDiff({ cwd: repo, before: state.worktreeTree, after: afterTree, path: "tracked.txt", oldPath: null });

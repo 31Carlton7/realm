@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AccountsDeps } from "./service";
@@ -81,17 +82,33 @@ async function runFor(bin: string, args: string[], env: NodeJS.ProcessEnv, stder
 /** The email and ChatGPT plan in the ID token Codex's login keeps. Read, never verified: it labels a
  *  row, and grants nothing. */
 export async function codexIdentity(home: string): Promise<{ email: string | null; plan: string | null }> {
+  const login = parseCodexLogin(await readFile(join(home, "auth.json"), "utf8").catch(() => ""));
+  return { email: login?.email ?? null, plan: login?.plan ?? null };
+}
+
+/** Who a Codex folder is signed in as, from the ID token in its `auth.json`: the ChatGPT account (a
+ *  workspace has its own, apart from the same person's personal account), its email and plan. Null for
+ *  a folder with no login. Read synchronously because a plan reading is filed under it as it arrives. */
+export function codexLogin(home: string): CodexLogin | null {
+  try { return parseCodexLogin(readFileSync(join(home, "auth.json"), "utf8")); } catch { return null; }
+}
+
+export type CodexLogin = { accountId: string | null; email: string | null; plan: string | null };
+
+function parseCodexLogin(text: string): CodexLogin | null {
   try {
-    const auth = JSON.parse(await readFile(join(home, "auth.json"), "utf8")) as { tokens?: { id_token?: unknown } };
+    const auth = JSON.parse(text) as { tokens?: { id_token?: unknown; account_id?: unknown } };
     const token = auth.tokens?.id_token;
-    if (typeof token !== "string") return { email: null, plan: null };
+    if (typeof token !== "string") return null;
     const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as Record<string, unknown>;
-    const openai = claims["https://api.openai.com/auth"] as { chatgpt_plan_type?: unknown } | undefined;
+    const openai = claims["https://api.openai.com/auth"] as { chatgpt_plan_type?: unknown; chatgpt_account_id?: unknown } | undefined;
+    const accountId = openai?.chatgpt_account_id ?? auth.tokens?.account_id;
     return {
+      accountId: typeof accountId === "string" && accountId ? accountId : null,
       email: typeof claims.email === "string" ? claims.email : null,
       plan: typeof openai?.chatgpt_plan_type === "string" ? openai.chatgpt_plan_type : null,
     };
-  } catch { return { email: null, plan: null }; }
+  } catch { return null; }
 }
 
 /**

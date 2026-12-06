@@ -85,7 +85,7 @@ describe("a queued message", () => {
   });
 
   it("a session's list row carries what the home's lists route and draw by, and none of its options or checkout", () => {
-    expect(Object.keys(SessionListRowSchema.shape).sort()).toEqual(["activityAt", "agentKind", "createdAt", "dispatchedBy", "id", "lastEventSeq", "seenSeq",
+    expect(Object.keys(SessionListRowSchema.shape).sort()).toEqual(["activityAt", "agentKind", "createdAt", "dispatchedBy", "host", "id", "lastEventSeq", "seenSeq",
       "spaceId", "status", "teammateHome", "teammateId", "title", "updatedAt"]);
     const session: Session = SessionSchema.parse({ id: newId(), spaceId: newId(), projectId: newId(), agentKind: "fake", model: "fake-xl", effort: "high",
       permissionMode: "plan", fastMode: true, environmentId: newId(), cwd: "/work/repo", status: "idle", providerSessionId: "p-1", title: "Fix it",

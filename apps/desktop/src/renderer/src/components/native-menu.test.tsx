@@ -93,6 +93,30 @@ describe("Menu as an OS menu", () => {
     ]);
   });
 
+  /* THE MUTANTS: a submenu row sent flat (the OS has nothing to open), or a pick in it read as the
+     top-level row with the same index. */
+  it("hands a submenu to the OS with the choice in force on its row, and runs the row picked in it", async () => {
+    const bridge = install(["0.1"]);
+    const teammate = vi.fn(), top = vi.fn(), onClose = vi.fn();
+    render(<Menu items={[
+      { kind: "submenu", label: "Group sessions by", value: "Project", items: [
+        { label: "Project", checked: true, onSelect: () => {} },
+        { label: "Teammate", checked: false, onSelect: teammate },
+      ] },
+      { label: "New session", onSelect: top },
+    ]} onClose={onClose} at={{ x: 0, y: 0 }} />);
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(bridge.popupMenu.mock.calls[0]![0]).toEqual([
+      { label: "Group sessions by · Project", enabled: true, submenu: [
+        { id: "0.0", label: "Project", enabled: true, checked: true },
+        { id: "0.1", label: "Teammate", enabled: true, checked: false },
+      ] },
+      { id: "1", label: "New session", enabled: true },
+    ]);
+    expect(teammate).toHaveBeenCalledOnce();
+    expect(top).not.toHaveBeenCalled();
+  });
+
   /* THE mutant: the Finder's face sent as a glyph, which main draws as a one-ink template. */
   it("sends the file manager's icon as a picture in its own colours, and no icon where there is none", async () => {
     const face = "data:image/png;base64,FINDER";

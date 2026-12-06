@@ -32,9 +32,9 @@
 .media-play {
   position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; display: grid; place-items: center;
   border: none; border-radius: var(--r-pill); corner-shape: round; color: var(--on-media); background: oklch(from var(--scrim) l c h / .55);
-  transition: transform var(--dur-swap) var(--ease-out-strong), background-color var(--dur-swap) var(--ease-out-strong);
+  transition: background-color var(--dur-swap) var(--ease-out-strong);
 }
-.media-play:hover { transform: scale(1.06); background: oklch(from var(--scrim) l c h / .7); }
+.media-play:hover { background: oklch(from var(--scrim) l c h / .7); }
 
 /* ── Realm's video player (components/video/VideoPlayer.tsx) ──
    The transport rides ON the video: up while paused — a paused frame with no controls looks like a
@@ -92,7 +92,7 @@
   opacity: 1; }
 .video-scrub-hoverline { position: absolute; top: 4px; width: 2px; height: 8px; border-radius: var(--r-pill); background: oklch(from var(--on-media) l c h / .7); pointer-events: none; }
 .video-scrub-hover { position: absolute; bottom: 20px; translate: -50% 0; min-width: 44px; height: 20px; display: grid; place-items: center; border-radius: var(--r-xs); corner-shape: var(--corner-sm);
-  color: var(--on-media); background: oklch(from var(--scrim) l c h / .6); backdrop-filter: blur(12px); font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+  color: var(--on-media); background: oklch(from var(--scrim) l c h / 1); font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 /* A narrow frame keeps play, mute, the time and full screen; speed, loop, picture in picture and the
    volume track fold away (their keys still work), and a tiny one drops the speed too. */
 .video-player[data-size] :is(.video-volume, .video-loop, .video-pip, .video-copy-note) { display: none; }
@@ -163,7 +163,9 @@ body[data-media-viewer] .window-lead { z-index: var(--z-media-viewer-chrome); }
 .media-viewer-crumb-tile { flex: none; display: grid; place-items: center; width: 18px; height: 18px; color: var(--on-media); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 /* The window's top row, as every page's bar is: it moves the window, past the traffic lights, and its
    controls opt out of the drag. */
-.media-viewer-head { flex: none; display: flex; align-items: center; gap: 8px; height: 52px;
+/* Opaque, on the canvas the picture stands on, so the head and the stage read as one sheet and nothing
+   of the window shows through the row (the owner, 12-05: no transparent surfaces for now). */
+.media-viewer-head { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; background: var(--canvas);
   padding: 0 12px; user-select: none; -webkit-user-select: none; -webkit-app-region: drag; }
 .media-viewer-head button { -webkit-app-region: no-drag; }
 /* The name is the one item of unbounded length in the row, so it alone yields; the count and the
@@ -238,28 +240,25 @@ span.media-viewer-from { align-self: center; }
    a zoom round the pointer can move it off the middle; dragged once it is bigger than the box, or with
    Space held over any tool, as in Preview. The canvas takes focus for Space, and shows no ring for it. */
 /* A faint grid of dots says the ground goes on past the picture, so a zoom can spread it out over the
-   whole stage. Faint on purpose: a lattice any stronger reads as content of its own. */
+   whole stage. Faint on purpose: a lattice any stronger reads as content of its own. The dots lie on
+   the theme's own canvas, never the frame's grey or the window's material (the owner, 12-05). */
 .media-viewer-canvas { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; overflow: hidden; outline: none;
-  background-image: radial-gradient(circle, var(--viewer-dot) 1px, transparent 1.5px); background-size: 24px 24px; background-position: center; }
+  background-color: var(--canvas); background-image: radial-gradient(circle, var(--viewer-dot) 1px, transparent 1.5px); background-size: 24px 24px; background-position: center; }
 :root { --viewer-dot: oklch(from var(--ink) l c h / .12); --viewer-chat-h: 0px; --toolrow-h: 0px; }
 /* Where fit puts the picture: the canvas less the zoom bar and the prompter floating at its foot. */
 .media-viewer-fit { position: absolute; inset: 16px 24px calc(var(--viewer-chat-h) + var(--toolrow-h) + 28px); pointer-events: none; }
 .media-viewer-canvas:is([data-pans], [data-hand]) { cursor: grab; }
-.media-viewer-canvas:is([data-pans], [data-hand]):active { cursor: grabbing; }
+.media-viewer-canvas:is([data-pans], [data-hand]):active, .media-viewer-canvas[data-panning] { cursor: grabbing; }
 /* The edge every picture in the app gets (`.md img`): white at low alpha on dark, black on light —
    drawn inside it, so a screenshot of a page on a ground of the same tone still has one. */
 .media-viewer-img { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-select: none;
   outline: 1px solid var(--picture-outline); outline-offset: -1px; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 /* The zoom, a small pill under the picture — Codex's tool strip, holding the one tool a viewer owes
-   every picture. The readout is the way between fit and actual size. It rests on the ground beside
-   the file rather than floating over it, so it takes the card's edge and lift: the overlay's long
-   shadow reached up onto a page of a PDF as a grey smudge across its foot. */
+   every picture. The readout is the way between fit and actual size. It floats over the canvas, so it
+   is a popover's face and lift: opaque, with no blur and no lit rim (the owner, 12-05: no glass on a
+   control). */
 .media-viewer-tools { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 4px;
-  background: color-mix(in srgb, var(--canvas) 62%, transparent); backdrop-filter: blur(24px) saturate(1.6);
-  box-shadow: var(--shadow-glassbar); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
-:root[data-mode="light"] .media-viewer-tools { background: color-mix(in srgb, var(--canvas) 78%, transparent); box-shadow: var(--shadow-glassbar-light); }
-:root { --shadow-glassbar: inset 0 0 0 0.5px oklch(from var(--on-media) l c h / .10), var(--shadow-float);
-  --shadow-glassbar-light: inset 0 0 0 0.5px oklch(from var(--scrim) l c h / .06), var(--shadow-float); }
+  background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .media-viewer-tools .icon-btn { color: var(--ink); }
 .media-viewer-zoom { min-width: 48px; height: 28px; padding: 0; border: none; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: none;
   font-size: var(--t-small); line-height: var(--t-small-line); font-variant-numeric: tabular-nums; color: var(--ink);
@@ -302,8 +301,7 @@ span.media-viewer-from { align-self: center; }
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .media-viewer-version { --inner: calc(var(--sq-sm) - 3px); white-space: nowrap; display: inline-flex; align-items: center; padding: 0 10px; border: none; background: none; color: var(--ink-2);
   font-size: var(--t-small); line-height: var(--t-small-line); border-radius: var(--inner); corner-shape: superellipse(var(--sq-k)); }
-.media-viewer-version[data-on] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
-:root[data-mode="dark"] .media-viewer-version[data-on] { background: var(--fill-3); }
+.media-viewer-version[data-on] { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); }
 .media-viewer-new-dot { width: 6px; height: 6px; margin-left: 6px; border-radius: var(--r-pill); background: var(--accent); }
 /* A video or a sound keeps the transcript's own player, given the window's width. Resting, so no
    shadow: the raised stack drew a dark halo the size of the window round a clip on the dark face. */
@@ -337,8 +335,8 @@ span.media-viewer-from { align-self: center; }
    over that surface's prompter (30-image-viewer): the question, how the turn is going, the answer. */
 /* One column no wider than the card: an implicit column is as wide as its widest unbreakable line, so a
    long question on its one ellipsised row pushed the answer and the card past the window's right edge. */
-.answer-band { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 6px; padding: 10px 12px 10px 16px; background: var(--prompter-fill);
-  box-shadow: var(--shadow-raised); backdrop-filter: blur(24px) saturate(1.4); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.answer-band { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 6px; padding: 10px 12px 10px 16px; background: var(--canvas);
+  box-shadow: var(--shadow-raised); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .answer-band-ask { display: flex; align-items: center; gap: 8px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .answer-band-ask-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .answer-band-you { flex: none; width: 16px; height: 16px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--fill-3); color: var(--ink-2);
@@ -351,19 +349,21 @@ span.media-viewer-from { align-self: center; }
 .answer-band-actions { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 2px; }
 .answer-band-action { display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 8px; border: none; background: none;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); color: var(--ink-2); font: inherit; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium); }
-.answer-band-action:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.answer-band-action { transition: background-color var(--dur-hover) var(--ease-out); }
+/* A flat button: under the pointer its ground lightens, and it does not take the raised look. */
+.answer-band-action:hover { background: var(--fill-2); }
 .answer-band-saved { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--ink-3); font-size: var(--t-small); line-height: var(--t-small-line); }
-.answer-band-answer { padding-left: 24px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.answer-band-answer { max-height: 40vh; overflow-y: auto; padding-left: 24px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink);
+  --fade-top-h: 12px; --fade-h: 24px; }
 .answer-band-note { padding-left: 24px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 /* The foot under the prompter: the target, a control that says where the words go and changes it. */
-/* Under the prompter, over the canvas: what the next message does, on the zoom bar's glass so it
-   reads over a picture zoomed in under it. */
+/* Under the prompter, over the canvas: what the next message does. */
 .media-viewer-foot { position: relative; display: flex; align-items: center; gap: 4px; max-width: 100%; margin: 0 auto max(10px, env(safe-area-inset-bottom)); }
 .media-viewer-target { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border: none; background: none; white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .media-viewer-target svg { flex: none; color: var(--ink-3); }
 .media-viewer-target b { font-weight: var(--t-weight-medium); color: var(--ink); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.media-viewer-target:is(:hover, [data-hover]) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.media-viewer-target:is(:hover, [data-hover]) { background: var(--fill-2); }
 /* It opens up over the prompter, whose dock is a control layer (prompter.css), so it floats above that. */
 .media-viewer-pick { position: absolute; left: 4px; bottom: 30px; width: 360px; z-index: var(--z-local-floating); padding: 6px; background: var(--canvas);
   box-shadow: var(--shadow-float); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
@@ -491,10 +491,8 @@ body[data-media-viewer] .app .media-el { visibility: hidden; }
    tokens.css hang off `data-mode` at the root and cannot be flipped per subtree, so a preview built
    on them could only ever show the mode already on screen. */
 .mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; max-width: 420px; }
-/* The two Appearance disclosures. Same quiet summary as `.engine-details` — a settings page's
-   folded-away detail should read as a line you may open, never as a control you have to decide
-   about. Their own rule rather than a shared class because the engines' sits inside a card and
-   these sit in the page column, so only the words are the same, not the metrics. */
+/* The two Appearance disclosures: a settings page's folded-away detail should read as a line you may
+   open, never as a control you have to decide about. */
 .theme-detail > summary, .theme-other > summary {
   list-style: none; width: fit-content; padding: 4px 0;
   font-size: var(--t-small); color: var(--ink-2);

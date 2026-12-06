@@ -1,25 +1,26 @@
 import { SPACE_COLORS, isRunTerminal, type Checkpoint, type Environment, type Run, type RunAttemptOutcome, type RunState, type Ship, type Teammate } from "@realm/contracts";
-import { Icon, teammateFill, type IconName } from "@realm/ui";
+import { Icon, TeammateIcon, type IconName } from "@realm/ui";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { spaceIsPlainFolder, useApp, type SpacePageTab } from "../../state/store";
 import { relativeTime } from "../../components/CheckpointsSheet";
 import { ORIGIN_META, SESSION_STATUS_LABEL } from "../session-labels";
-import { McpSection } from "../../components/sidebar/McpSection";
 import { BrowserOrigins } from "../../components/sidebar/BrowserOrigins";
 import { TeamAccessRow } from "../../components/sidebar/TeamAccess";
 import { ComputerApps } from "../../components/sidebar/ComputerApps";
 import { teammateLastMoved } from "../../components/sidebar/TeamSection";
 import { IconPicker } from "../../components/IconPicker";
-import { SkillsPanel } from "../../components/settings/SkillsPanel";
 import { MemoryPanel } from "../../components/settings/MemoryPanel";
 import type { PaneProps } from "../registry";
 import { PageRail } from "../../components/page-nav";
-import { EmptyState } from "../../components/EmptyState";
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
 import { FoldedList } from "../../components/settings/FoldedList";
 import { SpaceIcon, SpacePicture, useSpacePicture } from "../../components/SpaceIcon";
 import { useSpaceTint } from "../../components/sidebar/use-sidebar-model";
 import { SessionsList } from "./SessionsList";
+import { SpaceConnections } from "./SpaceConnections";
+import { SpaceSkills } from "./SpaceSkills";
+import { ScriptsPanel } from "../../components/settings/ScriptsPanel";
+import { SandboxPanel } from "../../components/settings/SandboxPanel";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -49,11 +50,9 @@ export function EnvironmentList({ spaceId }: { spaceId: string }) {
   const sessionActivityAt = useApp((s) => s.sessionActivityAt);
   const gitInfo = useApp((s) => s.gitInfo);
   const spaceName = useApp((s) => s.spaces.find((x) => x.id === spaceId)?.name ?? "");
-  const plainFolder = useApp((s) => spaceIsPlainFolder(s, spaceId));
   const refreshGitInfo = useApp((s) => s.refreshGitInfo);
   const openDiff = useApp((s) => s.openDiff);
   const askRemoveWorktree = useApp((s) => s.askRemoveWorktree);
-  const askNewWorktree = useApp((s) => s.askNewWorktree);
   const run = useApp((s) => s.run);
   const mine = Object.values(environments).filter((e) => e.spaceId === spaceId);
   const paths = mine.map((e) => e.path).join("\n");
@@ -68,69 +67,62 @@ export function EnvironmentList({ spaceId }: { spaceId: string }) {
     const running = here.filter((x) => sessionStatus[x.id] === "running" || sessionStatus[x.id] === "waiting_permission").length;
     return { e, here: here.length, running, lastAt, git: gitInfo[e.path] };
   }).sort((a, b) => (a.e.kind === "primary" ? -1 : b.e.kind === "primary" ? 1 : b.lastAt - a.lastAt));
+  if (rows.length === 0) return <p className="sf-lede-note">This space has not run anything yet, so it has no checkout on record.</p>;
   return (
-    <div className="field env-field">
-      <div className="env-field-head">
-        <span>Checkouts</span>
-        {!plainFolder && (
-          <button type="button" className="btn" onClick={() => run(() => askNewWorktree(spaceId))}>
-            <Icon name="add" size={14} />New worktree…
-          </button>
-        )}
-      </div>
-      {rows.length === 0
-        ? <p className="env-empty">This space has not run anything yet, so it has no checkout on record.</p>
-        : (
-          // Three cards, then the rest behind "Show all", in the same order (design.md).
-          <FoldedList items={rows} keyOf={(r) => r.e.id} chosen={null} listClass="env-list" render={({ e, here, running, lastAt, git }) => {
-              const branch = git?.branch ?? e.branch;
-              // A worktree is named by its branch — its folder keeps the name it was made with, which
-              // an untitled session's branch has since outgrown — so its git line carries only counts.
-              const name = e.kind === "primary" ? spaceName : e.kind === "worktree" && branch ? branch : e.path.replace(/\/+$/, "").split("/").pop();
-              const counts = git ? [git.dirty > 0, git.ahead > 0, git.behind > 0].some(Boolean) : false;
-              return (
-                <div className="env-row" data-kind={e.kind}>
-                  <div className="env-main">
-                    <Icon name={e.kind === "worktree" ? "branch" : "folder"} size={14} />
-                    <span className="env-name" title={name}>{name}</span>
-                    <span className="env-kind">{KIND_LABEL[e.kind]}</span>
-                  </div>
-                  {branch && (e.kind !== "worktree" || counts) && (
-                    // What git says now. Each count is drawn only when it is not zero; a clean checkout
-                    // on its upstream is just its branch.
-                    <div className="env-git" title={git ? undefined : "Not asked of git yet"}>
-                      {e.kind !== "worktree" && <code className="env-branch">{branch}</code>}
-                      {git && git.dirty > 0 && <span className="env-dirty">{git.dirty} changed</span>}
-                      {git && git.ahead > 0 && <span className="env-sync" title={`${git.ahead} ${git.ahead === 1 ? "commit" : "commits"} not on its upstream`}>↑{git.ahead}</span>}
-                      {git && git.behind > 0 && <span className="env-sync" title={`${git.behind} ${git.behind === 1 ? "commit" : "commits"} on its upstream it does not have`}>↓{git.behind}</span>}
-                    </div>
-                  )}
-                  <div className="env-meta">
-                    <span className="env-when">{here === 0 ? `Made ${relativeTime(e.createdAt, now)}` : `Active ${relativeTime(lastAt, now)}`}</span>
-                    <span className="env-sessions">
-                      {here === 0 ? "no sessions" : here === 1 ? "1 session" : `${here} sessions`}{running > 0 ? ` · ${running} running` : ""}
-                    </span>
-                    {/* A RANGE Realm reserved, not a claim about what is listening on it. */}
-                    {e.portBlockStart !== null && <span className="env-ports">ports {e.portBlockStart}–{e.portBlockStart + 9} reserved</span>}
-                    <code className="env-path">{e.path}</code>
-                  </div>
-                  <div className="env-actions">
-                    <button type="button" className="btn-quiet" onClick={() => run(() => openDiff(e.id))}>Changes</button>
-                    {e.kind === "worktree" && (
-                      <button type="button" className="btn-quiet" onClick={() => run(() => askRemoveWorktree(e.id))}>Remove…</button>
-                    )}
-                  </div>
-                </div>
-              );
-            }} />
-        )}
-    </div>
+    // Three rows, then the rest behind "Show all", in the same order (design.md).
+    <FoldedList items={rows} keyOf={(r) => r.e.id} chosen={null} listClass="sf-card group env-list space-env-list" render={({ e, here, running, lastAt, git }) => {
+        const branch = git?.branch ?? e.branch;
+        // A worktree is named by its branch — its folder keeps the name it was made with, which
+        // an untitled session's branch has since outgrown — so its git line carries only counts.
+        const name = e.kind === "primary" ? spaceName : e.kind === "worktree" && branch ? branch : e.path.replace(/\/+$/, "").split("/").pop();
+        const counts = git ? [git.dirty > 0, git.ahead > 0, git.behind > 0].some(Boolean) : false;
+        return (
+          <div className="sf-row sf-set env-row" data-kind={e.kind}>
+            <span className="sp-tile32"><Icon name={e.kind === "worktree" ? "branch" : "folder"} size={16} /></span>
+            <div className="txt">
+              <div className="lbl">
+                <b className="env-name" title={name}>{name}</b>
+                <span className="env-kind">{KIND_LABEL[e.kind]}</span>
+                {branch && (e.kind !== "worktree" || counts) && (
+                  // What git says now. Each count is drawn only when it is not zero; a clean checkout
+                  // on its upstream is just its branch.
+                  <span className="env-git" title={git ? undefined : "Not asked of git yet"}>
+                    {e.kind !== "worktree" && <code className="env-branch">{branch}</code>}
+                    {git && git.dirty > 0 && <span className="env-dirty">{git.dirty} changed</span>}
+                    {git && git.ahead > 0 && <span className="env-sync" title={`${git.ahead} ${git.ahead === 1 ? "commit" : "commits"} not on its upstream`}>↑{git.ahead}</span>}
+                    {git && git.behind > 0 && <span className="env-sync" title={`${git.behind} ${git.behind === 1 ? "commit" : "commits"} on its upstream it does not have`}>↓{git.behind}</span>}
+                  </span>
+                )}
+              </div>
+              <div className="cap env-meta">
+                <span>{here === 0 ? `Made ${relativeTime(e.createdAt, now)}` : `Active ${relativeTime(lastAt, now)}`}</span>
+                <span>{here === 0 ? "no sessions" : here === 1 ? "1 session" : `${here} sessions`}{running > 0 ? ` · ${running} running` : ""}</span>
+                {/* A RANGE Realm reserved, not a claim about what is listening on it. */}
+                {e.portBlockStart !== null && <span>ports {e.portBlockStart}–{e.portBlockStart + 9} reserved</span>}
+              </div>
+              <code className="env-path">{e.path}</code>
+            </div>
+            <button type="button" className="sf-btn ghost sm" onClick={() => run(() => openDiff(e.id))}>Changes</button>
+            {e.kind === "worktree" && (
+              <button type="button" className="sf-btn ghost sm" onClick={() => run(() => askRemoveWorktree(e.id))}>Remove…</button>
+            )}
+          </div>
+        );
+      }} />
   );
 }
 
-/** A teammate's mark: its colour, and its first letter (the Lead's is a star). */
-function TeammateMark({ teammate: t }: { teammate: Teammate }) {
-  return <span className="sf-tm-mark" aria-hidden="true" style={{ background: teammateFill(t.icon.color) }}>{t.lead ? "★" : t.name.slice(0, 1).toUpperCase()}</span>;
+/** The Worktrees head's action: a new worktree, where the space is a git checkout. */
+function NewWorktreeButton({ spaceId }: { spaceId: string }) {
+  const plainFolder = useApp((s) => spaceIsPlainFolder(s, spaceId));
+  const askNewWorktree = useApp((s) => s.askNewWorktree);
+  const run = useApp((s) => s.run);
+  if (plainFolder) return null;
+  return (
+    <button type="button" className="sf-btn ghost sm" onClick={() => run(() => askNewWorktree(spaceId))}>
+      <Icon className="sf-glyph" name="add" size={16} />New worktree…
+    </button>
+  );
 }
 
 /** How long since a teammate last moved, in the mockup's compact words ("10m"); empty when it never has. */
@@ -144,34 +136,24 @@ function movedAgo(t: Teammate, now: number, activityAt: Readonly<Record<string, 
 }
 
 /**
- * The General and Team tabs: one page (mockup 20) with the space's name, icon and colour, its Team, and
- * the delete. The Team tab, and the sidebar's Team header, open the same page scrolled to its Team
- * section. Every control here is the retired sheet's general form and the Team list's own.
+ * The General tab (mockup 20): the space's name, icon and colour, its profile, and the delete. Its head
+ * is the space itself, large. Team is a page of its own (TeamTab).
  */
-function GeneralTab({ spaceId, scrollToTeam }: { spaceId: string; scrollToTeam: boolean }) {
+function GeneralTab({ spaceId }: { spaceId: string }) {
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const profiles = useApp((s) => s.profiles);
-  const teammates = useApp((s) => s.teammates[spaceId]);
   const updateSpace = useApp((s) => s.updateSpace);
   const deleteSpace = useApp((s) => s.deleteSpace);
-  const openTeammate = useApp((s) => s.openTeammate);
-  const openSheet = useApp((s) => s.openSheet);
-  const activityAt = useApp((s) => s.sessionActivityAt);
   const run = useApp((s) => s.run);
   const [name, setName] = useState(space?.name ?? "");
   const [hex, setHex] = useState(space?.color ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const team = useRef<HTMLDivElement>(null);
   const picture = useSpacePicture(space?.icon ?? "");
   useEffect(() => { if (space) setHex(space.color); }, [space?.color]);
-  useEffect(() => { if (scrollToTeam) team.current?.scrollIntoView?.({ block: "start" }); }, [scrollToTeam, spaceId]);
   if (!space) return null;
 
   const commitName = () => { const n = name.trim(); if (n && n !== space.name) run(() => updateSpace({ id: space.id, name: n })); else setName(space.name); };
   const commitHex = (v: string) => { const h = v.trim().toLowerCase(); setHex(h); if (HEX.test(h) && h !== space.color) run(() => updateSpace({ id: space.id, color: h })); };
-  const now = Date.now();
-  const members = teammates ?? [];
-
   return (
     <>
       <header className="page-head sf-head sf-hero">
@@ -220,23 +202,6 @@ function GeneralTab({ spaceId, scrollToTeam }: { spaceId: string; scrollToTeam: 
         </label>
       </div>
 
-      <div className="sf-sec sf-anchor" ref={team}>
-        <span className="t">Team</span><span className="n">{members.length}</span>
-        <span className="end"><button type="button" className="sf-btn ghost sm" onClick={() => openSheet({ kind: "teammate", spaceId })}>
-          <Icon className="sf-glyph" name="userAdd" size={16} />Add teammate</button></span>
-      </div>
-      <div className="sf-card group">
-        <TeamAccessRow spaceId={spaceId} />
-        {members.map((t) => (
-          <button key={t.id} type="button" className="sf-row sf-set" aria-label={`Open ${t.name}`} onClick={() => run(() => openTeammate(t.id))}>
-            <TeammateMark teammate={t} />
-            <div className="txt"><div className="lbl"><b>{t.name}</b></div>{t.brief && <div className="cap">{t.brief}</div>}</div>
-            <span className="time">{movedAgo(t, now, activityAt)}</span>
-            <Icon className="go" name="chevronRight" size={16} />
-          </button>
-        ))}
-      </div>
-
       <div className="sf-sec"><span className="t">Delete</span></div>
       <div className="sf-card group">
         <div className="sf-row sf-set danger-zone">
@@ -261,30 +226,34 @@ function GeneralTab({ spaceId, scrollToTeam }: { spaceId: string; scrollToTeam: 
   );
 }
 
-/**
- * The Memory tab (Plan 12 W3): the transcription's standing-instruction framing over the existing
- * MemoryPanel. Realm's memory doc is ONE user-editable document today, so the framing tells the true
- * half of Universe's story — "yours, no model touches it" — and stops there.
- *
- * SEAM (out of scope here): Universe splits this page at a marker line — above it the user's standing
- * instructions, below it what the agent has learned working in the space. When Realm grows an
- * agent-written half, it renders as a SECOND document under this one (its own field + provenance),
- * never interleaved into the user's doc; nothing here fakes that section in the meantime.
- */
-function MemoryTab({ spaceId }: { spaceId: string }) {
-  const memory = useApp((s) => s.spaceMemory[spaceId]);
-  const editorRef = useRef<HTMLTextAreaElement | null>(null);
-  const empty = memory !== undefined && memory.doc.trim() === "";
+/** The Team tab: what teammates may do without asking, and the teammates themselves, each row opening
+ *  its teammate. The sidebar's Team header lands here. */
+function TeamTab({ spaceId }: { spaceId: string }) {
+  const teammates = useApp((s) => s.teammates[spaceId]);
+  const openTeammate = useApp((s) => s.openTeammate);
+  const openSheet = useApp((s) => s.openSheet);
+  const activityAt = useApp((s) => s.sessionActivityAt);
+  const run = useApp((s) => s.run);
+  const now = Date.now();
+  const members = teammates ?? [];
   return (
-    <div className="form">
-      <p className="page-lede">Every session in this space reads this before it starts. What you write here is yours — no model touches it.</p>
-      {empty && (
-        <EmptyState icon="context" title="No standing instructions"
-          actions={<button type="button" className="btn primary" onClick={() => editorRef.current?.focus()}>Write a standing instruction</button>}>
-          A convention, a warning, a preference: it travels into every new session in this space.
-        </EmptyState>
-      )}
-      <MemoryPanel spaceId={spaceId} editorRef={editorRef} />
+    <div className="sf-page space-team">
+      <div className="sf-sec">
+        <span className="t">Team</span><span className="n">{members.length}</span>
+        <span className="end"><button type="button" className="sf-btn ghost sm" onClick={() => openSheet({ kind: "teammate", spaceId })}>
+          <Icon className="sf-glyph" name="userAdd" size={16} />Add teammate</button></span>
+      </div>
+      <div className="sf-card group">
+        <TeamAccessRow spaceId={spaceId} />
+        {members.map((t) => (
+          <button key={t.id} type="button" className="sf-row sf-set" aria-label={`Open ${t.name}`} onClick={() => run(() => openTeammate(t.id))}>
+            <TeammateIcon icon={t.icon} size={24} lead={t.lead} />
+            <div className="txt"><div className="lbl"><b>{t.name}</b></div>{t.brief && <div className="cap">{t.brief}</div>}</div>
+            <span className="time">{movedAgo(t, now, activityAt)}</span>
+            <Icon className="go" name="chevronRight" size={16} />
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -621,61 +590,100 @@ function HistoryTab({ spaceId }: { spaceId: string }) {
 
   if (all.length === 0) {
     return (
-      <p className="env-empty">
-        Nothing here yet — Realm takes a checkpoint before every turn and records every commit shipped
+      <p className="sf-lede-note">
+        Nothing here yet. Realm takes a checkpoint before every turn and records every commit shipped
         from the diff pane, so this fills up as the space works.
       </p>
     );
   }
+  const now = Date.now();
   return (
-    <ul className="page-list">
+    <div className="sf-card group space-history">
       {all.map((row) => row.kind === "checkpoint" ? (
-        <li key={row.key}>
-          <button type="button" className="page-row" aria-label={`${row.c.label} — open checkpoints for ${row.env.branch ?? row.env.path}`}
-            onClick={() => run(() => openCheckpoints(row.env.id, null))}>
-            <span className="cp-kind">{CP_KIND_LABEL[row.c.kind]}</span>
-            <span className="page-row-title">{row.c.label}</span>
-            <span className="page-row-dim">{row.env.branch ?? row.env.path.replace(/\/+$/, "").split("/").pop()}</span>
-            <span className="page-row-dim">{relativeTime(row.at, Date.now())}</span>
-          </button>
-        </li>
-      ) : (
-        <li key={row.key}>
-          <div className="page-row ship-row" aria-label={`Shipped ${row.ship.subject}`}>
-            <span className="cp-kind ship-kind"><Icon name="commit" size={12} /> Ship</span>
-            <span className="page-row-title">{row.ship.subject}</span>
-            <span className="page-row-dim"><code className="ship-sha">{row.ship.sha.slice(0, 7)}</code></span>
-            {row.ship.branch && <span className="page-row-dim"><Icon name="branch" size={12} /> {row.ship.branch}</span>}
-            <span className="page-row-dim">{PUSH_STATE_LABEL[row.ship.pushState]}</span>
-            {row.ship.prUrl && (
-              <span className="page-row-dim">
-                <a href={row.ship.prUrl} target="_blank" rel="noreferrer"><Icon name="pullRequest" size={12} /> PR</a>
-              </span>
-            )}
-            <span className="page-row-dim">{relativeTime(row.at, Date.now())}</span>
+        <button key={row.key} type="button" className="sf-row sf-set" aria-label={`${row.c.label} — open checkpoints for ${row.env.branch ?? row.env.path}`}
+          onClick={() => run(() => openCheckpoints(row.env.id, null))}>
+          <span className="sp-tile32"><Icon name="clock" size={16} /></span>
+          <div className="txt">
+            <div className="lbl"><b className="history-title">{row.c.label}</b><span className="cp-kind">{CP_KIND_LABEL[row.c.kind]}</span></div>
+            <div className="cap history-meta">
+              <span>{row.env.branch ?? row.env.path.replace(/\/+$/, "").split("/").pop()}</span>
+              <span>{relativeTime(row.at, now)}</span>
+            </div>
           </div>
-        </li>
+          <Icon className="go" name="chevronRight" size={16} />
+        </button>
+      ) : (
+        <div key={row.key} className="sf-row sf-set ship-row" aria-label={`Shipped ${row.ship.subject}`}>
+          <span className="sp-tile32"><Icon name="commit" size={16} /></span>
+          <div className="txt">
+            <div className="lbl"><b className="history-title">{row.ship.subject}</b><span className="cp-kind">Ship</span></div>
+            <div className="cap history-meta">
+              <code className="ship-sha">{row.ship.sha.slice(0, 7)}</code>
+              {row.ship.branch && <span>{row.ship.branch}</span>}
+              <span>{PUSH_STATE_LABEL[row.ship.pushState]}</span>
+              <span>{relativeTime(row.at, now)}</span>
+            </div>
+          </div>
+          {row.ship.prUrl && (
+            <a className="sf-btn ghost sm" href={row.ship.prUrl} target="_blank" rel="noreferrer"><Icon className="sf-glyph" name="pullRequest" size={16} />PR</a>
+          )}
+        </div>
       ))}
-    </ul>
+    </div>
   );
 }
 
-import { ScriptsPanel } from "../../components/settings/ScriptsPanel";
-import { SandboxPanel } from "../../components/settings/SandboxPanel";
-
-const PAGE_TABS: { id: SpacePageTab; label: string; icon: IconName }[] = [
+/**
+ * The space page's nav. A page may hold more than one section: the sections are the store's tabs
+ * (`SpacePageTab`), so an opener that names one (`openSpacePage(id, "worktrees")`) lights the page that
+ * holds it and lands on that section.
+ */
+type SpacePageNav = { id: SpacePageTab; label: string; icon: IconName; sections?: { id: SpacePageTab; label: string }[] };
+const PAGES: SpacePageNav[] = [
   { id: "general", label: "General", icon: "settings" },
   { id: "team", label: "Team", icon: "team" },
   { id: "memory", label: "Memory", icon: "context" },
   { id: "skills", label: "Skills", icon: "sparkles" },
   { id: "connections", label: "Connections", icon: "plug" },
-  { id: "scripts", label: "Scripts", icon: "terminal" },
-  { id: "sandbox", label: "Sandbox", icon: "shield" },
-  { id: "sessions", label: "Sessions", icon: "session" },
-  { id: "worktrees", label: "Worktrees", icon: "branch" },
-  { id: "tasks", label: "Tasks", icon: "plan" },
-  { id: "history", label: "History", icon: "clock" },
+  { id: "scripts", label: "Environment", icon: "terminal", sections: [{ id: "scripts", label: "Scripts" }, { id: "sandbox", label: "Sandbox" }] },
 ];
+/** Under the rail's "Work" heading, as in mockup 20. */
+const WORK_PAGES: SpacePageNav[] = [
+  { id: "sessions", label: "Sessions", icon: "session", sections: [{ id: "sessions", label: "Sessions" }, { id: "worktrees", label: "Worktrees" }, { id: "history", label: "History" }] },
+  { id: "tasks", label: "Tasks", icon: "plan" },
+];
+const pageOfTab = (tab: SpacePageTab): SpacePageNav =>
+  [...PAGES, ...WORK_PAGES].find((p) => p.id === tab || p.sections?.some((s) => s.id === tab)) ?? PAGES[0]!;
+
+function Section({ spaceId, tab }: { spaceId: string; tab: SpacePageTab }) {
+  switch (tab) {
+    case "scripts": return <ScriptsPanel spaceId={spaceId} />;
+    case "sandbox": return <SandboxPanel spaceId={spaceId} />;
+    case "sessions": return <SessionsList spaceId={spaceId} />;
+    case "worktrees": return <EnvironmentList spaceId={spaceId} />;
+    case "history": return <HistoryTab spaceId={spaceId} />;
+    default: return null;
+  }
+}
+
+/** A page that holds several sections, each under its own heading, scrolled to the one asked for. */
+function MergedPage({ spaceId, page, tab }: { spaceId: string; page: SpacePageNav; tab: SpacePageTab }) {
+  const target = useRef<HTMLElement>(null);
+  useEffect(() => { if (tab !== page.id) target.current?.scrollIntoView?.({ block: "start" }); }, [tab, page.id, spaceId]);
+  return (
+    <div className="sf-page space-merged">
+      {page.sections!.map((s) => (
+        <section key={s.id} className="space-merged-section" aria-label={s.label} ref={s.id === tab ? target : undefined}>
+          <div className="sf-sec">
+            <h3 className="t">{s.label}</h3>
+            {s.id === "worktrees" && <span className="end"><NewWorktreeButton spaceId={spaceId} /></span>}
+          </div>
+          <Section spaceId={spaceId} tab={s.id} />
+        </section>
+      ))}
+    </div>
+  );
+}
 
 /**
  * The space PAGE (Plan 12 W3) — the space-settings sheet promoted to a pane, per the Universe
@@ -698,16 +706,11 @@ export function SpacePage({ item }: PaneProps) {
   useDissolve(railStrip, "x");
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const tab = useApp((s) => s.spacePageTab[spaceId] ?? "general");
-  const setSpacePageTab = useApp((s) => s.setSpacePageTab);
-  // A tab IS a change of what this pane shows, so it is a stop on the pane's back/forward trail.
-  const navigateInPane = useApp((s) => s.navigateInPane);
-  const openSkillPage = useApp((s) => s.openSkillPage);
-  const run = useApp((s) => s.run);
   const tint = useSpaceTint(space?.color);
   const picture = useSpacePicture(space?.icon ?? "");
 
   if (!space) return <div className="pane-placeholder muted">This space no longer exists.</div>;
-  const label = PAGE_TABS.find((t) => t.id === tab)?.label ?? "General";
+  const page = pageOfTab(tab);
 
   return (
     // `.page` establishes the pattern; the modifier is `space-page-pane`.
@@ -718,54 +721,56 @@ export function SpacePage({ item }: PaneProps) {
         <PageRail label="Overview" back>
         <fieldset className="page-rail" ref={railStrip}>
           <legend className="visually-hidden">Space page section</legend>
-          {PAGE_TABS.map((t) => (
-            <label key={t.id} className="settings-tab page-rail-tab" data-selected={tab === t.id || undefined}>
-              <input type="radio" name={`space-page-tab-${spaceId}`} value={t.id} checked={tab === t.id} onChange={() => { setSpacePageTab(spaceId, t.id); navigateInPane(item.id, t.id); }} />
-              <Icon name={t.icon} size={16} className="page-rail-glyph" />
-              {t.label}
-            </label>
-          ))}
+          {PAGES.map((p) => <RailTab key={p.id} spaceId={spaceId} itemId={item.id} page={p} on={page.id === p.id} />)}
+          <span className="page-rail-head">Work</span>
+          {WORK_PAGES.map((p) => <RailTab key={p.id} spaceId={spaceId} itemId={item.id} page={p} on={page.id === p.id} />)}
         </fieldset>
         </PageRail>
-        <PageScroll wide={tab === "tasks" || tab === "sessions"}>
+        <PageScroll wide={page.id === "tasks"}>
           {/* A space's page is about one thing, the space, so its head is the space — its icon in its
               colour and its name — and the section it shows is the line under it (design.md). */}
-          {tab !== "general" && tab !== "team" && (
+          {page.id !== "general" && (
             <header className="page-head space-page-head">
               {picture
                 ? <span className="space-page-icon" data-picture="" aria-hidden="true"><SpacePicture src={picture} /></span>
                 : <span className="space-page-icon" style={tint ? { color: tint, "--space-tint": tint } as CSSProperties : undefined} aria-hidden="true"><SpaceIcon icon={space.icon} size={20} /></span>}
               <div className="page-title">
                 <h1>{space.name}</h1>
-                <h2 className="space-page-section">{label}</h2>
+                <h2 className="space-page-section">{page.label}</h2>
               </div>
             </header>
           )}
-          {(tab === "general" || tab === "team") && <GeneralTab spaceId={spaceId} scrollToTeam={tab === "team"} />}
-          {tab === "memory" && <MemoryTab spaceId={spaceId} />}
-          {/* The same skill rows, opening the same viewer. It lives on the Library page, so this
-              list names the skill and goes there rather than growing a second copy of it — a skill
-              reached from two lists has to open ONE way (design.md). */}
-          {tab === "skills" && <SkillsPanel spaceId={spaceId} onOpen={(id) => run(() => openSkillPage(id))} />}
-          {/* Plan 9's gateway-era MCP surface IS this tab — one settings surface for one set of
-              servers, exactly as it was in the retired sheet. */}
+          {page.id === "general" && <GeneralTab spaceId={spaceId} />}
+          {page.id === "team" && <TeamTab spaceId={spaceId} />}
+          {tab === "memory" && <MemoryPanel spaceId={spaceId} />}
+          {/* Each skill's name opens the Library's one skill viewer: a skill reached from two lists
+              has to open ONE way (design.md). */}
+          {tab === "skills" && <SpaceSkills spaceId={spaceId} />}
           {tab === "connections" && <>
-            <McpSection spaceId={spaceId} />
-            {/* The per-space browser origin allowlist (Plan 14 W4) — same tab as the other things
-                agents reach out through. Its own settings-panel block, below the servers. */}
+            <SpaceConnections spaceId={spaceId} />
+            {/* The per-space browser origin and computer-use allowlists: the other lists of what
+                agents in this space may reach outside it. */}
             <div className="form settings-panel"><BrowserOrigins spaceId={spaceId} /></div>
-            {/* The computer-use allowlist, in the same tab for the same reason: it is another list of
-                what agents in this space may reach outside it. */}
             <div className="form settings-panel"><ComputerApps spaceId={spaceId} /></div>
           </>}
-          {tab === "scripts" && <ScriptsPanel spaceId={spaceId} />}
-          {tab === "sandbox" && <SandboxPanel spaceId={spaceId} />}
-          {tab === "sessions" && <SessionsList spaceId={spaceId} />}
-          {tab === "worktrees" && <div className="form"><EnvironmentList spaceId={spaceId} /></div>}
+          {page.sections && <MergedPage spaceId={spaceId} page={page} tab={tab} />}
           {tab === "tasks" && <TasksTab spaceId={spaceId} />}
-          {tab === "history" && <HistoryTab spaceId={spaceId} />}
         </PageScroll>
       </div>
     </div>
+  );
+}
+
+/** One page in the rail: the sheet's native-radio tab idiom, stood upright. */
+function RailTab({ spaceId, itemId, page, on }: { spaceId: string; itemId: string; page: SpacePageNav; on: boolean }) {
+  const setSpacePageTab = useApp((s) => s.setSpacePageTab);
+  // A tab IS a change of what this pane shows, so it is a stop on the pane's back/forward trail.
+  const navigateInPane = useApp((s) => s.navigateInPane);
+  return (
+    <label className="settings-tab page-rail-tab" data-selected={on || undefined}>
+      <input type="radio" name={`space-page-tab-${spaceId}`} value={page.id} checked={on} onChange={() => { setSpacePageTab(spaceId, page.id); navigateInPane(itemId, page.id); }} />
+      <Icon name={page.icon} size={16} className="page-rail-glyph" />
+      {page.label}
+    </label>
   );
 }

@@ -1,0 +1,9 @@
+/* Settings ▸ Usage: the activity calendar and the Activity card stand on the page as the cards above
+   them do (`.sp-card`, settings-pages.css): the same fill, the same 12px between cards. */
+.sp-usage .usage-block { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+/* On the card's --fill-1 an unused day drawn in --fill-1 disappears; inside a card the well is --fill-2,
+   and the levels step the accent over that same well. */
+.sp-usage .usage-block .cal-cell[data-level="0"] { background: var(--fill-2); }
+.sp-usage .usage-block .cal-cell[data-level="1"] { background: color-mix(in srgb, var(--accent) 28%, var(--fill-2)); }
+.sp-usage .usage-block .cal-cell[data-level="2"] { background: color-mix(in srgb, var(--accent) 52%, var(--fill-2)); }
+.sp-usage .usage-block .cal-cell[data-level="3"] { background: color-mix(in srgb, var(--accent) 76%, var(--fill-2)); }

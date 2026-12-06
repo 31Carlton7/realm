@@ -1,8 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { Icon } from "@realm/ui";
 import {
-  documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, ownerOfTab, refineDocumentKind,
+  documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, isPictureFile, ownerOfTab, refineDocumentKind,
   type DocumentEntry, type DocumentKind, type DocumentWorkspace,
 } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
@@ -25,8 +24,8 @@ import { folderName, isOutsideTab, tildePath } from "./home-model";
 import { NewMenu, iconFor } from "./NewMenu";
 import { PreviewFrame } from "./PreviewFrame";
 import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPath, showInLabel } from "./shown-file";
-import { useStripSlot } from "./strip-slot";
 import { QuickLookView } from "./QuickLookView";
+import { PaneStage } from "../../components/viewer/ViewerStage";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
 import { forgetKeptTyping, holdOpenBuffers, keepTyping, keptTyping } from "./kept-typing";
@@ -174,20 +173,34 @@ export function DocumentsPane({ item }: PaneProps) {
            the reader's typing, and nothing else would show it to them. */
         const held = keptTyping(documentsId);
         const paths = [...row.openPaths, ...[...held.keys()].filter((p) => !row.openPaths.includes(p))];
-        for (const path of paths) {
+        /* The strip keeps `paths` order however the reads finish; a tab the reader opened meanwhile
+           stays after them. */
+        const place = (path: string, b: Buffer) => setBuffers((prev) => {
+          const next = { ...prev, [path]: b };
+          const order = [...paths.filter((p) => p in next), ...Object.keys(next).filter((p) => !paths.includes(p))];
+          return Object.fromEntries(order.map((p) => [p, next[p]!]));
+        });
+        const reopen = async (path: string) => {
           const mine = held.get(path);
           try {
-            if (isBinaryKind(path)) { setBuffers((prev) => ({ ...prev, [path]: opened(path, "", "") })); continue; }
+            if (isBinaryKind(path)) { place(path, opened(path, "", "")); return; }
             const { text, hash } = await readDocument(documentsId, path);
             if (cancelled) return;
-            setBuffers((prev) => ({ ...prev, [path]: mine ? externalChange(mine, text, hash) : opened(path, text, hash) }));
+            place(path, mine ? externalChange(mine, text, hash) : opened(path, text, hash));
           } catch {
             // A tab whose file has since been deleted or grown too large: drop it rather than
             // failing the whole pane. The next setTabs prunes it from the strip for good — unless the
             // reader typed into it, and then it stays, as a file deleted under their typing.
-            if (mine && !cancelled) setBuffers((prev) => ({ ...prev, [path]: externalChange(mine, null, null) }));
+            if (cancelled) return;
+            if (mine) place(path, externalChange(mine, null, null));
+            else setActive((cur) => (cur === path ? null : cur)); // nothing to show: the home, not a blank pane
           }
-        }
+        };
+        /* The file on screen is read first and the rest together: a file just opened from a session
+           joins the end of the strip, and must not wait behind every tab before it (#1058). */
+        if (row.activePath && paths.includes(row.activePath)) await reopen(row.activePath);
+        if (cancelled) return;
+        await Promise.all(paths.filter((p) => p !== row.activePath).map(reopen));
       } catch (e) { if (!cancelled) setError(String(e)); }
     })();
     return () => { cancelled = true; };
@@ -378,7 +391,9 @@ export function DocumentsPane({ item }: PaneProps) {
     setActive((cur) => (cur === from ? path : cur));
   }), [run, renameDocumentFile, documentsId]);
 
-  const showingHome = home || !buf;
+  // The file on screen still being read is not a reason to show the home in its place (#1058).
+  const loadingActive = active !== null && !buf && !!ws?.openPaths.includes(active);
+  const showingHome = home || (!buf && !loadingActive);
 
   /* A file left with typing not yet written is written as it is left for another tab or the home. The
      autosave's timer belonged to the file on screen and went with it, and the text waited in a buffer
@@ -435,10 +450,9 @@ export function DocumentsPane({ item }: PaneProps) {
   const shownPath = buf && !showingHome ? isOutsideTab(buf.path) ? buf.path : root ? `${root.replace(/\/$/, "")}/${buf.path}` : null : null;
   useEffect(() => publishShownFile(item.id, shownPath ? { path: shownPath, kind } : null), [item.id, shownPath, kind]);
   useEffect(() => () => publishShownFile(item.id, null), [item.id]);
-  /* The strip belongs to the pane bar when there is one (one row of tabs, as the design draws it);
-     without a bar it stays at the top of the pane. */
-  const slot = useStripSlot(item.id);
-  const tabStrip = (
+  /* The open files are a second row of tabs under the panel's strip, as a page's toolbar sits under
+     its tab (the owner, 12-05): the Documents tab names the pane, and this row is what is in it. */
+  const strip = (
     <TabStrip
       tabs={tabs} active={showingHome ? null : active} buffers={buffers} home={showingHome}
       onHome={() => { setRenaming(false); setHome(true); }}
@@ -448,7 +462,6 @@ export function DocumentsPane({ item }: PaneProps) {
         onOpenExisting={() => setPicking(true)} taken={takenNames} />}
     />
   );
-  const strip = slot ? createPortal(tabStrip, slot) : tabStrip;
   return (
     <div className="documents-pane">
       {/* The picker hangs off the strip rather than off the pane, so "just below the tabs" is a
@@ -481,7 +494,6 @@ export function DocumentsPane({ item }: PaneProps) {
             renaming={renaming} onRenaming={setRenaming} filePath={shownPath}
             onRename={(stem) => renameActive(buf.path, stem)} onToolsSlot={setHeadSlot} meta={pdfMeta}
           />
-          {isOutsideTab(buf.path) && !unshown[buf.path] && <OutsideNote path={buf.path} />}
           {buf.conflict && (
             <ConflictBar
               onKeepMine={() => { setBuffer(buf.path, keepMine); void save(buf.path); }}
@@ -627,7 +639,16 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
             {/* Shown, never edited: the rename field takes the name, and the extension stays the file's. */}
             {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </button>}
-      <span className="documents-state t-xs muted" data-state={state} role="status">{stateLabel}</span>
+      <span className="documents-state t-xs muted" data-state={state} role="status">
+        {state === "read-only" && <Icon name="padlock" size={12} />}{stateLabel}
+      </span>
+      {/* Where an outside file lives: the unbounded part of the row, so it yields first. The way to
+          it is the bar's own Show in Finder. */}
+      {readOnly && (
+        <span className="documents-where" title={`Outside this space, so this pane reads it and never writes it.\n${buffer.path}`}>
+          {tildePath(buffer.path.slice(0, buffer.path.lastIndexOf("/")) || "/")}
+        </span>
+      )}
       {/* Last in the row, after the view's own controls: leaving the pane for the file's folder, then the rest. */}
       <span className="documents-end">
         {/* A PDF's pages toggle and search sit here; its page and zoom float over the pages (PdfView.tsx portals both). */}
@@ -711,23 +732,6 @@ function structuredViewFor(kind: DocumentKind): "rich" | "grid" | "preview" | "p
 const structuredLabel = (v: "rich" | "grid" | "preview" | "pdf" | "render"): string =>
   v === "grid" ? "Grid" : v === "preview" ? "Preview" : v === "pdf" ? "PDF" : v === "render" ? "Preview" : "Rich";
 
-/**
- * The quiet line under a file from outside the space: where it is, that the pane only reads it, and
- * the way to the folder it is in. Read-only because the pane writes only inside the space's folder —
- * the boundary an agent's own documents tools keep too.
- */
-function OutsideNote({ path }: { path: string }) {
-  const folder = tildePath(path.slice(0, path.lastIndexOf("/")) || "/");
-  return (
-    <div className="documents-outside" title={path}>
-      <Icon name="padlock" size={12} />
-      <span className="documents-outside-says">Outside this space · read-only</span>
-      <span className="documents-outside-where">{folder}</span>
-      <button type="button" className="btn-quiet" onClick={() => revealPath(path)}><FileManagerMark size={14} fallback={null} />{showInLabel()}</button>
-    </div>
-  );
-}
-
 /** A file the pane was asked for and cannot show — too large, not text, gone — said where it was
  *  asked for, with the ways out the Finder still has. */
 function Unshown({ path, reason }: { path: string; reason: { says: string; gone: boolean } }) {
@@ -786,6 +790,9 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
       <div className="documents-surface">
         {kind === "video" ? (
           filePath ? <VideoView key={filePath} path={filePath} version={buffer.baseHash} /> : null
+        ) : showStructured && structured === "render" && isPictureFile(buffer.path) ? (
+          // A picture gets the window viewer's stage, whichever list opened it (design.md: one viewer).
+          filePath ? <PaneStage key={filePath} path={filePath} version={buffer.baseHash} /> : null
         ) : showStructured && structured === "render" ? (
           <QuickLookView key={buffer.path} documentsId={documentsId} path={buffer.path} version={buffer.baseHash}
             scrollKey={`doc:${documentsId}:render:${buffer.path}`} />
