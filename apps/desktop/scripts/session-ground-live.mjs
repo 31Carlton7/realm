@@ -20,6 +20,11 @@
  *
  * Each surface gets one contact sheet of its looks at 100 and at 0 (`<surface>.png`), and every row,
  * with the paint chain under each patch, goes to results.json, in LIVE_OUT_DIR / LIVE_OUT.
+ *
+ * With SESSION_GROUND_MATERIAL=1 it is the same check through the window's real material, which no
+ * CDP capture can see: the window is shown over the desktop and each capture is the window's own,
+ * taken by `screencapture -l`, at pane 0 and 60 in Catppuccin dark and One light. That run is seen on
+ * screen, so it waits until the Mac has been left alone (awayGate in lib/live-app.mjs).
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -60,20 +65,23 @@ function rpc(port, token) {
   };
 }
 
+const MATERIAL = process.env.SESSION_GROUND_MATERIAL === "1";
 const W = 1440, H = 900;
 const TITLE = "Theme work";
-const LOOKS = [
+const ALL_LOOKS = [
   { name: "realm-dark", mode: "dark", theme: "realm" },
   { name: "realm-light", mode: "light", theme: "realm" },
   { name: "catppuccin-dark", mode: "dark", theme: "catppuccin" },
   { name: "one-light", mode: "light", theme: "one" },
 ];
-const ALPHAS = [100, 60, 0];
+const ALPHAS = MATERIAL ? [0, 60] : [100, 60, 0];
+const LOOKS = MATERIAL ? ALL_LOOKS.filter((l) => l.name === "catppuccin-dark" || l.name === "one-light") : ALL_LOOKS;
 /** Where the window's material would be: one flat colour no theme uses. */
 const DESKTOP = "#3a7d5c";
 
 const app = await launchLiveApp({
   name: "session-ground", inspect: true, timeoutMs: 60_000,
+  visible: MATERIAL ? "the window's material, which only a capture of the screen holds" : undefined,
   env: { REALM_HTML_MENUS: "1", REALM_FAKE_STANDS_IN: "claude,codex" },
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
 });
@@ -143,13 +151,15 @@ const chainAt = (x, y) => ev(`(() => { const out = [];
   }
   return out; })()`);
 
-/** The first flat 10×10 patch among the candidates, in a capture: its mean RGBA. */
+/** The first flat 10×10 patch among the candidates, in a capture: its mean RGBA. A window capture is
+ *  in device pixels, so the points are scaled by its width over the window's. */
 const flatPatch = (png, points) => ev(`(async () => {
   const img = new Image(); img.src = "data:image/png;base64," + ${js(png)}; await img.decode();
   const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
   const x = cv.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0);
+  const k = img.width / ${W};
   for (const p of ${js(points)}) {
-    const d = x.getImageData(p.x - 5, p.y - 5, 10, 10).data;
+    const d = x.getImageData(Math.round(p.x * k) - 5, Math.round(p.y * k) - 5, 10, 10).data;
     const lo = [255, 255, 255, 255], hi = [0, 0, 0, 0], sum = [0, 0, 0, 0];
     for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 4; k++) { lo[k] = Math.min(lo[k], d[i + k]); hi[k] = Math.max(hi[k], d[i + k]); sum[k] += d[i + k]; }
     if (hi.every((h, k) => h - lo[k] <= 1)) return { at: p, rgba: sum.map((v) => Math.round(v / (d.length / 4))) };
@@ -158,6 +168,12 @@ const flatPatch = (png, points) => ev(`(async () => {
 })()`);
 
 async function capture() {
+  if (MATERIAL) {
+    const id = /^window:(\d+):/.exec(await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].getMediaSourceId()`))[1];
+    const file = path.join(app.scratch, "window.png");
+    execFileSync("screencapture", ["-l", id, "-o", "-x", file]);
+    return fs.readFileSync(file).toString("base64");
+  }
   const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: W, height: H, scale: 1 } });
   return data;
 }
@@ -194,7 +210,7 @@ async function measure(name, surfaceExpr, { inset = 16 } = {}) {
         surfacePaints: a ? await chainAt(a.at.x, a.at.y) : surface ? "no flat patch" : "surface not on screen",
         sessionPaints: b ? await chainAt(b.at.x, b.at.y) : null, at: { surface: a?.at, session: b?.at },
       });
-      if (alpha !== 60) shots.push({ label: `${look.name} · pane ${alpha}`, png });
+      if (MATERIAL || alpha !== 60) shots.push({ label: `${look.name} · pane ${alpha}`, png });
     }
   }
   await contact(shots, `${name}.png`);
@@ -208,9 +224,11 @@ try {
   await page.send("Page.reload");
   await sleep(1000);
   await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
-  await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  // A window capture is the screen's own pixels, so the material run keeps the display's scale.
+  if (!MATERIAL) await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
-  await desktop();
+  if (MATERIAL) await main.eval(`(() => { const w = require("electron").BrowserWindow.getAllWindows()[0]; w.center(); w.show(); w.moveTop(); return true; })()`);
+  else await desktop();
   // No picture behind the transcript: the session's ground is the sheet and nothing over it.
   await ev(`(async () => { await ${STORE}.getState().setBackground("off"); return true; })()`);
 
