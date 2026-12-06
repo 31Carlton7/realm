@@ -23,6 +23,7 @@ on:
         options:
           - aws-gate-off-live.mjs
           - cloud-machines-live.mjs
+          - doc-readonly-strip-live.mjs
           - docs-library-live.mjs
           - docs-tabs-viewer-live.mjs
           - documents-open-live.mjs
