@@ -681,6 +681,13 @@ describe("the page about you over rpc", () => {
     c.close();
   });
 
+  it("cloud.disconnect refuses AWS without REALM_AWS_HOSTS=1, before touching the Keychain", async () => {
+    const { c } = await boot();
+    expect(await c.call("cloud.disconnect", { provider: "aws" })).toMatchObject({ ok: false, error: { message: expect.stringMatching(/cannot disconnect aws/) } });
+    expect(await c.call("cloud.disconnect", { provider: "azure" })).toMatchObject({ ok: false });
+    c.close();
+  });
+
   it("avatar.set copies the picture into the home, tells every window, and avatar.clear takes it back", async () => {
     const { home, c } = await boot();
     const picked = join(tempDir("realm-avatar-pick-"), "me.png");

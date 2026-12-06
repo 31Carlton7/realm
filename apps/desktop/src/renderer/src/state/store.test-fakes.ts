@@ -644,10 +644,10 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         account: "you@example.com", problem: null,
         billingAccounts: [{ id: "000000-AAAAAA-000000", name: "Credits", open: true }], billingAccount: "000000-AAAAAA-000000",
         projects: ["realm-hosts", "side-project"], project: null,
-        spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" },
+        spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" }, realmKey: false,
       },
-      aws: { account: "000000000000", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.aws, estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" } },
-      blaxel: { workspace: "your-team", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.blaxel, estimate: { runningPerHour: 0.3312, pausedPerMonth: 6, source: "fake" } },
+      aws: { account: "000000000000", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.aws, estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" }, realmKey: false },
+      blaxel: { workspace: "your-team", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.blaxel, estimate: { runningPerHour: 0.3312, pausedPerMonth: 6, source: "fake" }, realmKey: false },
       hosts: [],
     },
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
@@ -1684,6 +1684,16 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       calls.push(`cloudRemoveHost:${id}`);
       data.cloud = { ...data.cloud, hosts: data.cloud.hosts.filter((h) => h.id !== id) };
       return data.cloud;
+    },
+    cloudDisconnect: async (provider) => {
+      calls.push(`cloudDisconnect:${provider}`);
+      const { gcp, aws, blaxel } = data.cloud;
+      data.cloud = {
+        ...data.cloud,
+        gcp: provider === "gcp" ? { ...gcp, realmKey: false } : gcp,
+        aws: provider === "aws" && aws ? { ...aws, realmKey: false } : aws,
+        blaxel: provider === "blaxel" ? { ...blaxel, realmKey: false } : blaxel,
+      };
     },
     layaStatus: async () => { calls.push("layaStatus"); return data.laya; },
     layaInstall: async () => {

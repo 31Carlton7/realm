@@ -17,7 +17,7 @@ const ACCOUNTS = [
   { name: "billingAccounts/BBBBBB-222222-000000", displayName: "Old", open: false },
 ];
 
-function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null } = {}) {
+function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null; realmKeys?: string[] } = {}) {
   const calls: string[] = [];
   const gcloud: Gcloud = async (args) => {
     const said = args.join(" ");
@@ -54,8 +54,10 @@ function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; f
     return new Response(JSON.stringify(path.endsWith("/previews") ? { spec: { url: "https://h.preview.bl.run" } } : {}), { status: 200 });
   }) as typeof fetch;
   const blaxel = new BlaxelProvider(async () => ({ workspace: "ws-one", token: "tok" }), http);
-  const cloud = new CloudService({ gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp, ec2, blaxel])) });
-  return { cloud, settings, calls, blaxelCalls, awsCalls };
+  const keyAsks: string[] = [];
+  const realmKey = answers.realmKeys && (async (p: string) => { keyAsks.push(p); return answers.realmKeys!.includes(p); });
+  const cloud = new CloudService({ gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp, ec2, blaxel])) });
+  return { cloud, settings, calls, blaxelCalls, awsCalls, keyAsks };
 }
 
 describe("CloudService", () => {
@@ -68,6 +70,21 @@ describe("CloudService", () => {
     expect(awsCalls).toEqual([]);
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     expect((await cloud.status()).aws).toMatchObject({ account: "000000000000" });
+  });
+
+  it("says which providers Realm holds a Keychain key for, apart from the CLI sign-in, and asks about AWS only behind the flag", async () => {
+    vi.stubEnv("REALM_AWS_HOSTS", undefined);
+    const { cloud, keyAsks } = setup({ account: null, realmKeys: ["gcp", "aws"] });
+    const off = await cloud.status();
+    expect([off.gcp.account, off.gcp.realmKey, off.blaxel.realmKey, off.aws]).toEqual([null, true, false, null]);
+    expect(keyAsks).not.toContain("aws");
+    vi.stubEnv("REALM_AWS_HOSTS", "1");
+    expect((await cloud.status()).aws?.realmKey).toBe(true);
+  });
+
+  it("reports no Realm key when nothing is wired to look", async () => {
+    const status = await setup().cloud.status();
+    expect([status.gcp.realmKey, status.blaxel.realmKey]).toEqual([false, false]);
   });
 
   it("picks the one open billing account itself and lists its projects, choosing no project", async () => {

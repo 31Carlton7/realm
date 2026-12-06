@@ -513,6 +513,13 @@ Rules:
   pages assume a white canvas, so anything drawn inside it is a slab of another colour under the
   pane's translucent chrome; the browser pane's "lighter strip" was its host painting the panel tone
   where the view would be. The view comes back once its page has something of its own to show.
+  Nor does the host paint the page's white behind a page that is showing: the view trails its box by
+  a pixel through a resize, and that white read as a ring round the page (the owner, 12-04).
+- What belongs to one element on a page is drawn on the page beside that element, not in a dock at
+  the pane's foot. Design mode's Ask box opens under the selected element, opaque in the prompter's
+  colour with the prompter's lift; the inspector beside the page holds what is about the edit as a
+  whole (its fields, its versions, where the edits go). A bottom pane for one element read as a
+  second window (the owner, 12-04).
 - Something that must be SEEN beside a native view moves off it rather than being drawn under it: the
   toast stack slides along the window's foot, a tooltip flips or goes beside its control, and where no
   spot is clear a tooltip goes back to the system's own (macOS draws it above every view) while the view

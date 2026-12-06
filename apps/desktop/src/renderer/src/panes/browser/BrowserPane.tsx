@@ -1,4 +1,4 @@
-import type { BlockedDownload, BrowserAnnotateResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, PasskeyNotice, PasswordSaveAnswer, PasswordSaveOffer } from "@realm/contracts";
+import type { BlockedDownload, BrowserAnnotateResult, BrowserHistoryPage, BrowserMenuState, DesignAsk, PasskeyNotice, PasswordSaveAnswer, PasswordSaveOffer } from "@realm/contracts";
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
@@ -10,10 +10,14 @@ import { NewTabPage } from "./NewTabPage";
 import { BrowserConnecting, BrowserErrorPage } from "./BrowserErrorPage";
 import { PageIcon } from "../../components/PageIcon";
 import { browserMenuItems, parseBrowserMenuChoice, type BrowserMenuChoice } from "./browser-menu";
-import { DesignAsk } from "./DesignAsk";
 import { Inspector } from "./design/Inspector";
-import { useDesignMode } from "./design/use-design-mode";
+import { Versions } from "./design/Versions";
+import { changeRequest, changesCss, isLocalPage } from "./design/changes";
+import { elementName } from "./design/read-styles";
+import { useDesignMode, type DesignSelection } from "./design/use-design-mode";
 import { useDesignRuns } from "./design/use-design-runs";
+import { rpc } from "../../rpc/client";
+import { formatDuration } from "../session/tool-group";
 import { sessionForPick } from "./pick-target";
 import { SETTLE_MS, isRealmItemDrag, shouldShowView } from "./view-sync";
 import { useDevTools } from "./devtools-dock";
@@ -168,71 +172,6 @@ function usePasskeyNotice(browserId: string) {
     return off;
   }, [browserId]);
   return { notice, clear: () => setNotice(null) };
-}
-
-/**
- * The element picker's pane-side half.
- *
- * The picker is armed and disarmed here, but nothing about it is drawn here: the outline is drawn by
- * the page itself (Realm's overlay, injected by main — browser-agent.ts), which is the only way to
- * point at something in a rectangle React cannot paint into (W2's no-overlay invariant). All this owns
- * is the toolbar button's lit state and where the result goes.
- *
- * The result goes into a SESSION's composer, chosen structurally by `sessionForPick` — a pick that
- * lands nowhere says so rather than being quietly dropped, because the user's evidence that it
- * worked is a chip appearing in a pane they may not be looking at.
- */
-function useElementPicker(browserId: string, store: StoreApi<AppState> | null, setNote: (note: string | null, icon?: IconName) => void) {
-  const [mode, setMode] = useState<"pick" | null>(null);
-  const armed = mode !== null;
-
-  // Only when armed: a pane that never picked has nothing to take down, and main would be answering
-  // a cancel for a view it holds no pick on. Through a ref so the effect does not re-run — and so
-  // does not disarm — every time the button lights up.
-  const armedRef = useRef(false);
-  armedRef.current = armed;
-  useEffect(() => () => { if (armedRef.current) void getBrowserBridges().host.cancelPick(browserId).catch(() => {}); }, [browserId]);
-
-  const toggle = async () => {
-    if (armed) {
-      setMode(null);
-      await getBrowserBridges().host.cancelPick(browserId).catch(() => {});
-      return;
-    }
-    setMode("pick");
-    setNote(null);
-    // `finally`, because main throws rather than answering when the debugger will not attach. Without
-    // this the rejection crosses the IPC, nothing catches it, and the button
-    // stays lit over a view that is not picking — the one failure this whole path exists to avoid.
-    let picked: BrowserPickedElement | null = null;
-    try {
-      // The overlay wears the user's own accent. Read off the live document rather than from the
-      // theme store, because the value that matters is the one the page will actually be painted
-      // beside — the same resolved colour every other surface in the window is using.
-      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
-      picked = await getBrowserBridges().host.pickElement(browserId, accent || undefined);
-    } catch {
-      setNote("Realm could not take control of this page.", "alert");
-    } finally {
-      setMode(null);
-    }
-    if (!picked) return; // cancelled, navigated, or the pane went away — nothing to say
-    const state = store?.getState();
-    const target = state ? sessionForPick(state.items, state.layout, state.focusedLeafId) : null;
-    if (!target || !state) {
-      setNote("Nothing to send this to — open a session pane in this group first.");
-      return;
-    }
-    // Named twice over, because neither name is guessable from here: the store answers with the label
-    // it actually used (a second identical button is disambiguated on the way in), and the session is
-    // said out loud because with two open the chip lands in a prompter the user is not looking at.
-    const label = state.addElementChip(target.refId, picked);
-    setNote(label === null
-      ? `${target.title} is already carrying as many picked elements as one message can.`
-      : `Added ${label} to ${target.title}.`);
-  };
-
-  return { armed, mode, toggle };
 }
 
 /**
@@ -528,16 +467,52 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const passkey = usePasskeyNotice(browserId);
   const openPasswords = useCallback(() => store?.getState().openSettingsPage("signins"), [store]);
   const password = usePasswordOffer(browserId, openPasswords);
-  const picker = useElementPicker(browserId, store, toast.say);
-  const designMode = useDesignMode(browserId, store, toast.say);
+  const sayError = useCallback((error: unknown) => toast.say(error instanceof Error ? error.message : String(error), "alert"), [toast]);
+  const designSaid = useRef("");
+  const designRefresh = useRef(() => {});
+  /** What the user did in the page's Ask box: apply the prompt to the source, hand it to the main
+   *  prompter with the element's chip, or stop the edit in flight. */
+  const onDesignAsk = useCallback((ask: DesignAsk, selection: DesignSelection) => {
+    const st = store?.getState();
+    if (!st) return;
+    if (ask.action === "stop") { void st.interruptSession(selection.sessionId).then(() => designRefresh.current()).catch(sayError); return; }
+    if (ask.action === "prompter") {
+      const title = st.items.find((i) => i.kind === "session" && i.refId === selection.sessionId)?.title ?? "the session";
+      if (st.addElementChip(selection.sessionId, selection.picked) === null) { toast.say(`${title} is already carrying as many picked elements as one message can.`); return; }
+      st.setDraft(selection.sessionId, `${store!.getState().drafts[selection.sessionId] ?? ""}${ask.prompt}`);
+      toast.say(`Added it to ${title}’s prompter.`, "designPick");
+      return;
+    }
+    designSaid.current = ask.prompt;
+    void rpc().call("browsers.designAsk", { browserId, sessionId: selection.sessionId, element: selection.element, prompt: ask.prompt })
+      .then(() => designRefresh.current()).catch(sayError);
+  }, [store, browserId, toast, sayError]);
+  const designMode = useDesignMode(browserId, store, toast.say, onDesignAsk);
   const design = designMode.selection;
   const designRuns = useDesignRuns(store, designMode.on);
-  const designApplying = design !== null && designRuns.runs.some((r) => r.sessionId === design.sessionId);
+  designRefresh.current = designRuns.refresh;
+  const designRun = design ? designRuns.runs.find((r) => r.sessionId === design.sessionId) ?? null : null;
   const designSelector = design?.element.selector;
+  const designPending = designRun ? { file: designRun.file ?? "the source", model: designRun.model, elapsed: formatDuration(designRun.elapsedMs), said: designSaid.current } : null;
+  const designPendingKey = JSON.stringify(designPending);
   useEffect(() => {
     if (designSelector === undefined) return;
-    void getBrowserBridges().host.setDesignPending(browserId, designApplying).catch(() => {});
-  }, [browserId, designSelector, designApplying]);
+    void getBrowserBridges().host.setDesignPending(browserId, JSON.parse(designPendingKey) as typeof designPending).catch(() => {});
+  }, [browserId, designSelector, designPendingKey]);
+  /** A local page's edits, as a change request in the main prompter with the element's chip. */
+  const sendDesignChanges = () => {
+    const st = store?.getState();
+    if (!st || !design) return;
+    const title = st.items.find((i) => i.kind === "session" && i.refId === design.sessionId)?.title ?? "the session";
+    if (st.addElementChip(design.sessionId, design.picked) === null) { toast.say(`${title} is already carrying as many picked elements as one message can.`); return; }
+    st.setDraft(design.sessionId, `${store!.getState().drafts[design.sessionId] ?? ""}\n${changeRequest(designMode.changes)}`);
+    toast.say(`Added the ${elementName(design.element.selector, design.element.tag).name.toLowerCase()}’s edits to ${title}’s prompter.`, "designPick");
+  };
+  const copyDesignChanges = () => {
+    if (!design) return;
+    void navigator.clipboard.writeText(changesCss(design.element.selector, designMode.changes))
+      .then(() => toast.say("Copied the changes as CSS.", "copy")).catch(sayError);
+  };
   const annotate = useAnnotate(browserId, item.spaceId, store, toast.say);
   const find = useFindInPage(browserId, url);
   const devtools = useDevTools(browserId);
@@ -832,6 +807,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       case "zoom": await host.zoom(browserId, choice.step); return;
       case "device": await host.setDevice(browserId, choice.preset); return;
       case "screenshot": await takeScreenshot(); return;
+      case "annotate": if (designMode.on) designMode.end(); await annotate.toggle(); return;
       case "save-download": {
         const entry = menu.blocked.find((b) => b.id === choice.id);
         if (entry) await downloads.save(entry);
@@ -910,23 +886,6 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
             <Icon name="reload" size={16} />
           </button>
         )}
-        {/* Inline, like every other control here: the native view composites over this pane's
-            rectangle, so a picker that opened a panel would open it underneath the page. */}
-        <button className="icon-btn browser-pick" aria-label="Pick an element" aria-pressed={picker.mode === "pick"}
-          title="Pick an element to send to the prompter"
-          disabled={designMode.on || (!showsPage && !picker.armed)} onClick={() => { void picker.toggle(); }}>
-          <Icon name="targetOutline" size={16} />
-        </button>
-        <button className="browser-design-toggle" type="button" aria-label="Design mode" title="Design mode: click anything on the page to inspect it"
-          aria-pressed={designMode.on} disabled={(!showsPage && !designMode.on) || picker.armed || annotate.armed}
-          onClick={() => { void designMode.toggle(); }}><Icon name="designPick" size={16} />Design</button>
-        {/* The picker kept armed: pins stay on the page until Send, and the page's own toolbar is
-            where they are counted and sent — this button only says the mode is on, and ends it. */}
-        <button className="icon-btn browser-annotate" aria-label="Annotate" aria-pressed={annotate.armed}
-          title="Annotate: pin elements on the page, then send them together"
-          disabled={!showsPage && !annotate.armed} onClick={() => { void annotate.toggle(); }}>
-          <Icon name="pin" size={16} />
-        </button>
         <form className="browser-address" data-loading={state?.loading || undefined}
           onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <Icon name="globe2" size={16} className="browser-address-icon" />
@@ -967,6 +926,10 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
             <Icon name={devtools.layout.side === "bottom" ? "splitRight" : "splitDown"} size={16} />
           </button>
         )}
+        {/* Design mode: one icon. Picking an element for the prompter and asking about it live inside it. */}
+        <button className="icon-btn browser-design-toggle" type="button" aria-label="Design mode" title="Design mode: select anything on the page to edit it or ask about it"
+          aria-pressed={designMode.on} disabled={(!showsPage && !designMode.on) || annotate.armed}
+          onClick={() => { void designMode.toggle(); }}><Icon name="designPick" size={16} /></button>
         <button className="icon-btn browser-devtools" type="button" aria-label="DevTools" aria-pressed={devtools.open}
           title="DevTools (⌥⌘I)" disabled={!showsPage && !devtools.open} onClick={devtools.toggle}>
           <Icon name="code" size={16} />
@@ -1110,11 +1073,12 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         </>
       )}
       </div>
-      {designMode.on && <Inspector element={design && design.element.url === url ? design.element : null} runs={designRuns.runs} sessionId={design?.sessionId ?? null} />}
+      {designMode.on && (design && design.element.url === url
+        ? <Inspector key={design.element.selector} element={design.element} runs={designRuns.runs} sessionId={design.sessionId}
+          changes={designMode.changes} edited={designMode.edited} local={isLocalPage(url)} onEdit={designMode.edit} onSend={sendDesignChanges} onCopy={copyDesignChanges}
+          versions={<Versions sessionId={design.sessionId} applying={designRun !== null} onRestore={() => nav("reload")} onError={sayError} />} />
+        : <Inspector element={null} runs={designRuns.runs} onPin={() => { designMode.end(); void annotate.toggle(); }} />)}
       </div>
-      {design && design.element.url === url && <DesignAsk browserId={browserId} sessionId={design.sessionId} element={design.element}
-        run={designRuns.runs.find((r) => r.sessionId === design.sessionId) ?? null} onAsked={designRuns.refresh} onStop={() => void store?.getState().interruptSession(design.sessionId).then(designRuns.refresh).catch((e) => toast.say(e instanceof Error ? e.message : String(e), "alert"))}
-        onRestore={() => nav("reload")} onError={(message) => toast.say(message, "alert")} />}
     </div>
   );
 }

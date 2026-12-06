@@ -1,4 +1,4 @@
-import { BrowserInspectionSchema, type BrowserInspection, type DesignTheme } from "@realm/contracts";
+import { BrowserInspectionSchema, type BrowserInspection, type DesignEdit, type DesignPending, type DesignTheme } from "@realm/contracts";
 /**
  * The browser agent's CDP logic (Plan 11 W3), Electron-free and pure over a `CdpSend` function so the
  * mutants that must die here — occlusion dropped, password value leaked, stale-coordinate acts,
@@ -2356,14 +2356,19 @@ const PICKER_SCRIPT = `(() => {
   const show = (el) => { current = el; place(el, !shown); shown = true; };
   const hide = () => { current = null; shown = false; box.removeAttribute("data-on"); label.removeAttribute("data-on"); };
   const onMove = (e) => {
+    if (passes(e)) { hide(); return; }
     const el = document.elementFromPoint(e.clientX, e.clientY);
     if (!el) hide();
     else if (el !== current) show(el);
   };
   const onLeave = (e) => { if (!e.relatedTarget) hide(); };
   const follow = () => { if (current) place(current, true); };
-  const swallow = (e) => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
+  /* Design mode leaves the page usable: a press inside its own Ask box, or one made holding Option,
+     reaches the page (or the box) untouched and picks nothing. */
+  const passes = (e) => DESIGN && (e.altKey || e.composedPath().some((n) => n.localName === DESIGN_HOST_NAME));
+  const swallow = (e) => { if (passes(e)) return; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
   const onClick = (e) => {
+    if (passes(e)) return;
     swallow(e);
     const el = current || document.elementFromPoint(e.clientX, e.clientY);
     if (!el) return;
@@ -2386,7 +2391,7 @@ const PICKER_SCRIPT = `(() => {
     el.setAttribute(PICK_ATTR_NAME, "1");
     window[BINDING_NAME](JSON.stringify({ x: nx, y: ny, surface }));
   };
-  const onKey = (e) => { if (e.key === "Escape") { swallow(e); stop(false); window[BINDING_NAME](""); } };
+  const onKey = (e) => { if (e.key === "Escape" && !passes(e)) { swallow(e); stop(false); window[BINDING_NAME](""); } };
   const onPageHide = () => stop(false);
   const PRESSES = ["pointerdown", "mousedown", "pointerup", "mouseup", "dblclick", "auxclick", "contextmenu"];
   function stop(picked) {
@@ -2425,6 +2430,7 @@ export function pickerScript(accent: string, design = false): string {
     .replace("GAP_PX", String(PICK_OUTLINE_GAP))
     .replace("MIN_RADIUS_PX", String(PICK_OUTLINE_MIN_RADIUS))
     .replace("CONFIRM_MS", String(PICK_CONFIRM_MS))
+    .replace(/DESIGN_HOST_NAME/g, JSON.stringify(DESIGN_SELECTION_HOST))
     .replace(/HOST_NAME/g, JSON.stringify(PICKER_HOST))
     .replace(/PICK_ATTR_NAME/g, JSON.stringify(PICK_ATTR))
     .replace(/BINDING_NAME/g, JSON.stringify(PICK_BINDING));
@@ -2438,24 +2444,37 @@ export const STOP_PICKER_JS = `(() => { try { if (window.__realmPicker) window._
 
 export const DESIGN_SELECTION_HOST = "realm-design-selection";
 
+/** The binding the page's design Ask calls: `{ action: "apply" | "prompter", prompt }`, or `{ action: "stop" }`. */
+export const DESIGN_ASK_BINDING = "__realmDesignAsk";
+
+const DESIGN_ICONS = {
+  pick: '<path d="M6 4.93 3.68 4.03c-.4-.15-.8.24-.64.64l6.54 17.01c.17.43.79.42.93-.02l2.46-7.38a.6.6 0 0 1 .31-.31l7.38-2.46c.44-.15.45-.77.02-.93L17.5 9.35"/><path d="M11.5 4a6 6 0 0 0 3.5 3.5A6 6 0 0 0 11.5 11 6 6 0 0 0 8 7.5 6 6 0 0 0 11.5 4Z"/>',
+  up: '<path d="M18 11 12 5l-6 6M12 5.5V19"/>',
+  prompter: '<path d="M12.5 3a40 40 0 0 0-2.67.07C5.65 3.35 2.31 6.73 2.04 10.97a20 20 0 0 0 0 2.52c.1 1.55.78 2.98 1.59 4.18.47.85.16 1.9-.33 2.83-.35.66-.53 1-.39 1.24.14.24.46.25 1.09.26 1.24.03 2.08-.32 2.75-.81.38-.28.57-.42.7-.43.13-.02.39.09.9.3.46.19.99.3 1.48.34 1.42.09 2.91.09 4.34 0 4.18-.28 7.52-3.66 7.79-7.9.04-.65.05-1.33.03-1.99"/><path d="M8.5 15h7m-7-5H12m3-4.5h7M18.5 2v7"/>',
+};
+
 /**
  * Design mode's selection, drawn in the page and left there after the pick: a 1.5 px blue outline
- * with four handles, the name tag with its size, and a glass bar at the foot with the parent path.
- * Its own host element, so `STOP_PICKER_JS` (the hover picker's) never takes it down by accident;
- * `CLEAR_DESIGN_SELECTION_JS` does. It finds the element again by its selector so it follows a scroll.
+ * with four handles, the name tag with its size, an opaque bar at the foot with the parent path, and
+ * the Ask box anchored under the element (50 Design mode). The box is in the page because the native
+ * view composites over anything Realm draws beside it; what is typed there reaches main through
+ * `DESIGN_ASK_BINDING`. Its own host element, so `STOP_PICKER_JS` (the hover picker's) never takes it
+ * down by accident; `CLEAR_DESIGN_SELECTION_JS` does. It finds the element again by its selector so it
+ * follows a scroll, and re-measures it when a live edit resizes it.
  */
-export function designSelectionScript(spec: { selector: string; name: string; parents: string[]; theme: DesignTheme }): string {
+export function designSelectionScript(spec: { selector: string; name: string; parents: string[]; theme: DesignTheme; model?: string }): string {
   return `(() => {
   const spec = ${JSON.stringify(spec)};
+  const ICONS = ${JSON.stringify(DESIGN_ICONS)};
   for (const n of document.querySelectorAll(${JSON.stringify(DESIGN_SELECTION_HOST)})) n.remove();
   let el = null;
   try { el = document.querySelector(spec.selector); } catch (e) {}
   if (!el) return;
   const host = document.createElement(${JSON.stringify(DESIGN_SELECTION_HOST)});
-  host.setAttribute("aria-hidden", "true");
   host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none";
   const root = host.attachShadow({ mode: "open" });
   const T = spec.theme, BLUE = "#3a83f7", UI = "Inter,ui-sans-serif,system-ui,sans-serif", MONO = '"JetBrains Mono",ui-monospace,"SF Mono",monospace';
+  const SQ = "corner-shape:superellipse(1.6)";
   const style = document.createElement("style");
   style.textContent = [
     ".sel{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid " + BLUE + "}",
@@ -2464,46 +2483,126 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     ".sel[data-pending] .sweep{display:block}",
     ".sweep::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgb(255 255 255/.55) 45%,transparent 70%);animation:sweep 1.4s cubic-bezier(.4,0,.2,1) infinite}",
     "@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}",
-    "@media (prefers-reduced-motion:reduce){.sweep::after{animation:none;transform:translateX(10%)}}",
+    "@keyframes spin{to{transform:rotate(360deg)}}",
+    "@media (prefers-reduced-motion:reduce){.sweep::after{animation:none;transform:translateX(10%)}.spin{animation:none}}",
     ".h{position:absolute;width:7px;height:7px;box-sizing:border-box;background:#fff;border:1.5px solid " + BLUE + ";border-radius:2px}",
     ".tl{left:-4.5px;top:-4.5px}.tr{right:-4.5px;top:-4.5px}.bl{left:-4.5px;bottom:-4.5px}.br{right:-4.5px;bottom:-4.5px}",
     ".tag{position:absolute;left:-1.5px;bottom:calc(100% + 4px);display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;white-space:nowrap;font:500 12px/16px " + UI + ";color:#fff;background:" + BLUE + "}",
     ".d{font:400 11px/14px " + MONO + ";opacity:.8}",
     ".bar{position:absolute;left:12px;bottom:12px;display:inline-flex;align-items:center;gap:2px;height:28px;padding:0 6px;box-sizing:border-box;font:400 12px/16px " + MONO + ";color:" + T.ink2 + ";"
-      + "background:" + T.bar + ";backdrop-filter:blur(24px) saturate(1.6);border-radius:22.4px;box-shadow:inset 0 0 0 .5px " + T.line + ",0 8px 24px rgba(0,0,0,.18)}",
+      + "background:" + T.bar + ";border-radius:22.4px;box-shadow:inset 0 0 0 .5px " + T.line + "}",
     ".c{display:inline-flex;align-items:center;height:22px;padding:0 6px;border-radius:6px}",
     ".c.on{color:" + T.ink + ";background:" + T.fill2 + ";font-weight:500}",
     ".sep{opacity:.6}",
+    "svg{width:var(--s,16px);height:var(--s,16px);flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}",
+    ".ask{position:absolute;left:0;top:0;width:360px;max-width:calc(100vw - 24px);box-sizing:border-box;pointer-events:auto;font:400 14px/20px " + UI + ";color:" + T.ink + ";"
+      + "background:" + T.askFill + ";box-shadow:" + T.raised + ";border-radius:" + T.radius + ";" + SQ + "}",
+    ".in{display:block;width:100%;box-sizing:border-box;margin:0;padding:12px 14px 2px;border:0;outline:0;resize:none;background:transparent;font:inherit;color:inherit;field-sizing:content;min-height:34px;max-height:120px;caret-color:" + T.accent + "}",
+    ".in::placeholder{color:" + T.ink3 + "}",
+    ".ctl{display:flex;align-items:center;gap:2px;padding:4px 6px 6px}",
+    ".sp{flex:1}",
+    ".target{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px 0 10px;margin-left:2px;font:500 13px/18px " + UI + ";color:" + T.accentInk + ";background:" + T.accentTint + ";border-radius:9.6px;" + SQ + "}",
+    "button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;cursor:default}",
+    ".ghost{height:28px;padding:0 8px;gap:6px;color:" + T.ink2 + ";font:400 13px/18px " + UI + ";border-radius:9.6px;" + SQ + "}",
+    ".ghost.icon{width:28px;padding:0}",
+    ".ghost:hover{color:" + T.ink + ";background:" + T.fill2 + "}",
+    ".model{display:inline-flex;align-items:center;height:28px;padding:0 8px;color:" + T.ink2 + ";font:400 13px/18px " + UI + "}",
+    ".send{width:28px;height:28px;border-radius:999px;color:" + T.onAccent + ";background:" + T.accent + "}",
+    ".send:disabled{opacity:.4}",
+    ".send.stop{background:" + T.ink + ";color:" + T.canvas + "}",
+    ".stopmark{width:10px;height:10px;border-radius:2px;background:currentColor}",
+    ".working{display:flex;align-items:center;gap:8px;padding:12px 14px 4px;font:400 13px/18px " + UI + ";color:" + T.ink2 + "}",
+    ".spin{width:14px;height:14px;box-sizing:border-box;border-radius:999px;border:1.5px solid color-mix(in srgb," + T.accent + " 25%,transparent);border-top-color:" + T.accent + ";animation:spin .8s linear infinite}",
+    ".m{color:" + T.ink3 + ";font-variant-numeric:tabular-nums}",
+    ".chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;margin-left:4px;font:400 12px/16px " + UI + ";color:" + T.ink2 + ";background:" + T.fill2 + ";border-radius:9.6px;" + SQ + "}",
+    ".said{padding:2px 14px 12px;font:400 13px/18px " + UI + ";color:" + T.ink + "}",
+    ".ask[data-pending] .compose,.ask:not([data-pending]) .run{display:none}",
   ].join("");
-  const sel = document.createElement("div");
-  sel.className = "sel";
-  const sweep = document.createElement("span");
-  sweep.className = "sweep";
+  const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+  const icon = (name, size) => { const t = document.createElement("template"); t.innerHTML = '<svg viewBox="0 0 24 24" style="--s:' + size + 'px">' + ICONS[name] + "</svg>"; return t.content.firstChild; };
+  const sel = make("div", "sel");
+  sel.setAttribute("aria-hidden", "true");
+  const sweep = make("span", "sweep");
   sel.append(sweep);
-  for (const k of ["tl", "tr", "bl", "br"]) { const h = document.createElement("span"); h.className = "h " + k; sel.append(h); }
-  const tag = document.createElement("span");
-  tag.className = "tag";
-  const d = document.createElement("span");
-  d.className = "d";
+  for (const k of ["tl", "tr", "bl", "br"]) sel.append(make("span", "h " + k));
+  const tag = make("span", "tag");
+  const d = make("span", "d");
   tag.append(spec.name, d);
   sel.append(tag);
-  const bar = document.createElement("div");
-  bar.className = "bar";
+  const bar = make("div", "bar");
+  bar.setAttribute("aria-hidden", "true");
   const last = (p) => p.split(" > ").pop();
-  const trail = spec.parents.length > 1 ? [["\u2026", spec.parents.join(" \u203a ")]] : [];
+  const trail = spec.parents.length > 1 ? [["…"]] : [];
   const near = spec.parents[spec.parents.length - 1];
-  if (near) trail.push([last(near), ""]);
-  trail.push([spec.name, "", true]);
-  trail.forEach(([text, title, on], i) => {
-    if (i) { const s = document.createElement("span"); s.className = "sep"; s.textContent = "\u203a"; bar.append(s); }
-    const c = document.createElement("span");
-    c.className = on ? "c on" : "c";
-    c.textContent = text;
-    bar.append(c);
+  if (near) trail.push([last(near)]);
+  trail.push([spec.name, true]);
+  trail.forEach(([text, on], i) => {
+    if (i) bar.append(make("span", "sep", "›"));
+    bar.append(make("span", on ? "c on" : "c", text));
   });
-  root.append(style, sel, bar);
+
+  const ask = make("form", "ask");
+  ask.setAttribute("aria-label", "Ask about this element");
+  const compose = make("div", "compose");
+  const input = make("textarea", "in");
+  input.rows = 1;
+  input.placeholder = "Ask about this element";
+  input.setAttribute("aria-label", "Design prompt");
+  const ctl = make("div", "ctl");
+  const target = make("span", "target");
+  target.title = spec.parents.concat(spec.selector).join(" › ");
+  target.append(icon("pick", 12), spec.name);
+  const toPrompter = make("button", "ghost icon");
+  toPrompter.type = "button";
+  toPrompter.title = "Send to the main prompter";
+  toPrompter.setAttribute("aria-label", "Send to the main prompter");
+  toPrompter.append(icon("prompter", 16));
+  const send = make("button", "send");
+  send.type = "submit";
+  send.setAttribute("aria-label", "Apply design edit");
+  send.append(icon("up", 14));
+  ctl.append(target, make("span", "sp"));
+  ctl.append(toPrompter);
+  if (spec.model) ctl.append(make("span", "model", spec.model));
+  ctl.append(send);
+  compose.append(input, ctl);
+  const run = make("div", "run");
+  const working = make("div", "working");
+  const what = make("span", "", ""), took = make("span", "m"), chip = make("span", "chip");
+  const stop = make("button", "send stop");
+  stop.type = "button";
+  stop.setAttribute("aria-label", "Stop the design edit");
+  stop.append(make("span", "stopmark"));
+  working.append(make("span", "spin"), what, took, chip, make("span", "sp"), stop);
+  const said = make("div", "said");
+  run.append(working, said);
+  ask.append(compose, run);
+
+  const call = (payload) => { try { window[${JSON.stringify(DESIGN_ASK_BINDING)}](JSON.stringify(payload)); } catch (e) {} };
+  const sync = () => { send.disabled = !input.value.trim(); };
+  sync();
+  const submit = (action) => {
+    const prompt = input.value.trim();
+    if (!prompt) return;
+    call({ action, prompt });
+    input.value = "";
+    sync();
+  };
+  input.addEventListener("input", sync);
+  /* The page's own shortcuts do not see what is typed here. */
+  for (const t of ["keydown", "keyup", "keypress"]) ask.addEventListener(t, (e) => e.stopPropagation());
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit("apply"); }
+    if (e.key === "Escape") input.blur();
+  });
+  ask.addEventListener("submit", (e) => { e.preventDefault(); submit("apply"); });
+  toPrompter.addEventListener("click", () => submit("prompter"));
+  stop.addEventListener("click", () => call({ action: "stop" }));
+
+  root.append(style, sel, bar, ask);
   document.documentElement.appendChild(host);
   const place = () => {
+    if (!el.isConnected) { try { el = document.querySelector(spec.selector) || el; } catch (e) {} }
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
     const rad = Math.min(Math.min(r.width, r.height) / 2, parseFloat(cs.borderTopLeftRadius) || 0) + 4;
@@ -2512,17 +2611,48 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     sel.style.height = r.height + 8 + "px";
     sel.style.borderRadius = Math.max(4, rad) + "px";
     sweep.style.borderRadius = Math.max(0, rad - 4) + "px";
-    d.textContent = Math.round(r.width) + " \u00d7 " + Math.round(r.height);
+    d.textContent = Math.round(r.width) + " × " + Math.round(r.height);
+    /* Under the element, its left edge on the outline's; above the tag when the foot has no room. */
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
+    const aw = ask.offsetWidth || 360, ah = ask.offsetHeight || 84;
+    const x = Math.max(12, Math.min(r.left - 4, vw - aw - 12));
+    let y = r.bottom + 22;
+    if (y + ah > vh - 52) y = Math.max(12, r.top - 34 - ah);
+    ask.style.transform = "translate(" + x + "px," + y + "px)";
   };
   place();
   window.addEventListener("scroll", place, true);
   window.addEventListener("resize", place);
   window.addEventListener("pagehide", () => host.remove());
+  if (typeof ResizeObserver === "function") new ResizeObserver(place).observe(el);
+  host.__realmPending = (state) => {
+    sel.toggleAttribute("data-pending", !!state);
+    ask.toggleAttribute("data-pending", !!state);
+    if (state) { what.textContent = "Editing " + state.file; took.textContent = state.elapsed; chip.textContent = state.model; said.textContent = state.said; }
+    place();
+  };
 })()`;
 }
 
-/** The selection's pending look while an agent applies an edit to it: dashed outline and a light sweep. */
-export const designPendingScript = (pending: boolean): string => `(() => { const h = document.querySelector(${JSON.stringify(DESIGN_SELECTION_HOST)}); const s = h && h.shadowRoot && h.shadowRoot.querySelector(".sel"); if (s) s.toggleAttribute("data-pending", ${pending}); })()`;
+/** The selection's pending look while an agent applies an edit to it: dashed outline, a light sweep,
+ *  and the Ask box saying what is being edited and for how long. Null puts the box back to asking. */
+export const designPendingScript = (pending: DesignPending | null): string => `(() => { const h = document.querySelector(${JSON.stringify(DESIGN_SELECTION_HOST)}); if (h && h.__realmPending) h.__realmPending(${JSON.stringify(pending)}); })()`;
+
+/** An inspector edit, applied to the live page: inline on the element, so it shows at once and goes with a reload. */
+export function designEditScript(selector: string, edits: DesignEdit[]): string {
+  return `(() => {
+  let el = null;
+  try { el = document.querySelector(${JSON.stringify(selector)}); } catch (e) {}
+  if (!el) return false;
+  for (const { prop, value } of ${JSON.stringify(edits)}) {
+    if (prop === "text") { if (el.children.length === 0) el.textContent = value; }
+    else if (value) el.style.setProperty(prop, value, "important");
+    else el.style.removeProperty(prop);
+  }
+  return true;
+})()`;
+}
 
 export const CLEAR_DESIGN_SELECTION_JS = `(() => { for (const n of document.querySelectorAll(${JSON.stringify(DESIGN_SELECTION_HOST)})) n.remove(); })()`;
 

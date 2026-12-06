@@ -3906,16 +3906,16 @@ describe("one card", () => {
    a device box, which beside the translucent band read as a lighter strip. THE mutants: a `background`
    back on the host's own rule, or on the chrome. Only the page's white, and only while the page shows. */
 describe("the browser pane is one ground", () => {
-  it("paints nothing behind its chrome or in the view's rectangle, but the page's white while a page shows", () => {
+  it("paints nothing behind its chrome or in the view's rectangle", () => {
     // The pane itself is the one ground, opaque for now (12-05, theme/opaque-surfaces.test.ts); nothing
     // inside it paints a second one.
     expect(RULES.filter((r) => partsOf(r).includes(".browser-pane")).map((r) => r.body).join(" ")).toContain("background: var(--canvas)");
     for (const sel of [".browser-chrome", ".browser-view-host", ".new-tab", ".browser-error", ".browser-connecting"]) {
       for (const body of RULES.filter((r) => partsOf(r).includes(sel)).map((r) => r.body)) expect(body, sel).not.toMatch(/(^|;|\s)background(-color)?:/);
     }
+    // Not white under a page either: the view trailing its host by a pixel showed it as a ring round the page.
     const painted = RULES.filter((r) => /(^|;|\s)background(-color)?:/.test(r.body)).flatMap(partsOf).filter((s) => s.includes(".browser-view-host"));
-    // Not while the window's toasts hold the view's foot either: the strip it gives up is the ground.
-    expect(painted).toEqual([".browser-view-host[data-page]:not([data-device]):not([data-yielded])"]);
+    expect(painted).toEqual([]);
   });
 });
 
@@ -4020,6 +4020,7 @@ describe("light mode", () => {
     [".model-chip .shimmer", "the Max word's white highlight"], [".eff-head .shimmer", "the Max word's white highlight"],
     [".model-picker .track .knob i.k-face", "the knob's face is white in both faces"], [".model-picker .track .stop.in", "a passed stop is white on the accent fill"],
     [".model-picker .track.lv-max .k-face", "the knob's face is white in both faces"], [".model-picker .track.lv-ultra .stop.in", "a passed stop is white on the spectrum"],
+    [".model-picker .track .l-ultra::after", "a white sheen over the spectrum"],
     // 10-model-picker's charge colour, drawn for dark only.
     ['html[data-mode="dark"] .model-picker', "the effort charge made for dark mode alone"],
     [".attach-remove", "on the attached picture"], [".attach-remove:hover", "on the attached picture"],
@@ -4032,8 +4033,8 @@ describe("light mode", () => {
     [".browser-view-host[data-page]:not([data-device]):not([data-yielded])", "the browser view's own ground"],
     // The stop square on the rail's recording light: white on the red fill, one value for both modes.
     [".rail-recording-stop", "ink on a filled control"],
-    // Mockups 20 and 21: white on a space's or teammate's own colour, and on the danger fill, in both modes.
-    [".sf-tile", "white glyph on the space's colour"], [".sf-tm-mark", "white letter on the teammate's colour"],
+    // Mockups 20 and 21: white on a space's own colour, and on the danger fill, in both modes.
+    [".sf-tile", "white glyph on the space's colour"],
     [".sf-btn.danger", "white on the danger fill"],
     // …and the paper itself, white in both modes: the file is the file, never inverted for dark.
     [".pdf-page[data-painted]", "a page of the file is white paper on both faces"],
@@ -5414,6 +5415,21 @@ describe("the model picker's light and its fast-mode moment", () => {
     expect(css).not.toMatch(/@keyframes rl-fx-(?:hue|beat)\b/);
   });
 
+  it("lights Ultra's fill the way Max's is lit: a sheen along its top, over a glow at full strength", () => {
+    /* The owner, 12-06: Max reads as 3D and Ultra as flat. Max's depth is the light on its edges, so
+       Ultra wears the same sheen, in white over its spectrum. THE MUTANTS: Ultra's sheen taken off or
+       drawn somewhere other than Max's, or its glow dimmed. */
+    const sheen = (sel: string) => RULES.filter((r) => r.selectors.includes(sel)).map((r) => r.body).join(" ");
+    for (const decl of ['content: ""', "position: absolute", "top: 2px", "height: 5px", "filter: blur(1px)"]) {
+      expect(sheen(".model-picker .track .l-max::after"), decl).toContain(decl);
+      expect(sheen(".model-picker .track .l-ultra::after"), decl).toContain(decl);
+    }
+    expect(sheen(".model-picker .track .l-ultra::after")).toContain("linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45) 60%, rgb(255 255 255 / 0.7))");
+    // Ultra's glow is the knob's halo and the blur under the fill, both at full strength.
+    expect(bodiesFor(".model-picker .track.lv-ultra .k-halo").join(" ")).toContain("opacity: 1");
+    expect(bodiesFor(".model-picker .track.lv-ultra .glow").join(" ")).toContain("opacity: 1");
+  });
+
   it("keeps every spark and particle inside the card", () => {
     /* 3.0.2: at Ultra with the knob at the end, the particles flew about 50 px past the card's right
        edge. The energy canvas reaches 44 px past the track on purpose, so the effort section clips it,
@@ -5837,7 +5853,7 @@ describe("the radius ladder", () => {
           return !/^(?:token|0|inherit|unset|initial|revert(?:-layer)?|calc|max|min|clamp|[-+*\/(),\s])+$/.test(radius);
         })
         .map(([radius]) => `${selectors.join(", ")}: ${radius.trim()}`));
-    // The Max fill's top sheen is a 5px strip with its own 3px corner (10-model-picker).
+    // The Max and Ultra fills' top sheen is a 5px strip with its own 3px corner (10-model-picker).
     expect(raw.filter((r) => !r.startsWith(".model-picker .track .l-max::after"))).toEqual([]);
   });
 

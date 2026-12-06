@@ -16,7 +16,7 @@ const API = "https://api.blaxel.ai/v0";
 const API_VERSION = "2026-04-28";
 
 /** `expires` is set on a key borrowed from `bl`, whose sign-in lasts two hours. */
-export type BlaxelKey = { apiKey: string; workspace: string; accountId: string | null; expires?: number | null };
+export type BlaxelKey = { apiKey: string; workspace: string; accountId: string | null; expires?: number | null; fromKeychain?: true };
 
 const unquote = (v: string) => v.trim().replace(/^(["'])(.*)\1$/, "$2");
 
@@ -49,7 +49,7 @@ function jwtExpiry(token: string): number | null {
 
 export function readBlaxelKey(env: NodeJS.ProcessEnv, item: KeychainItem | null, home: string): BlaxelKey | null {
   if (env.BL_API_KEY && env.BL_WORKSPACE) return { apiKey: env.BL_API_KEY, workspace: env.BL_WORKSPACE, accountId: env.BL_ACCOUNT_ID ?? null };
-  if (item) return { apiKey: item.secret, workspace: item.account, accountId: item.comment };
+  if (item) return { apiKey: item.secret, workspace: item.account, accountId: item.comment, fromKeychain: true };
   let text: string;
   try { text = readFileSync(join(home, ".blaxel", "config.yaml"), "utf8"); } catch { return null; }
   const bl = readBlConfig(text);

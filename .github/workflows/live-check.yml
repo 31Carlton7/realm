@@ -22,8 +22,11 @@ on:
         type: choice
         options:
           - aws-gate-off-live.mjs
+          - browser-design-live.mjs
+          - cloud-disconnect-live.mjs
           - close-tab-live.mjs
           - cloud-machines-live.mjs
+          - doc-readonly-strip-live.mjs
           - docs-library-live.mjs
           - docs-tabs-viewer-live.mjs
           - documents-open-live.mjs
@@ -43,6 +46,7 @@ on:
           - sidebar-subagents-cap-live.mjs
           - smooth-pills-live.mjs
           - space-pages-flat-live.mjs
+          - space-team-icons-live.mjs
           - subagent-tables-live.mjs
           - viewer-ground-live.mjs
 

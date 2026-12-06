@@ -30,7 +30,7 @@ const parseKey = (text: string): GcpKey | null => {
 
 const readText = (path: string): string | null => { try { return readFileSync(path, "utf8"); } catch { return null; } };
 
-type GcpSource = { key: GcpKey; project: string | null };
+type GcpSource = { key: GcpKey; project: string | null; fromKeychain?: true };
 
 function gcloudConfig(dir: string): { account: string | null; project: string | null } {
   const name = readText(join(dir, "active_config"))?.trim() || "default";
@@ -49,7 +49,7 @@ export function readGcpKey(env: NodeJS.ProcessEnv, item: KeychainItem | null, ho
   const fromEnv = env.GOOGLE_APPLICATION_CREDENTIALS ? parseKey(readText(env.GOOGLE_APPLICATION_CREDENTIALS) ?? "") : null;
   if (fromEnv) return { key: fromEnv, project: keyProject(fromEnv) };
   const fromKeychain = item ? parseKey(item.secret) : null;
-  if (fromKeychain) return { key: fromKeychain, project: item!.account || keyProject(fromKeychain) };
+  if (fromKeychain) return { key: fromKeychain, project: item!.account || keyProject(fromKeychain), fromKeychain: true };
   const dir = gcloudDir(env, home);
   const config = gcloudConfig(dir);
   const adc = parseKey(readText(join(dir, "application_default_credentials.json")) ?? "");
