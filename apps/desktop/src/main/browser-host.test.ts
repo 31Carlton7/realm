@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FAVICON_MAX_BYTES, isFaviconDataUrl, type BrowserLoadError } from "@realm/contracts";
 import {
   ACTIVATION_MS, AGENT_GRACE_MS, PARKED_OPENERS, TABS_PER_PRESS, BrowserPaneHost, UNCLAIMED_TAB_MS, UserActivation, hostedTab, sendAsAgent, type TabAnswer, DEVICE_PRESETS, PageLoad, FAVICON_TRIES, HIDDEN_KEEP_MAX_MS, HiddenViews, POPUP_LIMIT, RETAINED_VIEW_LIMIT, ZOOM_FACTORS, browserUserAgent, createFaviconResolver, dataUrlBytes, deviceFit, faviconDataUrl, retainedBudget,
-  isFindShortcut, nextZoomFactor, normalizeAddress, originAllowed, popupBounds, popupTitle, rankFavicons, readCapped, shownPage, sniffImage, toViewBounds, windowOpenAction, zoomPercent,
+  isCloseShortcut, isFindShortcut, nextZoomFactor, normalizeAddress, originAllowed, popupBounds, popupTitle, rankFavicons, readCapped, shownPage, sniffImage, toViewBounds, windowOpenAction, zoomPercent,
   type DeviceMetrics,
   type BrowserViewState, type FindResult, type ViewHandle, type KeepReason, type ViewHooks, type WindowKeyboard,
 } from "./browser-host";
@@ -2236,6 +2236,14 @@ describe("find in page", () => {
     expect(found).toEqual([{ id: "b2", activeMatchOrdinal: 2, matches: 5, finalUpdate: true }]);
     expect(findRequests).toEqual(["b1"]);
   });
+
+  it("a view's ⌘W closes the tab it came from, by id", () => {
+    const { host, views, closedTabs } = makeHost();
+    host.create("b1", "https://a.example", null, P);
+    host.create("b2", "https://b.example", null, P);
+    views.get("b2")!.getHooks().closeShortcut();
+    expect(closedTabs).toEqual(["b2"]);
+  });
 });
 
 describe("isFindShortcut", () => {
@@ -2255,6 +2263,25 @@ describe("isFindShortcut", () => {
   it("leaves ⌃F to the text cursor on a Mac, where it moves forward a character", () => {
     expect(isFindShortcut(key({ meta: false, control: true }), "darwin")).toBe(false);
     expect(isFindShortcut(key({ meta: false, control: true }), "linux")).toBe(true);
+  });
+});
+
+describe("isCloseShortcut", () => {
+  const key = (over: Partial<Parameters<typeof isCloseShortcut>[0]> = {}) =>
+    ({ type: "keyDown", key: "w", meta: true, control: false, alt: false, shift: false, ...over });
+
+  it("is ⌘W on a Mac, on key-down, and nothing else", () => {
+    expect(isCloseShortcut(key(), "darwin")).toBe(true);
+    expect(isCloseShortcut(key({ key: "W" }), "darwin")).toBe(true);
+    expect(isCloseShortcut(key({ type: "keyUp" }), "darwin")).toBe(false);
+    expect(isCloseShortcut(key({ key: "q" }), "darwin")).toBe(false);
+    expect(isCloseShortcut(key({ shift: true }), "darwin")).toBe(false);
+    expect(isCloseShortcut(key({ alt: true }), "darwin")).toBe(false);
+  });
+
+  it("leaves ⌃W to the page on a Mac, and takes it elsewhere", () => {
+    expect(isCloseShortcut(key({ meta: false, control: true }), "darwin")).toBe(false);
+    expect(isCloseShortcut(key({ meta: false, control: true }), "linux")).toBe(true);
   });
 });
 

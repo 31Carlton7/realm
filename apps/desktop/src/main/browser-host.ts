@@ -620,6 +620,16 @@ export function isFindShortcut(input: KeyInput, platform: string): boolean {
   return platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
 }
 
+/**
+ * ⌘W, pressed while the PAGE has the keyboard. Like ⌘F it goes to the view's own renderer, so the
+ * window's ⌘W binding never hears it and the tab stayed open. Control on a Mac is a terminal's
+ * delete-word, so the Mac key is Command and only Command.
+ */
+export function isCloseShortcut(input: KeyInput, platform: string): boolean {
+  if (input.type !== "keyDown" || input.key.toLowerCase() !== "w" || input.alt || input.shift) return false;
+  return platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
+}
+
 /** The thin Electron adapter each live view is driven through. */
 export type ViewHandle = {
   setBounds(r: ViewRect): void;
@@ -689,6 +699,8 @@ export type ViewHooks = {
   found(result: FindResult): void;
   /** ⌘F with the page holding the keyboard (`isFindShortcut`) — the pane opens its find strip. */
   findShortcut(): void;
+  /** ⌘W with the page holding the keyboard (`isCloseShortcut`) — its tab closes. */
+  closeShortcut(): void;
   /** The page closed itself (`window.close()`, which Chromium allows a page a script opened): its web
    *  contents are gone, and every getter on the handle would throw. Each page has hooks of its own
    *  (`makeView`), so these say which of a browser's pages went: the one in front or one behind it. */
@@ -1129,6 +1141,7 @@ export class BrowserPaneHost {
       },
       found: (result) => this.opts.sendFound?.({ id, ...result }),
       findShortcut: () => this.opts.requestFind?.(id),
+      closeShortcut: () => this.opts.closeTab?.(id),
       pageClosed: () => this.pageClosed(id, self()),
       inFront,
     };
