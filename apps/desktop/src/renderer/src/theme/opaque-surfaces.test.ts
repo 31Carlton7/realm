@@ -187,7 +187,9 @@ describe("opaque surfaces, for now (12-05)", () => {
   it("the Documents pane's head and body stand on a solid ground whatever the pane slider says", () => {
     // THE MUTANT: the pane left unpainted, so `.main::before`'s `--pane-ground` shows through.
     expectSolid(".documents-pane", true);
-    for (const cls of [".documents-head", ".documents-surface"]) expectSolid(cls, false);
+    // The head stands on --tabs-ground, which is opaque only where the panel shows Documents; that
+    // pairing is asserted with the row of open files, above.
+    expectSolid(".documents-surface", false);
   });
 
   it("the see-through grounds are kept for when translucency returns, and the rail stays on the chrome", () => {
