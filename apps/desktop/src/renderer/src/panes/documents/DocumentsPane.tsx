@@ -178,7 +178,8 @@ export function DocumentsPane({ item }: PaneProps) {
            stays after them. */
         const place = (path: string, b: Buffer) => setBuffers((prev) => {
           const next = { ...prev, [path]: b };
-          return Object.fromEntries([...paths.filter((p) => p in next), ...Object.keys(next).filter((p) => !paths.includes(p))].map((p) => [p, next[p]!]));
+          const order = [...paths.filter((p) => p in next), ...Object.keys(next).filter((p) => !paths.includes(p))];
+          return Object.fromEntries(order.map((p) => [p, next[p]!]));
         });
         const reopen = async (path: string) => {
           const mine = held.get(path);
