@@ -143,6 +143,7 @@ try {
       await mouse("mouseMoved", x, y);
       const s = await sampling;
       if (s.reducedBefore || s.reducedAtFirstFrame) throw new Error(`${mode} round ${i + 1}: reduced motion was on, so no transition would run and the rows would prove nothing`);
+      if (i === 0) await clip(`${mode}-first-frame.png`);
       // The settled hover, for comparison: what the first frame should already be.
       await page.eval(`document.getAnimations().forEach((a) => a.cancel())`);
       const settled = await page.eval(`(() => { const t = ${IDLE_TAB}; return { fill: getComputedStyle(t).backgroundColor, closeOpacity: getComputedStyle(t.querySelector(".pane-tab-close")).opacity }; })()`);
@@ -151,7 +152,6 @@ try {
         rest: s.rest, firstFrame: s.first, settled, transitionsRunning: s.running,
         fillPaintedAtFirstFrame: s.first.fill === settled.fill, closeShownAtFirstFrame: s.first.closeOpacity === settled.closeOpacity,
       });
-      if (i === 0) await clip(`${mode}-first-frame.png`);
       await mouse("mouseMoved", ...PARK);
     }
   }
