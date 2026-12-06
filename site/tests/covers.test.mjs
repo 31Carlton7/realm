@@ -5,7 +5,8 @@ import { existsSync, readFileSync } from "node:fs"
 import { test } from "node:test"
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8")
-const { order, assign } = JSON.parse(read("content/covers.json"))
+const { order: rotation, extra, assign } = JSON.parse(read("content/covers.json"))
+const order = [...rotation, ...extra]
 
 test("every cover has its files", () => {
   const files = order.flatMap((name) => [`${name}-1600.webp`, `${name}-800.webp`, `${name}-og.jpg`])

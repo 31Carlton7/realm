@@ -17,8 +17,8 @@ const dir = path.join(site, "public/covers")
 const fromSite = createRequire(path.join(site, "package.json"))
 const sharp = createRequire(fs.realpathSync(fromSite.resolve("next/package.json")))("sharp")
 
-const { order } = JSON.parse(fs.readFileSync(path.join(site, "content/covers.json"), "utf8"))
-for (const name of order) {
+const { order, extra } = JSON.parse(fs.readFileSync(path.join(site, "content/covers.json"), "utf8"))
+for (const name of [...order, ...extra]) {
   const source = path.join(dir, `${name}-1600.webp`)
   await sharp(source).resize({ width: 800 }).webp({ quality: 82, effort: 6 }).toFile(path.join(dir, `${name}-800.webp`))
   await sharp(source).resize({ width: 480, height: 630, fit: "cover" }).jpeg({ quality: 85 }).toFile(path.join(dir, `${name}-og.jpg`))

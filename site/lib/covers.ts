@@ -5,7 +5,8 @@ import { hash } from "@/lib/og/layout"
 /**
  * The covers: one piece of art recoloured into eighteen families, each a set of files in public/covers
  * (scripts/encode-covers.mjs). A release keeps the one content/covers.json gives it, or else one picked
- * by its slug.
+ * by its slug from `order`. The `extra` covers are only ever assigned, so adding one does not move the
+ * pick for a release that has none.
  */
 export type CoverName =
   | "cobalt"
@@ -26,12 +27,14 @@ export type CoverName =
   | "crimson"
   | "rose"
   | "silver"
+  | "doorway"
 
-export const coverNames = covers.order as CoverName[]
+const rotation = covers.order as CoverName[]
+export const coverNames = [...rotation, ...covers.extra] as CoverName[]
 
 const assigned: Record<string, string> = covers.assign
 
-export const coverFor = (slug: string): CoverName => (assigned[slug] as CoverName | undefined) ?? coverNames[hash(slug) % coverNames.length]!
+export const coverFor = (slug: string): CoverName => (assigned[slug] as CoverName | undefined) ?? rotation[hash(slug) % rotation.length]!
 
 /** The cover on an entry's page and card: its release's. A withdrawn build has none. */
 export const coverOfEntry = (entry: Entry): CoverName | null => (isWithdrawn(entry) ? null : coverFor(releaseOf(entry.slug)?.slug ?? entry.slug))
