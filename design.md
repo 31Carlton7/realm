@@ -307,6 +307,15 @@ Rules:
   11-17: "just show the icon itself and no background"). A picture in the transcript stays its own
   frame. Floating things (menus, popovers, sheets, toasts) are not cards: they hang over whatever is
   behind them, and keep the floating lift.
+- For now, the sidebar's column, the browser pane (its strip included) and the edges beside them
+  are opaque, under every look and both faces, Glass included (the owner, 12-05: "I don't want any
+  more transparent elements in the app for now", and maybe later). They stand on the grounds the
+  translucency controls come to at their solid end: the column on `--page`, the browser and the
+  side panel's edge on `--canvas`, the frame's rim on `--page`. The controls and their tokens are
+  kept, and still move the rail, the title row and the other panes, so translucency here can come
+  back by pointing these surfaces at their old grounds. `opaque-surfaces.test.ts` holds them to it.
+  Where the rest of this section describes the column as see-through, read it as the design
+  waiting to return, not the current one.
 - No liquid glass, and no translucent slab, anywhere (the owner, 11-04: "I don't want this liquid
   glass like nav background anywhere else in the app"). A bar, a menu, a sheet, a card or a button
   never wears a backdrop blur or a see-through fill of its own, unless a person turns Glass on
