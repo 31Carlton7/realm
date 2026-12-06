@@ -366,6 +366,14 @@ describe("the documents home", () => {
     expect(screen.queryByRole("button", { name: /to the next message/ })).toBeNull();
   });
 
+  it("keeps Open the Library beside its head when the Library's head also names the columns (#1091)", async () => {
+    // THE MUTANT: the button left as a cell of the column grid, where it wraps into the icon column.
+    await mount({ owned: false, artifacts: [art("a1", "lead", "notes/plan.md", 100)] });
+    const open = await screen.findByRole("button", { name: "Open the Library" });
+    expect(open.closest(".lib-h")).toHaveClass("cols");
+    expect(open.parentElement).toHaveClass("lbl");
+  });
+
   it("searches every list and the checkout's names, and Return opens the first", async () => {
     const { api } = await mount({
       artifacts: [art("a1", "lead", "notes/plan.md", 100), art("a4", "other", `${ROOT}/old.md`, 50)],

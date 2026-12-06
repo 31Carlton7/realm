@@ -395,12 +395,11 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     const n = count === null ? null : <span className="n">{count}</span>;
     return (
       <div className={cols ? "lib-h cols" : "lib-h"}>
-        {cols ? <span className="lbl">{title}{n}</span> : <>{title}{n}</>}
+        {cols ? <span className="lbl">{title}{n}{action}</span> : <>{title}{n}{action}</>}
         {cols && <>
           <span className="c">Made by</span>
           <span className={`c r${browse.sort === "modified" ? " on" : ""}`}>Modified{browse.sort === "modified" && <Icon name={browse.reversed ? "chevronUp" : "chevronDown"} size={12} />}</span>
         </>}
-        {action}
       </div>
     );
   };
