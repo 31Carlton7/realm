@@ -23,6 +23,8 @@ export interface CloudProvider {
   /** Changes a made machine to `spec`, for a provider that allows changes after create. The caller has
    *  already refused a change to anything that can only be chosen at create. */
   update?(providerRef: string, spec: CloudHostSpec): Promise<void>;
+  /** Whether the machine itself answers, for a provider whose control plane can say it is up first. */
+  answers?(providerRef: string): Promise<boolean>;
   start(providerRef: string): Promise<void>;
   pause(providerRef: string): Promise<void>;
   /** Deletes the machine and its disk, logins included. */

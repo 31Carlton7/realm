@@ -77,11 +77,7 @@ const STATES: Record<string, CloudHostState> = {
   DELETING: "destroying", FAILED: "failed",
 };
 
-type Sandbox = {
-  metadata: { name: string; url?: string; displayName?: string; labels?: Record<string, string> };
-  spec: { volumes?: { name: string }[] | null; runtime?: Record<string, unknown>; lifecycle?: Record<string, unknown> };
-  status?: string;
-};
+type Sandbox = { metadata: { name: string; url?: string }; spec: { volumes?: { name: string }[] | null }; status?: string };
 type Preview = { spec: { url?: string } };
 type PreviewToken = { spec: { token?: string; expiresAt?: string } };
 
@@ -114,24 +110,9 @@ export class BlaxelProvider implements CloudProvider {
       spec: { size: spec.diskGb * 1024, region: spec.region },
     });
     try {
-      const policies = expirationPolicies(o);
-      await this.api("POST", "/sandboxes", {
-        metadata: { name, ...naming(o) },
-        spec: {
-          region: spec.region,
-          runtime: {
-            image: o.image, memory: Number(spec.size), generation: "mk3",
-            ports: [
-              { name: "realm", target: BLAXEL_REALM_PORT, protocol: "HTTP" },
-              ...o.ports.map((p) => ({ name: `port-${p.target}`, target: p.target, protocol: p.protocol })),
-            ],
-            ...(o.envs.length > 0 && { envs: o.envs.map((e) => ({ name: e.name, value: e.value ?? "", secret: e.secret })) }),
-            ...(o.standbyGraceSeconds > 0 && { standbyGracePeriodSeconds: o.standbyGraceSeconds }),
-          },
-          ...(policies.length > 0 && { lifecycle: { expirationPolicies: policies } }),
-          volumes: [{ name: volume, mountPath: BLAXEL_HOME, readOnly: false }],
-        },
-      });
+      const made = sandboxBody(name, spec);
+      if (o.envs.length > 0) made.spec.runtime.envs = o.envs.map((e) => ({ name: e.name, value: e.value ?? "", secret: e.secret }));
+      await this.api("POST", "/sandboxes", made);
     } catch (e) {
       await this.forget(`/volumes/${volume}`);
       throw e;
@@ -147,21 +128,29 @@ export class BlaxelProvider implements CloudProvider {
 
   /**
    * Changes what Blaxel allows changing on a made sandbox: its memory, display name, labels and
-   * expiry. The rest of the sandbox is sent back as Blaxel answered it. A memory change restarts it.
+   * expiry. Blaxel's PUT replaces the whole spec (a field left out is emptied, the image included), so
+   * the sandbox is sent again in full, from Realm's own record of it and never from a read: Blaxel
+   * answers variable values as `****`, and adds its own fields (the sandbox API's port, the resolved
+   * image) back by itself. Variables are left out; Blaxel keeps the ones it has. A memory change
+   * restarts the sandbox.
    */
   async update(ref: string, spec: CloudHostSpec): Promise<void> {
-    const current = await this.sandbox(ref);
-    if (current === null) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
-    const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
-    await this.api("PUT", `/sandboxes/${ref}`, {
-      // An undefined display name is left out of the JSON, which clears it.
-      metadata: { ...current.metadata, displayName: undefined, ...naming(o) },
-      spec: {
-        ...current.spec,
-        runtime: { ...current.spec.runtime, memory: Number(spec.size) },
-        lifecycle: { ...current.spec.lifecycle, expirationPolicies: expirationPolicies(o) },
-      },
-    });
+    try {
+      await this.api("PUT", `/sandboxes/${ref}`, sandboxBody(ref, spec));
+    } catch (e) {
+      if (e instanceof Missing) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
+      throw e;
+    }
+  }
+
+  /** Whether the sandbox is back after a restart: Blaxel says it is deployed (or on standby, which the
+   *  call wakes) and the sandbox's own API answers. Right after a PUT the old sandbox still answers for
+   *  a few seconds while Blaxel says DEPLOYING, and after that Blaxel can say DEPLOYED before the
+   *  sandbox does, so neither alone will do. */
+  async answers(ref: string): Promise<boolean> {
+    const sandbox = await this.sandbox(ref);
+    if (!sandbox?.metadata.url || !(sandbox.status === "DEPLOYED" || sandbox.status === "STANDBY")) return false;
+    return (await this.sandboxApi(ref, sandbox)).answers();
   }
 
   async start(_ref: string): Promise<void> {}
@@ -169,10 +158,10 @@ export class BlaxelProvider implements CloudProvider {
   async pause(_ref: string): Promise<void> {}
 
   /** Deletes the sandbox, waits up to five minutes for Blaxel to stop listing it (a volume cannot go
-   *  while attached), then deletes its volume. */
+   *  while attached), then deletes its volumes, the one Realm made with it always among them. */
   async destroy(ref: string): Promise<void> {
     const sandbox = await this.sandbox(ref);
-    const volumes = sandbox?.spec.volumes?.map((v) => v.name) ?? [blaxelVolumeName(ref)];
+    const volumes = new Set([blaxelVolumeName(ref), ...(sandbox?.spec.volumes?.map((v) => v.name) ?? [])]);
     if (sandbox) await this.forget(`/sandboxes/${ref}`);
     for (let tries = 0; await this.sandbox(ref) !== null; tries++) {
       if (tries === 150) throw new CtlError("CLOUD_HOST_STILL_THERE", `Blaxel is still deleting ${ref}; its volume is kept until it is gone`);
@@ -213,8 +202,8 @@ export class BlaxelProvider implements CloudProvider {
   }
 
   /** The sandbox's own API (processes, files), reached through Blaxel with the user's sign-in. */
-  async sandboxApi(ref: string): Promise<SandboxApi> {
-    const sandbox = await this.sandbox(ref);
+  async sandboxApi(ref: string, read?: Sandbox): Promise<SandboxApi> {
+    const sandbox = read ?? await this.sandbox(ref);
     if (!sandbox?.metadata.url) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
     const { workspace, token } = await this.signIn();
     return new SandboxApi(sandbox.metadata.url, { authorization: `Bearer ${token}`, "x-blaxel-workspace": workspace }, this.http);
@@ -274,6 +263,15 @@ export class SandboxApi {
     await this.call("POST", "/process", { name: KEEP_AWAKE, command: "sleep infinity", keepAlive: true, timeout: 0 });
   }
 
+  /** Whether the sandbox's own API answers its process list within ten seconds. */
+  async answers(): Promise<boolean> {
+    try {
+      return (await this.http(`${this.base}/process`, { method: "GET", headers: this.headers, signal: AbortSignal.timeout(10_000) })).ok;
+    } catch {
+      return false;
+    }
+  }
+
   /** Lets the sandbox go to standby again. Releasing one not held is fine. */
   async releaseAwake(): Promise<void> {
     try {
@@ -319,6 +317,39 @@ function naming(o: BlaxelSandboxOptions): { labels: Record<string, string>; disp
 function expirationPolicies(o: BlaxelSandboxOptions): { type: string; value: string; action: "delete" }[] {
   const due: [string, string | null][] = [["ttl-max-age", o.maxAge], ["ttl-idle", o.idleDelete], ["date", o.deleteAt]];
   return due.filter((d): d is [string, string] => d[1] !== null).map(([type, value]) => ({ type, value, action: "delete" }));
+}
+
+type SandboxBody = {
+  metadata: { name: string; labels: Record<string, string>; displayName?: string };
+  spec: {
+    region: string;
+    runtime: { image: string; memory: number; generation: "mk3"; ports: { name: string; target: number; protocol: string }[];
+      envs?: { name: string; value: string; secret: boolean }[]; standbyGracePeriodSeconds?: number };
+    lifecycle?: { expirationPolicies: ReturnType<typeof expirationPolicies> };
+    volumes: { name: string; mountPath: string; readOnly: false }[];
+  };
+};
+
+/** The sandbox as Realm made it, variables aside. */
+function sandboxBody(name: string, spec: CloudHostSpec): SandboxBody {
+  const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
+  const policies = expirationPolicies(o);
+  return {
+    metadata: { name, ...naming(o) },
+    spec: {
+      region: spec.region,
+      runtime: {
+        image: o.image, memory: Number(spec.size), generation: "mk3",
+        ports: [
+          { name: "realm", target: BLAXEL_REALM_PORT, protocol: "HTTP" },
+          ...o.ports.map((p) => ({ name: `port-${p.target}`, target: p.target, protocol: p.protocol })),
+        ],
+        ...(o.standbyGraceSeconds > 0 && { standbyGracePeriodSeconds: o.standbyGraceSeconds }),
+      },
+      ...(policies.length > 0 && { lifecycle: { expirationPolicies: policies } }),
+      volumes: [{ name: blaxelVolumeName(name), mountPath: BLAXEL_HOME, readOnly: false }],
+    },
+  };
 }
 
 function previewEndpoint(preview: Preview): CloudHostEndpoint | null {

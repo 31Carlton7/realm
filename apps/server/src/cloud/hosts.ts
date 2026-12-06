@@ -58,6 +58,16 @@ export class CloudHostService {
     return this.store.get(id)!;
   }
 
+  /** Whether the machine itself answers, for the Restarting state after a sandbox's memory changes. A
+   *  provider whose control plane is the whole story says yes. */
+  async answers(id: string): Promise<boolean> {
+    const host = this.store.get(id);
+    if (!host) throw new NotFoundError("cloud host", id);
+    if (host.providerRef === null) throw new CtlError("CLOUD_HOST_GONE", `${host.name} was never made`);
+    const p = this.providers.get(host.provider);
+    return p.answers ? p.answers(host.providerRef) : true;
+  }
+
   /** Deletes the machine and its disk. The row goes only once the provider says the machine is gone. */
   async remove(id: string): Promise<void> {
     const host = this.store.get(id);

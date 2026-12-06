@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DEFAULT_CLOUD_HOST_SPECS, PAGE_REF_IDS, type CloudStatus } from "@realm/contracts";
 import { afterEach } from "vitest";
 import { SettingsPage } from "./SettingsPage";
@@ -150,13 +150,53 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(sheet.getByText(/Made with blaxel\/base-image:latest in us-pdx-1, with a 50 GB volume/)).toBeInTheDocument();
     expect(sheet.queryByRole("combobox", { name: "Region" })).toBeNull();
     expect(sheet.queryByRole("combobox", { name: "Image" })).toBeNull();
+    expect(sheet.getByText("Memory · Restarts the sandbox")).toBeInTheDocument();
     fireEvent.change(sheet.getByRole("combobox", { name: "Memory" }), { target: { value: "16384" } });
-    expect(sheet.getByText(/Blaxel restarts the sandbox to change its memory/)).toBeInTheDocument();
+    expect(sheet.getByText(/Running processes stop, a turn included/)).toBeInTheDocument();
     fireEvent.change(sheet.getByRole("combobox", { name: "Delete when idle for" }), { target: { value: "1d" } });
     expect(sheet.getByText(/Its volume stays until you remove the machine here/)).toBeInTheDocument();
     fireEvent.click(sheet.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.calls).toContain("cloudUpdateHost:01J00000000000000000000001"));
     expect(store.getState().cloud!.hosts[0]!.spec).toMatchObject({ size: "16384", blaxel: { idleDelete: "1d", maxAge: null } });
+  });
+
+  it("shows a sandbox Restarting after its memory changes, with no Settings until it answers", async () => {
+    const { api } = await devices();
+    api.cloudHostAnswers = () => new Promise(() => {});
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add sandbox" }));
+    await machines().findByText("realm-host1");
+    fireEvent.click(machines().getByRole("button", { name: "Settings for realm-host1" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Memory" }), { target: { value: "16384" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await machines().findByText("Restarting")).toBeInTheDocument();
+    expect(machines().queryByRole("button", { name: "Settings for realm-host1" })).toBeNull();
+  });
+
+  it("does not restart a sandbox whose memory stayed the same", async () => {
+    const { store } = await devices();
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add sandbox" }));
+    await machines().findByText("realm-host1");
+    fireEvent.click(machines().getByRole("button", { name: "Settings for realm-host1" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Delete when idle for" }), { target: { value: "1d" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(store.getState().cloud!.hosts[0]!.spec.blaxel).toMatchObject({ idleDelete: "1d" }));
+    expect(store.getState().cloudRestarts).toEqual({});
+    expect(machines().queryByText("Restarting")).toBeNull();
+  });
+
+  it("says a sandbox that never answered did not, and checks again on request", async () => {
+    const { api, store } = await devices();
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add sandbox" }));
+    await machines().findByText("realm-host1");
+    const id = store.getState().cloud!.hosts[0]!.id;
+    api.cloudHostAnswers = () => new Promise(() => {});
+    act(() => store.setState({ cloudRestarts: { [id]: "unreachable" } }));
+    expect(machines().getByText("Didn't answer within 5 minutes of restarting.")).toBeInTheDocument();
+    fireEvent.click(machines().getByRole("button", { name: "Check again" }));
+    expect(await machines().findByText("Restarting")).toBeInTheDocument();
   });
 
   it("offers no Settings on a Google Cloud machine, which cannot change after it is made", async () => {

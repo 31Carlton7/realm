@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ConfirmSheet } from "../../components/ConfirmSheet";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
-import { useApp } from "../../state/store";
+import { CLOUD_RESTART_LIMIT_MS, useApp } from "../../state/store";
 import { BlaxelSandboxSheet } from "./BlaxelSandboxSheet";
 import { cloudAddCopy, sizeWord, type CloudAddProvider } from "./cloud-add";
 import { DisconnectCloudSheet } from "./CloudDisconnect";
@@ -36,6 +36,8 @@ export function CloudMachinesSection() {
   const addCloudHost = useApp((s) => s.addCloudHost);
   const updateCloudHost = useApp((s) => s.updateCloudHost);
   const removeCloudHost = useApp((s) => s.removeCloudHost);
+  const restarts = useApp((s) => s.cloudRestarts);
+  const awaitCloudRestart = useApp((s) => s.awaitCloudRestart);
   const disconnectCloud = useApp((s) => s.disconnectCloud);
   const run = useApp((s) => s.run);
   const [adding, setAdding] = useState<CloudAddProvider | null>(null);
@@ -174,9 +176,18 @@ export function CloudMachinesSection() {
             <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK[h.provider]} size={16} colored /></span>
             <div className="settings-row-main">
               <span className="settings-row-name">{h.name}</span>
-              <span className="settings-row-desc">{sizeWord(h.spec)} · {h.region} · {h.provider === "blaxel" && h.lastState === "paused" ? "Asleep" : STATE_WORD[h.lastState]}</span>
+              {restarts[h.id] === "unreachable" ? (
+                <span className="settings-row-desc cloud-restart-problem"><Icon name="alert" size={12} />Didn't answer within {CLOUD_RESTART_LIMIT_MS / 60_000} minutes of restarting.</span>
+              ) : (
+                <span className="settings-row-desc">{sizeWord(h.spec)} · {h.region} · {restarts[h.id] === "restarting"
+                  ? <span className="cloud-restarting"><Spinner size={10} />Restarting</span>
+                  : h.provider === "blaxel" && h.lastState === "paused" ? "Asleep" : STATE_WORD[h.lastState]}</span>
+              )}
             </div>
-            {h.provider === "blaxel" && h.providerRef !== null && (
+            {restarts[h.id] === "unreachable" && (
+              <button type="button" className="btn-quiet" onClick={() => void awaitCloudRestart(h.id)}>Check again</button>
+            )}
+            {h.provider === "blaxel" && h.providerRef !== null && restarts[h.id] === undefined && (
               <button type="button" className="btn-quiet" aria-label={`Settings for ${h.name}`} disabled={busy !== null}
                 onClick={() => setEditing(h)}>
                 {busy === `update-${h.id}` ? "Saving…" : "Settings"}

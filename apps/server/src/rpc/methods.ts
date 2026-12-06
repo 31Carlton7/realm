@@ -1385,6 +1385,7 @@ export function registerMethods(d: Deps): void {
   reg("cloud.gcp.choose", (p) => d.cloud.chooseGcp(p.billingAccount, p.project));
   reg("cloud.hosts.add", (p) => d.cloud.add(p.provider, p.spaceId, p.spec));
   reg("cloud.hosts.update", (p) => d.cloud.update(p.id, p.spec));
+  reg("cloud.hosts.answers", (p) => d.cloud.answers(p.id));
   reg("cloud.hosts.remove", (p) => d.cloud.remove(p.id));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());

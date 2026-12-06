@@ -475,6 +475,7 @@ export type Api = TeammatesApi & {
   cloudChooseGcp(billingAccount: string, project: string | null): Promise<CloudStatus>;
   cloudAddHost(provider: "gcp" | "aws" | "blaxel", spaceId: string | null, spec?: CloudHostSpec): Promise<CloudStatus>;
   cloudUpdateHost(id: string, spec: CloudHostSpec): Promise<CloudStatus>;
+  cloudHostAnswers(id: string): Promise<{ answers: boolean }>;
   cloudRemoveHost(id: string): Promise<CloudStatus>;
   /** Deletes Realm's own Keychain key for the provider; the CLI sign-ins stay. */
   cloudDisconnect(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
@@ -2519,6 +2520,10 @@ export type AppState = TeammatesSlice & {
   chooseGcp(billingAccount: string, project: string | null): Promise<void>;
   addCloudHost(provider: "gcp" | "aws" | "blaxel", spec?: CloudHostSpec): Promise<void>;
   updateCloudHost(id: string, spec: CloudHostSpec): Promise<void>;
+  /** Machines restarting after a memory change, until the machine itself answers, and those that did
+   *  not answer within CLOUD_RESTART_LIMIT_MS. */
+  cloudRestarts: Record<string, "restarting" | "unreachable">;
+  awaitCloudRestart(id: string): Promise<void>;
   removeCloudHost(id: string): Promise<void>;
   disconnectCloud(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
   installLaya(): Promise<void>;
@@ -3777,6 +3782,11 @@ export function whenBooted(store: StoreApi<AppState>): Promise<void> {
     const off = store.subscribe((s) => { if (s.booted) { off(); resolve(); } });
   });
 }
+
+/** How long a Blaxel sandbox gets to answer after a memory change before Settings says it did not. One
+ *  answered about 4 s after the change (Dec 6 2026). */
+export const CLOUD_RESTART_LIMIT_MS = 5 * 60_000;
+export const CLOUD_RESTART_POLL_MS = 3_000;
 
 export function createAppStore(api: Api): StoreApi<AppState> {
   return createStore<AppState>((set, get, storeApi) => {
@@ -5283,7 +5293,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       keybindings: DEFAULT_KEYBINDINGS, paletteOpen: false, paletteMode: "all", documentsAsk: null, peek: null, spacesOpen: false, lastSpaceByProfile: {}, sheet: null, browserRects: [], modalLayers: 0, browserActions: {}, browserDriving: {}, terminalDriving: {}, machineState: {}, simulatorState: {}, goals: {}, machineGrab: {}, machineImageProgress: {}, machineScale: {},
       failover: null,
       laya: null,
-      cloud: null,
+      cloud: null, cloudRestarts: {},
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
       sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
@@ -7548,7 +7558,24 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           await get().loadHosts().catch(() => {});
         }
       },
-      async updateCloudHost(id, spec) { set({ cloud: await api.cloudUpdateHost(id, spec) }); },
+      async updateCloudHost(id, spec) {
+        const was = get().cloud?.hosts.find((h) => h.id === id)?.spec.size;
+        set({ cloud: await api.cloudUpdateHost(id, spec) });
+        if (was !== undefined && was !== spec.size) void get().awaitCloudRestart(id);
+      },
+      async awaitCloudRestart(id) {
+        const setRestart = (to: "restarting" | "unreachable" | null) => set((s) => {
+          const { [id]: _, ...rest } = s.cloudRestarts;
+          return { cloudRestarts: to === null ? rest : { ...rest, [id]: to } };
+        });
+        setRestart("restarting");
+        for (const until = Date.now() + CLOUD_RESTART_LIMIT_MS; Date.now() < until;) {
+          await new Promise((r) => setTimeout(r, CLOUD_RESTART_POLL_MS));
+          if (!get().cloud?.hosts.some((h) => h.id === id)) return setRestart(null);
+          if (await api.cloudHostAnswers(id).then((r) => r.answers, () => false)) return setRestart(null);
+        }
+        setRestart("unreachable");
+      },
       async removeCloudHost(id) {
         try {
           set({ cloud: await api.cloudRemoveHost(id) });

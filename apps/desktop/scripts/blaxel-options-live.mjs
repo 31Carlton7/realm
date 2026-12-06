@@ -6,14 +6,18 @@
  *
  * The built app boots quietly on a scratch REALM_HOME. The Blaxel workspace comes from BL_WORKSPACE and
  * `gcloud` on the PATH is a stand-in, so Settings reads no real sign-in. Nothing here presses Add
- * sandbox or Save, so no request is ever sent to Blaxel: the made sandbox is a row written into the
+ * sandbox, and the one Save is answered in the page (`cloud.hosts.update` and `cloud.hosts.answers`
+ * never leave it), so no request is ever sent to Blaxel: the made sandbox is a row written into the
  * scratch DB.
  *
  *   add        Add a sandbox: region, memory and volume, the price, More options folded.
  *   add-more   More options open, with a port, a secret variable and an expiry filled in.
  *   picker     the same sheet from the machine chip's Add a computer.
- *   settings   a made sandbox's Settings: only what Blaxel allows changing, a memory change and an
- *              idle expiry chosen, each with the line saying what it does.
+ *   settings   a made sandbox's Settings: only what Blaxel allows changing, memory labelled as
+ *              restarting the sandbox, a memory change and an idle expiry chosen, each with the line
+ *              saying what it does.
+ *   restarting the sandbox's row after that Save, Restarting until the sandbox answers, which here
+ *              it never does.
  *
  * Every capture is taken dark and light, into LIVE_OUT.
  */
@@ -110,12 +114,12 @@ async function flatten() {
   await page().send("Emulation.setDefaultBackgroundColorOverride", { color: { r, g, b, a: 1 } });
 }
 
-const DIALOG_BOX = `(() => { const n = ${DIALOG}; if (!n) return null; const b = n.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })()`;
+const box = (find) => `(() => { const n = ${find}; if (!n) return null; const b = n.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })()`;
 
-async function shoot(name) {
+async function shoot(name, find = DIALOG) {
   await flatten();
-  let r = await evalIn(DIALOG_BOX);
-  for (let i = 0; i < 20; i++) { await sleep(150); const again = await evalIn(DIALOG_BOX); if (js(again) === js(r)) break; r = again; }
+  let r = await evalIn(box(find));
+  for (let i = 0; i < 20; i++) { await sleep(150); const again = await evalIn(box(find)); if (js(again) === js(r)) break; r = again; }
   if (!r) throw new Error(`nothing to capture for ${name}`);
   const pad = 20;
   const file = path.join(OUT, `${name}.png`);
@@ -229,6 +233,7 @@ try {
     await until(() => evalIn(`!!${DIALOG} && ${DIALOG}.textContent.includes("realm-stub-host settings")`), 5_000, "the settings sheet");
     if (theme === "dark") {
       const text = await dialogText();
+      check("memory says it restarts the sandbox", text.includes("Memory · Restarts the sandbox"), text);
       check("it names what was fixed at create", text.includes("Made with blaxel/py-app:latest in eu-lon-1, with a 50 GB volume."), text);
       check("it offers no region, volume, image, ports or variables", await evalIn(`!${field("Region")} && !${field("Volume size, GB")} && !${field("Image")} && !${DIALOG}.querySelector('[aria-label="Ports"]')`));
       check("it starts from the sandbox's own name and labels", js(await evalIn(`[${field("Name in Blaxel")}.value, ${field("Labels")}.value]`)) === js(["Data jobs", "team=data"]));
@@ -238,10 +243,42 @@ try {
     await sleep(300);
     if (theme === "dark") {
       const text = await dialogText();
-      check("a memory change says it restarts the sandbox", text.includes("Blaxel restarts the sandbox to change its memory."), text);
+      check("a memory change says what stops and what stays", text.includes("Running processes stop, a turn included. Files on its volume stay."), text);
     }
     await shoot(`settings-${theme}`);
     await closeDialog();
+  }
+
+  // restarting: Save goes out as cloud.hosts.update, answered here with the changed sandbox, and every
+  // cloud.hosts.answers after it says no, so the row stays Restarting.
+  const status = await api.call("cloud.status", {});
+  const changed = { ...status, hosts: status.hosts.map((h) => ({ ...h, spec: { ...h.spec, size: "16384" } })) };
+  await evalIn(`(() => {
+    window.__stubbed = [];
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (frame) {
+      const msg = JSON.parse(frame);
+      if (msg.method !== "cloud.hosts.update" && msg.method !== "cloud.hosts.answers") return send.call(this, frame);
+      window.__stubbed.push(msg.method);
+      const result = msg.method === "cloud.hosts.update" ? ${js(changed)} : { answers: false };
+      setTimeout(() => this.onmessage?.(new MessageEvent("message", { data: JSON.stringify({ id: msg.id, ok: true, result }) })), 50);
+    };
+    return true;
+  })()`);
+  const MACHINES = `document.querySelector('[aria-label="Cloud machines"]')`;
+  await evalIn(`${button(MACHINES, "Settings for realm-stub-host")}.click()`);
+  await until(() => evalIn(`!!${DIALOG}`), 5_000, "the settings sheet");
+  await setField("Memory", "16384");
+  await sleep(200);
+  await evalIn(`${button(DIALOG, "Save")}.click()`);
+  await until(() => evalIn(`!${DIALOG} && ${MACHINES}.textContent.includes("Restarting")`), 10_000, "the row Restarting");
+  await until(() => evalIn(`window.__stubbed.includes("cloud.hosts.answers")`), 10_000, "a readiness check");
+  check("the row says Restarting and offers no Settings while it restarts",
+    await evalIn(`${MACHINES}.textContent.includes("16 GB") && !${button(MACHINES, "Settings for realm-stub-host")}`), await evalIn(`${MACHINES}.textContent`));
+  for (const theme of ["dark", "light"]) {
+    await setTheme(theme);
+    check(`still Restarting in ${theme}`, await evalIn(`${MACHINES}.textContent.includes("Restarting")`));
+    await shoot(`restarting-${theme}`, MACHINES);
   }
 
   // picker
@@ -270,7 +307,8 @@ try {
     await escape();
     await until(() => evalIn(`!document.querySelector('[role="dialog"]')`), 5_000, "the sheet closed");
   }
-  check("no sandbox was made or changed", (await api.call("cloud.status", {})).hosts.length === 1);
+  const after = (await api.call("cloud.status", {})).hosts;
+  check("no sandbox was made or changed", after.length === 1 && after[0].spec.size === "8192", after.map((h) => h.spec.size));
 } catch (err) {
   process.exitCode = 1;
   console.error(err);

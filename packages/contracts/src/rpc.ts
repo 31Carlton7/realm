@@ -2201,12 +2201,15 @@ export const Methods = {
    * workspace bl is signed in to; nothing it calls costs anything. `cloud.hosts.add` makes a billed
    * machine of `spec`, or of the default shape without one, and `cloud.hosts.remove` deletes one and
    * its disk or volume: each is only ever the user's own click. `cloud.hosts.update` changes what a
-   * Blaxel sandbox allows changing after create and refuses the rest.
+   * Blaxel sandbox allows changing after create and refuses the rest. `cloud.hosts.answers` asks the
+   * machine itself, not its provider's control plane, whether it is up: a sandbox whose memory changed
+   * restarts, and Settings shows it Restarting until this says yes.
    */
   "cloud.status": { params: z.object({}), result: CloudStatusSchema },
   "cloud.gcp.choose": { params: z.object({ billingAccount: z.string().min(1), project: z.string().min(1).nullable() }), result: CloudStatusSchema },
   "cloud.hosts.add": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), spaceId: IdSchema.nullable(), spec: CloudHostSpecSchema.optional() }), result: CloudStatusSchema },
   "cloud.hosts.update": { params: z.object({ id: IdSchema, spec: CloudHostSpecSchema }), result: CloudStatusSchema },
+  "cloud.hosts.answers": { params: z.object({ id: IdSchema }), result: z.object({ answers: z.boolean() }) },
   "cloud.hosts.remove": { params: z.object({ id: IdSchema }), result: CloudStatusSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },

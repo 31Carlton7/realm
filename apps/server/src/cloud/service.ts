@@ -52,6 +52,10 @@ export class CloudService {
     return this.status();
   }
 
+  async answers(id: string): Promise<{ answers: boolean }> {
+    return { answers: await this.d.hosts.answers(id) };
+  }
+
   async remove(id: string): Promise<CloudStatus> {
     await this.d.hosts.remove(id);
     return this.status();

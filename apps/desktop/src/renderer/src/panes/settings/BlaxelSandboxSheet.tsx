@@ -131,7 +131,7 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
     </>
   );
   const memory = (
-    <label className="field"><span>Memory</span>
+    <label className="field"><span>{made ? "Memory · Restarts the sandbox" : "Memory"}</span>
       <select aria-label="Memory" value={d.memory} onChange={(e) => set({ memory: e.target.value })}>
         {!(BLAXEL_MEMORY_MB as readonly number[]).includes(Number(d.memory)) && <option value={d.memory}>{memoryWord(Number(d.memory))}</option>}
         {BLAXEL_MEMORY_MB.map((mb) => <option key={mb} value={String(mb)}>{memoryWord(mb)}</option>)}
@@ -151,7 +151,7 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
           <>
             <p className="sheet-lede">Made with {d.image === OTHER_IMAGE ? d.customImage : d.image} in {base.region}, with a {base.diskGb} GB volume. Those, its ports and its variables are chosen only when a sandbox is made.</p>
             {memory}
-            {d.memory !== base.size && <p className="blaxel-note">Blaxel restarts the sandbox to change its memory. A turn running on it stops.</p>}
+            {d.memory !== base.size && <p className="blaxel-note">Running processes stop, a turn included. Files on its volume stay.</p>}
             {naming}
             {expiry}
           </>

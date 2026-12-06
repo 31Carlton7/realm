@@ -1685,6 +1685,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       data.cloud = { ...data.cloud, hosts: data.cloud.hosts.map((h) => (h.id === id ? { ...h, spec } : h)) };
       return data.cloud;
     },
+    cloudHostAnswers: async (id) => { calls.push(`cloudHostAnswers:${id}`); return { answers: true }; },
     cloudRemoveHost: async (id) => {
       calls.push(`cloudRemoveHost:${id}`);
       data.cloud = { ...data.cloud, hosts: data.cloud.hosts.filter((h) => h.id !== id) };

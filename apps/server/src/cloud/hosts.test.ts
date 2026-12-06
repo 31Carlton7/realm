@@ -112,6 +112,17 @@ describe("CloudHostService", () => {
     expect(blaxel.calls.filter((c) => c.startsWith("update"))).toEqual([]);
   });
 
+  it("asks the provider whether the machine itself answers, and takes a provider that cannot tell for yes", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    const { hosts } = setup(undefined, blaxel);
+    const made = await hosts.add("blaxel", null, SANDBOX);
+    expect(await hosts.answers(made.id)).toBe(true);
+    const asked: string[] = [];
+    Object.assign(blaxel, { answers: async (ref: string) => { asked.push(ref); return false; } });
+    expect(await hosts.answers(made.id)).toBe(false);
+    expect(asked).toEqual([made.providerRef]);
+  });
+
   it("refuses to change a VM after it is made", async () => {
     const { hosts } = setup();
     const made = await hosts.add("gcp", null);

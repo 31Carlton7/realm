@@ -188,6 +188,7 @@ export const liveApi = (): Api => ({
   cloudChooseGcp: (billingAccount, project) => rpc().call("cloud.gcp.choose", { billingAccount, project }),
   cloudAddHost: (provider, spaceId, spec) => rpc().call("cloud.hosts.add", { provider, spaceId, spec }),
   cloudUpdateHost: (id, spec) => rpc().call("cloud.hosts.update", { id, spec }),
+  cloudHostAnswers: (id) => rpc().call("cloud.hosts.answers", { id }),
   cloudRemoveHost: (id) => rpc().call("cloud.hosts.remove", { id }),
   cloudDisconnect: async (provider) => { await rpc().call("cloud.disconnect", { provider }); },
   layaStatus: () => rpc().call("laya.status", {}),

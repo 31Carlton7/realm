@@ -132,3 +132,6 @@
 .blaxel-secret { display: flex; align-items: center; gap: 4px; flex: none; font-size: var(--t-small); color: var(--ink-2); }
 .blaxel-note { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .blaxel-note[data-tone="danger"] { color: var(--red); }
+.cloud-restarting { display: inline-flex; align-items: center; gap: var(--sp-1); vertical-align: bottom; }
+.cloud-restart-problem { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ink); }
+.cloud-restart-problem svg { flex: none; color: var(--orange); }
