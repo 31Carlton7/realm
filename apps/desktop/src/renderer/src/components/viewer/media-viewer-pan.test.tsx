@@ -128,9 +128,13 @@ describe("the middle button pans the picture", () => {
     expect(canvas()).toHaveAttribute("data-drawing");
   });
 
-  it("lets go when the pointer capture is lost, and a move after that pans nothing", async () => {
+  it("holds the pointer at fit, lets go when the capture is lost, and a move after that pans nothing", async () => {
     await open();
+    const capture = vi.fn();
+    canvas().setPointerCapture = capture;
     pointer(frame(), "pointerdown", 1, 400, 300);
+    // THE MUTANT: capturing only `if (pans)` loses the drag at fit the moment the pointer leaves the canvas.
+    expect(capture).toHaveBeenCalledTimes(1);
     pointer(frame(), "pointermove", 1, 420, 310);
     const held = at();
     fireEvent(canvas(), new MouseEvent("lostpointercapture", { bubbles: true }));
