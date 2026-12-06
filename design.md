@@ -459,7 +459,10 @@ Rules:
   owner, 12-04: "small dividers between the pane upper strips"). The side panel's tabs are in the row
   itself, beside the window's toggles, and what the tab shows (a document's head, a page's toolbar)
   starts right under the rim; a row of tabs of their own under the strip was a row of chrome paid
-  for twice. A pane in a rounded
+  for twice. Documents is the one tab with a second row, because what it holds is many: its tab
+  names the pane, and the open files are a row of tabs under the strip, as a page's toolbar sits
+  under its tab (the owner, 12-05). Laid into the strip beside the panel's own tabs, the files read
+  as peers of a browser and a terminal, and he asked for the row back. A pane in a rounded
   corner rounds its content to it; a native view there still draws square. Move the CHROME a step,
   not the sheet: the grounds are the ones the translucency controls are calibrated on. The rim is
   the rung lighter than both sides of it, as Codex's is (chrome 60, sheet 47, rim 65, measured).
@@ -2006,6 +2009,11 @@ state change.
   leave to taste: an image decodes in process, and everything else goes out to the platform's
   preview generator — one child process per tile, sixty per page of a grid. A deliberately opened
   preview may ask for anything; a list that scrolls may not.
+- A picture opened in the side panel is the viewer's own stage, not a lesser picture of it: the
+  dotted canvas, the zoom, the middle-button pan and the markup tools, read-only or not, whichever
+  list opened it (the owner, 12-05: "the experiences need to be the same"). There the stage keeps its
+  marks itself and answers its keys only once a press has put the keyboard in it, since the panel
+  shares the window with a prompter.
 - A file being looked at has its session's prompter under it. One viewer shows every file the app
   shows — a message's picture, a prompter's chip, a Library tile, the documents home — and a question
   asked there is a turn of the session the file came from, carrying the file, because that agent knows

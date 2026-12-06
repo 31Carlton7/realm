@@ -92,7 +92,7 @@
   opacity: 1; }
 .video-scrub-hoverline { position: absolute; top: 4px; width: 2px; height: 8px; border-radius: var(--r-pill); background: oklch(from var(--on-media) l c h / .7); pointer-events: none; }
 .video-scrub-hover { position: absolute; bottom: 20px; translate: -50% 0; min-width: 44px; height: 20px; display: grid; place-items: center; border-radius: var(--r-xs); corner-shape: var(--corner-sm);
-  color: var(--on-media); background: oklch(from var(--scrim) l c h / .6); backdrop-filter: blur(12px); font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+  color: var(--on-media); background: oklch(from var(--scrim) l c h / 1); font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 /* A narrow frame keeps play, mute, the time and full screen; speed, loop, picture in picture and the
    volume track fold away (their keys still work), and a tiny one drops the speed too. */
 .video-player[data-size] :is(.video-volume, .video-loop, .video-pip, .video-copy-note) { display: none; }
@@ -163,7 +163,9 @@ body[data-media-viewer] .window-lead { z-index: var(--z-media-viewer-chrome); }
 .media-viewer-crumb-tile { flex: none; display: grid; place-items: center; width: 18px; height: 18px; color: var(--on-media); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 /* The window's top row, as every page's bar is: it moves the window, past the traffic lights, and its
    controls opt out of the drag. */
-.media-viewer-head { flex: none; display: flex; align-items: center; gap: 8px; height: 52px;
+/* Opaque, on the canvas the picture stands on, so the head and the stage read as one sheet and nothing
+   of the window shows through the row (the owner, 12-05: no transparent surfaces for now). */
+.media-viewer-head { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; background: var(--canvas);
   padding: 0 12px; user-select: none; -webkit-user-select: none; -webkit-app-region: drag; }
 .media-viewer-head button { -webkit-app-region: no-drag; }
 /* The name is the one item of unbounded length in the row, so it alone yields; the count and the
@@ -252,15 +254,11 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-img { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-select: none;
   outline: 1px solid var(--picture-outline); outline-offset: -1px; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 /* The zoom, a small pill under the picture — Codex's tool strip, holding the one tool a viewer owes
-   every picture. The readout is the way between fit and actual size. It rests on the ground beside
-   the file rather than floating over it, so it takes the card's edge and lift: the overlay's long
-   shadow reached up onto a page of a PDF as a grey smudge across its foot. */
+   every picture. The readout is the way between fit and actual size. It floats over the canvas, so it
+   is a popover's face and lift: opaque, with no blur and no lit rim (the owner, 12-05: no glass on a
+   control). */
 .media-viewer-tools { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 4px;
-  background: color-mix(in srgb, var(--canvas) 62%, transparent); backdrop-filter: blur(24px) saturate(1.6);
-  box-shadow: var(--shadow-glassbar); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
-:root[data-mode="light"] .media-viewer-tools { background: color-mix(in srgb, var(--canvas) 78%, transparent); box-shadow: var(--shadow-glassbar-light); }
-:root { --shadow-glassbar: inset 0 0 0 0.5px oklch(from var(--on-media) l c h / .10), var(--shadow-float);
-  --shadow-glassbar-light: inset 0 0 0 0.5px oklch(from var(--scrim) l c h / .06), var(--shadow-float); }
+  background: var(--canvas); box-shadow: var(--shadow-float); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .media-viewer-tools .icon-btn { color: var(--ink); }
 .media-viewer-zoom { min-width: 48px; height: 28px; padding: 0; border: none; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: none;
   font-size: var(--t-small); line-height: var(--t-small-line); font-variant-numeric: tabular-nums; color: var(--ink);
@@ -337,8 +335,8 @@ span.media-viewer-from { align-self: center; }
    over that surface's prompter (30-image-viewer): the question, how the turn is going, the answer. */
 /* One column no wider than the card: an implicit column is as wide as its widest unbreakable line, so a
    long question on its one ellipsised row pushed the answer and the card past the window's right edge. */
-.answer-band { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 6px; padding: 10px 12px 10px 16px; background: var(--prompter-fill);
-  box-shadow: var(--shadow-raised); backdrop-filter: blur(24px) saturate(1.4); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.answer-band { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 6px; padding: 10px 12px 10px 16px; background: var(--canvas);
+  box-shadow: var(--shadow-raised); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
 .answer-band-ask { display: flex; align-items: center; gap: 8px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .answer-band-ask-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .answer-band-you { flex: none; width: 16px; height: 16px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--fill-3); color: var(--ink-2);
@@ -359,8 +357,7 @@ span.media-viewer-from { align-self: center; }
   --fade-top-h: 12px; --fade-h: 24px; }
 .answer-band-note { padding-left: 24px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 /* The foot under the prompter: the target, a control that says where the words go and changes it. */
-/* Under the prompter, over the canvas: what the next message does, on the zoom bar's glass so it
-   reads over a picture zoomed in under it. */
+/* Under the prompter, over the canvas: what the next message does. */
 .media-viewer-foot { position: relative; display: flex; align-items: center; gap: 4px; max-width: 100%; margin: 0 auto max(10px, env(safe-area-inset-bottom)); }
 .media-viewer-target { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border: none; background: none; white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }

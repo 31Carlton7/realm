@@ -277,17 +277,21 @@ describe("the documents home", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("opens a picture in the media viewer even inside the checkout, asked about in this session", async () => {
-    /* Media is looked at in the viewer, with the session's prompter under it — a tab of Quick Look's
-       render of a screenshot was the one way a picture opened without it. The pane is still a click
-       away on the viewer's own bar. THE MUTANT: let a picture take the tab branch with the rest. */
-    const { api, store } = await mount({ artifacts: [art("a4", "lead", "shots/hero.png", 300)] });
+  it("opens a picture here, as a tab on the viewer's stage, inside the checkout or out of it", async () => {
+    /* The owner, 12-05: the same picture from this list as from a session's, inside the right pane.
+       THE MUTANT: the old exclusion back in `opensHere` sends a picture to the window viewer instead. */
+    const { api, store } = await mount({ artifacts: [art("a4", "lead", "shots/hero.png", 300), art("a5", "lead", "/Users/ada/Realm/library/shot.png", 200)] });
     await screen.findByRole("region", { name: "This session" });
     fireEvent.click(rowFor("hero.png"));
-    expect(await screen.findByRole("dialog", { name: "hero.png" })).toBeTruthy();
-    expect(store.getState().viewer).toMatchObject({ sessionId: "lead", files: [{ path: `${ROOT}/shots/hero.png`, inPane: true }] });
-    expect(screen.getByRole("button", { name: "Open in the documents pane" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: /^hero/ })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(document.querySelector(".documents-editor .media-viewer-stage")).not.toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(store.getState().viewer).toBeNull();
     expect(api.calls.some((c) => c.startsWith("readDocument:"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    fireEvent.click(await waitFor(() => { const row = rowFor("shot.png"); if (!row) throw new Error("no row"); return row; }));
+    expect(await screen.findByRole("tab", { name: /^shot/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("adds a file to the next message to the session, and takes it back out", async () => {
@@ -503,21 +507,25 @@ describe("the documents home as a grid", () => {
     expect(document.querySelector(".li")).toBeNull();
   });
 
-  it("opens from a card what its row opens: a document as the pane's tab, a picture in the viewer", async () => {
+  it("opens from a card what its row opens: a document and a picture as the pane's tabs, a video in the viewer", async () => {
     /* One file, one way in, whichever view shows it. THE MUTANT: the card's click wired to something
-       other than the row's `open` — the viewer for everything, or the tab for a picture. */
+       other than the row's `open` — the viewer for everything, or the tab for a video. */
     const { api, store } = await mount({
-      artifacts: [art("a1", "lead", "notes/plan.md", 100), art("a4", "lead", "shots/hero.png", 300)],
+      artifacts: [art("a1", "lead", "notes/plan.md", 100), art("a4", "lead", "shots/hero.png", 300), art("a6", "lead", "shots/clip.mp4", 200)],
       files: { "notes/plan.md": "# Plan\n" }, settings: { "ui.documentsView": "grid" },
     });
-    expect(await cardsIn("This session")).toEqual(["hero.png", "plan.md"]);
-    fireEvent.click(cardFor("hero.png"));
-    expect(await screen.findByRole("dialog", { name: "hero.png" })).toBeTruthy();
-    expect(store.getState().viewer).toMatchObject({ sessionId: "lead", files: [{ path: `${ROOT}/shots/hero.png`, inPane: true }] });
+    expect(await cardsIn("This session")).toEqual(["hero.png", "clip.mp4", "plan.md"]);
+    fireEvent.click(cardFor("clip.mp4"));
+    expect(await screen.findByRole("dialog", { name: "clip.mp4" })).toBeTruthy();
+    expect(store.getState().viewer).toMatchObject({ sessionId: "lead", files: [{ path: `${ROOT}/shots/clip.mp4`, inPane: true }] });
     act(() => store.getState().closeViewer());
     fireEvent.click(cardFor("plan.md"));
     await waitFor(() => expect(api.calls).toContain("readDocument:docs1:notes/plan.md"));
     expect(await screen.findByRole("tab", { name: /^plan/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    fireEvent.click(await waitFor(() => { const card = cardFor("hero.png"); if (!card) throw new Error("no card"); return card; }));
+    expect(await screen.findByRole("tab", { name: /^hero/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("walks the cards with the arrow keys, and goes up from the first row to the search", async () => {

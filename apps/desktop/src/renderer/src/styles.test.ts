@@ -6273,14 +6273,6 @@ describe("dictation in the prompter", () => {
   });
 });
 
-describe("a picture in the Documents pane", () => {
-  it("sits in the middle of the pane, and a tall one still starts at its own top", () => {
-    // THE MUTANTS: no centring, which leaves a short picture against the top with the space under
-    // it; a plain `center`, which cuts the top off a picture taller than the pane.
-    expect(bodiesFor(".ql-view[data-picture]").join(" ")).toContain("justify-content: safe center");
-  });
-});
-
 describe("ink over a picture behind the chat", () => {
   it("moves quiet text and links toward body ink over processed wallpapers in both faces", () => {
     // THE mutants: the move left to one face (a dark theme whose link sits near 4.5:1 keeps no picture),

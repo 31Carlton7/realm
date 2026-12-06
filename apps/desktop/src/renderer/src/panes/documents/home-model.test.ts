@@ -51,8 +51,13 @@ describe("which rows the pane opens, and by what tab", () => {
     }
   });
 
+  it("opens a picture from outside the root by its absolute path, on the viewer's stage", () => {
+    // THE MUTANT: pictures back to OUTSIDE_KINDS alone — a Library picture leaves the pane for the window viewer.
+    for (const p of ["/tmp/x/hero.png", "/Users/ada/Realm/library/shot.JPG", "/tmp/x/scan.heic"]) expect(paneTabOf(placeFile(p, ROOT))).toBe(p);
+  });
+
   it("leaves what it draws through the root's preview server, and what it has no editor for, to the viewer", () => {
-    for (const p of ["/Users/ada/Downloads/brief.pdf", "/tmp/x/hero.png", "/tmp/x/guide.html", "/tmp/x/deck.pptx", "/tmp/x/data.csv", "/tmp/x/a.zip"]) {
+    for (const p of ["/Users/ada/Downloads/brief.pdf", "/tmp/x/guide.html", "/tmp/x/deck.pptx", "/tmp/x/data.csv", "/tmp/x/a.zip"]) {
       expect(paneTabOf(placeFile(p, ROOT))).toBeNull();
     }
     expect(paneTabOf(placeFile("~/notes.md", ROOT))).toBeNull();
