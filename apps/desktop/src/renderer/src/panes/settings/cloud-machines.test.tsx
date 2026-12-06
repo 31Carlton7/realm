@@ -110,6 +110,7 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     await devices();
     expect(blaxel().getByText("Signed in to the your-team workspace in bl. Pauses by itself when idle.")).toBeInTheDocument();
     expect(blaxel().getByRole("button", { name: "Add a sandbox" })).toBeEnabled();
+    expect(screen.queryByText(/wakes on send|runs your sessions/i)).toBeNull();
   });
 
   it("Blaxel signed out: says how to sign in and offers no Add", async () => {
