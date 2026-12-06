@@ -77,8 +77,9 @@ import { aws, AwsProvider, type Aws } from "./cloud/aws";
 import { bl, blaxelAuth, BlaxelProvider, blaxelWorkspace, type BlaxelAuth } from "./cloud/blaxel";
 import { gcloud, GcpProvider, type Gcloud } from "./cloud/gcp";
 import { CloudHostService } from "./cloud/hosts";
+import { DisconnectedAccounts } from "./cloud/disconnected";
 import { CloudProviders } from "./cloud/provider";
-import { CloudService, GCP_PROJECT_KEY } from "./cloud/service";
+import { CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
 import { CloudHostsStore } from "./store/cloud-hosts";
 import { HostSessionsStore } from "./store/host-sessions";
 import { HostRouter } from "./hosts/router";
@@ -979,10 +980,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const ec2 = new AwsProvider(awsCli);
   const blaxelWorkspaceOf = opts.blaxel?.workspace ?? (() => blaxelWorkspace());
   const blaxel = new BlaxelProvider(opts.blaxel?.auth ?? blaxelAuth(bl), opts.blaxel?.http);
-  const cloudSpend = new CloudSpendService({ settings });
+  const disconnectedAccounts = new DisconnectedAccounts(settings);
+  const cloudSpend = new CloudSpendService({ settings, disconnected: (provider, account) => disconnectedAccounts.has(provider, account) });
   const cloud = new CloudService({
-    gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf,
+    gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
     realmKey: (provider) => cloudSpend.hasRealmKey(provider),
+    deleteRealmKey: (provider) => cloudSpend.disconnect(provider),
     hosts: new CloudHostService(cloudHosts, new CloudProviders([gcp, ec2, blaxel])),
   });
   const hostTokens = new HostTokens(opts.home);
@@ -1564,8 +1567,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const deferred = new DeferredDelegation(db);
   const hostRouter = new HostRouter({
     store: new HostSessionsStore(db),
-    dial: async (hostId) => connectHost(cloudHostTarget(cloudHosts.get(hostId), hostId, hostTokens.get(hostId))),
-    knows: (id) => cloudHosts.get(id) !== null,
+    dial: async (hostId) => {
+      const host = cloudHosts.get(hostId);
+      if (host && cloud.hidden(host)) throw disconnectedError(host.provider as "gcp" | "aws" | "blaxel", cloudHosts.account(hostId)!);
+      return connectHost(cloudHostTarget(host, hostId, hostTokens.get(hostId)));
+    },
+    knows: (id) => cloud.runsOn(id),
     session: (id) => sessionsStore.get(id),
     spaceName: (id) => spaces.get(id)?.name ?? null,
     emit: (id, ev) => sessions.emitExternal(id, ev),
@@ -2094,7 +2101,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   }) });
   let drainTimer: ReturnType<typeof setInterval> | undefined;
   registerMethods({
-    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.get(id) !== null),
+    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.get(id) !== null, (provider, account) => disconnectedAccounts.has(provider, account)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, resources: resourceControls, storage, agentSignIn, accounts,

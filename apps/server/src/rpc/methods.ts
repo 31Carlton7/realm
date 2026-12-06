@@ -1387,6 +1387,8 @@ export function registerMethods(d: Deps): void {
   reg("cloud.hosts.update", (p) => d.cloud.update(p.id, p.spec));
   reg("cloud.hosts.answers", (p) => d.cloud.answers(p.id));
   reg("cloud.hosts.remove", (p) => d.cloud.remove(p.id));
+  reg("cloud.accounts.disconnect", (p) => d.cloud.disconnect(p.provider));
+  reg("cloud.accounts.reconnect", (p) => d.cloud.reconnect(p.provider, p.account));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

@@ -14,3 +14,25 @@ export function DisconnectCloudSheet({ provider, onCancel, onConfirm }: { provid
       confirmLabel="Disconnect" onCancel={onCancel} onConfirm={onConfirm} />
   );
 }
+
+const SIGN_OUT: Record<CloudSpendProviderId, string> = {
+  gcp: "Run gcloud auth revoke yourself to sign out of gcloud.",
+  aws: "Remove its keys from ~/.aws yourself to sign out of aws.",
+  blaxel: "Run bl logout yourself to sign out of bl.",
+};
+
+/** Asks before Realm stops using the account a CLI is signed in to, and deletes Realm's own key for
+ *  the provider too where there is one. Says plainly that the CLI stays signed in. */
+export function DisconnectAccountSheet({ provider, account, realmKey, onCancel, onConfirm }: {
+  provider: CloudSpendProviderId; account: string; realmKey: boolean; onCancel: () => void; onConfirm: () => void;
+}) {
+  return (
+    <ConfirmSheet title={`Disconnect ${CLOUD_PROVIDER_LABEL[provider]}?`}
+      info="Machines on this account are hidden, not deleted. Reconnect brings them back."
+      line={realmKey
+        ? `Realm stops using ${account} and deletes the realm-cloud-${provider} key from your Keychain.`
+        : `Realm stops using ${account}. Its machines are hidden, not deleted.`}
+      body={`Your ${SIGN_IN[provider]} sign-in stays. ${SIGN_OUT[provider]}`}
+      confirmLabel="Disconnect" onCancel={onCancel} onConfirm={onConfirm} />
+  );
+}

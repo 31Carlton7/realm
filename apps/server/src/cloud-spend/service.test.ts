@@ -84,11 +84,11 @@ function settingsMap() {
   return { get: (k: string) => m.get(k) ?? null, set: (k: string, v: unknown) => { m.set(k, v); }, map: m };
 }
 
-function setup(items: Items, opts: NetOpts & { settings?: ReturnType<typeof settingsMap>; home?: string; env?: NodeJS.ProcessEnv; run?: RunFile } = {}) {
+function setup(items: Items, opts: NetOpts & { settings?: ReturnType<typeof settingsMap>; home?: string; env?: NodeJS.ProcessEnv; run?: RunFile; disconnected?: (provider: string, account: string | null) => boolean } = {}) {
   const clock = { now: Date.parse("2026-12-05T12:00:00Z") };
   const net = cloud(opts);
   const settings = opts.settings ?? settingsMap();
-  const service = new CloudSpendService({ settings, fetch: net.fetch, now: () => clock.now, env: opts.env ?? {}, home: opts.home ?? HOME, run: opts.run ?? keychain(items) });
+  const service = new CloudSpendService({ settings, fetch: net.fetch, now: () => clock.now, env: opts.env ?? {}, home: opts.home ?? HOME, run: opts.run ?? keychain(items), disconnected: opts.disconnected });
   return { service, net, settings, clock };
 }
 
@@ -373,5 +373,22 @@ describe("CloudSpendService.disconnect", () => {
     };
     const { service } = setup({}, { run });
     await expect(service.disconnect("blaxel")).rejects.toThrow(/User interaction is not allowed/);
+  });
+});
+
+describe("CloudSpendService with a disconnected CLI account", () => {
+  it("names the bl workspace disconnected in Settings and reads nothing with it, while Realm's own key still reads", async () => {
+    const home = tempDir("realm-cloud-spend-bl-");
+    mkdirSync(join(home, ".blaxel"), { recursive: true });
+    writeFileSync(join(home, ".blaxel", "config.yaml"), "context:\n  workspace: from-cli\nworkspaces:\n- name: from-cli\n  credentials:\n    access_token: tok\n");
+    const off = (provider: string, account: string | null) => provider === "blaxel" && account === "from-cli";
+    const cli = setup({}, { home, disconnected: off });
+    const snap = await cli.service.snapshot();
+    expect(snap.providers.find((p) => p.provider === "blaxel")).toMatchObject({ status: "not-connected", account: "from-cli", setup: "Disconnected in Settings ▸ Devices", setupCommand: null });
+    expect(snap.machines.some((m) => m.provider === "blaxel")).toBe(false);
+    expect(cli.net.count("blaxel:sandboxes")).toBe(0);
+
+    const key = setup({ "realm-cloud-blaxel": ALL["realm-cloud-blaxel"] }, { home, disconnected: () => true });
+    expect((await key.service.snapshot()).providers.find((p) => p.provider === "blaxel")).toMatchObject({ status: "connected", realmKey: true });
   });
 });
