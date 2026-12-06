@@ -6,6 +6,7 @@
  *   2. A folder opens in the pane, with Back, Forward and a crumb, and never in the Finder.
  *   3. The bar is one row at the side pane's width, and the search a compact field.
  *   4. While a list is on the way the pane shows the blue mark with a white glow crossing it.
+ *      (The CI runner asks for reduced motion, which drops both glows, so the run turns it off.)
  *
  * `shell.showItemInFolder` and `shell.openPath` are replaced with recorders over main's inspector, so
  * a folder handed to the Finder shows up as a failure rather than as a Finder window. Nothing is sent
@@ -25,8 +26,9 @@ const SHOTS = process.env.LIVE_SHOTS ?? process.env.LIVE_OUT_DIR ?? path.join(os
 const TAG = process.env.LIVE_TAG ?? "after";
 const PANE = `[...document.querySelectorAll('.documents-pane')].find((p) => p.getBoundingClientRect().width > 0)`;
 
+// A run on the old build is there for its shots: its FAIL rows are the "before", not a broken run.
 const check = (name, cond, detail) => {
-  if (!cond) process.exitCode = 1;
+  if (!cond && TAG !== "before") process.exitCode = 1;
   console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail !== undefined ? " " + JSON.stringify(detail) : ""}`);
 };
 
@@ -54,6 +56,7 @@ const page = app.page;
 try {
   fs.mkdirSync(SHOTS, { recursive: true });
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await app.main.eval(`(() => { const { shell } = require("electron"); globalThis.__handed = [];
     shell.showItemInFolder = (p) => { globalThis.__handed.push(p); }; shell.openPath = async (p) => { globalThis.__handed.push(p); return ""; }; return true; })()`);
   const handed = () => app.main.eval("globalThis.__handed.splice(0)");
@@ -212,31 +215,29 @@ try {
   await sleep(700);
   check("the crumb's Library goes home", (await crumb()).join("/") === "Library" && await page.eval(`!!${PANE}?.querySelector('section[aria-label=Folders]')`), await crumb());
 
-  // The loading state: every list request held back, then a folder opened, and the frame read.
-  await page.eval(`(() => { const send = WebSocket.prototype.send; globalThis.__heldSend = send;
-    WebSocket.prototype.send = function (data) { if (typeof data === "string" && data.includes('"documents.list"')) { setTimeout(() => send.call(this, data), 4000); return; } return send.call(this, data); };
+  // The loading state: every list request held back until the frames are taken, then a folder opened.
+  await page.eval(`(() => { const send = WebSocket.prototype.send; const held = [];
+    WebSocket.prototype.send = function (data) { if (typeof data === "string" && data.includes('"documents.list"')) { held.push([this, data]); return; } return send.call(this, data); };
+    globalThis.__release = () => { WebSocket.prototype.send = send; for (const [ws, data] of held.splice(0)) send.call(ws, data); return true; };
     return true; })()`);
   await click("week 01");
-  await until(() => page.eval(`!!${PANE}?.querySelector('.loading-mark')`), 3000, "the loading mark");
+  const loading = await until(() => page.eval(`!!${PANE}?.querySelector('.loading-mark')`), 3000, "the loading mark").catch(() => false);
   await sleep(700);
-  const mark = await page.eval(`(() => { const m = ${PANE}.querySelector('.loading-mark'); const svg = m.querySelector('svg').getBoundingClientRect(); const home = ${PANE}.querySelector('.docs-home').getBoundingClientRect();
+  const mark = loading ? await page.eval(`(() => { const m = ${PANE}.querySelector('.loading-mark'); const svg = m.querySelector('svg').getBoundingClientRect(); const home = ${PANE}.querySelector('.docs-home').getBoundingClientRect();
     return { opacity: getComputedStyle(m).opacity, centredX: Math.abs((svg.left + svg.right) / 2 - (home.left + home.right) / 2) < 2, width: Math.round(svg.width), faces: m.querySelectorAll('path[fill]').length,
-      shineFill: getComputedStyle(m.querySelector('.loading-mark-shine')).fill, animation: getComputedStyle(m.querySelector('.loading-mark-shine')).animationName }; })()`);
-  check("the loading mark is the three-plane mark, centred, with the sweep running", mark.faces === 3 && mark.centredX && mark.animation === "loading-mark-sweep" && Number(mark.opacity) > 0.9, mark);
-  // Frames of the sweep, frozen at points along it, for the eye.
-  for (const [i, at] of [0.35, 0.55, 0.75].entries()) {
-    for (const face of ["dark", "light"]) {
-      if (i === 0 || face === "dark") {
-        await theme(face);
-        await until(() => page.eval(`!!${PANE}?.querySelector('.loading-mark')`), 3000, "the loading mark");
-        await page.eval(`(() => { const s = ${PANE}.querySelector('.loading-mark-shine'); s.style.animationPlayState = 'paused'; s.style.animationDelay = '-${(1.4 * at).toFixed(2)}s'; return true; })()`);
-        await sleep(100);
-        await shoot(`loading-${face}-${Math.round(at * 100)}`, ".loading-mark svg");
-      }
+      shineFill: getComputedStyle(m.querySelector('.loading-mark-shine')).fill, animation: getComputedStyle(m.querySelector('.loading-mark-shine')).animationName }; })()`) : null;
+  check("the loading mark is the three-plane mark, centred, with the sweep running", mark?.faces === 3 && mark.centredX && mark.animation === "loading-mark-sweep" && Number(mark.opacity) > 0.9, mark);
+  // The pane while it waits, then frames of the sweep frozen at points along it, for the eye.
+  for (const face of ["dark", "light"]) {
+    await theme(face);
+    await shoot(`loading-pane-${face}`, ".docs-home");
+    for (const at of loading ? [0.35, 0.5, 0.65] : []) {
+      await page.eval(`(() => { const s = ${PANE}.querySelector('.loading-mark-shine'); s.style.animationPlayState = 'paused'; s.style.animationDelay = '-${(1.4 * at).toFixed(2)}s'; return true; })()`);
+      await sleep(100);
+      await shoot(`loading-${face}-${Math.round(at * 100)}`, ".loading-mark svg");
     }
-    await theme("dark");
   }
-  await page.eval(`(() => { WebSocket.prototype.send = globalThis.__heldSend; return true; })()`);
+  await page.eval(`globalThis.__release()`);
 
 } catch (e) {
   console.error("FAIL", e.stack ?? e.message);
