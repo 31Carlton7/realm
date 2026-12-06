@@ -27,6 +27,7 @@ on:
           - close-tab-live.mjs
           - cloud-machines-live.mjs
           - doc-readonly-strip-live.mjs
+          - docs-home-first-grid-live.mjs
           - docs-library-live.mjs
           - docs-tabs-viewer-live.mjs
           - documents-open-live.mjs
@@ -37,6 +38,7 @@ on:
           - header-prompter-live.mjs
           - hover-audit-live.mjs
           - hover-reveal-live.mjs
+          - hover-latency-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
