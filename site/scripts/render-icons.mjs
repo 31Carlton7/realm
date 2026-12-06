@@ -5,10 +5,10 @@
  *
  * The mark is the cube's silhouette with the doorway cut out of it. It is drawn two ways:
  *
- * - One colour, for small uses: the favicon, Safari's mask icon, and the mark beside the name in the
- *   header and footer (components/Wordmark.tsx draws the same path inline in the text colour).
+ * - One colour, for small uses: the favicon and Safari's mask icon.
  * - Three flat planes — top #9cc1ff, left #4f8cf5, right #2457c4 — for the app icon: the apple-touch
- *   icon, public/app-icon.png, and public/realm-mark.svg wherever the page shows the mark large.
+ *   icon, public/app-icon.png, public/realm-mark.svg wherever the page shows the mark large, and the
+ *   mark beside the name in the header and footer (components/landing/Mark.tsx draws them inline).
  *
  * Writes public/realm-mark.svg, public/mask-icon.svg, public/icon.svg, app/favicon.ico,
  * public/apple-icon.png and public/app-icon.png. The PNGs are rasterised by headless Chrome, with the
