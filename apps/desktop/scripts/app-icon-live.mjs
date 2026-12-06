@@ -8,7 +8,7 @@
  * picker is shot with each selected under Realm's default themes and under Catppuccin dark and One
  * light.
  *
- * The Dock is not in a CDP capture, so on a CI runner (`CI=true`, which GitHub Actions sets) the app
+ * The Dock is not in a CDP capture, so on a CI runner (`GITHUB_ACTIONS=true`) the app
  * runs seen, as a Dock app, and each pick is followed by a `screencapture` of the screen, Dock and
  * all. Anywhere else the run stays quiet and takes no Dock pictures.
  *
@@ -27,7 +27,8 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9377), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8944);
 const shots = process.env.LIVE_SHOT_DIR ?? process.env.LIVE_OUT ?? "/tmp/realm-app-icon";
-const onCi = process.env.CI === "true";
+// GITHUB_ACTIONS, not CI: plenty of local tools export CI=true, and that would put a window and a full-screen capture on the screen of whoever ran this.
+const onCi = process.env.GITHUB_ACTIONS === "true";
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-app-icon-"));
 let electron = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -32,7 +32,7 @@ export const APP_ICONS = [
 /** The pictures are INLINED (`?inline`, data: URLs) rather than emitted as files, because a file is
  *  something the page would have to fetch to hand main its bytes — and the renderer's CSP allows no
  *  fetch outside 127.0.0.1, so in the built app, which loads from file://, the pick silently did
- *  nothing (app-icon-live.mjs caught it). Eleven pictures of 7–31 KB cost the bundle ~310 KB of base64. */
+ *  nothing (app-icon-live.mjs caught it). Eleven pictures of 7–31 KB cost the bundle ~280 KB of base64. */
 export function dataUrlBytes(url: string): Uint8Array {
   const b64 = url.slice(url.indexOf(",") + 1);
   const bin = atob(b64);
