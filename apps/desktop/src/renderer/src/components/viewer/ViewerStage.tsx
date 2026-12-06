@@ -110,8 +110,8 @@ function DocumentPicture({ path, name, version, onBackdrop }: { path: string; na
 /**
  * A picture that fits the window, never above its own size, and zooms: the wheel or a pinch round the
  * pointer, the − and + under it, a double-click between fit and actual size, and the keys every image
- * viewer has (+, −, 0). Past the window it pans — a drag, a middle-drag, or a drag with Space held,
- * which works with a markup tool out too.
+ * viewer has (+, −, 0). Past the window it pans with a drag or with Space held; the middle button pans
+ * at any zoom and over any markup tool.
  *
  * And it takes marks: pen, highlighter, arrow, box and text in five colours, in the picture's own
  * pixels so a mark stays where it was put at any zoom. The marks go with the next question as a copy
@@ -284,29 +284,37 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
     if (saved) toast({ tone: "info", text: `Saved ${basenameOf(saved)}` });
   });
 
-  /* Dragging pans a picture bigger than the window: with no tool out, with the middle button, or with
-     Space held. A press that never moved is a click, which on the ground around the picture closes
-     the viewer and on the picture does nothing. */
-  const drag = useRef<{ x: number; y: number; from: Point; moved: boolean } | null>(null);
+  /* Dragging pans a picture bigger than the window: with no tool out, or with Space held. The middle
+     button pans at any zoom and over any tool, fit included. A press that never moved is a click,
+     which on the ground around the picture closes the viewer and on the picture does nothing. */
+  const drag = useRef<{ x: number; y: number; from: Point; moved: boolean; middle: boolean } | null>(null);
+  const [panning, setPanning] = useState(false);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.button !== 1) return;
     const el = canvas.current; if (!el) return;
     // The canvas takes the keyboard from the prompter, so Space is the hand rather than a typed space.
     el.focus({ preventScroll: true });
-    if (e.button === 1) e.preventDefault();
-    drag.current = { x: e.clientX, y: e.clientY, from: offset, moved: false };
-    if (pans) try { el.setPointerCapture(e.pointerId); } catch { /* jsdom, or a pointer the element cannot hold */ }
+    const middle = e.button === 1;
+    if (middle) { e.preventDefault(); setPanning(true); }
+    drag.current = { x: e.clientX, y: e.clientY, from: offset, moved: false, middle };
+    if (pans || middle) try { el.setPointerCapture(e.pointerId); } catch { /* jsdom, or a pointer the element cannot hold */ }
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
     // A drag is not a click whether or not there was anywhere to pan to: it must not close the viewer.
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
-    if (!pans) return;
+    if (!pans && !d.middle) return;
     setPlaced(clampOffset({ x: d.from.x + e.clientX - d.x, y: d.from.y + e.clientY - d.y }, { w, h }, box));
   };
-  // A middle press ends in no click, so it lets go here; a left press ends in the click below.
-  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => { if (e.button === 1) drag.current = null; };
+  // A middle press ends in no click, so it lets go here, or wherever the capture is lost; a left press
+  // ends in the click below.
+  const endMiddle = () => {
+    if (!drag.current?.middle) return;
+    drag.current = null;
+    setPanning(false);
+  };
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => { if (e.button === 1) endMiddle(); };
   /* Whether a point is on the picture, by its box rather than the event's target: a press on a picture
      that pans captures the pointer, and the click that ends it is the canvas's. */
   const onPicture = (e: { clientX: number; clientY: number }) => {
@@ -323,9 +331,14 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
   if (failed) return <StageNote onBackdrop={onBackdrop}>This picture could not be read.</StageNote>;
   return (
     <div className="media-viewer-stage media-viewer-picture" data-page={page || undefined}>
-      <div ref={canvas} className="media-viewer-canvas" tabIndex={-1} data-pans={pans || undefined} data-drawing={(drawing && !space) || undefined}
-        data-hand={space || undefined} data-tool={drawing ? tool : undefined}
-        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={onClick}
+      <div ref={canvas} className="media-viewer-canvas" tabIndex={-1} data-pans={pans || undefined}
+        data-drawing={(drawing && !space && !panning) || undefined} data-hand={space || undefined} data-panning={panning || undefined}
+        data-tool={drawing ? tool : undefined}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+        onPointerCancel={endMiddle} onLostPointerCapture={endMiddle} onClick={onClick}
+        // Chromium starts its autoscroll, and Linux its paste, on the middle button's own mouse events.
+        onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
+        onAuxClick={(e) => { if (e.button === 1) e.preventDefault(); }}
         onDoubleClick={(e) => {
           if (drawing || !onPicture(e)) return;
           const r = e.currentTarget.getBoundingClientRect();

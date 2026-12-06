@@ -2019,7 +2019,8 @@ state change.
   A page of HTML is rendered, not photographed: a study guide fills the stage as the documents pane
   frames it. Back and forward through the files sit in the head beside the name, on the row that
   holds the close. The ground is opaque: at 97% every label in the window ghosted beside the file's name, which
-  reads as noise rather than context.
+  reads as noise rather than context. A picture's dotted canvas, like the simulator's pane, is the theme's
+  canvas, never the frame's grey (the owner, 12-05), and the middle button pans it at any zoom over any tool.
 - Measure what every source can report. A metric only some sources emit becomes a chart of which
   source reports it rather than of the thing it names — and where a figure genuinely cannot be
   stated, draw nothing at all rather than an empty meter, which is itself a claim.

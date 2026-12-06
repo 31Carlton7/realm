@@ -238,14 +238,15 @@ span.media-viewer-from { align-self: center; }
    a zoom round the pointer can move it off the middle; dragged once it is bigger than the box, or with
    Space held over any tool, as in Preview. The canvas takes focus for Space, and shows no ring for it. */
 /* A faint grid of dots says the ground goes on past the picture, so a zoom can spread it out over the
-   whole stage. Faint on purpose: a lattice any stronger reads as content of its own. */
+   whole stage. Faint on purpose: a lattice any stronger reads as content of its own. The dots lie on
+   the theme's own canvas, never the frame's grey or the window's material (the owner, 12-05). */
 .media-viewer-canvas { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; overflow: hidden; outline: none;
-  background-image: radial-gradient(circle, var(--viewer-dot) 1px, transparent 1.5px); background-size: 24px 24px; background-position: center; }
+  background-color: var(--canvas); background-image: radial-gradient(circle, var(--viewer-dot) 1px, transparent 1.5px); background-size: 24px 24px; background-position: center; }
 :root { --viewer-dot: oklch(from var(--ink) l c h / .12); --viewer-chat-h: 0px; --toolrow-h: 0px; }
 /* Where fit puts the picture: the canvas less the zoom bar and the prompter floating at its foot. */
 .media-viewer-fit { position: absolute; inset: 16px 24px calc(var(--viewer-chat-h) + var(--toolrow-h) + 28px); pointer-events: none; }
 .media-viewer-canvas:is([data-pans], [data-hand]) { cursor: grab; }
-.media-viewer-canvas:is([data-pans], [data-hand]):active { cursor: grabbing; }
+.media-viewer-canvas:is([data-pans], [data-hand]):active, .media-viewer-canvas[data-panning] { cursor: grabbing; }
 /* The edge every picture in the app gets (`.md img`): white at low alpha on dark, black on light —
    drawn inside it, so a screenshot of a page on a ground of the same tone still has one. */
 .media-viewer-img { display: block; max-width: 100%; max-height: 100%; user-select: none; -webkit-user-select: none;
