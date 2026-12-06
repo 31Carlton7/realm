@@ -626,8 +626,7 @@
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--library-ink-2);
   border-radius: var(--library-segment-radius); corner-shape: var(--library-corner);
 }
-:is(.libpage, .docs-lib) .library-view > button.on { background: var(--library-canvas); color: var(--library-ink); font-weight: var(--t-weight-medium); box-shadow: var(--library-shadow-control); }
-:root[data-mode="dark"] :is(.libpage, .docs-lib) .library-view > button.on { background: var(--library-fill-3); }
+:is(.libpage, .docs-lib) .library-view > button.on { background: var(--library-fill-3); color: var(--library-ink); font-weight: var(--t-weight-medium); box-shadow: none; }
 :is(.libpage, .docs-lib) .library-view > button svg { color: var(--library-ink-3); }
 :is(.libpage, .docs-lib) .library-view > button.on svg { color: var(--library-ink); }
 :is(.libpage, .docs-lib) .library-kbd {

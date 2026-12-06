@@ -617,21 +617,15 @@
 .seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
 .seg-opt:hover { color: var(--ink); }
 .seg-opt:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
-/* The chosen segment is raised, the plain button's edge and lit top on a step of its own (the owner,
-   12-04: "I like the 3D design… change any flat switchers to the 3D design"): a step up from its track
-   in dark, the paper itself in light, where a step toward the ink reads as pressed. The fill is named
-   here rather than as a token on :root, because a token there would resolve the fill before a wall's
-   solid fills (main.css, "Over a wall") could reach it. */
+/* The chosen segment is a smooth pill: one step up the fill ladder from its track, with no ring, lit
+   top or fall (the owner, 12-05: smooth, not raised). The fill is named here rather than as a token on
+   :root, because a token there would resolve the fill before a wall's solid fills (main.css, "Over a
+   wall") could reach it. */
 .seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], :is(.sp-seg, .sf-seg) > label[data-on] {
-  --seg-chosen: var(--fill-3); background: var(--seg-chosen); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
-:root[data-mode="light"] :is(.seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], :is(.sp-seg, .sf-seg) > label[data-on]) {
-  --seg-chosen: var(--canvas); }
-/* Painted, the edge is one stroke on the segment's own curve and the lit top fades round its corners.
-   As box-shadows, half a pixel out and half a pixel in, the two edges parted round the fitted corner
-   and read as a choppy arc (12-04). */
+  --seg-chosen: var(--fill-3); background: var(--seg-chosen); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: none; }
+/* Painted, the fill takes the segment's own curve, and nothing is stroked round it. */
 :root[data-squircle] :is(.seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], :is(.sp-seg, .sf-seg) > label[data-on]) {
-  background: paint(rl-squircle); --sq-fill: var(--seg-chosen); --sq-radius-top: var(--r-sm); --sq-radius-bottom: var(--r-sm);
-  --sq-ring: var(--control-ring); --sq-ring-w: var(--hairline-w); --sq-light: var(--control-light); box-shadow: var(--control-drop); }
+  background: paint(rl-squircle); --sq-fill: var(--seg-chosen); --sq-radius-top: var(--r-sm); --sq-radius-bottom: var(--r-sm); box-shadow: none; }
 /* On a page a segment is read beside 14px labels, so it takes the page's scale. */
 .page .seg { --seg-h: 30px; }
 .page .seg-opt { padding: var(--sp-1) 10px; font-size: var(--t-small); line-height: var(--t-small-line); }

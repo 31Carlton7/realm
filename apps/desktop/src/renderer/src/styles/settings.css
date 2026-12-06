@@ -173,8 +173,8 @@
 .activity-filters { display: flex; flex-direction: column; gap: 6px; }
 .activity-filter-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 /* `.chip-filter` rides `.btn-quiet`'s hover/press feel (see the §6 transition lists above); this only
-   adds the toggled-on look, echoing `.icon-choice[data-selected]`'s accent-ring treatment. */
-.chip-filter[aria-pressed="true"] { color: var(--accent); background: var(--fill-3); box-shadow: var(--shadow-selection-hairline); }
+   adds the toggled-on look: the accent word on a fill, with no ring. */
+.chip-filter[aria-pressed="true"] { color: var(--accent); background: var(--fill-3); box-shadow: none; }
 .activity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 420px; overflow-y: auto; --fade-h: 24px; --fade-top-h: 24px; }
 /* `.activity-row-main` layers onto `.tool-row` (full-width pressable row, no press-scale — see the §6
    comment above `.tool-row` in the transitions block) with its own column grid. */
