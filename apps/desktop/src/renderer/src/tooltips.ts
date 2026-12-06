@@ -134,7 +134,8 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
     if (!(target instanceof win.Element) || tip.contains(target)) return null;
     for (let el: Element | null = target; el; el = el.parentElement) {
       if (el === hold?.el) return hold.el;
-      if (clips(el)) return clippedName(el).trim() && el instanceof win.HTMLElement ? el : null;
+      // Whether its name is cut short is a layout read, asked when the tooltip is due rather than here.
+      if (clips(el)) return el instanceof win.HTMLElement ? el : null;
       const title = el.getAttribute("title");
       if (title === null) continue;
       return title.trim() && el instanceof win.HTMLElement && !(el instanceof win.HTMLIFrameElement) ? el : null;
@@ -171,8 +172,9 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
   });
 
   const take = (el: HTMLElement, via: Hold["via"]) => {
-    // A clipped row has no title to hold, and its name is on screen for a screen reader already.
-    if (clips(el)) { hold = { el, title: clippedName(el), via, carries: null }; return; }
+    // A clipped row has no title to hold, and its name is on screen for a screen reader already. Its
+    // words are read when the tooltip is due.
+    if (clips(el)) { hold = { el, title: "", via, carries: null }; return; }
     const title = el.getAttribute("title") ?? "";
     hold = { el, title, via, carries: carrierFor(el) };
     el.setAttribute("title", "");
@@ -238,6 +240,8 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
   const show = (instant: boolean) => {
     const h = hold;
     if (!h || !h.el.isConnected || quiet === h.el || behindOpenSurface(h.el)) return;
+    if (clips(h.el)) h.title = clippedName(h.el);
+    if (!h.title.trim()) return;
     const spot = place(h.el, h.title, h.via);
     if (!spot) { handBack(h.el); return; }
     tip.style.left = `${spot.left}px`;
@@ -251,13 +255,14 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
     shown = true;
   };
 
+  /** The title is held at once: the system reads it for its own tooltip right after this event, and
+   *  does not read it again until the pointer moves. Everything that measures — where the tooltip goes,
+   *  whether a row's name is cut short — waits for the timer, out of the frame the hover paints in;
+   *  warm, that is the next task. */
   const enter = (el: HTMLElement, via: Hold["via"]) => {
-    // Asked before the title is taken, so an element that will go to the system's tooltip never has
-    // its title held at all and the system's own wait starts at once.
-    if (!place(el, wordsOf(el), via)) { giveBack(el); return; }
     take(el, via);
-    if (Date.now() < warmUntil) { show(true); return; }
-    timer = setTimeout(() => { timer = null; show(false); }, TIP_DELAY_MS);
+    const instant = Date.now() < warmUntil;
+    timer = setTimeout(() => { timer = null; show(instant); }, instant ? 0 : TIP_DELAY_MS);
   };
   /** Leave whatever the layer has: the tooltip goes (warm, for the next control), the title comes back. */
   const leave = () => {
