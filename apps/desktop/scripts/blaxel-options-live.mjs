@@ -135,6 +135,16 @@ async function openDevices() {
 }
 
 const dialogText = () => evalIn(`${DIALOG}?.textContent ?? ""`);
+/** A real click at the element's centre, for controls that answer the pointer rather than `click()`. */
+async function press(find) {
+  const b = await evalIn(`(() => { const n = ${find}; if (!n) return null; n.scrollIntoView({ block: "center" }); const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  if (!b) throw new Error(`nothing to press: ${find}`);
+  const at = { x: b.x, y: b.y, button: "left", clickCount: 1 };
+  await page().send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+  await page().send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
+  await page().send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
+}
+
 async function closeDialog() {
   await evalIn(`${button(DIALOG, "Cancel")}.click()`);
   await until(() => evalIn(`!${DIALOG}`), 5_000, "the sheet closed");
@@ -238,16 +248,17 @@ try {
   const spaces = await api.call("spaces.list", {});
   const space = spaces.find((s) => s.name === "Realm") ?? spaces[0];
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Stub session" });
+  await api.call("sessions.send", { id: session.id, text: "Stub prompt." });
   await escape();
   await until(() => evalIn(`!document.querySelector('input[name="settings-page-tab"]')`), 5_000, "Settings put away");
   await until(() => evalIn(`!!document.querySelector('[data-session="${session.id}"]')`), 20_000, "the session row");
-  await evalIn(`document.querySelector('[data-session="${session.id}"]').click()`);
+  await press(`document.querySelector('[data-session="${session.id}"]')`);
   await until(() => evalIn(`!!document.querySelector('.strip-machine')`), 20_000, "the machine chip");
   for (const theme of ["dark", "light"]) {
     await setTheme(theme);
-    await evalIn(`document.querySelector('.strip-machine').click()`);
+    await press(`document.querySelector('.strip-machine')`);
     await until(() => evalIn(`!!document.querySelector('.machine-menu')`), 5_000, "the chip's menu");
-    await evalIn(`[...document.querySelectorAll('.machine-menu .list-row')].find((r) => r.textContent.includes('Add a computer')).click()`);
+    await press(`[...document.querySelectorAll('.machine-menu .list-row')].find((r) => r.textContent.includes('Add a computer'))`);
     const blaxelAdd = `[...document.querySelectorAll('.add-computer-kinds li')].find((li) => li.querySelector('b')?.textContent === "Blaxel")?.querySelector('button')`;
     await until(() => evalIn(`!!(${blaxelAdd}) && !(${blaxelAdd}).disabled`), 15_000, "Blaxel's Add");
     await evalIn(`(${blaxelAdd}).click()`);
