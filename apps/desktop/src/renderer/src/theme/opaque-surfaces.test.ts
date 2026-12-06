@@ -45,9 +45,18 @@ function isOpaqueColour(value: string): boolean {
   return false;
 }
 
-/** Every value a token takes in the token files, each mode and theme block included. */
-const tokenValues = (name: string): string[] =>
-  [...tokens.matchAll(new RegExp(`(?:^|[;{\\s])${name}:\\s*([^;]+);`, "g"))].map((m) => m[1]!.trim());
+/** Every value a token takes in the token files and the stylesheets, each mode and theme block included.
+ *  A value that is just another token (`var(--canvas)`) stands for every value that token takes. */
+const tokenValues = (name: string, seen = new Set<string>()): string[] => {
+  if (seen.has(name)) return [];
+  seen.add(name);
+  const written = [tokens, css].flatMap((src) =>
+    [...src.matchAll(new RegExp(`(?:^|[;{\\s])${name}:\\s*([^;]+);`, "g"))].map((m) => m[1]!.trim()));
+  return written.flatMap((v) => {
+    const alias = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+    return alias ? tokenValues(alias, seen) : [v];
+  });
+};
 
 const faces = THEMES.flatMap((t) => themeModes(t.name).map((mode) => ({ name: t.name, mode })));
 
