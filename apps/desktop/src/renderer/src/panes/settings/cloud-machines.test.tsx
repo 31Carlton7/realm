@@ -23,11 +23,11 @@ const machines = () => within(screen.getByRole("list", { name: "Cloud machines" 
 const add = () => gcp().getByRole("button", { name: "Add a machine" });
 const signedOut: CloudStatus = {
   gcp: { account: null, problem: "Not signed in to Google Cloud. Run gcloud auth login in Terminal.", billingAccounts: [], billingAccount: null, projects: [], project: null,
-    spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" } },
+    spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" }, realmKey: false },
   aws: { account: null, problem: "Not signed in to AWS. Run aws configure or aws sso login in Terminal.", spec: DEFAULT_CLOUD_HOST_SPECS.aws,
-    estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" } },
+    estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" }, realmKey: false },
   blaxel: { workspace: null, problem: "Not signed in to Blaxel. Run bl login in Terminal.", spec: DEFAULT_CLOUD_HOST_SPECS.blaxel,
-    estimate: { runningPerHour: 0.3312, pausedPerMonth: 7.6, source: "fake" } },
+    estimate: { runningPerHour: 0.3312, pausedPerMonth: 7.6, source: "fake" }, realmKey: false },
   hosts: [],
 };
 const blaxel = () => within(screen.getByRole("list", { name: "Blaxel" }));
@@ -178,5 +178,29 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
 
     fireEvent.click(machines().getByRole("button", { name: "Remove realm-host1" }));
     expect(within(screen.getByRole("dialog", { name: "Remove realm-host1?" })).getByText("Deletes it on AWS, with its 100 GB disk.")).toBeInTheDocument();
+  });
+
+  it("lists Realm's Keychain key apart from the CLI sign-in, and Disconnect deletes it after asking", async () => {
+    const base = fakeApi().data.cloud;
+    const { api } = await devices({ cloud: { ...signedOut, gcp: { ...signedOut.gcp, realmKey: true }, aws: { ...base.aws!, realmKey: true }, blaxel: { ...base.blaxel, realmKey: false } } });
+    expect(gcp().getByText(/Run gcloud auth login/)).toBeInTheDocument();
+    expect(gcp().getByText("Usage reads Google Cloud spend with realm-cloud-gcp from your Keychain.")).toBeInTheDocument();
+    expect(ec2().getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
+    expect(blaxel().queryByRole("button", { name: "Disconnect" })).toBeNull();
+
+    fireEvent.click(gcp().getByRole("button", { name: "Disconnect" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Disconnect Google Cloud?" }));
+    expect(api.calls.some((c) => c.startsWith("cloudDisconnect"))).toBe(false);
+    fireEvent.click(sheet.getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(gcp().queryByRole("button", { name: "Disconnect" })).toBeNull());
+    expect(api.calls).toContain("cloudDisconnect:gcp");
+    expect(gcp().getByText(/Run gcloud auth login/)).toBeInTheDocument();
+    expect(ec2().getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
+  });
+
+  it("shows no AWS Disconnect when the server hides AWS", async () => {
+    await devices({ cloud: { ...signedOut, aws: null, gcp: { ...signedOut.gcp, realmKey: true } } });
+    expect(screen.queryByRole("list", { name: "AWS" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Disconnect" })).toHaveLength(1);
   });
 });

@@ -79,7 +79,7 @@ describe("readBlaxelKey", () => {
   it("prefers the environment, then the Keychain item", () => {
     expect(readBlaxelKey({ BL_API_KEY: "k", BL_WORKSPACE: "w" }, { account: "x", comment: null, secret: "s" }, NOWHERE))
       .toEqual({ apiKey: "k", workspace: "w", accountId: null });
-    expect(readBlaxelKey({}, { account: "ws", comment: "acc", secret: "s" }, NOWHERE)).toEqual({ apiKey: "s", workspace: "ws", accountId: "acc" });
+    expect(readBlaxelKey({}, { account: "ws", comment: "acc", secret: "s" }, NOWHERE)).toEqual({ apiKey: "s", workspace: "ws", accountId: "acc", fromKeychain: true });
     expect(readBlaxelKey({}, null, NOWHERE)).toBeNull();
   });
 

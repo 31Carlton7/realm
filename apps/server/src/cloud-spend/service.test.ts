@@ -84,11 +84,11 @@ function settingsMap() {
   return { get: (k: string) => m.get(k) ?? null, set: (k: string, v: unknown) => { m.set(k, v); }, map: m };
 }
 
-function setup(items: Items, opts: NetOpts & { settings?: ReturnType<typeof settingsMap>; home?: string } = {}) {
+function setup(items: Items, opts: NetOpts & { settings?: ReturnType<typeof settingsMap>; home?: string; env?: NodeJS.ProcessEnv; run?: RunFile } = {}) {
   const clock = { now: Date.parse("2026-12-05T12:00:00Z") };
   const net = cloud(opts);
   const settings = opts.settings ?? settingsMap();
-  const service = new CloudSpendService({ settings, fetch: net.fetch, now: () => clock.now, env: {}, home: opts.home ?? HOME, run: keychain(items) });
+  const service = new CloudSpendService({ settings, fetch: net.fetch, now: () => clock.now, env: opts.env ?? {}, home: opts.home ?? HOME, run: opts.run ?? keychain(items) });
   return { service, net, settings, clock };
 }
 
@@ -288,5 +288,90 @@ describe("CloudSpendService", () => {
     const { service, net } = setup({ "realm-cloud-blaxel": ALL["realm-cloud-blaxel"] });
     await Promise.all([service.snapshot(), service.snapshot()]);
     expect(net.count("blaxel:sandboxes")).toBe(1);
+  });
+});
+
+/** The keychain stand-in, plus `security delete-generic-password`, which removes the item from `items`
+ *  and answers exit 44 once there is none. Every call is kept. */
+function deletingKeychain(items: Items) {
+  const calls: string[][] = [];
+  const read = keychain(items);
+  const run: RunFile = async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    if (args[0] !== "delete-generic-password") return read(cmd, args);
+    const service = args[2] as keyof Items;
+    if (!items[service]) throw Object.assign(new Error("The specified item could not be found in the keychain."), { code: 44 });
+    delete items[service];
+    return { stdout: "" };
+  };
+  return { run, calls, deletes: () => calls.filter((c) => c[1] === "delete-generic-password") };
+}
+
+describe("CloudSpendService.disconnect", () => {
+  it("marks a reading realmKey only when the credential is Realm's own Keychain item", async () => {
+    const home = tempDir("realm-cloud-spend-bl-");
+    mkdirSync(join(home, ".blaxel"), { recursive: true });
+    writeFileSync(join(home, ".blaxel", "config.yaml"), "context:\n  workspace: from-cli\nworkspaces:\n- name: from-cli\n  credentials:\n    access_token: tok\n");
+    const { service } = setup({ "realm-cloud-gcp": ALL["realm-cloud-gcp"] }, { home });
+    const snap = await service.snapshot();
+    expect(snap.providers.map((p) => [p.provider, p.status, p.realmKey])).toEqual([["gcp", "connected", true], ["aws", "not-connected", false], ["blaxel", "connected", false]]);
+  });
+
+  it("hides AWS's realmKey without REALM_AWS_HOSTS=1, fixture included, and refuses to delete its item", async () => {
+    const items = { ...ALL };
+    const kc = deletingKeychain(items);
+    const { service } = setup(items, { run: kc.run });
+    expect((await service.snapshot()).providers.find((p) => p.provider === "aws")?.realmKey).toBe(false);
+    await expect(service.disconnect("aws")).rejects.toThrow(/cannot disconnect aws/);
+    expect(kc.deletes()).toEqual([]);
+    expect(items["realm-cloud-aws"]).toBeDefined();
+
+    const on = setup({ ...ALL }, { env: { REALM_AWS_HOSTS: "1" } });
+    expect((await on.service.snapshot()).providers.find((p) => p.provider === "aws")?.realmKey).toBe(true);
+  });
+
+  it("deletes only realm-cloud-gcp, forgets the cached spend, and the next read is not connected", async () => {
+    const items = { ...ALL };
+    const kc = deletingKeychain(items);
+    const { service, settings, net } = setup(items, { run: kc.run });
+    settings.set("cloud.gcp.project", "proj-1");
+    expect((await service.snapshot()).providers[0]).toMatchObject({ status: "connected", realmKey: true, spend: { amount: 20.5 } });
+    expect(settings.get("cloud.gcp.spendCache")).not.toBeNull();
+
+    await service.disconnect("gcp");
+    expect(kc.deletes()).toEqual([
+      ["/usr/bin/security", "delete-generic-password", "-s", "realm-cloud-gcp"],
+      ["/usr/bin/security", "delete-generic-password", "-s", "realm-cloud-gcp"],
+    ]);
+    expect(Object.keys(items)).toEqual(["realm-cloud-aws", "realm-cloud-blaxel"]);
+    expect(settings.get("cloud.gcp.spendCache")).toBeNull();
+    expect(settings.get("cloud.gcp.project")).toBe("proj-1");
+
+    const before = net.count("gcp:instances");
+    const snap = await service.snapshot();
+    expect(snap.providers.map((p) => [p.provider, p.status])).toEqual([["gcp", "not-connected"], ["aws", "connected"], ["blaxel", "connected"]]);
+    expect(snap.machines.some((m) => m.provider === "gcp")).toBe(false);
+    expect(net.count("gcp:instances")).toBe(before);
+  });
+
+  it("with the flag, deletes realm-cloud-aws and the credit typed in for it", async () => {
+    const items = { ...ALL };
+    const kc = deletingKeychain(items);
+    const { service, settings } = setup(items, { run: kc.run, env: { REALM_AWS_HOSTS: "1" } });
+    service.setCredit("aws", 500);
+    await service.snapshot();
+    await service.disconnect("aws");
+    expect(kc.deletes().every((c) => c[3] === "realm-cloud-aws")).toBe(true);
+    expect(settings.get("cloud.aws.credit")).toBeNull();
+    expect((await service.snapshot()).providers[1]).toMatchObject({ provider: "aws", status: "not-connected", credit: null, realmKey: false });
+  });
+
+  it("reports a delete the Keychain refused, rather than calling it done", async () => {
+    const run: RunFile = async (_cmd, args) => {
+      if (args[0] === "delete-generic-password") throw Object.assign(new Error("User interaction is not allowed."), { code: 36 });
+      return keychain(ALL)(_cmd, args);
+    };
+    const { service } = setup({}, { run });
+    await expect(service.disconnect("blaxel")).rejects.toThrow(/User interaction is not allowed/);
   });
 });

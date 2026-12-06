@@ -19,11 +19,19 @@ export class CloudService {
   constructor(private d: {
     gcloud: Gcloud; aws: Aws; settings: SettingsStore; hosts: CloudHostService;
     gcp: GcpProvider; ec2: AwsProvider; blaxel: BlaxelProvider; blaxelWorkspace: () => string | null;
+    /** Whether Realm holds its own Keychain key for the provider (`CloudSpendService.hasRealmKey`). */
+    realmKey?: (provider: "gcp" | "aws" | "blaxel") => Promise<boolean>;
   }) {}
 
   async status(): Promise<CloudStatus> {
-    const [gcp, aws] = await Promise.all([this.gcpStatus(), this.awsStatus()]);
-    return { gcp, aws, blaxel: this.blaxelStatus(), hosts: this.d.hosts.list() };
+    const realmKey = this.d.realmKey ?? (async () => false);
+    const [gcp, aws, gcpKey, blaxelKey] = await Promise.all([this.gcpStatus(), this.awsStatus(), realmKey("gcp"), realmKey("blaxel")]);
+    return {
+      gcp: { ...gcp, realmKey: gcpKey },
+      aws: aws && { ...aws, realmKey: await realmKey("aws") },
+      blaxel: { ...this.blaxelStatus(), realmKey: blaxelKey },
+      hosts: this.d.hosts.list(),
+    };
   }
 
   async chooseGcp(billingAccount: string, project: string | null): Promise<CloudStatus> {
@@ -45,7 +53,7 @@ export class CloudService {
   }
 
   /** Reads only where bl is signed in, so opening Settings starts no CLI and reaches no network. */
-  private blaxelStatus(): CloudStatus["blaxel"] {
+  private blaxelStatus(): Omit<CloudStatus["blaxel"], "realmKey"> {
     const spec = DEFAULT_CLOUD_HOST_SPECS.blaxel;
     const workspace = this.d.blaxelWorkspace();
     return { workspace, problem: workspace === null ? "Not signed in to Blaxel. Run bl login in Terminal." : null, spec, estimate: this.d.blaxel.estimate(spec) };
@@ -53,7 +61,7 @@ export class CloudService {
 
   /** Behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. Without it the
    *  aws CLI is not asked who is signed in. */
-  private async awsStatus(): Promise<CloudStatus["aws"]> {
+  private async awsStatus(): Promise<Omit<NonNullable<CloudStatus["aws"]>, "realmKey"> | null> {
     if (!awsHostsOn()) return null;
     const spec = DEFAULT_CLOUD_HOST_SPECS.aws;
     const base = { account: null, problem: null, spec, estimate: this.d.ec2.estimate(spec) };
@@ -65,7 +73,7 @@ export class CloudService {
     }
   }
 
-  private async gcpStatus(): Promise<CloudStatus["gcp"]> {
+  private async gcpStatus(): Promise<Omit<CloudStatus["gcp"], "realmKey">> {
     const spec = DEFAULT_CLOUD_HOST_SPECS.gcp;
     const base = { account: null, problem: null, billingAccounts: [], billingAccount: null, projects: [], project: null, spec, estimate: this.d.gcp.estimate(spec) };
     try {

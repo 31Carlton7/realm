@@ -7,7 +7,7 @@ import type { KeychainItem } from "./keychain";
 /** The profile Realm looks for first, so a read-only key can sit beside an admin `default`. */
 const AWS_REALM_PROFILE = "realm";
 
-type AwsSource = { credentials: AwsCredentials; profile: string | null; region: string | null };
+type AwsSource = { credentials: AwsCredentials; profile: string | null; region: string | null; fromKeychain?: true };
 
 /** `[section]` → key → value. Enough INI for ~/.aws/credentials, ~/.aws/config and gcloud's
  *  configurations. */
@@ -42,7 +42,7 @@ export function readAwsCredentials(env: NodeJS.ProcessEnv, item: KeychainItem | 
       region: envRegion,
     };
   }
-  if (item) return { credentials: { accessKeyId: item.account, secretAccessKey: item.secret }, profile: null, region: envRegion ?? item.comment };
+  if (item) return { credentials: { accessKeyId: item.account, secretAccessKey: item.secret }, profile: null, region: envRegion ?? item.comment, fromKeychain: true };
   const creds = parseIni(read(env.AWS_SHARED_CREDENTIALS_FILE ?? join(home, ".aws", "credentials")) ?? "");
   const config = parseIni(read(env.AWS_CONFIG_FILE ?? join(home, ".aws", "config")) ?? "");
   for (const profile of [AWS_REALM_PROFILE, env.AWS_PROFILE ?? "default"]) {

@@ -475,6 +475,8 @@ export type Api = TeammatesApi & {
   cloudChooseGcp(billingAccount: string, project: string | null): Promise<CloudStatus>;
   cloudAddHost(provider: "gcp" | "aws" | "blaxel", spaceId: string | null): Promise<CloudStatus>;
   cloudRemoveHost(id: string): Promise<CloudStatus>;
+  /** Deletes Realm's own Keychain key for the provider; the CLI sign-ins stay. */
+  cloudDisconnect(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
   layaStatus(): Promise<LayaStatus>;
   layaInstall(): Promise<LayaStatus>;
   layaSetMode(mode: LayaMode): Promise<LayaStatus>;
@@ -2515,6 +2517,7 @@ export type AppState = TeammatesSlice & {
   chooseGcp(billingAccount: string, project: string | null): Promise<void>;
   addCloudHost(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
   removeCloudHost(id: string): Promise<void>;
+  disconnectCloud(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
   installLaya(): Promise<void>;
   setLayaMode(mode: LayaMode): Promise<void>;
   deleteLayaLog(): Promise<void>;
@@ -7548,6 +7551,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         } finally {
           await get().loadHosts().catch(() => {});
         }
+      },
+      async disconnectCloud(provider) {
+        await api.cloudDisconnect(provider);
+        await get().loadCloud();
       },
       async installLaya() { set({ laya: await api.layaInstall() }); },
       async setLayaMode(mode) { set({ laya: await api.layaSetMode(mode) }); },

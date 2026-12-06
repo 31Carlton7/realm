@@ -10,7 +10,7 @@ const { CloudSpendCard } = await import("./CloudSpendCard");
 const NOW = Date.now();
 const reading = (over: Partial<CloudProviderReading> & Pick<CloudProviderReading, "provider">): CloudProviderReading => ({
   status: "connected", account: null, billingAccount: null, spend: null, spendNote: null, credit: null, creditNote: null,
-  setup: null, setupCommand: null, error: null, ...over,
+  setup: null, setupCommand: null, error: null, realmKey: false, ...over,
 });
 
 const snapshot: CloudSpendSnapshot = {
@@ -134,5 +134,52 @@ describe("CloudSpendCard", () => {
     fireEvent.click(r.getByRole("button", { name: "Add credit…" }));
     fireEvent.keyDown(r.getByLabelText("AWS credit (USD)"), { key: "Enter" });
     await waitFor(() => expect(call).toHaveBeenCalledWith("cloud.setCredit", { provider: "aws", amount: null }));
+  });
+
+  it("offers Disconnect only on a provider read with Realm's own Keychain key, and asks before deleting it", async () => {
+    const keyed: CloudSpendSnapshot = { ...snapshot, providers: [
+      { ...snapshot.providers[0]!, realmKey: true },
+      snapshot.providers[1]!,
+      { ...snapshot.providers[2]!, realmKey: false },
+    ] };
+    const signedOut: CloudSpendSnapshot = { ...keyed, providers: [
+      reading({ provider: "gcp", status: "not-connected", setup: "Add a key", setupCommand: "security add-generic-password -s realm-cloud-gcp -a PROJECT_ID -w" }),
+      ...keyed.providers.slice(1),
+    ], machines: keyed.machines.filter((m) => m.provider !== "gcp") };
+    let disconnected = false;
+    call.mockImplementation(async (method: string) => {
+      if (method === "cloud.disconnect") { disconnected = true; return { ok: true }; }
+      return disconnected ? signedOut : keyed;
+    });
+    render(<CloudSpendCard />);
+    await waitFor(() => expect(row("gcp").dataset.status).toBe("connected"));
+    expect(within(row("blaxel")).queryByRole("button", { name: "Disconnect" })).toBeNull();
+    expect(within(row("aws")).queryByRole("button", { name: "Disconnect" })).toBeNull();
+
+    fireEvent.click(within(row("gcp")).getByRole("button", { name: "Disconnect" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Disconnect Google Cloud?" }));
+    expect(sheet.getByText(/Deletes the realm-cloud-gcp key from your Keychain/)).toBeInTheDocument();
+    expect(sheet.getByText("Your gcloud sign-in and your machines stay.")).toBeInTheDocument();
+    expect(call).not.toHaveBeenCalledWith("cloud.disconnect", expect.anything());
+    fireEvent.click(sheet.getByRole("button", { name: "Disconnect" }));
+
+    await waitFor(() => expect(row("gcp").dataset.status).toBe("not-connected"));
+    expect(call).toHaveBeenCalledWith("cloud.disconnect", { provider: "gcp" });
+    expect(within(row("gcp")).queryByRole("button", { name: "Disconnect" })).toBeNull();
+    expect(within(row("gcp")).getByRole("button", { name: /Copy setup command/ })).toBeInTheDocument();
+  });
+
+  it("keeps the row and says why when the Keychain refuses the delete", async () => {
+    const keyed: CloudSpendSnapshot = { ...snapshot, providers: [{ ...snapshot.providers[0]!, realmKey: true }, ...snapshot.providers.slice(1)] };
+    call.mockImplementation(async (method: string) => {
+      if (method === "cloud.disconnect") throw new Error("User interaction is not allowed.");
+      return keyed;
+    });
+    render(<CloudSpendCard />);
+    await waitFor(() => expect(row("gcp").dataset.status).toBe("connected"));
+    fireEvent.click(within(row("gcp")).getByRole("button", { name: "Disconnect" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Disconnect" }));
+    expect(await within(row("gcp")).findByText(/Could not disconnect: User interaction is not allowed/)).toBeInTheDocument();
+    expect(row("gcp").dataset.status).toBe("connected");
   });
 });
