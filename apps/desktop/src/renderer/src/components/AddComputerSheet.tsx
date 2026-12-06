@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { CloudStatus } from "@realm/contracts";
-import { useApp } from "../state/store";
+import { useApp, useAppStore } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { cloudAddCopy, type CloudAddProvider } from "../panes/settings/cloud-add";
 import { Sheet } from "./Sheet";
@@ -30,6 +30,7 @@ function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAction {
  * A row whose sign-in isn't ready says what to do instead. AWS shows only where the server offers it.
  */
 export function AddComputerSheet() {
+  const store = useAppStore();
   const closeSheet = useApp((s) => s.closeSheet);
   const cloud = useApp((s) => s.cloud);
   const loadCloud = useApp((s) => s.loadCloud);
@@ -47,7 +48,9 @@ export function AddComputerSheet() {
       const p = confirming;
       setConfirming(null);
       setMaking(p);
-      run(() => addCloudHost(p).then(closeSheet).finally(() => setMaking(null)));
+      // A machine takes a while to make, and by then another sheet may be up in this one's place.
+      const closeOwn = () => { if (store.getState().sheet?.kind === "add-computer") closeSheet(); };
+      run(() => addCloudHost(p).then(closeOwn).finally(() => setMaking(null)));
     };
     return (
       <Sheet title={copy.title} onClose={() => setConfirming(null)} width={420} tone="confirm"
