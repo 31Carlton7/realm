@@ -26,13 +26,27 @@ export const DesignElementSchema = BrowserInspectionSchema.extend({
   selector: z.string().min(1).max(PICK_SELECTOR_MAX),
   url: z.string().max(PICK_URL_MAX),
   text: z.string().max(PICK_TEXT_MAX),
+  /** The element's tag, lower case, when the selector does not start with it (`#trial`). */
+  tag: z.string().max(40).optional(),
   rect: z.object({ x: z.number(), y: z.number(), w: z.number().nonnegative(), h: z.number().nonnegative() }),
 });
 export type DesignElement = z.infer<typeof DesignElementSchema>;
 
-/** The window's own colours, handed to the page so design mode's glass bar matches the app. */
-export const DesignThemeSchema = z.object({ canvas: css, bar: css, ink: css, ink2: css, fill2: css, line: css });
+/** The window's own colours, handed to the page so design mode's glass bar and Ask box match the app. */
+export const DesignThemeSchema = z.object({
+  canvas: css, bar: css, ink: css, ink2: css, ink3: css, fill2: css, line: css,
+  accent: css, accentTint: css, accentInk: css, onAccent: css, askFill: css, raised: css, radius: css,
+});
 export type DesignTheme = z.infer<typeof DesignThemeSchema>;
+
+/** The CSS properties an inspector edit may set on the selected element. */
+export const DESIGN_EDIT_PROPS = ["font-family", "font-size", "font-weight", "line-height", "color", "background-color", "padding-top", "padding-bottom", "padding-left", "padding-right", "border-radius"] as const;
+/** One inspector edit to the live page; `text` replaces the element's text when it has no children. */
+export type DesignEdit = { prop: (typeof DESIGN_EDIT_PROPS)[number] | "text"; value: string };
+/** What the page's Ask box shows while an agent applies an edit to the selection. */
+export type DesignPending = { file: string; model: string; elapsed: string; said: string };
+/** What the user did in the page's Ask box. */
+export type DesignAsk = { action: "apply" | "prompter"; prompt: string } | { action: "stop" };
 
 export const DesignPromptSchema = z.string().trim().min(1).max(32_768);
 export const DesignDirectionSchema = z.enum(["undo", "redo"]);
@@ -50,9 +64,10 @@ export function designContext(element: DesignElement): string {
     + fenceUntrusted(JSON.stringify(element));
 }
 
-/** "button#trial" and "div.actions > a.cta" read as "Button" and "A": the last step's tag, capitalised. */
-export function designElementName(selector: string): string {
+/** "button#trial" and "div.actions > a.cta" read as "Button" and "A": the last step's tag, capitalised.
+ *  A selector with no tag in it (`#trial`) takes the element's own, when it is known. */
+export function designElementName(selector: string, tagName?: string): string {
   const step = selector.split(/\s*[>+~]\s*|\s+/).pop() ?? "";
-  const tag = /^[a-z][a-z0-9-]*/i.exec(step)?.[0] ?? "Element";
+  const tag = /^[a-z][a-z0-9-]*/i.exec(step)?.[0] ?? (tagName || "Element");
   return tag[0]!.toUpperCase() + tag.slice(1);
 }

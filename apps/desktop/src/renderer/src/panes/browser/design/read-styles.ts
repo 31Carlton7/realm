@@ -1,6 +1,6 @@
 import type { DesignElement } from "@realm/contracts";
 
-const WEIGHTS: Record<string, string> = {
+export const WEIGHTS: Record<string, string> = {
   "100": "Thin", "200": "Extra light", "300": "Light", "400": "Regular", "500": "Medium",
   "600": "Semibold", "700": "Bold", "800": "Extra bold", "900": "Black",
 };
@@ -36,9 +36,11 @@ export function weightName(weight: string): string {
 }
 
 /** What a person calls the element: the mock's "Button", "Heading", not the tag. */
-export function elementName(selector: string): { name: string; tag: string } {
-  const tag = (selector.split(" > ").pop() ?? selector).replace(/:nth-of-type\(\d+\)/, "");
-  const bare = tag.replace(/^[#.[].*/, "element");
+/** "button" and "#trial" read as "Button"; the chip shows the selector's last step, led by its tag. */
+export function elementName(selector: string, tagName?: string): { name: string; tag: string } {
+  const step = (selector.split(" > ").pop() ?? selector).replace(/:nth-of-type\(\d+\)/, "");
+  const tag = tagName && /^[#.[]/.test(step) ? tagName + step : step;
+  const bare = /^[a-z][a-z0-9-]*/i.exec(tag)?.[0].toLowerCase() ?? "element";
   const names: Record<string, string> = { a: "Link", button: "Button", p: "Text", img: "Image", ul: "List", li: "List item", nav: "Navigation", section: "Section", span: "Text", input: "Input" };
   const name = /^h[1-6]$/.test(bare) ? "Heading" : names[bare] ?? (bare === "element" ? "Element" : bare.charAt(0).toUpperCase() + bare.slice(1));
   return { name, tag };
