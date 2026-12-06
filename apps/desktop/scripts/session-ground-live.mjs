@@ -18,6 +18,10 @@
  * the session pane is that colour, and so is every surface that paints nothing. CI's runners have
  * Reduce Transparency on, which makes the sheet solid; the captures emulate a Mac with it off.
  *
+ * The viewer's prompter is the one thing on these surfaces that stays solid: its patch at 60 and at 0
+ * must match its patch at 100, and its contact sheet (`subagent-viewer-prompter.png`) is the viewer's
+ * foot alone at all three.
+ *
  * Each surface gets one contact sheet of its looks at 100 and at 0 (`<surface>.png`), and every row,
  * with the paint chain under each patch, goes to results.json, in LIVE_OUT_DIR / LIVE_OUT.
  *
@@ -178,17 +182,20 @@ async function capture() {
   return data;
 }
 
-/** A contact sheet: the shots for one surface, a row per look, at 100 and at 0, each at half size. */
-const contact = (shots, file) => ev(`(async () => {
-  const shots = ${js(shots)};
-  const sw = ${W / 2}, sh = ${H / 2}, cols = 2, rows = Math.ceil(shots.length / cols);
+/** A contact sheet: the shots for one surface, a row per look, at 100 and at 0, each at half size. With
+ *  a crop (a box in window points), each shot is that box alone, at full size. */
+const contact = (shots, file, { crop = null, cols = 2 } = {}) => ev(`(async () => {
+  const shots = ${js(shots)}, crop = ${js(crop)};
+  const sw = crop ? crop.width : ${W / 2}, sh = crop ? crop.height : ${H / 2}, cols = ${cols}, rows = Math.ceil(shots.length / cols);
   const cv = document.createElement("canvas"); cv.width = sw * cols; cv.height = (sh + 20) * rows;
   const x = cv.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, cv.width, cv.height);
   x.font = "600 13px sans-serif";
   for (let i = 0; i < shots.length; i++) {
     const img = new Image(); img.src = "data:image/png;base64," + shots[i].png; await img.decode();
-    const cx = (i % cols) * sw, cy = Math.floor(i / cols) * (sh + 20);
-    x.drawImage(img, cx, cy + 20, sw, sh); x.fillStyle = "#fff"; x.fillText(shots[i].label, cx + 6, cy + 14);
+    const cx = (i % cols) * sw, cy = Math.floor(i / cols) * (sh + 20), k = img.width / ${W};
+    if (crop) x.drawImage(img, crop.x * k, crop.y * k, crop.width * k, crop.height * k, cx, cy + 20, sw, sh);
+    else x.drawImage(img, cx, cy + 20, sw, sh);
+    x.fillStyle = "#fff"; x.fillText(shots[i].label, cx + 6, cy + 14);
   }
   return cv.toDataURL("image/png").split(",")[1];
 })()`).then((b64) => fs.writeFileSync(path.join(OUT, file), Buffer.from(b64, "base64")));
@@ -215,6 +222,44 @@ async function measure(name, surfaceExpr, { inset = 16 } = {}) {
   }
   await contact(shots, `${name}.png`);
   console.log(`SHOT ${name}.png`);
+}
+
+/**
+ * The viewer's prompter is solid, as on main: nothing of the window shows through it at any slider
+ * value. Its patch is inside the field, right of the placeholder and left of Send, with the caret
+ * gone; `candidates` skips everything in a `.composer`, so it has its own picker. At 100 nothing
+ * shows through anywhere, so the patch at 60 and at 0 must match the one at 100, and must not be the
+ * stand-in for the window's material.
+ */
+async function measurePrompter(name, viewerExpr) {
+  const field = `(${viewerExpr})?.querySelector('.subagent-view-compose input')`;
+  const shots = [];
+  let crop = null;
+  for (const look of LOOKS) {
+    let solid = null;
+    for (const alpha of [100, ...ALPHAS.filter((a) => a !== 100)]) {
+      await setLook(look, alpha);
+      await stub();
+      const spot = await ev(`(() => { document.activeElement?.blur();
+        const f = ${field}; if (!f) return null;
+        const r = f.getBoundingClientRect(), foot = f.closest('.subagent-view-foot').getBoundingClientRect(), y = Math.round(r.top + r.height / 2), out = [];
+        for (let x = r.right - 8; x >= r.left + r.width / 2; x -= 6) if (document.elementFromPoint(x, y) === f) out.push({ x: Math.round(x), y });
+        return { points: out, foot: { x: Math.floor(foot.x), y: Math.floor(foot.y), width: Math.ceil(foot.width), height: Math.ceil(foot.height) } }; })()`);
+      const png = await capture();
+      const a = spot ? await flatPatch(png, spot.points) : null;
+      if (alpha === 100) solid = a;
+      const standIn = a ? Math.max(...a.rgba.slice(0, 3).map((v, k) => Math.abs(v - [0x3a, 0x7d, 0x5c][k]))) <= 1 : null;
+      const diff = a && solid ? Math.max(...a.rgba.map((v, k) => Math.abs(v - solid.rgba[k]))) : null;
+      row(`${name} prompter, ${look.name}, pane ${alpha}: solid, nothing of the window shows through`, diff !== null && diff <= 1 && !standIn, {
+        prompter: a?.rgba ?? null, atPane100: solid?.rgba ?? null, diff, standIn,
+        paints: a ? await chainAt(a.at.x, a.at.y) : spot ? "no flat patch" : "prompter not on screen", at: a?.at,
+      });
+      crop ??= spot?.foot ?? null;
+      shots.push({ label: `${look.name} · pane ${alpha}`, png });
+    }
+  }
+  if (crop) await contact(shots, `${name}-prompter.png`, { crop, cols: 3 });
+  console.log(`SHOT ${name}-prompter.png`);
 }
 
 try {
@@ -251,6 +296,7 @@ try {
   await until(() => ev(`!!document.querySelector('#side-panel .subagent-view')`), 10_000, "the viewer in the side panel");
   await sleep(1200);
   await measure("subagent-viewer", VISIBLE("#side-panel .subagent-view"));
+  await measurePrompter("subagent-viewer", VISIBLE("#side-panel .subagent-view"));
 
   // ── The Documents pane's two strips, with a file open ──
   const file = path.join(space.folderPath, "notes.md");

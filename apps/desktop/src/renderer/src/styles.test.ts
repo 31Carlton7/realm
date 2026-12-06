@@ -446,9 +446,11 @@ describe("§6 motion table", () => {
     expect(compose).toContain("flex-direction: row");
     expect(compose).not.toMatch(/border-radius|background|box-shadow|width/);
     expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), 100% - 48px)");
-    // The viewer is the session's ground (12-06), so its prompter thins with the pane as the session's
-    // does. Mutant: a solid card on a see-through viewer, the "sore thumb" design.md names.
-    expect(bodiesFor(".subagent-view").join(" ")).not.toMatch(/background|--prompter-alpha/);
+    // The viewer is the session's ground (12-06) and paints none of its own, but its prompter stays
+    // solid. Mutants: a fill back on the viewer; the prompter thinning to the window at a low pane.
+    const viewer = bodiesFor(".subagent-view").join(" ");
+    expect(viewer).not.toMatch(/background/);
+    expect(viewer).toContain("--prompter-alpha: 100%");
     // One row: Stop at its end, the prompter's stop in ink, and a Back that only lightens on hover.
     expect(bodiesFor(".subagent-view-return").join(" ")).toContain("display: flex; align-items: center");
     expect(bodiesFor('.subagent-view-return > .composer-send[data-state="stop"]').join(" ")).toContain("margin-left: auto");
