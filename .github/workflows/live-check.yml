@@ -23,6 +23,7 @@ on:
         options:
           - cloud-machines-live.mjs
           - docs-library-live.mjs
+          - docs-tabs-viewer-live.mjs
           - documents-open-live.mjs
           - edge-band-live.mjs
           - header-prompter-live.mjs

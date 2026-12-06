@@ -1,8 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { Icon } from "@realm/ui";
 import {
-  documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, ownerOfTab, refineDocumentKind,
+  documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, isPictureFile, ownerOfTab, refineDocumentKind,
   type DocumentEntry, type DocumentKind, type DocumentWorkspace,
 } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
@@ -25,8 +24,8 @@ import { folderName, isOutsideTab, tildePath } from "./home-model";
 import { NewMenu, iconFor } from "./NewMenu";
 import { PreviewFrame } from "./PreviewFrame";
 import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPath, showInLabel } from "./shown-file";
-import { useStripSlot } from "./strip-slot";
 import { QuickLookView } from "./QuickLookView";
+import { PaneStage } from "../../components/viewer/ViewerStage";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
 import { forgetKeptTyping, holdOpenBuffers, keepTyping, keptTyping } from "./kept-typing";
@@ -451,10 +450,9 @@ export function DocumentsPane({ item }: PaneProps) {
   const shownPath = buf && !showingHome ? isOutsideTab(buf.path) ? buf.path : root ? `${root.replace(/\/$/, "")}/${buf.path}` : null : null;
   useEffect(() => publishShownFile(item.id, shownPath ? { path: shownPath, kind } : null), [item.id, shownPath, kind]);
   useEffect(() => () => publishShownFile(item.id, null), [item.id]);
-  /* The strip belongs to the pane bar when there is one (one row of tabs, as the design draws it);
-     without a bar it stays at the top of the pane. */
-  const slot = useStripSlot(item.id);
-  const tabStrip = (
+  /* The open files are a second row of tabs under the panel's strip, as a page's toolbar sits under
+     its tab (the owner, 12-05): the Documents tab names the pane, and this row is what is in it. */
+  const strip = (
     <TabStrip
       tabs={tabs} active={showingHome ? null : active} buffers={buffers} home={showingHome}
       onHome={() => { setRenaming(false); setHome(true); }}
@@ -464,7 +462,6 @@ export function DocumentsPane({ item }: PaneProps) {
         onOpenExisting={() => setPicking(true)} taken={takenNames} />}
     />
   );
-  const strip = slot ? createPortal(tabStrip, slot) : tabStrip;
   return (
     <div className="documents-pane">
       {/* The picker hangs off the strip rather than off the pane, so "just below the tabs" is a
@@ -793,6 +790,9 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
       <div className="documents-surface">
         {kind === "video" ? (
           filePath ? <VideoView key={filePath} path={filePath} version={buffer.baseHash} /> : null
+        ) : showStructured && structured === "render" && isPictureFile(buffer.path) ? (
+          // A picture gets the window viewer's stage, whichever list opened it (design.md: one viewer).
+          filePath ? <PaneStage key={filePath} path={filePath} version={buffer.baseHash} /> : null
         ) : showStructured && structured === "render" ? (
           <QuickLookView key={buffer.path} documentsId={documentsId} path={buffer.path} version={buffer.baseHash}
             scrollKey={`doc:${documentsId}:render:${buffer.path}`} />

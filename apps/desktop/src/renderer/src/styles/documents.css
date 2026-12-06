@@ -15,15 +15,14 @@
    position: relative because the open-a-file picker floats over the editor. */
 .documents-pane { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; height: 100%; min-height: 0; }
 
-/* No seam. The tab strip and the head bar below it are both chrome above the same content, and a
-   hairline under each ruled the pane twice in 60px — which, with the pane bar's own line above them,
-   made three horizontal rules before a single word of the document. The head keeps its seam because
-   it is the boundary between the chrome and the content; this one only separated chrome from more
-   chrome, and the tabs' own pill shapes already say where they end. */
+/* The open files: a second row of tabs under the panel's strip, one per file, as a page's toolbar sits
+   under its tab (the owner, 12-05). No seam: the strip above and the head below are both chrome, and
+   a hairline between chrome and more chrome is the one design.md refuses. The tabs' own pills say
+   where they end. */
 .documents-tabs {
   display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 10px; overflow-x: auto;
   flex: 0 0 auto; overflow-y: hidden; scrollbar-width: none;
-  background: var(--tabs-ground); border-bottom: var(--hairline-w) solid var(--line);
+  background: var(--tabs-ground);
 }
 .documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; height: var(--btn-h); max-width: 220px; padding: 0 6px 0 10px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
@@ -221,7 +220,7 @@ span.documents-name:hover { background: none; }
 .docs-lib .lib-active .chip {
   display: inline-flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 4px 0 8px; white-space: nowrap;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); background: var(--library-fill-2);
-  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); box-shadow: var(--library-shadow-control);
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
 }
 .docs-lib .lib-active .chip > svg { color: var(--library-ink-3); }
 .docs-lib .lib-active .chip .x { width: 20px; height: 20px; display: grid; place-items: center; color: var(--library-ink-3); border-radius: var(--r-pill); }
@@ -394,7 +393,7 @@ span.documents-name:hover { background: none; }
   color: var(--ink-2); padding: 7px 12px;
 }
 .sheet-editor .dsg-add-row button, .sheet-editor .dsg-add-row input {
-  background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-hairline);
+  background: var(--fill-2); color: var(--ink);
   border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font: inherit; font-size: var(--t-micro);
 }
 .sheet-editor .dsg-input { background: transparent; color: var(--ink); }
@@ -489,7 +488,7 @@ span.documents-name:hover { background: none; }
 .pdf-tools-of { padding: 0 4px 0 2px; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
 .pdf-page-field, .pdf-find-field {
   height: 24px; padding: 0 6px; border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-2);
-  box-shadow: var(--shadow-hairline); color: var(--ink); font: inherit; font-size: var(--t-meta); outline: none; }
+  color: var(--ink); font: inherit; font-size: var(--t-meta); outline: none; }
 .pdf-page-field { width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
 .pdf-page-field:focus, .pdf-find-field:focus { box-shadow: var(--ring-focus-field); }
 .pdf-find-glyph { flex: none; margin-right: 4px; color: var(--ink-3); }
@@ -511,10 +510,6 @@ span.documents-name:hover { background: none; }
    pane and a page that already matches it. The Finder previews these files the same way. */
 .ql-view { overflow: auto; background: var(--canvas); display: flex; flex-direction: column; align-items: center;
   gap: 12px; padding: 16px; }
-/* A picture sits in the middle of the pane, not against its top with the empty space under it. `safe`
-   keeps a picture taller than the pane at its own top, so it scrolls from there instead of having its
-   top cut off above the scroller. A document drawn as a page stays at the top: it is a page. */
-.ql-view[data-picture] { justify-content: safe center; }
 /* Width-constrained, never height-constrained: legibility is a function of how wide the text renders,
    and a page scaled to fit the pane's height is a page nobody can read.
 
@@ -578,7 +573,7 @@ span.documents-name:hover { background: none; }
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); white-space: nowrap;
   border: 0; background: none; color: var(--library-ink); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
 }
-.docs-lib .btn.sm.secondary { --fill: var(--library-fill-2); box-shadow: var(--library-shadow-control); }
+.docs-lib .btn.sm.secondary { --fill: var(--library-fill-2); }
 .docs-lib .btn.sm.ghost { color: var(--library-ink-2); }
 
 /* ── The document column (31-documents-pane .doc) ──────────────────────────── */
@@ -653,14 +648,14 @@ span.documents-name:hover { background: none; }
 /* ── The PDF stage (31-documents-pane .pdfstage, .pdfbar) ──────────────────── */
 .pdf-body, :root[data-mode="light"] :is(.pdf-body, .pdf-view) { background: var(--fill-1); }
 .pdf-view { background: transparent; }
+/* The page and zoom bar floats over the pages, so it is a popover's face and lift: opaque, with no
+   blur and no lit rim (the owner, 12-05: no glass on a control). */
 .pdf-glassbar {
   position: absolute; z-index: var(--z-local-overlay); bottom: 16px; left: 50%; transform: translateX(-50%);
   display: inline-flex; align-items: center; gap: 2px; padding: 4px;
-  background: color-mix(in srgb, var(--canvas) 62%, transparent); backdrop-filter: blur(24px) saturate(1.6);
-  box-shadow: var(--shadow-pdf-glassbar);
+  background: var(--canvas); box-shadow: var(--shadow-float);
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
 }
-:root[data-mode="light"] .pdf-glassbar { background: color-mix(in srgb, var(--canvas) 78%, transparent); }
 .pdf-glassbar .icon-btn { color: var(--ink); }
 .pdf-glassbar .pdf-tools-of, .pdf-glassbar .pdf-glass-val { min-width: 48px; text-align: center; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink); padding: 0; background: none; border: 0; }
 .pdf-glass-vr { width: 1px; height: 16px; background: var(--line); margin: 0 4px; flex: none; }
@@ -670,8 +665,6 @@ span.documents-name:hover { background: none; }
 .pdf-glassbar .pdf-tools-of { min-width: 0; }
 .pdf-glassbar .pdf-glass-val { min-width: 48px; height: auto; padding: 0; border-radius: 0; background: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
 
-:root[data-mode="dark"] { --shadow-pdf-glassbar: inset 0 0 0 0.5px rgb(255 255 255 / 0.10), var(--shadow-float); }
-:root[data-mode="light"] { --shadow-pdf-glassbar: inset 0 0 0 0.5px rgb(0 0 0 / 0.06), var(--shadow-float); }
 
 /* The fence is the transcript's panel (UiBlockNode): in the document column it takes the column's own
    rhythm, the mockup's 14 and 16 inset and its 20px lines. */
@@ -695,14 +688,11 @@ span.documents-name:hover { background: none; }
 :root[data-mode="light"] .pdf-view { background: transparent; }
 .pdf-glassbar .pdf-tools-page { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
 
-/* The open files in the pane bar's own strip (strip-slot.ts): one row of tabs, as 31-documents-pane
-   draws it — the Library book, the files, the + — with the bar's own controls after it. The strip
-   gives up its own row (height, ground, hairline) and takes the bar's slack. */
-.panel-strip-slot { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; }
-.panel:not([data-tabbed]) .panel-strip-slot { --tab-on: var(--fill-3); }
-:root[data-mode="light"] .panel:not([data-tabbed]) .panel-strip-slot { --tab-on: var(--canvas); }
-.panel-strip-slot > .documents-tabs { flex: 1 1 auto; min-width: 0; height: auto; padding: 0; background: none; border-bottom: 0; }
-.panel-bar[data-files] { gap: 4px; }
+/* A picture tab is the window viewer's stage (PaneStage): its zoom bar floats in the stage's own box, and
+   the head over it stands on the stage's canvas, as the window viewer's head does, so the name and the
+   picture read as one opaque sheet (the owner, 12-05: no transparent surfaces for now). */
+.documents-surface > .media-viewer-picture { position: relative; }
+.documents-pane:has(.documents-surface > .media-viewer-picture) .documents-head { background: var(--canvas); }
 
 /* The formatting bar's Link field: the code-review popover's surface, one input wide. */
 .documents-link-pop { width: 280px; gap: 8px; padding: 8px; }

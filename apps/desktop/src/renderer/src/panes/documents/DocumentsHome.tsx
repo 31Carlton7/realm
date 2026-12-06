@@ -286,13 +286,14 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   } : null);
   /* A file the pane has an editor or a page for opens HERE, as a tab — inside the checkout, or outside
      it read-only when the pane draws it from text (`paneTabOf`): a REPORT.md in another worktree is
-     markdown, never Quick Look's grey picture of its source. A picture, a video or a sound opens in
-     the media viewer, which is where media is looked at — with this session's prompter under it — and
-     so does anything else, a PDF elsewhere, a download the user attached, an archive: the viewer every
-     other list of files opens, which says what Realm can do with it. Beside it, the home's other files the viewer would show, so ← and →
+     markdown, never Quick Look's grey picture of its source. A picture opens here too, on the window
+     viewer's own stage, so it is the same picture from this list as from a session's (the owner,
+     12-05). A video or a sound opens in the media viewer, and so does anything else, a PDF elsewhere, a
+     download the user attached, an archive: the viewer every other list of files opens, which says
+     what Realm can do with it. Beside it, the home's other files the viewer would show, so ← and →
      walk the list as it reads. */
   const inPane = (f: HomeFile) => paneTabOf(f) !== null;
-  const opensHere = (f: HomeFile) => inPane(f) && f.type !== "image" && f.type !== "video" && f.type !== "audio";
+  const opensHere = (f: HomeFile) => inPane(f) && f.type !== "video" && f.type !== "audio";
   const open = (f: HomeFile) => {
     if (opensHere(f)) { onOpen(paneTabOf(f)!); return; }
     if (!f.abs) return;

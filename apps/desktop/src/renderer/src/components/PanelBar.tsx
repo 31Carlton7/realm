@@ -1,8 +1,7 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { Item } from "@realm/contracts";
 import { paneActions, paneMeta, usePaneHead, usePaneMenuItems } from "../panes/registry";
-import { setStripSlot } from "../panes/documents/strip-slot";
 import { useApp } from "../state/store";
 import { Menu } from "./Menu";
 import { DELETES_ON_CLOSE, PAGE_KINDS } from "./pane-close";
@@ -10,7 +9,6 @@ import { PaneTabs } from "./PaneTabs";
 import { useActionBudget } from "./pane-bar-fit";
 import { RenameInput } from "./RenameInput";
 import { ItemIcon } from "./PageIcon";
-import { useNewTabItems } from "./new-tab-items";
 import { useItemTitle } from "./ProgramMark";
 import { ShellGlyph } from "./ShellGlyph";
 import { SpaceIcon, SpacePicture, useSpacePicture } from "./SpaceIcon";
@@ -62,13 +60,6 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
   const bar = useRef<HTMLDivElement>(null);
   const isBrowser = item.kind === "browser";
   const isSubagents = !!tabs && item.kind === "agents";
-  /* A documents pane's open files are tabs of this bar (strip-slot.ts). In a panel that holds only
-     it, they ARE the strip, as the item tab would only name the thing they fill. */
-  const filesInBar = item.kind === "documents";
-  const soleTab = filesInBar && (!tabs || tabs.length === 1);
-  const itemId = item.id;
-  const { items: newTabItems } = useNewTabItems();
-  const slotRef = useCallback((el: HTMLElement | null) => setStripSlot(itemId, el), [itemId]);
   /* How many of the kind's own actions still fit as buttons; the rest are rows in the ⋯ menu below.
      The browser's bar has no menu to overflow INTO — W2.3 forbids it a dropdown — so it is told it
      has room for everything and keeps the inline cluster it has always had. */
@@ -135,7 +126,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
       onClick={zoomed ? onUnzoom : onZoom}><Icon name="focusPane" size={isSubagents ? 16 : 14} /></button>
   ) : null;
   return (
-    <div className="panel-bar" ref={bar} data-subagents={isSubagents || undefined} data-files={filesInBar || undefined}
+    <div className="panel-bar" ref={bar} data-subagents={isSubagents || undefined}
       onContextMenu={isSubagents ? (event) => {
         event.preventDefault();
         setConfirmingDelete(false);
@@ -145,7 +136,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
           pane's own trail is walked from the keyboard, ⌘[ and ⌘]. */}
       {head && !tabs ? head : (
         <>
-          {!tabs && !filesInBar && (space ? (
+          {!tabs && (space ? (
             <>
               <button type="button" className="panel-crumb" aria-label={`Open ${space.name}`} title="Open the space's page"
                 onClick={() => openSpacePage(space.id)}>
@@ -162,15 +153,11 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
           ) : <span className="panel-icon"><ItemIcon item={item} size={isBrowser ? 16 : 14} fallback={isBrowser ? "globe2" : undefined} /></span>)}
           {(renaming || renameArmed)
             ? <span className="panel-rename"><RenameInput item={item} onDone={() => { setRenaming(false); if (renameArmed) requestRename(null); }} /></span>
-            : tabs && !soleTab ? <PaneTabs leafId={leafId} tabs={tabs} activeId={item.id} owners={owners} onRename={() => setRenaming(true)}
-              after={filesInBar ? <span className="panel-strip-slot" ref={slotRef} /> : undefined} />
-            : filesInBar ? null : (
+            : tabs ? <PaneTabs leafId={leafId} tabs={tabs} activeId={item.id} owners={owners} onRename={() => setRenaming(true)} />
+            : (
               <button className="panel-title" title="Click to rename" aria-label={`Rename ${item.title}`}
                 onClick={() => setRenaming(true)}>{shownTitle}</button>
             )}
-          {/* The open files are tabs of the one strip, after the panel's own and before its "+";
-              with no other tab, or while a tab is renamed, they stand on their own. */}
-          {filesInBar && (!tabs || soleTab || renaming || renameArmed) && <span className="panel-strip-slot" ref={slotRef} />}
         </>
       )}
       <span className="panel-meta">{Meta ? <Meta item={item} /> : null}</span>
@@ -235,9 +222,6 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
             /* The pane kind's own rows, above the layout ones every pane shares — a machine's Send key
                and Clipboard belong with the thing they act on rather than under Split right. */
             ...kindItems,
-            /* The panel's "+" is the strip's own when the files fill it, so the way to a new tab, a
-               browser or a terminal beside the documents is this row instead of a second "+". */
-            ...(tabs && soleTab ? [{ kind: "separator" as const }, ...newTabItems] : []),
             { kind: "separator" as const },
           ]),
           /* Unavailable rather than gone when there is no room: the sentence says what would make
