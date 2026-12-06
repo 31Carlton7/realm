@@ -5414,6 +5414,21 @@ describe("the model picker's light and its fast-mode moment", () => {
     expect(css).not.toMatch(/@keyframes rl-fx-(?:hue|beat)\b/);
   });
 
+  it("keeps every spark and particle inside the card", () => {
+    /* 3.0.2: at Ultra with the knob at the end, the particles flew about 50 px past the card's right
+       edge. The energy canvas reaches 44 px past the track on purpose, so the effort section clips it,
+       out to the card's edge and no further: its clip margin is the popover's padding and its radius
+       grows by that margin to the card's. THE MUTANTS: the clip taken off, or a margin or radius that
+       lets the clip pass the card's edge or corner. */
+    const eff = bodiesFor(".eff").join(" ");
+    const popover = bodiesFor(".popover").join(" ");
+    const pad = popover.match(/(?:^|;)\s*padding:\s*([^;]+)/)![1]!.trim();
+    const radius = popover.match(/(?:^|;)\s*border-radius:\s*([^;]+)/)![1]!.trim();
+    expect(eff).toMatch(/(?:^|;)\s*overflow: clip(?:;|$)/);
+    expect(eff).toContain(`overflow-clip-margin: ${pad}`);
+    expect(eff).toContain(`border-radius: calc(${radius} - ${pad})`);
+  });
+
   it("stops a level's own loops when the knob leaves it", () => {
     // THE MUTANT: the swirls of Max or the rim of Ultra left turning under opacity 0 at Medium.
     for (const sel of [".model-picker .track:not(.lv-max) .l-max i", ".model-picker .track:not(.lv-ultra) .k-rim::before"])
