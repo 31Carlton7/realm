@@ -134,6 +134,28 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(within(screen.getByRole("dialog", { name: "Remove realm-host1?" })).getByText("Deletes it on Blaxel, with its 50 GB volume.")).toBeInTheDocument();
   });
 
+  it("leaves AWS out where the server doesn't offer it", async () => {
+    await devices({ cloud: { ...signedOut, aws: null } });
+    expect(screen.queryByRole("list", { name: "AWS" })).toBeNull();
+  });
+
+  it("leaves AWS out when the status carries no AWS at all", async () => {
+    const { aws: _aws, ...withoutAws } = signedOut;
+    await devices({ cloud: withoutAws as unknown as CloudStatus });
+    expect(screen.queryByRole("list", { name: "AWS" })).toBeNull();
+  });
+
+  it("leaves AWS out while the cloud status is still loading", async () => {
+    const api = fakeApi();
+    api.cloudStatus = async () => { api.calls.push("cloudStatus"); return new Promise<CloudStatus>(() => {}); };
+    const store = createAppStore(api);
+    await store.getState().boot();
+    render(<StoreContext.Provider value={store}><SettingsPage item={pageItem} visible /></StoreContext.Provider>);
+    fireEvent.click(screen.getByRole("radio", { name: "Devices" }));
+    await screen.findByText("Asking gcloud…");
+    expect(screen.queryByRole("list", { name: "AWS" })).toBeNull();
+  });
+
   it("AWS signed out: says how to sign in and offers no Add", async () => {
     await devices({ cloud: signedOut });
     expect(ec2().getByText(/aws configure or aws sso login/)).toBeInTheDocument();

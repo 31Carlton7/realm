@@ -5,8 +5,9 @@ import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, type FakeData } from "../state/store.test-fakes";
 import { AddComputerSheet } from "./AddComputerSheet";
 
-async function mount(overrides: FakeData = {}) {
+async function mount(overrides: FakeData = {}, tweak: (api: ReturnType<typeof fakeApi>) => void = () => {}) {
   const api = fakeApi(overrides);
+  tweak(api);
   const listHosts = api.listHosts;
   api.listHosts = async () => { api.calls.push("listHosts"); return listHosts(); };
   const store = createAppStore(api);
@@ -87,5 +88,16 @@ describe("Add a computer sheet", () => {
     await mount({ cloud: { ...base, aws: null } });
     await row("Blaxel").findByRole("button", { name: "Add" });
     expect(screen.queryByText("AWS")).toBeNull();
+  });
+
+  it("leaves AWS out while the cloud status is still loading", async () => {
+    await mount({}, (api) => { api.cloudStatus = async () => { api.calls.push("cloudStatus"); return new Promise<CloudStatus>(() => {}); }; });
+    expect(await screen.findAllByText("Checking your sign-in…")).toHaveLength(2);
+    expect(screen.queryByText("AWS")).toBeNull();
+  });
+
+  it("lists AWS once the server offers it", async () => {
+    await mount();
+    expect(await row("AWS").findByRole("button", { name: "Add" })).toBeInTheDocument();
   });
 });
