@@ -3,10 +3,11 @@
  *
  *   pnpm build && node apps/desktop/scripts/doc-readonly-strip-live.mjs
  *
- * Boots the built app quietly on a scratch home with the scripted agent, makes a page outside the
- * space this session's file, and opens it in the Documents pane: read-only, with its Preview and
- * Source toggle in the document's bar. Then, in light and dark, it reads the ground the bar computes
- * beside the ground of the row of open files above it, and captures the pane's top.
+ * Boots the built app quietly on a scratch home with the scripted agent, and makes two files this
+ * session's: a note outside the space, which the Documents pane opens read-only, and a page inside it,
+ * which opens with its Preview and Source toggle. Then, in light and dark, for each it reads the
+ * ground the document's bar computes beside the ground of the row of open files above it, and
+ * captures the pane's top.
  *
  * Rows go to results.json beside the PNGs, in LIVE_OUT_DIR / LIVE_OUT. A run on a branch without the
  * fix is expected to fail the ground row.
@@ -78,33 +79,39 @@ try {
   // Never a billed turn: the session runs on the scripted agent, and nothing is sent to it.
   await api.call("sessions.setAgent", { id: session.id, agentKind: "fake" }).catch(() => {});
 
+  const space = (await api.call("spaces.list", {}))[0];
   const elsewhere = path.join(app.scratch, "elsewhere");
   fs.mkdirSync(elsewhere, { recursive: true });
-  const file = path.join(elsewhere, "outside-page.html");
-  fs.writeFileSync(file, "<!doctype html><title>Outside page</title><h1>Outside page</h1><p>Read from another folder.</p>\n");
+  const files = [
+    { abs: path.join(elsewhere, "outside-notes.md"), name: "outside-notes.md", ext: "md", text: "# Outside notes\n\nRead from another folder.\n", state: "Read-only", modes: "Rich,Source", shot: "readonly" },
+    { abs: path.join(space.folderPath, "page.html"), name: "page.html", ext: "html", text: "<!doctype html><title>Page</title><h1>Page</h1>\n", state: "Saved", modes: "Preview,Source", shot: "preview" },
+  ];
   const q = (s) => `'${s.replace(/'/g, "''")}'`;
-  execFileSync("sqlite3", [path.join(app.home, "realm.db")], { input:
-    `INSERT INTO artifacts (id, session_id, seq, kind, path, name, ext, ts) VALUES (${q(`${session.id}:1`)}, ${q(session.id)}, 1, 'output', ${q(file)}, 'outside-page.html', 'html', ${Date.now()});` });
+  const now = Date.now();
+  files.forEach((f) => fs.writeFileSync(f.abs, f.text));
+  execFileSync("sqlite3", [path.join(app.home, "realm.db")], { input: files.map((f, i) =>
+    `INSERT INTO artifacts (id, session_id, seq, kind, path, name, ext, ts) VALUES (${q(`${session.id}:${i + 1}`)}, ${q(session.id)}, ${i + 1}, 'output', ${q(f.abs)}, ${q(f.name)}, ${q(f.ext)}, ${now - i * 1000});`).join("\n") });
 
   await openSideTool(page, null, "Documents");
-  await until(() => ev(`!!${homeRow("outside-page.html")}`), 20_000, "the session's row");
+  await until(() => ev(`!!${homeRow(files[0].name)}`), 20_000, "the session's rows");
 
   for (const mode of ["light", "dark"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
-    await ev(`(() => { ${PANE}?.querySelector('.documents-home-tab .documents-tab-label')?.click(); return true; })()`);
-    await until(() => ev(`!!${homeRow("outside-page.html")}`), 15_000, "the home's row");
-    await ev(`(() => { ${homeRow("outside-page.html")}.querySelector('.library-open').click(); return true; })()`);
-    await until(() => ev(`!!${PANE}?.querySelector('.documents-head [aria-label="Editor mode"]')`), 20_000, "the document's bar");
-    await sleep(500);
+    for (const f of files) {
+      await ev(`(() => { ${PANE}?.querySelector('.documents-home-tab .documents-tab-label')?.click(); return true; })()`);
+      await until(() => ev(`!!${homeRow(f.name)}`), 15_000, `the home's row for ${f.name}`);
+      await ev(`(() => { ${homeRow(f.name)}.querySelector('.library-open').click(); return true; })()`);
+      await until(() => ev(`!!${PANE}?.querySelector('.documents-head [aria-label="Editor mode"]')`), 20_000, `the bar of ${f.name}`);
+      await sleep(600);
 
-    const seen = await ev(`(() => { const pane = ${PANE}; const head = pane.querySelector('.documents-head'); const tabs = pane.querySelector('.documents-tabs');
-      const modes = [...head.querySelectorAll('[aria-label="Editor mode"] button')].map((b) => b.textContent.trim());
-      return { head: getComputedStyle(head).backgroundColor, tabs: getComputedStyle(tabs).backgroundColor, state: head.querySelector('.documents-state')?.textContent.trim(), modes }; })()`);
-    row(`${mode}: the read-only bar stands on the row of open files' ground`,
-      seen.head === seen.tabs && seen.state === "Read-only" && seen.modes.join() === "Preview,Source", seen);
-    const pane = await rectOf(PANE);
-    await app.screenshot(path.join(OUT, `${mode}-doc-readonly-strip.png`), { x: pane.x, y: Math.max(0, pane.y - 50), width: pane.width, height: 220 });
+      const seen = await ev(`(() => { const pane = ${PANE}; const head = pane.querySelector('.documents-head'); const tabs = pane.querySelector('.documents-tabs');
+        const modes = [...head.querySelectorAll('[aria-label="Editor mode"] button')].map((b) => b.textContent.trim());
+        return { head: getComputedStyle(head).backgroundColor, tabs: getComputedStyle(tabs).backgroundColor, state: head.querySelector('.documents-state')?.textContent.trim(), modes: modes.join() }; })()`);
+      row(`${mode}: the ${f.shot} bar stands on the row of open files' ground`, seen.head === seen.tabs && seen.state === f.state && seen.modes === f.modes, seen);
+      const pane = await rectOf(PANE);
+      await app.screenshot(path.join(OUT, `${mode}-doc-${f.shot}-strip.png`), { x: pane.x, y: Math.max(0, pane.y - 50), width: pane.width, height: 220 });
+    }
     await app.screenshot(path.join(OUT, `${mode}-window.png`));
   }
   api.close();
