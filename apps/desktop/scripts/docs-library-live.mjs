@@ -210,7 +210,7 @@ try {
   await sleep(700);
   check("a folder inside it opens too", (await crumb()).join("/") === "Library/readings/archive", await crumb());
   const nested = await barRows();
-  check("a deeper folder's bar stays one row without overflowing", nested?.rows === 1 && nested.overflow <= 0, nested);
+  check("a deeper folder's bar stays one row, the folder shown still whole", nested?.rows === 1 && nested.overflow <= 0 && !nested.crumbCut.includes("archive"), nested);
   await shoot("folder-nested-dark", ".docs-home");
   await click("Back");
   await sleep(700);

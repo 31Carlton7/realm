@@ -175,6 +175,7 @@ span.documents-name:hover { background: none; }
 }
 .docs-lib .lib-crumb button.seg:hover { background-color: var(--library-fill-2); color: var(--library-ink); transition-duration: 0s; }
 .docs-lib .lib-crumb button.seg:focus-visible { outline: var(--library-outline-focus); outline-offset: 2px; }
+.docs-lib .lib-crumb > button.seg { flex-shrink: 10; min-width: 24px; }
 .docs-lib .lib-crumb .seg[aria-current="page"] { font-weight: var(--t-weight-medium); color: var(--library-ink); }
 .docs-lib .lib-bar .meta { flex: none; padding-left: 2px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* The minimum is the magnifier and the two buttons, stated because the input's own intrinsic width
@@ -182,9 +183,10 @@ span.documents-name:hover { background: none; }
 .docs-lib .lib-bar .desktop-search { flex: 1 1 0; min-width: 100px; justify-content: flex-end; gap: 2px; }
 .docs-lib .lib-bar .search-glass { flex: 0 1 200px; min-width: 32px; gap: 6px; padding-inline: 8px; container: lib-search / inline-size; }
 .docs-lib .lib-bar .search-glass:is(:focus-within, :has(input:not(:placeholder-shown))) { min-width: 140px; }
+.docs-lib .lib-bar .search-glass > svg { flex: none; }
 .docs-lib .lib-bar .end { margin-left: auto; flex: none; display: flex; align-items: center; gap: 2px; }
 /* A field too short for its placeholder shows the magnifier alone rather than half a word. */
-@container lib-search (max-width: 64px) {
+@container lib-search (max-width: 72px) {
   .docs-lib .lib-bar .search-glass input:not(:focus)::placeholder { color: transparent; }
 }
 .docs-lib .lib-bar .icon-btn:disabled { color: var(--library-ink-3); background: transparent; }
