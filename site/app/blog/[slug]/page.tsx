@@ -10,6 +10,9 @@ import { Subpage } from "@/components/landing/Subpage"
 import u from "@/components/site/site.module.css"
 import { articleBySlug, articles } from "@/lib/blog"
 import { formatLongDate, outline } from "@/lib/changelog"
+import { ARTICLE_ALT } from "@/lib/og/card"
+import { doorwayArticle } from "@/lib/og/doorway"
+import { CARD } from "@/lib/og/layout"
 import { site } from "@/lib/site"
 
 type Params = { params: Promise<{ slug: string }> }
@@ -25,6 +28,11 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const article = articleBySlug(slug)
   if (!article) return {}
 
+  // The card: the Doorway picture and its loop for an article that has them, else the one drawn at build
+  // from its cover (card.png beside this file).
+  const doorway = doorwayArticle(slug)
+  const card = doorway?.image ?? { url: `/blog/${slug}/card.png`, type: "image/png", alt: ARTICLE_ALT, ...CARD }
+
   return {
     title: article.title,
     description: article.summary,
@@ -35,7 +43,11 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       description: article.summary,
       publishedTime: article.date,
       authors: [site.author.name],
+      images: [card],
+      ...(doorway ? { videos: [doorway.video] } : {}),
     },
+    // The layout's words, repeated because naming the picture here replaces its whole block.
+    twitter: { card: "summary_large_image", title: site.name, description: site.description, images: [card] },
   }
 }
 
