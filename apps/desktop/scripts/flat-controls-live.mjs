@@ -288,17 +288,19 @@ try {
     });
   }
 
-  // ── Connections: its cards' buttons ──
+  // ── Connections: the header's buttons and the search (a fresh home has no connection cards) ──
   await ev(`(() => { document.querySelector('.app-rail .rail-btn[aria-label^="Connections"]')?.click(); return true; })()`);
-  await until(() => ev(`!!${VISIBLE(".cx-card .cx-btn")}`), 15_000, "Connections").catch(() => null);
+  await until(() => ev(`!!${VISIBLE(".cx-head .cx-btn")}`), 15_000, "Connections").catch(() => null);
   await sleep(600);
   for (const mode of ["light", "dark"]) {
     await theme(api, mode);
     await surface(`${mode} connections`, async () => {
-      const first = await rectOf(`${VISIBLE(".cx-card .cx-btn")}?.closest(".cx-card")`);
-      if (!first) throw new Error("no button on Connections");
-      await shot(`${mode}-connections.png`, around(first, 16));
+      const head = await rectOf(`${VISIBLE(".cx-head .cx-btn")}?.closest(".cx-head")`);
+      const tools = await rectOf(`document.querySelector(".cx .cx-tools")`);
+      if (!head || !tools) throw new Error("no header or search on Connections");
+      await shot(`${mode}-connections.png`, around({ x: head.x, y: head.y, width: head.width, height: tools.y + tools.height - head.y }, 16));
       await judge(mode, "Connections' buttons", `document.body`, ".cx-btn");
+      await judge(mode, "Connections' search", `document.body`, ".cx-field");
     });
   }
 
