@@ -13,19 +13,20 @@
 /* flex: 1 because .pane-slot is a flex ROW: without it the pane shrinks to content width and
    floats in half the panel (caught by the live check's screenshot, invisible to jsdom).
    position: relative because the open-a-file picker floats over the editor.
-   The pane stands on the canvas, the panes' ground at its solid end, whatever the pane translucency
-   slider says (the owner, 12-05: no transparent elements for now). The slider still moves the rest. */
-.documents-pane { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; height: 100%; min-height: 0;
-  background: var(--canvas); }
+   The pane paints no ground: its two strips stand on the panes' own sheet, as the session beside it
+   does (the owner, 12-06: they were "a bit darker" on the window's page). The page under them is the
+   canvas, the panes' ground at its solid end, whatever the pane translucency slider says (12-05: no
+   transparent elements for now). */
+.documents-pane { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; height: 100%; min-height: 0; }
+.documents-body { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; background: var(--canvas); }
 
 /* The open files: a second row of tabs under the panel's strip, one per file, as a page's toolbar sits
    under its tab (the owner, 12-05). No seam: the strip above and the head below are both chrome, and
    a hairline between chrome and more chrome is the one design.md refuses. The tabs' own pills say
-   where they end. */
+   where they end. No ground of its own, so it is the session's ground at every slider value. */
 .documents-tabs {
   display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 10px; overflow-x: auto;
   flex: 0 0 auto; overflow-y: hidden; scrollbar-width: none;
-  background: var(--tabs-ground);
 }
 .documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; height: var(--btn-h); max-width: 220px; padding: 0 6px 0 10px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
@@ -52,11 +53,10 @@
 .documents-new { flex: 0 0 auto; margin-left: 2px; }
 
 /* The document's own bar: name, saved state, view toggle — one row, replacing a toolbar that said
-   "doc" and a status strip that repeated the path and the kind again underneath the editor. It stands on
-   the row of open files' own ground, so the two read as one band of chrome above the canvas. */
+   "doc" and a status strip that repeated the path and the kind again underneath the editor. Like the
+   row of open files it paints nothing, so the two read as one band on the session's ground above the canvas. */
 .documents-head {
   display: flex; align-items: center; gap: 8px; flex: 0 0 auto; height: 48px; padding: 0 10px 0 16px;
-  background: var(--tabs-ground);
 }
 .documents-head-glyph { display: none; }
 /* The name is a BUTTON, because it is the rename affordance: it has to invite a click on hover
@@ -698,11 +698,8 @@ span.documents-name:hover { background: none; }
 :root[data-mode="light"] .pdf-view { background: transparent; }
 .pdf-glassbar .pdf-tools-page { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
 
-/* A picture tab is the window viewer's stage (PaneStage): its zoom bar floats in the stage's own box, and
-   the head over it stands on the stage's canvas, as the window viewer's head does, so the name and the
-   picture read as one opaque sheet (the owner, 12-05: no transparent surfaces for now). */
+/* A picture tab is the window viewer's stage (PaneStage): its zoom bar floats in the stage's own box. */
 .documents-surface > .media-viewer-picture { position: relative; }
-.documents-pane:has(.documents-surface > .media-viewer-picture) .documents-head { background: var(--canvas); }
 
 /* The formatting bar's Link field: the code-review popover's surface, one input wide. */
 .documents-link-pop { width: 280px; gap: 8px; padding: 8px; }

@@ -323,9 +323,18 @@ Rules:
   kept, and still move the rail, the title row and the other panes, so translucency here can come
   back by pointing these surfaces at their old grounds. Under the same ask, every menu and popover
   (the model picker included, which was glass in dark), first run's setup panel over its artwork, and
-  the Documents pane, head and body, are opaque too: the menus and the panel on `--canvas`, and the
-  Documents pane on `--canvas` whatever the pane slider says. The slider is kept and still moves the
-  other panes. `opaque-surfaces.test.ts` holds them to it. Where the rest of this section describes
+  the Documents pane's page are opaque too: the menus and the panel on `--canvas`, and the page under
+  the Documents strips on `--canvas` whatever the pane slider says. The slider is kept and still moves
+  the other panes. `opaque-surfaces.test.ts` holds them to it.
+- What stands beside a session as the session does — the sub-agent viewer, the Documents pane's row
+  of open files and the document's bar, the machine viewer's well, and a terminal in the side pane,
+  in Native terminal or pinned at the pane's foot — is the session's ground exactly, and gets there
+  by painting nothing over the panes' one sheet. Each had a ground of its own (a fill, the window's
+  page, the canvas) and read "a bit darker" beside the session (the owner, 12-06). Never repaint the
+  sheet's own see-through ground on top of it either: two layers of it composite denser than the one
+  under the session, 60% over 60% is 84%. What floats over other content (the terminal dock unpinned
+  over the transcript) keeps the canvas, since a clear one would show the words under it.
+  `session-ground.test.ts` and `session-ground-live.mjs` hold them to it. Where the rest of this section describes
   the column, a picker or the setup panel as see-through, read it as the design waiting to return,
   not the current one.
 - No liquid glass, and no translucent slab, anywhere (the owner, 11-04: "I don't want this liquid

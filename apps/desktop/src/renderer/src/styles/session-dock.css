@@ -42,6 +42,9 @@
    space the pane gave up, and a drop shadow there would draw a seam between two things that are not
    overlapping. */
 .pane-dock[data-pinned] { box-shadow: var(--shadow-card); }
+/* A pinned terminal has only the pane's foot under it, so it paints no face and shows the session's
+   ground, as the side pane's terminal does. Floating, it keeps the canvas: under it is the transcript. */
+.terminal-dock[data-pinned] { background: none; }
 
 /* The terminal docked to the pane's foot (Settings ▸ General ▸ Terminals). The pane's width — the
    fixed box runs from its left edge to its right, inset by the card's margin — and the shell's own

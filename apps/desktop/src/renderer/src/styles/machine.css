@@ -8,10 +8,9 @@
    this sits an arbitrary desktop, which is light far more often than not, and a line drawn along an
    edge that is already the strongest tonal step in the window is decoration. */
 .machine-screen { position: relative; isolation: isolate; flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center;
-  /* The well: the mockup's own fill, lift and corner. `--fill-1` and not `--canvas`, so a pale guest
-     desktop still has a ground to be letterboxed on in light mode, and `--shadow-raised` outside the
-     rim, the slight lift tabs and buttons wear, so viewers and controls share one elevation. */
-  background: var(--fill-1);
+  /* The well: no fill of its own, so the letterbox is the session's ground (the owner, 12-06: the
+     well was "a bit darker"), with the edge below and `--shadow-raised` outside the rim, the lift the
+     prompter wears, saying where it ends. */
   /* Detached from the pane on all four sides, at the inset the sidebar and the summary card use —
      the app's one measure for "this surface is a card on a page rather than the page". All four corners
      are the frame's own curve (`--sq-frame`), the top two included. */

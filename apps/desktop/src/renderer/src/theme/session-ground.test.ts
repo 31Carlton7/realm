@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { readStyles } from "../test-utils/read-styles";
+
+/* The owner, 12-06: the sub-agent viewer, the Documents pane's two strips, the machine viewer and the
+   terminal were "a bit darker" than the session pane. The session's ground is the one sheet
+   `.main::before` lays under every pane, so each of these matches it by painting nothing over that
+   sheet: no fill, no page, no canvas, and no second copy of the sheet's own see-through ground, which
+   composites darker than the one under the session. `session-ground-live.mjs` measures the pixels. */
+
+const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
+const RULES = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+  selectors: m[1]!.split(",").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean),
+  body: m[2]!.replace(/\s+/g, " ").trim(),
+}));
+
+/** Every rule whose selector ends on `surface` itself, under any ancestor, state or attribute. */
+const rulesFor = (surface: string) =>
+  RULES.filter((r) => r.selectors.some((s) => new RegExp(`(^|[\\s>])${surface.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\[[^\\]]*\\]|:[\\w-]+(\\([^)]*\\))?)*$`).test(s)));
+
+const declared = (body: string, prop: string): string[] =>
+  [...body.matchAll(new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`, "g"))].map((m) => m[1]!.trim());
+
+const grounds = (surface: string) =>
+  rulesFor(surface).flatMap((r) => [...declared(r.body, "background"), ...declared(r.body, "background-color")]);
+
+const SURFACES = [
+  ".subagent-view",
+  ".documents-pane",
+  ".documents-topbar",
+  ".documents-tabs",
+  ".documents-head",
+  ".machine-screen",
+  ".terminal-pane",
+  ".terminal-host",
+  ".session-tui",
+];
+
+describe("the surfaces beside a session stand on the session's ground (12-06)", () => {
+  for (const surface of SURFACES) {
+    it(`${surface} paints no ground of its own`, () => {
+      // THE MUTANTS: `.subagent-view` back on `--fill-1-solid`, the Documents strips on
+      // `--tabs-ground`, the machine's well on `--fill-1`, or any of them on `var(--pane-ground)`.
+      for (const value of grounds(surface)) expect(value, `${surface} background`).toMatch(/^(none|transparent)$/);
+      for (const r of rulesFor(surface)) expect(r.body, `${surface}: ${r.selectors.join(", ")}`).not.toMatch(/backdrop-filter:\s*(?!none)/);
+    });
+  }
+
+  it("the Agents tab paints nothing under a sub-agent it has open", () => {
+    // THE MUTANT: the viewer cleared over the tab's canvas, which is still opaque at pane 0.
+    expect(grounds(".subagents:has(> .subagent-view)")).toEqual(["none"]);
+  });
+
+  it("the pinned terminal dock shows the session's ground, and the floating one keeps the canvas over the transcript", () => {
+    expect(grounds(".terminal-dock[data-pinned]")).toEqual(["none"]);
+    expect(rulesFor(".pane-dock").flatMap((r) => declared(r.body, "background"))).toContain("var(--canvas)");
+  });
+
+  it("the page under the Documents strips is still the canvas", () => {
+    // THE MUTANT: the canvas taken off the pane and given to nothing, so a document reads on the
+    // desktop at pane translucency 0.
+    expect(grounds(".documents-body")).toEqual(["var(--canvas)", "var(--canvas)"]);
+  });
+});
