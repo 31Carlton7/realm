@@ -23,10 +23,13 @@ on:
         options:
           - cloud-machines-live.mjs
           - docs-library-live.mjs
+          - docs-tabs-viewer-live.mjs
+          - documents-open-live.mjs
           - edge-band-live.mjs
           - flat-controls-live.mjs
           - header-prompter-live.mjs
           - hover-audit-live.mjs
+          - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
           - notify-done-live.mjs

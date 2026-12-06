@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { Fragment, useContext, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { Fragment, useContext, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import type { Item } from "@realm/contracts";
 import { useApp } from "../state/store";
 import { getBrowserBridges } from "../panes/browser/browser-client";
@@ -77,7 +77,7 @@ import { OwnerCueContext } from "./owner-cue";
  * the middle of a title. The "+" and the bar's own buttons are outside the scroller, so they stay
  * crisp beside it.
  */
-export function PaneTabs({ leafId, tabs, activeId, owners, onRename, after }: {
+export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   leafId: string;
   tabs: Item[];
   activeId: string;
@@ -85,9 +85,6 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename, after }: {
   owners?: Record<string, string>;
   /** Double-click on the tab showing: rename it, as a click on a single pane's title does. */
   onRename: () => void;
-  /** Tabs of the showing item's own, drawn on in the same strip before the "+" (a documents pane's
-   *  open files, strip-slot.ts). */
-  after?: ReactNode;
 }) {
   const openItem = useApp((s) => s.openItem);
   const closeFromLayout = useApp((s) => s.closeFromLayout);
@@ -300,7 +297,6 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename, after }: {
           );
         })}
       </div>
-      {after}
       <button ref={addBtn} type="button" className="icon-btn pane-tabs-add" aria-label="New tab"
         title={served ? "New tab — a page, or one of this session's tools" : "New tab"}
         aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>

@@ -6273,14 +6273,6 @@ describe("dictation in the prompter", () => {
   });
 });
 
-describe("a picture in the Documents pane", () => {
-  it("sits in the middle of the pane, and a tall one still starts at its own top", () => {
-    // THE MUTANTS: no centring, which leaves a short picture against the top with the space under
-    // it; a plain `center`, which cuts the top off a picture taller than the pane.
-    expect(bodiesFor(".ql-view[data-picture]").join(" ")).toContain("justify-content: safe center");
-  });
-});
-
 describe("ink over a picture behind the chat", () => {
   it("moves quiet text and links toward body ink over processed wallpapers in both faces", () => {
     // THE mutants: the move left to one face (a dark theme whose link sits near 4.5:1 keeps no picture),
@@ -6432,6 +6424,14 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     expect(RULES.filter((r) => partsOf(r).some((sel) => /th:last-child/.test(sel) && sel.includes(".md-table"))).map((r) => partsOf(r).join(", "))).toEqual([]);
     const rowPseudo = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table\b.*tr(:[\w-]+(\([^)]*\))?)*::?(before|after)/.test(sel)));
     expect(rowPseudo.map((r) => partsOf(r).join(", "))).toEqual([]);
+  });
+
+  /* The Documents column centres its direct children, and a table's is the frame `TableCard` builds
+     round the card. THE mutants: the width rule aimed at the card, which holds the table to the prose's
+     measure, or the `text-wrap` shorthand on a document's paragraphs, which wraps a head's words. */
+  it("lets a document's table run past the measure with its head on one line", () => {
+    expect(bodiesFor(".documents-editor .documents-rich-surface > .md-table-frame").join(" ")).toContain("width: fit-content");
+    expect(bodiesFor(".documents-rich-surface p").join(" ")).not.toMatch(/text-wrap:/);
   });
 });
 
