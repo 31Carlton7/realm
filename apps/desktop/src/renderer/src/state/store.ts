@@ -27,7 +27,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudHostSpec, type CloudStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { boundsOf, type Rect } from "./no-overlay";
@@ -473,7 +473,9 @@ export type Api = TeammatesApi & {
   /** `cloud.*` — cloud machines (Settings ▸ Devices). Each answers the fresh status. */
   cloudStatus(): Promise<CloudStatus>;
   cloudChooseGcp(billingAccount: string, project: string | null): Promise<CloudStatus>;
-  cloudAddHost(provider: "gcp" | "aws" | "blaxel", spaceId: string | null): Promise<CloudStatus>;
+  cloudAddHost(provider: "gcp" | "aws" | "blaxel", spaceId: string | null, spec?: CloudHostSpec): Promise<CloudStatus>;
+  cloudUpdateHost(id: string, spec: CloudHostSpec): Promise<CloudStatus>;
+  cloudHostAnswers(id: string): Promise<{ answers: boolean }>;
   cloudRemoveHost(id: string): Promise<CloudStatus>;
   /** Deletes Realm's own Keychain key for the provider; the CLI sign-ins stay. */
   cloudDisconnect(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
@@ -2511,11 +2513,17 @@ export type AppState = TeammatesSlice & {
   laya: LayaStatus | null;
   loadLaya(): Promise<void>;
   /** Cloud machines and the gcloud and bl sign-ins, or null before Settings ▸ Devices first reads them. Add
-   *  makes the machine in the active space; Remove deletes one and its disk or volume. */
+   *  makes the machine in the active space, of `spec` or the default shape; Update changes what a Blaxel
+   *  sandbox allows after create; Remove deletes one and its disk or volume. */
   cloud: CloudStatus | null;
   loadCloud(): Promise<void>;
   chooseGcp(billingAccount: string, project: string | null): Promise<void>;
-  addCloudHost(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
+  addCloudHost(provider: "gcp" | "aws" | "blaxel", spec?: CloudHostSpec): Promise<void>;
+  updateCloudHost(id: string, spec: CloudHostSpec): Promise<void>;
+  /** Machines restarting after a memory change, until the machine itself answers, and those that did
+   *  not answer within CLOUD_RESTART_LIMIT_MS. */
+  cloudRestarts: Record<string, "restarting" | "unreachable">;
+  awaitCloudRestart(id: string): Promise<void>;
   removeCloudHost(id: string): Promise<void>;
   disconnectCloud(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
   installLaya(): Promise<void>;
@@ -3774,6 +3782,11 @@ export function whenBooted(store: StoreApi<AppState>): Promise<void> {
     const off = store.subscribe((s) => { if (s.booted) { off(); resolve(); } });
   });
 }
+
+/** How long a Blaxel sandbox gets to answer after a memory change before Settings says it did not. One
+ *  answered about 4 s after the change (Dec 6 2026). */
+export const CLOUD_RESTART_LIMIT_MS = 5 * 60_000;
+export const CLOUD_RESTART_POLL_MS = 3_000;
 
 export function createAppStore(api: Api): StoreApi<AppState> {
   return createStore<AppState>((set, get, storeApi) => {
@@ -5280,7 +5293,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       keybindings: DEFAULT_KEYBINDINGS, paletteOpen: false, paletteMode: "all", documentsAsk: null, peek: null, spacesOpen: false, lastSpaceByProfile: {}, sheet: null, browserRects: [], modalLayers: 0, browserActions: {}, browserDriving: {}, terminalDriving: {}, machineState: {}, simulatorState: {}, goals: {}, machineGrab: {}, machineImageProgress: {}, machineScale: {},
       failover: null,
       laya: null,
-      cloud: null,
+      cloud: null, cloudRestarts: {},
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
       sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
@@ -7535,15 +7548,33 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async chooseGcp(billingAccount, project) { set({ cloud: await api.cloudChooseGcp(billingAccount, project) }); },
       /* The machine chip lists hosts from their own read, so it learns of a machine made or removed here
          from that read too. A create that fails still leaves its row, which Settings shows. */
-      async addCloudHost(provider) {
+      async addCloudHost(provider, spec) {
         try {
-          set({ cloud: await api.cloudAddHost(provider, get().activeSpaceId) });
+          set({ cloud: await api.cloudAddHost(provider, get().activeSpaceId, spec) });
         } catch (e) {
           await get().loadCloud().catch(() => {});
           throw e;
         } finally {
           await get().loadHosts().catch(() => {});
         }
+      },
+      async updateCloudHost(id, spec) {
+        const was = get().cloud?.hosts.find((h) => h.id === id)?.spec.size;
+        set({ cloud: await api.cloudUpdateHost(id, spec) });
+        if (was !== undefined && was !== spec.size) void get().awaitCloudRestart(id);
+      },
+      async awaitCloudRestart(id) {
+        const setRestart = (to: "restarting" | "unreachable" | null) => set((s) => {
+          const { [id]: _, ...rest } = s.cloudRestarts;
+          return { cloudRestarts: to === null ? rest : { ...rest, [id]: to } };
+        });
+        setRestart("restarting");
+        for (const until = Date.now() + CLOUD_RESTART_LIMIT_MS; Date.now() < until;) {
+          await new Promise((r) => setTimeout(r, CLOUD_RESTART_POLL_MS));
+          if (!get().cloud?.hosts.some((h) => h.id === id)) return setRestart(null);
+          if (await api.cloudHostAnswers(id).then((r) => r.answers, () => false)) return setRestart(null);
+        }
+        setRestart("unreachable");
       },
       async removeCloudHost(id) {
         try {

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import type { CloudStatus } from "@realm/contracts";
+import type { CloudHostSpec, CloudStatus } from "@realm/contracts";
 import { useApp, useAppStore } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
+import { BlaxelSandboxSheet } from "../panes/settings/BlaxelSandboxSheet";
 import { cloudAddCopy, type CloudAddProvider } from "../panes/settings/cloud-add";
 import { Sheet } from "./Sheet";
 import { Spinner } from "./Spinner";
@@ -27,6 +28,7 @@ function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAction {
 /**
  * "Add a computer…" from the machine chip. Each cloud row adds a machine on the user's own sign-in,
  * after a confirm that names its shape and what it bills, the same confirm Settings ▸ Devices shows.
+ * Blaxel's confirm is the sheet of its options, the defaults chosen.
  * A row whose sign-in isn't ready says what to do instead. AWS shows only where the server offers it.
  */
 export function AddComputerSheet() {
@@ -44,19 +46,23 @@ export function AddComputerSheet() {
 
   const copy = confirming !== null && cloud !== null ? cloudAddCopy(cloud, confirming) : null;
   if (copy !== null && confirming !== null) {
-    const add = () => {
+    const add = (spec?: CloudHostSpec) => {
       const p = confirming;
       setConfirming(null);
       setMaking(p);
       // A machine takes a while to make, and by then another sheet may be up in this one's place.
       const closeOwn = () => { if (store.getState().sheet?.kind === "add-computer") closeSheet(); };
-      run(() => addCloudHost(p).then(closeOwn).finally(() => setMaking(null)));
+      run(() => addCloudHost(p, spec).then(closeOwn).finally(() => setMaking(null)));
     };
+    if (confirming === "blaxel" && cloud?.blaxel.workspace) {
+      return <BlaxelSandboxSheet base={cloud.blaxel.spec} workspace={cloud.blaxel.workspace} cancelLabel="Back"
+        onClose={() => setConfirming(null)} onConfirm={add} />;
+    }
     return (
       <Sheet title={copy.title} onClose={() => setConfirming(null)} width={420} tone="confirm"
         footer={<>
           <button type="button" className="btn ghost" onClick={() => setConfirming(null)}>Back</button>
-          <button type="button" className="btn primary" onClick={add}>{copy.confirm}</button>
+          <button type="button" className="btn primary" onClick={() => add()}>{copy.confirm}</button>
         </>}>
         <div className="confirm-stack">
           <p className="confirm-line">{copy.line}</p>

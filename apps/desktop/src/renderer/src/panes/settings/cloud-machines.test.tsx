@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DEFAULT_CLOUD_HOST_SPECS, PAGE_REF_IDS, type CloudStatus } from "@realm/contracts";
 import { afterEach } from "vitest";
 import { SettingsPage } from "./SettingsPage";
@@ -119,12 +119,16 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(blaxel().queryByRole("button", { name: "Add a sandbox" })).toBeNull();
   });
 
-  it("makes a sandbox only after its sheet names the memory, the volume, the workspace and the price", async () => {
+  it("makes a sandbox only after its sheet shows the region, memory, volume, workspace and price, the rest folded", async () => {
     const { api, store } = await devices();
     fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
-    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox?" }));
-    expect(sheet.getByText("8 GB memory, 50 GB volume, us-pdx-1, in your-team.")).toBeInTheDocument();
-    expect(sheet.getByText(/about \$0\.33 an hour while busy/)).toBeInTheDocument();
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    expect(sheet.getByRole("combobox", { name: "Region" })).toHaveValue("us-pdx-1");
+    expect(sheet.getByRole("combobox", { name: "Memory" })).toHaveValue("8192");
+    expect(sheet.getByRole("spinbutton", { name: "Volume size, GB" })).toHaveValue(50);
+    expect(sheet.getByText("In your-team. It stays until you remove it in Settings ▸ Devices.")).toBeInTheDocument();
+    expect(sheet.getByText(/About \$0\.33 an hour while busy/)).toBeInTheDocument();
+    expect(sheet.getByText("More options").closest("details")).not.toHaveAttribute("open");
     expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
     await machines().findByText("realm-host1");
@@ -133,6 +137,76 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
 
     fireEvent.click(machines().getByRole("button", { name: "Remove realm-host1" }));
     expect(within(screen.getByRole("dialog", { name: "Remove realm-host1?" })).getByText("Deletes it on Blaxel, with its 50 GB volume.")).toBeInTheDocument();
+  });
+
+  it("changes a made sandbox's memory and expiry from its Settings, offering only what Blaxel allows after create", async () => {
+    const { api, store } = await devices();
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add sandbox" }));
+    await machines().findByText("realm-host1");
+
+    fireEvent.click(machines().getByRole("button", { name: "Settings for realm-host1" }));
+    const sheet = within(screen.getByRole("dialog", { name: "realm-host1 settings" }));
+    expect(sheet.getByText(/Made with blaxel\/base-image:latest in us-pdx-1, with a 50 GB volume/)).toBeInTheDocument();
+    expect(sheet.queryByRole("combobox", { name: "Region" })).toBeNull();
+    expect(sheet.queryByRole("combobox", { name: "Image" })).toBeNull();
+    expect(sheet.getByText("Memory · Restarts the sandbox")).toBeInTheDocument();
+    fireEvent.change(sheet.getByRole("combobox", { name: "Memory" }), { target: { value: "16384" } });
+    expect(sheet.getByText(/Running processes stop, a turn included/)).toBeInTheDocument();
+    fireEvent.change(sheet.getByRole("combobox", { name: "Delete when idle for" }), { target: { value: "1d" } });
+    expect(sheet.getByText(/Its volume stays until you remove the machine here/)).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.calls).toContain("cloudUpdateHost:01J00000000000000000000001"));
+    expect(store.getState().cloud!.hosts[0]!.spec).toMatchObject({ size: "16384", blaxel: { idleDelete: "1d", maxAge: null } });
+  });
+
+  it("shows a sandbox Restarting after its memory changes, with no Settings until it answers", async () => {
+    const { api } = await devices();
+    api.cloudHostAnswers = () => new Promise(() => {});
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add sandbox" }));
+    await machines().findByText("realm-host1");
+    fireEvent.click(machines().getByRole("button", { name: "Settings for realm-host1" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Memory" }), { target: { value: "16384" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await machines().findByText("Restarting")).toBeInTheDocument();
+    expect(machines().queryByRole("button", { name: "Settings for realm-host1" })).toBeNull();
+  });
+
+  it("does not restart a sandbox whose memory stayed the same", async () => {
+    const { store } = await devices();
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add sandbox" }));
+    await machines().findByText("realm-host1");
+    fireEvent.click(machines().getByRole("button", { name: "Settings for realm-host1" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Delete when idle for" }), { target: { value: "1d" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(store.getState().cloud!.hosts[0]!.spec.blaxel).toMatchObject({ idleDelete: "1d" }));
+    expect(store.getState().cloudRestarts).toEqual({});
+    expect(machines().queryByText("Restarting")).toBeNull();
+  });
+
+  it("says a sandbox that never answered did not, and checks again on request", async () => {
+    const { api, store } = await devices();
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add sandbox" }));
+    await machines().findByText("realm-host1");
+    const id = store.getState().cloud!.hosts[0]!.id;
+    api.cloudHostAnswers = () => new Promise(() => {});
+    act(() => store.setState({ cloudRestarts: { [id]: "unreachable" } }));
+    expect(machines().getByText("Didn't answer within 5 minutes of restarting.")).toBeInTheDocument();
+    fireEvent.click(machines().getByRole("button", { name: "Check again" }));
+    expect(await machines().findByText("Restarting")).toBeInTheDocument();
+  });
+
+  it("offers no Settings on a Google Cloud machine, which cannot change after it is made", async () => {
+    await devices();
+    fireEvent.change(gcp().getByRole("combobox", { name: "Project" }), { target: { value: "realm-hosts" } });
+    await waitFor(() => expect(add()).toBeEnabled());
+    fireEvent.click(add());
+    fireEvent.click(screen.getByRole("button", { name: "Add machine" }));
+    await machines().findByText("realm-host1");
+    expect(machines().queryByRole("button", { name: "Settings for realm-host1" })).toBeNull();
   });
 
   it("leaves AWS out where the server doesn't offer it", async () => {

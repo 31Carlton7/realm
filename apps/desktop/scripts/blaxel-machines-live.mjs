@@ -7,7 +7,7 @@
  * `aws` on the PATH are stand-ins that log every call, so nothing reaches Blaxel, Google Cloud or AWS.
  *
  *   section  the Blaxel row names the workspace and offers Add a sandbox, with no bl call made.
- *   sheet    Add a sandbox opens a sheet with the memory, volume, region and price; Cancel makes nothing.
+ *   sheet    Add a sandbox opens the options sheet with the workspace and price; Cancel makes nothing.
  *   row      a Blaxel host, written straight into the scratch DB, reads 8 GB · us-pdx-1 · Asleep.
  *   remove   its Remove asks first and names the volume; Cancel deletes nothing.
  *
@@ -168,7 +168,7 @@ async function main() {
   await press(button("Add a sandbox"));
   await until(() => evalIn(`!!${button("Add sandbox")}`), 5_000, "the add sheet");
   const sheet = await dialogText();
-  check("the sheet names the memory, volume, region, workspace and price", /8 GB memory, 50 GB volume, us-pdx-1, in your-team/.test(sheet) && /\$0\.33 an hour while busy/.test(sheet), sheet);
+  check("the sheet names the workspace and the price", /In your-team\./.test(sheet) && /\$0\.33 an hour while busy/.test(sheet), sheet);
   await shots("add-sheet", { sel: '.sheet[role="dialog"]', after: () => press(button("Add a sandbox")).then(() => until(() => evalIn(`!!${button("Add sandbox")}`), 5_000, "sheet")) });
   await press(button("Cancel"));
   check("Cancel makes nothing", blCalls().length === 0 && (await api.call("cloud.status", {})).hosts.length === 0);

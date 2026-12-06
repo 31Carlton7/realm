@@ -23,6 +23,7 @@ on:
         options:
           - aws-gate-off-live.mjs
           - browser-design-live.mjs
+          - blaxel-options-live.mjs
           - cloud-disconnect-live.mjs
           - close-tab-live.mjs
           - cloud-machines-live.mjs

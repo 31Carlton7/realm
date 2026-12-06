@@ -1,7 +1,7 @@
 import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
-import { CloudStatusSchema } from "./cloud";
+import { CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -2199,12 +2199,17 @@ export const Methods = {
    * `cloud.*` — cloud machines (Settings ▸ Devices). Each answers the fresh status. `cloud.status`
    * reads the gcloud sign-in, its billing accounts and the projects billed to the chosen one, and the
    * workspace bl is signed in to; nothing it calls costs anything. `cloud.hosts.add` makes a billed
-   * machine of the default shape and `cloud.hosts.remove` deletes one and its disk or volume: each is
-   * only ever the user's own click.
+   * machine of `spec`, or of the default shape without one, and `cloud.hosts.remove` deletes one and
+   * its disk or volume: each is only ever the user's own click. `cloud.hosts.update` changes what a
+   * Blaxel sandbox allows changing after create and refuses the rest. `cloud.hosts.answers` asks the
+   * machine itself, not its provider's control plane, whether it is up: a sandbox whose memory changed
+   * restarts, and Settings shows it Restarting until this says yes.
    */
   "cloud.status": { params: z.object({}), result: CloudStatusSchema },
   "cloud.gcp.choose": { params: z.object({ billingAccount: z.string().min(1), project: z.string().min(1).nullable() }), result: CloudStatusSchema },
-  "cloud.hosts.add": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), spaceId: IdSchema.nullable() }), result: CloudStatusSchema },
+  "cloud.hosts.add": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), spaceId: IdSchema.nullable(), spec: CloudHostSpecSchema.optional() }), result: CloudStatusSchema },
+  "cloud.hosts.update": { params: z.object({ id: IdSchema, spec: CloudHostSpecSchema }), result: CloudStatusSchema },
+  "cloud.hosts.answers": { params: z.object({ id: IdSchema }), result: z.object({ answers: z.boolean() }) },
   "cloud.hosts.remove": { params: z.object({ id: IdSchema }), result: CloudStatusSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },

@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CtlError } from "../ctl/errors";
@@ -57,7 +58,7 @@ function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; f
   const keyAsks: string[] = [];
   const realmKey = answers.realmKeys && (async (p: string) => { keyAsks.push(p); return answers.realmKeys!.includes(p); });
   const cloud = new CloudService({ gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp, ec2, blaxel])) });
-  return { cloud, settings, calls, blaxelCalls, awsCalls, keyAsks };
+  return { cloud, settings, calls, blaxel, blaxelCalls, awsCalls, keyAsks };
 }
 
 describe("CloudService", () => {
@@ -133,6 +134,18 @@ describe("CloudService", () => {
     const after = await cloud.add("blaxel", null);
     expect(after.hosts).toMatchObject([{ provider: "blaxel", lastState: "running", endpoint: { kind: "preview", url: "https://h.preview.bl.run" } }]);
     expect(blaxelCalls).toEqual(["POST /volumes", "POST /sandboxes", expect.stringMatching(/^POST \/sandboxes\/realm-[a-z0-9]+\/previews$/)]);
+  });
+
+  it("adds a Blaxel sandbox of the shape chosen, then changes what Blaxel allows changing", async () => {
+    const { cloud, blaxel } = setup();
+    const chosen = { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, region: "eu-fra-1", size: "4096", diskGb: 10 };
+    const [made] = (await cloud.add("blaxel", null, chosen)).hosts;
+    expect(made).toMatchObject({ region: "eu-fra-1", spec: { size: "4096", diskGb: 10 } });
+    const update = vi.fn(async () => {});
+    blaxel.update = update;
+    const after = await cloud.update(made!.id, { ...made!.spec, size: "8192" });
+    expect(update).toHaveBeenCalledWith(made!.providerRef, expect.objectContaining({ size: "8192" }));
+    expect(after.hosts[0]!.spec.size).toBe("8192");
   });
 
   it("names the account the aws CLI is signed in to and the default instance's price, or says how to sign in", async () => {

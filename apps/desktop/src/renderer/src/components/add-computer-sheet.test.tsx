@@ -29,19 +29,60 @@ describe("Add a computer sheet", () => {
     expect(screen.queryByText(/wakes on send|wake/i)).toBeNull();
   });
 
-  it("adds a Blaxel sandbox from its row, after the confirm names the shape and the price", async () => {
+  it("adds a Blaxel sandbox from its row with the defaults, after its sheet shows the shape and the price", async () => {
     const { api, store } = await mount();
     const add = await row("Blaxel").findByRole("button", { name: "Add" });
     await waitFor(() => expect(add).toBeEnabled());
     fireEvent.click(add);
-    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox?" }));
-    expect(sheet.getByText("8 GB memory, 50 GB volume, us-pdx-1, in your-team.")).toBeInTheDocument();
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    expect(sheet.getByRole("combobox", { name: "Memory" })).toHaveValue("8192");
+    expect(sheet.getByText(/About \$0\.33 an hour while busy/)).toBeInTheDocument();
     expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
     await waitFor(() => expect(store.getState().sheet).toBeNull());
     expect(api.calls).toContain(`cloudAddHost:blaxel:${store.getState().activeSpaceId}`);
+    expect(store.getState().cloud!.hosts[0]!.spec).toMatchObject({ region: "us-pdx-1", size: "8192", diskGb: 50 });
     // The machine chip reads hosts on its own, so it is asked again once the machine is made.
     expect(api.calls.slice(api.calls.indexOf(`cloudAddHost:blaxel:${store.getState().activeSpaceId}`))).toContain("listHosts");
+  });
+
+  it("makes the sandbox with the options chosen under More options, and says what is wrong before it can be added", async () => {
+    const { store } = await mount();
+    const add = await row("Blaxel").findByRole("button", { name: "Add" });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    fireEvent.change(sheet.getByRole("combobox", { name: "Region" }), { target: { value: "eu-lon-1" } });
+    fireEvent.change(sheet.getByRole("combobox", { name: "Memory" }), { target: { value: "4096" } });
+    fireEvent.change(sheet.getByRole("spinbutton", { name: "Volume size, GB" }), { target: { value: "20" } });
+    fireEvent.click(sheet.getByText("More options"));
+    fireEvent.change(sheet.getByRole("combobox", { name: "Image" }), { target: { value: "other" } });
+    fireEvent.change(sheet.getByRole("textbox", { name: "Image name" }), { target: { value: "team/realm-image:1" } });
+    fireEvent.change(sheet.getByRole("textbox", { name: "Labels" }), { target: { value: "team=web, stage=dev" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Add a port" }));
+    fireEvent.change(sheet.getByRole("spinbutton", { name: "Port 1" }), { target: { value: "8080" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent("Port 8080 is taken by Blaxel or realm serve.");
+    expect(sheet.getByRole("button", { name: "Add sandbox" })).toBeDisabled();
+    fireEvent.change(sheet.getByRole("spinbutton", { name: "Port 1" }), { target: { value: "3000" } });
+    fireEvent.change(sheet.getByRole("combobox", { name: "Port 1 protocol" }), { target: { value: "TCP" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Add a variable" }));
+    fireEvent.change(sheet.getByRole("textbox", { name: "Variable 1 name" }), { target: { value: "API_KEY" } });
+    fireEvent.change(sheet.getByLabelText("Variable 1 value"), { target: { value: "s3cret" } });
+    fireEvent.click(sheet.getByRole("checkbox", { name: "Secret" }));
+    expect(sheet.getByLabelText("Variable 1 value")).toHaveAttribute("type", "password");
+    fireEvent.change(sheet.getByRole("combobox", { name: "Delete after" }), { target: { value: "7d" } });
+    fireEvent.change(sheet.getByRole("spinbutton", { name: "Standby grace, seconds" }), { target: { value: "15" } });
+    expect(sheet.queryByRole("alert")).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
+    await waitFor(() => expect(store.getState().cloud!.hosts).toHaveLength(1));
+    expect(store.getState().cloud!.hosts[0]!.spec).toEqual({
+      provider: "blaxel", region: "eu-lon-1", size: "4096", diskGb: 20, idleStopMinutes: null, spot: false,
+      blaxel: {
+        image: "team/realm-image:1", displayName: null, labels: { team: "web", stage: "dev" },
+        ports: [{ target: 3000, protocol: "TCP" }], envs: [{ name: "API_KEY", value: "s3cret", secret: true }],
+        maxAge: "7d", idleDelete: null, deleteAt: null, standbyGraceSeconds: 15,
+      },
+    });
   });
 
   it("leaves a sheet opened while the machine was being made", async () => {
