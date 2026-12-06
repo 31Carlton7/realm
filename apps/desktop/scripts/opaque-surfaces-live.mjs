@@ -134,6 +134,12 @@ try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
   await setupLiveSpace(page, "Realm");
+  // The first-run list stands in for the sidebar until a reload.
+  await page.send("Page.reload");
+  await sleep(1000);
+  await until(() => page.eval(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
+  // The runner's screen is shorter than the window asked for; lay the page out at the full size.
+  await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   // CI's macOS runners have Reduce Transparency on, which makes every ground solid; the captures are
   // of a Mac with it off, where the sliders are in force.
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
