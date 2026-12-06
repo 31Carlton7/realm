@@ -4,6 +4,7 @@
 // stray ELECTRON_RUN_AS_NODE=1 breaks any Electron-based tool a child might launch.
 delete process.env.ELECTRON_RUN_AS_NODE;
 
+import "./plain-fs";
 import { billedGenerators, liveAnswerModel } from "./billed-calls";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
