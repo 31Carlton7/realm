@@ -21,6 +21,7 @@ on:
         required: true
         type: choice
         options:
+          - docs-library-live.mjs
           - edge-band-live.mjs
           - header-prompter-live.mjs
           - hover-audit-live.mjs

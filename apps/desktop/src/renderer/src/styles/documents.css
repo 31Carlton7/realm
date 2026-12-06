@@ -159,14 +159,43 @@ span.documents-name:hover { background: none; }
    view switch are the Library page's (library.css). The bar and the search stand OUTSIDE the
    scroller, so they stay put while the lists move under them. */
 .docs-home { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: docs-home / inline-size; }
-.docs-lib .lib-bar { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; }
-.docs-lib .lib-bar .name { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); white-space: nowrap; }
-.docs-lib .lib-bar .meta { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.docs-lib .lib-bar .end { margin-left: auto; display: flex; align-items: center; gap: 2px; }
-.docs-lib .lib-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; height: 40px; }
-.docs-lib .lib-tools .desktop-search { flex: 1; min-width: 0; }
-/* Groups run to the pane's edges and scroll; a column so a pane with nothing on it can centre its message. */
-.docs-lib .lib-scroll { padding: 0 8px 24px; }
+/* One row: Back and Forward, the crumb, the count, then a compact search, the view switch and the
+   bar's actions. The search takes only the room the crumb leaves, down to its magnifier; past that
+   the crumb's ancestors shorten first, then the folder shown. */
+.docs-lib .lib-bar { min-height: 48px; flex: none; display: flex; align-items: center; column-gap: 4px; padding: 0 10px 0 8px; }
+.docs-lib .lib-nav { flex: none; display: flex; gap: 2px; }
+.docs-lib .lib-crumb { flex: 0 1 auto; min-width: 48px; display: flex; align-items: center; gap: 2px; overflow: hidden; }
+.docs-lib .lib-crumb .step { flex: 0 100000 auto; min-width: 32px; display: flex; align-items: center; gap: 2px; color: var(--library-ink-3); }
+.docs-lib .lib-crumb .step:last-child { flex-shrink: 1; }
+.docs-lib .lib-crumb .step > svg { flex: none; }
+.docs-lib .lib-crumb .seg {
+  flex: 0 1 auto; min-width: 0; height: var(--h-sm); padding: calc((var(--h-sm) - var(--t-body-line)) / 2) 6px; box-sizing: border-box; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--library-ink-2); background: transparent; border: 0;
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); transition: background-color var(--dur-hover) var(--ease-out);
+}
+.docs-lib .lib-crumb button.seg:hover { background-color: var(--library-fill-2); color: var(--library-ink); transition-duration: 0s; }
+.docs-lib .lib-crumb button.seg:focus-visible { outline: var(--library-outline-focus); outline-offset: 2px; }
+/* Flex shrinks every item in proportion, so the ancestors' factor is large enough that the folder
+   shown loses nothing while they have anything left to give. */
+.docs-lib .lib-crumb > button.seg { flex-shrink: 100000; min-width: 24px; }
+.docs-lib .lib-crumb .seg[aria-current="page"] { font-weight: var(--t-weight-medium); color: var(--library-ink); }
+.docs-lib .lib-bar .meta { flex: none; padding-left: 2px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The minimum is the magnifier and the two buttons, stated because the input's own intrinsic width
+   would otherwise be it. */
+.docs-lib .lib-bar .desktop-search { flex: 1 1 0; min-width: 100px; justify-content: flex-end; gap: 2px; }
+.docs-lib .lib-bar .search-glass { flex: 0 1 200px; min-width: 32px; gap: 6px; padding-inline: 8px; container: lib-search / inline-size; }
+.docs-lib .lib-bar .search-glass:is(:focus-within, :has(input:not(:placeholder-shown))) { min-width: 140px; }
+.docs-lib .lib-bar .search-glass > svg { flex: none; }
+.docs-lib .lib-bar .end { margin-left: auto; flex: none; display: flex; align-items: center; gap: 2px; }
+/* A field too short for its placeholder shows the magnifier alone rather than half a word. */
+@container lib-search (max-width: 80px) {
+  .docs-lib .lib-bar .search-glass input:not(:focus)::placeholder { color: transparent; }
+}
+.docs-lib .lib-bar .icon-btn:disabled { color: var(--library-ink-3); background: transparent; }
+/* Groups run to the pane's edges and scroll. The Library page's own column grows with its page
+   (`.library-items .lib-scroll`, flex 1 0 auto), and here that took the pane's height away from the
+   scroller, so neither the list nor the grid ever scrolled: this one is held to the room left. */
+.docs-lib .lib-scroll { flex: 1 1 0; min-height: 0; padding: 0 8px 24px; }
 .docs-home-scroll { flex: 1; min-height: 0; overflow-y: auto; display: block; --fade-h: 28px; --fade-top-h: 24px; }
 .docs-lib .lib-scroll > section { flex: none; }
 .docs-lib .lib-h.cols { grid-template-columns: 40px minmax(0, 1fr) 116px 52px; }
@@ -230,6 +259,16 @@ span.documents-name:hover { background: none; }
 .docs-lib .drop[data-dragover] { color: var(--library-ink); border-color: var(--library-accent); }
 .docs-home-note { margin: 0; padding: 2px 14px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--library-ink-2); text-wrap: pretty; }
 .docs-home-more { margin: 2px 0 0 14px; }
+/* A narrowing pane loses the count and the key first. Too narrow for one row even so, the search takes
+   a short second row of its own under the crumb, at a field's width rather than the pane's. */
+@container docs-home (max-width: 600px) {
+  .docs-lib .lib-bar .meta, .docs-lib .lib-bar .library-kbd { display: none; }
+}
+@container docs-home (max-width: 480px) {
+  .docs-lib .lib-bar { flex-wrap: wrap; padding-bottom: 6px; }
+  .docs-lib .lib-bar .desktop-search { order: 1; flex: 1 0 100%; justify-content: flex-start; padding: 0 2px 0 10px; }
+  .docs-lib .lib-bar .search-glass { flex: 0 1 240px; }
+}
 /* A side pane is about 320px: the maker's column gives way first, as the Library page's do. */
 @container docs-home (max-width: 400px) {
   .docs-lib .lib-h.cols { grid-template-columns: 40px minmax(0, 1fr) 52px; }
