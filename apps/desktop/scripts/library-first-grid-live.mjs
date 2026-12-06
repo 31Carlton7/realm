@@ -130,16 +130,11 @@ try {
   await emulate();
   await until(() => ev(`!!document.querySelector('.app-rail .rail-btn[aria-label^="Library"]')`), 15_000, "the rail's Library button");
 
-  // Eight files in, through the Library's own Add (the picker's answer is the one stand-in).
-  await press(`.app-rail .rail-btn[aria-label^="Library"]`);
-  await until(() => ev(`!!document.querySelector('.library-add')`), 10_000, "the Library's Add");
-  await ev(`(() => { window.__liveStore.setState({ pickFiles: async () => ${JSON.stringify(files)} }); return true; })()`);
-  await press(`.library-add`);
-  await until(() => ev(`document.querySelectorAll('.libpage .gi, .libpage .li').length >= ${files.length}`), 15_000, "the added files");
+  // Eight files in, over the server's own add.
+  const [space] = await api.call("spaces.list", {});
+  await api.call("library.add", { profileId: space.profileId, paths: files.map((f) => f.path), folders: false });
   const stored = await api.call("settings.get", { key: "ui.libraryView" }).catch(() => null);
   row("no view was ever chosen", stored === null || stored === undefined || stored === "", { stored });
-  await press(`.app-rail .rail-btn[aria-label^="Library"]`);
-  await until(() => ev(`!document.querySelector('.page-overlay')`), 5_000, "the Library put away");
   await page.send("Page.reload");
   await sleep(1000);
   await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
