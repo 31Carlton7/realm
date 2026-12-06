@@ -95,10 +95,12 @@
 /* Back the rim and its corner cutouts. The sheets start at the rim's outer edge, under it, rather than
    at its inner edge: two translucent edges that merely meet on one curve each cover a pixel's fraction
    of the curve, and where they abut the two fractions leave less than a whole pixel's alpha, a dotted
-   dark seam of whatever is behind the window along the corner. */
+   dark seam of whatever is behind the window along the corner. The rim's own edge is the opaque
+   `--page` rather than `--chrome-ground` for now (12-05): it is the border beside the browser strip,
+   and over a see-through pane it showed the desktop. The corners keep the chrome's ground. */
 .workspace-frame::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
-  border: var(--frame-border) solid var(--chrome-ground); border-bottom: 0;
+  border: var(--frame-border) solid var(--page); border-bottom: 0;
   border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
   box-shadow: var(--shadow-frame-ground); clip-path: inset(0); pointer-events: none;
 }
@@ -112,12 +114,17 @@
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
   pointer-events: none;
 }
+/* The column is opaque for now (the owner, 12-05: "I don't want any more transparent elements in the
+   app for now", glass included; maybe later). It stands on `--page`, the ground `--sidebar-ground`
+   comes to at 100% and under Reduce Transparency, so the Sidebar translucency slider still moves the
+   rail and the title row beside it and no longer the column. To bring the see-through column back,
+   put `--sidebar-ground` back in both rules. */
 .sidebar::before {
-  background: var(--sidebar-ground); border-right: var(--frame-border) solid var(--line);
+  background: var(--page); border-right: var(--frame-border) solid var(--line);
   border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k));
 }
 :root[data-mode="dark"] .sidebar::before {
-  background: linear-gradient(var(--fill-1), var(--fill-1)), var(--sidebar-ground);
+  background: linear-gradient(var(--fill-1), var(--fill-1)), var(--page);
 }
 .main { position: relative; }
 .main::before {

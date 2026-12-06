@@ -4,7 +4,10 @@
    Chrome sits ABOVE the native WebContentsView; the view's bounds start below it. Every control is
    an inline toolbar button — no DOM dropdowns (W2's no-overlay invariant starts here); the ⋯ menu is
    the OS's, drawn by main above the window. */
-.browser-pane { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* Opaque for now (the owner, 12-05: no see-through surfaces, glass included; maybe later). The pane
+   stands on `--canvas`, the face an opaque pane comes to, rather than on the panes' see-through
+   ground, so its strip, its notices and the page it stands in for never show the desktop. */
+.browser-pane { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--canvas); }
 /* No seam: below this sits a native view showing a page, which is white far more often than not.
    A hairline between dark chrome and a white document is a line drawn along an edge that is already
    the strongest tonal step in the window. */

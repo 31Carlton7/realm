@@ -2061,11 +2061,14 @@ describe("Plan 9 W1 — the BUI bridge", () => {
   });
 
   it("gives the panes their own translucent ground below the title bar", () => {
-    expect(bodiesFor(".sidebar::before").join(" ")).toContain("var(--sidebar-ground)");
-    // The ring of chrome round the panes — the title row, the rail and the frame's rim — is one ground.
-    for (const selector of [".app::before", ".app-rail", ".workspace-frame::before"]) {
+    // The column and the rim's edge are opaque for now (12-05, theme/opaque-surfaces.test.ts).
+    expect(bodiesFor(".sidebar::before").join(" ")).toContain("var(--page)");
+    expect(bodiesFor(".workspace-frame::before").join(" ")).toContain("solid var(--page)");
+    // The ring of chrome round the panes — the title row, the rail and the frame's corners — is one ground.
+    for (const selector of [".app::before", ".app-rail"]) {
       expect(bodiesFor(selector).join(" ")).toContain("var(--chrome-ground)");
     }
+    expect(bodiesFor(".workspace-frame::before").join(" ")).toContain("var(--shadow-frame-ground)");
     expect(bodiesFor(".main::before").join(" ")).toContain("background: var(--pane-ground)");
     for (const selector of [".app", ".main", ".panehost", ".view-main", ".view-panel", ".panel", ".page-overlay"]) {
       const body = RULES.filter((r) => partsOf(r).includes(selector)).map((r) => r.body).join(" ");
@@ -3912,7 +3915,10 @@ describe("one card", () => {
    back on the host's own rule, or on the chrome. Only the page's white, and only while the page shows. */
 describe("the browser pane is one ground", () => {
   it("paints nothing behind its chrome or in the view's rectangle, but the page's white while a page shows", () => {
-    for (const sel of [".browser-pane", ".browser-chrome", ".browser-view-host", ".new-tab", ".browser-error", ".browser-connecting"]) {
+    // The pane itself is the one ground, opaque for now (12-05, theme/opaque-surfaces.test.ts); nothing
+    // inside it paints a second one.
+    expect(RULES.filter((r) => partsOf(r).includes(".browser-pane")).map((r) => r.body).join(" ")).toContain("background: var(--canvas)");
+    for (const sel of [".browser-chrome", ".browser-view-host", ".new-tab", ".browser-error", ".browser-connecting"]) {
       for (const body of RULES.filter((r) => partsOf(r).includes(sel)).map((r) => r.body)) expect(body, sel).not.toMatch(/(^|;|\s)background(-color)?:/);
     }
     const painted = RULES.filter((r) => /(^|;|\s)background(-color)?:/.test(r.body)).flatMap(partsOf).filter((s) => s.includes(".browser-view-host"));
