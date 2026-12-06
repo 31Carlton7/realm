@@ -186,6 +186,8 @@ async function openAppTab(c) {
   await until(() => evalIn(c, `!!document.querySelector('.settings-app') || [...document.querySelectorAll('.page-rail button, .page-rail [role=tab], .page-rail label')].some((b) => ["App", "Appearance"].includes(b.textContent.trim()))`), 10000, "settings");
   await evalIn(c, `[...document.querySelectorAll('.page-rail button, .page-rail [role=tab], .page-rail label')].find((b) => ["App", "Appearance"].includes(b.textContent.trim()))?.click(); true`);
   await until(() => evalIn(c, `!!document.querySelector('.app-icon-grid')`), 10000, "app icon grid");
+  // The grid is folded under Appearance ▸ More ▸ App icon.
+  await evalIn(c, `document.querySelector('details[data-setting="app-icon"]').open = true`);
 }
 
 /** ⌘K, then the palette row with exactly this label. */
