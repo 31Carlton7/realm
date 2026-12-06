@@ -112,21 +112,25 @@ const flat = (l) => !!l && l.backdrop === "none" && l.boxShadow === "none" && !/
 /** The alpha of the colour a hovered surface paints: its own fill, or the painter's when it paints. */
 const alphaOf = (l) => {
   const painted = /paint\(/.test(l.image) ? l.sqFill : l.background;
-  const m = /rgba?\(([^)]+)\)/.exec(painted || "") ?? /color\(srgb ([^)]+)\)/.exec(painted || "");
-  if (!m) return null;
-  const parts = m[1].split(/[\s,/]+/).filter(Boolean);
-  return parts.length >= 4 ? Number(parts[3]) : 1;
+  if (!painted || painted === "transparent") return 0;
+  const slash = /\/\s*([\d.]+)\s*\)$/.exec(painted);
+  if (slash) return Number(slash[1]);
+  const rgba = /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(painted);
+  return rgba ? Number(rgba[1]) : 1;
 };
 
 const PANE = VISIBLE(".space-page-pane");
 async function openTab(tab, ready) {
   await ev(`(() => { const s = ${STORE}.getState(); s.openSpacePage(s.activeSpaceId, ${JSON.stringify(tab)}); return true; })()`);
   await until(() => ev(`!!${VISIBLE(ready)}`), 20_000, `the ${tab} page`);
-  await sleep(700);
+  await until(() => ev(`!!document.querySelector(".page-wall-host:has(> .hero-backdrop) .space-page-pane")`), 10_000, "the page's wall").catch(() => {});
+  await sleep(1200);
 }
 
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await page.send("DOM.enable");
+  await page.send("CSS.enable");
   await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
   await setupLiveSpace(page, "Atlas");
   await page.send("Page.reload");
@@ -147,6 +151,9 @@ try {
     if (ids.length) await st.getState().archiveItem(ids[ids.length - 1], true);
     return ids.length; })()`);
   row("five stub sessions were made in Atlas", made === TITLES.length, { made });
+  // A picture behind the pages, as on the owner's Mac: over a wall the fills go solid, which is where a
+  // hover on them stopped reading as a tint.
+  await ev(`(async () => { await ${STORE}.getState().setBackground("hubble"); return true; })()`);
 
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -160,6 +167,7 @@ try {
     await ev(`(() => { document.activeElement?.blur?.(); return true; })()`);
     await shot(`${mode}-sessions.png`, await rectOf(PANE));
     await shot(`${mode}-sessions-window.png`);
+    row(`${mode}: the page stands on the space's wall`, await ev(`!!document.querySelector(".page-wall-host:has(> .hero-backdrop) .space-page-pane")`), {});
 
     const bar = await ev(`(() => { const t = ${VISIBLE(".space-sessions-toolbar")}; const box = (e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), h: Math.round(r.height), mid: Math.round(r.y + r.height / 2) }; };
       const seg = t.querySelector(".seg"), search = t.querySelector(".space-sessions-search"), add = t.querySelector(".space-sessions-new"), first = document.querySelector(".space-sessions-row");
