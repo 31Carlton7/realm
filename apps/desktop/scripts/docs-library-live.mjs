@@ -123,7 +123,8 @@ try {
     const kids = [...bar.children].filter((k) => k.getBoundingClientRect().width > 0);
     const tops = new Set(kids.map((k) => Math.round(k.getBoundingClientRect().top + k.getBoundingClientRect().height / 2)));
     const field = bar.querySelector('.search-glass')?.getBoundingClientRect();
-    return { rows: tops.size, paneWidth: Math.round(${PANE}.getBoundingClientRect().width), barHeight: Math.round(bar.getBoundingClientRect().height), searchWidth: field ? Math.round(field.width) : null }; })()`);
+    const crumbCut = [...bar.querySelectorAll('.lib-crumb .seg')].filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent);
+    return { rows: tops.size, overflow: bar.scrollWidth - bar.clientWidth, crumbCut, paneWidth: Math.round(${PANE}.getBoundingClientRect().width), barHeight: Math.round(bar.getBoundingClientRect().height), searchWidth: field ? Math.round(field.width) : null }; })()`);
 
   await openSideTool(page, null, "Documents");
   await until(() => page.eval(`!!${PANE}?.querySelector('.docs-home .lib-bar')`), 20_000, "the Library home");
@@ -147,11 +148,12 @@ try {
     await shoot(`home-${view}-scrolled-dark`, ".docs-home");
   }
   await setView("list");
-  check("the bar is one row at the side pane's width", (await barRows())?.rows === 1, await barRows());
+  const wholeBar = (b) => b?.rows === 1 && b.overflow <= 0 && b.crumbCut.length === 0;
+  check("the bar is one row at the side pane's width, with nothing cut off", wholeBar(await barRows()), await barRows());
 
-  // Narrower: the bar at a pane under 600px, where the count goes, and under 480px, where the search
-  // takes a row of its own.
-  for (const width of [560, 440]) {
+  // Narrower: the bar just over 480px, still one row, and under it, where the search takes a row of
+  // its own.
+  for (const width of [500, 440]) {
     await page.eval(`(() => { ${PANE}.querySelector('.docs-home').style.maxWidth = '${width}px'; return true; })()`);
     await sleep(500);
     console.log("bar at pane", width, JSON.stringify(await barRows()));
@@ -196,6 +198,7 @@ try {
     check(`a folder's ${view} scrolls inside the pane`, s && s.scrollHeight > s.clientHeight && s.scrolledTo > 0 && s.bottomInsidePane, s);
   }
   await setView("list");
+  check("a folder's bar is one row with its whole crumb", wholeBar(await barRows()), await barRows());
   for (const face of ["dark", "light"]) {
     await theme(face);
     await page.eval(`(() => { const s = ${PANE}?.querySelector('.docs-home-scroll'); if (s) s.scrollTop = 0; return true; })()`);
@@ -206,6 +209,8 @@ try {
   await click("archive");
   await sleep(700);
   check("a folder inside it opens too", (await crumb()).join("/") === "Library/readings/archive", await crumb());
+  const nested = await barRows();
+  check("a deeper folder's bar stays one row without overflowing", nested?.rows === 1 && nested.overflow <= 0, nested);
   await shoot("folder-nested-dark", ".docs-home");
   await click("Back");
   await sleep(700);

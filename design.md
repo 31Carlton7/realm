@@ -1979,8 +1979,9 @@ state change.
   it to the Finder (the owner, 12-05). The Library home shows the folder's folders and files where its
   lists were, with Back and Forward through the folders shown and a crumb up to the Library; Show in
   Finder stays in the menu for the folder on screen. That head is one row — where you are, a compact
-  search with its Filter and Sort, the view switch, the actions — and only a pane too narrow for it
-  gives the search a short row of its own (the owner, 12-05: the search was "far too wide"). An open
+  search with its Filter and Sort, the view switch, the actions — where the search takes only the
+  room the crumb leaves, down to its magnifier, and only a pane under 480px gives it a short row of
+  its own (the owner, 12-05: the search was "far too wide"). An open
   folder lists everything in it: the home's folded sections are a summary, and a folder asked for is
   not.
 - A documents pane with nothing open is a home, not a void: what this session made and was given,
