@@ -1,0 +1,363 @@
+[
+  {
+    "name": "light: the strip holds the Documents tab, and the open files are a second row under it",
+    "pass": true,
+    "observed": {
+      "stripTabs": [
+        "Documents · realm"
+      ],
+      "documentsSelected": "true",
+      "rowInBar": false,
+      "rowTop": 41,
+      "barBottom": 41,
+      "rowTabs": [
+        "plan",
+        "test-card"
+      ]
+    }
+  },
+  {
+    "name": "light: a picture from the Documents pane is the viewer's stage: dots on --canvas, the zoom bar and Mark up",
+    "pass": true,
+    "observed": {
+      "ground": "oklch(1 0 0)",
+      "canvasToken": "oklch(1 0 0)",
+      "dots": true,
+      "controls": [
+        "Zoom out",
+        "readout",
+        "Zoom in",
+        "Mark up"
+      ],
+      "bar": {
+        "background": "oklch(1 0 0)",
+        "backdropFilter": "none",
+        "shadow": "rgba(0, 0, 0, 0.08) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.14) 0"
+      }
+    }
+  },
+  {
+    "name": "light: in the pane, a middle drag at fit pans the picture",
+    "pass": true,
+    "observed": {
+      "before": {
+        "x": 24,
+        "y": 201.5
+      },
+      "after": {
+        "x": 104,
+        "y": 241.5
+      }
+    }
+  },
+  {
+    "name": "light: in the pane, Zoom in zooms",
+    "pass": true,
+    "observed": {
+      "fit": "32%",
+      "zoomed": "33%"
+    }
+  },
+  {
+    "name": "light: over a picture, the pane's head row is opaque too: --canvas, and the same over moved stripes",
+    "pass": true,
+    "observed": {
+      "paneHead": {
+        "backgroundColor": "oklch(1 0 0)",
+        "canvasToken": "oklch(1 0 0)",
+        "dots": false,
+        "backdropFilter": "none"
+      },
+      "paneHeadStill": {
+        "maxDelta": 0
+      }
+    }
+  },
+  {
+    "name": "light: a read-only picture from outside the space gets the same stage",
+    "pass": true,
+    "observed": {
+      "head": "outside-card Read-only /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/realm-docs-tabs-viewer-live-cLYI7J/elsewhere",
+      "readOnly": {
+        "ground": "oklch(1 0 0)",
+        "canvasToken": "oklch(1 0 0)",
+        "dots": true,
+        "controls": [
+          "Zoom out",
+          "readout",
+          "Zoom in",
+          "Mark up"
+        ],
+        "bar": {
+          "background": "oklch(1 0 0)",
+          "backdropFilter": "none",
+          "shadow": "rgba(0, 0, 0, 0.08) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.14) 0"
+        }
+      }
+    }
+  },
+  {
+    "name": "light: nothing documents.css or media.css styles in the pane computes a backdrop-filter",
+    "pass": true,
+    "observed": {
+      "matched": 45,
+      "hits": []
+    }
+  },
+  {
+    "name": "light: the Library's viewer and the pane's are one stage: the same ground, dots and zoom bar",
+    "pass": true,
+    "observed": {
+      "library": {
+        "ground": "oklch(1 0 0)",
+        "canvasToken": "oklch(1 0 0)",
+        "dots": true,
+        "controls": [
+          "Zoom out",
+          "readout",
+          "Zoom in",
+          "Mark up"
+        ],
+        "bar": {
+          "background": "oklch(1 0 0)",
+          "backdropFilter": "none",
+          "shadow": "rgba(0, 0, 0, 0.08) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.14) 0"
+        }
+      },
+      "pane": {
+        "ground": "oklch(1 0 0)",
+        "canvasToken": "oklch(1 0 0)",
+        "dots": true,
+        "controls": [
+          "Zoom out",
+          "readout",
+          "Zoom in",
+          "Mark up"
+        ],
+        "bar": {
+          "background": "oklch(1 0 0)",
+          "backdropFilter": "none",
+          "shadow": "rgba(0, 0, 0, 0.08) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.14) 0"
+        }
+      }
+    }
+  },
+  {
+    "name": "light: in the Library's viewer, a middle drag at fit pans the picture",
+    "pass": true,
+    "observed": {
+      "before": {
+        "x": 84,
+        "y": 16
+      },
+      "after": {
+        "x": 164,
+        "y": 56
+      }
+    }
+  },
+  {
+    "name": "light: the viewer's head row is opaque: --canvas, and the same over stripes moved half a period",
+    "pass": true,
+    "observed": {
+      "headGround": {
+        "backgroundColor": "oklch(1 0 0)",
+        "canvasToken": "oklch(1 0 0)",
+        "dots": false,
+        "backdropFilter": "none"
+      },
+      "headStill": {
+        "maxDelta": 0
+      }
+    }
+  },
+  {
+    "name": "light: nothing documents.css or media.css styles in the window viewer computes a backdrop-filter",
+    "pass": true,
+    "observed": {
+      "matched": 91,
+      "hits": []
+    }
+  },
+  {
+    "name": "dark: the strip holds the Documents tab, and the open files are a second row under it",
+    "pass": true,
+    "observed": {
+      "stripTabs": [
+        "Documents · realm"
+      ],
+      "documentsSelected": "true",
+      "rowInBar": false,
+      "rowTop": 41,
+      "barBottom": 41,
+      "rowTabs": [
+        "plan",
+        "test-card",
+        "outside-card"
+      ]
+    }
+  },
+  {
+    "name": "dark: a picture from the Documents pane is the viewer's stage: dots on --canvas, the zoom bar and Mark up",
+    "pass": true,
+    "observed": {
+      "ground": "rgb(28, 29, 31)",
+      "canvasToken": "rgb(28, 29, 31)",
+      "dots": true,
+      "controls": [
+        "Zoom out",
+        "readout",
+        "Zoom in",
+        "Mark up"
+      ],
+      "bar": {
+        "background": "rgb(28, 29, 31)",
+        "backdropFilter": "none",
+        "shadow": "rgba(0, 0, 0, 0.5) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.3) 0px"
+      }
+    }
+  },
+  {
+    "name": "dark: in the pane, a middle drag at fit pans the picture",
+    "pass": true,
+    "observed": {
+      "before": {
+        "x": 24,
+        "y": 201.5
+      },
+      "after": {
+        "x": 104,
+        "y": 241.5
+      }
+    }
+  },
+  {
+    "name": "dark: in the pane, Zoom in zooms",
+    "pass": true,
+    "observed": {
+      "fit": "32%",
+      "zoomed": "33%"
+    }
+  },
+  {
+    "name": "dark: over a picture, the pane's head row is opaque too: --canvas, and the same over moved stripes",
+    "pass": true,
+    "observed": {
+      "paneHead": {
+        "backgroundColor": "rgb(28, 29, 31)",
+        "canvasToken": "rgb(28, 29, 31)",
+        "dots": false,
+        "backdropFilter": "none"
+      },
+      "paneHeadStill": {
+        "maxDelta": 0
+      }
+    }
+  },
+  {
+    "name": "dark: a read-only picture from outside the space gets the same stage",
+    "pass": true,
+    "observed": {
+      "head": "outside-card Read-only /var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/realm-docs-tabs-viewer-live-cLYI7J/elsewhere",
+      "readOnly": {
+        "ground": "rgb(28, 29, 31)",
+        "canvasToken": "rgb(28, 29, 31)",
+        "dots": true,
+        "controls": [
+          "Zoom out",
+          "readout",
+          "Zoom in",
+          "Mark up"
+        ],
+        "bar": {
+          "background": "rgb(28, 29, 31)",
+          "backdropFilter": "none",
+          "shadow": "rgba(0, 0, 0, 0.5) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.3) 0px"
+        }
+      }
+    }
+  },
+  {
+    "name": "dark: nothing documents.css or media.css styles in the pane computes a backdrop-filter",
+    "pass": true,
+    "observed": {
+      "matched": 45,
+      "hits": []
+    }
+  },
+  {
+    "name": "dark: the Library's viewer and the pane's are one stage: the same ground, dots and zoom bar",
+    "pass": true,
+    "observed": {
+      "library": {
+        "ground": "rgb(28, 29, 31)",
+        "canvasToken": "rgb(28, 29, 31)",
+        "dots": true,
+        "controls": [
+          "Zoom out",
+          "readout",
+          "Zoom in",
+          "Mark up"
+        ],
+        "bar": {
+          "background": "rgb(28, 29, 31)",
+          "backdropFilter": "none",
+          "shadow": "rgba(0, 0, 0, 0.5) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.3) 0px"
+        }
+      },
+      "pane": {
+        "ground": "rgb(28, 29, 31)",
+        "canvasToken": "rgb(28, 29, 31)",
+        "dots": true,
+        "controls": [
+          "Zoom out",
+          "readout",
+          "Zoom in",
+          "Mark up"
+        ],
+        "bar": {
+          "background": "rgb(28, 29, 31)",
+          "backdropFilter": "none",
+          "shadow": "rgba(0, 0, 0, 0.5) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.3) 0px"
+        }
+      }
+    }
+  },
+  {
+    "name": "dark: in the Library's viewer, a middle drag at fit pans the picture",
+    "pass": true,
+    "observed": {
+      "before": {
+        "x": 84,
+        "y": 16
+      },
+      "after": {
+        "x": 164,
+        "y": 56
+      }
+    }
+  },
+  {
+    "name": "dark: the viewer's head row is opaque: --canvas, and the same over stripes moved half a period",
+    "pass": true,
+    "observed": {
+      "headGround": {
+        "backgroundColor": "rgb(28, 29, 31)",
+        "canvasToken": "rgb(28, 29, 31)",
+        "dots": false,
+        "backdropFilter": "none"
+      },
+      "headStill": {
+        "maxDelta": 0
+      }
+    }
+  },
+  {
+    "name": "dark: nothing documents.css or media.css styles in the window viewer computes a backdrop-filter",
+    "pass": true,
+    "observed": {
+      "matched": 91,
+      "hits": []
+    }
+  }
+]
