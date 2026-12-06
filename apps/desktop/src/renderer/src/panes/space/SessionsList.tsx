@@ -201,7 +201,7 @@ export function SessionsList({ spaceId }: { spaceId: string }) {
   const searching = query.trim() !== "";
   return (
     <div className="space-sessions">
-      <div className="library-toolbar space-sessions-toolbar">
+      <div className="space-sessions-toolbar">
         <fieldset className="seg space-sessions-view">
           <legend className="visually-hidden">Show sessions</legend>
           {(["active", "archived"] as const satisfies readonly SessionsView[]).map((v) => (
@@ -218,7 +218,7 @@ export function SessionsList({ spaceId }: { spaceId: string }) {
             if (e.key === "Escape" && query !== "") { e.preventDefault(); e.stopPropagation(); setQuery(""); }
             if (e.key === "ArrowDown" && stops[0]) { e.preventDefault(); go(stops[0].key); }
           }} />
-        <button type="button" className="btn library-add space-sessions-new" onClick={newSession} title={newChord ? `New session (${newChord})` : "New session"}>
+        <button type="button" className="btn space-sessions-new" onClick={newSession} title={newChord ? `New session (${newChord})` : "New session"}>
           <Icon name="add" size={14} /> New session
         </button>
       </div>

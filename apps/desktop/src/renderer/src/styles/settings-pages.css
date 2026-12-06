@@ -25,19 +25,25 @@ button.sp-set { border: 0; background: none; color: inherit; font: inherit; }
 .sp-set .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-set .val { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); }
 .sp-set .go { color: var(--ink-3); }
-button.sp-set:hover, .sp-set.hover { background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+button.sp-set:hover, .sp-set.hover { background: var(--hover); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .sp-card.group > button.sp-set:hover::before, .sp-card.group > button.sp-set:hover + .sp-set::before { opacity: 0; }
 
 .sp-btn { --btn-r: var(--r-sm); text-align: start; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-3);
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); border: 0; background: none; color: inherit; white-space: nowrap;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sp-btn.sm { height: var(--h-sm); padding: 0 var(--sp-2); }
-.sp-btn.secondary { background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
+/* Flat in every state (the owner, 12-05: "no glass inputs or buttons"): a fill at rest, the next rung as
+   a tint of the ink under the pointer. controls.css paints a plain button's raised edge, so it is
+   taken off here. */
+.sp-btn.secondary { background: var(--fill-2); color: var(--ink); }
+.sp-btn.secondary:hover:not(:disabled) { background: var(--hover-2); }
+:root[data-squircle] .sp-btn.secondary:not(:disabled) { --sq-ring: transparent; --sq-light: transparent; box-shadow: none; }
+:root[data-squircle] .sp-btn.secondary:hover:not(:disabled) { --sq-fill: var(--hover-2); }
 .sp-btn.secondary.drop { font-weight: var(--t-weight-regular); }
 .sp-btn.secondary.drop .sp-glyph { color: var(--ink-3); }
 .sp-btn.ghost { color: var(--ink-2); }
 .sp-btn.ghost .sp-glyph { color: var(--ink-3); }
-.sp-btn.ghost:hover:not(:disabled) { background: var(--fill-2); }
+.sp-btn.ghost:hover:not(:disabled) { background: var(--hover); }
 .sp-btn:disabled { color: var(--ink-3); opacity: 1; }
 .sp-btn.secondary:disabled { background: var(--fill-1); box-shadow: var(--shadow-button-edge); }
 
@@ -280,7 +286,7 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-opt .pv[data-tint] { filter: grayscale(1) contrast(1.15); }
 .sp-opt .pv .wash { position: absolute; inset: 0; background: var(--page); opacity: 0.55; }
 .sp-opt .pv .dither { position: absolute; inset: 0; background-image: radial-gradient(rgb(var(--ink-rgb) / 0.22) 0.6px, transparent 0.9px); background-size: 3px 3px; mix-blend-mode: overlay; }
-.sp-opt .pv .ui { position: absolute; left: 12px; right: 40px; bottom: 12px; height: 22px; background: color-mix(in oklab, var(--canvas) 70%, transparent); backdrop-filter: blur(8px); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.sp-opt .pv .ui { position: absolute; left: 12px; right: 40px; bottom: 12px; height: 22px; background: color-mix(in oklab, var(--canvas) 70%, transparent); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sp-opt .t { display: block; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); margin: 8px 4px 0; }
 .sp-opt .c { display: block; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); margin: 0 4px 2px; }
 
@@ -294,7 +300,7 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 /* More: each row opens what it names in place. */
 .sp-more > summary { list-style: none; }
 .sp-more > summary::-webkit-details-marker { display: none; }
-.sp-more > summary:hover { background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-more > summary:hover { background: var(--hover); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .sp-more[open] > summary .sp-go { rotate: 90deg; }
 .sp-more-body { padding: 4px 10px 10px; }
 .sp-tile28 { width: 28px; height: 28px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
@@ -326,7 +332,7 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-engine-open { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 14px; border: 0; text-align: left; color: inherit; font: inherit;
   background: var(--fill-1); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
   transition: background-color var(--dur-hover) var(--ease-out); }
-.sp-engine-open:hover { background: var(--fill-2); transition-duration: var(--dur-instant); }
+.sp-engine-open:hover { background: var(--hover); transition-duration: var(--dur-instant); }
 .sp-engine-open:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
 .sp-engine-open:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 .sp-engine .top { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin-bottom: 10px; }
@@ -357,7 +363,7 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-chain-chip { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-sm); padding: 0 10px 0 var(--sp-1); border: 0; color: var(--ink);
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); background: var(--fill-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out); }
-.sp-chain-chip:hover, .sp-chain-chip[aria-expanded="true"] { background: var(--fill-3); transition-duration: var(--dur-instant); }
+.sp-chain-chip:hover, .sp-chain-chip[aria-expanded="true"] { background: var(--hover-2); transition-duration: var(--dur-instant); }
 .sp-chain-chip:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 .sp-chain-chip .pos { display: grid; place-items: center; min-width: var(--h-xs); height: var(--h-xs); border-radius: var(--r-xs);
   font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink-2); background: var(--fill-2); }

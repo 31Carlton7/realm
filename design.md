@@ -165,6 +165,12 @@ Treat a Realm screen as a field of work, not a stack of cards.
   page keeps paying for at every scroll position to repeat a name the bar already holds. What stays
   put is what is used while the content moves — a page's rail, a sheet's title and its decision, a
   long table's column heads — and nothing else.
+- Every page in a space's column starts its content the same step below the head, and a list's
+  toolbar is one row: the view, the search and the action at one height, flush with the rows' left
+  edge, the search taking the slack. Stacked, the Sessions page's three controls at three heights
+  read as crammed and misaligned (the owner, 12-05, circling them). Its controls and rows are flat,
+  and under the pointer they take a tint of the ink rather than the solid step a wall turns the
+  fills into (12-05: "slightly transparent, not fully full").
 - Preserve source order as reading order. A visual split must still read sensibly when stacked.
 - Use empty space to isolate a focal object, not to make sparse content look premium.
 - Repetition is for true peers. If one object is decisive, give it different scale or placement.
