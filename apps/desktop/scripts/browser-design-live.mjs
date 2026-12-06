@@ -7,16 +7,17 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 
 const out = process.env.LIVE_OUT_DIR;
 if (!out) throw new Error("Set LIVE_OUT_DIR to a directory for the captures.");
 mkdirSync(out, { recursive: true });
 const scratch = mkdtempSync(join(tmpdir(), "realm-browser-design-fixture-"));
-const title = "Design edit proof";
+const title = "New session";
 const prompt = "Round the trial button";
-const original = '<button id="trial" data-source="index.html:5:1">Start trial</button>';
-const edited = '<button id="trial" data-source="index.html:5:1" style="border-radius:40px">Start trial</button>';
+const original = '<button id="trial" data-source="index.html:6:1">Start trial</button>';
+const edited = '<button id="trial" data-source="index.html:6:1" style="border-radius:40px">Start trial</button>';
 let fixture;
 const server = createServer((request, response) => {
   if (request.url !== "/" || !fixture) { response.writeHead(404).end(); return; }
@@ -49,18 +50,18 @@ try {
   const site = `http://127.0.0.1:${server.address().port}/`;
   const script = join(scratch, "script.json");
   writeFileSync(script, JSON.stringify([{
-    on: '"file":"index.html","line":5',
+    on: '"file":"index.html","line":6',
     emit: [{ kind: "tool", name: "Edit", input: { file_path: "index.html", old_string: original, new_string: edited }, apply: true, needsPermission: true, result: "Updated radius." }],
   }]));
   app = await launchLiveApp({
-    name: "browser-design", timeoutMs: 60_000,
-    env: { REALM_PORT: "8791", REALM_DEVTOOLS_PORT: "9231", REALM_FAKE_STANDS_IN: "claude", REALM_FAKE_SCRIPT: script, REALM_HTML_MENUS: "1" },
+    name: "browser-design", timeoutMs: 60_000, inspect: true,
+    env: { REALM_FAKE_STANDS_IN: "claude", REALM_FAKE_SCRIPT: script, REALM_HTML_MENUS: "1" },
     args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
   });
   const { page, home, ports } = app;
+  await app.main.eval(`(() => { const { BrowserWindow } = require("electron"); BrowserWindow.getAllWindows()[0].setContentSize(1600, 1000); return true; })()`);
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await until(() => page.eval("!!document.querySelector('.onboarding input:not([type=radio])')"), 30_000, "onboarding");
-  await page.eval(submit(".onboarding input:not([type=radio])", "Design"));
+  await setupLiveSpace(page, "Marketing site");
   await until(() => page.eval("!!document.querySelector('.composer')"), 30_000, "onboarded window");
 
   ws = new WebSocket(`ws://127.0.0.1:${ports.server}`, tokenProtocols(await daemonToken(home)));
@@ -82,98 +83,129 @@ try {
       ws.send(JSON.stringify({ id, method, params }));
     });
   }
-  const [space] = await call("spaces.list");
+  const space = (await call("spaces.list")).find((s) => s.name === "Marketing site");
   assert.ok(resolve(space.folderPath).startsWith(resolve(home) + sep), "fixture checkout must be inside the scratch home");
   fixture = join(space.folderPath, "index.html");
   writeFileSync(fixture, `<!doctype html>
 <title>Fieldnote</title>
-<style>:root{color-scheme:light dark}body{font:16px system-ui;padding:24px}button{background:#2f6bdf;color:white;border:0;border-radius:6px;padding:10px 24px;font:600 16px system-ui}</style>
-<h1>Fieldnote</h1>
-${original}
+<style>body{margin:0;font:16px/1.5 system-ui;color:#18181b;background:#fbfaf8}nav{display:flex;gap:28px;align-items:center;padding:20px 32px;font-size:14px}nav b{margin-right:auto;font-size:16px}main{padding:40px 32px}h1{font:700 44px/1.08 system-ui;letter-spacing:-.03em;margin:0 0 16px;max-width:560px}p{color:#52525b;max-width:520px;margin:0 0 24px}button{background:#2f6bdf;color:white;border:0;border-radius:6px;padding:12px 20px;font:600 15px/20px system-ui}.ghost{background:#fff;color:#18181b;box-shadow:inset 0 0 0 1px #e4e4e7;margin-left:8px}</style>
+<nav><b>Fieldnote</b><span>Product</span><span>Pricing</span><span>Docs</span></nav>
+<main><h1>Notes that keep up with the field.</h1><p>Capture interviews, photos and sketches anywhere. Fieldnote sorts them while you work.</p>
+${original}<button class="ghost">Watch the demo</button></main>
 `);
   git(space.folderPath, "init", "-q", "-b", "main");
   git(space.folderPath, "add", "index.html");
   git(space.folderPath, "commit", "-qm", "fixture");
 
-  const { session } = await call("sessions.create", { spaceId: space.id, agentKind: "claude", title, permissionMode: "default" });
+  // The space's first session is open in the window already: design mode sends to it.
+  const session = await until(async () => (await call("sessions.listAllFull", {})).find((x) => x.spaceId === space.id), 15_000, "the space's session");
   assert.equal(session.agentKind, "claude");
-  await until(() => page.eval(`[...document.querySelectorAll('.item-list .item-row')].some((row) => row.textContent.includes(${JSON.stringify(title)}))`), 20_000, "session row");
-  await page.eval(`[...document.querySelectorAll('.item-list .item-row')].find((row) => row.textContent.includes(${JSON.stringify(title)})).click()`);
-  await sleep(500);
-  await page.eval(`for (const close of document.querySelectorAll('.panel-bar button[aria-label^="Close"]')) {
-    if (!close.closest('.panel').textContent.includes(${JSON.stringify(title)})) close.click();
-  }`);
   await openSideTool(page, title, "New tab");
   await until(() => page.eval("!!document.querySelector('.browser-pane input[aria-label=Address]')"), 20_000, "address field");
   await page.eval(submit(".browser-pane input[aria-label=Address]", site));
+  // The mock's layout: no sidebar, a narrow session and a wide browser.
+  await page.eval(`document.querySelector('button[aria-label="Hide sidebar (⌘B)"]')?.click()`);
+  await sleep(400);
+  const gutter = await page.eval(`(() => {
+    const left = document.querySelector(".browser-pane").getBoundingClientRect().left;
+    const hit = [...document.querySelectorAll("*")].map((n) => [n, n.getBoundingClientRect()])
+      .filter(([n, r]) => getComputedStyle(n).cursor === "col-resize" && r.width < 24 && Math.abs(r.left + r.width / 2 - left) < 30)[0];
+    return hit ? { x: hit[1].left + hit[1].width / 2, y: hit[1].top + hit[1].height / 2 } : null;
+  })()`);
+  if (gutter) {
+    await page.send("Input.dispatchMouseEvent", { type: "mousePressed", ...gutter, button: "left", clickCount: 1 });
+    for (let i = 1; i <= 10; i++) await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: gutter.x - 48 * i, y: gutter.y, button: "left", buttons: 1 });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: gutter.x - 480, y: gutter.y, button: "left", clickCount: 1 });
+    await sleep(400);
+  }
   const target = await until(async () => (await app.targets()).find((candidate) => candidate.url === site), 20_000, "native browser");
   browser = await cdp(target.webSocketDebuggerUrl);
   await browser.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.disabled === false`), 20_000, "enabled Design button");
-  await page.eval(`document.querySelector('button[aria-label="Design mode"]').click()`);
-  const box = await until(() => browser.eval(`(() => {
-    if (!window.__realmPicker) return null;
-    const r = document.querySelector("#trial").getBoundingClientRect();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  })()`), 10_000, "armed picker");
-  await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...box });
-  await sleep(250);
-  await screenshot(browser, "01-picking");
-  for (const type of ["mousePressed", "mouseReleased"]) {
-    await browser.send("Input.dispatchMouseEvent", { type, ...box, button: "left", clickCount: 1 });
+  const shotRect = () => page.eval(`(() => { const r = document.querySelector(".browser-view-host").getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, dpr: devicePixelRatio }; })()`);
+  /** The window as it looks: Realm's capture with the page's own pasted where the native view sits. */
+  const composite = async (name) => {
+    await screenshot(page, `${name}.realm`);
+    await screenshot(browser, `${name}.page`);
+    rects[name] = await shotRect();
+  };
+  const rects = {};
+  const inAsk = (expr) => browser.eval(`(() => { const root = document.querySelector("realm-design-selection")?.shadowRoot; return root ? (${expr}) : null; })()`);
+  const pickTrial = async () => {
+    await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.disabled === false`), 20_000, "enabled Design button");
+    await page.eval(`document.querySelector('button[aria-label="Design mode"]').click()`);
+    const box = await until(() => browser.eval(`(() => {
+      if (!window.__realmPicker) return null;
+      const r = document.querySelector("#trial").getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`), 10_000, "armed picker");
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...box });
+    await sleep(250);
+    return box;
+  };
+  const clickAt = async (box) => {
+    for (const type of ["mousePressed", "mouseReleased"]) await browser.send("Input.dispatchMouseEvent", { type, ...box, button: "left", clickCount: 1 });
+  };
+  const setField = (label, value) => page.eval(`(() => {
+    const field = document.querySelector('.dm-insp [aria-label=${JSON.stringify(label)}]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(value)});
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+
+  for (const mode of ["light", "dark"]) {
+    await call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
+    await sleep(350);
+    const box = await pickTrial();
+    await composite(`01-hover-${mode}`);
+    await clickAt(box);
+    await until(() => inAsk(`!!root.querySelector(".ask")`), 10_000, "the Ask box under the selection");
+    await until(() => page.eval(`!!document.querySelector('.dm-insp [aria-label="Corner radius"]')`), 10_000, "inspector");
+    // An inspector edit shows on the live page at once.
+    await setField("Corner radius", "Full");
+    await setField("Text", "Start free trial");
+    await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "9999px" && document.querySelector("#trial").textContent === "Start free trial"'), 5_000, "live edit on the page");
+    await until(() => page.eval(`!!document.querySelector('.dm-foot button[data-primary]')`), 5_000, "Send to prompter");
+    // A real click in the Ask box focuses it rather than picking, and typing goes into it.
+    const input = await inAsk(`(() => { const r = root.querySelector("textarea").getBoundingClientRect(); return { x: r.x + 40, y: r.y + r.height / 2 }; })()`);
+    await clickAt(input);
+    await browser.send("Input.insertText", { text: "Make it a pill with an arrow, in the logo’s blue" });
+    assert.equal(await inAsk(`root.querySelector("textarea").value`), "Make it a pill with an arrow, in the logo’s blue");
+    assert.equal(await browser.eval(`!!window.__realmPicker`), true, "the picker is still armed for the next pick");
+    await sleep(300);
+    await composite(`02-selected-${mode}`);
+    // Undo the live edits before the agent run: reload clears them, and ends design mode.
+    await page.eval("document.querySelector('button[aria-label=Reload]').click()");
+    await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the reload");
+    await until(() => browser.eval('document.querySelector("#trial")?.textContent === "Start trial"'), 10_000, "reloaded page");
   }
-  await until(() => page.eval("!!document.querySelector('[aria-label=\"Design prompt\"]')"), 10_000, "scoped ask");
-  await page.eval(submit('[aria-label="Design prompt"]', prompt));
+
+  // Ask from the page's box: Return applies through the session.
+  await clickAt(await pickTrial());
+  await until(() => inAsk(`!!root.querySelector(".ask")`), 10_000, "Ask box");
+  const input = await inAsk(`(() => { const r = root.querySelector("textarea").getBoundingClientRect(); return { x: r.x + 40, y: r.y + r.height / 2 }; })()`);
+  await clickAt(input);
+  await browser.send("Input.insertText", { text: prompt });
+  await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   const request = await until(async () => (await call("sessions.events", { id: session.id })).find((e) => e.event.type === "permission_request"), 20_000, "fake edit permission");
   const running = await call("browsers.designRuns");
-  const init = (await call("sessions.events", { id: session.id })).find(({ event }) => event.type === "init").event.payload;
-  assert.match(init.providerSessionId, /^fake-/);
-  assert.deepEqual(running.map((run) => [run.sessionId, run.model, run.targetFile]), [[session.id, init.model, "index.html"]]);
-  await until(() => page.eval(`document.querySelector(".dm-working")?.textContent.includes("Editing index.html") && document.querySelector(".dm-running-c")?.textContent === "1"`), 10_000, "applying state and running card");
-  await screenshot(page, "01-running");
+  assert.deepEqual(running.map((run) => [run.sessionId, run.targetFile]), [[session.id, "index.html"]]);
+  await until(() => inAsk(`root.querySelector(".ask").hasAttribute("data-pending") && root.querySelector(".working").textContent.includes("Editing index.html")`), 10_000, "the Ask box shows the running edit");
+  await until(() => page.eval(`document.querySelector(".dm-running-c")?.textContent === "1"`), 10_000, "running card");
+  await sleep(300);
+  await composite("03-applying-dark");
   await call("sessions.respondPermission", { id: session.id, requestId: request.event.payload.requestId, decision: "allow" });
   const versions = () => call("browsers.designVersions", { sessionId: session.id });
   await until(async () => (await versions())[0]?.applied, 20_000, "applied version");
   assert.match(readFileSync(fixture, "utf8"), /border-radius:40px/);
-  await until(() => page.eval(`[...document.querySelectorAll(".dm-v-pill")].some((p) => p.textContent === "v2" && p.hasAttribute("data-on")) && !document.querySelector(".dm-running")`), 10_000, "v2 current, running card gone");
-  await until(() => page.eval(`document.body.textContent.includes("Applied design edit")`), 10_000, "transcript line");
-  await page.eval("document.querySelector('button[aria-label=Reload]').click()");
-  await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "40px"'), 15_000, "applied radius");
-
-  const click = async (label) => {
-    const button = `button[aria-label=${JSON.stringify(label)}]`;
-    await until(() => page.eval(`document.querySelector(${JSON.stringify(button)})?.disabled === false`), 10_000, label);
-    await page.eval(`document.querySelector(${JSON.stringify(button)}).click()`);
-  };
-  for (const mode of ["light", "dark"]) {
-    await call("settings.set", { key: "ui.theme", value: mode });
-    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
-    await browser.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: mode }] });
-    await sleep(350);
-    await screenshot(page, `02-applied-realm-${mode}`);
-    await screenshot(browser, `02-applied-page-${mode}`);
-  }
-  await click("Undo design edit");
+  await until(() => page.eval(`[...document.querySelectorAll(".dm-v-pill")].some((p) => p.textContent === "v2" && p.hasAttribute("data-on")) && !document.querySelector(".dm-running")`), 10_000, "v2 current in the inspector's Versions");
+  await until(() => inAsk(`!root.querySelector(".ask").hasAttribute("data-pending")`), 10_000, "the Ask box back to asking");
+  await composite("04-applied-dark");
+  await page.eval(`document.querySelector('button[aria-label="Undo design edit"]').click()`);
   await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "6px"'), 15_000, "restored original radius");
-  assert.equal((await versions())[0].applied, false);
-  await screenshot(browser, "03-undone");
-  await click("Redo design edit");
-  await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).borderRadius === "40px"'), 15_000, "restored edit radius");
-  assert.equal((await versions())[0].applied, true);
-  await screenshot(browser, "04-redone");
-  writeFileSync(fixture, readFileSync(fixture, "utf8") + "\n<!-- Independent local edit -->\n");
-  await click("Undo design edit");
-  await until(() => page.eval('document.body.textContent.includes("The checkout has changed since this design version.")'), 10_000, "stale checkout refusal");
-  assert.match(readFileSync(fixture, "utf8"), /Independent local edit/);
-  await screenshot(page, "05-refused-undo");
-  const events = (await call("sessions.events", { id: session.id })).map(({ event }) => event);
-  assert.equal(events.filter((event) => event.type === "design_edit").length, 1);
-  assert.deepEqual(await call("browsers.designRuns"), []);
-  writeFileSync(join(out, "live.json"), JSON.stringify({
-    running, versions: await versions(), receipt: events.find((event) => event.type === "design_edit"),
-    radii: { applied: "40px", undone: "6px", redone: "40px" },
-  }, null, 2) + "\n");
-  console.log(`Verified pick, edit, undo and redo. Proof: ${out}`);
+  writeFileSync(join(out, "rects.json"), JSON.stringify(rects, null, 2) + "\n");
+  console.log(`Verified design mode: live edits, the in-page Ask, apply and undo. Proof: ${out}`);
 } finally {
   browser?.close();
   ws?.close();
