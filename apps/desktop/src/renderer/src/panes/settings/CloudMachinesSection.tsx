@@ -131,7 +131,7 @@ export function CloudMachinesSection() {
   const disconnect = (provider: CloudAddProvider) => { setDisconnecting(null); act(`disconnect-${provider}`, () => disconnectCloud(provider)); };
 
   const storedRows = (provider: CloudAddProvider) => cloud.accounts.filter((acc) => acc.provider === provider).map((acc) => (
-    <li key={acc.id} className="settings-row" data-setting="cloud-account">
+    <li key={acc.id} className="settings-row">
       <div className="settings-row-main">
         <span className="settings-row-name">{acc.name}</span>
         <span className="settings-row-desc">{acc.disconnected ? "Disconnected. Its machines are hidden until you reconnect it."
@@ -167,7 +167,7 @@ export function CloudMachinesSection() {
     if (choices.length === 0) return null;
     const signedIn = cloudAccount(cloud, provider);
     return (
-      <li className="settings-row" data-setting={`cloud-${provider}-default`}>
+      <li className="settings-row">
         <div className="settings-row-main">
           <span className="settings-row-name">Default account</span>
           <span className="settings-row-desc">Add a computer, on the machine chip, makes machines here.</span>
@@ -181,8 +181,9 @@ export function CloudMachinesSection() {
     );
   };
 
+  // AWS is offered only behind REALM_AWS_HOSTS, so Settings search does not name its row.
   const addAccountRow = (provider: CloudAddProvider) => (
-    <li className="settings-row" data-setting={`cloud-${provider}-add-account`}>
+    <li className="settings-row" data-setting={provider === "aws" ? undefined : `cloud-${provider}-add-account`}>
       <div className="settings-row-main">
         <span className="settings-row-name">Another account</span>
         <span className="settings-row-desc">{provider === "aws" ? "Add one with an access key." : "Sign in through the browser or add a key."} Your {CLI[provider]} sign-in is left alone.</span>
