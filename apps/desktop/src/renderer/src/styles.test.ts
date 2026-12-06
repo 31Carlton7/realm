@@ -6433,6 +6433,14 @@ describe("markdown is drawn on tints of the ink, never on a solid surface", () =
     const rowPseudo = RULES.filter((r) => partsOf(r).some((sel) => /\.md-table\b.*tr(:[\w-]+(\([^)]*\))?)*::?(before|after)/.test(sel)));
     expect(rowPseudo.map((r) => partsOf(r).join(", "))).toEqual([]);
   });
+
+  /* The Documents column centres its direct children, and a table's is the frame `TableCard` builds
+     round the card. THE mutants: the width rule aimed at the card, which holds the table to the prose's
+     measure, or the `text-wrap` shorthand on a document's paragraphs, which wraps a head's words. */
+  it("lets a document's table run past the measure with its head on one line", () => {
+    expect(bodiesFor(".documents-editor .documents-rich-surface > .md-table-frame").join(" ")).toContain("width: fit-content");
+    expect(bodiesFor(".documents-rich-surface p").join(" ")).not.toMatch(/text-wrap:/);
+  });
 });
 
 describe("the prompter's mode label", () => {
