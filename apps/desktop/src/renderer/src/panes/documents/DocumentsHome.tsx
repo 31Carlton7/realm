@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { LIBRARY_FILE_KINDS, LIBRARY_QUERY_MAX, chordsForCommand, displayKeyChord, type DocumentEntry, type DocumentKind, type LibraryEntry, type MeetingNotesList } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
@@ -160,13 +160,8 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const [codePrompt, setCodePrompt] = useState<ReadonlySet<string> | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  /* The scroller is drawn only once the lists have loaded, so the columns are measured from the
-     element as it arrives rather than from the ref on mount, when there is none yet. */
-  const [scrollerEl, setScrollerEl] = useState<HTMLDivElement | null>(null);
-  const holdScroller = useCallback((el: HTMLDivElement | null) => { scroller.current = el; setScrollerEl(el); }, []);
   const codeButton = useRef<HTMLButtonElement>(null);
   useDissolve(scroller);
-  const columns = useColumns(grid ? scrollerEl : null);
   /* Every fetch carries the generation it was started under, so an answer for a query already retyped
      can never land on top of the answer for the one on screen. */
   const generation = useRef(0);
@@ -317,6 +312,10 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const chord = chordsForCommand(keybindings, "palette.files")[0];
   const nothing = !inFolder && sections !== null && !searching && (sections.session ?? []).length === 0 && sections.meetings.length === 0 && sections.library.length === 0
     && (lists?.folders ?? []).length === 0;
+  /* The scroller is drawn only once the lists have loaded, so the columns are measured when it is,
+     not on mount, when there is none yet. */
+  const drawn = !(nothing && naming === null) && !(inFolder ? !folderFiles : !shown);
+  const columns = useColumns(scroller, grid && drawn);
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     const rows = [...(scroller.current?.querySelectorAll<HTMLButtonElement>(".library-open") ?? [])];
@@ -607,7 +606,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
           </div>
         </div>
       ) : (inFolder ? !folderFiles : !shown) ? <LoadingMark label="Loading files" /> : (
-      <div className="lib-scroll docs-home-scroll" ref={holdScroller} style={grid ? { "--cols": columns } as CSSProperties : undefined}>
+      <div className="lib-scroll docs-home-scroll" ref={scroller} style={grid ? { "--cols": columns } as CSSProperties : undefined}>
         {inFolder && folderFiles && (
           <>
             {browse.foldersOnTop && foldersGroup(folderFolders)}
@@ -682,10 +681,11 @@ function foldersWithCounts(list: (documentsId: string, dir: string) => Promise<D
 }
 
 /** How many columns the grid lays out at the scroller's width, kept as the pane is resized. */
-function useColumns(el: HTMLElement | null): number {
+function useColumns(scroller: RefObject<HTMLElement | null>, on: boolean): number {
   const [columns, setColumns] = useState(1);
   useEffect(() => {
-    if (!el) return;
+    const el = scroller.current;
+    if (!on || !el) return;
     const measure = () => {
       const style = getComputedStyle(el);
       const width = el.clientWidth - parseFloat(style.paddingLeft || "0") - parseFloat(style.paddingRight || "0");
@@ -695,7 +695,7 @@ function useColumns(el: HTMLElement | null): number {
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [el]);
+  }, [scroller, on]);
   return columns;
 }
 
