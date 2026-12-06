@@ -123,6 +123,13 @@ try {
   for (const step of ["space", "appearance", "extras"]) await advanceSetup(page, step);
   await until(() => ev(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer");
 
+  // The first-run sidebar stays until the window is drawn again, and it has no Library button.
+  await page.send("Page.reload");
+  await sleep(1000);
+  await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
+  await emulate();
+  await until(() => ev(`!!document.querySelector('.app-rail .rail-btn[aria-label^="Library"]')`), 15_000, "the rail's Library button");
+
   // Eight files in, through the Library's own Add (the picker's answer is the one stand-in).
   await press(`.app-rail .rail-btn[aria-label^="Library"]`);
   await until(() => ev(`!!document.querySelector('.library-add')`), 10_000, "the Library's Add");
