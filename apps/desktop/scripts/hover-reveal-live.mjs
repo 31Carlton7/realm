@@ -126,7 +126,9 @@ try {
   for (const mode of ["light", "dark"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await sleep(500);
+    if (await page.eval(`matchMedia("(prefers-reduced-motion: reduce)").matches`)) throw new Error(`${mode}: reduced motion is still on, so no transition would run and the rows would prove nothing`);
     const r = await rectOf(IDLE_TAB);
     if (!r || !r.width) { row(`${mode}: idle pane tab on screen`, false); continue; }
     const x = r.x + Math.min(r.width / 2, 30), y = r.y + r.height / 2;
