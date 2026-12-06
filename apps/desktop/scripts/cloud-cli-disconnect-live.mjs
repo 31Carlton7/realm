@@ -174,7 +174,7 @@ try {
     await until(() => evalIn(`!!${button(GCP, "Reconnect")}`), 15_000, "Reconnect on the gcloud account");
 
     check("the row says Disconnected and keeps the account", await evalIn(`${GCP}.textContent.includes("Disconnected from you@example.com. Your gcloud sign-in stays.")`));
-    check("the machine leaves the list", await evalIn(`!${MACHINES}.textContent.includes("stub-agent-1")`));
+    check("the machine leaves the list, which says it comes back", await evalIn(`!${MACHINES}.textContent.includes("stub-agent-1") && ${MACHINES}.textContent.includes("come back when you reconnect")`));
     check("and the machine chip", !(await api.call("hosts.list", {})).hosts.some((h) => h.id === "stub-host"));
     check("its row is kept, counted as made on the account", sql("SELECT account FROM cloud_hosts WHERE id = 'stub-host'") === "you@example.com");
     const stored = JSON.parse(sql("SELECT value_json FROM settings WHERE key = 'cloud.disconnectedAccounts'"));

@@ -289,6 +289,7 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(gcp().queryByRole("button", { name: "Add a machine" })).toBeNull();
     expect(gcp().queryByRole("button", { name: "Disconnect" })).toBeNull();
     expect(gcp().queryByRole("combobox", { name: "Billing account" })).toBeNull();
+    expect(machines().getByText("Machines on a disconnected account come back when you reconnect it.")).toBeInTheDocument();
     // Only that account: bl's stays connected.
     expect(blaxel().getByRole("button", { name: "Add a sandbox" })).toBeInTheDocument();
 

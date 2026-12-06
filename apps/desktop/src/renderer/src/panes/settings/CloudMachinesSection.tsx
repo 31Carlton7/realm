@@ -251,8 +251,17 @@ export function CloudMachinesSection() {
           <li className="settings-row device-row device-empty">
             <span className="device-mark" aria-hidden="true"><Icon name="machine" size={16} /></span>
             <div className="settings-row-main">
-              <span className="settings-row-name">No cloud machines yet.</span>
-              <span className="settings-row-desc">A machine stays until you remove it here, even when its space is deleted.</span>
+              {cloud.disconnectedAccounts.length > 0 ? (
+                <>
+                  <span className="settings-row-name">No machines on a connected account.</span>
+                  <span className="settings-row-desc">Machines on a disconnected account come back when you reconnect it.</span>
+                </>
+              ) : (
+                <>
+                  <span className="settings-row-name">No cloud machines yet.</span>
+                  <span className="settings-row-desc">A machine stays until you remove it here, even when its space is deleted.</span>
+                </>
+              )}
             </div>
           </li>
         )}
