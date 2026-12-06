@@ -238,10 +238,9 @@ describe("the documents home", () => {
     expect(surface.querySelector("h1")!.textContent).toBe("Tool rejection");
     expect(surface.getAttribute("contenteditable")).toBe("false");
     expect(screen.queryByRole("button", { name: "Bold" })).toBeNull();
-    expect(screen.getByText("Outside this space · read-only")).toBeTruthy();
-    expect(screen.getByText("~/work/other-worktree/.verify/tool-rejection")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Show in Finder" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("Read-only");
+    expect(screen.getByText("~/work/other-worktree/.verify/tool-rejection").title).toMatch(/^Outside this space/);
+    expect(document.querySelector(".documents-outside")).toBeNull();
     expect(document.querySelector("button.documents-name")).toBeNull();
   });
 
@@ -259,7 +258,7 @@ describe("the documents home", () => {
     });
     expect(view.state.readOnly).toBe(true);
     expect(view.state.doc.toString()).toBe("export const a = 1;\n");
-    expect(screen.getByText("Outside this space · read-only")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Read-only");
     await new Promise((r) => setTimeout(r, 800));
     expect(api.calls.some((c) => c.startsWith("writeDocument:"))).toBe(false);
   });
