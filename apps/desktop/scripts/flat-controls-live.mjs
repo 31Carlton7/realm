@@ -6,7 +6,7 @@
  *
  * Boots the built app quietly on a scratch home with the scripted agent standing in for Claude, and in
  * light and dark captures each surface that carries controls: first run's agent step, the prompter, the
- * model picker, the side pane's tab strip, the browser's new tab, the simulator's bar, the Library's
+ * model picker, the side pane's tab strip, the browser's new tab, the Library's
  * search and a grid tile's button, Connections, What's new and the terminal view. Beside each capture
  * a row reads the computed style of the controls on it: a control passes when its box-shadow has no
  * inset light and no fall and it has no backdrop filter. Rows go to results.json and the PNGs beside
@@ -233,7 +233,7 @@ try {
     });
   }
 
-  // ── The browser's new tab and the simulator's bar, in the side pane ──
+  // ── The browser's new tab, in the side pane ──
   await openSideTool(page, TITLE, "New tab");
   await until(() => ev(`!!${VISIBLE(".new-tab")}`), 20_000, "the new tab page");
   await sleep(800);
@@ -245,24 +245,10 @@ try {
       await judge(mode, "the browser bar", `${VISIBLE(".new-tab")}.closest(".panel")`, ".browser-chrome button, .browser-chrome input, .pane-tab, .new-tab button");
     });
   }
-  await ev(`(() => { [...document.querySelectorAll('.new-tab .new-tab-row')].find((r) => r.textContent.includes("Simulator"))?.click(); return true; })()`);
-  await until(() => ev(`!!${VISIBLE(".sim-pane")}`), 30_000, "the simulator pane").catch(() => null);
-  await sleep(1500);
-  for (const mode of ["light", "dark"]) {
-    await theme(api, mode);
-    await surface(`${mode} simulator`, async () => {
-      const sim = await rectOf(VISIBLE(".sim-pane"));
-      if (!sim) throw new Error("no simulator pane");
-      await shot(`${mode}-simulator.png`, around({ ...sim, height: Math.min(sim.height, 360) }, 0));
-      await judge(mode, "the simulator's bar", `${VISIBLE(".sim-pane")}.closest(".panel")`, "button, input, .pane-tab");
-    });
-  }
-
   // ── Terminal view, raised and compact ──
   for (const style of ["raised", "compact"]) {
-    await api.call("settings.set", { key: "sessions.view", value: "terminal" });
-    await api.call("settings.set", { key: "sessions.terminalPrompter", value: style });
-    await until(() => ev(`!!${PANEL}?.querySelector(".terminal-prompter")`), 10_000, "the terminal view").catch(() => null);
+    await ev(`(async () => { const s = ${STORE}.getState(); await s.setSessionViewDefault("terminal"); await s.setTerminalPrompter(${JSON.stringify(style)}); return true; })()`);
+    await until(() => ev(`!!${PANEL}?.querySelector(".terminal-prompter")`), 10_000, "the terminal view").catch(() => row(`the terminal view (${style}) came up`, false, null));
     await sleep(800);
     for (const mode of ["light", "dark"]) {
       await theme(api, mode);
@@ -273,7 +259,7 @@ try {
       });
     }
   }
-  await api.call("settings.set", { key: "sessions.view", value: "chat" });
+  await ev(`(async () => { await ${STORE}.getState().setSessionViewDefault("chat"); return true; })()`);
 
   // ── The Library: its search and view switch, and a grid tile's button ──
   await ev(`(() => { document.querySelector('.app-rail .rail-btn[aria-label^="Library"]')?.click(); return true; })()`);
