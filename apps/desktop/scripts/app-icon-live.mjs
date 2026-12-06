@@ -216,11 +216,13 @@ const userData = () => path.join(scratch, "userData");
 const read = (f) => { try { return fs.readFileSync(path.join(userData(), f)); } catch { return null; } };
 
 async function main() {
-  fs.rmSync(shots, { recursive: true, force: true });
   fs.mkdirSync(shots, { recursive: true });
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
   let c = await launch();
   await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Realm");
+  // The first-run column stays in the sidebar until a reload, and Settings draws its sections there.
+  await evalIn(c, "location.reload()").catch(() => {});
+  await until(() => evalIn(c, `!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20000, "the ordinary sidebar");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 860, deviceScaleFactor: 2, mobile: false });
   await openAppTab(c);
 
