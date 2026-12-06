@@ -24,7 +24,7 @@ export function cloudAddCopy(cloud: CloudStatus, provider: CloudAddProvider): Cl
   }
   if (provider === "aws") {
     const a = cloud.aws;
-    if (a === null || a.account === null) return null;
+    if (!a || a.account === null) return null;
     return {
       title: "Add an AWS instance?", confirm: "Add instance",
       line: `${a.spec.size}, ${a.spec.diskGb} GB disk, ${a.spec.region}, on account ${a.account}.`,

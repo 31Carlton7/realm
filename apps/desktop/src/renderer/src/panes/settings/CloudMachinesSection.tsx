@@ -105,7 +105,7 @@ export function CloudMachinesSection() {
         )}
       </ul>
 
-      {a !== null && (
+      {a != null && (
         <ul className="settings-list" aria-label="AWS">
           <li className="settings-row device-row">
             <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK.aws} size={16} colored /></span>
