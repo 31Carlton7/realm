@@ -151,11 +151,13 @@ export function CloudMachinesSection() {
           {busy === `reconnect-${acc.id}` ? "Reconnecting…" : "Reconnect"}
         </button>
       ) : (
-        <button type="button" className="btn" aria-label={`Add a machine on ${acc.name}`} disabled={busy !== null || (provider === "gcp" && acc.project === null)}
+        <button type="button" className="btn" aria-label={`${provider === "blaxel" ? "Add a sandbox" : "Add a machine"} on ${acc.name}`} disabled={busy !== null || (provider === "gcp" && acc.project === null)}
           title={provider === "gcp" && acc.project === null ? "Add this account again with a project." : undefined}
           onClick={() => { setAddingOn(acc); setAdding(provider); }}>
           {busy === `add-${acc.id}` && <Spinner size={12} />}
-          {busy === `add-${acc.id}` ? "Making the machine…" : "Add a machine"}
+          {provider === "blaxel"
+            ? busy === `add-${acc.id}` ? "Making the sandbox…" : "Add a sandbox"
+            : busy === `add-${acc.id}` ? "Making the machine…" : "Add a machine"}
         </button>
       )}
     </li>

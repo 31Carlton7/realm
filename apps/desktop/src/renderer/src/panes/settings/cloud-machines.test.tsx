@@ -362,7 +362,7 @@ describe("Settings ▸ Devices ▸ Cloud machines with accounts Realm stores", (
   it("makes a machine on the account whose row it was asked from, and lists machines under their account", async () => {
     const base = fakeApi().data.cloud;
     const { api, store } = await devices({ cloud: { ...base, accounts: [stored()] } });
-    fireEvent.click(blaxel().getByRole("button", { name: "Add a machine on stub-workspace" }));
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox on stub-workspace" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Add sandbox/ }));
     await waitFor(() => expect(api.calls).toContain(`cloudAddHost:blaxel:${store.getState().activeSpaceId}:acct-1`));
     fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
