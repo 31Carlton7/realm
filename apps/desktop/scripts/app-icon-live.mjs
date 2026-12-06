@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9377), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8944);
@@ -219,11 +220,7 @@ async function main() {
   fs.mkdirSync(shots, { recursive: true });
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
   let c = await launch();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Realm');
-    input.dispatchEvent(new Event('input', { bubbles: true })); input.closest('form').requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Realm");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 860, deviceScaleFactor: 2, mobile: false });
   await openAppTab(c);
 
@@ -274,7 +271,7 @@ async function main() {
   c.close(); reapProcesses();
   await until(async () => (await portFree(CDP_PORT)) && (await portFree(SERVER_PORT)), 15000, "ports free");
   c = await launch();
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30000, "composer after relaunch");
+  await until(() => evalIn(c, `!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30000, "the window after a relaunch");
   await openAppTab(c);
   await until(async () => (await checked(c)) === "ocean", 5000, "relaunch restores the pick").catch(() => {});
   check("the choice survives a relaunch", (await checked(c)) === "ocean", await checked(c));
@@ -296,6 +293,10 @@ function reap() {
 }
 
 main()
-  .catch((e) => { console.log("FAIL", e.message); process.exitCode = 1; })
+  .catch((e) => {
+    console.log("FAIL", e.message);
+    process.exitCode = 1;
+    if (onCi) try { shootDock("failure"); } catch { /* no screen to capture */ }
+  })
   .finally(reap);
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { reap(); process.exit(1); });
