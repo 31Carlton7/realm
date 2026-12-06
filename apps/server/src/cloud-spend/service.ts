@@ -11,7 +11,8 @@ import { readAwsCredentials } from "./aws-credentials";
 import { blaxelAccountId, blaxelSandboxes, blaxelSpend, readBlaxelKey } from "./blaxel";
 import { billingExportAwaitingTable, findBillingTable, gcpBillingAccount, gcpBillingSpend, gcpInstances, invoiceMonth, type GcpBillingAccount } from "./gcp";
 import { GcpTokenSource, readGcpKey } from "./gcp-auth";
-import { KEYCHAIN_SERVICE, readKeychainItem, runFile, type RunFile } from "./keychain";
+import { CtlError } from "../ctl/errors";
+import { KEYCHAIN_SERVICE, deleteKeychainItem, hasKeychainItem, readKeychainItem, runFile, type RunFile } from "./keychain";
 
 /** Free list calls: a few minutes, so a VM started a moment ago shows soon without a poll loop. */
 export const MACHINES_TTL_MS = 3 * 60_000;
@@ -72,7 +73,7 @@ const SETUP: Record<CloudSpendProviderId, { setup: string; command: string }> = 
 
 const blank = (provider: CloudSpendProviderId): CloudProviderReading => ({
   provider, status: "connected", account: null, billingAccount: null, spend: null, spendNote: null, credit: null, creditNote: null,
-  setup: null, setupCommand: null, error: null,
+  setup: null, setupCommand: null, error: null, realmKey: false,
 });
 
 const notConnected = (provider: CloudSpendProviderId): ProviderResult => ({
@@ -120,12 +121,46 @@ export class CloudSpendService {
     return typeof amount === "number" && Number.isFinite(amount) ? { amount, currency: "USD" } : null;
   }
 
-  snapshot(refresh = false): Promise<CloudSpendSnapshot> {
+  async snapshot(refresh = false): Promise<CloudSpendSnapshot> {
     const fixture = this.env[FIXTURE_ENV];
-    if (fixture) return Promise.resolve(CloudSpendSnapshotSchema.parse(JSON.parse(readFileSync(fixture, "utf8"))));
     // Two windows opening Usage at once share one read rather than asking every provider twice.
-    this.inflight ??= this.read(refresh).finally(() => { this.inflight = null; });
-    return this.inflight;
+    const snapshot = fixture
+      ? CloudSpendSnapshotSchema.parse(JSON.parse(readFileSync(fixture, "utf8")))
+      : await (this.inflight ??= this.read(refresh).finally(() => { this.inflight = null; }));
+    if (this.awsHostsOn()) return snapshot;
+    return { ...snapshot, providers: snapshot.providers.map((p) => (p.provider === "aws" ? { ...p, realmKey: false } : p)) };
+  }
+
+  /** AWS stays behind the same flag as its cloud machines, Disconnect included. */
+  private awsHostsOn(): boolean {
+    return this.env.REALM_AWS_HOSTS === "1";
+  }
+
+  hasRealmKey(provider: CloudSpendProviderId): Promise<boolean> {
+    return hasKeychainItem(KEYCHAIN_SERVICE[provider], this.run);
+  }
+
+  /**
+   * Deletes Realm's Keychain item for the provider and everything read with it: cached machines and
+   * spend, the GCP token and spend answer, the AWS Cost Explorer answers and the credit typed in. The
+   * `cloud.gcp.project` and `cloud.gcp.billingTable` overrides stay: the user may have set them, and
+   * Settings ▸ Devices picks the project for cloud machines too.
+   */
+  async disconnect(provider: CloudSpendProviderId): Promise<void> {
+    if (provider === "aws" && !this.awsHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot disconnect aws yet");
+    await deleteKeychainItem(KEYCHAIN_SERVICE[provider], this.run);
+    this.machines.delete(provider);
+    this.freeSpend.delete(provider);
+    if (provider === "gcp") {
+      this.gcpTokens = null;
+      this.gcpBilling = null;
+      this.gcpFailure = null;
+      this.deps.settings.set(GCP_SPEND_CACHE_KEY, null);
+    }
+    if (provider === "aws") {
+      this.deps.settings.set(AWS_COST_CACHE_KEY, null);
+      this.deps.settings.set(CREDIT_KEY.aws, null);
+    }
   }
 
   private async read(refresh: boolean): Promise<CloudSpendSnapshot> {
@@ -164,7 +199,7 @@ export class CloudSpendService {
     const override = this.deps.settings.get(GCP_PROJECT_KEY);
     const pinned = typeof override === "string" && override ? override : null;
     const project = pinned ?? source.project;
-    const reading = { ...blank("gcp"), creditNote: GCP_CREDIT_NOTE };
+    const reading = { ...blank("gcp"), creditNote: GCP_CREDIT_NOTE, realmKey: source.fromKeychain === true };
     const fingerprint = JSON.stringify(source.key);
     if (this.gcpTokens?.fingerprint !== fingerprint) this.gcpTokens = { fingerprint, source: new GcpTokenSource(source.key, this.fetch, this.now) };
     const tokens = this.gcpTokens.source;
@@ -271,7 +306,7 @@ export class CloudSpendService {
     const source = readAwsCredentials(this.env, await readKeychainItem(KEYCHAIN_SERVICE.aws, this.run), this.home);
     if (!source) return notConnected("aws");
     const ctx = { credentials: source.credentials, fetch: this.fetch, now: () => new Date(this.now()) };
-    const reading = blank("aws");
+    const reading = { ...blank("aws"), realmKey: source.fromKeychain === true };
     let account: string;
     try {
       account = await awsAccountId(ctx);
@@ -334,7 +369,7 @@ export class CloudSpendService {
     const key = readBlaxelKey(this.env, await readKeychainItem(KEYCHAIN_SERVICE.blaxel, this.run), this.home);
     if (!key) return notConnected("blaxel");
     const ctx = { key, fetch: this.fetch, now: this.now };
-    const reading = { ...blank("blaxel"), account: key.workspace };
+    const reading = { ...blank("blaxel"), account: key.workspace, realmKey: key.fromKeychain === true };
     if (key.expires && key.expires <= this.now()) {
       return { reading: { ...reading, status: "error", error: "The bl CLI's sign-in has expired. Run any bl command, such as bl get sandboxes, to renew it." }, machines: [] };
     }

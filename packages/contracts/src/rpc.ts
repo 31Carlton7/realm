@@ -38,7 +38,7 @@ import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, Delegate
 import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema, SessionSearchHitSchema } from "./search";
 import { ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
-import { CLOUD_CREDIT_PROVIDERS, CloudSpendSnapshotSchema } from "./cloud-spend";
+import { CLOUD_CREDIT_PROVIDERS, CloudSpendProviderIdSchema, CloudSpendSnapshotSchema } from "./cloud-spend";
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
 import { PlanLimitsSchema } from "./plan-limits";
 import { AccountSchema } from "./accounts";
@@ -2113,6 +2113,15 @@ export const Methods = {
   /** The credit the user has on a cloud account, typed into the Cloud card; null clears it. */
   "cloud.setCredit": {
     params: z.object({ provider: z.enum(CLOUD_CREDIT_PROVIDERS), amount: z.number().nonnegative().finite().nullable() }),
+    result: z.object({ ok: z.literal(true) }),
+  },
+  /**
+   * Delete Realm's own Keychain item for a provider (`realm-cloud-<provider>`) and forget what was
+   * read with it. The gcloud, aws and bl sign-ins, their config files and the provider's machines are
+   * left alone. AWS is refused unless the server runs with REALM_AWS_HOSTS=1.
+   */
+  "cloud.disconnect": {
+    params: z.object({ provider: CloudSpendProviderIdSchema }),
     result: z.object({ ok: z.literal(true) }),
   },
   /** Write the monthly ceiling and its alert thresholds. Answers the STORED budget (thresholds

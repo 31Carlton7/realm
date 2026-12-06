@@ -6,6 +6,7 @@ import {
 import { Icon } from "@realm/ui";
 import { rpc } from "../../../rpc/client";
 import { whenLabel } from "../../schedules/schedule-model";
+import { DisconnectCloudSheet } from "../CloudDisconnect";
 import { useMinuteClock } from "./PlanCard";
 
 /**
@@ -52,17 +53,29 @@ export function CloudSpendCard({ refreshTick = 0 }: { refreshTick?: number }) {
       {CLOUD_SPEND_PROVIDERS.map((id) => {
         const reading = snapshot?.providers.find((p) => p.provider === id) ?? null;
         const machines = snapshot?.machines.filter((m) => m.provider === id) ?? [];
-        return <ProviderRow key={id} id={id} reading={reading} machines={machines} now={now} loading={snapshot === null} onCreditSaved={() => void load(false)} />;
+        return <ProviderRow key={id} id={id} reading={reading} machines={machines} now={now} loading={snapshot === null} onChanged={() => load(false)} />;
       })}
     </div>
   );
 }
 
-function ProviderRow({ id, reading, machines, now, loading, onCreditSaved }: {
-  id: CloudSpendProviderId; reading: CloudProviderReading | null; machines: CloudMachine[]; now: number; loading: boolean; onCreditSaved: () => void;
+function ProviderRow({ id, reading, machines, now, loading, onChanged }: {
+  id: CloudSpendProviderId; reading: CloudProviderReading | null; machines: CloudMachine[]; now: number; loading: boolean; onChanged: () => Promise<void>;
 }) {
   const label = CLOUD_PROVIDER_LABEL[id];
   const connected = reading?.status === "connected";
+  const [confirming, setConfirming] = useState(false);
+  const [disconnectError, setDisconnectError] = useState<string | null>(null);
+  const disconnect = async () => {
+    setConfirming(false);
+    try {
+      await rpc().call("cloud.disconnect", { provider: id });
+      setDisconnectError(null);
+    } catch (e) {
+      setDisconnectError(e instanceof Error ? e.message : String(e));
+    }
+    await onChanged();
+  };
   return (
     <div className="sp-row cloud-provider" data-provider={id} data-status={reading?.status}>
       <div className="sp-set">
@@ -79,10 +92,15 @@ function ProviderRow({ id, reading, machines, now, loading, onCreditSaved }: {
           </span>
         )}
         {reading?.status === "not-connected" && reading.setupCommand && <CopySetup setup={reading.setup} command={reading.setupCommand} />}
+        {reading?.realmKey && reading.status !== "not-connected" && (
+          <button type="button" className="btn-quiet danger" onClick={() => setConfirming(true)}>Disconnect</button>
+        )}
       </div>
-      {connected && id === "aws" && <CreditRow credit={reading.credit} spend={reading.spend} onSaved={onCreditSaved} />}
+      {disconnectError && <div className="cap cloud-err" title={disconnectError}><Icon name="alert" size={12} />Could not disconnect: {disconnectError}</div>}
+      {connected && id === "aws" && <CreditRow credit={reading.credit} spend={reading.spend} onSaved={() => void onChanged()} />}
       {connected && reading.creditNote && <div className="cap cloud-note">{reading.creditNote}</div>}
       {connected && <Machines machines={machines} now={now} />}
+      {confirming && <DisconnectCloudSheet provider={id} onCancel={() => setConfirming(false)} onConfirm={() => void disconnect()} />}
     </div>
   );
 }

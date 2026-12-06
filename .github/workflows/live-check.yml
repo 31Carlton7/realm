@@ -23,6 +23,7 @@ on:
         options:
           - aws-gate-off-live.mjs
           - browser-design-live.mjs
+          - cloud-disconnect-live.mjs
           - cloud-machines-live.mjs
           - docs-library-live.mjs
           - docs-tabs-viewer-live.mjs

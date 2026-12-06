@@ -63,6 +63,10 @@ export const CloudProviderReadingSchema = z.object({
   setup: z.string().nullable(),
   setupCommand: z.string().nullable(),
   error: z.string().nullable(),
+  /** The credential read is Realm's own Keychain item (`realm-cloud-<provider>`), so Disconnect can
+   *  delete it. False for a key from the environment or another tool's config, which Realm never
+   *  touches, and for AWS unless the server runs with REALM_AWS_HOSTS=1. */
+  realmKey: z.boolean().default(false),
 });
 export type CloudProviderReading = z.infer<typeof CloudProviderReadingSchema>;
 

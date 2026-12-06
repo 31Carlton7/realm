@@ -125,6 +125,9 @@ export const CloudStatusSchema = z.object({
     project: z.string().nullable(),
     spec: CloudHostSpecSchema,
     estimate: CloudEstimateSchema,
+    /** Realm holds a key of its own for this provider in the Keychain, which Disconnect deletes.
+     *  Separate from the CLI sign-in above, which stays whatever Disconnect does. */
+    realmKey: z.boolean().default(false),
   }),
   /** The workspace the bl CLI is signed in to (null with `problem` saying why), and the shape and
    *  price a new sandbox would have. */
@@ -133,6 +136,7 @@ export const CloudStatusSchema = z.object({
     problem: z.string().nullable(),
     spec: CloudHostSpecSchema,
     estimate: CloudEstimateSchema,
+    realmKey: z.boolean().default(false),
   }),
   /** The account id the aws CLI is signed in to (null with `problem` saying why), and the shape and
    *  price a new instance would have. Null unless the server runs with REALM_AWS_HOSTS=1. */
@@ -141,6 +145,7 @@ export const CloudStatusSchema = z.object({
     problem: z.string().nullable(),
     spec: CloudHostSpecSchema,
     estimate: CloudEstimateSchema,
+    realmKey: z.boolean().default(false),
   }).nullable(),
   hosts: z.array(CloudHostSchema),
 });

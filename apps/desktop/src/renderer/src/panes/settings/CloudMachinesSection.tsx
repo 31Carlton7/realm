@@ -6,6 +6,7 @@ import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
 import { useApp } from "../../state/store";
 import { cloudAddCopy, sizeWord, type CloudAddProvider } from "./cloud-add";
+import { DisconnectCloudSheet } from "./CloudDisconnect";
 
 const STATE_WORD: Record<CloudHostState, string> = {
   unknown: "Not checked yet", creating: "Being made", starting: "Starting", running: "Running",
@@ -22,6 +23,8 @@ const PROVIDER_NAME: Record<CloudProviderId, string> = { gcp: "Google Cloud", aw
  * account and project Realm's machines go on, the AWS account the aws CLI is signed in to, the Blaxel
  * workspace bl is signed in to, and the machines themselves. A machine is added here or from the
  * machine chip's Add a computer sheet, and removed only here; deleting a space leaves it running.
+ * Where Realm holds a Keychain key of its own for a provider, its list ends with that key and the
+ * Disconnect that deletes it; the CLI sign-ins are never Realm's to remove.
  */
 export function CloudMachinesSection() {
   const cloud = useApp((s) => s.cloud);
@@ -29,9 +32,11 @@ export function CloudMachinesSection() {
   const chooseGcp = useApp((s) => s.chooseGcp);
   const addCloudHost = useApp((s) => s.addCloudHost);
   const removeCloudHost = useApp((s) => s.removeCloudHost);
+  const disconnectCloud = useApp((s) => s.disconnectCloud);
   const run = useApp((s) => s.run);
   const [adding, setAdding] = useState<CloudAddProvider | null>(null);
   const [removing, setRemoving] = useState<CloudHost | null>(null);
+  const [disconnecting, setDisconnecting] = useState<CloudAddProvider | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const closeAdd = useCallback(() => setAdding(null), []);
   const keepHost = useCallback(() => setRemoving(null), []);
@@ -55,6 +60,18 @@ export function CloudMachinesSection() {
   const g = cloud.gcp;
   const a = cloud.aws;
   const b = cloud.blaxel;
+
+  const keyRow = (provider: CloudAddProvider) => (
+    <li className="settings-row" data-setting={`cloud-${provider}-key`}>
+      <div className="settings-row-main">
+        <span className="settings-row-name">Keychain key</span>
+        <span className="settings-row-desc">Usage reads {PROVIDER_NAME[provider]} spend with realm-cloud-{provider} from your Keychain.</span>
+      </div>
+      <button type="button" className="btn-quiet danger" disabled={busy !== null} onClick={() => setDisconnecting(provider)}>
+        {busy === `disconnect-${provider}` ? "Disconnecting…" : "Disconnect"}
+      </button>
+    </li>
+  );
 
   return (
     <>
@@ -103,6 +120,7 @@ export function CloudMachinesSection() {
             )}
           </li>
         )}
+        {g.realmKey && keyRow("gcp")}
       </ul>
 
       {a != null && (
@@ -122,6 +140,7 @@ export function CloudMachinesSection() {
               </button>
             )}
           </li>
+          {a.realmKey && keyRow("aws")}
         </ul>
       )}
 
@@ -141,6 +160,7 @@ export function CloudMachinesSection() {
             </button>
           )}
         </li>
+        {b.realmKey && keyRow("blaxel")}
       </ul>
 
       <ul className="settings-list" aria-label="Cloud machines">
@@ -176,6 +196,10 @@ export function CloudMachinesSection() {
           body="Anything on it that was not brought back, agent sign-ins included, goes with it."
           confirmLabel="Remove machine" onCancel={keepHost}
           onConfirm={() => { const h = removing; setRemoving(null); act(h.id, () => removeCloudHost(h.id)); }} />
+      )}
+      {disconnecting && (
+        <DisconnectCloudSheet provider={disconnecting} onCancel={() => setDisconnecting(null)}
+          onConfirm={() => { const p = disconnecting; setDisconnecting(null); act(`disconnect-${p}`, () => disconnectCloud(p)); }} />
       )}
     </>
   );
