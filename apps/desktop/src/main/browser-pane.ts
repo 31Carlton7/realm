@@ -1,7 +1,7 @@
 import { WebContentsView, app, nativeImage, screen, session, type BrowserWindow, type HandlerDetails, type WebContents, type WindowOpenHandlerResponse } from "electron";
 import { FAVICON_MAX_BYTES, type BrowserLoadError, type PaneHealth } from "@realm/contracts";
 import {
-  BrowserPaneHost, FAVICON_FETCH_MS, PageLoad, UserActivation, browserUserAgent, createFaviconResolver, hostedTab, isFindShortcut, normalizeAddress, popupBounds, popupTitle, readCapped,
+  BrowserPaneHost, FAVICON_FETCH_MS, PageLoad, UserActivation, browserUserAgent, createFaviconResolver, hostedTab, isCloseShortcut, isFindShortcut, normalizeAddress, popupBounds, popupTitle, readCapped,
   sendAsAgent, shownPage, windowOpenAction, type FaviconFetch, type HiddenViews, type KeepReason, type PageProcess, type ViewFactory,
 } from "./browser-host";
 import { attachTextContextMenu } from "./text-context-menu";
@@ -324,6 +324,7 @@ export function electronViewFactory(
     // handler (or Chromium's, which there is none of here) does not also run.
     wc.on("before-input-event", (e, input) => {
       if (isFindShortcut(input, process.platform)) { e.preventDefault(); hooks.findShortcut(); }
+      else if (isCloseShortcut(input, process.platform)) { e.preventDefault(); hooks.closeShortcut(); }
       else if (devtools && isDevToolsShortcut(input, process.platform)) { e.preventDefault(); devtools.toggle(id); }
     });
 
