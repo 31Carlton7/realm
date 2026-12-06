@@ -1,0 +1,299 @@
+/**
+ * Live check and captures for the surfaces that stand on the session's ground (12-06): the sub-agent
+ * viewer, the Documents pane's two strips (the open files and the document's bar), the machine
+ * viewer's well, and the terminal wherever one shows (the side pane's tab, Native terminal, and the
+ * Bottom dock while it is pinned).
+ *
+ *   pnpm build && node apps/desktop/scripts/session-ground-live.mjs
+ *
+ * Boots the built app quietly on a scratch home with the scripted agent standing in for Claude, opens
+ * each surface beside a session pane, and for every look (Realm dark and light, Catppuccin dark, One
+ * light) at Pane translucency 100, 60 and 0 takes one capture and samples a quiet, text-free patch of
+ * the surface and one of the session pane in it. A patch is quiet when nothing between the point and
+ * the surface paints a card or a control, and its pixels are flat. The two means may differ by at most
+ * 1 in any channel, alpha included: a surface with a ground of its own (a fill, the page, the canvas
+ * over a see-through sheet, or the sheet laid twice) misses that at one of the three.
+ *
+ * The window's material is not in the DOM, so the root is painted one flat colour in its place: at 0
+ * the session pane is that colour, and so is every surface that paints nothing. CI's runners have
+ * Reduce Transparency on, which makes the sheet solid; the captures emulate a Mac with it off.
+ *
+ * Each surface gets one contact sheet of its looks at 100 and at 0 (`<surface>.png`), and every row,
+ * with the paint chain under each patch, goes to results.json, in LIVE_OUT_DIR / LIVE_OUT.
+ */
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { openSideTool } from "./lib/side-tools.mjs";
+
+const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-session-ground-live");
+fs.mkdirSync(OUT, { recursive: true });
+
+const rows = [];
+const row = (name, pass, observed) => {
+  rows.push({ name, pass, observed });
+  if (!pass) process.exitCode = 1;
+  console.log(`${pass ? "PASS" : "FAIL"} ${name} ${JSON.stringify(observed)}`);
+  fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(rows, null, 2));
+};
+
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id !== undefined) pending.get(String(msg.id))?.(msg);
+  });
+  return {
+    ready: new Promise((res) => ws.addEventListener("open", res)),
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      ws.send(JSON.stringify({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+const W = 1440, H = 900;
+const TITLE = "Theme work";
+const LOOKS = [
+  { name: "realm-dark", mode: "dark", theme: "realm" },
+  { name: "realm-light", mode: "light", theme: "realm" },
+  { name: "catppuccin-dark", mode: "dark", theme: "catppuccin" },
+  { name: "one-light", mode: "light", theme: "one" },
+];
+const ALPHAS = [100, 60, 0];
+/** Where the window's material would be: one flat colour no theme uses. */
+const DESKTOP = "#3a7d5c";
+
+const app = await launchLiveApp({
+  name: "session-ground", inspect: true, timeoutMs: 60_000,
+  env: { REALM_HTML_MENUS: "1", REALM_FAKE_STANDS_IN: "claude,codex" },
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+});
+const { page, main } = app;
+const ev = (expr) => page.eval(expr);
+const js = (v) => JSON.stringify(v);
+
+const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+const VISIBLE = (sel) => `[...document.querySelectorAll(${js(sel)})].find((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 0)`;
+/** The session's own pane, by its title. */
+const SESSION = (title) => `[...document.querySelectorAll('.panehost .panel')].find((p) => !p.hasAttribute('data-tabbed') && p.querySelector(':scope > .panel-bar')?.textContent.includes(${js(title)}))?.querySelector('.session-pane')`;
+
+/** Stills are posted: any address reads as the stub's, and a Mac's owner comes off its name. */
+const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (.*?Mac(?:Book)?(?: Pro| Air)?)/, "MacBook Pro");
+  return true; })()`);
+
+const desktop = () => ev(`(() => {
+  let st = document.getElementById("ground-desktop");
+  if (!st) { st = document.createElement("style"); st.id = "ground-desktop"; document.head.append(st); }
+  st.textContent = "html { background: ${DESKTOP} !important; }";
+  return true; })()`);
+
+async function setLook(look, alpha) {
+  await ev(`(async () => { const s = ${STORE}.getState();
+    await s.setThemeName(${js(look.mode)}, ${js(look.theme)}); await s.setThemePref(${js(look.mode)}); await s.setPaneAlpha(${alpha}); return true; })()`);
+  await until(() => ev(`document.documentElement.dataset.mode === ${js(look.mode)}`), 10_000, `${look.name}`);
+  await sleep(450);
+}
+
+/**
+ * Candidate points inside a box, bottom right first: a point counts when the element under it is the
+ * surface or inside it, and nothing between the two paints a card or a control (a fill on a rounded
+ * box, a field, a button). What the surface itself paints, and anything it lays flat under its
+ * content, is what is being measured.
+ */
+const candidates = (surfaceExpr, inset) => ev(`(() => {
+  const s = ${surfaceExpr}; if (!s) return null;
+  const r = s.getBoundingClientRect(), out = [];
+  const paints = (e) => { const c = getComputedStyle(e); return !/rgba\\(.*, 0\\)|transparent/.test(c.backgroundColor) || c.backgroundImage !== "none"; };
+  const control = (e) => e.matches("button, input, textarea, select, [role=button], [role=tab], [contenteditable], .composer, .composer *, img, canvas, svg, video");
+  for (let y = r.bottom - ${inset}; y >= r.top + ${inset}; y -= 12) {
+    for (let x = r.right - ${inset}; x >= r.left + ${inset}; x -= 12) {
+      const hit = document.elementFromPoint(x, y);
+      if (!hit || !(hit === s || s.contains(hit))) continue;
+      let ok = true;
+      for (let e = hit; e && e !== s; e = e.parentElement) {
+        if (control(e) || (paints(e) && parseFloat(getComputedStyle(e).borderTopLeftRadius) > 0)) { ok = false; break; }
+      }
+      if (ok) out.push({ x: Math.round(x), y: Math.round(y) });
+    }
+  }
+  return { box: { x: r.x, y: r.y, width: r.width, height: r.height }, points: out.slice(0, 400) };
+})()`);
+
+/** What paints under a point, from the top: every element up to the root with a background. */
+const chainAt = (x, y) => ev(`(() => { const out = [];
+  for (let e = document.elementFromPoint(${x}, ${y}); e; e = e.parentElement) {
+    const c = getComputedStyle(e);
+    if (!/rgba\\(.*, 0\\)|transparent/.test(c.backgroundColor) || c.backgroundImage !== "none")
+      out.push({ el: e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(/\\s+/).slice(0, 3).join(".") : ""), bg: c.backgroundColor, image: c.backgroundImage.slice(0, 60) });
+    for (const pseudo of ["::before", "::after"]) {
+      const p = getComputedStyle(e, pseudo);
+      if (p.content !== "none" && p.content !== "normal" && (!/rgba\\(.*, 0\\)|transparent/.test(p.backgroundColor) || p.backgroundImage !== "none")) out.push({ el: e.tagName.toLowerCase() + "." + (typeof e.className === "string" ? e.className.trim().split(/\\s+/)[0] : "") + pseudo, bg: p.backgroundColor });
+    }
+  }
+  return out; })()`);
+
+/** The first flat 10×10 patch among the candidates, in a capture: its mean RGBA. */
+const flatPatch = (png, points) => ev(`(async () => {
+  const img = new Image(); img.src = "data:image/png;base64," + ${js(png)}; await img.decode();
+  const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+  const x = cv.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0);
+  for (const p of ${js(points)}) {
+    const d = x.getImageData(p.x - 5, p.y - 5, 10, 10).data;
+    const lo = [255, 255, 255, 255], hi = [0, 0, 0, 0], sum = [0, 0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 4; k++) { lo[k] = Math.min(lo[k], d[i + k]); hi[k] = Math.max(hi[k], d[i + k]); sum[k] += d[i + k]; }
+    if (hi.every((h, k) => h - lo[k] <= 1)) return { at: p, rgba: sum.map((v) => Math.round(v / (d.length / 4))) };
+  }
+  return null;
+})()`);
+
+async function capture() {
+  const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: W, height: H, scale: 1 } });
+  return data;
+}
+
+/** A contact sheet: the shots for one surface, a row per look, at 100 and at 0, each at half size. */
+const contact = (shots, file) => ev(`(async () => {
+  const shots = ${js(shots)};
+  const sw = ${W / 2}, sh = ${H / 2}, cols = 2, rows = Math.ceil(shots.length / cols);
+  const cv = document.createElement("canvas"); cv.width = sw * cols; cv.height = (sh + 20) * rows;
+  const x = cv.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, cv.width, cv.height);
+  x.font = "600 13px sans-serif";
+  for (let i = 0; i < shots.length; i++) {
+    const img = new Image(); img.src = "data:image/png;base64," + shots[i].png; await img.decode();
+    const cx = (i % cols) * sw, cy = Math.floor(i / cols) * (sh + 20);
+    x.drawImage(img, cx, cy + 20, sw, sh); x.fillStyle = "#fff"; x.fillText(shots[i].label, cx + 6, cy + 14);
+  }
+  return cv.toDataURL("image/png").split(",")[1];
+})()`).then((b64) => fs.writeFileSync(path.join(OUT, file), Buffer.from(b64, "base64")));
+
+/** One surface beside the session pane, at every look and slider value. */
+async function measure(name, surfaceExpr, { inset = 16, sessionTitle = TITLE, sessionExpr = SESSION(sessionTitle) } = {}) {
+  const shots = [];
+  for (const look of LOOKS) {
+    for (const alpha of ALPHAS) {
+      await setLook(look, alpha);
+      await stub();
+      const [surface, session] = [await candidates(surfaceExpr, inset), await candidates(sessionExpr, 24)];
+      const png = await capture();
+      const a = surface ? await flatPatch(png, surface.points) : null;
+      const b = session ? await flatPatch(png, session.points) : null;
+      const diff = a && b ? Math.max(...a.rgba.map((v, k) => Math.abs(v - b.rgba[k]))) : null;
+      row(`${name}, ${look.name}, pane ${alpha}: a quiet patch matches the session pane's`, diff !== null && diff <= 1, {
+        surface: a?.rgba ?? null, session: b?.rgba ?? null, diff,
+        surfacePaints: a ? await chainAt(a.at.x, a.at.y) : surface ? "no flat patch" : "surface not on screen",
+        sessionPaints: b ? await chainAt(b.at.x, b.at.y) : null, at: { surface: a?.at, session: b?.at },
+      });
+      if (alpha !== 60) shots.push({ label: `${look.name} · pane ${alpha}`, png });
+    }
+  }
+  await contact(shots, `${name}.png`);
+  console.log(`SHOT ${name}.png`);
+}
+
+try {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+  await setupLiveSpace(page, "Realm");
+  await page.send("Page.reload");
+  await sleep(1000);
+  await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
+  await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+  await desktop();
+  // No picture behind the transcript: the session's ground is the sheet and nothing over it.
+  await ev(`(async () => { await ${STORE}.getState().setBackground("off"); return true; })()`);
+
+  const api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  const [space] = await api.call("spaces.list", {});
+  await api.call("agents.probe", { force: false });
+  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: TITLE, permissionMode: "default" });
+  await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes(${js(TITLE)}))`), 20_000, "the session's row");
+  await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(TITLE)})).click(); return true; })()`);
+  await sleep(800);
+  await ev(`(() => { for (const b of document.querySelectorAll('.panel-bar button[aria-label^="Close"]')) if (!b.closest('.panel').textContent.includes(${js(TITLE)})) b.click(); return true; })()`);
+  await sleep(500);
+
+  // ── The sub-agent viewer: the scripted fan-out, and one child opened from its line ──
+  await api.call("sessions.send", { id: session.id, text: "Orchestrate the theme work.", attachments: [], mentions: [] });
+  await until(async () => (await api.call("delegation.children", { sessionId: session.id })).children.length === 4, 30_000, "four children");
+  await until(() => ev(`document.querySelectorAll('.transcript .delegation-line .tool-row').length >= 4`), 15_000, "four lines");
+  await ev(`(() => { document.querySelector('.transcript .delegation-line .tool-row').click(); return true; })()`);
+  await until(() => ev(`!!document.querySelector('#side-panel .subagent-view')`), 10_000, "the viewer in the side panel");
+  await sleep(1200);
+  await measure("subagent-viewer", VISIBLE("#side-panel .subagent-view"));
+
+  // ── The Documents pane's two strips, with a file open ──
+  const file = path.join(space.folderPath, "notes.md");
+  fs.writeFileSync(file, "# Notes\n\nA page of writing.\n");
+  const q = (s) => `'${s.replace(/'/g, "''")}'`;
+  execFileSync("sqlite3", [path.join(app.home, "realm.db")], { input:
+    `INSERT INTO artifacts (id, session_id, seq, kind, path, name, ext, ts) VALUES (${q(`${session.id}:ground`)}, ${q(session.id)}, 1, 'output', ${q(file)}, 'notes.md', 'md', ${Date.now()});` });
+  await openSideTool(page, null, "Documents");
+  const docs = VISIBLE(".documents-pane");
+  const homeRow = `[...(${docs})?.querySelectorAll('[data-entry]') ?? []].find((r) => r.querySelector('.nm')?.textContent === "notes.md")`;
+  await until(() => ev(`!!${homeRow}`), 20_000, "the file's row");
+  await ev(`(() => { ${homeRow}.querySelector('.library-open').click(); return true; })()`);
+  await until(() => ev(`!!(${docs})?.querySelector('.documents-head [aria-label="Editor mode"]')`), 20_000, "the document's bar");
+  await sleep(800);
+  await measure("documents-open-files", `(${docs})?.querySelector('.documents-tabs')`, { inset: 6 });
+  await measure("documents-head", `(${docs})?.querySelector('.documents-head')`, { inset: 6 });
+
+  // ── The terminal in its default place, a tab of the side pane ──
+  await ev(`(async () => { await ${STORE}.getState().showSessionTerminal(${js(session.id)}); return true; })()`);
+  await until(() => ev(`!!(${VISIBLE("#side-panel .terminal-pane")})?.querySelector('.xterm-rows')`), 20_000, "the terminal tab");
+  await sleep(1500);
+  await measure("terminal-tab", VISIBLE("#side-panel .terminal-pane"));
+
+  // ── The machine viewer: a dial to a port nobody listens on leaves the well up, empty ──
+  await ev(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })); return true; })()`);
+  await until(() => ev(`(() => { const row = [...document.querySelectorAll('.cmdk-row, .cmdk-item, [role="option"]')].find((r) => /Connect a machine/i.test(r.textContent ?? '')); if (!row) return false; row.click(); return true; })()`), 10_000, "the palette's machine row");
+  await until(() => ev(`!!document.querySelector('.machine-connect')`), 15_000, "the connect form");
+  await ev(`(() => { [...document.querySelectorAll('.machine-routes button')].find((b) => /Host and port/.test(b.textContent))?.click(); return true; })()`);
+  await sleep(200);
+  await ev(`(() => { const f = [...document.querySelectorAll('.machine-field')].find((x) => x.querySelector('span')?.textContent.trim().startsWith('Host and port'));
+    const input = f.querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '127.0.0.1:9');
+    input.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.machine-connect').requestSubmit(); return true; })()`);
+  await until(() => ev(`!!${VISIBLE(".machine-screen")}`), 20_000, "the machine's well");
+  await sleep(1500);
+  await measure("machine-viewer", VISIBLE(".machine-screen"));
+
+  // ── The terminal docked to the session's foot, pinned ──
+  await ev(`(async () => { const s = ${STORE}.getState(); await s.setTerminalDock("bottom"); await s.showSessionTerminal(${js(session.id)}); return true; })()`);
+  await until(() => ev(`!!document.querySelector('.terminal-dock[data-pinned] .xterm-rows')`), 20_000, "the pinned dock");
+  await sleep(1200);
+  await measure("terminal-dock-pinned", `document.querySelector('.terminal-dock[data-pinned] .terminal-pane')`);
+  await ev(`(() => { ${STORE}.getState().toggleSessionDock(${js(session.id)}, { kind: "terminal" }); return true; })()`);
+  await ev(`(async () => { await ${STORE}.getState().setTerminalDock("right"); return true; })()`);
+
+  // ── Native terminal, in a split beside another session's pane ──
+  // A plain shell stands in for the agent's TUI: the pane draws whatever terminal it is handed.
+  const { terminalId } = await api.call("terminals.create", { spaceId: space.id, cols: 100, rows: 30 });
+  await ev(`(async () => { const s = ${STORE}; await s.getState().splitNewSession("row"); return true; })()`);
+  await until(() => ev(`document.querySelectorAll('.panehost .session-pane').length >= 2`), 15_000, "a second session pane");
+  await ev(`(async () => { const s = ${STORE};
+    s.setState({ sessionTui: { ...s.getState().sessionTui, ${js(session.id)}: { terminalId: ${js(terminalId)} } } });
+    await s.getState().setSessionView(${js(session.id)}, "native"); return true; })()`);
+  await until(() => ev(`!!(${VISIBLE(".session-tui")})?.querySelector('.xterm-rows')`), 20_000, "Native terminal");
+  await sleep(1500);
+  const other = `[...document.querySelectorAll('.panehost .session-pane')].find((p) => !p.classList.contains('session-tui') && p.checkVisibility())`;
+  await measure("native-terminal", `(${VISIBLE(".session-tui")})?.querySelector('.terminal-pane')`, { sessionExpr: other });
+
+  api.close();
+} catch (err) {
+  row("the check ran to the end", false, String(err?.stack ?? err));
+  await app.screenshot(path.join(OUT, "failure.png")).catch(() => {});
+} finally {
+  await app.stop();
+}
