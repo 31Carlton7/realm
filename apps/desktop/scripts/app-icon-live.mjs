@@ -4,11 +4,17 @@
  * Picks an icon in Settings ▸ App and checks what main kept in userData — the exact bytes of the tile's
  * picture, under its id — then relaunches on the same userData and checks the picker comes back on that
  * choice. Picking the default must forget both files, which is what lets the next launch leave the
- * bundle's icon alone. What it cannot show: the Dock itself (a CDP capture is the page only); the
- * call into `app.dock.setIcon` is the unit test's.
+ * bundle's icon alone. Chalk and Ink are each picked and their bytes checked the same way, and the
+ * picker is shot with each selected under Realm's default themes and under Catppuccin dark and One
+ * light.
+ *
+ * The Dock is not in a CDP capture, so on a CI runner (`GITHUB_ACTIONS=true`) the app
+ * runs seen, as a Dock app, and each pick is followed by a `screencapture` of the screen, Dock and
+ * all. Anywhere else the run stays quiet and takes no Dock pictures.
  *
  * Ports: env-overridable. Touches only a scratch dir; kills only the processes it started.
  */
+import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
@@ -16,10 +22,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9377), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8944);
-const shots = process.env.LIVE_SHOT_DIR ?? "/tmp/realm-app-icon";
+const shots = process.env.LIVE_SHOT_DIR ?? process.env.LIVE_OUT ?? "/tmp/realm-app-icon";
+// GITHUB_ACTIONS, not CI: plenty of local tools export CI=true, and that would put a window and a full-screen capture on the screen of whoever ran this.
+const onCi = process.env.GITHUB_ACTIONS === "true";
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-app-icon-"));
 let electron = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -148,7 +157,9 @@ async function launch() {
   const wrapper = path.join(scratch, "wrapper.mjs");
   fs.writeFileSync(wrapper, WRAPPER);
   electron = spawnLiveElectron([wrapper], {
+    ...(onCi ? { visible: "the Dock tile is only on the screen, captured with screencapture" } : {}),
     env: { ...process.env, REALM_HOME: path.join(scratch, "home"), REALM_ENABLE_FAKE_AGENT: "1", REALM_HTML_MENUS: "1",
+      ...(onCi ? { REALM_LIVE_SEEN_OK: "a CI runner, with nobody at it" } : {}),
       REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
       LIVE_USER_DATA: path.join(scratch, "userData"), LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js") },
@@ -171,11 +182,32 @@ async function openAppTab(c) {
   await evalIn(c, `(() => { const input = document.querySelector('.palette input');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, "Open settings");
     input.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
-  await sleep(300);
+  await until(() => evalIn(c, `[...document.querySelectorAll('.palette-list [role=option]')].some((o) => o.textContent.includes("Open settings"))`), 5000, "palette row");
   await evalIn(c, `[...document.querySelectorAll('.palette-list [role=option]')].find((o) => o.textContent.includes("Open settings"))?.click(); true`);
   await until(() => evalIn(c, `!!document.querySelector('.settings-app') || [...document.querySelectorAll('.page-rail button, .page-rail [role=tab], .page-rail label')].some((b) => ["App", "Appearance"].includes(b.textContent.trim()))`), 10000, "settings");
   await evalIn(c, `[...document.querySelectorAll('.page-rail button, .page-rail [role=tab], .page-rail label')].find((b) => ["App", "Appearance"].includes(b.textContent.trim()))?.click(); true`);
   await until(() => evalIn(c, `!!document.querySelector('.app-icon-grid')`), 10000, "app icon grid");
+  // The grid is folded under Appearance ▸ More ▸ App icon.
+  await evalIn(c, `document.querySelector('details[data-setting="app-icon"]').open = true`);
+}
+
+/** ⌘K, then the palette row with exactly this label. */
+async function paletteRun(c, label) {
+  await key(c, "k", "KeyK", 75, 4);
+  await until(() => evalIn(c, `!!document.querySelector('.palette input')`), 5000, "palette");
+  await evalIn(c, `(() => { const input = document.querySelector('.palette input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(label)});
+    input.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await until(() => evalIn(c, `(() => { const hit = [...document.querySelectorAll('.palette-list [role=option]')]
+    .find((o) => o.querySelector('.palette-label')?.textContent.trim() === ${JSON.stringify(label)});
+    if (!hit) return null; hit.click(); return true; })()`), 5000, label);
+}
+
+/** The whole screen, Dock included; a CDP capture is the page alone. */
+function shootScreen(name) {
+  const file = path.join(shots, `${name}-screen.png`);
+  execFileSync("screencapture", ["-x", file]);
+  console.log(`  shot ${file}`);
 }
 
 const checked = (c) => evalIn(c, `document.querySelector('.app-icon-grid input:checked')?.value ?? null`);
@@ -184,19 +216,56 @@ const userData = () => path.join(scratch, "userData");
 const read = (f) => { try { return fs.readFileSync(path.join(userData(), f)); } catch { return null; } };
 
 async function main() {
-  fs.rmSync(shots, { recursive: true, force: true });
   fs.mkdirSync(shots, { recursive: true });
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
   let c = await launch();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Realm');
-    input.dispatchEvent(new Event('input', { bubbles: true })); input.closest('form').requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Realm");
+  // The first-run column stays in the sidebar until a reload, and Settings draws its sections there.
+  await evalIn(c, "location.reload()").catch(() => {});
+  await until(() => evalIn(c, `!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20000, "the ordinary sidebar");
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 860, deviceScaleFactor: 2, mobile: false });
   await openAppTab(c);
 
   check("a fresh install starts on the bundle's icon", (await checked(c)) === "default", await checked(c));
+  const offered = await evalIn(c, `[...document.querySelectorAll('.app-icon-grid input')].map((i) => i.value)`);
+  console.log(`  offered ${offered.join(" ")}`);
+
+  const mono = ["chalk", "ink"].filter((id) => offered.includes(id));
+  for (const id of mono) {
+    await pick(c, id);
+    await until(() => read("app-icon.json") && JSON.parse(read("app-icon.json").toString()).id === id, 5000, `${id} kept`).catch(() => {});
+    const kept = read("app-icon.png"), keptId = JSON.parse(read("app-icon.json")?.toString() ?? "{}").id;
+    const tile = fs.readFileSync(path.join(repoRoot, `apps/desktop/src/renderer/src/assets/app-icons/${id}.png`));
+    check(`main keeps ${id} under its id`, keptId === id, keptId);
+    check(`main keeps exactly ${id}'s picture`, kept !== null && Buffer.compare(kept, tile) === 0, kept?.length);
+    if (onCi) { await sleep(1500); shootScreen(`dock-${id}`); }
+  }
+
+  // The picker, each icon selected, under the default themes and the owner's own.
+  const looks = [["dark", null], ["light", null], ["dark", "Catppuccin"], ["light", "One"]];
+  for (const [mode, palette] of looks) {
+    await paletteRun(c, `Theme: ${mode === "dark" ? "Dark" : "Light"}`);
+    if (palette) await paletteRun(c, `Palette: ${palette}`);
+    await sleep(400);
+    for (const id of ["default", ...mono]) {
+      await pick(c, id);
+      await until(async () => (await checked(c)) === id, 5000, `${id} selected`);
+      // scrollIntoView leaves the settings column where it was, so its scroller is moved by hand.
+      await evalIn(c, `(() => { const grid = document.querySelector('.app-icon-grid'), r = grid.getBoundingClientRect();
+        for (let p = grid.parentElement; p; p = p.parentElement) {
+          if (!/auto|scroll/.test(getComputedStyle(p).overflowY) || p.scrollHeight <= p.clientHeight) continue;
+          const top = p.getBoundingClientRect().top;
+          p.scrollTop += r.top - top - (p.clientHeight - r.height) / 2;
+          return p.className;
+        }
+        return null; })()`);
+      await sleep(500);
+      const name = `picker-${mode}-${palette?.toLowerCase() ?? "default"}-${id}`;
+      console.log(`  ${name} grid at ${JSON.stringify(await boxOf2(c, ".app-icon-grid", 0))}`);
+      await shot(c, name);
+    }
+  }
+
   await pick(c, "ocean");
   await until(() => read("app-icon.json"), 5000, "app-icon.json");
   const meta = JSON.parse(read("app-icon.json").toString());
@@ -214,7 +283,7 @@ async function main() {
   c.close(); reapProcesses();
   await until(async () => (await portFree(CDP_PORT)) && (await portFree(SERVER_PORT)), 15000, "ports free");
   c = await launch();
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30000, "composer after relaunch");
+  await until(() => evalIn(c, `!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30000, "the window after a relaunch");
   await openAppTab(c);
   await until(async () => (await checked(c)) === "ocean", 5000, "relaunch restores the pick").catch(() => {});
   check("the choice survives a relaunch", (await checked(c)) === "ocean", await checked(c));
@@ -236,6 +305,10 @@ function reap() {
 }
 
 main()
-  .catch((e) => { console.log("FAIL", e.message); process.exitCode = 1; })
+  .catch((e) => {
+    console.log("FAIL", e.message);
+    process.exitCode = 1;
+    if (onCi) try { shootScreen("failure"); } catch { /* no screen to capture */ }
+  })
   .finally(reap);
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { reap(); process.exit(1); });

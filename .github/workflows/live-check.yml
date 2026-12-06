@@ -4,7 +4,8 @@
 # as the artifact live-<script>.
 #
 # Only checks that run quietly and need no macOS grant are listed: realm-keys-live.mjs needs an event
-# tap, and quick-chat-panel-live.mjs is seen on screen.
+# tap, and quick-chat-panel-live.mjs is seen on screen. The one exception is app-icon-live.mjs, seen on
+# the runner alone, because the Dock tile it photographs is only on the screen.
 #
 #   gh workflow run live-check.yml -f ref=<branch or sha> -f script=<check>
 name: Live check
@@ -21,6 +22,7 @@ on:
         required: true
         type: choice
         options:
+          - app-icon-live.mjs
           - aws-gate-off-live.mjs
           - browser-design-live.mjs
           - cloud-cli-disconnect-live.mjs
