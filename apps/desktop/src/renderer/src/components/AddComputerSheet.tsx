@@ -20,14 +20,14 @@ type RowAction = { line: string; action: "add" | "check" | "settings" };
 function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAction {
   if (cloudAddCopy(cloud, provider) !== null) return { line: LINE[provider], action: "add" };
   if (provider === "gcp" && cloud.gcp.account !== null) return { line: "Choose its billing account and project in Settings first.", action: "settings" };
-  const problem = provider === "gcp" ? cloud.gcp.problem : provider === "aws" ? cloud.aws?.problem : cloud.blaxel.problem;
+  const problem = provider === "gcp" ? cloud.gcp.problem : provider === "aws" ? cloud.aws.problem : cloud.blaxel.problem;
   return { line: problem ?? LINE[provider], action: "check" };
 }
 
 /**
  * "Add a computer…" from the machine chip. Each cloud row adds a machine on the user's own sign-in,
  * after a confirm that names its shape and what it bills, the same confirm Settings ▸ Devices shows.
- * A row whose sign-in isn't ready says what to do instead. AWS shows only where the server offers it.
+ * A row whose sign-in isn't ready says what to do instead.
  */
 export function AddComputerSheet() {
   const closeSheet = useApp((s) => s.closeSheet);
@@ -63,7 +63,7 @@ export function AddComputerSheet() {
     );
   }
 
-  const providers: CloudAddProvider[] = cloud?.aws === null ? ["gcp", "blaxel"] : ["gcp", "aws", "blaxel"];
+  const providers: CloudAddProvider[] = ["gcp", "aws", "blaxel"];
   return (
     <Sheet title="Add a computer" onClose={closeSheet} width={480}>
       <div className="form">

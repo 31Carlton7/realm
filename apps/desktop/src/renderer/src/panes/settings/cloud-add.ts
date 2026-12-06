@@ -10,8 +10,7 @@ const usd = (n: number) => `$${n.toFixed(2)}`;
 /** A Blaxel size is memory in MB; a VM's is the provider's own shape name. */
 export const sizeWord = (spec: CloudHostSpec) => (spec.provider === "blaxel" ? `${Number(spec.size) / 1024} GB` : spec.size);
 
-/** Null while the provider can't take a new machine yet: signed out, no GCP project chosen, or AWS
- *  not offered by this server. */
+/** Null while the provider can't take a new machine yet: signed out, or no GCP project chosen. */
 export function cloudAddCopy(cloud: CloudStatus, provider: CloudAddProvider): CloudAddCopy | null {
   if (provider === "gcp") {
     const g = cloud.gcp;
@@ -24,7 +23,7 @@ export function cloudAddCopy(cloud: CloudStatus, provider: CloudAddProvider): Cl
   }
   if (provider === "aws") {
     const a = cloud.aws;
-    if (a === null || a.account === null) return null;
+    if (a.account === null) return null;
     return {
       title: "Add an AWS instance?", confirm: "Add instance",
       line: `${a.spec.size}, ${a.spec.diskGb} GB disk, ${a.spec.region}, on account ${a.account}.`,

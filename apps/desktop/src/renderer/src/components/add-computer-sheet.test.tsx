@@ -66,11 +66,4 @@ describe("Add a computer sheet", () => {
     fireEvent.click(row("Blaxel").getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(api.calls.filter((c) => c === "cloudStatus")).toHaveLength(2));
   });
-
-  it("leaves AWS out where the server doesn't offer it", async () => {
-    const base = fakeApi().data.cloud;
-    await mount({ cloud: { ...base, aws: null } });
-    await row("Blaxel").findByRole("button", { name: "Add" });
-    expect(screen.queryByText("AWS")).toBeNull();
-  });
 });
