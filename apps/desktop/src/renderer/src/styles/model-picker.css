@@ -203,7 +203,11 @@ html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
 .model-picker .track .l-max i.sa { background: radial-gradient(closest-side, var(--neon-5), transparent) 0 30% / 90px 60px repeat-x, radial-gradient(closest-side, var(--neon-3), transparent) 45px 70% / 110px 50px repeat-x; animation: rl-fx-swirl-a 2.4s linear infinite; }
 .model-picker .track .l-max i.sb { opacity: .85; background: radial-gradient(closest-side, var(--neon-1), transparent) 0 60% / 128px 40px repeat-x, radial-gradient(closest-side, var(--neon-2), transparent) 64px 25% / 80px 34px repeat-x; animation: rl-fx-swirl-b 1.5s linear infinite; }
 .model-picker .track .l-max i.sc { opacity: .6; background: radial-gradient(closest-side, var(--neon-4), transparent) 0 50% / 160px 60px repeat-x; animation: rl-fx-swirl-c 3.2s cubic-bezier(.42, 0, .58, 1) infinite alternate; }
-.model-picker .track .l-max::after { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, transparent, rgb(200 250 255 / 0.45) 60%, rgb(220 252 255 / 0.7)); filter: blur(1px); }
+/* The edge light that gives the fill its depth: a sheen along its top, brightest at the far end. Ultra
+   wears the same sheen in white, so each hue of the spectrum under it lights in its own colour. */
+.model-picker .track .l-max::after, .model-picker .track .l-ultra::after { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 5px; border-radius: 3px; filter: blur(1px); }
+.model-picker .track .l-max::after { background: linear-gradient(90deg, transparent, rgb(200 250 255 / 0.45) 60%, rgb(220 252 255 / 0.7)); }
+.model-picker .track .l-ultra::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45) 60%, rgb(255 255 255 / 0.7)); }
 @keyframes rl-fx-swirl-a { from { transform: translate(-180px, 0); } 50% { transform: translate(-90px, 3px); } to { transform: translate(0, 0); } }
 @keyframes rl-fx-swirl-b { from { transform: translate(128px, 0); } 50% { transform: translate(64px, -4px); } to { transform: translate(0, 0); } }
 @keyframes rl-fx-swirl-c { from { transform: translate(-80px, 2px) skewX(-20deg); } to { transform: translate(80px, -2px) skewX(20deg); } }
