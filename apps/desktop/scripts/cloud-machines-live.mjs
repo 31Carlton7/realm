@@ -36,7 +36,7 @@ const check = (name, ok, detail) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail !== undefined ? ` ${js(detail)}` : ""}`);
 };
 
-const scratch = fs.mkdtempSync(path.join(os.homedir(), "realm-scratch", "cloud-machines-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-cloud-machines-"));
 const home = path.join(scratch, "home");
 const bin = path.join(scratch, "bin");
 fs.mkdirSync(home, { recursive: true });
