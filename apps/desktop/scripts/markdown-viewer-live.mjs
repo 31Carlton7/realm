@@ -192,13 +192,17 @@ const READ = `(() => {
   const avg = ctx.measureText(p.textContent).width / p.textContent.length;
   const props = surface.querySelector('.documents-props, pre.documents-raw, .md-code');
   const table = surface.querySelector('.md-table');
+  const bodyRows = [...(table?.querySelectorAll('tr') ?? [])].map((tr) => [...tr.querySelectorAll(':scope > td')].map((td) => getComputedStyle(td))).filter((cells) => cells.length);
   return {
     paneWidth: Math.round(s.width),
     textLeft: Math.round(pr.left - s.left), textRight: Math.round(s.left + scroller.clientWidth - pr.right), textWidth: Math.round(pr.width),
     charsPerLine: Math.round(pr.width / avg), headingLeft: Math.round(h.left - s.left),
     first: props ? { cls: props.className, scrolls: props.scrollWidth > props.clientWidth + 1,
       keys: [...surface.querySelectorAll('.documents-props dt')].map((d) => d.textContent) } : null,
-    table: table ? { left: Math.round(table.getBoundingClientRect().left - s.left), width: Math.round(table.getBoundingClientRect().width) } : null,
+    table: table ? { left: Math.round(table.getBoundingClientRect().left - s.left), width: Math.round(table.getBoundingClientRect().width),
+      headHeights: [...table.querySelectorAll('th > p')].map((el) => Math.round(el.getBoundingClientRect().height)),
+      fills: bodyRows.map((cells) => cells[0].backgroundColor),
+      rules: bodyRows.flat().filter((td) => td.borderTopWidth !== '0px' || td.borderBottomWidth !== '0px' || td.backgroundImage !== 'none').length } : null,
     checkboxes: surface.querySelectorAll('li [role=checkbox]').length,
     head: { rows: pane.querySelectorAll('.documents-outside').length + 1, text: pane.querySelector('.documents-head')?.innerText.replace(/\\s+/g, ' ') ?? null,
       height: Math.round(pane.querySelector('.documents-head')?.getBoundingClientRect().height ?? 0) },
@@ -307,6 +311,8 @@ async function main() {
       check(`${face} ${where}: the column is centred, headings on its edge`, Math.abs(m.textLeft - m.textRight) <= 2 && m.headingLeft === m.textLeft, m);
       check(`${face} ${where}: the measure reads at 60-90 characters`, m.charsPerLine >= 60 && m.charsPerLine <= 90, m.charsPerLine);
       check(`${face} ${where}: front-matter is properties, with no sideways scroll`, m.first?.cls === "documents-props" && !m.first.scrolls && m.first.keys.includes("modified"), m.first);
+      check(`${face} ${where}: every other body row carries a stripe, with no rule between rows`, m.table?.fills.length === 3 && m.table.fills[1] !== m.table.fills[2] && m.table.rules === 0, m.table);
+      check(`${face} ${where}: the table runs past the measure to keep its head on one line`, m.table?.width > m.textWidth && new Set(m.table.headHeights).size === 1 && m.table.headHeights[0] < 24, { textWidth: m.textWidth, ...m.table });
       check(`${face} ${where}: the task list draws its boxes`, m.checkboxes === 3, m.checkboxes);
       check(`${face} ${where}: one bar over the document`, m.head.rows === 1, m.head);
       if (where === "outside") check(`${face} outside: the bar says Read-only and where`, /Read-only/.test(m.head.text) && /notes\/field-trip/.test(m.head.text), m.head.text);

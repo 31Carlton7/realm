@@ -592,7 +592,8 @@ span.documents-name:hover { background: none; }
 .documents-rich-surface h3 { margin: var(--sp-6) 0 var(--sp-2); font: var(--t-weight-semibold) var(--t-read)/var(--t-read-line) var(--font-content); }
 .documents-rich-surface :is(h4, h5, h6) { margin: var(--sp-5) 0 var(--sp-1); font: var(--t-weight-semibold) var(--t-body)/var(--t-body-line) var(--font-content); }
 .documents-rich-surface :is(h5, h6) { color: var(--ink-2); }
-.documents-rich-surface p { color: var(--ink); text-wrap: pretty; }
+/* `text-wrap-style` alone: the shorthand would also turn wrapping on in a table's head, whose words stay whole. */
+.documents-rich-surface p { color: var(--ink); text-wrap-style: pretty; }
 .documents-rich-surface :is(strong, b) { font-weight: var(--t-weight-semibold); }
 /* Inline code is a chip in the line. A long one breaks where the line does and each piece keeps its own
    ends, so a path split over two lines reads as one chip continued, not two. */
@@ -614,7 +615,7 @@ span.documents-name:hover { background: none; }
    size and centre on a wider box than the paragraph under it. */
 .documents-editor .documents-rich-surface { --doc-measure: calc(var(--t-read) * 35); --doc-wide: calc(var(--t-read) * 56); max-width: none; padding: var(--sp-8) var(--sp-12) var(--sp-12); }
 .documents-editor .documents-rich-surface > * { max-width: var(--doc-measure); margin-inline: auto; }
-.documents-editor .documents-rich-surface > .md-table { width: fit-content; min-width: min(100%, var(--doc-measure)); max-width: min(100%, var(--doc-wide)); }
+.documents-editor .documents-rich-surface > .md-table-frame { width: fit-content; min-width: min(100%, var(--doc-measure)); max-width: min(100%, var(--doc-wide)); }
 
 /* Front-matter as properties, on the ink's tint as every other block of rendered markdown: keys down one
    side in the quiet ink, each value drawn as what it is — a date as a reader says it, a link, a list as
