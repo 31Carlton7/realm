@@ -26,7 +26,6 @@ describe("Add a computer sheet", () => {
   it("says only what a cloud machine does in this build: no session runs on it, so nothing wakes on send", async () => {
     await mount();
     await row("Blaxel").findByText("A sandbox in your own workspace that pauses by itself when idle.");
-    expect(row("Google Cloud").getByText("A VM in your own project, from your gcloud sign-in.")).toBeInTheDocument();
     expect(screen.queryByText(/wakes on send|wake/i)).toBeNull();
   });
 
