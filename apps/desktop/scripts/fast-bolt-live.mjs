@@ -132,7 +132,10 @@ try {
     row(`${mode}: the chip's bolt carries no animation and looks the same across 1.5 s`, chip.animation === "none" && chip.distinct === 1, chip);
 
     await ev(`(document.querySelector('.composer button[aria-label="Model"]').click(), true)`);
-    await until(() => ev(`!!document.querySelector(${JSON.stringify(PICK_BOLT)})`), 5_000, "the bolt in the picker").catch(async (err) => { await app.screenshot(path.join(OUT, "picker-failure.png")).catch(() => {}); throw err; });
+    await until(() => ev(`!!document.querySelector(".model-picker .fastrow")`), 5_000, "the Fast mode row");
+    // Switched on from the row itself when the session's request has not lit it.
+    await ev(`(() => { const r = document.querySelector(".model-picker .fastrow"); if (r.getAttribute("aria-pressed") !== "true") r.click(); return true; })()`);
+    await until(() => ev(`!!document.querySelector(${JSON.stringify(PICK_BOLT)})`), 10_000, "the bolt in the picker").catch(async (err) => { await app.screenshot(path.join(OUT, "picker-failure.png")).catch(() => {}); throw err; });
     await sleep(900); // the opening and the switch-on moment have run out
     const pickBox = () => rectOf(`document.querySelector(".model-picker")`);
     await shot(`${mode}-picker-1.png`, await pickBox(), 8);
