@@ -2,7 +2,7 @@
 // bundle's .icns.
 //
 //   cd resources/icon-src && node render.mjs                 # the shipped files
-//   cd resources/icon-src && node render.mjs --sheet a.png   # every icon at 128 and 32 px, light and dark
+//   cd resources/icon-src && node render.mjs --sheet a.png   # every icon at 128, 32 and 16 px, light and dark
 //
 // Writes resources/icon.png and resources/icon.icns from the default — the bundle's own icon, which
 // stage-pack copies to build/ for electron-builder — and a 256 px picture of each icon into the
@@ -98,11 +98,12 @@ const img = (src, size) => `<img src="${src}" width="${size}" height="${size}" s
 /** One icon at exactly `size` px, transparent round its body. */
 const renderAt = (browser, svg, size) => browser.shoot(page(img(svgUrl(svg), size)), size, size);
 
-/** Every icon at 128 and 32 px, on a light ground and a dark one: the sizes a Dock and a menu draw. */
+/** Every icon at 128, 32 and 16 px, on a light ground and a dark one: the sizes a Dock, a menu and a
+ *  list draw. */
 async function sheet(browser, file) {
   const row = (size) => `<div style="display:flex;gap:${size / 4}px;align-items:center">${ICONS.map((i) => img(svgUrl(iconSvg(i, { glass: true })), size)).join("")}</div>`;
-  const half = (ground) => `<div style="background:${ground};padding:28px;display:flex;flex-direction:column;gap:20px">${row(128)}${row(32)}</div>`;
-  const width = 56 + ICONS.length * 160 - 32, height = 2 * (56 + 128 + 20 + 32);
+  const half = (ground) => `<div style="background:${ground};padding:28px;display:flex;flex-direction:column;gap:20px">${row(128)}${row(32)}${row(16)}</div>`;
+  const width = 56 + ICONS.length * 160 - 32, height = 2 * (56 + 128 + 20 + 32 + 20 + 16);
   writeFileSync(file, await browser.shoot(page(half("#ececf0") + half("#1e1f22")), width, height));
   console.log(`wrote ${file}`);
 }

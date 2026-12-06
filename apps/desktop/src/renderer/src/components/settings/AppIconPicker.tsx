@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { capabilities } from "../../platform";
 import planes from "../../assets/app-icons/default.png?inline";
+import chalk from "../../assets/app-icons/chalk.png?inline";
+import ink from "../../assets/app-icons/ink.png?inline";
 import indigo from "../../assets/app-icons/indigo.png?inline";
 import clay from "../../assets/app-icons/clay.png?inline";
 import frost from "../../assets/app-icons/frost.png?inline";
@@ -10,10 +12,13 @@ import ocean from "../../assets/app-icons/ocean.png?inline";
 import ember from "../../assets/app-icons/ember.png?inline";
 import mint from "../../assets/app-icons/mint.png?inline";
 
-/** Every icon Realm ships, the bundle's own first. Ids are main's (`APP_ICON_IDS`, main/app-icon.ts),
- *  which refuses any other — `app-icon.test.ts` holds the two lists and the asset files together. */
+/** Every icon Realm ships: the bundle's own first, then the same flat mark in greys, then the shaded
+ *  colourings. Ids are main's (`APP_ICON_IDS`, main/app-icon.ts), which refuses any other —
+ *  `app-icon.test.ts` holds the two lists and the asset files together. */
 export const APP_ICONS = [
   { id: "default", label: "Realm", src: planes },
+  { id: "chalk", label: "Chalk", src: chalk },
+  { id: "ink", label: "Ink", src: ink },
   { id: "indigo", label: "Indigo", src: indigo },
   { id: "clay", label: "Clay", src: clay },
   { id: "frost", label: "Frost", src: frost },
@@ -27,7 +32,7 @@ export const APP_ICONS = [
 /** The pictures are INLINED (`?inline`, data: URLs) rather than emitted as files, because a file is
  *  something the page would have to fetch to hand main its bytes — and the renderer's CSP allows no
  *  fetch outside 127.0.0.1, so in the built app, which loads from file://, the pick silently did
- *  nothing (app-icon-live.mjs caught it). Nine ~60 KB pictures cost the bundle ~700 KB of base64. */
+ *  nothing (app-icon-live.mjs caught it). Eleven pictures of 7–31 KB cost the bundle ~310 KB of base64. */
 export function dataUrlBytes(url: string): Uint8Array {
   const b64 = url.slice(url.indexOf(",") + 1);
   const bin = atob(b64);

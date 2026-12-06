@@ -1,10 +1,14 @@
-// Realm's app icon and the eight Dock alternates Settings offers, as vector artwork: the source every
+// Realm's app icon and the ten Dock alternates Settings offers, as vector artwork: the source every
 // size of every one of them is rendered from (render.mjs).
 //
 // The app icon is the mark in its three flat planes (mark.mjs) on a near-black body, the doorway cut
 // through to the body. One tile has to serve both Dock appearances, and the dark one is the one that
 // holds in both: the blues carry on near-black and on a light Dock alike, where on white the lightest
-// plane washes into the tile. The alternates are the shaded mark in eight colourings, as they were.
+// plane washes into the tile. Chalk and Ink are the same flat drawing in greys alone, as Cursor draws
+// its cube: the planes in white, light and mid grey on black, and in black, dark and mid grey on white,
+// the faces told apart by tone and nothing else. At 16 and 32 px the three tones still read as a cube,
+// where the mark in one ink reads as a hexagon with a slot in it. The other alternates are the shaded
+// mark in eight colourings, as they were.
 // Every icon is the mark on a body on the macOS icon grid, and the shadow the grid gives it. The body and the shadow are macOS's own, measured on this Mac (macOS 27) rather
 // than remembered from an older template; shape.swift is the measurement and says how to repeat it.
 //
@@ -73,6 +77,16 @@ export const ICONS = [
     id: "default",
     ground: ["#15161a"],
     planes: PLANES,
+  },
+  {
+    id: "chalk",
+    ground: ["#0b0b0b"],
+    planes: { top: "#ffffff", left: "#b0b0b0", right: "#707070" },
+  },
+  {
+    id: "ink",
+    ground: ["#fafafa"],
+    planes: { top: "#0b0b0b", left: "#474747", right: "#929292" },
   },
   {
     id: "indigo",
