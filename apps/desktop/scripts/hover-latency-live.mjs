@@ -158,6 +158,9 @@ try {
 
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
+  // Realm sets the window's reduced-motion answer itself and can overwrite the emulation above, so the
+  // app is told too.
+  await api.call("settings.set", { key: "ui.reduceMotion", value: "off" });
   const [space] = await api.call("spaces.list", {});
   await api.call("agents.probe", { force: false });
   for (const t of ["Index rebuild", "Billing export", "Cache warmup"]) await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: t, permissionMode: "default" });
@@ -187,6 +190,7 @@ try {
   const OTHER_ROW = `[...document.querySelectorAll('.item-list .item')].find((i) => i.textContent.includes("Billing export"))`;
   for (const mode of ["light", "dark"]) {
     await theme(mode);
+    row(`${mode} reduced motion`, await page.eval(`matchMedia("(prefers-reduced-motion: reduce)").matches`));
     const measure = (label, ...rest) => measureSurface(`${mode} ${label}`, ...rest);
     await measure("inactive pane tab", IDLE_TAB, [["background-color", IDLE_TAB], ["opacity", `(${IDLE_TAB})?.querySelector('.pane-tab-close')`]], PARK);
     await measure("active pane tab ×", VISIBLE(`[data-leaf-id="${sideLeaf}"] .pane-tab[data-active] .pane-tab-close`),
