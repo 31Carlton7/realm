@@ -34,6 +34,7 @@ on:
           - flat-controls-live.mjs
           - header-prompter-live.mjs
           - hover-audit-live.mjs
+          - hover-latency-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
