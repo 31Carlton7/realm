@@ -9,8 +9,8 @@
  * light.
  *
  * The Dock is not in a CDP capture, so on a CI runner (`CI=true`, which GitHub Actions sets) the app
- * runs seen, as a Dock app, and each pick is followed by a `screencapture` of the screen and its foot,
- * where the Dock is. Anywhere else the run stays quiet and takes no Dock pictures.
+ * runs seen, as a Dock app, and each pick is followed by a `screencapture` of the screen, Dock and
+ * all. Anywhere else the run stays quiet and takes no Dock pictures.
  *
  * Ports: env-overridable. Touches only a scratch dir; kills only the processes it started.
  */
@@ -200,14 +200,11 @@ async function paletteRun(c, label) {
     if (!hit) return null; hit.click(); return true; })()`), 5000, label);
 }
 
-/** The whole screen, and the strip along its foot where the Dock is. */
-function shootDock(name) {
-  const full = path.join(shots, `${name}-screen.png`), dock = path.join(shots, `${name}-dock.png`);
-  execFileSync("screencapture", ["-x", full]);
-  const size = (k) => Number(execFileSync("sips", ["-g", k, full], { encoding: "utf8" }).match(/: (\d+)/)[1]);
-  const width = size("pixelWidth"), height = size("pixelHeight"), strip = Math.round(height * 0.14);
-  execFileSync("sips", ["-c", String(strip), String(width), "--cropOffset", String(height - strip), "0", full, "--out", dock], { stdio: "ignore" });
-  console.log(`  shot ${full}\n  shot ${dock}`);
+/** The whole screen, Dock included; a CDP capture is the page alone. */
+function shootScreen(name) {
+  const file = path.join(shots, `${name}-screen.png`);
+  execFileSync("screencapture", ["-x", file]);
+  console.log(`  shot ${file}`);
 }
 
 const checked = (c) => evalIn(c, `document.querySelector('.app-icon-grid input:checked')?.value ?? null`);
@@ -238,7 +235,7 @@ async function main() {
     const tile = fs.readFileSync(path.join(repoRoot, `apps/desktop/src/renderer/src/assets/app-icons/${id}.png`));
     check(`main keeps ${id} under its id`, keptId === id, keptId);
     check(`main keeps exactly ${id}'s picture`, kept !== null && Buffer.compare(kept, tile) === 0, kept?.length);
-    if (onCi) { await sleep(1500); shootDock(`dock-${id}`); }
+    if (onCi) { await sleep(1500); shootScreen(`dock-${id}`); }
   }
 
   // The picker, each icon selected, under the default themes and the owner's own.
@@ -250,9 +247,11 @@ async function main() {
     for (const id of ["default", ...mono]) {
       await pick(c, id);
       await until(async () => (await checked(c)) === id, 5000, `${id} selected`);
-      await evalIn(c, `document.querySelector('.app-icon-grid').scrollIntoView({ block: "center" }); true`);
-      await sleep(300);
-      await shot(c, `picker-${mode}-${palette?.toLowerCase() ?? "default"}-${id}`, await boxOf2(c, ".app-icon-grid", 24));
+      await evalIn(c, `document.querySelector('.app-icon-grid').scrollIntoView({ block: "center", behavior: "instant" }); true`);
+      await sleep(500);
+      const name = `picker-${mode}-${palette?.toLowerCase() ?? "default"}-${id}`;
+      console.log(`  ${name} grid at ${JSON.stringify(await boxOf2(c, ".app-icon-grid", 0))}`);
+      await shot(c, name);
     }
   }
 
@@ -298,7 +297,7 @@ main()
   .catch((e) => {
     console.log("FAIL", e.message);
     process.exitCode = 1;
-    if (onCi) try { shootDock("failure"); } catch { /* no screen to capture */ }
+    if (onCi) try { shootScreen("failure"); } catch { /* no screen to capture */ }
   })
   .finally(reap);
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { reap(); process.exit(1); });
