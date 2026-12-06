@@ -15,7 +15,7 @@ export const MARK_FACES: readonly { fill: string; d: string }[] = [
  * where it crosses it, so it is never a band over an empty pane. Under Reduce motion the mark is simply
  * drawn.
  */
-export function LoadingMark({ label = "Loading" }: { label?: string }) {
+export function LoadingMark({ label }: { label: string }) {
   const id = useId().replace(/[^a-zA-Z0-9-]/g, "");
   const shape = `${id}-shape`;
   const shine = `${id}-shine`;

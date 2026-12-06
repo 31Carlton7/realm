@@ -275,7 +275,6 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const folderFiles = useMemo(() => insideShown && shapeFiles(insideShown.files, browse), [insideShown, browse]);
   const folderFolders = insideShown && unnarrowed ? insideShown.folders : [];
 
-  /* Every file on screen, in the order it reads. */
   const everyFile = inFolder ? folderFiles ?? [] : [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])];
   const attached = useMemo(() => new Set((pending ?? []).map((a) => a.path)), [pending]);
   const attach = (f: HomeFile) => (sessionId && f.abs ? {
@@ -494,8 +493,6 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   return (
     <div className="docs-home docs-lib library-items" onKeyDown={onKeyDown}
       onMouseUp={(e) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); step(e.button === 3 ? -1 : 1); } }}>
-      {/* One row: where you are and how to move, then the search, then how the files are shown and
-          what can be added. The search is a compact field that gives up width before the crumb does. */}
       <div className="lib-bar">
         <div className="lib-nav">
           <button type="button" className="icon-btn" aria-label="Back" title="Back" disabled={trail.at === 0} onClick={() => step(-1)}>
