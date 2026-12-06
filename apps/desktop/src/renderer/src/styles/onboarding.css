@@ -338,7 +338,6 @@
 }
 .onboarding-shell .step-body :is(.agent-card, .theme-choice):has(input:checked) {
   background: color-mix(in srgb, var(--accent-tint), var(--canvas) 20%);
-  backdrop-filter: blur(16px);
 }
 .onboarding-shell .step-body .ob-field > .hi { color: var(--ink-3); }
 .onboarding-shell .step-body .ob-field {
