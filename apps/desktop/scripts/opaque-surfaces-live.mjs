@@ -86,8 +86,16 @@ const SURFACES = {
   "frame-rim": { el: VISIBLE(".workspace-frame"), pseudo: "::before", prop: "border" },
 };
 
-const alphaOf = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c ?? ""); if (!m) return c === "transparent" ? 0 : null;
-  const p = m[1].split(/[ ,/]+/).filter(Boolean); return p.length > 3 ? Number(p[3]) : 1; };
+/** The alpha of a computed colour, in any of the forms Chromium writes: rgb[a](), oklch(), color(). */
+const alphaOf = (c) => {
+  if (!c || c === "transparent") return 0;
+  const rgba = /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(c);
+  if (rgba) return Number(rgba[1]);
+  if (/^rgb\(/.test(c)) return 1;
+  const slash = /\/\s*([\d.]+)(%?)\s*\)$/.exec(c);
+  if (/^(oklch|oklab|lab|lch|color|hsl)\(/.test(c)) return slash ? Number(slash[1]) / (slash[2] ? 100 : 1) : 1;
+  return null;
+};
 
 /** Computed ground: the element's own background colour (the solid base under any layered fill) and
  *  backdrop filter, and the frame rim's edge colour. */
@@ -113,6 +121,16 @@ async function boxOf(key) {
   return r;
 }
 
+/** The surface away from the frame's rounded corners, which belong to the chrome round the sheets:
+ *  the column below its top-left curve, the strip short of the side panel's top-right curve. */
+const INSET = 16;
+function flat(key, b) {
+  if (!b) return null;
+  if (key === "sidebar") return { x: b.x, y: b.y + INSET, width: b.width - 2, height: b.height - INSET };
+  if (key === "browser-strip") return { x: b.x, y: b.y, width: b.width - INSET, height: b.height };
+  return null;
+}
+
 async function grab(clip) {
   const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 1 } });
   return data;
@@ -122,12 +140,14 @@ async function grab(clip) {
 const diff = (a, b) => page.eval(`(async () => {
   const load = async (d) => { const img = new Image(); img.src = "data:image/png;base64," + d; await img.decode();
     const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height; const x = cv.getContext("2d"); x.drawImage(img, 0, 0);
-    return x.getImageData(0, 0, img.width, img.height).data; };
-  const [p, q] = await Promise.all([load(${JSON.stringify(a)}), load(${JSON.stringify(b)})]);
+    return [x.getImageData(0, 0, img.width, img.height).data, img.width]; };
+  const [[p, width], [q]] = await Promise.all([load(${JSON.stringify(a)}), load(${JSON.stringify(b)})]);
   const lum = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-  let sum = 0, max = 0, n = 0, la = 0;
-  for (let i = 0; i < p.length; i += 4) { const v = Math.abs(lum(p, i) - lum(q, i)); sum += v; if (v > max) max = v; la += lum(p, i); n++; }
-  return { meanDelta: +(sum / n).toFixed(2), maxDelta: +max.toFixed(1), meanLuminance: +(la / n).toFixed(1), pixels: n };
+  let sum = 0, max = 0, n = 0, la = 0, changed = 0, x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+  for (let i = 0; i < p.length; i += 4) { const v = Math.abs(lum(p, i) - lum(q, i)); sum += v; if (v > max) max = v; la += lum(p, i); n++;
+    if (v > 2) { changed++; const k = i / 4, x = k % width, y = Math.floor(k / width); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } }
+  return { meanDelta: +(sum / n).toFixed(2), maxDelta: +max.toFixed(1), meanLuminance: +(la / n).toFixed(1), pixels: n, changed,
+    ...(changed ? { changedBox: { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 } } : {}) };
 })()`);
 
 try {
@@ -200,8 +220,16 @@ try {
     row(`${mode}: control: the bare backdrop changes when shifted (the probe can see through)`, ctl.meanDelta > 20, ctl);
     for (const key of Object.keys(SURFACES)) {
       if (!at[key]) continue;
-      const d = await diff(at[key][0], at[key][1]);
-      row(`${mode}: ${key} reads the same at two backdrop positions (opaque)`, d.maxDelta <= 2, { ...d, box: boxes[key] });
+      const whole = await diff(at[key][0], at[key][1]);
+      const f = flat(key, boxes[key]);
+      let inside = whole;
+      if (f) {
+        const pair = [];
+        for (const shift of [false, true]) { await backdrop(shift); await sleep(200); pair.push(await grab(f)); }
+        inside = await diff(pair[0], pair[1]);
+      }
+      row(`${mode}: ${key}'s flat area reads the same at two backdrop positions (opaque)`, inside.maxDelta <= 2,
+        { flat: { ...inside, box: f ?? boxes[key] }, wholeBox: { ...whole, box: boxes[key] } });
     }
     await backdrop(false);
   }
