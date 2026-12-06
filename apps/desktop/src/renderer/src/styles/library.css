@@ -179,7 +179,7 @@
   background: linear-gradient(to top, rgb(0 0 0 / 0.8), rgb(0 0 0 / 0.55) 55%, transparent);
   opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
 }
-.library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption { opacity: 1; transition-duration: 0s; }
+.library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption { opacity: 1; transition-duration: var(--dur-instant); }
 .library-tile-caption .library-tile-name { -webkit-line-clamp: 2; color: var(--on-media); }
 .library-tile-caption .library-tile-meta { color: color-mix(in srgb, var(--on-media) 80%, transparent); }
 /* A file's own logo (`file-icon.tsx`): an image in its own colours, so it takes no ink from the row it
@@ -275,50 +275,7 @@
 /* Narrow: the check buttons drop below the lede rather than squeezing it into a six-word gutter.
    Placed after the `flex: 1` above on purpose — a container query carries no extra specificity. */
 @container (max-width: 640px) { .engines-head .page-lede { flex-basis: 100%; } }
-/* ── Engines: one card per agent ─────────────────────────────────────────────────────────────── */
-/* Twelve engines, meshed into one list rather than stacked as twelve cards — same reasoning as
-   `.settings-row` above, and the same mechanics, on the list where the count makes it matter most. */
-.engines-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
-/* A card, not a row. Twelve engines each carrying a status, a version, a sign-in and sometimes a
-   command block is more than a hairline-separated list can hold legibly. The run is one card drawn as
-   a settings run is: the card's fill (a group of settings is not a well) and its curve at both ends. */
-.engine-card {
-  position: relative;
-  display: flex; flex-direction: column; gap: 8px; padding: 14px 16px;
-  background: var(--fill-1); border-radius: 0; corner-shape: var(--corner-lg);
-}
-.engine-card:first-child { border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
-.engine-card:last-child { border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); }
-.engine-card + .engine-card::before {
-  content: ""; position: absolute; inset: 0 0 auto 16px; height: var(--hairline-w); background: var(--line);
-}
-.engine-head { display: flex; align-items: center; gap: 12px; }
-.engine-mark { flex: none; display: inline-flex; }
-.engine-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-/* 15px, up from 13. It is the card's title and the only thing on the page you scan for. */
-.engine-name { font-size: var(--t-read); font-weight: var(--t-weight-semibold); color: var(--ink); }
-/* The facts, as words on one line under the name. They were a pill and two chips, which is the
-   "pills for ordinary metadata" design.md rejects: the state is a dot and its word, and the version
-   and the sign-in are secondary text after it. */
-.engine-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: var(--t-small); line-height: var(--t-small-line);
-  color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.engine-fact::before { content: "·"; margin-right: 6px; }
-/* The state is its word. Only what needs you — signed out, or a probe that failed — adds the one amber
-   dot the sidebar uses; Ready and Not installed are ordinary states and read as words alone. */
-.engine-state { display: inline-flex; align-items: center; gap: 6px; }
-.engine-state:is([data-state="logged_out"], [data-state="unchecked"])::before { content: ""; width: 6px; height: 6px;
-  border-radius: var(--r-pill); corner-shape: round; background: var(--orange); }
-.engine-run { flex: none; }
-/* The prose, folded. Open by default only when the engine wants something from you — which is the
-   whole of how this page stopped being a wall: a ready engine is a title and some chips. */
-.engine-details > summary {
-  list-style: none; font-size: var(--t-small); color: var(--ink-2);
-  padding: 2px 0; width: fit-content;
-}
-.engine-details > summary::-webkit-details-marker { display: none; }
-.engine-details > summary:hover { color: var(--ink-2); }
-.engine-details-body { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
-/* An engine's accounts, one line each under its chips: the name, who it is, whether it is signed in,
+/* An engine's accounts, one line each: the name, who it is, whether it is signed in,
    and the row's own actions at its end. Lines rather than cards — they are rows of one card. */
 .engine-accounts { display: flex; flex-direction: column; gap: 2px; }
 .engine-accounts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -343,22 +300,6 @@
 .settings-head { margin: 20px 0 6px; font-size: var(--t-read); line-height: var(--t-read-line); font-weight: var(--t-weight-semibold); color: var(--ink); }
 .settings-row-title { margin: 0; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink); }
 .failover { display: flex; flex-direction: column; gap: 4px; }
-.failover .settings-row { align-items: center; }
-.failover-list { gap: 2px; margin-top: 6px; }
-.failover-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
-.failover-row[data-on] { background: var(--page); }
-/* Reserved whether or not it is filled, so switching a row on does not shove the whole list right.
-   Tabular because it is a rank, and a rank that shifts width jitters as you reorder. */
-.failover-pos {
-  flex: none; width: 14px; text-align: center;
-  font: var(--t-weight-regular) var(--t-micro)/var(--t-micro-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3);
-}
-.failover-name { flex: 1; min-width: 0; font-size: var(--t-body); color: var(--ink); }
-.failover-note { flex: none; font-size: var(--t-small); color: var(--ink-2); }
-/* Drawn only on a row that is IN the chain, because reordering something that is not in it means
-   nothing — but the buttons keep their box so the switches stay in one column down the list. */
-.failover-order { flex: none; display: inline-flex; gap: 2px; }
-.failover-order .icon-btn:disabled { opacity: 0.3; pointer-events: none; }
 /* A running or finished install. Monospace, scrollable, capped: a package manager's output is read
    at the tail, and an unbounded block would push every row below it off the page. */
 .cli-job { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);
@@ -382,16 +323,8 @@
 .mac-row-actions .btn-quiet { white-space: nowrap; }
 /* The command Realm is about to run, shown before it runs. */
 .mac-grant-cmd code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink); }
-/* Settings ▸ Computer use: one card per space — its mark, its name and its switch — and under it the
-   apps it lets agents drive. Those are bundle ids, which are identifiers and read as code. */
-.computer-space { align-items: center; }
-.computer-space-mark { flex: none; display: inline-flex; color: var(--ink-2); }
+/* Settings ▸ Computer use: the apps a space lets agents drive are bundle ids, which read as code. */
 .computer-app-id { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-2); overflow-wrap: anywhere; }
-.computer-app { align-items: center; }
-/* Settings ▸ Archived: a session's title takes the slack, and its two actions keep their width at the
-   end of the row rather than squeezing the name to make room. */
-.archived-row { align-items: center; }
-.archived-actions { flex: none; display: flex; gap: 4px; }
 /* Settings ▸ Devices: the page's one action at its head, as Engines' checks stand at theirs, then a
    card of phones — each its glyph, its name, what it is and when it was last heard from. */
 .devices-head { display: flex; align-items: center; gap: 12px; }
@@ -463,39 +396,6 @@
 .scope-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); font-size: var(--t-meta); }
 .scope-confirm-copy { flex: 1; min-width: min(200px, 100%); color: var(--ink-2); } /* a floor wider than the pane is a floor that overflows it */
 
-/* Settings → Import (the agent-CLI import preview). Rows are dense on purpose: the panel routinely
-   lists several hundred candidates, and a comfortable row height would make the list unreviewable. */
-.import-panel { gap: 16px; }
-.import-sources { gap: 4px; }
-.import-source-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 4px 0; font-size: var(--t-meta); }
-.import-source-row strong { font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink); text-transform: capitalize; }
-.import-source-row .env-path { flex: 1; min-width: 120px; color: var(--ink-3); }
-.import-source-note { flex-basis: 100%; padding-left: 22px; }
-
-.import-group { border: var(--hairline-w) solid var(--line); border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); }
-.import-group + .import-group { margin-top: 6px; }
-.import-group > summary { display: flex; align-items: center; gap: 10px; padding: 7px 10px; font-size: var(--t-meta); }
-.import-group > summary::-webkit-details-marker { display: none; }
-.import-group > summary strong { flex: none; font-weight: var(--t-weight-medium); color: var(--ink); }
-.import-group > summary .muted { flex: 1; min-width: 0; }
-.import-group > summary:hover { background: var(--fill-2); }
-.import-group .import-rows { padding: 0 10px 8px 10px; }
-
-.import-rows { gap: 1px; }
-.import-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: var(--t-meta); min-width: 0; }
-.import-row[data-off] { opacity: .45; }
-.import-row-check { display: flex; flex: none; align-items: center; }
-.import-row-title { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.import-row-meta { flex: none; font-size: var(--t-micro); white-space: nowrap; }
-.import-row-desc { flex: 1 1 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-micro); }
-/* The match rule that fired. Quiet, but present on every row: a wrong destination should be
-   traceable to the rule that chose it, not just noticed. */
-.import-row-why { flex: none; width: 88px; text-align: right; font-size: var(--t-meta); }
-.import-target { flex: none; max-width: 190px; height: 24px; padding: 0 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  border: var(--hairline-w) solid var(--line); background: var(--fill-2); color: var(--ink); font-size: var(--t-meta); }
-.import-actions { align-items: flex-start; }
-.import-result { padding: 8px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-1); }
-.import-problems { margin-top: 6px; color: var(--orange); }
 /* The Library's card and toolbar styles follow the approved Library mockup. */
 :is(.library-sidebar, .library-items, .library-search-menu) {
   --library-sq-sm: 16px;
@@ -577,7 +477,6 @@
   --library-claude: #d97757;
   --library-codex: #10a37f;
   --library-shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 10px 30px -12px rgb(0 0 0 / 0.14);
-  --library-shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.7), inset 0 0 0 0.5px rgb(0 0 0 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 1.5px rgb(0 0 0 / 0.05);
 }
 :root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu) {
   --library-canvas: #1c1d1f;
@@ -601,11 +500,10 @@
   --library-claude: #e0896b;
   --library-codex: #1fbf95;
   --library-shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -12px rgb(0 0 0 / 0.3);
-  --library-shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.09), inset 0 0 0 0.5px rgb(255 255 255 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.32), 0 1px 1.5px rgb(0 0 0 / 0.22);
 }
 /* Over a page's wall the Library's fills are the solid ones (main.css, "Over a wall"): the mockup's
    own values above are alphas, and the wall's dither showed through a preview. */
-:root:not([data-clear-over-picture]) .page-wall-host:has(> .hero-backdrop) :is(.library-sidebar, .library-items, .library-search-menu) {
+:root:root .page-wall-host:has(> .hero-backdrop) :is(.library-sidebar, .library-items, .library-search-menu) {
   --library-fill-1: var(--fill-1-solid); --library-fill-2: var(--fill-2-solid); --library-fill-3: var(--fill-3-solid); }
 
 .library-sidebar .sb-row {
@@ -714,7 +612,6 @@
   height: 28px; padding: 0 8px;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium);
   border: 0; background: var(--library-fill-2); color: var(--library-ink); white-space: nowrap;
-  box-shadow: var(--library-shadow-control);
   border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
 }
 :is(.libpage, .docs-lib) .library-view {
@@ -726,8 +623,7 @@
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--library-ink-2);
   border-radius: var(--library-segment-radius); corner-shape: var(--library-corner);
 }
-:is(.libpage, .docs-lib) .library-view > button.on { background: var(--library-canvas); color: var(--library-ink); font-weight: var(--t-weight-medium); box-shadow: var(--library-shadow-control); }
-:root[data-mode="dark"] :is(.libpage, .docs-lib) .library-view > button.on { background: var(--library-fill-3); }
+:is(.libpage, .docs-lib) .library-view > button.on { background: var(--library-fill-3); color: var(--library-ink); font-weight: var(--t-weight-medium); }
 :is(.libpage, .docs-lib) .library-view > button svg { color: var(--library-ink-3); }
 :is(.libpage, .docs-lib) .library-view > button.on svg { color: var(--library-ink); }
 :is(.libpage, .docs-lib) .library-kbd {
@@ -824,12 +720,12 @@
    apart, so they take the secondary ink, a rung under the name. */
 .library-items .gi .meta, .library-items .gi .meta .detail-text, .library-items .gi .meta svg { color: var(--library-ink-2); }
 .library-items .li .acts { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: none; gap: 2px; z-index: var(--z-local-control); }
-/* Under the pointer an item lifts on a tint of the ink, translucent in both views and over a page's
+/* Under the pointer an item lightens with a tint of the ink, translucent in both views and over a page's
    wall too, where the resting fills go solid (the owner, 12-04: "the background should not be solid…
    a little transparent"). The tint arrives at once and fades on the way out. */
-.library-items :is(.li, .gi) { transition: background-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out); }
+.library-items :is(.li, .gi) { transition: background-color var(--dur-hover) var(--ease-out); }
 .library-items :is(.li, .gi):is(.hover, :hover) {
-  background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), transparent); box-shadow: var(--library-shadow-control); transition-duration: 0s; }
+  background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), transparent); transition-duration: 0s; }
 .library-items .li.hover .when, .library-items .li:hover .when { visibility: hidden; }
 .library-items .li.sel { background: var(--library-fill-3); }
 .library-items .li.focus, .library-items .gi.focus { box-shadow: var(--library-ring-focus); }
@@ -851,9 +747,12 @@
 .library-items .gi .th > .sp { position: absolute; right: 8px; top: 8px; z-index: var(--z-local-control); width: 20px; height: 20px; border-radius: var(--library-preview-space-radius); box-shadow: var(--shadow-library-preview-space); }
 .library-items .gi .glass-more {
   position: absolute; right: 6px; top: 6px; z-index: var(--z-local-floating); width: 28px; height: 28px; display: none; place-items: center; color: var(--library-ink);
-  background: color-mix(in srgb, var(--library-canvas) 70%, transparent); backdrop-filter: blur(16px) saturate(1.6);
-  box-shadow: var(--library-shadow-control); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+  background: var(--library-canvas); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
+/* Over the tile's picture the button is the canvas, solid, and under the pointer the canvas a fill
+   lighter: flat, never a blur of the picture (the owner, 12-05: no glass buttons). */
+.library-items .gi .glass-more:hover { background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), var(--library-canvas)); transition-duration: 0s; }
 
 .library-items .gi.hover .th > .sp, .library-items .gi:hover .th > .sp { display: none; }
 .library-items .pv { position: absolute; inset: 0; background: center / cover no-repeat; }
@@ -906,7 +805,7 @@
   display: grid; place-items: center; width: 28px; height: 28px; color: var(--library-ink-2);
   border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
 }
-.library-items .library-row-more:hover { background: var(--library-fill-2); box-shadow: var(--library-shadow-control); }
+.library-items .library-row-more:hover { background: var(--library-fill-2); }
 .library-items .library-star { position: absolute; z-index: var(--z-local-overlay); left: 9px; top: 9px; color: var(--library-accent-ink); pointer-events: none; }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -930,3 +829,15 @@
   .libpage.library-items { --library-wide-columns: 40px minmax(0, 1fr) 52px; }
   .libpage .li.wide :is(.spc, .who), .libpage .lib-h.cols .c:not(.r) { display: none; }
 }
+
+/* A surface waiting on its first answer (LoadingMark.tsx): the blue mark centred in the room, held
+   back for the wait token so a quick answer shows nothing, with a white glow swept across it at the
+   boot mark's tempo (index.html). The glow blooms past the mark only where it crosses it. */
+.loading-mark { flex: 1; min-height: 0; display: grid; place-items: center; padding-bottom: 48px; animation: loading-mark-in var(--dur-enter) var(--ease-fade) var(--wait-show) both; }
+.loading-mark svg { width: 40px; height: auto; overflow: visible; }
+.loading-mark-glow { filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.8)); }
+.loading-mark-shine { animation: loading-mark-sweep 1.4s linear infinite; }
+@keyframes loading-mark-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes loading-mark-sweep { from { transform: translateX(0); } to { transform: translateX(84px); } }
+:root[data-quiet] .loading-mark-shine { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .loading-mark-shine { display: none; } }

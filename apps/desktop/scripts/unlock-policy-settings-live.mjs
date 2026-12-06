@@ -15,14 +15,13 @@
  * `--use-mock-keychain`, so no Keychain item is read or written. Ports: 8807 (server), 9247 (CDP).
  * Nothing is billed: no message is sent to any session.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -99,13 +98,6 @@ async function shoot(c, tag, selector) {
   const file = path.join(shots, `${tag}.png`);
   fs.writeFileSync(file, Buffer.from(data, "base64"));
   console.log(`SCREENSHOT ${tag} ${file}`);
-}
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
-  } catch { /* nothing listening */ }
 }
 
 const ownerLog = path.join(scratch, "owner-asks.log");
@@ -233,7 +225,7 @@ async function teardown() {
   electron?.kill("SIGKILL");
   await sleep(500);
   await stopDaemons(home);
-  for (const p of [SERVER_PORT, CDP_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT]) reapPort(p);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 

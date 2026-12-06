@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { platformCapabilities, type ResourceReport } from "@realm/contracts";
 import { createAppStore, StoreContext } from "../../state/store";
 import { defaultResourcePolicies, emptyResourceReport, fakeApi, type FakeData } from "../../state/store.test-fakes";
-import { RamPanel, bytesLabel, windowLabel } from "./RamPanel";
+import { RamPanel, bytesLabel, memorySlices, windowLabel } from "./RamPanel";
 
 /**
  * Settings ▸ RAM. What must die: a total that is not the report's, a button offered for nothing it
@@ -57,7 +57,43 @@ describe("Settings ▸ RAM", () => {
     expect(screen.getByText(/Realm is holding/).textContent).toBe("Realm is holding 4.2 GB");
     expect(screen.getByText("of this Mac's 24 GB · 12 processes")).toBeInTheDocument();
     expect(screen.getByText("Memory is short")).toBeInTheDocument();
-    expect(screen.getByText("Swapping out 12 MB a second · 19 GB of 20 GB swap in use · load 8.3 on 14 cores")).toBeInTheDocument();
+    expect(screen.getByText("Swapping out 12 MB a second")).toBeInTheDocument();
+  });
+
+  it("leads with a gauge of the Mac's memory in use, coloured by its pressure, and swap and load as meters", async () => {
+    await mount();
+    const gauge = screen.getByRole("meter", { name: "Memory in use" });
+    expect(gauge).toHaveAttribute("aria-valuenow", "60");
+    expect(gauge).toHaveAttribute("data-state", "warn");
+    expect(within(gauge).getByText("60%")).toBeInTheDocument();
+    const swap = screen.getByRole("meter", { name: "Swap in use" });
+    expect(swap).toHaveAttribute("data-state", "warn");
+    expect((swap.firstElementChild as HTMLElement).style.width).toBe("95%");
+    expect(screen.getByText("19 GB of 20 GB")).toBeInTheDocument();
+    expect(screen.getByText("8.3 on 14 cores")).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: "Load" }).firstElementChild).toHaveStyle({ width: `${(8.25 / 14) * 100}%` });
+  });
+
+  it("draws no arc where the Mac does not say how much is available", async () => {
+    await mount({ resourceReport: { ...REPORT, machine: { ...REPORT.machine, availablePercent: null } } });
+    const gauge = screen.getByRole("meter", { name: "Memory in use" });
+    expect(gauge).not.toHaveAttribute("aria-valuenow");
+    expect(gauge.querySelector(".ram-gauge-fill")).toBeNull();
+  });
+
+  it("splits Realm's total into windows, GPU, agents and everything else", () => {
+    const slices = memorySlices({
+      ...REPORT,
+      categories: [
+        { category: "app", processes: 3, residentBytes: 0, footprintBytes: 1000 },
+        { category: "engines", processes: 1, residentBytes: 0, footprintBytes: 300 },
+        { category: "mcp", processes: 1, residentBytes: 0, footprintBytes: 50 },
+        { category: "terminals", processes: 1, residentBytes: 0, footprintBytes: 20 },
+        { category: "server", processes: 1, residentBytes: 0, footprintBytes: 80 },
+      ],
+      parts: [{ id: "app:gpu:GPU", category: "app", ownerId: null, label: "GPU", detail: null, processes: 1, residentBytes: 0, footprintBytes: 400 }],
+    });
+    expect(slices).toEqual({ windows: 600, gpu: 400, agents: 350, other: 100 });
   });
 
   it("opens each category onto its parts, heaviest first, with what each is doing", async () => {

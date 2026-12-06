@@ -23,7 +23,6 @@
  * was started from this checkout; browses nothing but its own 127.0.0.1 fixture. Screenshots go to
  * LIVE_SHOTS (default: the OS temp dir) for a person to read.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import http from "node:http";
 import fs from "node:fs";
@@ -32,7 +31,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 /** A window this script starts opens behind whatever the person at the Mac has in front, and Chromium
@@ -344,24 +343,7 @@ async function shutDown() {
   electron = null;
   await sleep(600);
   daemonPids.push(...(await stopDaemons(home, daemonPids)));
-  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) killOwnPort(p);
-}
-
-/** Whatever still listens on one of this run's ports — but only if it was started from this checkout
- *  or names this run's scratch dir. Never a name match, never someone else's app. */
-function killOwnPort(port) {
-  let pids = [];
-  try {
-    pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-  } catch { /* nothing listening */ }
-  for (const pid of pids) {
-    let cmd = "";
-    try { cmd = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" }); } catch { continue; }
-    if (cmd.includes(scratch) || cmd.includes(path.join(repoRoot, "node_modules/.pnpm/electron@"))) {
-      try { process.kill(pid, "SIGKILL"); } catch { /* gone */ }
-    }
-  }
+  for (const p of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) reapPort(p);
 }
 
 /** A session settled: idle, and its log no longer moving. */

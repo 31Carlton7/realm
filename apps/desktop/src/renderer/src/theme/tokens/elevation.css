@@ -6,34 +6,24 @@
   --shadow-sheet: 0 0 0 0.5px rgb(0 0 0 / 0.5),
     0 24px 60px -20px rgb(0 0 0 / 0.4);
   --shadow-frame-ground: 0 0 0 var(--sq-frame) var(--chrome-ground);
-  --shadow-frame: inset 0 1px 0 rgb(255 255 255 / 0.05),
-    0 0 0 0.5px rgb(0 0 0 / 0.45),
-    0 0 3px rgb(0 0 0 / 0.18),
-    0 0 8px rgb(0 0 0 / 0.5);
+  /* The window's frame wears the prompter's lift, exactly (the owner, 12-04). */
+  --shadow-frame: var(--shadow-raised);
   --shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.06),
     0 0 0 0.5px rgb(0 0 0 / 0.45),
     0 6px 18px -8px rgb(0 0 0 / 0.5);
-  --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 0.08),
-    inset 0 -1px 0 rgb(0 0 0 / 0.25),
-    0 0 0 0.5px rgb(0 0 0 / 0.4),
-    0 1px 2px rgb(0 0 0 / 0.3);
-  --shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.09),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.035),
-    0 0 0 0.5px rgb(0 0 0 / 0.32),
-    0 1px 1.5px rgb(0 0 0 / 0.22);
-  --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.2),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.06),
-    0 0 0 0.5px rgb(0 0 0 / 0.3),
-    0 1px 1.5px rgb(0 0 0 / 0.22);
-  /* The same bevel for a control the painter draws (controls.css): its ring and lit top edge are
-     strokes on the painted curve, and only the short fall stays a box-shadow. Two half-pixel
-     shadows either side of a fitted corner drew two edges that parted round the curve. */
-  --control-ring: rgb(0 0 0 / 0.45);
-  --control-light: rgb(255 255 255 / 0.09);
-  --control-drop: 0 1px 1.5px rgb(0 0 0 / 0.22);
-  --control-fill-ring: rgb(0 0 0 / 0.3);
-  --control-fill-light: rgb(255 255 255 / 0.2);
-  --control-fill-drop: 0 1px 1.5px rgb(0 0 0 / 0.22);
+  /* Controls are flat in every state (the owner, 12-05: "NO GLASS INPUTS OR BUTTONS"): a button, a
+     field, a chip or the selected tab is its fill and nothing round it, so the bevel these named (a
+     rim, a lit top edge and a short fall) is gone from both faces. The painter's strokes for a
+     painted button go with it. `flat-controls.test.ts` holds every control to this. */
+  --shadow-tab: none;
+  --shadow-control: none;
+  --shadow-control-fill: none;
+  --control-ring: transparent;
+  --control-light: transparent;
+  --control-drop: none;
+  --control-fill-ring: transparent;
+  --control-fill-light: transparent;
+  --control-fill-drop: none;
   --session-picture-tint: rgb(0 0 0 / 0.18);
   --tx-face: linear-gradient(rgb(255 255 255 / 0.025), rgb(255 255 255 / 0.025)), rgb(22 23 25 / 0.96);
   /* The same face with its ground made whole, for a transcript over a wall (main.css). */
@@ -111,31 +101,10 @@
     0 10px 30px -12px rgb(0 0 0 / 0.14);
   --shadow-sheet: 0 0 0 0.5px rgb(0 0 0 / 0.08),
     0 24px 60px -20px rgb(0 0 0 / 0.18);
-  --shadow-frame: 0 0 0 0.5px rgb(0 0 0 / 0.05),
-    0 0 2px rgb(0 0 0 / 0.05),
-    0 0 8px rgb(0 0 0 / 0.12);
   --shadow-attachment-thumb: inset 0 0 0 0.5px rgb(0 0 0 / 0.12);
   --shadow-raised: 0 0 0 0.5px rgb(0 0 0 / 0.07),
     0 1px 2px rgb(0 0 0 / 0.04),
     0 6px 16px -8px rgb(0 0 0 / 0.10);
-  --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 0.9),
-    inset 0 -1px 0 rgb(0 0 0 / 0.035),
-    0 0 0 0.5px rgb(0 0 0 / 0.08),
-    0 1px 2px rgb(0 0 0 / 0.06);
-  --shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.7),
-    inset 0 0 0 0.5px rgb(0 0 0 / 0.035),
-    0 0 0 0.5px rgb(0 0 0 / 0.06),
-    0 1px 1.5px rgb(0 0 0 / 0.05);
-  --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.22),
-    inset 0 0 0 0.5px rgb(0 0 0 / 0.08),
-    0 1px 1.5px rgb(0 0 0 / 0.08);
-  /* The painted ring is the outer and inner edges above as one stroke inside the curve. */
-  --control-ring: rgb(0 0 0 / 0.13);
-  --control-light: rgb(255 255 255 / 0.7);
-  --control-drop: 0 1px 1.5px rgb(0 0 0 / 0.05);
-  --control-fill-ring: rgb(0 0 0 / 0.08);
-  --control-fill-light: rgb(255 255 255 / 0.22);
-  --control-fill-drop: 0 1px 1.5px rgb(0 0 0 / 0.08);
   --session-picture-tint: rgb(255 255 255 / 0.55);
   --tx-face: linear-gradient(rgb(26 28 31 / 0.02), rgb(26 28 31 / 0.02)), rgb(255 255 255 / 0.96);
   --tx-face-solid: linear-gradient(rgb(26 28 31 / 0.02), rgb(26 28 31 / 0.02)), rgb(255 255 255);

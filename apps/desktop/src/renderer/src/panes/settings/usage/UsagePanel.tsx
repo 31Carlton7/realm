@@ -11,6 +11,7 @@ import { Sparkline, seriesColor } from "./Charts";
 import { SpendChart, type SpendSeries } from "./SpendChart";
 import { ActivityCalendar } from "./ActivityCalendar";
 import { PlanCard } from "./PlanCard";
+import { CloudSpendCard } from "./CloudSpendCard";
 
 /**
  * Settings ▸ Usage, in the order a person asks the questions:
@@ -63,6 +64,7 @@ export function UsagePanel() {
   const [data, setData] = useState<UsageSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cloudTick, setCloudTick] = useState(0);
 
   const range = USAGE_RANGES.find((r) => r.id === rangeId) ?? USAGE_RANGES[1];
   const bucket = bucketChoice ?? defaultBucketFor(range.days);
@@ -97,7 +99,7 @@ export function UsagePanel() {
      wrote to disk. Live changes arrive on `limits.changed`. Not part of `load`: a quota has no range. */
   useEffect(() => { void run(refreshPlanLimits); }, [run, refreshPlanLimits]);
 
-  const refresh = () => { void load(); void run(refreshPlanLimits); };
+  const refresh = () => { void load(); void run(refreshPlanLimits); setCloudTick((t) => t + 1); };
 
   const scopeName = scope === "all" ? "All spaces" : spaces.find((x) => x.id === scope)?.name ?? "All spaces";
 
@@ -154,7 +156,7 @@ export function UsagePanel() {
 
       {data !== null && (
         <UsageBody data={data} metric={metric} dimension={dimension} setDimension={setDimension}
-          bucket={bucket} setBucketChoice={setBucketChoice}
+          bucket={bucket} setBucketChoice={setBucketChoice} cloudTick={cloudTick}
           onSaveBudget={(b) => run(async () => { await setUsageBudget(b); await load(); })} />
       )}
     </div>
@@ -239,13 +241,14 @@ function outsideTitle(o: UsageOutside): string {
 /** An engine with an identity colour wears it; every other row takes its server-assigned palette slot. */
 const rowColour = (dimension: UsageDimension, key: string, colorIndex: number): string => engineColour(dimension, key) ?? seriesColor(colorIndex);
 
-function UsageBody({ data, metric, dimension, setDimension, bucket, setBucketChoice, onSaveBudget }: {
+function UsageBody({ data, metric, dimension, setDimension, bucket, setBucketChoice, cloudTick, onSaveBudget }: {
   data: UsageSummary;
   metric: Metric;
   dimension: UsageDimension;
   setDimension: (d: UsageDimension) => void;
   bucket: UsageBucketKind;
   setBucketChoice: (b: UsageBucketKind) => void;
+  cloudTick: number;
   onSaveBudget: (b: UsageBudget) => void;
 }) {
   const value = (t: UsageSummary["totals"]) => (metric === "cost" ? t.costUsd : totalTokens(t));
@@ -336,6 +339,7 @@ function UsageBody({ data, metric, dimension, setDimension, bucket, setBucketCho
       <SessionsCard data={data} metric={metric} />
 
       <BudgetCard data={data} onSave={onSaveBudget} />
+      <CloudSpendCard refreshTick={cloudTick} />
 
       {/* Outside the toolbar's scope on purpose — see ActivityCalendar: a year of days, whatever the
           chart's range is. */}
@@ -538,7 +542,7 @@ function ActivityCard({ data }: { data: UsageSummary }) {
   const a = data.activity;
   const failRate = a.mcpCalls > 0 ? (a.mcpFailures / a.mcpCalls) * 100 : 0;
   return (
-    <section className="usage-card" aria-label="Activity">
+    <section className="sp-card pad usage-block" aria-label="Activity">
       <header className="usage-card-head">
         <h3>Activity</h3>
         <span className="usage-card-sub">Counted by Realm, so every engine is measured the same way.</span>

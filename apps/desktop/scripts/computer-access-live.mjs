@@ -12,14 +12,13 @@
  *
  * Ports: env-overridable. Touches only a scratch dir; kills only what is listening on its own ports.
  */
-import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stopDaemons } from "./lib/daemon-token.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9233), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8793);
@@ -94,14 +93,6 @@ const check = (name, cond, detail) => {
   console.log(`${cond ? "PASS" : "FAIL"} ${name}${detail !== undefined ? " " + JSON.stringify(detail) : ""}`);
 };
 
-function killPort(port) {
-  try {
-    const pids = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { encoding: "utf8" })
-      .split("\n").map((l) => Number(l.trim())).filter((n) => Number.isInteger(n) && n > 0);
-    for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
-  } catch { /* nothing listening */ }
-}
-
 const OPEN_SETTINGS = `(async () => {
   if (!document.querySelector(".settings-page-pane")) {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
@@ -120,11 +111,11 @@ const OPEN_SETTINGS = `(async () => {
   return true;
 })()`;
 
-const READ_ROWS = `(() => [...document.querySelectorAll(".computer-access-field .settings-row")].map((r) => ({
-  name: r.querySelector(".settings-row-name")?.textContent,
+const READ_ROWS = `(() => [...document.querySelectorAll(".computer-access-field .sm-grant")].map((r) => ({
+  name: r.querySelector(".sm-name")?.textContent,
   chip: r.querySelector(".tcc-state")?.textContent,
   state: r.querySelector(".tcc-state")?.dataset.state,
-  desc: r.querySelector(".settings-row-desc")?.textContent ?? null,
+  desc: r.querySelector(".cap")?.textContent ?? null,
   buttons: [...r.querySelectorAll("button")].map((b) => ({ text: b.textContent, title: b.getAttribute("title") })),
 })))()`;
 
@@ -219,7 +210,7 @@ async function teardown() {
   electron?.kill("SIGKILL");
   await sleep(500);
   await stopDaemons(home);
-  for (const p of [SERVER_PORT, CDP_PORT]) killPort(p);
+  for (const p of [SERVER_PORT, CDP_PORT]) reapPort(p);
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 

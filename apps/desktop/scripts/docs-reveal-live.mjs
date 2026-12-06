@@ -11,7 +11,6 @@
  * Ports: env-overridable (8795 server, 9235 CDP, 9236 main's inspector). Touches only a scratch dir;
  * stops the daemon it started and reaps the ports. LIVE_SHOTS names where the screenshots go.
  */
-import { execSync } from "node:child_process";
 import { connect } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,7 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
-import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -39,14 +38,7 @@ const portFree = (port) => new Promise((resolve) => {
 });
 
 function reap() {
-  for (const port of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) {
-    const out = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t || true`, { encoding: "utf8" }).trim();
-    for (const pid of out.split("\n").filter(Boolean)) {
-      // Only this worktree's Electron: never the user's installed app.
-      const cmd = execSync(`ps -o command= -p ${pid} || true`, { encoding: "utf8" });
-      if (cmd.includes(repoRoot) || cmd.includes(scratch)) { try { process.kill(Number(pid), "SIGKILL"); } catch { /* gone */ } }
-    }
-  }
+  for (const port of [SERVER_PORT, CDP_PORT, MAIN_INSPECT_PORT]) reapPort(port);
 }
 
 async function until(fn, ms, tag) {

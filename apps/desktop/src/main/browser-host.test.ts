@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FAVICON_MAX_BYTES, isFaviconDataUrl, type BrowserLoadError } from "@realm/contracts";
 import {
   ACTIVATION_MS, AGENT_GRACE_MS, PARKED_OPENERS, TABS_PER_PRESS, BrowserPaneHost, UNCLAIMED_TAB_MS, UserActivation, hostedTab, sendAsAgent, type TabAnswer, DEVICE_PRESETS, PageLoad, FAVICON_TRIES, HIDDEN_KEEP_MAX_MS, HiddenViews, POPUP_LIMIT, RETAINED_VIEW_LIMIT, ZOOM_FACTORS, browserUserAgent, createFaviconResolver, dataUrlBytes, deviceFit, faviconDataUrl, retainedBudget,
-  isFindShortcut, nextZoomFactor, normalizeAddress, originAllowed, popupBounds, popupTitle, rankFavicons, readCapped, shownPage, sniffImage, toViewBounds, windowOpenAction, zoomPercent,
+  isCloseShortcut, isFindShortcut, nextZoomFactor, normalizeAddress, originAllowed, popupBounds, popupTitle, rankFavicons, readCapped, shownPage, sniffImage, toViewBounds, windowOpenAction, zoomPercent,
   type DeviceMetrics,
   type BrowserViewState, type FindResult, type ViewHandle, type KeepReason, type ViewHooks, type WindowKeyboard,
 } from "./browser-host";
@@ -473,7 +473,7 @@ function fakeView() {
   const nav = { url: "", title: "", loading: false, back: false, forward: false,
     entries: [] as { url: string; title: string }[], activeIndex: 0, zoom: 1, favicon: null as string | null,
     error: null as BrowserLoadError | null, ready: false, popups: [] as string[], scroll: { x: 0, y: 0 } as { x: number; y: number } | null,
-    keyboard: false, muted: false, pid: 0 as number | null, typed: false };
+    keyboard: false, muted: false, audible: false, pid: 0 as number | null, typed: false };
   const calls: string[] = [];
   let hooks: ViewHooks | null = null;
   const handle: ViewHandle = {
@@ -501,6 +501,7 @@ function fakeView() {
     hasKeyboard: () => nav.keyboard,
     isAudioMuted: () => nav.muted,
     setAudioMuted: (muted) => { nav.muted = muted; },
+    isAudible: () => nav.audible,
     getOSProcessId: () => nav.pid,
     destroy: () => calls.push("destroy"),
   };
@@ -553,6 +554,23 @@ describe("BrowserPaneHost", () => {
     expect(factory).toHaveBeenCalledTimes(1);
     expect(views.get("b1")!.calls.filter((c) => c.startsWith("load:"))).toHaveLength(1);
     expect(states.at(-1)!.id).toBe("b1");
+  });
+
+  it("says whether the page is making sound and whether its tab is muted, and mutes it when asked", () => {
+    // The tab's speaker reads these. THE MUTANTS: state that never carries them, or a mute that
+    // changes the page and tells no one, so the speaker goes on saying it plays.
+    const { host, views, states } = makeHost();
+    host.create("b1", "example.com", null, P);
+    const page = views.get("b1")!;
+    expect(states.at(-1)).toMatchObject({ audible: false, muted: false });
+    page.nav.audible = true;
+    page.getHooks().emitState();
+    expect(states.at(-1)).toMatchObject({ id: "b1", audible: true, muted: false });
+    host.setMuted("b1", true);
+    expect(page.nav.muted).toBe(true);
+    expect(states.at(-1)).toMatchObject({ id: "b1", muted: true });
+    host.setMuted("b1", false);
+    expect(states.at(-1)).toMatchObject({ id: "b1", muted: false });
   });
 
   it("splits the trail at where the view is standing, nearest first going back", () => {
@@ -903,6 +921,21 @@ describe("BrowserPaneHost", () => {
       made.views.get("b1")!.getHooks().pageClosed();
       expect(opener.calls).toContain("reclaim");
       expect(opener.nav.muted).toBe(true);
+    });
+
+    it("keeps a tab muted across a page shown in its place, and a mute while covered holds when Back comes", () => {
+      // The person mutes the TAB, as in Chrome. THE MUTANTS: the new page starts with sound, or Back
+      // restores the opener's mute from before the person changed it.
+      const made = makeHost();
+      made.host.create("b1", "https://example.com/opener", null, P);
+      const opener = made.views.get("b1")!;
+      made.host.setMuted("b1", true);
+      opener.getHooks().adoptInPlace("https://example.com/x", livePage(), false);
+      const front = made.views.get("b1")!;
+      expect(front.nav.muted).toBe(true);
+      made.host.setMuted("b1", false);
+      made.host.navAction("b1", "back");
+      expect(opener.nav.muted).toBe(false);
     });
 
     it("counts the pages waiting behind a browser as that browser's, off screen since they were covered", () => {
@@ -2203,6 +2236,14 @@ describe("find in page", () => {
     expect(found).toEqual([{ id: "b2", activeMatchOrdinal: 2, matches: 5, finalUpdate: true }]);
     expect(findRequests).toEqual(["b1"]);
   });
+
+  it("a view's ⌘W closes the tab it came from, by id", () => {
+    const { host, views, closedTabs } = makeHost();
+    host.create("b1", "https://a.example", null, P);
+    host.create("b2", "https://b.example", null, P);
+    views.get("b2")!.getHooks().closeShortcut();
+    expect(closedTabs).toEqual(["b2"]);
+  });
 });
 
 describe("isFindShortcut", () => {
@@ -2222,6 +2263,25 @@ describe("isFindShortcut", () => {
   it("leaves ⌃F to the text cursor on a Mac, where it moves forward a character", () => {
     expect(isFindShortcut(key({ meta: false, control: true }), "darwin")).toBe(false);
     expect(isFindShortcut(key({ meta: false, control: true }), "linux")).toBe(true);
+  });
+});
+
+describe("isCloseShortcut", () => {
+  const key = (over: Partial<Parameters<typeof isCloseShortcut>[0]> = {}) =>
+    ({ type: "keyDown", key: "w", meta: true, control: false, alt: false, shift: false, ...over });
+
+  it("is ⌘W on a Mac, on key-down, and nothing else", () => {
+    expect(isCloseShortcut(key(), "darwin")).toBe(true);
+    expect(isCloseShortcut(key({ key: "W" }), "darwin")).toBe(true);
+    expect(isCloseShortcut(key({ type: "keyUp" }), "darwin")).toBe(false);
+    expect(isCloseShortcut(key({ key: "q" }), "darwin")).toBe(false);
+    expect(isCloseShortcut(key({ shift: true }), "darwin")).toBe(false);
+    expect(isCloseShortcut(key({ alt: true }), "darwin")).toBe(false);
+  });
+
+  it("leaves ⌃W to the page on a Mac, and takes it elsewhere", () => {
+    expect(isCloseShortcut(key({ meta: false, control: true }), "darwin")).toBe(false);
+    expect(isCloseShortcut(key({ meta: false, control: true }), "linux")).toBe(true);
   });
 });
 

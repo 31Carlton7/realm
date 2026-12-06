@@ -156,13 +156,14 @@ export function sessionItems(s: Pick<NeedsYouState, "spaces" | "activeProfileId"
 }
 
 /** The sessions the sidebar lists as rows, by id — `listedSessions`' rule, without building rows
- *  (which would ask `agentsWaiting`, and so this, again). */
+ *  (which would ask `agentsWaiting`, and so this, again). A teammate's sessions are not rows: the
+ *  team list draws the teammate, and only in its own space. */
 export function listedIds(s: NeedsYouState): Set<string> {
   const rows = sessionItems(s).map((item) => {
     const session = sessionOf(s, item.refId);
     return { id: item.refId, item, session, spaceId: s.sessionSpace[item.refId] ?? item.spaceId, createdAt: session?.createdAt ?? item.createdAt };
   });
-  return new Set(nestChildren(rows).map((n) => n.row).filter((r) => !r.item.archived).map((r) => r.id));
+  return new Set(nestChildren(rows).map((n) => n.row).filter((r) => !r.item.archived && !r.session?.teammateId).map((r) => r.id));
 }
 
 /** A row Needs you lists: waiting on a permission or a question, or failed. */

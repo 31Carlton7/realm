@@ -13,7 +13,6 @@
 :root[data-squircle] .diff-review,
 :root[data-squircle] .diff-card,
 :root[data-squircle] .diff-group-tile,
-:root[data-squircle] .cr-review,
 :root[data-squircle] .cr-ask-where,
 :root[data-squircle] .composer,
 :root[data-squircle] .composer-drop-hint,
@@ -256,10 +255,8 @@
 :root[data-squircle] .commit-card::before {
   inset: 0; background: none; filter: none;
   border-radius: var(--r-xl); corner-shape: var(--corner-xl); box-shadow: var(--shadow-raised);
-  opacity: calc((var(--prompter-alpha) - var(--prompter-lift-until)) / (100% - var(--prompter-lift-until)));
+  opacity: 1;
 }
-/* The lift thins with the face only where the face follows the pane, as the prompter's does. */
-:root[data-squircle]:not([data-prompter-follows-pane]) .commit-card::before { opacity: 1; }
 /* The attachment tile's well. An uploaded file is a picture the eye rests on rather than a row it
    scans past, which is the test design.md sets for the signature curve — and it was declaring
    `corner-shape: squircle` without being painted, so it rendered the plain rounded rect the
@@ -357,6 +354,8 @@
 :root[data-squircle] .app-view-request,
 :root[data-squircle] .settings-row,
 :root[data-squircle] .cr-note,
+:root[data-squircle] .cr-review,
+:root[data-squircle] .cr-file,
 :root[data-squircle] .library-offer,
 :root[data-squircle] .saved-turn-open,
 :root[data-squircle] .library-tile,
@@ -410,16 +409,7 @@
    at all, the run casts it as one shape from the list that holds it — a list of rows and nothing else,
    so no heading or note beside the card is lifted with it. The dark face's card is a translucent
    overlay, whose alpha would cast next to nothing. */
-:root[data-mode="light"] :has(> .settings-row):not(:has(> :not(.settings-row))),
-:root[data-mode="light"] .engines-list { filter: var(--card-lift-filter); }
-/* The engines' run, the same way. */
-:root[data-squircle] .engine-card { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--fill-1); }
-:root[data-squircle] .engine-card:first-child {
-  border-start-start-radius: var(--r-squircle-card); border-start-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
-  --sq-radius-top: var(--r-squircle-card); }
-:root[data-squircle] .engine-card:last-child {
-  border-end-start-radius: var(--r-squircle-card); border-end-end-radius: var(--r-squircle-card); corner-shape: var(--corner-lg);
-  --sq-radius-bottom: var(--r-squircle-card); }
+:root[data-mode="light"] :has(> .settings-row):not(:has(> :not(.settings-row))) { filter: var(--card-lift-filter); }
 :root[data-squircle] .mode-card {
   border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); background: paint(rl-squircle); --sq-fill: var(--fill-2);
   --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
@@ -430,16 +420,11 @@
 :root[data-mode="light"]:not([data-squircle]) .mode-card:not([data-selected]) { background: var(--fill-3); }
 :root[data-squircle] .scope-doc-row:has(.memory-doc:focus) {
   --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); box-shadow: none; }
-/* A raised button paints its face: the fill, its edge as one stroke on the curve, and the lit top
-   fading round the corners, with only the short fall left to a box-shadow. As box-shadows the edge
-   was two half-pixel rings either side of the fitted corner, which parted round the curve and read
-   as a choppy arc (the owner, 12-04: "make corner radii and borders very smooth"). The box keeps its
-   fitted corner, so the fall and the focus ring still follow the curve.
-
-   Only buttons that are raised in every state are painted. A ghost and an icon button are flat at
-   rest and raised only when chosen, and a disabled one is flat, so they keep the box-shadow edge
-   their own state rules switch; a painted ring would have to be switched in step, rule for rule.
-   Every state sets `--fill`, never `background`, so no state can out-specify the paint. */
+/* A filled button paints its face on the curve. Its ring, lit top and fall read from the control
+   tokens, which are flat (the owner, 12-05: no glass or raised buttons), so the paint is the fill
+   alone; the box keeps its fitted corner, so the focus ring still follows the curve. A ghost, an
+   icon button and a disabled one are not painted. Every state sets `--fill`, never `background`,
+   so no state can out-specify the paint. */
 :root[data-squircle] :is(.btn:not(.ghost, .icon), .sp-btn.secondary):not(:disabled) {
   background: paint(rl-squircle); --sq-fill: var(--fill); --sq-radius-top: var(--btn-r); --sq-radius-bottom: var(--btn-r);
   --sq-ring: var(--control-ring); --sq-ring-w: var(--hairline-w); --sq-light: var(--control-light); box-shadow: var(--control-drop); }
@@ -601,7 +586,7 @@
    Each family has one base, and a member's own class states only where it differs. */
 
 /* A chip: a word or a mark on the control rung's curve. `.ghost-chip` (and the model chip on it),
-   `.composer-chip`, `.msg-chip` and `.settings-chip` wear it. The settings chip is a code token in a
+   `.composer-chip` and `.settings-chip` wear it. The settings chip is a code token in a
    sentence, so it stays inline on a pill's corner. */
 .chip-base { display: inline-flex; align-items: center; border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
 
@@ -627,21 +612,15 @@
 .seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
 .seg-opt:hover { color: var(--ink); }
 .seg-opt:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
-/* The chosen segment is raised, the plain button's edge and lit top on a step of its own (the owner,
-   12-04: "I like the 3D design… change any flat switchers to the 3D design"): a step up from its track
-   in dark, the paper itself in light, where a step toward the ink reads as pressed. The fill is named
-   here rather than as a token on :root, because a token there would resolve the fill before a wall's
-   solid fills (main.css, "Over a wall") could reach it. */
+/* The chosen segment is a smooth pill: one step up the fill ladder from its track, with no ring, lit
+   top or fall (the owner, 12-05: smooth, not raised). The fill is named here rather than as a token on
+   :root, because a token there would resolve the fill before a wall's solid fills (main.css, "Over a
+   wall") could reach it. */
 .seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], :is(.sp-seg, .sf-seg) > label[data-on] {
-  --seg-chosen: var(--fill-3); background: var(--seg-chosen); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
-:root[data-mode="light"] :is(.seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], :is(.sp-seg, .sf-seg) > label[data-on]) {
-  --seg-chosen: var(--canvas); }
-/* Painted, the edge is one stroke on the segment's own curve and the lit top fades round its corners.
-   As box-shadows, half a pixel out and half a pixel in, the two edges parted round the fitted corner
-   and read as a choppy arc (12-04). */
+  --seg-chosen: var(--fill-3); background: var(--seg-chosen); color: var(--ink); font-weight: var(--t-weight-medium); }
+/* Painted, the fill takes the segment's own curve, and nothing is stroked round it. */
 :root[data-squircle] :is(.seg-opt[data-selected], .settings-tabs > .settings-tab[data-selected], :is(.sp-seg, .sf-seg) > label[data-on]) {
-  background: paint(rl-squircle); --sq-fill: var(--seg-chosen); --sq-radius-top: var(--r-sm); --sq-radius-bottom: var(--r-sm);
-  --sq-ring: var(--control-ring); --sq-ring-w: var(--hairline-w); --sq-light: var(--control-light); box-shadow: var(--control-drop); }
+  background: paint(rl-squircle); --sq-fill: var(--seg-chosen); --sq-radius-top: var(--r-sm); --sq-radius-bottom: var(--r-sm); }
 /* On a page a segment is read beside 14px labels, so it takes the page's scale. */
 .page .seg { --seg-h: 30px; }
 .page .seg-opt { padding: var(--sp-1) 10px; font-size: var(--t-small); line-height: var(--t-small-line); }

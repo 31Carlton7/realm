@@ -344,7 +344,7 @@ export function Icon({ name, size = 16, className, colored = false }: { name: Ic
       // CSS hook.
       <svg className={className} data-brand={name} width={width} height={size} viewBox={viewBox}
         xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
-        {paths.map((d, i) => <path key={i} d={d} fill={fill} fillRule={"evenOdd" in mark ? "evenodd" : undefined} />)}
+        {paths.map((d, i) => <path key={i} d={d} fill={(colored && "fills" in mark && mark.fills[i]) || fill} fillRule={"evenOdd" in mark ? "evenodd" : undefined} />)}
       </svg>
     );
   }

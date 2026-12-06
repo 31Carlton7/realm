@@ -187,7 +187,9 @@ describe("the greeting steps aside for a picker that opens over it", () => {
     expect(line).toHaveAttribute("data-yield");
     fireEvent.click(chip);
     await waitFor(() => expect(document.querySelector(".model-picker")).toBeNull());
-    expect(line).not.toHaveAttribute("data-yield");
+    // The picker leaves after its exit fade, and the line is handed back by its unmount effect,
+    // which React may run a beat after the node is gone.
+    await waitFor(() => expect(line).not.toHaveAttribute("data-yield"));
   });
 
   it("leaves the line alone when the model picker has no room above and opens below the chip", async () => {

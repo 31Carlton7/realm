@@ -37,6 +37,13 @@ describe("SessionsStore + SessionEventsStore", () => {
     expect(s.list(space.id).map((x) => x.id)).toEqual([sess.id]);
     expect(s.listAll()).toHaveLength(1);
   });
+  it("keeps the computer a session runs on, this Mac unless it was made for another", () => {
+    const { db, space, env } = fresh(); const s = new SessionsStore(db);
+    const here = s.create(input(space.id, env.id));
+    const there = s.create({ ...input(space.id, env.id), host: "cloud-1" });
+    expect(s.get(here.id)?.host).toBe("local");
+    expect(s.listAll().map((x) => [x.id, x.host])).toEqual([[here.id, "local"], [there.id, "cloud-1"]]);
+  });
   it("listOfTypes reads only the kinds asked for: the newest page by default, forward from a seq when given", () => {
     const { db, space, env } = fresh(); const s = new SessionsStore(db); const ev = new SessionEventsStore(db);
     const sess = s.create(input(space.id, env.id));

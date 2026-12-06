@@ -5,13 +5,11 @@
 .fcs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-4); max-width: 400px; }
 .fc {
   --file-thumb-ground: #222;
-  --shadow-file-thumb: inset 0 0 0 0.5px rgb(0 0 0 / 0.14);
   min-width: 0; width: 100%; display: flex; align-items: center; gap: var(--sp-3); min-height: 64px;
   padding: 10px var(--sp-3) 10px 10px; color: var(--ink); text-decoration: none; text-align: left;
   border: 0;
   background: var(--fill-1); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
 }
-:root[data-mode="dark"] .fc { --shadow-file-thumb: inset 0 0 0 0.5px rgb(255 255 255 / 0.12); }
 .fc { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .fc .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-0-5); }
 .fc .nm { display: flex; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); white-space: nowrap; }
@@ -29,7 +27,7 @@
 .fc .ft[data-kind="pdf"] { color: var(--red); background: var(--red-tint); }
 .fc .ft[data-kind="html"], .fc .ft[data-kind="code"] { color: var(--accent-ink); background: var(--accent-tint); }
 .fc .ft[data-kind="xls"] { color: var(--green); background: var(--green-tint); }
-.fc .ft.thumb { width: 72px; height: 44px; background-color: var(--file-thumb-ground); background-size: cover; background-position: center; box-shadow: var(--shadow-file-thumb); }
+.fc .ft.thumb { width: 72px; height: 44px; background-color: var(--file-thumb-ground); background-size: cover; background-position: center; }
 .fc .file-state { font-weight: var(--t-weight-medium); }
 .fc:is(button:hover, .hover) { background: var(--fill-2); }
 .fc:is(button:hover, .hover) .end { color: var(--accent-ink); }

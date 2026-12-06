@@ -5,7 +5,7 @@ import type { Rect } from "./state/no-overlay";
 let uninstall: () => void = () => {};
 let views: Rect[] = [];
 beforeEach(() => { vi.useFakeTimers(); views = []; });
-afterEach(() => { uninstall(); document.body.innerHTML = ""; vi.useRealTimers(); });
+afterEach(() => { uninstall(); document.body.innerHTML = ""; vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const setup = (html: string) => {
   document.body.innerHTML = html;
@@ -89,6 +89,7 @@ describe("the tooltip layer", () => {
     hover($("#a"));
     vi.advanceTimersByTime(TIP_DELAY_MS);
     hover($("#b"));
+    vi.advanceTimersByTime(0);
     // THE mutant: no warm state, and sweeping a toolbar waits a fifth of a second on every button.
     expect(open()).toBe(true);
     expect(tip().hasAttribute("data-instant")).toBe(true);
@@ -189,7 +190,8 @@ describe("the tooltip layer", () => {
     views = [{ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }];
     setup('<button id="b" title="Reload"><span id="inner">↻</span></button>');
     hover($("#b"));
-    expect($("#b").getAttribute("title")).toBe("Reload"); // never taken
+    vi.advanceTimersByTime(TIP_DELAY_MS);
+    expect($("#b").getAttribute("title")).toBe("Reload"); // given back once it is known
     hover($("#inner"));
     vi.advanceTimersByTime(TIP_DELAY_MS * 5);
     expect(open()).toBe(false);
@@ -348,6 +350,72 @@ describe("the tooltip layer", () => {
     expect($("#tab").getAttribute("title")).toBe("Docs · realm.computer");
     hover($("#away"));
     expect($("#tab").hasAttribute("title")).toBe(false);
+  });
+
+  describe("the frame the pointer arrives in", () => {
+    /* Measuring where a tooltip goes forces a layout. Done in the pointerover, it held the hover fill
+       back a frame or more on every titled control (6–25 ms in the live check). */
+    const layoutReads = () => {
+      const rects = vi.spyOn(Element.prototype, "getBoundingClientRect");
+      const scrolls = vi.spyOn(Element.prototype, "scrollWidth", "get");
+      const offsets = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get");
+      return () => rects.mock.calls.length + scrolls.mock.calls.length + offsets.mock.calls.length;
+    };
+    const untouched = () => {
+      expect(open()).toBe(false);
+      expect($(".tooltip-label").textContent).toBe("");
+      expect(tip().getAttribute("style")).toBeNull();
+    };
+
+    it("measures nothing and draws nothing until the wait is over, and holds the title at once", () => {
+      setup('<button id="b" aria-label="Search" title="Search (⌘K)"></button>');
+      const reads = layoutReads();
+      hover($("#b"));
+      expect(reads()).toBe(0);
+      untouched();
+      expect($("#b").getAttribute("title")).toBe(""); // the system's tooltip reads it right after this event
+      vi.advanceTimersByTime(TIP_DELAY_MS);
+      expect(reads()).toBeGreaterThan(0);
+      expect(open()).toBe(true);
+      expect($(".tooltip-label").textContent).toBe("Search");
+    });
+
+    it("does not ask a clipped row whether its name is cut short until the wait is over", () => {
+      setup('<button id="row" data-tip="clipped"><span id="name" data-tip-text>TAC 368 TA</span></button>');
+      Object.defineProperty($("#name"), "clientWidth", { configurable: true, get: () => 40 });
+      const scrolls = vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(120);
+      hover($("#name"));
+      expect(scrolls).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(TIP_DELAY_MS);
+      expect(open()).toBe(true);
+      expect($(".tooltip-label").textContent).toBe("TAC 368 TA");
+    });
+
+    it("moves a warm tooltip to the next control after the frame, not in it", () => {
+      setup('<button id="a" title="Back"></button><button id="b" title="Forward"></button>');
+      hover($("#a"));
+      vi.advanceTimersByTime(TIP_DELAY_MS);
+      const reads = layoutReads();
+      hover($("#b"));
+      expect(reads()).toBe(0);
+      expect($("#b").getAttribute("title")).toBe("");
+      vi.advanceTimersByTime(0);
+      expect(open()).toBe(true);
+      expect(tip().hasAttribute("data-instant")).toBe(true);
+      expect($(".tooltip-label").textContent).toBe("Forward");
+    });
+
+    it("leaves nothing behind when the pointer goes before the wait is over", () => {
+      setup('<button id="b" title="Copy">Copy</button><p id="p">x</p>');
+      const reads = layoutReads();
+      hover($("#b"));
+      hover($("#p"));
+      vi.advanceTimersByTime(TIP_DELAY_MS * 5);
+      expect(reads()).toBe(0);
+      untouched();
+      expect($("#b").getAttribute("title")).toBe("Copy");
+      expect($("#b").hasAttribute("aria-description")).toBe(false);
+    });
   });
 
   it("leaves the page as it found it when uninstalled", () => {

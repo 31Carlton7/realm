@@ -6,8 +6,7 @@
  * CONTAINMENT, which makes the element a containing block for `position: fixed` descendants — and
  * `.panel` also sets `overflow: hidden`. A Sheet rendered in place therefore had its
  * `position: fixed; inset: 0` backdrop resolve against the PANE rather than the window: the scrim
- * dimmed one pane, the panel was clipped at the pane's edge, and the viewport coordinates
- * `centerOverComplement` returns were measured against the wrong origin.
+ * dimmed one pane, and the panel was clipped at the pane's edge.
  *
  * jsdom has no layout, so the unit test beside Sheet.tsx can only assert the DOM escape. This asserts
  * the GEOMETRY, in the real app, with getBoundingClientRect numbers:

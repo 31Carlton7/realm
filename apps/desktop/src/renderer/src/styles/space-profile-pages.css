@@ -30,7 +30,7 @@
 .sf-set .time { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .sf-set .go { color: var(--ink-3); }
 button.sf-set { border: 0; background: none; color: inherit; font: inherit; }
-button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+button.sf-set:hover, .sf-set.hover { background: var(--hover); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .sf-card.group > button.sf-set:hover::before, .sf-card.group > button.sf-set:hover + .sf-set::before { opacity: 0; }
 
 .sf-btn { display: inline-flex; align-items: center; justify-content: center; flex-direction: row; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-3);
@@ -38,16 +38,19 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sf-btn.sm { height: var(--h-sm); padding: 0 var(--sp-2); }
 .sf-btn.icon { padding: 0; width: var(--h-md); }
-.sf-btn.secondary { background: var(--fill-2); color: var(--ink); box-shadow: var(--shadow-control); }
-.sf-btn.secondary.icon { box-shadow: none; }
-.sf-btn.secondary.icon:hover, .sf-btn.secondary.icon[data-dropping], .sf-btn.secondary.icon:is([data-pressed], :active:focus-visible) { background: var(--fill-2); box-shadow: var(--shadow-control); }
+/* A button here is flat in every state (the owner, 12-05: "no glass inputs or buttons"): its fill at
+   rest, and under the pointer the next rung as a tint of the ink, so a wall's dither shows through it
+   rather than a solid step. */
+.sf-btn.secondary { background: var(--fill-2); color: var(--ink); }
+.sf-btn.secondary:hover:not(:disabled) { background: var(--hover-2); }
+.sf-btn.secondary.icon[data-dropping], .sf-btn.secondary.icon:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
 .sf-btn.secondary.drop { font-weight: var(--t-weight-regular); }
 .sf-btn.secondary.drop .sf-glyph { color: var(--ink-3); }
 .sf-btn.secondary.danger-text { color: var(--red); }
 .sf-btn.secondary.muted { color: var(--ink-3); }
 .sf-btn.ghost { color: var(--ink-2); }
 .sf-btn.ghost .sf-glyph { color: var(--ink-3); }
-.sf-btn.ghost:hover { background: var(--fill-2); box-shadow: var(--shadow-control); }
+.sf-btn.ghost:hover { background: var(--hover); }
 .sf-btn.danger { background: var(--danger-fill); color: #fff; box-shadow: var(--shadow-control-fill); }
 .sf-btn:disabled { opacity: 0.5; }
 
@@ -74,7 +77,6 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
 .sf-tile { position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: #fff;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sf-hero .sf-tile { width: 48px; height: 48px; border-radius: var(--sq-md); }
-.sf-tm-mark { width: 32px; height: 32px; flex: none; border-radius: var(--r-pill); display: grid; place-items: center; color: #fff; font: var(--t-weight-semibold) var(--t-small)/var(--t-small-line) var(--font-ui); line-height: 1; }
 .sf-num { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
 .sf-anchor { scroll-margin-top: 0; }
 
@@ -112,21 +114,21 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
 
 /* ── Profile Skills (mockup 03): search, filter and sort, skill rows, the empty state ────────────── */
 .sf-head .sf-lede.skills-lede { margin-top: 6px; }
-.sf-skillspage { --shadow-sf-search: inset 0 0 0 0.5px var(--line-strong), inset 0 1px 0 rgb(255 255 255 / 0.24), var(--shadow-control); }
-.sf-page.sf-skillspage .sf-sec { gap: 6px; margin: 28px 0 8px; min-height: 0; }
-.sf-search { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-5); }
+.sf-page.sf-skillspage .sf-sec { gap: 6px; margin: var(--sp-6) 0 var(--sp-2); min-height: 0; }
+.sf-search { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-6); }
+/* The search and its buttons are the compact field and an icon button: a plain fill on the control
+   rung, no blur, sheen or edge, and the next rung as a tint under the pointer. */
 .sf-search-field, .sf-search-action {
-  display: flex; align-items: center; height: var(--h-md); border: 0; border-radius: var(--r-pill); color: var(--ink);
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.14), transparent 60%), color-mix(in srgb, var(--canvas) 72%, transparent);
-  backdrop-filter: blur(24px) saturate(1.35);
-  box-shadow: var(--shadow-sf-search);
+  display: flex; align-items: center; height: var(--h-md); border: 0; color: var(--ink);
+  background: var(--fill-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
+.sf-search-field:hover { background-color: var(--hover-2); }
 .sf-search-field { flex: 1; gap: var(--sp-2); min-width: 0; padding-inline: var(--sp-3); color: var(--ink-2); }
 .sf-search-field input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); outline: 0; }
 .sf-search-field input::placeholder { color: var(--ink-2); opacity: 1; }
 .sf-search-field:focus-within, .sf-search-action:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 .sf-search-action { position: relative; flex: none; justify-content: center; width: var(--h-md); padding: 0; }
-.sf-search-action:hover, .sf-search-action[aria-expanded="true"] { background-color: var(--fill-2); }
+.sf-search-action:hover, .sf-search-action[aria-expanded="true"] { background-color: var(--hover-2); }
 .sf-search-action:is([data-pressed], :active:focus-visible) { background-color: var(--fill-3); }
 .sf-search-action.on { color: var(--accent-ink); }
 .sf-kbd {
@@ -146,7 +148,6 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
 }
 .sf-search-menu:not([data-resting]) [role="menuitemcheckbox"]:focus { background: var(--fill-2); }
 .sf-search-menu .menu-check { margin-left: auto; color: var(--accent); }
-@media (prefers-reduced-transparency: reduce) { .sf-search-field, .sf-search-action { background: var(--canvas); backdrop-filter: none; } }
 
 .sf-skills { list-style: none; margin: 0; padding: 6px; }
 .sf-skills.group > .sf-row + .sf-row::before { left: 10px; right: 10px; }
@@ -159,9 +160,37 @@ button.sf-set:hover, .sf-set.hover { background: var(--fill-2); border-radius: v
 .sf-skill :is(.scope-move, .scope-confirm-slot) { position: relative; z-index: var(--z-local-overlay); }
 .sf-skill .what { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-skill .go { flex: none; display: block; color: var(--ink-3); }
-.sf-skill:hover { background: var(--fill-2); }
+.sf-skill:hover { background: var(--hover); }
 .sf-skills.group > .sf-skill:hover + .sf-skill::before, .sf-skills.group > .sf-skill:hover::before { opacity: 0; }
 .sf-skill-tile { width: 32px; height: 32px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sf-empty { color: var(--ink); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); display: flex; align-items: center; gap: 12px; padding: 16px 22px; }
 .sf-empty .t { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
 .sf-empty .c { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+
+/* ── A space's pages under its head: one rhythm, flat controls ──────────────────────────────────────
+   These heads hand their bottom padding to the first block, so every page in the column starts its
+   content one step below the head, as General's does. */
+.space-page-pane .space-page-head:has(+ :is(.space-merged, .space-skills)) { padding-bottom: 0; }
+.space-page-pane .space-merged-section:first-child > .sf-sec { margin-top: var(--sp-6); }
+
+/* The Sessions toolbar: the view, the search and New session on one row at one height, flush with the
+   rows' left edge, the search taking the slack. The list itself is laid out in space-page.css; its
+   hovers are overridden here, after it in the cascade. */
+.space-sessions-toolbar { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.space-sessions-toolbar .seg { --seg-h: var(--h-md); flex: none; }
+.space-sessions-toolbar .seg-opt { display: inline-flex; align-items: center; }
+.space-sessions-toolbar .space-sessions-search { flex: 1 1 0; width: auto; min-width: 0; }
+.space-sessions-toolbar .space-sessions-search:hover:not(:focus-within) { background: var(--hover-2); }
+:root[data-squircle] .space-sessions-toolbar .space-sessions-search:hover:not(:focus-within) { background: paint(rl-squircle); --sq-fill: var(--hover-2); }
+.space-sessions .space-sessions-group:first-of-type .space-sessions-head { margin-top: 0; }
+/* New session and Restore are plain buttons, which elsewhere wear the raised edge; here they are a
+   fill, and the next rung as a tint under the pointer. */
+.space-sessions :is(.space-sessions-new, .space-sessions-restore) { box-shadow: none; }
+:root[data-squircle] .space-sessions .btn:is(.space-sessions-new, .space-sessions-restore):not(:disabled) {
+  --sq-ring: transparent; --sq-light: transparent; box-shadow: none; }
+.space-sessions .btn:is(.space-sessions-new, .space-sessions-restore):hover:not(:disabled) { --fill: var(--hover-2); }
+/* A row under the pointer, a search hit and the controls on a row lighten by a tint of the ink, never
+   the solid step a wall turns the fills into (the owner, 12-05: "slightly transparent, not fully full"). */
+.space-sessions .space-sessions-row:is(:hover, [data-hit]) { background: var(--hover); }
+.space-sessions .space-sessions-agents:hover { background: var(--hover); }
+.space-sessions .space-sessions-actions .icon-btn:hover { background: var(--hover); }

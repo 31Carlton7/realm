@@ -12,9 +12,8 @@
  *      composer wearing a real squircle.
  *   2. **The handover seam.** A rule across the column with a sentence set into it. What matters is
  *      that the two rules and the text share a line and that the text does not run off either end.
- *   3. **The failover panel.** A list of switches with a rank column. The failure a row like this
- *      has is the name running under the switch cluster at a narrow pane, which is a fact about
- *      boxes overlapping.
+ *   3. **The failover panel.** The retry switch and a numbered chain of engine chips. What fails at a
+ *      narrow pane is words under the switch, or a chip past the card's edge: facts about boxes.
  *
  * Ports: env-overridable. Touches only a scratch dir; kills only the process it started.
  */
@@ -297,29 +296,33 @@ async function main() {
     !(await evalIn(c, `!!document.querySelector('.session-summary')`)), undefined);
 
   /* ── 3. The failover panel ──────────────────────────────────────────────── */
+  await api.call("failover.set", { spaceId: sessions[0].spaceId, policy: { retry: true, chain: ["codex", "claude"] } });
   await evalIn(c, `__live.dest("Settings")`);
-  await until(() => evalIn(c, `!!document.querySelector('.failover-list')`), 15000, "failover panel");
+  await until(() => evalIn(c, `!!document.querySelector('.page-rail input[value="engines"]')`), 15000, "settings rail");
+  await evalIn(c, `(document.querySelector('.page-rail input[value="engines"]').click(), true)`);
+  await until(() => evalIn(c, `document.querySelectorAll('.sp-chain-chip').length === 2`), 15000, "failover chain");
+  await evalIn(c, `(document.querySelector('.sp-failover').scrollIntoView({ block: 'center' }), true)`);
   await sleep(400);
 
   const panelAt = async (width) => {
     await c.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 2, mobile: false });
     await sleep(350);
     return evalIn(c, `(() => {
-      const on = document.querySelector('.failover-row[data-on]') || document.querySelector('.failover-row');
-      const name = on.querySelector('.failover-name'), sw = on.querySelector('.switch');
-      const poss = [...document.querySelectorAll('.failover-pos')].map((p) => __live.box(p).l);
-      return { row: __live.box(on), name: __live.box(name), sw: __live.box(sw),
-               posColumn: new Set(poss).size, rows: document.querySelectorAll('.failover-row').length };
+      const chips = [...document.querySelectorAll('.sp-chain-chip')];
+      return { text: __live.box(document.querySelector('.sp-failover .sp-set .txt')), sw: __live.box(document.querySelector('.sp-failover .switch')),
+               card: __live.box(document.querySelector('.sp-chain-card')), chips: chips.map((el) => __live.box(el)),
+               ranks: chips.map((el) => el.querySelector('.pos').textContent) };
     })()`);
   };
   for (const [tag, width] of [["wide", 1400], ["narrow", 900]]) {
     const r = await panelAt(width);
-    check(`failover (${tag}): the agent's name never runs under its switch`, r.name.r <= r.sw.l, r);
-    check(`failover (${tag}): every row's rank sits in one column`, r.posColumn === 1, r);
+    check(`failover (${tag}): the retry row's words never run under its switch`, r.text.r <= r.sw.l, r);
+    check(`failover (${tag}): every chip stays inside the chain's card`, r.chips.every((b) => b.l >= r.card.l && b.r <= r.card.r), r);
+    check(`failover (${tag}): the chips are numbered in order`, r.ranks.join() === "1,2", r);
   }
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 2, mobile: false });
   await sleep(300);
-  const list = await evalIn(c, `__live.box(document.querySelector('.failover'))`);
+  const list = await evalIn(c, `__live.box(document.querySelector('.sp-failover'))`);
   await shot(c, "panel", { x: list.l - 16, y: list.t - 40, width: list.w + 32, height: Math.min(560, list.h + 60) });
 
   check("no renderer console errors", c.events.length === 0, c.events.slice(0, 5));

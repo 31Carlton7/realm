@@ -678,7 +678,7 @@ describe("session.options", () => {
     expect(o.agent.models).toEqual([{ id: null, label: "composer-2" }]);
   });
 
-  it("offers Claude Ultra only where its handshake says the model can run it, and says Max while ultracode is not applied", async () => {
+  it("offers Claude Ultra only where its handshake says the model can run it, and says Max where it cannot", async () => {
     const init = (model: string, ultra: { ultracodeAvailable?: boolean; ultracodeApplied?: boolean } = {}) =>
       sessionEvent("init", { providerSessionId: "p1", model, tools: [], cwd: "/tmp", ...ultra });
     const opus = (effort: string, ...events: ReturnType<typeof init>[]) =>
@@ -688,7 +688,8 @@ describe("session.options", () => {
     expect(ids(await opus("high", init("claude-opus-5-5")))).not.toContain("ultra");
     const offered = await opus("ultra", init("claude-opus-5-5", { ultracodeAvailable: true, ultracodeApplied: false }));
     expect(ids(offered)).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
-    expect(offered.effort).toBe("max");
+    // Picked while no engine runs: the last handshake said ultracode was off, and the next turn starts at Ultra.
+    expect(offered.effort).toBe("ultra");
     // The answers arrive a round trip after the handshake, and a later handshake on the same model keeps them.
     const kept = await opus("ultra", init("claude-opus-5-5", { ultracodeAvailable: true, ultracodeApplied: true }), init("claude-opus-5-5"));
     expect(ids(kept)).toContain("ultra");

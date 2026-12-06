@@ -101,7 +101,7 @@ describe("QuickChatPanel", () => {
     panel.toggle();
     expect(panel.isOpen()).toBe(true);
     await settled();
-    expect(w.calls).toEqual(["protect true", "showInactive", "focus", "page focus", "send quick-chat-panel:shown"]);
+    expect(w.calls).toEqual(["protect false", "showInactive", "focus", "page focus", "send quick-chat-panel:shown"]);
   });
 
   it("can be made ahead of the first open, hidden, and that open shows the window already made", async () => {
@@ -116,7 +116,7 @@ describe("QuickChatPanel", () => {
     panel.prepare();
     panel.open(); await settled();
     expect(made).toBe(1);
-    expect(w.calls).toEqual(["protect true", "showInactive", "focus", "page focus", "send quick-chat-panel:shown"]);
+    expect(w.calls).toEqual(["protect false", "showInactive", "focus", "page focus", "send quick-chat-panel:shown"]);
   });
 
   it("is made ahead for the chord, and for a double-tap of Command with no chord", async () => {
@@ -191,7 +191,7 @@ describe("QuickChatPanel", () => {
     panel.openInactive();
     expect(panel.isOpen()).toBe(true);
     await settled();
-    expect(w.calls).toEqual(["protect true", "showInactive", "send quick-chat-panel:shown"]);
+    expect(w.calls).toEqual(["protect false", "showInactive", "send quick-chat-panel:shown"]);
   });
 
   it("is made ahead for the assistant's chords alone", async () => {
@@ -319,14 +319,51 @@ describe("QuickChatPanel", () => {
     expect(w.calls).toEqual([]);
   });
 
-  it("is hidden from screen sharing until that is switched off, and follows the switch while open", async () => {
+  it("shows in captures until hiding is switched on, and follows the switch while open", async () => {
     const w = fakeWindow();
     const panel = new QuickChatPanel(() => ({ win: w.win, ready: Promise.resolve() }));
-    panel.setHiddenFromSharing(false);
     panel.open(); await settled();
     expect(w.calls[0]).toBe("protect false");
     panel.setHiddenFromSharing(true);
     expect(w.calls.at(-1)).toBe("protect true");
+    panel.setHiddenFromSharing(false);
+    expect(w.calls.at(-1)).toBe("protect false");
+  });
+
+  it("keeps the meeting assistant out of captures whatever the switch says, and goes back to the switch on the chat", async () => {
+    const w = fakeWindow();
+    const panel = new QuickChatPanel(() => ({ win: w.win, ready: Promise.resolve() }));
+    panel.open(); await settled();
+    panel.setAssistant(true);
+    expect(w.calls.at(-1)).toBe("protect true");
+    panel.setHiddenFromSharing(false);
+    expect(w.calls.at(-1)).toBe("protect true");
+    panel.setAssistant(false);
+    expect(w.calls.at(-1)).toBe("protect false");
+    panel.setHiddenFromSharing(true);
+    panel.setAssistant(false);
+    expect(w.calls.at(-1)).toBe("protect true");
+  });
+
+  it("is protected before it shows when it opens for the assistant", async () => {
+    const w = fakeWindow();
+    const panel = new QuickChatPanel(() => ({ win: w.win, ready: Promise.resolve() }));
+    panel.openInactive();
+    panel.setAssistant(true);
+    await settled();
+    expect(w.calls.slice(w.calls.indexOf("showInactive") - 1, w.calls.indexOf("showInactive"))).toEqual(["protect true"]);
+  });
+
+  it("starts a new page on the chat, which follows the switch", async () => {
+    const first = fakeWindow();
+    const second = fakeWindow();
+    const windows = [first, second];
+    const panel = new QuickChatPanel(() => ({ win: windows.shift()!.win, ready: Promise.resolve() }));
+    panel.open(); await settled();
+    panel.setAssistant(true);
+    first.destroy();
+    panel.open(); await settled();
+    expect(second.calls[0]).toBe("protect false");
   });
 });
 

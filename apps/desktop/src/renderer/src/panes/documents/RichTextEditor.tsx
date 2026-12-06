@@ -5,6 +5,7 @@ import { Icon } from "@realm/ui";
 import { documentImageSrc } from "@realm/contracts";
 import { DocumentImage, RawBlock, TABLE_EXTENSIONS, parseMarkdown, serializeMarkdown } from "./markdown-model";
 import { BareUrls } from "./bare-urls";
+import { TaskItems } from "./task-items";
 import { UiCodeBlock } from "./UiBlockNode";
 import { LinkPopover } from "./LinkPopover";
 import { altFromFileName, relativePicturePath } from "./insert-markdown";
@@ -52,7 +53,7 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
     // The same code block the schema has (`docSchema`), with a view that draws the block fences an
     // agent writes — a chart, a diagram, a comparison — rather than showing their source. Tables are
     // drawn as the transcript's (`TableCard`).
-    extensions: [StarterKit.configure({ codeBlock: false }), UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root) }), TABLE_EXTENSIONS[0].configure({ View: TableCard }), ...TABLE_EXTENSIONS.slice(1), TableWords, RawBlock, BareUrls],
+    extensions: [StarterKit.configure({ codeBlock: false }), UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root) }), TABLE_EXTENSIONS[0].configure({ View: TableCard }), ...TABLE_EXTENSIONS.slice(1), TableWords, RawBlock, BareUrls, TaskItems],
     editorProps: {
       attributes: { class: "documents-rich-surface", "aria-label": "Rich text editor" },
       handleDOMEvents: {

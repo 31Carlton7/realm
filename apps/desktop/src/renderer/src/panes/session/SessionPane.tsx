@@ -1,6 +1,6 @@
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { AGENT_META, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, holdsGoalMode, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, sessionEvent, type UserCommand, type TurnChanges } from "@realm/contracts";
+import { AGENT_META, type AgentKind, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, holdsGoalMode, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, sessionEvent, type UserCommand, type TurnChanges, SESSION_VIEWS, SESSION_VIEW_COPY, type SessionView } from "@realm/contracts";
 
 /** A stable empty list for the commands selector. A fresh `[]` in the selector is a new reference on
  *  every render, which is how a zustand subscription turns into a render loop. */
@@ -34,6 +34,8 @@ import { orchestratorOrder } from "../agents-tab/subagent-state";
 import { useAsSubagent } from "../agents-tab/SubagentViewer";
 import { useSelectInRealm } from "../../app-pick/start";
 import { PathMenu, asRef } from "./PathMenu";
+import { SessionTui } from "./SessionTui";
+import { TerminalPrompter } from "./TerminalPrompter";
 import { moveTargetLabel } from "./move-place";
 import type { SlashCommand } from "./slash-commands";
 import { sessionAsker } from "./PendingRequest";
@@ -176,22 +178,32 @@ export function SessionPanelActions({ item, keep }: { item: Item; keep: number }
   </>);
 }
 
+/** Each session view's glyph, as the ••• menu draws it. */
+const VIEW_ICONS = { chat: "chat", terminal: "sourceCode", native: "terminal" } as const satisfies Record<SessionView, IconName>;
+
 /** The overflow, as menu rows — the same cluster, continued. The separator goes BELOW them so they
  *  read as the group they came from rather than as the first of the layout rows. */
 export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
   const actions = useSessionActions(item);
   const shareSession = useApp((s) => s.shareSession);
+  const view = useApp((s) => s.sessionViewOverrides[item.refId] ?? s.sessionViewDefault);
+  const setSessionView = useApp((s) => s.setSessionView);
+  const run = useApp((s) => s.run);
   return useMemo(() => {
     if (item.kind !== "session") return [];
     /* Beside Rename: like it, an act on the session itself rather than on the pane showing it. */
     const share: MenuItem = { label: "Share as web page…", icon: <Icon name="browser" size={14} />, onSelect: () => shareSession(item.refId) };
+    /* Three rows that act as one choice, fenced off as a group, the one in force ticked. */
+    const views = SESSION_VIEWS.map((v): MenuItem => ({ label: SESSION_VIEW_COPY.options[v], icon: <Icon name={VIEW_ICONS[v]} size={14} />,
+      checked: view === v, onSelect: () => run(() => setSessionView(item.refId, v)) }));
     const overflow = actions.slice(keep);
-    if (overflow.length === 0) return [share];
+    if (overflow.length === 0) return [share, { kind: "separator" }, ...views];
     /* Fenced on both sides: these are the bar's cluster, continued, and without the leading rule they
-       read as a continuation of Rename instead — one list of five unrelated things at the top of the
-       menu. */
+       read as a continuation of the views instead. */
     return [
       share,
+      { kind: "separator" },
+      ...views,
       { kind: "separator" },
       ...overflow.map((a): MenuItem => ({
         label: a.label,
@@ -202,7 +214,7 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
       })),
       { kind: "separator" },
     ];
-  }, [actions, keep, item.kind, item.refId, shareSession]);
+  }, [actions, keep, item.kind, item.refId, shareSession, view, setSessionView, run]);
 }
 
 /**
@@ -289,6 +301,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const planReturn = useApp((s) => s.planReturn[id] ?? null);
   /* Looked at, not opened: a peek keeps the transcript and its cards and gives up the prompter. */
   const peek = useApp((s) => s.peek?.item.id === item.id);
+  const view = useApp((s) => s.sessionViewOverrides[id] ?? s.sessionViewDefault);
+  const terminalPrompter = useApp((s) => s.terminalPrompter);
   const activeSpaceId = useApp((s) => s.activeSpaceId);
   const openPeek = useApp((s) => s.openPeek);
   const run = useApp((s) => s.run);
@@ -375,7 +389,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const attachFromPicker = useApp((s) => s.attachFromPicker);
   const removeAttachment = useApp((s) => s.removeAttachment);
   // Under-strip + "+" menu (Plan 12 W1).
-  const machineName = useApp((s) => s.machineName);
+  const hosts = useApp((s) => s.hosts);
+  const loadHosts = useApp((s) => s.loadHosts);
+  useEffect(() => { loadHosts().catch(() => {}); }, [loadHosts]);
   const userName = useApp((s) => s.userName);
   const environments = useApp((s) => s.environments);
   const setSessionEnvironment = useApp((s) => s.setSessionEnvironment);
@@ -754,7 +770,35 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       }),
     })),
   ];
+  const send = (text: string, afterGroupId?: string) => {
+    if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {
+      run(() => sendMessage(id, text, afterGroupId));
+      return;
+    }
+    const block: UserBlock = {
+      kind: "user", ts: Date.now(), text: expandLinkChips(text, draftLinks),
+      attachments: attachments.length ? attachments : undefined,
+      refs: keepLiveRefs(text, draftRefs),
+      tabs: draftTabs.flatMap(({ card }) => card ? [card] : []),
+    };
+    const pending = { block, after: entry?.lastSeq ?? session.lastEventSeq };
+    setPendingPrompt(pending);
+    run(async () => {
+      try { await sendMessage(id, text); }
+      finally { setPendingPrompt((now) => now === pending ? null : now); }
+    });
+  };
+  const pickModel = (kind: AgentKind, modelId: string | null) => run(async () => {
+    // Order matters and both halves are one user action: setAgent clears `model` (a
+    // claude-opus-5 on a Codex session is a lie), so the model has to land after it, or the
+    // pick would set the agent and drop the model the user actually chose.
+    if (kind !== session.agentKind) await setSessionAgent(id, kind);
+    if (modelId !== null) await setSessionOptions(id, { model: modelId });
+  });
   const ready = onboardingSession && hero && !peek;
+  const terminalHead = { agent: AGENT_META[session.agentKind].label, branch: gitInfo?.branch ?? null };
+  /* Terminal view draws its own prompter, docked under the transcript even in an empty session. */
+  const terminal = view === "terminal" && !peek;
   const install = blocked && isBlocked(availability) ? (
     <InstallCard availability={availability} onRetry={reprobe}
       onOpenInTerminal={(command) => run(() => prefillTerminal(id, command))}
@@ -764,7 +808,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       onDismissJob={() => dismissCliJob(session.agentKind)} />
   ) : null;
   const body = (
-    <div ref={setPane} className="session-pane" data-visible={visible || undefined} data-focused={focused || undefined} data-composer={hero ? "hero" : "docked"}
+    <div ref={setPane} className="session-pane" data-visible={visible || undefined} data-focused={focused || undefined} data-composer={hero && !terminal ? "hero" : "docked"} data-view={terminal ? "terminal" : undefined}
       data-peek={peek || undefined} data-agents-beside={agentsBeside || undefined} data-onboarding-ready={ready || undefined} data-first-run-session={firstRunSession || undefined}
       data-dropping={fileDrop.dropping || undefined} {...(peek ? {} : fileDrop.handlers)}>
       {ready ? <OnboardingArt src={readyArt} ready />
@@ -795,12 +839,21 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         onContinueOn={(accountId) => { setSends((n) => n + 1); run(async () => { await setSessionAccount(id, accountId); await retryLastTurn(id); }); }}
         onRate={(messageId, rating) => run(() => rateMessage(id, messageId, rating))}
         agentLabel={AGENT_META[session.agentKind].label} asker={sessionAsker(session, spaceTeammates)}
-        onCancelMove={peek ? undefined : () => run(() => cancelSessionMove(id))} />
+        onCancelMove={peek ? undefined : () => run(() => cancelSessionMove(id))}
+        face={view === "terminal" ? "terminal" : "chat"} terminalHead={terminalHead} />
       {peek
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
         : install && !ready ? install
+        : terminal ? <TerminalPrompter session={session} status={status} placeholder={teammate ? `Message ${teammate.name}` : undefined} layout={terminalPrompter}
+            permission={status === "waiting_permission" ? transcript.pendingPermissions[0] : undefined}
+            onDecide={(requestId, d) => run(() => respondPermission(id, requestId, d))}
+            onSend={(text) => send(text)} onStop={() => run(() => interruptSession(id))}
+            attachments={attachments} onAttachFiles={(files) => run(() => attachFiles(id, files))} onRemoveAttachment={(path) => removeAttachment(id, path)}
+            tabs={draftTabs} onRemoveTab={(itemId) => removeDraftTab(id, itemId)}
+            slashCommands={slashCommands} mentions={mentionSources} mentionSkills={mentionSkills}
+            modes={offeredModes(session.agentKind, acpModes)} mode={goalArmed || holdsGoalMode(goal) ? "goal" : undefined} onMode={(mode) => run(() => setSessionMode(id, mode))}
+            canSwitchAgent={canSwitchAgent} ran={transcript.init?.model ?? defaultModel} onPickModel={pickModel} dictation={dictation} />
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
-            teammate={teammate}
             placeholder={teammate ? `Message ${teammate.name}` : waitingOnGroup ? "Ask anything. The review keeps running." : repliedAfterResults ? "Reply" : undefined}
             onOpenDiff={() => run(() => openDiff(session.environmentId))}
             attachments={attachments}
@@ -823,34 +876,11 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             }}
             delegationGroups={delegationGroups} waitSubagents={subagents} agentsBeside={agentsBeside}
             onOpenSubagent={(childId) => run(() => openAgentsTabFor(id, { childId }))}
-            onSend={(text, afterGroupId) => {
-              if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {
-                run(() => sendMessage(id, text, afterGroupId));
-                return;
-              }
-              const block: UserBlock = {
-                kind: "user", ts: Date.now(), text: expandLinkChips(text, draftLinks),
-                attachments: attachments.length ? attachments : undefined,
-                refs: keepLiveRefs(text, draftRefs),
-                tabs: draftTabs.flatMap(({ card }) => card ? [card] : []),
-              };
-              const pending = { block, after: entry?.lastSeq ?? session.lastEventSeq };
-              setPendingPrompt(pending);
-              run(async () => {
-                try { await sendMessage(id, text); }
-                finally { setPendingPrompt((now) => now === pending ? null : now); }
-              });
-            }}
+            onSend={send}
             onStop={() => run(() => interruptSession(id))}
             dictation={dictation}
             onOptions={(o) => run(() => setSessionOptions(id, o))}
-            onPickModel={(kind, modelId) => run(async () => {
-              // Order matters and both halves are one user action: setAgent clears `model` (a
-              // claude-opus-5 on a Codex session is a lie), so the model has to land after it, or the
-              // pick would set the agent and drop the model the user actually chose.
-              if (kind !== session.agentKind) await setSessionAgent(id, kind);
-              if (modelId !== null) await setSessionOptions(id, { model: modelId });
-            })}
+            onPickModel={pickModel}
             onSwitchAgent={(kind, modelId) => switchSessionAgent(id, kind, modelId)}
             account={hasAccounts(session.agentKind) ? {
               accounts: accounts.filter((a) => a.kind === session.agentKind),
@@ -874,7 +904,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             mentionSkills={mentionSkills} allSkills={allSkills} staleMentions={staleMentions}
             onToggleSkill={(skillId, enabled) => run(() => setSkillEnabled(session.spaceId, skillId, enabled))}
             onManageSkills={() => openSpacePage(session.spaceId, "skills")}
-            machineName={machineName} userName={userName} environments={spaceEnvironments}
+            hosts={hosts} onAddComputer={() => openSheet({ kind: "add-computer" })} userName={userName} environments={spaceEnvironments}
             onSelectEnvironment={(envId) => run(() => setSessionEnvironment(id, envId))}
             onNewWorktree={checkoutGit === "repo" ? () => run(() => moveSessionToNewWorktree(id)) : undefined}
             workspacePending={checkoutGit === "unknown"}
@@ -923,6 +953,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       )}
     </div>
   );
+  // A peek answers cards and nothing more, so it keeps the transcript whichever view the session is in.
+  if (view === "native" && !peek) return <SessionTui sessionId={id} agentKind={session.agentKind} title={terminalTitle(session.cwd)} visible={visible} />;
   // What this pane shows — its transcript's media, its prompter's chips — is asked about in this session.
   return <MediaSessionContext.Provider value={id}>{body}</MediaSessionContext.Provider>;
 }

@@ -114,3 +114,63 @@ export const TERMINALS_COLORS_COPY = {
   label: "Terminal colours",
   options: { realm: "Realm's", shell: "My shell's" },
 } as const;
+
+/**
+ * How a session pane shows its session: Realm's transcript as chat, the same transcript drawn as a
+ * terminal agent's lines, or the agent's own TUI.
+ *
+ * Chat view and Terminal view read the same event stream through the same engine, so switching
+ * between them only changes the drawing. Native terminal runs the session's CLI interactively in a
+ * pty — `claude --resume <id>`, `codex resume <id>` — in the session's checkout and on its account,
+ * so every command and feature the CLI has is there as the CLI draws it. One process drives a session
+ * at a time: opening the TUI stops Realm's engine for that session, and closing it hands the same id
+ * back, so the next prompt resumes the conversation the TUI continued rather than forking it.
+ *
+ * `native` was stored as `terminal` before Terminal view existed; migration 80 moved those values.
+ *
+ * `SESSION_VIEW_KEY` is the default for every session (Settings ▸ Appearance). A session's own choice,
+ * made from its ••• menu, overrides it and lives in `SESSION_VIEW_OVERRIDES_KEY`, keyed by session id.
+ */
+export const SESSION_VIEWS = ["chat", "terminal", "native"] as const;
+export type SessionView = (typeof SESSION_VIEWS)[number];
+
+export const SESSION_VIEW_KEY = "sessions.view";
+export const SESSION_VIEW_DEFAULT: SessionView = "chat";
+export const SESSION_VIEW_OVERRIDES_KEY = "sessions.viewOverrides";
+
+export const isSessionView = (x: unknown): x is SessionView =>
+  typeof x === "string" && (SESSION_VIEWS as readonly string[]).includes(x);
+
+/** The stored overrides, with anything that is not a session id → view pair dropped. */
+export function sessionViewOverrides(raw: unknown): Record<string, SessionView> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).filter((e): e is [string, SessionView] => isSessionView(e[1])));
+}
+
+export const SESSION_VIEW_COPY = {
+  label: "Session view",
+  detail: "A session's ••• menu can change its own view.",
+  options: { chat: "Chat view", terminal: "Terminal view", native: "Native terminal" },
+  /** The Appearance control's segments, shorter than the menu's rows because "view" is the row's label. */
+  segments: { chat: "Chat", terminal: "Terminal", native: "Native terminal" },
+} as const;
+
+/**
+ * Terminal view's prompter: `compact`, a `>` line between two rules across the pane, or `raised`, the
+ * same line on the prompter's raised surface at its usual width, centred under the full-width
+ * transcript. Stored under `TERMINAL_PROMPTER_KEY`; a home that never chose, or holds a word this
+ * build does not know, reads as compact.
+ */
+export const TERMINAL_PROMPTERS = ["compact", "raised"] as const;
+export type TerminalPrompterStyle = (typeof TERMINAL_PROMPTERS)[number];
+export const TERMINAL_PROMPTER_KEY = "sessions.terminalPrompter";
+export const TERMINAL_PROMPTER_DEFAULT: TerminalPrompterStyle = "compact";
+
+export const terminalPrompterStyle = (raw: unknown): TerminalPrompterStyle =>
+  typeof raw === "string" && (TERMINAL_PROMPTERS as readonly string[]).includes(raw) ? (raw as TerminalPrompterStyle) : TERMINAL_PROMPTER_DEFAULT;
+
+export const TERMINAL_PROMPTER_COPY = {
+  label: "Terminal prompter",
+  detail: "Compact draws a line across the pane. Raised keeps the prompter's own surface.",
+  options: { compact: "Compact", raised: "Raised" },
+} as const;

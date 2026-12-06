@@ -1,11 +1,13 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { basenameOf, mediaUrl, type MediaFile } from "@realm/contracts";
 import { Menu, type MenuItem } from "../Menu";
 import { usePoster } from "../../panes/session/media/use-media";
 import { rememberPosition, rememberVolume, savedPosition, savedVolume } from "./video-memory";
 import { FRAME_SECONDS, bufferedSpans, clampTime, formatTime, videoKeyAction, type VideoKeyAction } from "./video-model";
 import { FileManagerMark } from "../FileManagerMark";
+import { useVideoSound } from "../audio-state";
+import { MediaSessionContext } from "../viewer/open";
 
 /**
  * Realm's video player — the one every video in the app plays in: a message's clip, a tool's render,
@@ -71,6 +73,8 @@ export function VideoPlayer({ file, variant = "inline", autoFocus = false, onExp
   const rateButton = useRef<HTMLButtonElement>(null);
   const poster = usePoster(file.path);
   const width = useWidth(root);
+  // Playing with its sound on, inside a session: that session's sidebar row wears a speaker.
+  useVideoSound(useContext(MediaSessionContext), playing && !sound.muted && sound.volume > 0);
   // A narrow frame (a clip at its own 320px, a grid of three in a message) keeps the transport that
   // is used every second and folds the rest away; the keys still do all of it.
   const size = width === null ? undefined : width < 300 ? "tiny" : width < 460 ? "narrow" : undefined;

@@ -107,7 +107,9 @@ describe("a token for any remote server", () => {
     await store.getState().boot();
     render(<StoreContext.Provider value={store}><SpacePage item={item("pg1", "s1", { kind: "space-page", title: "Overview", refId: "s1" })} visible /></StoreContext.Provider>);
     fireEvent.click(screen.getByRole("radio", { name: "Connections" }));
-    const r = (await screen.findByText("srv1")).closest(".mcp-row") as HTMLElement;
+    // The list's row opens the server's own row in a sheet, where Edit is.
+    fireEvent.click(await screen.findByRole("button", { name: "srv1" }));
+    const r = screen.getByRole("dialog", { name: "srv1" }).querySelector(".mcp-row") as HTMLElement;
     fireEvent.click(within(r).getByRole("button", { name: "Edit" }));
     return { api, row: r };
   }

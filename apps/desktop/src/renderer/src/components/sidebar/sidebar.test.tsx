@@ -98,6 +98,15 @@ describe("the list", () => {
     expect(container.querySelector(".sb-space-title .sb-space-icon circle")).not.toBeNull();
   });
 
+  it("fills the title's tile with the space's picture and no colour", async () => {
+    // THE MUTANT: the picture shrunk onto the colour tile, the colour a ring around it (direction A).
+    const asset = iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,ZmFrZQ==" });
+    const { container } = await mount(fakeApi({ spaces: [space("s1", "p1", "Versed", { color: "#7c6cff", icon: "asset:pic" })], iconAssets: { p1: [asset] } }));
+    const tile = await waitFor(() => { const t = container.querySelector<HTMLElement>(".sb-space-title .sb-space-icon:has(> img.space-picture)"); expect(t).not.toBeNull(); return t!; });
+    expect(tile.querySelector("img")).toHaveAttribute("src", asset.dataText);
+    expect(tile.style.backgroundColor).toBe("");
+  });
+
 
 });
 
@@ -313,12 +322,13 @@ describe("the space's sessions", () => {
       session(id, "s1", { title, status, dispatchedBy: { kind: "agent_run", sessionId: "a" } });
     const security = child("security", "Security review", "running");
     const coverage = child("coverage", "Test coverage", "idle");
+    const now = Date.now();
     const { store } = await mount(home({
       sessions: [...home().sessions!, security, coverage],
-      delegatedRuns: { a: [{ sessionId: security.id, startedAt: 10, detached: true, owned: true }] },
+      delegatedRuns: { a: [{ sessionId: security.id, startedAt: now - 60_000, detached: true, owned: true }] },
       delegatedChildren: { a: [
-        { session: security, goal: security.title, startedAt: 10, settledAt: null, outcome: null, report: null, activity: null },
-        { session: coverage, goal: coverage.title, startedAt: 20, settledAt: 30, outcome: "done", report: "48 tests passed.", activity: null },
+        { session: security, goal: security.title, startedAt: now - 60_000, settledAt: null, outcome: null, report: null, activity: null },
+        { session: coverage, goal: coverage.title, startedAt: now - 50_000, settledAt: now - 40_000, outcome: "done", report: "48 tests passed.", activity: null },
       ] },
     }));
     await act(async () => { await store.getState().refreshDelegatedRuns("a"); });
@@ -331,6 +341,54 @@ describe("the space's sessions", () => {
     fireEvent.click(finished);
     await waitFor(() => expect(store.getState().agentsShown.a).toBe(coverage.id));
     await waitFor(() => expect(finished).toHaveAttribute("aria-current", "true"));
+  });
+
+  it("lists five sub-agents under a session, live ones first, then Show all opens its Agents tab on every one", async () => {
+    // THE MUTANTS: all nine rows; an agent finished an hour ago still listed; Show all drawn when
+    // nothing is hidden; Show all opening the Agents tab on the sub-agent last read instead of the list.
+    const now = Date.now();
+    const child = (id: string, status: Session["status"]) =>
+      session(id, "s1", { title: `Task ${id}`, status, dispatchedBy: { kind: "agent_run", sessionId: "a" } });
+    const live = ["l1", "l2"].map((id) => child(id, "running"));
+    const ended = ["d1", "d2", "d3", "d4", "d5", "d6"].map((id) => child(id, "idle"));
+    const stale = child("stale", "idle");
+    const settled = (s: Session, minutesAgo: number) =>
+      ({ session: s, goal: s.title, startedAt: now - (minutesAgo + 1) * 60_000, settledAt: now - minutesAgo * 60_000, outcome: "done" as const, report: "Done.", activity: null });
+    const { store, api } = await mount(home({
+      sessions: [...home().sessions!, ...live, ...ended, stale],
+      delegatedRuns: { a: live.map((s) => ({ sessionId: s.id, startedAt: now - 30 * 60_000, detached: true, owned: true })) },
+      delegatedChildren: { a: [
+        settled(stale, 60),
+        ...live.map((s) => ({ session: s, goal: s.title, startedAt: now - 30 * 60_000, settledAt: null, outcome: null, report: null, activity: null })),
+        ...ended.map((s, i) => settled(s, i + 1)),
+      ] },
+    }));
+    await act(async () => { await store.getState().refreshDelegatedRuns("a"); });
+    fireEvent.click(await within(section("Versed")).findByRole("button", { name: /^Alpha/ }));
+    const list = within(screen.getByRole("group", { name: "Sessions" }));
+    await list.findByRole("button", { name: "Task l1 — Working" });
+    const names = () => [...document.querySelectorAll(".sb-subagent-row")].map((r) => r.getAttribute("aria-label"));
+    expect(names()).toEqual(["Task l1 — Working", "Task l2 — Working", "Task d1 — Done", "Task d2 — Done", "Task d3 — Done"]);
+    const showAll = list.getByRole("button", { name: "Show all 9" });
+    expect(document.querySelectorAll(".sb-subagent-row")[4]!.nextElementSibling).toBe(showAll);
+    fireEvent.click(list.getByRole("button", { name: "Task d2 — Done" }));
+    await waitFor(() => expect(store.getState().agentsShown.a).toBe("d2"));
+    fireEvent.click(showAll);
+    await waitFor(() => expect(store.getState().agentsShown.a).toBeUndefined());
+    expect(api.calls).toContain("agentsTab:a");
+  });
+
+  it("draws no Show all under a session whose sub-agents all fit", async () => {
+    const now = Date.now();
+    const kid = session("k", "s1", { title: "Only one", status: "running", dispatchedBy: { kind: "agent_run", sessionId: "a" } });
+    const { store } = await mount(home({
+      sessions: [...home().sessions!, kid],
+      delegatedRuns: { a: [{ sessionId: "k", startedAt: now, detached: true, owned: true }] },
+      delegatedChildren: { a: [{ session: kid, goal: kid.title, startedAt: now, settledAt: null, outcome: null, report: null, activity: null }] },
+    }));
+    await act(async () => { await store.getState().refreshDelegatedRuns("a"); });
+    await screen.findByRole("button", { name: "Only one — Working" });
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
   });
 
   it("offers a new session in an empty space from the Sessions header", async () => {

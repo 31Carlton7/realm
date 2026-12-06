@@ -1,0 +1,60 @@
+import type { CloudHostSpec } from "@realm/contracts";
+import { describe, expect, it } from "vitest";
+import { FakeCloudProvider } from "./fake";
+import { CloudProviders } from "./provider";
+
+const spec = (provider: CloudHostSpec["provider"]): CloudHostSpec =>
+  ({ provider, region: "fake-region-1", size: "small", diskGb: 50, idleStopMinutes: 30, spot: false });
+
+describe("CloudProviders", () => {
+  it("refuses a provider this build does not drive, by name", () => {
+    const providers = new CloudProviders([new FakeCloudProvider("gcp"), new FakeCloudProvider("blaxel")]);
+    expect(providers.get("blaxel").id).toBe("blaxel");
+    expect(() => providers.get("azure")).toThrow(/cannot run hosts on azure/);
+  });
+});
+
+describe("FakeCloudProvider", () => {
+  it("stops and starts a VM provider, which learns its tailnet address after create", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    expect(gcp.pauseKind).toBe("stop");
+    const { providerRef, endpoint } = await gcp.create("realm-h1", spec("gcp"));
+    expect(endpoint).toBeNull();
+    expect(await gcp.endpoint(providerRef)).toEqual({ kind: "tailnet", hostname: "realm-h1.fake.ts.net", port: 443 });
+    await gcp.pause(providerRef);
+    expect(await gcp.state(providerRef)).toBe("paused");
+    await gcp.start(providerRef);
+    expect(await gcp.state(providerRef)).toBe("running");
+    await gcp.destroy(providerRef);
+    expect(await gcp.state(providerRef)).toBeNull();
+    expect(gcp.calls).toEqual([
+      "create realm-h1", `endpoint ${providerRef}`, `pause ${providerRef}`, `state ${providerRef}`,
+      `start ${providerRef}`, `state ${providerRef}`, `destroy ${providerRef}`, `state ${providerRef}`,
+    ]);
+  });
+
+  it("leaves a standby provider to pause and wake by itself, reached by its preview URL", async () => {
+    const blaxel = new FakeCloudProvider("blaxel");
+    expect(blaxel.pauseKind).toBe("standby");
+    const { providerRef, endpoint } = await blaxel.create("realm-h2", spec("blaxel"));
+    expect(endpoint).toEqual({ kind: "preview", url: `https://${providerRef}.preview.fake.invalid` });
+    await blaxel.pause(providerRef);
+    expect(await blaxel.state(providerRef)).toBe("running");
+    blaxel.idle(providerRef);
+    await blaxel.start(providerRef);
+    expect(await blaxel.state(providerRef)).toBe("paused");
+    blaxel.touch(providerRef);
+    expect(await blaxel.state(providerRef)).toBe("running");
+  });
+
+  it("says how to sign in rather than pretending to connect, and refuses a machine it does not have", async () => {
+    await expect(new FakeCloudProvider("aws", { signedIn: false }).connect()).rejects.toThrow(/not signed in to aws/);
+    expect(await new FakeCloudProvider("aws").connect()).toEqual({ provider: "aws", label: "fake-aws", regions: ["fake-region-1"] });
+    await expect(new FakeCloudProvider("aws").destroy("nope")).rejects.toThrow(/no machine nope/);
+  });
+
+  it("prices a paused host by its disk", () => {
+    const p = new FakeCloudProvider("aws", { rates: { runningPerHour: 0.16, diskPerGbMonth: 0.08 } });
+    expect(p.estimate({ ...spec("aws"), diskGb: 100 })).toEqual({ runningPerHour: 0.16, pausedPerMonth: 8, source: "fake" });
+  });
+});

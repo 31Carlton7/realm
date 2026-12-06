@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { publishChildViews } from "./quiet-child-views";
 import { app, BrowserWindow, dialog, globalShortcut, Menu, Notification, shell, systemPreferences, webContents, type WebContents } from "electron";
@@ -68,28 +69,33 @@ export function agentUserData(d: {
  * home, and a Realm there finds the owner's server in its `daemon.json`, built from other code, and
  * hands it off: stops it unasked when it is idle, adopts it when it is not.
  *
- * Null for a packaged app, for one no agent started, and for one given a home other than the default
- * (a live check's scratch home).
+ * Null for a packaged app, for one no agent started, and for one given a home that is neither the
+ * default nor the owner's (a live check's scratch home).
  */
 export function agentHome(d: {
   packaged: boolean; env: Record<string, string | undefined>; appPath: string; tmpDir: string; defaultHome: string;
 }): string | null {
   if (d.packaged || d.env[AGENT_SHELL_ENV] !== "1") return null;
   const home = d.env.REALM_HOME;
-  if (home && resolve(home) !== resolve(d.defaultHome)) return null;
+  if (home && !isDefaultOrOwnersHome(home, d.defaultHome)) return null;
   return join(agentShellDir(d.tmpDir, d.appPath), "home");
 }
 
 /**
- * Whether an unpackaged Realm an agent started is about to run on the default home, which is the
- * owner's. `agentHome` moves it off; this is what main checks after, so that a change there fails at
+ * Whether an unpackaged Realm an agent started is about to run on the default home or the owner's.
+ * `agentHome` moves it off; this is what main checks after, so that a change there fails at
  * launch rather than stopping or adopting the owner's server.
  */
 export function agentShellOnOwnersHome(d: {
   packaged: boolean; env: Record<string, string | undefined>; home: string; defaultHome: string;
 }): boolean {
-  return !d.packaged && d.env[AGENT_SHELL_ENV] === "1" && resolve(d.home) === resolve(d.defaultHome);
+  return !d.packaged && d.env[AGENT_SHELL_ENV] === "1" && isDefaultOrOwnersHome(d.home, d.defaultHome);
 }
+
+/** The default home follows HOME, which a check may point at a scratch folder; the owner's comes from
+ *  the user record. */
+const isDefaultOrOwnersHome = (home: string, defaultHome: string): boolean =>
+  [defaultHome, join(userInfo().homedir, "Realm")].some((other) => resolve(home) === resolve(other));
 
 const agentShellDir = (tmpDir: string, appPath: string): string =>
   join(tmpDir, "realm-agent-shell", createHash("sha256").update(appPath).digest("hex").slice(0, 12));

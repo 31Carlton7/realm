@@ -1,7 +1,8 @@
 import type { Item, Profile, Session, SessionListRow, SessionStatus, Space } from "@realm/contracts";
-import { agentsAtWork, isChild, liveItems, listedIds, nestChildren, rootLeadOf, sessionItems, sessionOf } from "@realm/view";
+import { agentsAtWork, isChild, isLive, liveItems, listedIds, nestChildren, rootLeadOf, sessionItems, sessionOf } from "@realm/view";
 import { isUnread, STATUS_LABEL } from "../../state/attention";
 import { spaceActivity } from "../../state/store";
+import type { SessionSubagent } from "../../panes/session/session-subagents";
 import { groupByDay, type DayGroup } from "./chat-feed";
 
 /**
@@ -41,6 +42,31 @@ export type SidebarState = {
 
 /** How many sessions a space's list shows before "Show all". */
 export const SECTION_ROWS = 5;
+
+/** How many sub-agents a session's row lists under it before "Show all". */
+export const SUBAGENT_ROWS = 5;
+
+/** How long a finished sub-agent stays under its session's row. */
+export const SUBAGENT_RECENT_MS = 10 * 60_000;
+
+/**
+ * The sub-agents a session's row lists: every one running or waiting, then the ones that finished
+ * within `SUBAGENT_RECENT_MS`, latest first, cut at `SUBAGENT_ROWS`. The one open in the Agents tab
+ * (`keep`) is always listed, in the last place when it would not have made the cut. `hidden` counts
+ * the rest, for "Show all".
+ */
+export function sidebarSubagents<A extends Pick<SessionSubagent, "id" | "state" | "startedAt" | "endedAt">>(
+  agents: readonly A[], now: number, keep?: string,
+): { shown: A[]; hidden: number } {
+  const lastActive = (a: A) => a.endedAt ?? a.startedAt;
+  const ranked = agents
+    .filter((a) => a.id === keep || isLive(a.state) || now - lastActive(a) <= SUBAGENT_RECENT_MS)
+    .sort((a, b) => Number(isLive(b.state)) - Number(isLive(a.state)) || lastActive(b) - lastActive(a));
+  let shown = ranked.slice(0, SUBAGENT_ROWS);
+  const kept = ranked.find((a) => a.id === keep);
+  if (kept && !shown.includes(kept)) shown = [...shown.slice(0, SUBAGENT_ROWS - 1), kept];
+  return { shown, hidden: agents.length - shown.length };
+}
 
 /**
  * How close together a fan-out's sessions are made. A batch was made one session after another (a
@@ -351,4 +377,38 @@ export function reorderWithin(all: readonly Space[], within: readonly Space[], f
   const scoped = new Set(ids);
   let n = 0;
   return all.map((sp) => (scoped.has(sp.id) ? ids[n++]! : sp.id));
+}
+
+/** A computer a session runs on, as "Where it runs" heads its group. */
+export type SessionHost = { id: string; label: string };
+
+export const LOCAL_HOST: SessionHost = { id: "local", label: "This Mac" };
+
+/**
+ * Where a session runs. Sessions carry no host yet, so every one runs on this Mac; when they do, this
+ * is the one function that reads it.
+ */
+export function hostOf(_row: SessionRow): SessionHost {
+  return LOCAL_HOST;
+}
+
+/** A space's rows by the computer each runs on, this Mac first and the rest in the order first seen. */
+export function rowsByHost(rows: readonly SessionRow[]): { host: SessionHost; rows: SessionRow[] }[] {
+  const groups = new Map<string, { host: SessionHost; rows: SessionRow[] }>();
+  for (const r of rows) {
+    const host = hostOf(r);
+    const held = groups.get(host.id);
+    if (held) held.rows.push(r); else groups.set(host.id, { host, rows: [r] });
+  }
+  return [...groups.values()].sort((a, b) => Number(b.host.id === LOCAL_HOST.id) - Number(a.host.id === LOCAL_HOST.id));
+}
+
+/**
+ * The sessions a teammate started in its space, put away ones left out: what "Group sessions by ›
+ * Teammate" lists under its row. Its chat is the row itself, and a sub-agent stays under its lead.
+ */
+export function teammateSessionRows(s: SidebarState, teammateId: string): SessionRow[] {
+  // Nested among its own sessions only: one started from its chat is a row here, not the chat's child.
+  const own = sessionRows(s).filter((r) => r.session?.teammateId === teammateId && !r.session.teammateHome);
+  return nestChildren(own).map((n) => n.row).filter((r) => !r.item.archived);
 }

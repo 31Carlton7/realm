@@ -1,6 +1,6 @@
 import { Icon, TeammateIcon } from "@realm/ui";
 import { Fragment, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
+import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, type ChipRun, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
 import { AccessLine } from "./AccessLine";
 import { DesignEditLines } from "./DesignEditLines";
 import { SpaceMadeLine } from "./SpaceMadeLine";
@@ -8,13 +8,15 @@ import { AttachmentTile } from "./AttachmentTile";
 import { UserTabs } from "./TabCards";
 import { fileMark } from "./mention-sources";
 import { CommandCopy } from "../../components/CommandCopy";
-import type { PermissionDecision } from "../../state/store";
+import { useAppStoreMaybe, type AppState, type PermissionDecision } from "../../state/store";
+import { useOpenViewer } from "../../components/viewer/open";
 import { Markdown } from "./Markdown";
 import { MessageActions } from "./MessageActions";
 import { SelectionBar } from "./SelectionBar";
 import { MessageSources } from "./MessageSources";
 import { sourcesFor, type Source } from "./message-sources";
 import { PendingRequest } from "./PendingRequest";
+import { TerminalPermission, inlineChoices } from "./TerminalPermission";
 import { PlanCard } from "./PlanCard";
 import { AnsweredQuestion } from "./QuestionCard";
 import { ToolChanges } from "./rich/ToolViews";
@@ -35,7 +37,7 @@ import { useDissolve, useEdgeBlur } from "../../components/ScrollFades";
 import { runLabelFor, type RunLabel } from "./run-label";
 import { formatTokens } from "./SessionUsage";
 import { useEnterTracker } from "./transcript-enter";
-import { summaryText, TranscriptSummary } from "./TranscriptSummary";
+import { TranscriptSummary } from "./TranscriptSummary";
 import { ReportFold } from "../agents-tab/ReportFold";
 import { MoveProgress, moveStepLabel } from "./MoveProgress";
 import { moveFailureReason, moveLeftAsItWas } from "./move-place";
@@ -47,6 +49,7 @@ import { samePrompts, trackPrompts, type TrackPrompt } from "./scroll-track";
 import type { SessionSubagent } from "./session-subagents";
 import { landPrompt, reserveLandingRoom } from "./transcript-landing";
 import { prefersReducedMotion } from "../../reduced-motion";
+import { TerminalHead, TerminalLines } from "./TerminalTranscript";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
 const permKey = (requestId: string) => `perm:${requestId}`;
@@ -177,10 +180,58 @@ function refTitle(ref: MentionRef): string {
   return ref.kind === "app" ? `${ref.name} — computer use for this session (${ref.bundleId})` : ref.path;
 }
 
+/** What a click on a token opens, or null when it names nothing that can be opened: a picked page
+ *  element, or an app the message granted computer use for. */
+function useTokenOpen(onOpenSubagent: ((childId: string) => void) | undefined) {
+  const store = useAppStoreMaybe();
+  const openViewer = useOpenViewer();
+  return useCallback((run: ChipRun, ref: MentionRef | null): (() => void) | null => {
+    // Each opener reads the store when it is pressed, not when the message was drawn.
+    const act = (go: (st: AppState) => Promise<unknown>) =>
+      store ? () => { const st = store.getState(); st.run(() => go(st)); } : null;
+    if (run.chip?.kind === "mention") return act((st) => st.openSkillPage(run.text.slice(1)));
+    if (!ref) return null;
+    if (ref.kind === "file" || ref.kind === "library") return openViewer ? () => openViewer({ files: [{ path: ref.path, name: ref.label }] }) : null;
+    if (ref.kind === "agent") return onOpenSubagent ? () => onOpenSubagent(ref.sessionId) : null;
+    if (ref.kind === "role") {
+      const { sessionId, childId } = ref;
+      if (sessionId) return act((st) => st.peekSession(sessionId));
+      if (childId && onOpenSubagent) return () => onOpenSubagent(childId);
+    }
+    return null;
+  }, [store, openViewer, onOpenSubagent]);
+}
+
+/** A token in the log. With somewhere to go it is a link there, opened by a click or Return; without,
+ *  it is only its tone. */
+function Token({ open, children, ...attrs }: { open: (() => void) | null; children: ReactNode; title?: string;
+  "data-kind": string; "data-service"?: string; "data-ref"?: string }) {
+  if (!open) return <span className="msg-token" {...attrs}>{children}</span>;
+  return (
+    <span className="msg-token" {...attrs} role="link" tabIndex={0} onClick={open}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); open(); } }}>{children}</span>
+  );
+}
+
+/** The session that asked a question, as a token that opens it beside this one. */
+function AskerToken({ from }: { from: { sessionId: string; title: string } }) {
+  const store = useAppStoreMaybe();
+  const open = store ? () => { const st = store.getState(); st.run(() => st.peekSession(from.sessionId)); } : null;
+  return (
+    <Token data-kind="session" title="Open beside this one" open={open}>
+      <span className="msg-token-name">{from.title}</span>
+    </Token>
+  );
+}
+
 /**
- * A user message's text, with its chips drawn as chips.
+ * A user message's text, with what it names drawn as tokens.
  *
- * The runs between chips stay PLAIN TEXT, not markdown: the transcript's job is to show what the user
+ * A token is the prompter's chip at rest: its mark and its name in the accent ink, a weight up from
+ * the words round it, and no fill (the owner, 12-05). One that points somewhere is a link to it, and
+ * its name underlines under the pointer or the keyboard; one that does not is only its tone.
+ *
+ * The runs between tokens stay PLAIN TEXT, not markdown: the transcript's job is to show what the user
  * typed, markers and all, and parsing it would change the words in the record. `chipRuns` partitions
  * rather than rewrites, which is what makes drawing them safe at all.
  *
@@ -188,9 +239,10 @@ function refTitle(ref: MentionRef): string {
  * deleted since the message was sent goes back to being the `@name` the user typed — which is also
  * what the agent was told, the server having failed to resolve it too.
  */
-function UserText({ text, mentionIds, refs, appIcons }: { text: string; mentionIds: readonly string[]; refs?: readonly MentionRef[]; appIcons: Readonly<Record<string, string | null>> }) {
+function UserText({ text, mentionIds, refs, appIcons, onOpenSubagent }: { text: string; mentionIds: readonly string[]; refs?: readonly MentionRef[]; appIcons: Readonly<Record<string, string | null>>; onOpenSubagent?: (childId: string) => void }) {
   const runs = useMemo(() => chipRuns(text, mentionIds), [text, mentionIds]);
   const byLabel = useMemo(() => new Map((refs ?? []).map((r) => [r.label, r])), [refs]);
+  const openerFor = useTokenOpen(onOpenSubagent);
   return (
     <div className="msg-user">
       {runs.map((r, i) => {
@@ -202,22 +254,21 @@ function UserText({ text, mentionIds, refs, appIcons }: { text: string; mentionI
           : ref ? (ref.kind === "app" ? "pointer" : ref.kind === "role" ? "team" : ref.kind === "agent" ? "bot" : fileMark(ref.path))
           : r.chip.kind === "element" ? "target"
           : r.text === `@${MAC_SKILL_ID}` ? "apple" : "sparkles";
-        return (
-          // A mention shows the characters the user typed, `@` included: the sigil is part of what they
-          // wrote and part of what the agent was told. An element chip shows its label alone, because
-          // `@[` and `]` are delimiters rather than content — the full token stays on the title.
-          <span key={i} className="chip-base msg-chip" data-kind={r.chip.kind} data-service={r.chip.service} data-ref={ref?.kind}
-            title={r.chip.kind === "link" ? r.chip.url : ref ? refTitle(ref) : r.text}>
-            {/* Every chip is an icon and a name: a skill's spark, a picked element's target, a link's
-                app mark, a file's type, an app's own icon, @mac's Apple mark — the same picture the
-                composer drew before send. The sigils are delimiters, not content, and stay on the
-                title; a link's URL does too. */}
-            {appIcon
-              ? <img src={appIcon} alt="" className="msg-chip-mark msg-chip-app" draggable={false} />
-              : <Icon name={icon} size={12} className="msg-chip-mark" />}
-            {r.chip.kind === "mention" ? r.text : r.chip.label}
-          </span>
-        );
+        const title = r.chip.kind === "link" ? r.chip.url : ref ? refTitle(ref) : r.text;
+        // Every token is an icon and a name: a skill's spark, a picked element's target, a link's app
+        // mark, a file's type, an app's own icon, @mac's Apple mark — the picture the composer drew
+        // before send. A mention shows the characters the user typed, `@` included; an element shows
+        // its label alone, because `@[` and `]` are delimiters, and the whole token stays on the title.
+        const body = <>
+          {appIcon
+            ? <img src={appIcon} alt="" className="msg-token-mark msg-token-app" draggable={false} />
+            : <Icon name={icon} size={12} className="msg-token-mark" />}
+          <span className="msg-token-name">{r.chip.kind === "mention" ? r.text : r.chip.label}</span>
+        </>;
+        const attrs = { "data-kind": r.chip.kind, "data-service": r.chip.service, "data-ref": ref?.kind, title };
+        // A link opens the way a link in a reply does: the anchor, which main hands to the browser.
+        if (r.chip.kind === "link") return <a key={i} className="msg-token" {...attrs} href={r.chip.url} target="_blank" rel="noopener noreferrer">{body}</a>;
+        return <Token key={i} {...attrs} open={openerFor(r, ref)}>{body}</Token>;
       })}
     </div>
   );
@@ -322,7 +373,7 @@ function renderTranscriptItems(
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, workingLine = true, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space, face = "chat", terminalHead = null }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
@@ -340,6 +391,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
    *  drawn inside the report's fold (`ReportFold`) under the sub-agent's id, as its viewer draws it. */
   report?: { id: string; failed: boolean } | null;
   afterMessages?: ReactNode;
+  /** False where the caller says the run's state on a row of its own (the sub-agent viewer's foot row). */
+  workingLine?: boolean;
   /** The viewer renders the collected report after the log. Do not repeat its final message. */
   collectedReport?: string | null;
   /** The space's teammates, so a message one of them sent is drawn as from it. */
@@ -374,6 +427,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   checkout?: { root: string; onOpen: (path: string, line: number | null) => void } | null;
   /** The space the session is in, named on the "Made in this turn" row. */
   space?: CardSpace | null;
+  /** How the blocks are drawn: as chat, or as a terminal agent's lines (Terminal view). Everything
+   *  else here (the scroller, paging, landing, the track, the request cards) is the same for both. */
+  face?: "chat" | "terminal";
+  /** What Terminal view's head line names beside the checkout: the agent and the branch. */
+  terminalHead?: { agent: string; branch: string | null } | null;
   /** What the "Edited N files" cards need beyond the checkout: whose turns these are, every
    *  checkpoint in the checkout (what decides whether Undo is honest), and where Review and Undo go.
    *  Null in the read-only mounts, which draw no card. */
@@ -550,18 +608,19 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     ? turnEdits(transcript.blocks, { changes: transcript.changes, checkpoints: turnEditing.checkpoints, sessionId: turnEditing.sessionId, cwd, root: checkout?.root ?? null,
       base, ...(transcript.earlier ? { settledAt: transcript.earlier.settledAt } : {}) })
     : null), [transcript.blocks, transcript.changes, transcript.earlier, base, turnEditing, cwd, checkout?.root]);
+  /* The run that closes the newest answer, where its actions and its time share one row. */
+  const subagentLedger = useContext(SubagentToolLedger);
   const footerKey = useMemo(() => {
-    if (!settled || !sessionId || !edits || lastAssistantIndex < 0) return null;
+    if (!settled || !sessionId || subagentLedger || lastAssistantIndex < 0) return null;
     for (let i = lastAssistantIndex + 1; i < transcript.blocks.length; i++) {
       const block = transcript.blocks[i]!;
       if (block.kind === "user" || block.kind === "delegation_report") break;
       if (block.kind !== "run") continue;
       if (block.failed || block.stopped) break;
-      const key = blockKey(block, i + base);
-      return edits.cards.has(key) ? key : null;
+      return blockKey(block, i + base);
     }
     return null;
-  }, [settled, sessionId, edits, transcript.blocks, lastAssistantIndex, base]);
+  }, [settled, sessionId, subagentLedger, transcript.blocks, lastAssistantIndex, base]);
   const waitingOnDelegation = delegationGroups.some((group) => group.status === "waiting");
   const delegationReview = useMemo(() => transcript.blocks.some((block) =>
     block.kind === "delegation_completed" || (block.kind === "tool" && isDelegationLine(block))), [transcript.blocks]);
@@ -850,7 +909,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const fileLinks = useMemo<FileLinkContext | undefined>(() => (checkout && cwd && touched
     ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy, space } : undefined), [checkout, cwd, touched, busy, space]);
 
-  const subagentLedger = useContext(SubagentToolLedger);
   const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey, subagentLedger));
   const answerActions = (timing?: ReactNode, checkpoint?: string | null) => {
     if (!settled || lastAssistant?.kind !== "assistant" || lastAssistant.streaming) return null;
@@ -865,7 +923,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   };
 
   return (
-    <div className="transcript-wrap" ref={wrap} data-delegation-review={delegationReview || undefined}
+    <div className="transcript-wrap" ref={wrap} data-face={face === "terminal" ? "terminal" : undefined} data-delegation-review={delegationReview || undefined}
       data-delegation-waiting={waitingOnDelegation || undefined}>
       {/* Outside the scroller, and that is load-bearing: `.transcript` carries the edge dissolve,
           and a mask applies to everything its element paints. A bar mounted inside would be faded by
@@ -882,7 +940,16 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {(start > 0 || more) && (
           <button ref={earlierRef} type="button" className="btn-quiet transcript-earlier" onClick={showEarlier}>Show earlier messages</button>
         )}
-        {renderTranscriptItems(transcriptItems, subagentLedger, (it, i) => {
+        {face === "terminal" && <div className="terminal-view">
+          {start === 0 && !more && cwd && terminalHead && <TerminalHead cwd={cwd} agent={terminalHead.agent} branch={terminalHead.branch} />}
+          <TerminalLines items={transcriptItems} blocks={transcript.blocks} sessionStatus={sessionStatus} busy={busy} cwd={cwd}
+            waiting={waiting} onPath={onPath} fileLinks={fileLinks} runText={(b) => runSummary(b, eggs, packLabels)}
+            editsFor={(key) => edits?.cards.get(key)} stamp={(ts) => <time dateTime={new Date(ts).toISOString()} title={stampTitle(ts)}>{stampLabel(ts, now)}</time>}
+            onOpenSubagent={onOpenSubagent} onRetryReports={onRetryReports}
+            retryable={(id) => delegationGroups.some((group) => group.id === id && group.status === "retry")}
+            openError={openError} onContinueOn={onContinueOn} />
+        </div>}
+        {face === "chat" && renderTranscriptItems(transcriptItems, subagentLedger, (it, i) => {
           if (it.kind === "delegation-starts") {
             return (
               <details key={it.key} className="delegation-starts">
@@ -939,7 +1006,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                       user bubble would have the user believing they typed it — a lie by omission — so
                       the bubble is attributed and styled apart. The fenced text itself is left exactly
                       as the peer received it: the user should see what the agent was actually handed. */}
-                  {b.from && <span className="msg-user-from">Asked by {b.from.title}</span>}
+                  {b.from && <span className="msg-user-from">Asked by <AskerToken from={b.from} /></span>}
                   {/* A scheduled run's first message IS the person's words — the task's instructions — so
                       its bubble stays theirs; it is the clock that sent it, and the line above says so.
                       The note Realm added for the agent is under the pointer, not in the bubble. */}
@@ -950,7 +1017,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                       send that lost its words rather than one that carried only files. */}
                   {b.goal
                     ? <GoalTurn kind={b.goal} text={b.text} />
-                    : b.text && <UserText text={b.text} mentionIds={mentionIds} refs={b.refs} appIcons={appIcons} />}
+                    : b.text && <UserText text={b.text} mentionIds={mentionIds} refs={b.refs} appIcons={appIcons} onOpenSubagent={onOpenSubagent} />}
                   {/* When it was sent, under the bubble — shown to the pointer, and to the keyboard,
                       which is why it takes focus: a time only a mouse can reveal is one a keyboard
                       reader never gets. */}
@@ -1009,9 +1076,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               const edited = edits?.cards.get(key);
               const measured = transcript.changes?.[b.ts];
               const quiet = !!(sessionId && !b.failed && !b.stopped);
-              const footerSummary = key === footerKey
-                ? transcript.summary?.text.trim() || (!transcript.earlier && summaryText(transcript.blocks, brief?.text)) || edited?.asked
-                : null;
               /* Files the reply already drew as cards are not gathered a second time. */
               const made = transcript.deliverables?.[b.ts];
               const gather = made && !made.files.every((f) => f.named);
@@ -1027,9 +1091,6 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                     <span>{runSummary(b, eggs, packLabels)}</span>
                     <span className="msg-timing-separator" aria-hidden="true">·</span>
                     <time className="msg-run-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}>{stampLabel(b.ts, now)}</time>
-                    {footerSummary && <span tabIndex={0} title={footerSummary} aria-label={footerSummary}>
-                      <Icon name="info" size={14} />
-                    </span>}
                   </span>, edited?.checkpointId,
                 ) : (
                   <div className="msg-run muted" data-enter={!quiet && enter ? true : undefined} data-quiet={quiet || undefined}>
@@ -1121,25 +1182,33 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         })}
         {/* Only what really is a permission keeps the Allow / Allow always / Deny gate — a question
             and a plan get cards of their own (`PendingRequest`). */}
-        {permissions.map((p, i) => (
-          <PendingRequest key={p.requestId} permission={p} asker={asker} autoFocus={focused && i === 0}
-            enter={isEntering(permKey(p.requestId))} ownsEscape={requestsOwnEscape} onDecide={(...decision) => onDecide(p.requestId, ...decision)} />
-        ))}
+        {permissions.map((p, i) => {
+          // Terminal view prints a yes-or-no as a line its prompter answers; the rest keep their card.
+          const choices = face === "terminal" ? inlineChoices(p) : null;
+          return choices
+            ? <TerminalPermission key={p.requestId} permission={p} choices={choices} asker={asker} onDecide={(d) => onDecide(p.requestId, d)} />
+            : <PendingRequest key={p.requestId} permission={p} asker={asker} autoFocus={focused && i === 0}
+              enter={isEntering(permKey(p.requestId))} ownsEscape={requestsOwnEscape} onDecide={(...decision) => onDecide(p.requestId, ...decision)} />;
+        })}
         {/* Plan 9 W2: BUI LoadingState's shimmer label — shown by the session's real status, never a clock.
             The word is this run's (run-label.ts), and `run.startedAt` holds it still: seeding it on
             anything that moves would re-roll the verb on every streaming delta. */}
         {sessionStatus === "moving" && transcript.move && <MoveProgress step={transcript.move.step} agent={agentLabel} onCancel={onCancelMove} />}
-        {sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>}
+        {workingLine && sessionStatus === "running" && (!lastText || lastText.kind !== "assistant" || !lastText.streaming) && (face === "terminal"
+          ? <div className="terminal-view t-working"><div className="t-block t-run"><span className="g" aria-hidden="true">✻</span><div className="x shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</div></div></div>
+          : <div className="msg-working muted"><span className="shimmer-text">{runLabelFor(transcript.run?.startedAt ?? 0, mode, eggs, packLabels, transcript.run?.runLabelPool).present}…</span></div>)}
         {/* Last in the column, so it reads as the closing line of the session rather than as another
             message in it. Draws nothing while a turn is live, and nothing on a session with nothing
             to count. */}
-        {subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
+        {/* Terminal view says what the sub-agents are doing on their own lines, and prints no closing
+            card: a terminal has nowhere to draw one. */}
+        {face === "chat" && subagents && sessionId && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
           <DelegationWaitTray key={group.id} leadId={sessionId} group={group} subagents={subagents} onOpen={onOpenSubagent} />
         ))}
-        {agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
+        {face === "chat" && agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
           <DelegationWaitInline key={group.id} group={group} />
         ))}
-        {!subagentLedger && !footerKey && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
+        {face === "chat" && !subagentLedger && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
         {afterMessages}
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>

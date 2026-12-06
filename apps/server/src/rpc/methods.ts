@@ -64,6 +64,7 @@ import type { QuickChatEngines } from "../sessions/quick-chat";
 import type { LiveAnswers } from "../meetings/live-answers";
 import type { NotificationsService } from "../notifications/service";
 import type { UsageService } from "../usage/service";
+import type { CloudSpendService } from "../cloud-spend/service";
 import type { GraphifyService } from "../graphify/service";
 import type { RunService } from "../runs/service";
 import type { ScheduleService } from "../schedules/service";
@@ -94,6 +95,7 @@ import type { ShipsStore } from "../store/ships";
 import type { PortAllocator } from "../workspace/ports";
 import type { ExecutionSandboxService } from "../sandbox/service";
 import type { LayaService } from "../laya/service";
+import type { CloudService } from "../cloud/service";
 import type { ResourceControls } from "../resources/controls";
 import type { StorageService } from "../storage/service";
 import type { AppViewService } from "../apps/service";
@@ -101,6 +103,7 @@ import type { RemoteService } from "../remote/service";
 import type { Presence } from "../remote/presence";
 import { remoteSecretBox } from "../remote/secret";
 import { NotFoundError, RpcError } from "../store/rows";
+import type { Hosts } from "../hosts/hosts";
 
 /** Parsed (post-default) params, i.e. what the handler actually receives. */
 type Params<M extends MethodName> = z.infer<(typeof Methods)[M]["params"]>;
@@ -108,12 +111,16 @@ type Result<M extends MethodName> = MethodResult<M> | Promise<MethodResult<M>>;
 
 export type Deps = {
   rpc: RpcServer; home: string; version: string; machineName: string; userName: string;
+  /** The computers a session can run on (`hosts.list`). Optional where a test builds the methods without one. */
+  hosts?: Hosts;
   /** Called once when `daemon.drain` is accepted. `createApp` starts the quiescence watcher here —
    *  the watcher owns the clock and the close, this owns the refusals. */
   onDrain?: () => void;
   profiles: ProfilesStore; spaces: SpacesStore; projects: ProjectsStore; environments: EnvironmentsStore; envService: EnvironmentService; items: ItemsStore; settings: SettingsStore; skills: SkillsService; themes: ThemesService; fonts: FontsService; mcp: McpService; hub: McpHub; gateway: McpGateway; oauth: McpOauth; calls: McpCallLogStore; memory: MemoryService; memoryRepos: MemoryRepoService; claudeBackfill: ClaudeMemoryBackfill | null; memoryLibrary: MemoryLibrary; terminals: TerminalService; browsers: BrowserService; machines: MachineService; simulators: SimulatorService; viewers: ViewerService; hiddenApps: HiddenApps; launcher: HiddenAppLauncher; goals: GoalService; eggs: EggService; browserBridge: BrowserHostBridge; documents: DocumentService; sessions: SessionService; quickChats: QuickChatEngines; liveAnswers: LiveAnswers; gitInfo: GitInfoService; gitDiff: GitDiffService; projectSearch: ProjectSearchService; mentionFiles: MentionFiles; tabContext: TabContextReader; gitWrite: GitWriteService; ships: ShipsStore; ports: PortAllocator; checkpoints: CheckpointService; notifications: NotificationsService; usage: UsageService; graphify: GraphifyService; runs: RunService; schedules: ScheduleService; team: TeammatesService; reviews: ReviewService; search: SearchService; artifacts: ArtifactsStore; forks: ForkService; failover: FailoverService; imports: ImportService; lectures: LectureService; meetingNotes: MeetingNotesService; plynn: PlynnService; modelCatalog: ModelCatalogService; computerAllowlist: ComputerAppAllowlist; signIn: SignInFlow; browserPermissions: BrowserPermissionBroker; cli: CliService; cliInstaller: CliInstaller; userCommands: UserCommandsService; scripts: ScriptService; keybindings: KeybindingsService; sandbox: ExecutionSandboxService;
   iconAssets: IconAssetsStore; iconGeneration: IconGenerationService; avatar: AvatarStore;
   planLimits: PlanLimitsService;
+  /** Settings ▸ Usage ▸ Cloud. Optional where a test builds the methods without it. */
+  cloudSpend?: CloudSpendService;
   delegation: DelegationEngine;
   /** A session's sub-agents read back from the tables, and its Agents tab. */
   children: DelegatedChildren;
@@ -122,6 +129,8 @@ export type Deps = {
    *  methods without the delegation stack. */
   teammates?: Teammates;
   laya: LayaService;
+  /** Cloud machines: the gcloud sign-in, the billing account and project picked, add and remove. */
+  cloud: CloudService;
   /** What Realm costs this Mac in memory, and the Memory page's controls (`resources/controls.ts`). */
   resources: ResourceControls;
   /** Settings ▸ Storage: what Realm keeps on disk and its cleanups (`storage/service.ts`). */
@@ -165,6 +174,7 @@ export function registerMethods(d: Deps): void {
   const reg = <M extends MethodName>(name: M, fn: (p: Params<M>, ctx: CallContext) => Result<M>) =>
     rpc.register(name, Methods[name].params, async (p, ctx) => fn(p as Params<M>, ctx));
 
+  reg("hosts.list", () => ({ hosts: d.hosts?.list() ?? [] }));
   reg("system.info", () => ({ realmHome: d.home, version: d.version, machineName: d.machineName, userName: d.userName, bootId: BOOT_ID, protocol: DAEMON_PROTOCOL, detachedSince: d.browserBridge.detachedSince, remoteUrl: d.access?.()?.url ?? null, owner: d.owner }));
 
   /* The daemon, as seen by the app attached to it. `daemon.stop` signals THIS process rather than
@@ -1225,7 +1235,7 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.review", (p) => d.codeReview.review(p));
   reg("codeReview.reviewGet", (p) => ({ review: d.codeReview.reviewOf(p.ref) }));
   reg("codeReview.places", async (p) => ({ places: await d.codeReview.places(p.profileId) }));
-  reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null }; });
+  reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null, kept: t?.kept ?? false }; });
   reg("codeReview.ask", (p) => d.codeReview.ask(p));
   reg("delegation.running", (p) => ({ running: d.delegation.liveRuns(p.sessionId), groups: d.sessions.deferredGroups(p.sessionId) }));
   reg("delegation.retry", (p) => { d.sessions.retryDeferredReports(p.sessionId, p.groupId); return { ok: true as const }; });
@@ -1282,6 +1292,20 @@ export function registerMethods(d: Deps): void {
   reg("usage.activeDays", (p) => d.usage.activeDays(p));
   reg("usage.setBudget", (p) => d.usage.setBudget(p));
   reg("usage.records", () => d.usage.records());
+  reg("cloud.spend", (p) => {
+    if (!d.cloudSpend) throw new RpcError("CLOUD_SPEND_UNAVAILABLE", "Cloud spend is not available in this build");
+    return d.cloudSpend.snapshot(p.refresh);
+  });
+  reg("cloud.setCredit", (p) => {
+    if (!d.cloudSpend) throw new RpcError("CLOUD_SPEND_UNAVAILABLE", "Cloud spend is not available in this build");
+    d.cloudSpend.setCredit(p.provider, p.amount);
+    return { ok: true as const };
+  });
+  reg("cloud.disconnect", async (p) => {
+    if (!d.cloudSpend) throw new RpcError("CLOUD_SPEND_UNAVAILABLE", "Cloud spend is not available in this build");
+    await d.cloudSpend.disconnect(p.provider);
+    return { ok: true as const };
+  });
   // The picture on the page about you. Broadcast on every change, so a second window — and the
   // profile chip's menu, which wears the same face — never shows the one that was replaced.
   reg("avatar.get", () => ({ path: d.avatar.get() }));
@@ -1330,9 +1354,9 @@ export function registerMethods(d: Deps): void {
   });
   // A person answers on a socket (Realm's window, the owner's other Mac) or from their phone; a call
   // made in process is Realm's own code, which may not answer Allow on a card kept for a person.
-  reg("sessions.respondPermission", (p, ctx) => {
+  reg("sessions.respondPermission", async (p, ctx) => {
     const by = ctx.client !== null || ctx.principal.startsWith("phone:") ? "person" : "process";
-    d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by, p.scope);
+    await d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by, p.scope);
     return { ok: true as const };
   });
   // A model, level or mode picked on a teammate's chat is the teammate's from then on, and a mode
@@ -1357,6 +1381,12 @@ export function registerMethods(d: Deps): void {
   });
   /* Laya (`laya/service.ts`). The service makes every refusal — an install with no Python to make it
      from, Shadow before an install — so nothing here decides anything. */
+  reg("cloud.status", () => d.cloud.status());
+  reg("cloud.gcp.choose", (p) => d.cloud.chooseGcp(p.billingAccount, p.project));
+  reg("cloud.hosts.add", (p) => d.cloud.add(p.provider, p.spaceId, p.spec));
+  reg("cloud.hosts.update", (p) => d.cloud.update(p.id, p.spec));
+  reg("cloud.hosts.answers", (p) => d.cloud.answers(p.id));
+  reg("cloud.hosts.remove", (p) => d.cloud.remove(p.id));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));
@@ -1392,6 +1422,8 @@ export function registerMethods(d: Deps): void {
   reg("sessions.tail", (p) => d.sessions.tail(p.id, p.limit, p.carriedTypes, p.carriedLimit));
   reg("sessions.harnessAgents", (p) => d.sessions.harnessAgents(p.id, p.beforeSeq));
   reg("sessions.openTerminal", (p) => d.sessions.openTerminal(p.id));
+  reg("sessions.openTui", (p) => d.sessions.openTui(p.id, { cols: p.cols, rows: p.rows }, p.face));
+  reg("sessions.closeTui", (p) => { d.sessions.closeTui(p.id); return { ok: true as const }; });
   // "Fork from here" (Plan 16 W3): new worktree at the checkpoint's tree + new session carrying the
   // ancestor transcript as text. The service broadcasts environments.changed; sessions.create's own
   // items.changed already rode out of createSession.

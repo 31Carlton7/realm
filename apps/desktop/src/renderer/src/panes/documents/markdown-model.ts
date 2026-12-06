@@ -6,6 +6,7 @@ import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table
 import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from "prosemirror-markdown";
 import type { Node as ProseNode, Schema } from "@tiptap/pm/model";
 import { fenceClosed } from "@realm/contracts";
+import { propertiesSpec, readProperties } from "./front-matter";
 
 /**
  * Markdown ⇄ ProseMirror for the docs editor (Plan 17 W2).
@@ -27,15 +28,24 @@ import { fenceClosed } from "@realm/contracts";
  *    includes this repo's own plan docs).
  */
 
-/** Holds source this schema cannot represent, verbatim. Atomic: the editor shows it, never re-flows it. */
+/** Holds source this schema cannot represent, verbatim. Atomic: the editor shows it, never re-flows it.
+ *  Front-matter is drawn as its properties when `readProperties` can read it; the source is unchanged. */
 export const RawBlock = TiptapNode.create({
   name: "rawBlock",
   group: "block",
   atom: true,
   selectable: true,
-  addAttributes: () => ({ source: { default: "" } }),
-  parseHTML: () => [{ tag: "pre[data-raw-block]" }],
-  renderHTML: ({ node }) => ["pre", { "data-raw-block": "", class: "documents-raw" }, node.attrs.source as string],
+  addAttributes: () => ({
+    source: { default: "", parseHTML: (el) => el.getAttribute("data-source") ?? el.textContent ?? "", rendered: false },
+  }),
+  parseHTML: () => [{ tag: "pre[data-raw-block]" }, { tag: "div[data-raw-block]" }],
+  renderHTML: ({ node }) => {
+    const source = node.attrs.source as string;
+    const properties = source.startsWith("---") ? readProperties(source) : null;
+    if (!properties?.length) return ["pre", { "data-raw-block": "", class: "documents-raw" }, source];
+    return ["div", { "data-raw-block": "", "data-source": source, class: "documents-props", role: "group", "aria-label": "Properties" },
+      propertiesSpec(properties)];
+  },
 });
 
 // `inline: true` is not cosmetic: TipTap's Image node defaults to a BLOCK, which cannot live inside a
@@ -421,7 +431,14 @@ const serializer = new MarkdownSerializer(
       const { src, alt, title } = node.attrs as { src: string; alt: string | null; title: string | null };
       state.write(`![${state.esc(alt ?? "")}](${src}${title ? ` "${title}"` : ""})`);
     },
-    text: (state, node) => state.text(node.text ?? ""),
+    // A task item's `[ ]` or `[x]` leads its paragraph unescaped, as GFM writes it: escaped, a ticked
+    // box would save as `\[x\]` and stop being a task.
+    text: (state, node, parent, index) => {
+      const text = node.text ?? "";
+      const task = parent.type.name === "paragraph" && index === 0 ? /^\[[ xX]\](?= |$)/.exec(text) : null;
+      if (task) state.write(task[0]);
+      state.text(task ? text.slice(task[0].length) : text);
+    },
     // Verbatim, by definition: this node exists precisely because the schema cannot re-derive it.
     rawBlock: (state, node) => { state.write(node.attrs.source as string); state.closeBlock(node); },
     /*

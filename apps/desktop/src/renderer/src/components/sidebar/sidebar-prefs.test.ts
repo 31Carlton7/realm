@@ -29,3 +29,23 @@ describe("the sidebar's remembered choices", () => {
     expect(store.getState().sidebarLens).toBe("recent");
   });
 });
+
+describe("how the column groups its sessions", () => {
+  it("reads the grouping it was left on, and anything it does not know as Project", async () => {
+    // THE MUTANTS: the setting never read; a stray value taken as a grouping.
+    for (const [stored, read] of [["teammate", "teammate"], ["host", "host"], ["sort", "project"], [3, "project"], [null, "project"]] as const) {
+      const { store } = await booted({ "ui.sidebarGroupBy": stored });
+      await store.getState().hydrateSidebarPrefs();
+      expect(store.getState().sessionGrouping, `stored ${JSON.stringify(stored)}`).toBe(read);
+    }
+  });
+
+  it("writes a pick down, and a pick made while the settings are read wins", async () => {
+    const { api, store } = await booted({ "ui.sidebarGroupBy": "host" });
+    const reading = store.getState().hydrateSidebarPrefs();
+    await store.getState().setSessionGrouping("teammate");
+    await reading;
+    expect(store.getState().sessionGrouping).toBe("teammate");
+    expect(api.data.settings["ui.sidebarGroupBy"]).toBe("teammate");
+  });
+});

@@ -1,8 +1,8 @@
 import { OnboardingGlyph as OnboardingIcon } from "../../components/OnboardingGlyph";
 import realmMark from "../../assets/realm-mark.svg";
-import { LINK_SERVICE_META, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type Teammate, type UnlabelledRef, type DelegationGroup } from "@realm/contracts";
+import { LINK_SERVICE_META, MAC_SKILL_ID, elementChipToken, scanElementChips, type LinkChip, type MentionRef, type SessionRef, type UnlabelledRef, type DelegationGroup, type Host } from "@realm/contracts";
 import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_MODEL_LABEL, SELECTABLE_AGENT_KINDS, AGENT_SUPPORTS_PLAN_MODE, PERMISSION_MODES, SESSION_MODES, acpAskMode, acpPlanMode, sessionModeOf, attachmentDisposition, attachmentNote, attachmentSummary, basenameOf, formatAttachmentSize, isDirectoryMime, steerInterrupts, steerNote, tightestWindow, currentAlert, type AcpSessionMode, type MidTurnMode, type PlanLimits, type AgentKind, type DiffSummary, type Environment, type GitInfo, type McpServer, type ModelInfo, type QueuedPrompt, type QueueTurn, type MoveTarget, type Session, type SessionMode, type SessionStatus, type Skill } from "@realm/contracts";
-import { Icon, TeammateIcon, type IconName } from "@realm/ui";
+import { Icon, type IconName } from "@realm/ui";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon } from "../../components/SpaceIcon";
@@ -43,6 +43,7 @@ import type { Todo } from "./rich/tool-view";
 import { nextMicLevel, useDictation, type DictationPort } from "../../voice/use-dictation";
 import { heardPieces, paintRange, placeDictation, spliceRun } from "../../voice/dictation-draft";
 import { prefersReducedMotion } from "../../reduced-motion";
+import { MachineChip } from "./MachineChip";
 
 /** Stable default for the `usage` prop — a fresh object per render would make the under-strip's ring
  *  re-render on every keystroke for no change. No `contextTokens`, so it draws no ring at all. */
@@ -65,7 +66,7 @@ const listNames = (names: readonly string[]): string =>
 /** Borderless ghost chip that opens a Menu, upward unless placed down (§4 control row). With nothing to pick it is not a
  *  control at all but a label — an agent whose CLI owns model choice still deserves its model named,
  *  and a disabled button would leave the tab order and be announced as unavailable. */
-export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, items, warning, caret = true, placement = "up", pending = false }: { ariaLabel: string; title?: string; label: ReactNode;
+export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, items, warning, caret = true, placement = "up", pending = false, className, inApp, menuClassName }: { ariaLabel: string; title?: string; label: ReactNode;
   /** A glyph's name, or a mark drawn by the caller — the space chip wears the space's own icon. */
   icon?: string | ReactNode;
   /** The glyph's rung: 12 beside the under-strip's 11px labels, 14 on the control row, where it sits
@@ -78,7 +79,11 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
   caret?: boolean | ReactNode; placement?: "up" | "down";
   /** No items YET, with an answer on its way that may bring some: the label keeps its place unseen,
    *  so the chip never draws one shape and then the other. */
-  pending?: boolean }) {
+  pending?: boolean;
+  /** A class beside the chip's own, for a chip the stylesheet places. */
+  className?: string;
+  /** Draw the menu in the app rather than as an OS menu, for rows with a second line (`Menu`'s `inApp`). */
+  inApp?: boolean; menuClassName?: string }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // A sibling of chip-label, never inside it: chip-label truncates with an ellipsis, which needs a
@@ -94,13 +99,13 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
     <>
       {/* Toggle, not a bare open: Menu deliberately ignores pointerdown on its own anchor, so closing
           by clicking the chip a second time is this handler's job. */}
-      <button ref={btn} type="button" className="chip-base ghost-chip" aria-label={ariaLabel} title={title ?? ariaLabel} aria-haspopup="menu" aria-expanded={open}
+      <button ref={btn} type="button" className={`chip-base ghost-chip${className ? ` ${className}` : ""}`} aria-label={ariaLabel} title={title ?? ariaLabel} aria-haspopup="menu" aria-expanded={open}
         data-warning={warning || undefined} onClick={() => setOpen((v) => !v)}>
         {glyph}
         <span className="chip-label">{label}</span>
         {caret === true ? <OnboardingIcon name="ArrowDown01" size={12} className="chip-caret" /> : caret}
       </button>
-      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement={placement} label={ariaLabel} />}
+      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement={placement} label={ariaLabel} inApp={inApp} className={menuClassName} />}
     </>
   );
 }
@@ -164,6 +169,7 @@ const NO_REFS: readonly MentionRef[] = [];
 const NO_TABS: readonly DraftTab[] = [];
 const NO_QUEUE_ACTIONS: QueueActions = { onRelease: () => {}, onDrop: () => {}, onBeginEdit: async () => false, onSaveEdit: () => {}, onCancelEdit: () => {}, onMove: () => {} };
 const NO_SPACES: readonly { id: string; name: string }[] = [];
+const NO_HOSTS: readonly Host[] = [];
 
 function SessionRefRow({ refs, onRemove }: { refs: readonly SessionRef[]; onRemove: (sessionId: string) => void }) {
   if (refs.length === 0) return null;
@@ -480,7 +486,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], machineName = "", environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent, teammate = null }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], hosts = NO_HOSTS, onAddComputer, environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -533,8 +539,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   waitSubagents?: readonly SessionSubagent[];
   agentsBeside?: boolean;
   onOpenSubagent?: (childId: string) => void;
-  /** The teammate whose chat this is: "Sending to" wears its icon. */
-  teammate?: Teammate | null;
   onSend: (text: string, afterGroupId?: string) => void; onStop: () => void; onOptions: (o: SessionOptions) => void;
   /** Dictation into this draft, where this prompter offers it (`voice/use-dictation.ts`). */
   dictation?: DictationPort | null;
@@ -605,7 +609,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /** The under-strip's machine label (Plan 12 W1). Display only — no caret, no menu: Realm runs agents
    *  on this Mac and no other, and a one-item dropdown pretending otherwise is the lie the plan bans.
    *  "" (boot not answered) renders nothing rather than a wrong name. */
-  machineName?: string;
+  /** The computers this session could run on (`hosts.list`); empty until they load, when the chip waits. */
+  hosts?: readonly Host[];
+  onAddComputer?: () => void;
   /** The space's environments — the workspace selector's options. May momentarily lack the session's
    *  own row (the map loads separately); the chip then labels itself from the session's cwd. */
   environments?: Environment[];
@@ -1700,7 +1706,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 harness's mark, so nothing a harness chip said is lost. */}
             {!bare && <ModelPicker kind={kind} model={session.model} agentProbe={agentProbe} ran={ran} effort={effort} rows={rows} info={modelInfo}
               onToggleFavorite={onToggleModelFavorite}
-              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady} lifted={lifted}
+              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady}
               switchAgent={handsOver && onSwitchAgent ? { busy: status === "running" || status === "waiting_permission", onSwitch: onSwitchAgent } : undefined} />}
             {dictation && !onboardingReady && (
               <button type="button" className="icon-btn composer-attach composer-dictate" aria-pressed={dictate.live !== null}
@@ -1744,23 +1750,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         </div>
       ) : !compact && (
       <div className="composer-understrip">
-        {machineName && (
-          // Display only, deliberately: Realm runs agents on this Mac and no other. The selector
-          // ships when remote execution does (roadmap: pairing) — no caret, no one-item dropdown.
-          <span className="chip-base ghost-chip strip-machine" data-static title={`Agents run on this Mac — ${machineName}`}>
-            <Icon name="laptop" size={14} className="chip-brand" />
-            <span className="chip-label">{machineName}</span>
-          </span>
-        )}
+        {hosts.length > 0 && onAddComputer && <MachineChip hosts={hosts} current={session.host} onAddComputer={onAddComputer} />}
         <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
           title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
         <div className="understrip-end">
-          {!hero && (draft.trim() || attachments.length > 0) && (
-            <span className="chip-base ghost-chip composer-target" data-static title={session.title}>
-              {teammate ? <TeammateIcon icon={teammate.icon} size={16} lead={teammate.lead} className="composer-target-mark" /> : <OnboardingIcon name="BubbleChat" size={14} />}
-              Sending to <b>{session.title}</b>
-            </span>
-          )}
           <SessionUsage usage={usage} contextWindow={contextWindow} />
         </div>
       </div>

@@ -6,8 +6,8 @@ import { fakeApi, item, session, teammate } from "../../state/store.test-fakes";
 import { SessionPane } from "./SessionPane";
 import { reduceAll } from "./transcript-model";
 
-/** "Sending to <session>" under the prompter, once a draft is typed: a teammate's chat names the
- *  teammate, and wears its icon at the start of the line rather than the generic bubble. */
+/** Under the prompter nothing repeats where a draft will go: the pane already names its session, and
+ *  "Sending to <session>" was taken out (12-05). */
 async function mount(home: boolean) {
   const mates = [teammate("captain", "s1", { name: "Release Captain", lead: true, homeSessionId: home ? "se1" : "se9" })];
   const api = fakeApi({
@@ -26,19 +26,13 @@ async function mount(home: boolean) {
   );
   await act(async () => { await new Promise((res) => setTimeout(res, 1)); });
   fireEvent.change(document.querySelector(".composer-input")!, { target: { value: "Cut the release." } });
-  await waitFor(() => expect(document.querySelector(".composer-target")).not.toBeNull());
-  return document.querySelector(".composer-target")!;
+  await waitFor(() => expect(document.querySelector(".composer-understrip")).not.toBeNull());
 }
 
 describe("Sending to", () => {
-  it("leads with the teammate's icon on its chat", async () => {
-    const target = await mount(true);
-    expect(target).toHaveTextContent("Sending to Release Captain");
-    expect(target.firstElementChild).toHaveClass("composer-target-mark");
-  });
-
-  it("keeps the bubble on a session that is no teammate's chat", async () => {
-    const target = await mount(false);
-    expect(target.querySelector(".composer-target-mark")).toBeNull();
+  it.each([true, false])("is not drawn under a typed draft (teammate chat: %s)", async (home) => {
+    await mount(home);
+    expect(document.querySelector(".composer-target")).toBeNull();
+    expect(document.querySelector(".composer-understrip")).not.toHaveTextContent(/Sending to/);
   });
 });

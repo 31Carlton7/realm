@@ -7,11 +7,14 @@
  * window all but transparent, nothing played or notified — while it still paints and lays out, so
  * screenshots and measurements are real. And whatever it leaves listening on its ports when the
  * check ends — the server is a second process that outlives a killed parent — is reaped, on a normal
- * exit, a throw, or Ctrl-C. `scripts/live-app.test.ts` fails a live script that spawns Electron any
- * other way.
+ * exit, a throw, or Ctrl-C. Only a port that was free when the run took it is ever reaped. The
+ * REALM_HOME this process inherited is never handed on, and neither is the owner's home.
+ * `scripts/live-app.test.ts` fails a live script that spawns Electron any other way, or that kills by
+ * port on its own.
  *
  *   spawnLiveElectron(args, options)   drop-in for spawn(electronBin, args, options)
  *   launchLiveApp({ name, … })          the whole boot: scratch home, free ports, CDP to the page
+ *   claimPorts(ports) / reapPort(port)  for a port a script gives to a process it starts some other way
  *   node lib/live-app.mjs x-live.cjs    run a check that is its own Electron main, the same way
  *   quietMain                           the built quiet-windows module, for an entry that is not Realm's
  *                                       main (also handed to the app as REALM_QUIET_MAIN)
@@ -99,19 +102,41 @@ export function noKeysHelper() {
   return helper;
 }
 
+/** What the app calls this machine in a live run: captures are posted, and the real ComputerName
+ *  carries its owner's name. */
+export const STUB_MACHINE_NAME = "MacBook Pro";
+
 /** Quiet mode, the app's RPC token written to `<home>/live-app-token` for the check to dial with
- *  (`lib/daemon-token.mjs`), and no calendar and no key tap unless `env` names a helper of its own. */
+ *  (`lib/daemon-token.mjs`), and a stub machine name, no calendar and no key tap unless `env` names
+ *  its own. */
 export function quietEnv(env = process.env) {
   return {
     ...env, REALM_MEETINGWATCH_BIN: env.REALM_MEETINGWATCH_BIN || noCalendarHelper(), REALM_KEYS_BIN: env.REALM_KEYS_BIN || noKeysHelper(),
+    REALM_MACHINE_NAME: env.REALM_MACHINE_NAME || STUB_MACHINE_NAME,
     REALM_QUIET_WINDOWS: "1", REALM_LIVE_APP_TOKEN: "1",
   };
 }
 
-/** What `spawnLiveElectron` starts the app with: `quietEnv`, less quiet mode for a check that is seen.
- *  An agent's shell would force quiet mode too (`REALM_AGENT_SHELL`), so a seen check drops that as well. */
-export function liveEnv(env, seen) {
-  const out = { ...quietEnv(env), REALM_QUIET_MAIN: quietMain };
+/** The owner's Realm home, from the user record: a check may run with a scratch HOME. */
+export function isOwnersRealmHome(home) {
+  return Boolean(home) && path.resolve(home) === path.join(os.userInfo().homedir, "Realm");
+}
+
+/** `env`, with a REALM_HOME that is the owner's, or only inherited from `base`, swapped for a scratch
+ *  one. An agent's shell inherits the owner's, so a spread of `process.env` carries it. */
+function scratchHomeEnv(env, base) {
+  const home = env.REALM_HOME;
+  if (!home || (home !== base.REALM_HOME && !isOwnersRealmHome(home))) return env;
+  const scratch = path.join(os.tmpdir(), `realm-unset-home-live-${process.pid}`);
+  process.stderr.write(`[live-app] REALM_HOME ${home} is inherited or the owner's; the app gets ${scratch}\n`);
+  return { ...env, REALM_HOME: scratch };
+}
+
+/** What `spawnLiveElectron` starts the app with: `quietEnv` on a home that is not the owner's, less
+ *  quiet mode for a check that is seen. An agent's shell would force quiet mode too
+ *  (`REALM_AGENT_SHELL`), so a seen check drops that as well. */
+export function liveEnv(env, seen, base = process.env) {
+  const out = { ...quietEnv(scratchHomeEnv(env, base)), REALM_QUIET_MAIN: quietMain };
   if (seen) {
     delete out.REALM_QUIET_WINDOWS;
     delete out.REALM_AGENT_SHELL;
@@ -185,20 +210,43 @@ function listeners(port) {
   }
 }
 
+const claimed = new Set();
+
+/** Take ports for this run, before starting whatever will listen on them. One that somebody already
+ *  listens on is not taken, so `reapPort` will leave it alone. Returns the ports that are this run's. */
+export function claimPorts(ports) {
+  return ports.filter((port) => {
+    if (claimed.has(port)) return true;
+    const held = listeners(port);
+    if (held.length) process.stderr.write(`[live-app] port ${port} is already held by pid ${held.join(", ")}; it is left alone\n`);
+    else claimed.add(port);
+    return !held.length;
+  });
+}
+
+function kill(pid) {
+  try { process.kill(pid, "SIGKILL"); } catch { /* gone */ }
+}
+
+/** Kill what of ours still listens on a port this run claimed. */
+export function reapPort(port) {
+  if (!claimed.has(port)) return;
+  for (const pid of listeners(port)) if (pid !== process.pid && ours(pid)) kill(pid);
+}
+
 /** Kill a launch's Electron and whatever of ours still listens on its ports. Synchronous, so it can
  *  run from `process.on("exit")`. */
 export function reap(entry) {
   if (entry.child.exitCode === null && entry.child.signalCode === null) {
     try { entry.child.kill("SIGKILL"); } catch { /* gone */ }
   }
-  const pids = new Set(entry.ports.flatMap(listeners));
+  entry.ports.forEach(reapPort);
   if (entry.home) {
     try {
-      const pid = JSON.parse(fs.readFileSync(path.join(entry.home, "daemon.json"), "utf8")).pid;
-      if (pid) pids.add(pid);
+      const { pid } = JSON.parse(fs.readFileSync(path.join(entry.home, "daemon.json"), "utf8"));
+      if (pid && pid !== process.pid && ours(pid)) kill(pid);
     } catch { /* never wrote one */ }
   }
-  for (const pid of pids) if (pid !== process.pid && ours(pid)) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
 }
 
 function hookExit() {
@@ -235,10 +283,11 @@ export function spawnLiveElectron(args, { visible, frontApp, idleSeconds, ...opt
   if (visible) process.stderr.write(`[live-app] this check is seen on screen: ${visible}\n`);
   if (frontApp) process.stderr.write(`[live-app] this check is the front app for a moment: ${frontApp}\n`);
   const env = liveEnv(options.env ?? process.env, Boolean(visible || frontApp));
+  const ports = claimPorts(portsOf(args, env));
   const child = visible
     ? spawn(electronBinary(), args, { ...options, env })
     : spawn(quietElectronBinary(), frontApp ? args : ["-r", quietPreload, ...args], { ...options, env });
-  launched.push({ child, ports: portsOf(args, env), home: env.REALM_HOME });
+  launched.push({ child, ports, home: env.REALM_HOME });
   hookExit();
   return child;
 }
@@ -298,6 +347,14 @@ export async function cdp(wsUrl) {
   };
 }
 
+/** What `launchLiveApp` starts the app with: `base` on the scratch `home`, then the check's own
+ *  `env`, which may name a home it seeded but never the owner's. */
+export function launchEnv({ home, env = {}, base = process.env }) {
+  if (isOwnersRealmHome(env.REALM_HOME)) throw new Error(`REALM_HOME ${env.REALM_HOME} is the owner's home; a live check runs on a scratch one`);
+  const { REALM_HOME: _inherited, ...rest } = base;
+  return { ...rest, REALM_HOME: home, ...env };
+}
+
 /**
  * Boot the built app on a fresh scratch home with free ports, in quiet mode, and attach to its first
  * window's page over CDP.
@@ -328,17 +385,18 @@ export async function launchLiveApp({ name = "app", env = {}, args = [], inspect
   ].join("\n"));
   const log = fs.openSync(path.join(scratch, "electron.log"), "a");
   const electron = spawnLiveElectron([...(inspect ? [`--inspect=${ports.inspect}`] : []), wrapper, ...args], {
-    env: {
-      ...process.env,
-      REALM_HOME: home,
-      REALM_PORT: String(ports.server),
-      REALM_DEVTOOLS_PORT: String(ports.cdp),
-      REALM_SERVER_ENTRY: serverEntry,
-      LIVE_USER_DATA: path.join(scratch, "userData"),
-      ...(fakeAgent ? { REALM_ENABLE_FAKE_AGENT: "1" } : {}),
-      ...(rendererUrl ? { ELECTRON_RENDERER_URL: rendererUrl } : {}),
-      ...env,
-    },
+    env: launchEnv({
+      home,
+      env: {
+        REALM_PORT: String(ports.server),
+        REALM_DEVTOOLS_PORT: String(ports.cdp),
+        REALM_SERVER_ENTRY: serverEntry,
+        LIVE_USER_DATA: path.join(scratch, "userData"),
+        ...(fakeAgent ? { REALM_ENABLE_FAKE_AGENT: "1" } : {}),
+        ...(rendererUrl ? { ELECTRON_RENDERER_URL: rendererUrl } : {}),
+        ...env,
+      },
+    }),
     stdio: ["ignore", log, log],
   });
   const entry = launched.at(-1);

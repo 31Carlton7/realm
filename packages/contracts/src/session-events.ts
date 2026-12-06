@@ -447,6 +447,9 @@ const P = {
     /** The checkout's tree when the turn settled — the "after" a review diffs against. Nothing
      *  references it, so a `git gc` past `gc.pruneExpire` may collect it; the review then says so. */
     afterTree: z.string(),
+    /** The tree the turn was measured from, when it is not the checkpoint's: a turn that checked out,
+     *  merged or rebased onto commits made before it began is measured with those already applied. */
+    beforeTree: z.string().optional(),
     files: z.array(z.object({
       path: z.string(),
       /** Where a rename came from; null otherwise. */

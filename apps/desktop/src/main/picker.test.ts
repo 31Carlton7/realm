@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PICKER_HOST, PICK_ATTR, PICK_BINDING, STOP_PICKER_JS, pickerScript } from "./browser-agent";
+import { DESIGN_SELECTION_HOST, PICKER_HOST, PICK_ATTR, PICK_BINDING, STOP_PICKER_JS, pickerScript } from "./browser-agent";
 
 /**
  * The user's picker, run as the page runs it — injected into a document and driven with real events.
@@ -237,5 +237,42 @@ describe("nothing left behind", () => {
     document.documentElement.appendChild(another);
     new Function(STOP_PICKER_JS)();
     expect(hosts()).toHaveLength(0);
+  });
+});
+
+describe("the picker in design mode", () => {
+  const armDesign = () => new Function(pickerScript("rgb(76, 141, 255)", true))();
+
+  it("lets an Option-click through to the page and picks nothing", () => {
+    const link = element("link", { x: 0, y: 0, w: 80, h: 20 });
+    armDesign();
+    hover(link);
+    const e = new MouseEvent("click", { clientX: 5, clientY: 5, bubbles: true, cancelable: true, altKey: true });
+    link.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(pageClicks).toBe(1);
+    expect(reports).toEqual([]);
+  });
+
+  it("leaves presses inside its own Ask box alone", () => {
+    armDesign();
+    const ask = document.createElement(DESIGN_SELECTION_HOST);
+    const input = ask.attachShadow({ mode: "open" }).appendChild(document.createElement("textarea"));
+    document.documentElement.appendChild(ask);
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true, composed: true });
+    input.dispatchEvent(down);
+    input.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true }));
+    expect(down.defaultPrevented).toBe(false);
+    expect(reports).toEqual([]);
+    ask.remove();
+  });
+
+  it("still swallows a plain click and picks it", () => {
+    const link = element("link", { x: 0, y: 0, w: 80, h: 20 });
+    armDesign();
+    hover(link);
+    expect(press(link, "click").defaultPrevented).toBe(true);
+    expect(pageClicks).toBe(0);
+    expect(reports).toHaveLength(1);
   });
 });

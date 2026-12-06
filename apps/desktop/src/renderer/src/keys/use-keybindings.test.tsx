@@ -178,6 +178,20 @@ describe("useKeybindings", () => {
     expect(made(api, "createSession")).toBe(true);
   });
 
+  it("⌘W closes the side panel's tab from inside a text field — a document or an address bar holding the caret", async () => {
+    // THE MUTANT: pane.close left on `!inputFocus`, which swallowed the key and closed nothing.
+    const { store } = await mount();
+    const layout: Layout = { type: "split", id: "root", dir: "row", sizes: [50, 50], children: [
+      { type: "leaf", id: "L1", itemId: "A" }, { type: "leaf", id: "P", itemId: "D", tabs: ["D", "W"], owner: "A" }] };
+    act(() => store.setState({ layout, focusedLeafId: "P", items: [item("A", "s1"), item("D", "s1", { kind: "documents", refId: "d", title: "Docs" }), item("W", "s1", { kind: "browser", refId: "w", title: "Page" })] }));
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    key({ key: "w", code: "KeyW", metaKey: true }, input);
+    await waitFor(() => expect(JSON.stringify(store.getState().layout)).not.toContain('"D","W"'));
+    input.remove();
+  });
+
   it("⌘\\ and ⌘⇧\\ split from inside a text field — the caret a split leaves in a prompter", async () => {
     // THE MUTANT: the splits left on `!inputFocus`: the first split hands the new prompter the
     // keyboard, and the second keystroke would do nothing.

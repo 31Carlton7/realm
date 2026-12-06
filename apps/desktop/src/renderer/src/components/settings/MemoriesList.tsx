@@ -5,12 +5,12 @@ import { useApp } from "../../state/store";
 import { MEMORY_CHIPS, memoriesOf, memoryCounts, memoryIcon, shortAge, visibleMemories } from "./memories-model";
 
 /**
- * A profile's memories, as rows: what the profile's memory repo holds, filtered by type and by a search.
+ * A memory repo's memories, as rows: what the profile's (or, given its source, a space's) repo holds, filtered by type and by a search.
  * The header's count and every chip's count come from the array the rows are drawn from. A row opens
  * that memory in the Library's Memory section, where it is read, edited and removed, and "Write memory" opens
  * the same place to write one.
  */
-export function MemoriesList({ profileId }: { profileId: string }) {
+export function MemoriesList({ profileId, sourceId = `realm-repo-profile-${profileId}` }: { profileId: string; sourceId?: string }) {
   const listMemories = useApp((s) => s.memoryLibraryList);
   const openMemoryLibrary = useApp((s) => s.openMemoryLibrary);
   const rev = useApp((s) => s.memoryLibraryRev);
@@ -20,9 +20,9 @@ export function MemoriesList({ profileId }: { profileId: string }) {
   const [query, setQuery] = useState("");
   useEffect(() => {
     let live = true;
-    run(async () => { const list = await listMemories(profileId, { sourceId: `realm-repo-profile-${profileId}` }); if (live) setEntries(list); });
+    run(async () => { const list = await listMemories(profileId, { sourceId }); if (live) setEntries(list); });
     return () => { live = false; };
-  }, [profileId, rev, listMemories, run]);
+  }, [profileId, sourceId, rev, listMemories, run]);
 
   const memories = memoriesOf(entries ?? []);
   const counts = memoryCounts(memories);
