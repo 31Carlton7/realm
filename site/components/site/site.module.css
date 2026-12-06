@@ -48,9 +48,9 @@
   position: fixed; inset: 0 0 auto 0; z-index: 20; height: 64px;
   display: flex; align-items: center; justify-content: space-between; padding: 0 32px;
   color: var(--ink);
-  transition: background-color 200ms var(--ease-fade), box-shadow 200ms var(--ease-fade), backdrop-filter 200ms;
+  transition: background-color 200ms var(--ease-fade), box-shadow 200ms var(--ease-fade);
 }
-.siteHead[data-scrolled] { background: var(--header); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 0.5px 0 var(--line-strong); }
+.siteHead[data-scrolled] { background: var(--ground); box-shadow: 0 0.5px 0 var(--line-strong); }
 .brand { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; font-size: 17px; letter-spacing: -0.02em; }
 .brandMark { width: 22px; height: 26px; flex: none; }
 .ver { font: 500 11px/20px var(--font-mono); letter-spacing: 0; color: var(--ink-2); background: var(--fill-2); padding: 0 6px; border-radius: var(--r-xs); }
@@ -169,7 +169,6 @@
   .siteNav .navChangelog:not([aria-current]) { display: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .siteHead[data-scrolled] { background: var(--ground); backdrop-filter: none; }
   .secondary { backdrop-filter: none; }
 }
 

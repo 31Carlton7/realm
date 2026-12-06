@@ -25,8 +25,8 @@ const MOON = (
 
 /**
  * The header on every page: the mark, the name and the newest version, then the site's links, the
- * light and dark switch, and the download. It is fixed, and takes the header's glass once the page has
- * scrolled under it. The brand and the links are `data-clear` blocks, so the landing page's sky keeps
+ * light and dark switch, and the download. It is fixed, and takes the page's own colour once the page has
+ * scrolled under it, so nothing shows through. The brand and the links are `data-clear` blocks, so the landing page's sky keeps
  * its stars off them.
  */
 export function SiteHead({ current, version }: { current?: Section; version: string }) {
