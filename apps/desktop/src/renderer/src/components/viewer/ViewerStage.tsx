@@ -285,8 +285,8 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
   });
 
   /* Dragging pans a picture bigger than the window: with no tool out, or with Space held. The middle
-     button pans at any zoom and over any tool, fit included. A press that never moved is
-     a click, which on the ground around the picture closes the viewer and on the picture does nothing. */
+     button pans at any zoom and over any tool, fit included. A press that never moved is a click,
+     which on the ground around the picture closes the viewer and on the picture does nothing. */
   const drag = useRef<{ x: number; y: number; from: Point; moved: boolean; middle: boolean } | null>(null);
   const [panning, setPanning] = useState(false);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
