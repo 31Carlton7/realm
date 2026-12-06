@@ -726,10 +726,13 @@ row on `--r-sm`.
 
 A segmented control stands on that ladder twice: its track on `--r-md` and its chosen segment on
 `--r-sm`, the track's corner less the gap between them. There is one segmented control, whatever
-family of markup draws it: a fill track and a RAISED chosen segment, the plain button's edge and lit
-top on a step of its own (the owner, 12-04, on two looks for one control: "I like the 3D design").
-One rule in `controls.css` draws the chosen segment for every family, and a family states only its
-size. A glass segment's corner is a blur, which
+family of markup draws it: a fill track and a SMOOTH chosen segment, one step up the fill ladder
+(`--fill-3`) on the painter's curve, with no ring, lit top or fall. It was raised once, the plain
+button's edge on a step of its own (12-04, "I like the 3D design"), and the owner then asked for the
+selected pills to be smooth (12-05): a rim and a fall round a choice read as one more button in a row
+of them. One rule in `controls.css` draws the chosen segment for every family, and a family states
+only its size. Every other chosen pill (a filter chip that is on, the Library's view switch, the
+viewer's versions, the picker's levels) is the same flat fill. A glass segment's corner is a blur, which
 only its own border box can cut, so there Chromium draws the curve (a `corner-shape` fitted to the
 painter's), and the rim takes the curve along with the radius. With the radius alone the rim traced
 a circle round the squircle, lit unevenly and doubled at each corner, inside a track whose corner
@@ -912,7 +915,9 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   The way INTO such an action is a quiet red word or glyph with no fill (`.danger`), so the filled
   red is seen once, at the moment it counts.
 - One switch, the pill (`.switch`): a white knob on a track that is a fill when off and the accent
-  when on. It sits at the end of its row with the row's label on the left, and it acts at once.
+  when on. It sits at the end of its row with the row's label on the left, and it acts at once. The
+  knob has no ring and no lit top; it keeps the knob's own short fall (`--shadow-knob`), the softest
+  lift there is, because white on the light face's off track is a step too small to read alone.
 - A checkbox and a radio are Realm's own drawing where Realm draws them, never the system's tinted
   with the accent. The radio is a ring that fills with the accent round a white dot at its centre,
   and first run's choices wear it.
@@ -1015,8 +1020,9 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   fill ladder (a bare control takes `--fill-2`), and nothing else changes. It rides the one hover
   timing in `styles/motion.css`. Hover never adds a bevel, an edge or a lift: a text button that
   turned raised under the pointer read as a different control (the owner, 12-04: "the background
-  should just get lighter instead of turning 3D"). The raised edge belongs to a filled button and to
-  a chosen segment. A segment's hover is its ink alone, because its fill is the choice.
+  should just get lighter instead of turning 3D"). The raised edge belongs to a filled button alone;
+  a chosen segment, an on chip and a pressed pill are a fill and nothing round it (12-05). A
+  segment's hover is its ink alone, because its fill is the choice.
 - Hover is a plain semi-transparent lighten, one rung up the ink fill ladder (`--fill-2`, or the next
   rung where the control already rests on it), and nothing else. Never a raised edge, a shadow, a
   border, an outline ring or a change of size: the top strip's buttons, a tab's ×, the device chip

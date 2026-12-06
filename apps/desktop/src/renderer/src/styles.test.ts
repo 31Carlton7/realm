@@ -6136,17 +6136,17 @@ describe("one segmented control", () => {
     return hit[hit.length - 1];
   };
 
-  it("draws every family's segments on one track with one raised lit segment", () => {
+  it("draws every family's segments on one track with one smooth lit segment", () => {
     /* ST-01 put two skins on one track; 12-04 found a flat lit segment (Cursor colour) beside a raised
-       one (Reduce motion) on one page, and kept the raised one. THE MUTANTS: a family's track given
-       its own fill, or a family's lit segment written again in its own file. */
+       one (Reduce motion) on one page, and 12-05 made the one lit segment smooth. THE MUTANTS: a
+       family's track given its own fill, or a family's lit segment written again in its own file. */
     expect(prop(".seg", "background")).toBe(prop(".settings-tabs", "background"));
     expect(prop(".seg", "background")).toBe(prop(".sp-seg", "background"));
     expect(prop(".seg", "border")).toBe("none");
     const LIT = [".seg-opt[data-selected]", ".settings-tabs > .settings-tab[data-selected]", ":is(.sp-seg, .sf-seg) > label[data-on]"];
     for (const sel of LIT) {
       expect(prop(sel, "background"), sel).toBe("var(--seg-chosen)");
-      expect(prop(sel, "box-shadow"), sel).toBe("var(--shadow-control)");
+      expect(prop(sel, "box-shadow"), sel).toBeUndefined();
     }
     const lit = RULES.filter((r) => r.selectors.some((s) => /(?:seg-opt|settings-tab|> label)\[data-(?:selected|on)\]/.test(s) && !s.includes(".page-rail"))
       && /(?:^|;)\s*(?:background|box-shadow):/.test(r.body));
@@ -6598,6 +6598,50 @@ describe("hover", () => {
     // Nothing more specific gives the window's toggles back an edge.
     const trail = RULES.filter((r) => partsOf(r).some((sel) => sel.includes(".window-trail") && sel.includes(".icon-btn")));
     for (const r of trail) expect(r.body).not.toMatch(/box-shadow:\s*(?!none)/);
+  });
+
+  it("lays a chosen segment, an on chip or a pressed pill flat, as a fill with nothing round it", () => {
+    /* Segmented pills, the Settings filter chips and the other chosen pills kept the raised edge after
+       hover went flat: a ring, a lit top and a short fall (the owner, 12-05: "smooth raised pills").
+       THE MUTANT: any one of them given a box-shadow, border or outline back, or a painted ring or lit
+       top under the squircle. */
+    const CHOSEN = [
+      ".seg-opt[data-selected]",
+      ".settings-tabs > .settings-tab[data-selected]",
+      ":is(.sp-seg, .sf-seg) > label[data-on]",
+      ".sp-chip.on",
+      ".mp-seg-opt[aria-pressed=\"true\"]",
+      ".ap-seg > button.on",
+      ".media-viewer-version[data-on]",
+      ".documents-modes button[aria-pressed=\"true\"]",
+      ":is(.libpage, .docs-lib) .library-view > button.on",
+      ".chip-filter[aria-pressed=\"true\"]",
+    ];
+    for (const sel of CHOSEN) {
+      const rules = RULES.filter((r) => partsOf(r).some((part) => part === sel || part.includes(sel)));
+      expect(rules.length, sel).toBeGreaterThan(0);
+      expect(rules.some((r) => /(?:^|;)\s*(?:background|--seg-chosen|--sq-fill): var\(--(?:library-)?fill-[23]\)/.test(`;${r.body}`)), sel).toBe(true);
+      for (const r of rules) {
+        const edges = [...`;${r.body}`.matchAll(EDGE)].filter((m) => m[2]!.trim() !== "none").map((m) => m[1]);
+        expect(edges, `${sel} in ${r.selectors.join(", ")}`).toEqual([]);
+        expect(r.body, sel).not.toMatch(/--sq-(?:ring|light):/);
+      }
+    }
+    // The sweep: no chosen, on or pressed pill anywhere states a raised edge.
+    const RAISED = /var\(--(?:library-)?shadow-control\)|var\(--control-(?:ring|light|drop)\)/;
+    const STATE = /\[data-selected\]|\[data-on\]|\[data-pressed\]|\[aria-pressed="true"\]|\.on(?![\w-])/;
+    const lifted = RULES.flatMap((r) => (RAISED.test(r.body) ? partsOf(r).filter((sel) => STATE.test(sel)) : []));
+    expect(lifted).toEqual([]);
+  });
+
+  it("separates a switch's knob by its own soft fall, with no ring or lit top", () => {
+    // White on the light face's off track is too small a step to read alone, so the knob keeps the
+    // softest lift there is. THE MUTANT: a ring or an inset highlight added to it.
+    const knob = bodiesFor(".switch::after").join(" ");
+    expect(knob).toContain("box-shadow: var(--shadow-knob)");
+    for (const r of RULES.filter((x) => partsOf(x).some((sel) => /\.switch\b.*::after/.test(sel)))) {
+      expect(r.body).not.toMatch(/border(?!-radius)|outline|--shadow-knob-edge|inset/);
+    }
   });
 
   it("does not grow a button under the pointer", () => {

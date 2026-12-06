@@ -30,6 +30,7 @@ on:
           - schedule-mode-live.mjs
           - settings-set-live.mjs
           - sidebar-subagents-cap-live.mjs
+          - smooth-pills-live.mjs
           - subagent-tables-live.mjs
 
 permissions:

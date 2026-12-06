@@ -302,8 +302,7 @@ span.media-viewer-from { align-self: center; }
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .media-viewer-version { --inner: calc(var(--sq-sm) - 3px); white-space: nowrap; display: inline-flex; align-items: center; padding: 0 10px; border: none; background: none; color: var(--ink-2);
   font-size: var(--t-small); line-height: var(--t-small-line); border-radius: var(--inner); corner-shape: superellipse(var(--sq-k)); }
-.media-viewer-version[data-on] { background: var(--canvas); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: var(--shadow-control); }
-:root[data-mode="dark"] .media-viewer-version[data-on] { background: var(--fill-3); }
+.media-viewer-version[data-on] { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); }
 .media-viewer-new-dot { width: 6px; height: 6px; margin-left: 6px; border-radius: var(--r-pill); background: var(--accent); }
 /* A video or a sound keeps the transcript's own player, given the window's width. Resting, so no
    shadow: the raised stack drew a dark halo the size of the window round a clip on the dark face. */
