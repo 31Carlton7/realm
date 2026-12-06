@@ -13,9 +13,12 @@
  *      is left must sit inside the picker's box;
  *   2. the pixels: six frames of the picker with its margin, against one with the effect layers
  *      hidden. Outside the picker's box (and away from the model chip, whose word animates) no pixel
- *      may change.
+ *      may change;
+ *   3. the edge light: the level's fill wears the sheen along its top that gives Max its depth, Ultra
+ *      as well as Max.
  *
- * Shots ({mode}-max.png, {mode}-ultra.png) and results.json go to LIVE_OUT_DIR / LIVE_OUT.
+ * Shots ({mode}-max.png, {mode}-ultra.png, and a close-up of the track in {mode}-max-track.png and
+ * {mode}-ultra-track.png) and results.json go to LIVE_OUT_DIR / LIVE_OUT.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -111,7 +114,7 @@ const stub = () => ev(`(() => { const w = document.createTreeWalker(document.bod
   for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com");
   return true; })()`);
 
-const capture = async (clip) => (await page.send("Page.captureScreenshot", { format: "png", clip: { scale: 1, ...clip } })).data;
+const capture = async (clip, scale = 1) => (await page.send("Page.captureScreenshot", { format: "png", clip: { scale, ...clip } })).data;
 
 const key = async (k, code, vk) => {
   await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
@@ -208,6 +211,11 @@ try {
         const worst = g ? Math.max(...Object.values(g.pastCard)) : null;
         row(`${mode} ${s.level}: what the spark canvas can paint lies inside the picker's box`, !!g && worst <= 0.5, g && { worstPx: worst, ...g });
 
+        const sheen = await ev(`(() => { const layer = document.querySelector(".mp-run .track .l-${s.file}"), a = layer && getComputedStyle(layer, "::after");
+          return a && { content: a.content, top: a.top, height: a.height, background: a.backgroundImage, layerOpacity: getComputedStyle(layer).opacity }; })()`);
+        row(`${mode} ${s.level}: the fill wears the sheen along its top`,
+          !!sheen && sheen.content !== "none" && sheen.top === "2px" && sheen.height === "5px" && sheen.background.includes("gradient") && sheen.layerOpacity === "1", sheen);
+
         const card = await rectOf(`document.querySelector(".model-picker")`), chip = await rectOf(CHIP);
         const clip = around(union(card, chip), MARGIN);
         await stub();
@@ -215,6 +223,9 @@ try {
         for (let i = 0; i < 6; i++) { frames.push(await capture(clip)); await sleep(120); }
         fs.writeFileSync(path.join(OUT, `${mode}-${s.file}.png`), Buffer.from(frames[0], "base64"));
         console.log(`SHOT ${mode}-${s.file}.png`);
+        const track = around(await rectOf(`document.querySelector(".mp-run .track")`), 16);
+        fs.writeFileSync(path.join(OUT, `${mode}-${s.file}-track.png`), Buffer.from(await capture(track, 2), "base64"));
+        console.log(`SHOT ${mode}-${s.file}-track.png`);
         await ev(HIDE_FX);
         await sleep(200);
         const still = decodePng(Buffer.from(await capture(clip), "base64"));
