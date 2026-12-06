@@ -23,5 +23,13 @@ export const site = {
   },
 } as const
 
+/** What a link to the site says about it. A page that adds to this (a video, say) repeats it, since a page's Open Graph block replaces the layout's whole. */
+export const siteOpenGraph = {
+  type: "website",
+  siteName: site.name,
+  title: `${site.name}: ${site.headline}`,
+  description: site.description,
+} as const
+
 /** Where the download button lands when GitHub cannot be asked for the current release. */
 export const releasesUrl = `${site.repo}/releases`

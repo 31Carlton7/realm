@@ -5,11 +5,19 @@ import b from "@/components/blog/blog.module.css"
 import { BackLink } from "@/components/changelog/Contents"
 import { Subpage } from "@/components/landing/Subpage"
 import u from "@/components/site/site.module.css"
+import { doorwayVideo } from "@/lib/og/doorway"
 import { shotCorner } from "@/lib/pictures"
+import { siteOpenGraph } from "@/lib/site"
 
+const TITLE = "Realm 3 tour"
+const DESCRIPTION = "A short video of what is new in Realm 3."
+
+// The card is the picture beside this file, and its loop is og:video. That loop is the card's own, eight
+// silent seconds, not the tour: a link preview may fetch only a few megabytes.
 export const metadata: Metadata = {
-  title: "Realm 3 tour",
-  description: "A short video of what is new in Realm 3.",
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: { ...siteOpenGraph, title: TITLE, description: DESCRIPTION, url: "/tour/3-0-3", videos: [doorwayVideo("tour")] },
 }
 
 /**

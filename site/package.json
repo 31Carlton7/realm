@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit && node scripts/check-contrast.mjs",
     "capture:product": "node scripts/capture-product.mjs",
     "capture:share": "node scripts/capture-share-images.mjs",
+    "capture:cards": "node scripts/share-cards.mjs",
     "capture:encode": "node scripts/encode-product.mjs"
   },
   "dependencies": {

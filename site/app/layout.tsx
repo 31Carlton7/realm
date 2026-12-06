@@ -4,7 +4,7 @@ import { Inter, JetBrains_Mono } from "next/font/google"
 import { Passage } from "@/components/passage/Passage"
 import { PointerLight } from "@/components/PointerLight"
 import { SET_MODE } from "@/components/site/mode"
-import { site } from "@/lib/site"
+import { site, siteOpenGraph } from "@/lib/site"
 
 import "./globals.css"
 
@@ -21,12 +21,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(`https://${site.domain}`),
   title: { default: `${site.name}: ${site.headline}`, template: `%s · ${site.name}` },
   description: site.description,
-  openGraph: {
-    type: "website",
-    siteName: site.name,
-    title: `${site.name}: ${site.headline}`,
-    description: site.description,
-  },
+  openGraph: siteOpenGraph,
   twitter: { card: "summary_large_image", title: site.name, description: site.description },
   // Drawn by scripts/render-icons.mjs. The one-colour mark follows the browser's colour scheme;
   // app/favicon.ico, added by file name, is the fallback for browsers that do not read SVG.
