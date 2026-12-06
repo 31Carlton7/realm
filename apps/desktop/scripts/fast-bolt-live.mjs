@@ -109,6 +109,8 @@ try {
   await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
   await emulate();
 
+  // The harness has said the default model can run fast mode, so the picker's row is lit, not refused.
+  await api.call("settings.set", { key: "models.fastSupport", value: { "claude:": true } });
   const [space] = await api.call("spaces.list", {});
   await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: TITLE, permissionMode: "default" });
   const mine = async () => (await api.call("sessions.listAllFull", { profileId: null })).find((s) => s.title === TITLE);
@@ -130,7 +132,7 @@ try {
     row(`${mode}: the chip's bolt carries no animation and looks the same across 1.5 s`, chip.animation === "none" && chip.distinct === 1, chip);
 
     await ev(`(document.querySelector('.composer button[aria-label="Model"]').click(), true)`);
-    await until(() => ev(`!!document.querySelector(${JSON.stringify(PICK_BOLT)})`), 5_000, "the bolt in the picker");
+    await until(() => ev(`!!document.querySelector(${JSON.stringify(PICK_BOLT)})`), 5_000, "the bolt in the picker").catch(async (err) => { await app.screenshot(path.join(OUT, "picker-failure.png")).catch(() => {}); throw err; });
     await sleep(900); // the opening and the switch-on moment have run out
     const pickBox = () => rectOf(`document.querySelector(".model-picker")`);
     await shot(`${mode}-picker-1.png`, await pickBox(), 8);
