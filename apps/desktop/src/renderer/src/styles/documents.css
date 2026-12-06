@@ -165,8 +165,8 @@ span.documents-name:hover { background: none; }
 .docs-lib .lib-bar { min-height: 48px; flex: none; display: flex; align-items: center; column-gap: 4px; padding: 0 10px 0 8px; }
 .docs-lib .lib-nav { flex: none; display: flex; gap: 2px; }
 .docs-lib .lib-crumb { flex: 0 1 auto; min-width: 48px; display: flex; align-items: center; gap: 2px; overflow: hidden; }
-.docs-lib .lib-crumb .step { flex: 0 10 auto; min-width: 0; display: flex; align-items: center; gap: 2px; color: var(--library-ink-3); }
-.docs-lib .lib-crumb .step:last-child { flex-shrink: 1; min-width: 32px; }
+.docs-lib .lib-crumb .step { flex: 0 100000 auto; min-width: 32px; display: flex; align-items: center; gap: 2px; color: var(--library-ink-3); }
+.docs-lib .lib-crumb .step:last-child { flex-shrink: 1; }
 .docs-lib .lib-crumb .step > svg { flex: none; }
 .docs-lib .lib-crumb .seg {
   flex: 0 1 auto; min-width: 0; height: var(--h-sm); padding: calc((var(--h-sm) - var(--t-body-line)) / 2) 6px; box-sizing: border-box; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -175,7 +175,9 @@ span.documents-name:hover { background: none; }
 }
 .docs-lib .lib-crumb button.seg:hover { background-color: var(--library-fill-2); color: var(--library-ink); transition-duration: 0s; }
 .docs-lib .lib-crumb button.seg:focus-visible { outline: var(--library-outline-focus); outline-offset: 2px; }
-.docs-lib .lib-crumb > button.seg { flex-shrink: 10; min-width: 24px; }
+/* Flex shrinks every item in proportion, so the ancestors' factor is large enough that the folder
+   shown loses nothing while they have anything left to give. */
+.docs-lib .lib-crumb > button.seg { flex-shrink: 100000; min-width: 24px; }
 .docs-lib .lib-crumb .seg[aria-current="page"] { font-weight: var(--t-weight-medium); color: var(--library-ink); }
 .docs-lib .lib-bar .meta { flex: none; padding-left: 2px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* The minimum is the magnifier and the two buttons, stated because the input's own intrinsic width
