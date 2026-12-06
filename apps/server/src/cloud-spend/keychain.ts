@@ -11,7 +11,6 @@ export const KEYCHAIN_SERVICE = { gcp: "realm-cloud-gcp", aws: "realm-cloud-aws"
 
 export type KeychainItem = { account: string; comment: string | null; secret: string };
 
-/** The Keychain item of a cloud account Realm stores. */
 export const cloudAccountKeychainService = (provider: keyof typeof KEYCHAIN_SERVICE, accountId: string) => `${KEYCHAIN_SERVICE[provider]}-${accountId}`;
 
 /** Runs `cmd`, writing `input` to its stdin when given. */

@@ -13,8 +13,8 @@ import { cliEnv, type CliEnv, type CliEnvOf } from "./cli-env";
 import { gcloudIn, gcpActiveAccount, GcpProvider, type Gcloud } from "./gcp";
 import type { CloudProvider } from "./provider";
 
-export const CLOUD_ACCOUNTS_KEY = "cloud.accounts";
-export const CLOUD_DEFAULT_ACCOUNTS_KEY = "cloud.defaultAccounts";
+const CLOUD_ACCOUNTS_KEY = "cloud.accounts";
+const CLOUD_DEFAULT_ACCOUNTS_KEY = "cloud.defaultAccounts";
 
 type Provider = CloudStoredAccount["provider"];
 type Settings = { get(key: string): unknown; set(key: string, value: unknown): void };
