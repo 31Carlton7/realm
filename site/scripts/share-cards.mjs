@@ -13,7 +13,7 @@
  * The picture is scripts/share-cards.html, a WebGL2 shader, drawn in headless Chrome as
  * scripts/capture-share-images.mjs draws the skies and for the same reason. Frames go straight into
  * ffmpeg, which has to be on the PATH; none is written to disk. A JPEG rather than a PNG because the
- * picture is a photograph's worth of grain and gradient: 250 KB against 1.5 MB.
+ * picture is a photograph's worth of grain and gradient: about 220 KB against 1.5 MB.
  */
 import { spawn } from "node:child_process"
 import fs from "node:fs"
