@@ -30,6 +30,7 @@ on:
           - effort-sparks-live.mjs
           - flat-controls-live.mjs
           - header-prompter-live.mjs
+          - library-first-grid-live.mjs
           - hover-audit-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
