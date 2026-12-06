@@ -6,10 +6,11 @@
  *
  * Boots the built app quietly on a scratch home with the scripted agent standing in for Claude, and in
  * light and dark captures each surface that carries controls: first run's agent step, the prompter, the
- * model picker, the side pane's tab strip, the browser's new tab, the Library's
- * search and a grid tile's button, Connections, What's new and the terminal view. Beside each capture
- * a row reads the computed style of the controls on it: a control passes when its box-shadow has no
- * inset light and no fall and it has no backdrop filter. Rows go to results.json and the PNGs beside
+ * model picker, the side pane's tab strip, a reply's file cards, the Documents tab with its row of
+ * open files, the browser's new tab, the Library's search and a grid tile's button, Connections,
+ * What's new and the terminal view. Beside each capture a row reads the computed style of the
+ * controls on it: a control passes when its box-shadow has no inset light and no fall and it has no
+ * backdrop filter. The Documents strip and its row are also read for an opaque ground. Rows go to results.json and the PNGs beside
  * it, in LIVE_OUT_DIR / LIVE_OUT.
  */
 import fs from "node:fs";
@@ -55,14 +56,17 @@ function rpc(port, token) {
 }
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-flat-controls-script-"));
-const script = path.join(scratch, "script.json");
-fs.writeFileSync(script, JSON.stringify([
-  { on: "Plan the search migration", emit: [{ kind: "text", text: "Three steps: copy the rows into SQLite, run both stores side by side, then switch reads over." }] },
-]));
 const files = path.join(scratch, "files");
 fs.mkdirSync(files);
 fs.writeFileSync(path.join(files, "migration-notes.md"), "# Migration notes\n\nCopy titles first, then bodies.\n");
 fs.writeFileSync(path.join(files, "row-counts.csv"), "table,rows\ntitles,1200\nbodies,1180\n");
+// One blue pixel, so a card has a picture thumbnail to draw (the lit edge was on the thumbnail).
+fs.writeFileSync(path.join(files, "schema-sketch.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+const script = path.join(scratch, "script.json");
+const cards = ["row-counts.csv", "schema-sketch.png"].map((f) => path.join(files, f)).join("\n");
+fs.writeFileSync(script, JSON.stringify([
+  { on: "Plan the search migration", emit: [{ kind: "text", text: `Three steps: copy the rows into SQLite, run both stores side by side, then switch reads over.\n\n\`\`\`realm-file\n${cards}\n\`\`\`\n` }] },
+]));
 
 const app = await launchLiveApp({
   name: "flat-controls", inspect: true, timeoutMs: 60_000,
@@ -123,6 +127,11 @@ const controlsIn = (scope, sel) => ev(`(() => {
     return { control: (e.getAttribute("aria-label") || e.textContent.trim().slice(0, 24) || e.className.toString().slice(0, 40)), cls: e.className.toString().slice(0, 60), boxShadow: shadow.slice(0, 160), backdropFilter: blur, flat: glassy.length === 0 && blur === "none" };
   });
 })()`);
+
+/** The alpha of the ground an element computes: 1 is a surface the window cannot show through. */
+const groundAlpha = (expr) => ev(`(() => { const e = ${expr}; if (!e) return null; const c = getComputedStyle(e).backgroundColor;
+  const m = /\\/\\s*([\\d.]+)(%?)\\s*\\)$/.exec(c) ?? /^rgba\\([^,]+,[^,]+,[^,]+,\\s*([\\d.]+)()\\)$/.exec(c);
+  return { backgroundColor: c, alpha: c === "transparent" ? 0 : m ? Number(m[1]) / (m[2] ? 100 : 1) : 1 }; })()`);
 
 async function judge(mode, label, scope, sel) {
   const found = await controlsIn(scope, sel);
@@ -230,6 +239,48 @@ try {
       await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
       await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
       await until(() => ev(`!document.querySelector(".model-picker")`), 5_000, "the picker closed");
+    });
+  }
+
+  // ── A reply's file cards, and the Documents tab they open into, with its row of open files ──
+  const CARDS = inSession(".fcs");
+  const DOCS = `${SIDE}?.querySelector(".pane-slot:not([hidden]) .documents-pane")`;
+  const docsUp = await (async () => {
+    await until(() => ev(`!!(${CARDS})?.querySelector(".fc")`), 20_000, "the reply's file cards");
+    await ev(`(() => { [...(${CARDS}).querySelectorAll(".fc")].find((c) => c.textContent.includes("row-counts"))?.click(); return true; })()`);
+    await until(() => ev(`!!${DOCS}?.querySelector(".documents-tab:not(.documents-home-tab)")`), 20_000, "the file open in the Documents tab");
+    await sleep(800);
+    return true;
+  })().catch(async (err) => { row("a reply's file card opens its file in the Documents tab", false, String(err?.stack ?? err)); await shot("failure-documents.png").catch(() => {}); return false; });
+  for (const mode of docsUp ? ["light", "dark"] : []) {
+    await theme(api, mode);
+
+    await surface(`${mode} file cards`, async () => {
+      const box = await rectOf(CARDS);
+      await shot(`${mode}-file-cards.png`, around(box, 12));
+      const thumb = await ev(`!!(${CARDS}).querySelector(".ft.thumb")`);
+      row(`${mode}: a reply's picture card draws its thumbnail`, thumb, { thumb });
+      await judge(mode, "a reply's file cards and their thumbnails", CARDS, ".fc, .fc .ft");
+      const clear = await forceHover(`(${CARDS}).querySelector(".fc")`);
+      await shot(`${mode}-file-cards-hover.png`, around(box, 12));
+      await judge(mode, "a file card under the pointer", CARDS, ".fc, .fc .ft");
+      await clear();
+    });
+
+    await surface(`${mode} documents tabs`, async () => {
+      const bar = await rectOf(`${SIDE}?.querySelector(":scope > .panel-bar")`);
+      const tabs = await rectOf(`${DOCS}?.querySelector(".documents-tabs")`);
+      await shot(`${mode}-documents-tabs.png`, around({ x: bar.x, y: bar.y, width: bar.width, height: tabs.y + tabs.height - bar.y }, 0));
+      for (const [label, expr] of [["the strip over the Documents tab", `${SIDE}?.querySelector(":scope > .panel-bar")`], ["the row of open files", `${DOCS}?.querySelector(".documents-tabs")`]]) {
+        const ground = await groundAlpha(expr);
+        row(`${mode}: ${label} stands on an opaque ground`, ground?.alpha === 1, ground);
+      }
+      await judge(mode, "the Documents strip's tabs and buttons", `${SIDE}?.querySelector(":scope > .panel-bar")`, ".pane-tab, button");
+      await judge(mode, "the row of open files", `${DOCS}?.querySelector(".documents-tabs")`, ".documents-tab, button");
+      const clear = await forceHover(`${DOCS}?.querySelector(".documents-tab:not([data-active])")`);
+      await shot(`${mode}-documents-tabs-hover.png`, around({ x: bar.x, y: bar.y, width: bar.width, height: tabs.y + tabs.height - bar.y }, 0));
+      await judge(mode, "a file's tab under the pointer", `${DOCS}?.querySelector(".documents-tabs")`, ".documents-tab");
+      await clear();
     });
   }
 

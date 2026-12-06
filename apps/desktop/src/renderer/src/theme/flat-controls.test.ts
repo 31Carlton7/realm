@@ -79,18 +79,13 @@ function treatments({ body }: Rule): string[] {
   return [...new Set(out)];
 }
 
-/** Each owning slice removes its file from here as it flattens its own controls. */
-const NOT_YET = new Set([
-  "space-profile-pages.css", // slice G2
-  "settings-pages.css", // slice G2
-  "documents.css", // D2b
-  "media.css", // D2b
-]);
 
 /** Things whose names read as controls but which keep their treatment on purpose, each with why. */
 const KEPT = new Map<string, string>([
   [".switch::after", "a switch's knob keeps its short fall: white on the light off track is too small a step alone (design.md, Controls)"],
   [".mp-switch-pill::after", "the model picker's switch knob, for the same reason"],
+  ['.slider-row input[type="range"]::-webkit-slider-thumb', "a slider's knob, white on its track like a switch's, for the same reason"],
+  ['.sp-appearance .sp-set .slider-row input[type="range"]::-webkit-slider-thumb', "the same slider knob on the Appearance page"],
   [".sess-pill", "the session's status pill reports and takes no click; it shares the prompter's lift (design.md, Elevation)"],
   [".deferred-prompt-pill", "the queued messages tray over the prompter, a surface rather than a control"],
   [".composer-wait .deferred-prompt-pill", "the same tray, blurred like the sub-agent wait beside it"],
@@ -107,9 +102,17 @@ describe("flat controls", () => {
 
   it("gives no control a blur, a gradient border, an inner highlight or a fall", () => {
     const glassy = RULES
-      .filter((rule) => !NOT_YET.has(rule.file) && !KEPT.has(rule.selector) && isControl(rule.selector))
+      .filter((rule) => !KEPT.has(rule.selector) && isControl(rule.selector))
       .flatMap((rule) => treatments(rule).map((what) => `${rule.file}: ${rule.selector} has ${what}`));
     expect(glassy).toEqual([]);
+  });
+
+  it("gives a file card and its thumbnail a flat fill with no lit edge", () => {
+    // THE MUTANT: the thumbnail's `inset 0 0 0 0.5px rgb(255 255 255 / 0.12)` rim back in dark.
+    const cards = RULES.filter((rule) => rule.file === "file-cards.css" && /(^|[\s:])\.fc(?![\w-])/.test(rule.selector));
+    expect(cards.length).toBeGreaterThan(0);
+    expect(cards.flatMap((rule) => decl(rule.body, "box-shadow").map((v) => `${rule.selector}: ${v}`))).toEqual([]);
+    expect(cards.flatMap((rule) => treatments(rule).map((what) => `${rule.selector} has ${what}`))).toEqual([]);
   });
 
   it("keeps the control bevel tokens flat in both faces", () => {

@@ -127,6 +127,11 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel[data-window-top] > .panel-bar { height: calc(var(--frame-top) + var(--frame-border)); padding-bottom: var(--frame-border); }
 .panel[data-tabbed] > .panel-bar { padding-inline: 10px 8px; }
 .panel[data-tabbed]:not([data-window-top]) > .panel-bar { height: 44px; background: var(--tabs-ground); border-bottom: var(--frame-border) solid var(--line); }
+/* Nothing is see-through for now (12-05), so the panel showing Documents stands its strip and the
+   open files' row under it on the chrome's solid end, as the frame's rim does, rather than on a ground
+   the sliders thin to the desktop. */
+.panel:has(.pane-slot:not([hidden]) .documents-pane) { --tabs-ground: var(--page); }
+.panel:has(.pane-slot:not([hidden]) .documents-pane) > .panel-bar { background: var(--tabs-ground); }
 .panel-bar :is(.pane-tab, .documents-tab) { -webkit-app-region: no-drag; }
 /* Where one pane's strip meets the next in the title row, a short hairline at the seam, the height of
    a tab's label: the line between the sheets starts at the rim, and the row above it is one ground. */

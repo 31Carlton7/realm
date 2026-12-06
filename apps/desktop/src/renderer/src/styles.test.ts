@@ -1437,10 +1437,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     /* What's new's scrim blurs the session behind it by 3px, as the approved 56 mockup draws it. */
     const whatsNewScrim = (sel: string) => sel === ".sheet-backdrop.wn-backdrop";
     const library = new Set([
-      ".sp-opt .pv .ui",
       ".library-items .ft.thumb .play", ".library-items .gi .glass-more",
       ".library-items .pv .play", ".library-items .pv .dur",
-      ".sf-search-field", ".sf-search-action",
       // 31-documents-pane: the PDF's page and zoom bar floats over the pages as a glass bar.
       ".pdf-glassbar",
       // The glass bar over a device's picture while its touch and keyboard connect (approved mockup 33).
@@ -3377,10 +3375,11 @@ describe("the side panel's surfaces", () => {
   it("stands the tab strip on the window's chrome ground, so it wears the theme's hue in both faces", () => {
     /* The strip's ground was `transparent` in dark: with the panes see-through it was the bare system
        material, grey under every theme (reported 12-04, on Catppuccin with the panes at 0). THE
-       mutants: a transparent or neutral-fill strip again, in either face. */
+       mutants: a transparent or neutral-fill strip again, in either face. The panel showing Documents
+       takes the chrome's solid end, the theme's own page, while nothing is see-through (12-05). */
     const grounds = RULES.filter((r) => r.body.includes("--tabs-ground:")).map((r) => r.body);
     expect(grounds.length).toBeGreaterThan(0);
-    for (const body of grounds) expect(body).toContain("--tabs-ground: var(--chrome-ground)");
+    for (const body of grounds) expect(body).toMatch(/--tabs-ground: var\(--(chrome-ground|page)\)/);
   });
 
   it("rings a painted tab on the curve it is painted with, never round its square box", () => {
@@ -4013,8 +4012,6 @@ describe("light mode", () => {
     [":is(.library-sidebar, .library-items, .library-search-menu)", "approved paper, ink on previews, and media overlays"],
     [':root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu)', "Library’s approved dark control edge"],
     [".sf-skillspage", "the profile Skills search’s glass highlight (mockup 03)"],
-    [".sf-search-field", "the search field’s glass highlight"],
-    [".sf-search-action", "the search button’s glass highlight"],
     /* A switch knob is white in both modes, the way it is on every platform that has one. It used to
        take `--fill-1`, which flips — so in dark mode the OFF state was a dark dot on a light track,
        backwards from every switch a person has ever used, and the ON state was a dark dot on the
