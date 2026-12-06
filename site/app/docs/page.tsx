@@ -3,7 +3,8 @@ import type { Route } from "next"
 import Link from "next/link"
 
 import { ArrowIcon } from "@/components/icons"
-import { Screen } from "@/components/realms/Screen"
+import d from "@/components/docs/docs.module.css"
+import u from "@/components/site/site.module.css"
 import { DOCS_SUMMARY } from "@/content/docs"
 import { docs, groups, plainText } from "@/lib/docs"
 import { partImage, sceneImage } from "@/lib/pictures"
@@ -33,11 +34,12 @@ export default function DocsHome() {
   const first = docs[0]
   // A phone gets a capture laid out at a phone's width, never the window drawn at a third of its size.
   const turn = partImage("turn-phone")
+  const windowImage = sceneImage("workspace")
   return (
     <div className="max-w-[60rem]">
       <header>
-        <h1 className="text-[clamp(2.5rem,4.4vw,3.5rem)] leading-[1] font-[500] tracking-[-0.045em] text-ink">Docs</h1>
-        <p className="mt-5 max-w-[40rem] text-[18px] leading-[1.6] text-pretty text-ink-2">{DOCS_SUMMARY}</p>
+        <h1 className={u.display}>Docs</h1>
+        <p className={`${u.lede} mt-[18px] max-w-[40rem]`}>{DOCS_SUMMARY}</p>
         {first ? (
           <p className="mt-6 text-[16px] text-ink-2">
             New to Realm?{" "}
@@ -53,17 +55,34 @@ export default function DocsHome() {
         <h2 id="window-title" className="sr-only">
           The window
         </h2>
-        <Screen
-          kind="window"
-          image={sceneImage("workspace")}
-          alt="Realm's window. On the left, the rail of icons with a tile for each space, and the sidebar with two sessions under Needs you and the Dashboard space's teammates and sessions under them. In the middle, a session that fixed a crash, with a card for the two code files it changed. On the right, the side panel with the file its answer named, open at that line."
-          caption="A session that fixed a crash, beside the file its answer named."
-          phone={turn ? { image: turn, caption: "A session's turn: the work in one row, the answer, and the two files it edited." } : undefined}
-          zoom={1}
-          priority
-          sizes="(min-width: 1024px) 960px, 100vw"
-        />
-        <dl className="mt-20 grid gap-x-10 gap-y-6 sm:grid-cols-2">
+        <figure className={d.window}>
+          <div className={`${u.shot} ${u.sqLg}`}>
+            <picture>
+              {turn ? <source media="(max-width: 639px)" srcSet={turn.src} width={turn.width} height={turn.height} /> : null}
+              <img
+                src={windowImage.src}
+                srcSet={windowImage.srcSet}
+                sizes="(min-width: 1024px) 960px, 100vw"
+                width={windowImage.width}
+                height={windowImage.height}
+                alt="Realm's window. On the left, the rail of icons with a tile for each space, and the sidebar with two sessions under Needs you and the Dashboard space's teammates and sessions under them. In the middle, a session that fixed a crash, with a card for the two code files it changed. On the right, the side panel with the file its answer named, open at that line."
+                fetchPriority="high"
+                decoding="async"
+              />
+            </picture>
+          </div>
+          <figcaption className={u.meta}>
+            {turn ? (
+              <>
+                <span className="max-sm:hidden">A session that fixed a crash, beside the file its answer named.</span>
+                <span className="sm:hidden">A session's turn: the work in one row, the answer, and the two files it edited.</span>
+              </>
+            ) : (
+              "A session that fixed a crash, beside the file its answer named."
+            )}
+          </figcaption>
+        </figure>
+        <dl className="mt-12 grid gap-x-10 gap-y-6 sm:grid-cols-2">
           {REGIONS.map((region) => (
             <div key={region.name}>
               <dt className="text-[15px] font-[500] text-ink">{region.name}</dt>
@@ -76,7 +95,7 @@ export default function DocsHome() {
       <div className="mt-20 space-y-14">
         {groups.map((group) => (
           <section key={group.title} aria-labelledby={`group-${group.pages[0]?.slug}`}>
-            <h2 id={`group-${group.pages[0]?.slug}`} className="text-[1.375rem] leading-[1.3] font-[500] tracking-[-0.022em] text-ink">
+            <h2 id={`group-${group.pages[0]?.slug}`} className={u.h3}>
               {group.title}
             </h2>
             <ul className="mt-5 grid gap-3 sm:grid-cols-2">

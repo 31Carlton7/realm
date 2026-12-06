@@ -175,6 +175,8 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
 const report = []
 await send("Page.enable")
 await send("Runtime.enable")
+// The sky, and so its stars, is the dark landing page's; the light one stands on plain ground.
+await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] })
 for (const { w, h, mobile } of WIDTHS) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: DPR, mobile: !!mobile })
   await send("Page.navigate", { url })

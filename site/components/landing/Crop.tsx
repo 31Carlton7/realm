@@ -1,5 +1,3 @@
-import type { CSSProperties } from "react"
-
 import s from "./landing.module.css"
 
 /** A capture shot at 2x (`src`) and scaled to 1x (`src1x`); `w` and `h` are points, its size in the app. */
@@ -12,22 +10,15 @@ export type Picture = { src: string; src1x: string; w: number; h: number }
 export type Shot = Picture & {
   alt: string
   phone?: Picture
-  /** Cut out on the component's own corners, which the file carries as alpha: no frame radius of ours. */
-  cut?: boolean
 }
 
-const srcSet = (p: Picture) => `${p.src1x} ${p.w}w, ${p.src} ${p.w * 2}w`
+export const srcSet = (p: Picture) => `${p.src1x} ${p.w}w, ${p.src} ${p.w * 2}w`
 
-/**
- * Drawn at its size in the app, times the stage's `--scale` (1px a point unless the stage is too
- * narrow), so every crop on a stage shares one scale. `sizes` overrides that width for the browser's
- * pick of file, for a crop the layout sizes itself.
- */
+/** `sizes` overrides the width the browser picks a file for, for a crop the layout sizes itself. */
 export function Crop({ shot, sizes, className }: { shot: Shot; sizes?: { wide: string; phone: string }; className?: string }) {
   const { phone } = shot
-  const style = { "--w": shot.w, "--wp": phone?.w ?? shot.w } as CSSProperties
   return (
-    <picture className={`${s.crop} ${className ?? ""}`} style={style} data-cut={shot.cut || undefined}>
+    <picture className={`${s.crop} ${className ?? ""}`}>
       {phone && (
         <source
           media="(max-width: 720px)"

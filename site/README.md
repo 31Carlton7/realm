@@ -80,8 +80,7 @@ the one surface it is about at the size it has in the app. Re-run it after a cap
 scene, and re-read every caption beside what it rewrote.
 
 The layout (`app/docs/layout.tsx`) is the site's header and footer round a map of every page and the
-page itself; beside a wide page, the changelog's rail (`components/changelog/Rail`) marks the section
-being read. Below 1024px the map folds into one control at the head of the page.
+page itself. Below 1024px the map folds into one control at the head of the page.
 
 ## The blog
 
