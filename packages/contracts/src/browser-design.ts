@@ -30,9 +30,35 @@ export const DesignElementSchema = BrowserInspectionSchema.extend({
 });
 export type DesignElement = z.infer<typeof DesignElementSchema>;
 
-/** The window's own colours, handed to the page so design mode's glass bar matches the app. */
-export const DesignThemeSchema = z.object({ canvas: css, bar: css, ink: css, ink2: css, fill2: css, line: css });
+/** The window's own colours, handed to the page so design mode's glass bar and Ask box match the app. */
+export const DesignThemeSchema = z.object({
+  canvas: css, bar: css, ink: css, ink2: css, ink3: css, fill2: css, line: css,
+  accent: css, accentInk: css, accentTint: css, ask: css, raised: css,
+});
 export type DesignTheme = z.infer<typeof DesignThemeSchema>;
+
+/**
+ * What the Ask box drawn under the selection shows. The text is typed into Realm's own window and only
+ * mirrored onto the page, so a page never holds the field a prompt is written in.
+ */
+export const DesignPrompterSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("ask"), text: z.string().max(32_768), focused: z.boolean() }),
+  z.object({ mode: z.literal("working"), said: z.string().max(32_768), file: z.string().max(300), elapsed: z.string().max(40), model: z.string().max(80) }),
+]);
+export type DesignPrompter = z.infer<typeof DesignPrompterSchema>;
+
+/** A press on the page's Ask box, relayed to the pane. Intents only: what is sent is always the pane's own draft. */
+export const DesignIntentSchema = z.enum(["focus", "send", "main", "stop", "close"]);
+export type DesignIntent = z.infer<typeof DesignIntentSchema>;
+
+/** The inspector's live edits: one property of the selected element, set on the page and nowhere else. */
+export const DesignStyleProperties = ["text", "font-size", "font-weight", "line-height", "color", "background-color", "padding-block", "padding-inline", "border-radius"] as const;
+export const DesignStyleEditSchema = z.object({
+  selector: z.string().min(1).max(PICK_SELECTOR_MAX),
+  property: z.enum(DesignStyleProperties),
+  value: z.string().max(PICK_TEXT_MAX),
+});
+export type DesignStyleEdit = z.infer<typeof DesignStyleEditSchema>;
 
 export const DesignPromptSchema = z.string().trim().min(1).max(32_768);
 export const DesignDirectionSchema = z.enum(["undo", "redo"]);
