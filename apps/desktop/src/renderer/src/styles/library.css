@@ -179,7 +179,7 @@
   background: linear-gradient(to top, rgb(0 0 0 / 0.8), rgb(0 0 0 / 0.55) 55%, transparent);
   opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
 }
-.library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption { opacity: 1; transition-duration: 0s; }
+.library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption { opacity: 1; transition-duration: var(--dur-instant); }
 .library-tile-caption .library-tile-name { -webkit-line-clamp: 2; color: var(--on-media); }
 .library-tile-caption .library-tile-meta { color: color-mix(in srgb, var(--on-media) 80%, transparent); }
 /* A file's own logo (`file-icon.tsx`): an image in its own colours, so it takes no ink from the row it

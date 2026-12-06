@@ -546,6 +546,28 @@ describe("§6 motion table", () => {
     for (const control of ["button", '[role="button"]', '[role^="menuitem"]', ".item-row"]) expect(sel).toContain(control);
   });
 
+  it("a control revealed by hovering its parent appears on the frame the pointer arrives", () => {
+    const instant = (selector: string) =>
+      RULES.some((r) => r.selectors.includes(selector) && /(^|;)\s*transition-duration: var\(--dur-instant\)/.test(r.body));
+    const reveals = [
+      ".pane-tab:hover .pane-tab-close",
+      ".skill-row:hover .skill-more",
+      ".msg-teammate-row:hover .msg-user-at",
+      ".msg-user-row:hover .msg-user-at",
+      ".composer-queue-item:is(:hover, :focus-within) .queue-grip",
+      ".composer-queue-item:is(:hover, :focus-within) .queue-steps",
+      ".attach-tile:hover .attach-tip",
+      ".attach-tile:hover .attach-remove",
+      ".composer-goal:hover .composer-goal-actions",
+      ".plan-card:hover .plan-actions",
+      ".library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption",
+    ];
+    for (const selector of reveals) expect(instant(selector), selector).toBe(true);
+    // A tab is a div, not a button, so the hovered-control list has to name it for its own fill.
+    const list = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.includes(":is(:hover, :active, [data-press-tracking])")));
+    expect(list!.selectors.join(", ")).toContain(".pane-tab");
+  });
+
   it("draws nothing of a folded sidebar once its slide has run (TN-02)", () => {
     // THE MUTANT: Search and New session left standing under the traffic lights at x −16 and 14.
     const folded = bodiesFor(".sidebar[data-collapsed] .sidebar-slide").join(" ");
