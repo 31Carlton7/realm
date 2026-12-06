@@ -1,12 +1,10 @@
-/* The landing page. The hero is round three's: centred copy over the WebGL sky and a new session from
-   the app. Past it, the sections are the 3.0 design's (realm-3-0-design/site/home/home.css): panels on
+/* The landing page. The hero is the 3.0 design's Worlds hero: centred copy over a turning row of
+   spaces. Past it, the sections are the 3.0 design's (realm-3-0-design/site/home/home.css): panels on
    ground, features with their capture beside the words, the comparison, the cover gallery and the
    download. The page follows the reader's light or dark; its colours are the tokens in app/globals.css,
    and each capture is shown in the mode it was taken in (.forLight, .forDark). */
 
 .page {
-  --navy: #03060f;
-  --hero-ground: var(--ground);
   --lift:
     0 1px 2px oklch(0 0 0 / 0.08),
     0 18px 40px -14px oklch(0.3 0.04 265 / 0.22),
@@ -18,7 +16,6 @@
 }
 
 :global([data-mode="dark"]) .page {
-  --hero-ground: var(--navy);
   --lift:
     0 1px 2px oklch(0 0 0 / 0.3),
     0 18px 40px -14px oklch(0.04 0.03 265 / 0.7),
@@ -38,127 +35,138 @@
   pointer-events: none;
 }
 
-/* The sky is the dark hero's. In light the hero stands on the page's own ground, as the design's light
-   home page does, with the new session's picture as its one colour. */
-:global([data-mode="light"]) .hero .sky { display: none; }
-
-/* ---- Hero ---- */
+/* ---- Hero: the 3.0 design's Worlds hero (hero-2-worlds, and its place in home/home.css) ---- */
 
 /* Above every section after it, so the fixed header it holds stays on top as the page scrolls. */
 .hero {
   position: relative;
   z-index: 21;
+  height: 100vh;
+  min-height: 720px;
+  max-height: 1100px;
   overflow: hidden;
   isolation: isolate;
-  padding-top: 64px;
-  background: var(--hero-ground);
 }
 
-/* The sky's navy settles into the page's ground under the session. */
-.hero::after {
-  content: "";
+.scene {
   position: absolute;
-  inset: auto 0 0;
-  z-index: 1;
-  height: 200px;
-  background: linear-gradient(transparent, var(--ground));
-  pointer-events: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: -1;
 }
+.scene[data-failed] { display: none; }
 
 .heroCopy {
-  position: relative;
+  position: absolute;
   z-index: 2;
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 0 28px 48px;
-  min-height: calc(max(100svh, 760px) - 64px - 290px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  left: 50%;
+  top: 132px;
+  width: min(880px, 90vw);
+  transform: translateX(-50%);
   text-align: center;
-}
-
-.h1 {
-  max-width: 14ch;
-  font-weight: 600;
-  font-size: clamp(44px, 5vw, 72px);
-  line-height: 1.05;
-  letter-spacing: -0.045em;
-  text-wrap: balance;
 }
 
 .lede {
   max-width: 30em;
-  margin-top: 20px;
-  font-size: 20px;
-  line-height: 28px;
-  letter-spacing: -0.015em;
-  color: var(--ink-2);
-  text-wrap: balance;
+  margin: 20px auto 0;
 }
 
 .actions {
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
   margin-top: 32px;
 }
 
-.micro {
-  margin-top: 18px;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--ink-3);
-  text-wrap: balance;
+.heroFallback {
+  display: none;
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  right: 5%;
+  width: min(48%, 800px);
+  transform: translateY(-50%);
+}
+.scene[data-failed] + .heroFallback { display: block; }
+.heroFallback img { border-radius: var(--r-xl); }
+
+.worldLabels { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.worldLabels :global(span) {
+  position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 8px;
+  font: 500 14px/20px var(--font-sans); color: var(--ink-2); white-space: nowrap; will-change: transform, opacity;
+  transition: color 300ms var(--ease-fade);
+}
+.worldLabels :global(span.on) { color: var(--ink); }
+.worldLabels :global(i) { width: 18px; height: 18px; border-radius: 6px; box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.35); }
+
+/* The reveals: the title word by word, then the rest fading up (Worlds.tsx marks the hero). */
+.hero[data-anim] [data-reveal] { opacity: 0; transform: translateY(18px) scale(0.988); }
+.hero[data-in] [data-reveal] { opacity: 1; transform: none; transition: opacity var(--dur-reveal) var(--ease-fade), transform 900ms var(--ease-swift); transition-delay: calc(var(--i, 0) * 70ms); }
+.hero[data-anim] .w { display: inline-block; opacity: 0; transform: translateY(0.12em); }
+.hero[data-in] .w { opacity: 1; transform: none; transition: opacity 360ms var(--ease-fade), transform 560ms var(--ease-swift); transition-delay: calc(var(--wi) * 35ms); }
+
+@media (min-width: 981px) {
+  .heroWorlds .heroCopy { top: 94px; }
+  .heroWorlds:has(.scene[data-failed]) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 36px;
+    padding-top: 64px;
+  }
+  .heroWorlds .scene[data-failed] ~ .heroCopy {
+    position: relative;
+    order: -1;
+    inset: auto;
+    transform: none;
+  }
+  .heroWorlds .scene[data-failed] + .heroFallback {
+    position: relative;
+    inset: auto;
+    width: min(54%, 680px);
+    transform: none;
+  }
 }
 
-.release {
-  color: var(--ink-2);
-  border-bottom: 1px solid var(--line-strong);
-  transition: color var(--dur-hover) var(--ease-out-strong);
+@media (min-width: 1150px) {
+  .display { font-size: clamp(60px, 4.6vw, 68px); }
 }
 
-.release:hover {
-  color: var(--ink);
-}
-
-/* The product, under the fold's edge: the first screen shows a new session down to its prompter. */
-.heroShot {
-  position: relative;
-  z-index: 2;
-  width: min(100% - 56px, 960px);
-  margin: 0 auto;
-  padding-bottom: 72px;
-}
-
-.heroShot .crop img {
-  width: 100%;
-  border-radius: 14px;
-  box-shadow: var(--lift);
-}
-
-.crop {
-  display: block;
-}
-
-.crop img {
-  display: block;
-  height: auto;
-}
-
-.caption {
-  margin-top: 9px;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--ink-3);
-  text-wrap: balance;
-}
-
-.heroShot .caption {
-  margin-top: 20px;
-  text-align: center;
+@media (max-width: 980px) {
+  .hero { height: auto; min-height: 0; max-height: none; display: flex; flex-direction: column; padding-top: 102px; }
+  .heroCopy {
+    position: relative;
+    inset: auto;
+    transform: none;
+    width: auto;
+    max-width: 640px;
+    margin-inline: 24px;
+    order: -1;
+    text-align: left;
+  }
+  .lede { margin-inline: 0; }
+  .actions { justify-content: start; }
+  .display { font-size: clamp(40px, 9.7vw, 58px); line-height: 1.04; text-wrap: initial; }
+  .lede { font-size: 17px; line-height: 25px; margin-top: 14px; }
+  .actions { margin-top: 22px; flex-wrap: wrap; }
+  .actions a:last-child {
+    padding-inline: 5px;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    color: var(--accent-ink);
+  }
+  .scene {
+    position: relative;
+    height: clamp(330px, 95vw, 480px);
+    margin-block: 12px 2px;
+    mask-image: linear-gradient(transparent, #000 11%, #000 85%, transparent);
+  }
+  .heroFallback { position: relative; inset: auto; width: calc(100% - 32px); margin: 24px auto; transform: none; }
+  .worldLabels { display: none; }
 }
 
 .inline {
@@ -379,43 +387,6 @@
   .galleryArt { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@media (max-width: 720px) {
-  .heroCopy {
-    min-height: 0;
-    justify-content: flex-start;
-    align-items: flex-start;
-    text-align: left;
-    padding: 38px 24px 0;
-  }
-
-  .h1 {
-    font-size: clamp(40px, 9.7vw, 58px);
-    line-height: 1.04;
-    text-wrap: initial;
-  }
-
-  .lede {
-    margin-top: 14px;
-    font-size: 17px;
-    line-height: 25px;
-  }
-
-  .actions {
-    margin-top: 22px;
-    justify-content: flex-start;
-  }
-
-  .micro {
-    margin-top: 10px;
-  }
-
-  .heroShot {
-    width: calc(100% - 32px);
-    margin-top: 32px;
-    padding-bottom: 56px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .galleryArt img, .release, .otherPlatforms a, .demoWindow img { transition: none; }
+  .galleryArt img, .otherPlatforms a, .demoWindow img { transition: none; }
 }

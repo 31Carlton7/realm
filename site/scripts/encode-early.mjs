@@ -16,7 +16,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-const PHOTOS = new Set(["session", "session-phone"])
+const PHOTOS = new Set(["session"])
 
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const from = path.resolve(process.argv[2] ?? "")

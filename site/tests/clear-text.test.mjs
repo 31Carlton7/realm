@@ -1,7 +1,9 @@
 // Reads the site's components as source and finds every field that draws detail behind its siblings:
-// the hero's sky (a <Sky>, which masks its stars from its parent's `data-clear` blocks) and the
-// worlds (a <World>, a dithered picture nothing masks). Text inside a sky must sit in a `data-clear`
-// block, at most as many as the shader can hold; text inside a world's box is not allowed at all. A
+// the landing hero's row of worlds (a <Worlds>, whose tiles and panes are busy pictures), the share
+// card's sky (a <Sky>, which masks its stars from its parent's `data-clear` blocks) and the dithered
+// worlds (a <World>, a picture nothing masks). Text over the hero's worlds or a sky must sit in a
+// `data-clear` block, the blocks scripts/check-hero-text.mjs reads on the rendered page, at most as
+// many as a sky's shader can hold; text inside a world's box is not allowed at all. A
 // component the site defines (the shared <Header>) is read through to the JSX it returns, so a sky is
 // checked down to the words it actually draws.
 
@@ -18,7 +20,7 @@ import { MAX_CLEAR } from "../components/landing/star-mask.ts"
 const site = fileURLToPath(new URL("..", import.meta.url))
 
 /** Components that draw no words of their own. */
-const WORDLESS = new Set(["Sky", "World", "Crop", "Mark", "Cover"])
+const WORDLESS = new Set(["Sky", "World", "Worlds", "Mark", "Cover"])
 
 function sources(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -95,7 +97,7 @@ function fields() {
     const visit = (n) => {
       if (ts.isJsxElement(n)) {
         for (const child of n.children) {
-          if (isElement(child) && (tagOf(child) === "Sky" || tagOf(child) === "World")) {
+          if (isElement(child) && ["Sky", "World", "Worlds"].includes(tagOf(child))) {
             found.push({ file: relative(site, file), src, region: n, kind: tagOf(child) })
           }
         }
@@ -113,17 +115,17 @@ const where = (_field, node) => {
 }
 const shown = (node) => node.getText().replace(/\s+/g, " ").slice(0, 60)
 
-test("every word over a sky sits in a data-clear block", () => {
-  const skies = fields().filter((f) => f.kind === "Sky")
-  const files = new Set(skies.map((sky) => sky.file))
-  for (const file of ["components/landing/Hero.tsx"]) {
-    assert.ok(files.has(file), `found no <Sky> in ${file}: this test does not read that sky`)
+test("every word over the hero's worlds or a sky sits in a data-clear block", () => {
+  const skies = fields().filter((f) => f.kind === "Sky" || f.kind === "Worlds")
+  const found = new Set(skies.map((sky) => `${sky.kind} ${sky.file}`))
+  for (const field of ["Worlds components/landing/Hero.tsx", "Sky components/landing/ShareCard.tsx"]) {
+    assert.ok(found.has(field), `found no <${field.replace(" ", "> in ")}: this test does not read that field`)
   }
   for (const sky of skies) {
     const text = textUnder(sky.region, false, [])
     assert.ok(text.length > 0, `${where(sky, sky.region)}: the sky holds no text, so this test reads nothing`)
     const bare = text.filter((t) => !t.clear).map((t) => `${where(sky, t.node)} ${shown(t.node)}`)
-    assert.deepEqual(bare, [], "text over the sky outside any data-clear block, where a star can land on it")
+    assert.deepEqual(bare, [], "text over the worlds or a sky outside any data-clear block, where a tile, pane or star can land on it")
 
     const blocks = []
     const count = (el, reading) => {
@@ -135,7 +137,7 @@ test("every word over a sky sits in a data-clear block", () => {
       }
     }
     count(sky.region, new Set())
-    assert.ok(blocks.length <= MAX_CLEAR, `${where(sky, sky.region)}: ${blocks.length} data-clear blocks, the shader clears ${MAX_CLEAR}`)
+    if (sky.kind === "Sky") assert.ok(blocks.length <= MAX_CLEAR, `${where(sky, sky.region)}: ${blocks.length} data-clear blocks, the shader clears ${MAX_CLEAR}`)
   }
 })
 
