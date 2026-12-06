@@ -1383,12 +1383,15 @@ export function registerMethods(d: Deps): void {
      from, Shadow before an install — so nothing here decides anything. */
   reg("cloud.status", () => d.cloud.status());
   reg("cloud.gcp.choose", (p) => d.cloud.chooseGcp(p.billingAccount, p.project));
-  reg("cloud.hosts.add", (p) => d.cloud.add(p.provider, p.spaceId, p.spec));
+  reg("cloud.hosts.add", (p) => d.cloud.add(p.provider, p.spaceId, p.spec, p.accountId));
   reg("cloud.hosts.update", (p) => d.cloud.update(p.id, p.spec));
   reg("cloud.hosts.answers", (p) => d.cloud.answers(p.id));
   reg("cloud.hosts.remove", (p) => d.cloud.remove(p.id));
-  reg("cloud.accounts.disconnect", (p) => d.cloud.disconnect(p.provider));
-  reg("cloud.accounts.reconnect", (p) => d.cloud.reconnect(p.provider, p.account));
+  reg("cloud.accounts.disconnect", (p) => d.cloud.disconnect(p.provider, p.accountId ?? null));
+  reg("cloud.accounts.reconnect", (p) => d.cloud.reconnect(p.provider, p.account, p.accountId ?? null));
+  reg("cloud.accounts.add", (p) => d.cloud.addAccount(p));
+  reg("cloud.accounts.remove", (p) => d.cloud.removeAccount(p.id));
+  reg("cloud.accounts.setDefault", (p) => d.cloud.setDefaultAccount(p.provider, p.id));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

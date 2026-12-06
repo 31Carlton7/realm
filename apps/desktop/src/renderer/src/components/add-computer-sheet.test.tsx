@@ -156,4 +156,17 @@ describe("Add a computer sheet", () => {
     await mount();
     expect(await row("AWS").findByRole("button", { name: "Add" })).toBeInTheDocument();
   });
+
+  it("makes the machine on the default account Settings picked, and names it in the row and the sheet", async () => {
+    const base = fakeApi().data.cloud;
+    const stored = { id: "acct-1", provider: "blaxel" as const, name: "stub-workspace", method: "key" as const, project: null, addedAt: 1, disconnected: false };
+    const { api, store } = await mount({ cloud: { ...base, accounts: [stored], defaultAccounts: { ...base.defaultAccounts, blaxel: "acct-1" } } });
+    await row("Blaxel").findByText("On stub-workspace, your default account.");
+    fireEvent.click(row("Blaxel").getByRole("button", { name: "Add" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
+    expect(sheet.getByText(/stub-workspace/)).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
+    // No account named: the server makes it on the default.
+    await waitFor(() => expect(api.calls).toContain(`cloudAddHost:blaxel:${store.getState().activeSpaceId}`));
+  });
 });

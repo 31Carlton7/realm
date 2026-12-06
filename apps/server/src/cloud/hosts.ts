@@ -20,17 +20,22 @@ export class CloudHostService {
 
   claimUnowned(provider: string, account: string): void { this.store.claimUnowned(provider, account); }
 
-  /** Makes a machine of `spec`, or of the default shape, on `account`, the CLI account signed in. The
-   *  row is written first, so a create that fails or never returns still leaves a record of what may
-   *  be billing. */
-  async add(provider: keyof typeof DEFAULT_CLOUD_HOST_SPECS, spaceId: string | null, spec: CloudHostSpec = DEFAULT_CLOUD_HOST_SPECS[provider], account: string | null = null): Promise<CloudHost> {
+  countOn(accountId: string): number { return this.store.countOn(accountId); }
+
+  /** Makes a machine of `spec`, or of the default shape, as `account`: who the CLI is signed in as, or
+   *  the stored account `accountId`. The row is written first, so a create that fails or never returns
+   *  still leaves a record of what may be billing. */
+  async add(
+    provider: keyof typeof DEFAULT_CLOUD_HOST_SPECS, spaceId: string | null, spec: CloudHostSpec = DEFAULT_CLOUD_HOST_SPECS[provider],
+    account: string | null = null, accountId: string | null = null,
+  ): Promise<CloudHost> {
     if (spec.provider !== provider) throw new CtlError("CLOUD_SPEC_MISMATCH", `A ${spec.provider} shape cannot make a ${provider} machine`);
-    const p = this.providers.get(provider);
+    const p = this.providers.get(provider, accountId);
     await p.connect();
     const id = newId();
     // Compute Engine and Blaxel names are lowercase letters, digits and hyphens, starting with a letter.
     const name = `realm-${id.slice(-10).toLowerCase()}`;
-    this.store.insert({ id, spaceId, name, spec: withoutEnvValues(spec), account });
+    this.store.insert({ id, spaceId, name, spec: withoutEnvValues(spec), account, accountId });
     this.store.setState(id, "creating", this.clock());
     try {
       const made = await p.create(name, spec);
@@ -48,7 +53,7 @@ export class CloudHostService {
   async update(id: string, spec: CloudHostSpec): Promise<CloudHost> {
     const host = this.store.get(id);
     if (!host) throw new NotFoundError("cloud host", id);
-    const p = this.providers.get(host.provider);
+    const p = this.providers.get(host.provider, host.accountId);
     if (!p.update || host.provider !== "blaxel") throw new CtlError("CLOUD_SPEC_FIXED", `A ${host.provider} machine cannot be changed after it is made`);
     if (host.providerRef === null) throw new CtlError("CLOUD_HOST_GONE", `${host.name} was never made`);
     if (spec.provider !== "blaxel") throw new CtlError("CLOUD_SPEC_MISMATCH", `A ${spec.provider} shape cannot change a blaxel sandbox`);
@@ -71,7 +76,7 @@ export class CloudHostService {
     const host = this.store.get(id);
     if (!host) throw new NotFoundError("cloud host", id);
     if (host.providerRef === null) throw new CtlError("CLOUD_HOST_GONE", `${host.name} was never made`);
-    const p = this.providers.get(host.provider);
+    const p = this.providers.get(host.provider, host.accountId);
     return p.answers ? p.answers(host.providerRef) : true;
   }
 
@@ -83,7 +88,7 @@ export class CloudHostService {
       this.store.delete(id);
       return;
     }
-    const p = this.providers.get(host.provider);
+    const p = this.providers.get(host.provider, host.accountId);
     this.store.setState(id, "destroying", this.clock());
     try {
       await p.destroy(host.providerRef);

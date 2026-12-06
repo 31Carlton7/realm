@@ -1,9 +1,10 @@
-import { CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudHostSpec, type CloudStatus } from "@realm/contracts";
+import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudStatus } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import type { SettingsStore } from "../store/settings";
 import { awsAccount, type Aws, type AwsProvider } from "./aws";
 import type { BlaxelProvider } from "./blaxel";
 import { gcpActiveAccount, gcpBillingAccounts, gcpProjects, GcpProvider, type Gcloud } from "./gcp";
+import type { CloudAccounts } from "./accounts";
 import type { DisconnectedAccounts } from "./disconnected";
 import type { CloudHostService } from "./hosts";
 
@@ -32,6 +33,8 @@ export class CloudService {
     /** Deletes that key, where there is one (`CloudSpendService.disconnect`). */
     deleteRealmKey?: (provider: Provider) => Promise<void>;
     disconnected: DisconnectedAccounts;
+    /** The accounts Realm stores beside each CLI sign-in. */
+    accounts?: CloudAccounts;
   }) {}
 
   async status(): Promise<CloudStatus> {
@@ -43,13 +46,17 @@ export class CloudService {
       blaxel: { ...this.blaxelStatus(), realmKey: blaxelKey },
       hosts: this.d.hosts.list().filter((h) => !this.hidden(h)),
       disconnectedAccounts: this.d.disconnected.list(),
+      accounts: (this.d.accounts?.list() ?? [])
+        .filter((a) => a.provider !== "aws" || awsHostsOn())
+        .map((a) => ({ ...a, disconnected: this.d.disconnected.has(a.provider, a.name, a.id) })),
+      defaultAccounts: this.d.accounts?.defaults() ?? { gcp: CLI_CLOUD_ACCOUNT, aws: CLI_CLOUD_ACCOUNT, blaxel: CLI_CLOUD_ACCOUNT },
     };
   }
 
   /** A host made on a disconnected account: left out of every list and never dialled, but kept,
    *  since Realm deletes a machine only when the user removes it. */
-  hidden(host: Pick<CloudHost, "id" | "provider">): boolean {
-    return this.d.disconnected.has(host.provider, this.d.hosts.account(host.id));
+  hidden(host: Pick<CloudHost, "id" | "provider" | "accountId">): boolean {
+    return this.d.disconnected.has(host.provider, this.d.hosts.account(host.id), host.accountId);
   }
 
   /** Whether a session can be started on the host: Realm made it, on an account not disconnected. */
@@ -63,8 +70,13 @@ export class CloudService {
    * for the provider if there is one. The sign-in itself stays: Realm runs no logout and writes no
    * CLI config. Hosts made before hosts recorded their account are counted as made on this one.
    */
-  async disconnect(provider: Provider): Promise<CloudStatus> {
+  async disconnect(provider: Provider, accountId: string | null = null): Promise<CloudStatus> {
     if (provider === "aws" && !awsHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot disconnect aws yet");
+    if (accountId !== null && accountId !== CLI_CLOUD_ACCOUNT) {
+      const stored = this.stored(provider, accountId);
+      this.d.disconnected.add(provider, stored.name, stored.id);
+      return this.status();
+    }
     await this.d.deleteRealmKey?.(provider);
     const account = await this.signedIn(provider);
     if (account !== null) {
@@ -74,8 +86,31 @@ export class CloudService {
     return this.status();
   }
 
-  async reconnect(provider: Provider, account: string): Promise<CloudStatus> {
-    this.d.disconnected.remove(provider, account);
+  async reconnect(provider: Provider, account: string, accountId: string | null = null): Promise<CloudStatus> {
+    this.d.disconnected.remove(provider, account, accountId === CLI_CLOUD_ACCOUNT ? null : accountId);
+    return this.status();
+  }
+
+  async addAccount(input: CloudAccountAdd): Promise<CloudStatus> {
+    if (input.provider === "aws" && !awsHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot add aws accounts yet");
+    await this.accounts().add(input);
+    return this.status();
+  }
+
+  /** Deletes a stored account's Keychain item and folder. Refused while Realm still has a machine on
+   *  it, hidden ones included, since nothing else could remove that machine afterwards. */
+  async removeAccount(id: string): Promise<CloudStatus> {
+    const account = this.accounts().get(id);
+    if (!account) throw new CtlError("CLOUD_ACCOUNT_UNKNOWN", `No account ${id} is stored`);
+    const machines = this.d.hosts.countOn(id);
+    if (machines > 0) throw new CtlError("CLOUD_ACCOUNT_IN_USE", `Remove the ${machines === 1 ? "machine" : `${machines} machines`} on ${account.name} first.`);
+    await this.accounts().remove(id);
+    this.d.disconnected.remove(account.provider, null, id);
+    return this.status();
+  }
+
+  async setDefaultAccount(provider: Provider, id: string): Promise<CloudStatus> {
+    this.accounts().setDefault(provider, id);
     return this.status();
   }
 
@@ -85,9 +120,17 @@ export class CloudService {
     return this.status();
   }
 
-  async add(provider: Provider, spaceId: string | null, spec?: CloudHostSpec): Promise<CloudStatus> {
+  /** Makes a machine on `accountId`, or on the provider's default account when none is given. */
+  async add(provider: Provider, spaceId: string | null, spec?: CloudHostSpec, accountId?: string): Promise<CloudStatus> {
     // The same gate as the AWS row, so an RPC caller can't make an instance Settings doesn't show.
     if (provider === "aws" && !awsHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot run hosts on aws yet");
+    const on = accountId ?? this.d.accounts?.defaults()[provider] ?? CLI_CLOUD_ACCOUNT;
+    if (on !== CLI_CLOUD_ACCOUNT) {
+      const stored = this.stored(provider, on);
+      if (this.d.disconnected.has(provider, stored.name, stored.id)) throw disconnectedError(provider, stored.name);
+      await this.d.hosts.add(provider, spaceId, spec, stored.name, stored.id);
+      return this.status();
+    }
     const account = await this.signedIn(provider);
     if (account !== null && this.d.disconnected.has(provider, account)) throw disconnectedError(provider, account);
     await this.d.hosts.add(provider, spaceId, spec, account);
@@ -96,7 +139,7 @@ export class CloudService {
 
   async update(id: string, spec: CloudHostSpec): Promise<CloudStatus> {
     const host = this.d.hosts.get(id);
-    if (host && this.hidden(host)) throw disconnectedError(host.provider as Provider, this.d.hosts.account(id)!);
+    if (host && this.hidden(host)) throw disconnectedError(host.provider as Provider, host.account!);
     await this.d.hosts.update(id, spec);
     return this.status();
   }
@@ -108,6 +151,17 @@ export class CloudService {
   async remove(id: string): Promise<CloudStatus> {
     await this.d.hosts.remove(id);
     return this.status();
+  }
+
+  private accounts(): CloudAccounts {
+    if (!this.d.accounts) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "This Realm stores no cloud accounts");
+    return this.d.accounts;
+  }
+
+  private stored(provider: Provider, id: string) {
+    const account = this.accounts().get(id);
+    if (account?.provider !== provider) throw new CtlError("CLOUD_ACCOUNT_UNKNOWN", `No ${CLOUD_PROVIDER_LABEL[provider]} account ${id} is stored`);
+    return account;
   }
 
   /** The account the provider's CLI is signed in to, or null where none is or it can't be read. */

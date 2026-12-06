@@ -30,6 +30,8 @@ const signedOut: CloudStatus = {
     estimate: { runningPerHour: 0.3312, pausedPerMonth: 7.6, source: "fake" }, realmKey: false },
   hosts: [],
   disconnectedAccounts: [],
+  accounts: [],
+  defaultAccounts: { gcp: "cli", aws: "cli", blaxel: "cli" },
 };
 const blaxel = () => within(screen.getByRole("list", { name: "Blaxel" }));
 const ec2 = () => within(screen.getByRole("list", { name: "AWS" }));
@@ -66,14 +68,14 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Add machine" }));
     await machines().findByText("realm-host1");
-    expect(api.calls).toContain(`cloudAddHost:${store.getState().activeSpaceId}`);
+    expect(api.calls).toContain(`cloudAddHost:${store.getState().activeSpaceId}:cli`);
     expect(machines().getByText("e2-standard-4 · us-central1 · Running")).toBeInTheDocument();
   });
 
   it("marks Google Cloud and each machine with its provider's own coloured logo", async () => {
     const host = (id: string, provider: "gcp" | "aws" | "blaxel") => ({
       id, provider, spaceId: null, name: `realm-${provider}`, region: "r", spec: { ...DEFAULT_CLOUD_HOST_SPECS.gcp, provider },
-      providerRef: id, endpoint: null, realmVersion: null, lastState: "running" as const, lastStateAt: 1, createdAt: 1, updatedAt: 1,
+      providerRef: id, endpoint: null, realmVersion: null, lastState: "running" as const, lastStateAt: 1, createdAt: 1, updatedAt: 1, account: null, accountId: null,
     });
     const base = fakeApi().data.cloud;
     await devices({ cloud: { ...base, hosts: [host("01J00000000000000000000001", "gcp"), host("01J00000000000000000000002", "aws"), host("01J00000000000000000000003", "blaxel")] } });
@@ -133,7 +135,7 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
     await machines().findByText("realm-host1");
-    expect(api.calls).toContain(`cloudAddHost:blaxel:${store.getState().activeSpaceId}`);
+    expect(api.calls).toContain(`cloudAddHost:blaxel:${store.getState().activeSpaceId}:cli`);
     expect(machines().getByText("8 GB · us-pdx-1 · Running")).toBeInTheDocument();
 
     fireEvent.click(machines().getByRole("button", { name: "Remove realm-host1" }));
@@ -248,7 +250,7 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Add instance" }));
     await machines().findByText("realm-host1");
-    expect(api.calls).toContain(`cloudAddHost:aws:${store.getState().activeSpaceId}`);
+    expect(api.calls).toContain(`cloudAddHost:aws:${store.getState().activeSpaceId}:cli`);
     expect(machines().getByText("m7g.xlarge · us-east-1 · Running")).toBeInTheDocument();
 
     fireEvent.click(machines().getByRole("button", { name: "Remove realm-host1" }));
@@ -322,5 +324,66 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     await devices({ cloud: { ...signedOut, aws: null, gcp: { ...signedOut.gcp, realmKey: true } } });
     expect(screen.queryByRole("list", { name: "AWS" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Disconnect" })).toHaveLength(1);
+  });
+});
+
+describe("Settings ▸ Devices ▸ Cloud machines with accounts Realm stores", () => {
+  const stored = (over: Partial<CloudStatus["accounts"][number]> = {}): CloudStatus["accounts"][number] => ({
+    id: "acct-1", provider: "blaxel", name: "stub-workspace", method: "key", project: null, addedAt: 1, disconnected: false, ...over,
+  });
+
+  it("adds a Blaxel account with a key, apart from the bl sign-in, and offers it as the default", async () => {
+    const { api } = await devices();
+    fireEvent.click(blaxel().getByRole("button", { name: "Add account" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel account" }));
+    expect(sheet.getByRole("button", { name: "Sign in in browser" })).toBeEnabled();
+    fireEvent.click(sheet.getByRole("radio", { name: "API key" }));
+    expect(sheet.getByRole("button", { name: "Add account" })).toBeDisabled();
+    fireEvent.change(sheet.getByRole("textbox", { name: "Workspace" }), { target: { value: "stub-workspace" } });
+    fireEvent.change(sheet.getByLabelText("API key", { selector: "input[type=password]" }), { target: { value: "stub-key" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Add account" }));
+    await blaxel().findByText("stub-workspace", { selector: ".settings-row-name" });
+    expect(api.calls).toContain("cloudAddAccount:blaxel:key");
+    expect(blaxel().getByText("Signed in to the your-team workspace in bl. Pauses by itself when idle.")).toBeInTheDocument();
+    const choice = blaxel().getByRole("combobox", { name: "Default Blaxel account" });
+    expect(choice).toHaveValue("cli");
+    fireEvent.change(choice, { target: { value: "acct-1" } });
+    await waitFor(() => expect(api.calls).toContain("cloudSetDefaultAccount:blaxel:acct-1"));
+  });
+
+  it("offers AWS a key only", async () => {
+    await devices();
+    fireEvent.click(ec2().getByRole("button", { name: "Add account" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Add an AWS account" }));
+    expect(sheet.queryByRole("radio")).toBeNull();
+    expect(sheet.getByRole("textbox", { name: "Access key ID" })).toBeInTheDocument();
+  });
+
+  it("makes a machine on the account whose row it was asked from, and lists machines under their account", async () => {
+    const base = fakeApi().data.cloud;
+    const { api, store } = await devices({ cloud: { ...base, accounts: [stored()] } });
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a machine on stub-workspace" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Add sandbox/ }));
+    await waitFor(() => expect(api.calls).toContain(`cloudAddHost:blaxel:${store.getState().activeSpaceId}:acct-1`));
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Add sandbox/ }));
+    await machines().findByText("realm-host2");
+    expect(machines().getByRole("listitem", { name: "Machines on stub-workspace" })).toBeInTheDocument();
+    expect(machines().getByRole("listitem", { name: "Machines on your-team" })).toBeInTheDocument();
+  });
+
+  it("disconnects and removes a stored account through their confirms", async () => {
+    const base = fakeApi().data.cloud;
+    const { api } = await devices({ cloud: { ...base, accounts: [stored()] } });
+    fireEvent.click(blaxel().getByRole("button", { name: "Disconnect stub-workspace" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Disconnect stub-workspace?" })).getByRole("button", { name: "Disconnect" }));
+    await blaxel().findByRole("button", { name: "Reconnect stub-workspace" });
+    expect(api.calls).toContain("cloudDisconnect:blaxel:acct-1");
+    fireEvent.click(blaxel().getByRole("button", { name: "Remove stub-workspace" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Remove stub-workspace?" }));
+    expect(sheet.getByText("Deletes its key from your Keychain and its folder in your Realm home.")).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Remove account" }));
+    await waitFor(() => expect(blaxel().queryByText("stub-workspace")).toBeNull());
+    expect(api.calls).toContain("cloudRemoveAccount:acct-1");
   });
 });

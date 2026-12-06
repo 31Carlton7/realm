@@ -2,6 +2,8 @@ import type { CloudHostSpec, CloudStatus } from "@realm/contracts";
 
 export type CloudAddProvider = "gcp" | "aws" | "blaxel";
 
+export type StoredCloudAccount = CloudStatus["accounts"][number];
+
 /** What the confirm before a new machine says: its shape, where it goes and what it bills. */
 export type CloudAddCopy = { title: string; line: string; body: string; confirm: string };
 
@@ -17,36 +19,53 @@ export function cloudAccount(cloud: CloudStatus, provider: CloudAddProvider): st
 
 /** Whether the user disconnected `account` (the signed-in one unless named) from Realm. */
 export function isDisconnected(cloud: CloudStatus, provider: CloudAddProvider, account = cloudAccount(cloud, provider)): boolean {
-  return account !== null && cloud.disconnectedAccounts.some((r) => r.provider === provider && r.account === account);
+  return account !== null && cloud.disconnectedAccounts.some((r) => r.provider === provider && r.accountId === undefined && r.account === account);
 }
 
 /** Null while the provider can't take a new machine yet: signed out, disconnected, no GCP project
- *  chosen, or AWS not offered by this server. */
-export function cloudAddCopy(cloud: CloudStatus, provider: CloudAddProvider): CloudAddCopy | null {
-  if (isDisconnected(cloud, provider)) return null;
+ *  chosen, or AWS not offered by this server. `stored` is the account Realm stores that the machine
+ *  goes on; without it, the CLI sign-in. */
+export function cloudAddCopy(cloud: CloudStatus, provider: CloudAddProvider, stored?: StoredCloudAccount): CloudAddCopy | null {
+  if (stored ? stored.disconnected : isDisconnected(cloud, provider)) return null;
   if (provider === "gcp") {
     const g = cloud.gcp;
-    if (g.project === null) return null;
+    const project = stored ? stored.project : g.project;
+    if (project === null) return null;
     return {
       title: "Add a Google Cloud machine?", confirm: "Add machine",
-      line: `${g.spec.size}, ${g.spec.diskGb} GB disk, ${g.spec.region}, on ${g.project}.`,
+      line: `${g.spec.size}, ${g.spec.diskGb} GB disk, ${g.spec.region}, on ${project}${stored ? ` as ${stored.name}` : ""}.`,
       body: `It bills about ${usd(g.estimate.runningPerHour)} an hour until you remove it.`,
     };
   }
   if (provider === "aws") {
     const a = cloud.aws;
-    if (!a || a.account === null) return null;
+    const account = stored ? stored.name : a?.account ?? null;
+    if (!a || account === null) return null;
     return {
       title: "Add an AWS instance?", confirm: "Add instance",
-      line: `${a.spec.size}, ${a.spec.diskGb} GB disk, ${a.spec.region}, on account ${a.account}.`,
+      line: `${a.spec.size}, ${a.spec.diskGb} GB disk, ${a.spec.region}, on account ${account}.`,
       body: `It bills about ${usd(a.estimate.runningPerHour)} an hour until you remove it.`,
     };
   }
   const b = cloud.blaxel;
-  if (b.workspace === null) return null;
+  const workspace = stored ? stored.name : b.workspace;
+  if (workspace === null) return null;
   return {
     title: "Add a Blaxel sandbox?", confirm: "Add sandbox",
-    line: `${sizeWord(b.spec)} memory, ${b.spec.diskGb} GB volume, ${b.spec.region}, in ${b.workspace}.`,
+    line: `${sizeWord(b.spec)} memory, ${b.spec.diskGb} GB volume, ${b.spec.region}, in ${workspace}.`,
     body: `It bills about ${usd(b.estimate.runningPerHour)} an hour while busy and pauses by itself when idle. Paused, it costs about ${usd(b.estimate.pausedPerMonth)} a month until you remove it.`,
   };
+}
+
+/** The stored account a machine goes on when none is picked, or undefined for the CLI sign-in. */
+export function defaultStoredAccount(cloud: CloudStatus, provider: CloudAddProvider): StoredCloudAccount | undefined {
+  return cloud.accounts.find((a) => a.id === cloud.defaultAccounts[provider] && a.provider === provider);
+}
+
+/** Who a machine was made as, for the heading of its group: a stored account's name, or the CLI's. */
+export function hostAccountLabel(cloud: CloudStatus, host: CloudStatus["hosts"][number]): string {
+  const stored = host.accountId === null ? undefined : cloud.accounts.find((a) => a.id === host.accountId);
+  if (stored) return stored.name;
+  const signedIn = host.provider === "azure" ? null : cloudAccount(cloud, host.provider);
+  return host.account ?? signedIn ?? "Signed-in account";
 }

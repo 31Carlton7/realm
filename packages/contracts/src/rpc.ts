@@ -1,7 +1,7 @@
 import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
-import { CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
+import { CloudAccountAddSchema, CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -2207,14 +2207,20 @@ export const Methods = {
    */
   "cloud.status": { params: z.object({}), result: CloudStatusSchema },
   "cloud.gcp.choose": { params: z.object({ billingAccount: z.string().min(1), project: z.string().min(1).nullable() }), result: CloudStatusSchema },
-  "cloud.hosts.add": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), spaceId: IdSchema.nullable(), spec: CloudHostSpecSchema.optional() }), result: CloudStatusSchema },
+  "cloud.hosts.add": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), spaceId: IdSchema.nullable(), spec: CloudHostSpecSchema.optional(), accountId: z.string().min(1).optional() }), result: CloudStatusSchema },
   "cloud.hosts.update": { params: z.object({ id: IdSchema, spec: CloudHostSpecSchema }), result: CloudStatusSchema },
   "cloud.hosts.answers": { params: z.object({ id: IdSchema }), result: z.object({ answers: z.boolean() }) },
   "cloud.hosts.remove": { params: z.object({ id: IdSchema }), result: CloudStatusSchema },
   /** Stop using the account the provider's CLI is signed in to, and delete Realm's own Keychain key
    *  for the provider if there is one. The CLI sign-in and its config are left alone. */
-  "cloud.accounts.disconnect": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]) }), result: CloudStatusSchema },
-  "cloud.accounts.reconnect": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), account: z.string().min(1) }), result: CloudStatusSchema },
+  /** `accountId` names an account Realm stores; without it, the CLI sign-in. */
+  "cloud.accounts.disconnect": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), accountId: z.string().min(1).optional() }), result: CloudStatusSchema },
+  "cloud.accounts.reconnect": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), account: z.string().min(1), accountId: z.string().min(1).optional() }), result: CloudStatusSchema },
+  /** Adds an account Realm stores. A browser sign-in waits for the user to finish it in the browser. */
+  "cloud.accounts.add": { params: CloudAccountAddSchema, result: CloudStatusSchema },
+  /** Deletes a stored account's Keychain item and config folder. Refused while machines are on it. */
+  "cloud.accounts.remove": { params: z.object({ id: z.string().min(1) }), result: CloudStatusSchema },
+  "cloud.accounts.setDefault": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), id: z.string().min(1) }), result: CloudStatusSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },
