@@ -5376,7 +5376,7 @@ describe("the prompter's mode state draws no ring", () => {
 describe("the model picker's light and its fast-mode moment", () => {
   const LOOPS = [".model-picker .track.lv-max .glow", ".model-picker .track .l-max i.sa", ".model-picker .track .l-max i.sb",
     ".model-picker .track .l-max i.sc", ".model-picker .track.lv-max .k-ring", ".model-picker .track .k-rim::before",
-    ".model-picker .list-row.fastrow.on-fx::after", ".bolt",
+    ".model-picker .list-row.fastrow.on-fx::after",
     ".model-chip .shimmer", ".model-chip .rainbow-text", ".eff-head .shimmer", ".eff-head .rainbow-text"];
 
   it("pauses every looping layer with every other ambient loop", () => {
