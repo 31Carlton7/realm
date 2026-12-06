@@ -209,7 +209,7 @@ try {
     console.log(`SHOT ${mode}-pan-before.png ${mode}-pan-after.png`);
     row(`${mode}: at fit with the pen out, a middle drag moves the picture by the drag and draws nothing`,
       !!before && !!after && Math.round(after.x - before.x) === 120 && Math.round(after.y - before.y) === 60 && fit.after.marks === 0,
-      { before, after, ...fit });
+      { before, after, hand: fit });
     row(`${mode}: the closed hand shows while held, and the pen's crosshair is back once the button is up`,
       fit.held.panning && fit.held.cursor === "grabbing" && !fit.after.panning && fit.after.drawing, fit);
 
@@ -222,7 +222,7 @@ try {
     const za = await translate();
     await app.screenshot(path.join(OUT, `${mode}-pan-zoomed-after.png`));
     row(`${mode}: zoomed in (${zoomLabel}), a middle drag pans the picture`,
-      !!zb && !!za && Math.round(za.x - zb.x) === -90 && Math.round(za.y - zb.y) === -50 && zoomed.after.marks === 0, { zoomLabel, before: zb, after: za, ...zoomed });
+      !!zb && !!za && Math.round(za.x - zb.x) === -90 && Math.round(za.y - zb.y) === -50 && zoomed.after.marks === 0, { zoomLabel, before: zb, after: za, hand: zoomed });
 
     await ev(`(() => { ${STORE}.getState().closeViewer(); return true; })()`);
     await until(() => ev(`!document.querySelector(".media-viewer")`), 5_000, "the viewer closed");
