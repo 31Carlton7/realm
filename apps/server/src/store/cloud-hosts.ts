@@ -35,12 +35,24 @@ function toHost(r: Row): CloudHost | null {
 export class CloudHostsStore {
   constructor(private db: Db) {}
 
-  insert(input: { id: string; spaceId: string | null; name: string; spec: CloudHostSpec }): CloudHost {
+  /** `account` is the CLI account the host is made on, null where none could be read. */
+  insert(input: { id: string; spaceId: string | null; name: string; spec: CloudHostSpec; account?: string | null }): CloudHost {
     const t = now();
-    this.db.prepare(`INSERT INTO cloud_hosts (id, provider, space_id, name, region, spec_json, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(input.id, input.spec.provider, input.spaceId, input.name, input.spec.region, JSON.stringify(input.spec), t, t);
+    this.db.prepare(`INSERT INTO cloud_hosts (id, provider, space_id, name, region, spec_json, account, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(input.id, input.spec.provider, input.spaceId, input.name, input.spec.region, JSON.stringify(input.spec), input.account ?? null, t, t);
     return this.get(input.id)!;
+  }
+
+  account(id: string): string | null {
+    const r = this.db.prepare("SELECT account FROM cloud_hosts WHERE id = ?").get(id) as { account: string | null } | undefined;
+    return r?.account ?? null;
+  }
+
+  /** Counts every host of `provider` made before hosts recorded their account as made on `account`,
+   *  the one signed in when the user disconnects it. Hosts with an account keep theirs. */
+  claimUnowned(provider: string, account: string): void {
+    this.db.prepare("UPDATE cloud_hosts SET account = ?, updated_at = ? WHERE provider = ? AND account IS NULL").run(account, now(), provider);
   }
 
   get(id: string): CloudHost | null {

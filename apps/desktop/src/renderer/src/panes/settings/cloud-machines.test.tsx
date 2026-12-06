@@ -29,6 +29,7 @@ const signedOut: CloudStatus = {
   blaxel: { workspace: null, problem: "Not signed in to Blaxel. Run bl login in Terminal.", spec: DEFAULT_CLOUD_HOST_SPECS.blaxel,
     estimate: { runningPerHour: 0.3312, pausedPerMonth: 7.6, source: "fake" }, realmKey: false },
   hosts: [],
+  disconnectedAccounts: [],
 };
 const blaxel = () => within(screen.getByRole("list", { name: "Blaxel" }));
 const ec2 = () => within(screen.getByRole("list", { name: "AWS" }));
@@ -256,7 +257,7 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
 
   it("lists Realm's Keychain key apart from the CLI sign-in, and Disconnect deletes it after asking", async () => {
     const base = fakeApi().data.cloud;
-    const { api } = await devices({ cloud: { ...signedOut, gcp: { ...signedOut.gcp, realmKey: true }, aws: { ...base.aws!, realmKey: true }, blaxel: { ...base.blaxel, realmKey: false } } });
+    const { api } = await devices({ cloud: { ...signedOut, gcp: { ...signedOut.gcp, realmKey: true }, aws: { ...base.aws!, realmKey: true }, blaxel: { ...base.blaxel, workspace: null, realmKey: false } } });
     expect(gcp().getByText(/Run gcloud auth login/)).toBeInTheDocument();
     expect(gcp().getByText("Usage reads Google Cloud spend with realm-cloud-gcp from your Keychain.")).toBeInTheDocument();
     expect(ec2().getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
@@ -264,12 +265,56 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
 
     fireEvent.click(gcp().getByRole("button", { name: "Disconnect" }));
     const sheet = within(screen.getByRole("dialog", { name: "Disconnect Google Cloud?" }));
+    expect(sheet.getByText("Deletes the realm-cloud-gcp key from your Keychain, so Usage stops reading Google Cloud spend.")).toBeInTheDocument();
     expect(api.calls.some((c) => c.startsWith("cloudDisconnect"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(gcp().queryByRole("button", { name: "Disconnect" })).toBeNull());
     expect(api.calls).toContain("cloudDisconnect:gcp");
     expect(gcp().getByText(/Run gcloud auth login/)).toBeInTheDocument();
     expect(ec2().getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
+  });
+
+  it("disconnects the account gcloud is signed in to, saying gcloud stays signed in, then offers Reconnect", async () => {
+    const { api } = await devices();
+    expect(gcp().getByText("Signed in as you@example.com in gcloud")).toBeInTheDocument();
+    fireEvent.click(gcp().getByRole("button", { name: "Disconnect" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Disconnect Google Cloud?" }));
+    expect(sheet.getByText("Realm stops using you@example.com. Its machines are hidden, not deleted.")).toBeInTheDocument();
+    expect(sheet.getByText("Your gcloud sign-in stays. Run gcloud auth revoke yourself to sign out of gcloud.")).toBeInTheDocument();
+    expect(api.calls.some((c) => c.startsWith("cloudDisconnect"))).toBe(false);
+    fireEvent.click(sheet.getByRole("button", { name: "Disconnect" }));
+
+    await gcp().findByText("Disconnected from you@example.com. Your gcloud sign-in stays.");
+    expect(api.calls).toContain("cloudDisconnect:gcp");
+    expect(gcp().queryByRole("button", { name: "Add a machine" })).toBeNull();
+    expect(gcp().queryByRole("button", { name: "Disconnect" })).toBeNull();
+    expect(gcp().queryByRole("combobox", { name: "Billing account" })).toBeNull();
+    // Only that account: bl's stays connected.
+    expect(blaxel().getByRole("button", { name: "Add a sandbox" })).toBeInTheDocument();
+
+    fireEvent.click(gcp().getByRole("button", { name: "Reconnect you@example.com" }));
+    await gcp().findByText("Signed in as you@example.com in gcloud");
+    expect(api.calls).toContain("cloudReconnect:gcp:you@example.com");
+  });
+
+  it("names Realm's key in the same confirm when the signed-in account also has one", async () => {
+    const base = fakeApi().data.cloud;
+    await devices({ cloud: { ...base, blaxel: { ...base.blaxel, realmKey: true } } });
+    expect(blaxel().getAllByRole("button", { name: "Disconnect" })).toHaveLength(1);
+    fireEvent.click(blaxel().getByRole("button", { name: "Disconnect" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Disconnect Blaxel?" }));
+    expect(sheet.getByText("Realm stops using your-team and deletes the realm-cloud-blaxel key from your Keychain.")).toBeInTheDocument();
+    expect(sheet.getByText("Your bl sign-in stays. Run bl logout yourself to sign out of bl.")).toBeInTheDocument();
+  });
+
+  it("keeps a row with Reconnect for an account disconnected before the CLI signed in to another", async () => {
+    const base = fakeApi().data.cloud;
+    const { api } = await devices({ cloud: { ...base, disconnectedAccounts: [{ provider: "blaxel", account: "old-team", disconnectedAt: 1 }] } });
+    expect(blaxel().getByText("old-team")).toBeInTheDocument();
+    expect(blaxel().getByRole("button", { name: "Add a sandbox" })).toBeInTheDocument();
+    fireEvent.click(blaxel().getByRole("button", { name: "Reconnect old-team" }));
+    await waitFor(() => expect(blaxel().queryByText("old-team")).toBeNull());
+    expect(api.calls).toContain("cloudReconnect:blaxel:old-team");
   });
 
   it("shows no AWS Disconnect when the server hides AWS", async () => {

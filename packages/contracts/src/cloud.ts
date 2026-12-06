@@ -205,6 +205,16 @@ export type CloudEstimate = z.infer<typeof CloudEstimateSchema>;
 export const GcpBillingAccountSchema = z.object({ id: z.string(), name: z.string(), open: z.boolean() });
 export type GcpBillingAccount = z.infer<typeof GcpBillingAccountSchema>;
 
+/** A CLI sign-in the user disconnected from Realm: the gcloud account email, the AWS account id or
+ *  the Blaxel workspace. Realm lists no machine made on it, makes none, and reads nothing with it,
+ *  until the user reconnects it. The CLI stays signed in; Realm only remembers not to use it. */
+export const CloudDisconnectedAccountSchema = z.object({
+  provider: z.enum(["gcp", "aws", "blaxel"]),
+  account: z.string().min(1),
+  disconnectedAt: z.number(),
+});
+export type CloudDisconnectedAccount = z.infer<typeof CloudDisconnectedAccountSchema>;
+
 /** What Settings shows about cloud machines. For GCP: the gcloud account (null with `problem` saying
  *  why), the billing accounts it can see and the projects billed to the chosen one, the user's two
  *  picks, and the shape and price a new machine would have. */
@@ -240,6 +250,8 @@ export const CloudStatusSchema = z.object({
     estimate: CloudEstimateSchema,
     realmKey: z.boolean().default(false),
   }).nullable(),
+  /** Machines made on a disconnected account are left out until it is reconnected. */
   hosts: z.array(CloudHostSchema),
+  disconnectedAccounts: z.array(CloudDisconnectedAccountSchema).default([]),
 });
 export type CloudStatus = z.infer<typeof CloudStatusSchema>;

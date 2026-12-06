@@ -30,7 +30,9 @@ const parseKey = (text: string): GcpKey | null => {
 
 const readText = (path: string): string | null => { try { return readFileSync(path, "utf8"); } catch { return null; } };
 
-type GcpSource = { key: GcpKey; project: string | null; fromKeychain?: true };
+/** `account` is who a key from outside Realm signs in as: the gcloud account, or a service account's
+ *  email, which Realm stops reading with once that account is disconnected. */
+type GcpSource = { key: GcpKey; project: string | null; fromKeychain?: true; account?: string | null };
 
 function gcloudConfig(dir: string): { account: string | null; project: string | null } {
   const name = readText(join(dir, "active_config"))?.trim() || "default";
@@ -47,15 +49,15 @@ function gcloudConfig(dir: string): { account: string | null; project: string | 
  */
 export function readGcpKey(env: NodeJS.ProcessEnv, item: KeychainItem | null, home = homedir()): GcpSource | null {
   const fromEnv = env.GOOGLE_APPLICATION_CREDENTIALS ? parseKey(readText(env.GOOGLE_APPLICATION_CREDENTIALS) ?? "") : null;
-  if (fromEnv) return { key: fromEnv, project: keyProject(fromEnv) };
+  if (fromEnv) return { key: fromEnv, project: keyProject(fromEnv), account: fromEnv.type === "service_account" ? fromEnv.client_email : null };
   const fromKeychain = item ? parseKey(item.secret) : null;
   if (fromKeychain) return { key: fromKeychain, project: item!.account || keyProject(fromKeychain), fromKeychain: true };
   const dir = gcloudDir(env, home);
   const config = gcloudConfig(dir);
   const adc = parseKey(readText(join(dir, "application_default_credentials.json")) ?? "");
-  if (adc) return { key: adc, project: keyProject(adc) ?? config.project };
+  if (adc) return { key: adc, project: keyProject(adc) ?? config.project, account: adc.type === "service_account" ? adc.client_email : config.account };
   const signedIn = config.account ? parseKey(readText(join(dir, "legacy_credentials", config.account, "adc.json")) ?? "") : null;
-  return signedIn ? { key: signedIn, project: config.project } : null;
+  return signedIn ? { key: signedIn, project: config.project, account: config.account } : null;
 }
 
 const keyProject = (key: GcpKey): string | null =>

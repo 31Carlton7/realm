@@ -52,6 +52,8 @@ type CloudSpendDeps = {
   env?: NodeJS.ProcessEnv;
   home?: string;
   run?: RunFile;
+  /** Whether the user disconnected this CLI account in Settings ▸ Devices (`DisconnectedAccounts`). */
+  disconnected?: (provider: CloudSpendProviderId, account: string | null) => boolean;
 };
 
 type ProviderResult = { reading: CloudProviderReading; machines: CloudMachine[] };
@@ -74,6 +76,12 @@ const SETUP: Record<CloudSpendProviderId, { setup: string; command: string }> = 
 const blank = (provider: CloudSpendProviderId): CloudProviderReading => ({
   provider, status: "connected", account: null, billingAccount: null, spend: null, spendNote: null, credit: null, creditNote: null,
   setup: null, setupCommand: null, error: null, realmKey: false,
+});
+
+/** A CLI sign-in the user disconnected: named, and read no further. */
+const disconnected = (provider: CloudSpendProviderId, account: string | null): ProviderResult => ({
+  reading: { ...blank(provider), status: "not-connected", account, setup: "Disconnected in Settings ▸ Devices" },
+  machines: [],
 });
 
 const notConnected = (provider: CloudSpendProviderId): ProviderResult => ({
@@ -136,6 +144,10 @@ export class CloudSpendService {
     return this.env.REALM_AWS_HOSTS === "1";
   }
 
+  private isDisconnected(provider: CloudSpendProviderId, account: string | null): boolean {
+    return this.deps.disconnected?.(provider, account) ?? false;
+  }
+
   hasRealmKey(provider: CloudSpendProviderId): Promise<boolean> {
     return hasKeychainItem(KEYCHAIN_SERVICE[provider], this.run);
   }
@@ -196,6 +208,7 @@ export class CloudSpendService {
   private async gcp(refresh: boolean): Promise<ProviderResult> {
     const source = readGcpKey(this.env, await readKeychainItem(KEYCHAIN_SERVICE.gcp, this.run), this.home);
     if (!source) return notConnected("gcp");
+    if (!source.fromKeychain && this.isDisconnected("gcp", source.account ?? null)) return disconnected("gcp", source.account ?? null);
     const override = this.deps.settings.get(GCP_PROJECT_KEY);
     const pinned = typeof override === "string" && override ? override : null;
     const project = pinned ?? source.project;
@@ -313,6 +326,7 @@ export class CloudSpendService {
     } catch (e) {
       return { reading: { ...reading, status: "error", error: message(e) }, machines: [] };
     }
+    if (!source.fromKeychain && this.isDisconnected("aws", account)) return disconnected("aws", account);
     reading.account = account;
     reading.credit = this.credit("aws");
 
@@ -368,6 +382,7 @@ export class CloudSpendService {
   private async blaxel(refresh: boolean): Promise<ProviderResult> {
     const key = readBlaxelKey(this.env, await readKeychainItem(KEYCHAIN_SERVICE.blaxel, this.run), this.home);
     if (!key) return notConnected("blaxel");
+    if (!key.fromKeychain && this.isDisconnected("blaxel", key.workspace)) return disconnected("blaxel", key.workspace);
     const ctx = { key, fetch: this.fetch, now: this.now };
     const reading = { ...blank("blaxel"), account: key.workspace, realmKey: key.fromKeychain === true };
     if (key.expires && key.expires <= this.now()) {

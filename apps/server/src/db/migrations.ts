@@ -5,6 +5,11 @@
  *  Every session before it ran here. */
 const sessionHostMigration = "ALTER TABLE sessions ADD COLUMN host TEXT NOT NULL DEFAULT 'local';";
 
+/** The CLI account a cloud host was made on (`cloud_hosts.account`): a gcloud account email, an AWS
+ *  account id or a Blaxel workspace. Null for a host made before it, until that provider's account is
+ *  disconnected and the host is counted as made on it. */
+const cloudHostAccountMigration = "ALTER TABLE cloud_hosts ADD COLUMN account TEXT;";
+
 const goalModeMigration = `
   UPDATE sessions SET permission_mode = 'default'
   WHERE permission_mode IN ('plan', 'ask')
@@ -1487,12 +1492,14 @@ export const migrations: string[] = [
     created_at INTEGER NOT NULL);
   CREATE UNIQUE INDEX IF NOT EXISTS host_sessions_remote ON host_sessions(host_id, remote_session_id);
   `,
+  cloudHostAccountMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
  *  must skip rather than fail on: SQLite has no ADD COLUMN IF NOT EXISTS. */
 export const migrationAdds = new Map<string, [string, string]>([
   [sessionHostMigration, ["sessions", "host"]],
+  [cloudHostAccountMigration, ["cloud_hosts", "account"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
