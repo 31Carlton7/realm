@@ -475,8 +475,10 @@ export type Api = TeammatesApi & {
   cloudChooseGcp(billingAccount: string, project: string | null): Promise<CloudStatus>;
   cloudAddHost(provider: "gcp" | "aws" | "blaxel", spaceId: string | null): Promise<CloudStatus>;
   cloudRemoveHost(id: string): Promise<CloudStatus>;
-  /** Deletes Realm's own Keychain key for the provider; the CLI sign-ins stay. */
-  cloudDisconnect(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
+  /** Stops using the account the provider's CLI is signed in to and deletes Realm's own Keychain key
+   *  for it, if any. The CLI stays signed in. */
+  cloudDisconnect(provider: "gcp" | "aws" | "blaxel"): Promise<CloudStatus>;
+  cloudReconnect(provider: "gcp" | "aws" | "blaxel", account: string): Promise<CloudStatus>;
   layaStatus(): Promise<LayaStatus>;
   layaInstall(): Promise<LayaStatus>;
   layaSetMode(mode: LayaMode): Promise<LayaStatus>;
@@ -2518,6 +2520,7 @@ export type AppState = TeammatesSlice & {
   addCloudHost(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
   removeCloudHost(id: string): Promise<void>;
   disconnectCloud(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
+  reconnectCloud(provider: "gcp" | "aws" | "blaxel", account: string): Promise<void>;
   installLaya(): Promise<void>;
   setLayaMode(mode: LayaMode): Promise<void>;
   deleteLayaLog(): Promise<void>;
@@ -7552,9 +7555,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           await get().loadHosts().catch(() => {});
         }
       },
+      // The machine chip lists hosts too, and a disconnected account's machines leave it.
       async disconnectCloud(provider) {
-        await api.cloudDisconnect(provider);
-        await get().loadCloud();
+        set({ cloud: await api.cloudDisconnect(provider) });
+        await get().loadHosts().catch(() => {});
+      },
+      async reconnectCloud(provider, account) {
+        set({ cloud: await api.cloudReconnect(provider, account) });
+        await get().loadHosts().catch(() => {});
       },
       async installLaya() { set({ laya: await api.layaInstall() }); },
       async setLayaMode(mode) { set({ laya: await api.layaSetMode(mode) }); },

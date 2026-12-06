@@ -14,15 +14,21 @@ export class CloudHostService {
 
   list(): CloudHost[] { return this.store.list(); }
 
-  /** Makes a machine of the default shape. The row is written first, so a create that fails or never
-   *  returns still leaves a record of what may be billing. */
-  async add(provider: keyof typeof DEFAULT_CLOUD_HOST_SPECS, spaceId: string | null): Promise<CloudHost> {
+  get(id: string): CloudHost | null { return this.store.get(id); }
+
+  account(id: string): string | null { return this.store.account(id); }
+
+  claimUnowned(provider: string, account: string): void { this.store.claimUnowned(provider, account); }
+
+  /** Makes a machine of the default shape on `account`, the CLI account signed in. The row is written
+   *  first, so a create that fails or never returns still leaves a record of what may be billing. */
+  async add(provider: keyof typeof DEFAULT_CLOUD_HOST_SPECS, spaceId: string | null, account: string | null = null): Promise<CloudHost> {
     const p = this.providers.get(provider);
     await p.connect();
     const id = newId();
     // Compute Engine and Blaxel names are lowercase letters, digits and hyphens, starting with a letter.
     const name = `realm-${id.slice(-10).toLowerCase()}`;
-    this.store.insert({ id, spaceId, name, spec: DEFAULT_CLOUD_HOST_SPECS[provider] });
+    this.store.insert({ id, spaceId, name, spec: DEFAULT_CLOUD_HOST_SPECS[provider], account });
     this.store.setState(id, "creating", this.clock());
     try {
       const made = await p.create(name, DEFAULT_CLOUD_HOST_SPECS[provider]);

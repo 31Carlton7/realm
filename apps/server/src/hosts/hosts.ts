@@ -2,7 +2,7 @@ import { cpus } from "node:os";
 import { HostKindSchema, LOCAL_HOST, type Host } from "@realm/contracts";
 import type { Db } from "../db/database";
 
-type CloudRow = { id: string; provider: string; name: string; region: string; last_state: string; endpoint_json: string | null };
+type CloudRow = { id: string; provider: string; name: string; region: string; last_state: string; endpoint_json: string | null; account: string | null };
 
 /** The chip's short name, "M4 Max" from "Apple M4 Max"; null where the CPU names no Apple chip. */
 export function chipName(model: string | undefined): string | null {
@@ -16,9 +16,13 @@ export function chipName(model: string | undefined): string | null {
  * That table comes with the cloud provider work, so it is read only where it exists, and a row whose
  * provider this build does not know is left out rather than failing the list. A cloud host is
  * available once it has an address and this Mac holds a token for it (`HostRouter` dials it then).
+ * A host made on a cloud account the user disconnected is left out until it is reconnected.
  */
 export class Hosts {
-  constructor(private db: Db, private machineName: string, private hasToken: (hostId: string) => boolean = () => false) {}
+  constructor(
+    private db: Db, private machineName: string, private hasToken: (hostId: string) => boolean = () => false,
+    private disconnected: (provider: string, account: string | null) => boolean = () => false,
+  ) {}
 
   list(): Host[] {
     const chip = chipName(cpus()[0]?.model);
@@ -31,10 +35,10 @@ export class Hosts {
 
   private cloud(): Host[] {
     if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cloud_hosts'").get()) return [];
-    const rows = this.db.prepare("SELECT id, provider, name, region, last_state, endpoint_json FROM cloud_hosts ORDER BY created_at").all() as CloudRow[];
+    const rows = this.db.prepare("SELECT id, provider, name, region, last_state, endpoint_json, account FROM cloud_hosts ORDER BY created_at").all() as CloudRow[];
     return rows.flatMap((r) => {
       const kind = HostKindSchema.safeParse(r.provider);
-      if (!kind.success || kind.data === "mac") return [];
+      if (!kind.success || kind.data === "mac" || this.disconnected(r.provider, r.account)) return [];
       return [{
         id: r.id, kind: kind.data, name: r.name, machine: null, region: r.region, state: r.last_state,
         pauseKind: kind.data === "blaxel" ? "standby" as const : "stop" as const, available: r.endpoint_json !== null && this.hasToken(r.id),

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { CloudStatus } from "@realm/contracts";
 import { useApp, useAppStore } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
-import { cloudAddCopy, type CloudAddProvider } from "../panes/settings/cloud-add";
+import { cloudAccount, cloudAddCopy, isDisconnected, type CloudAddProvider } from "../panes/settings/cloud-add";
 import { Sheet } from "./Sheet";
 import { Spinner } from "./Spinner";
 
@@ -18,6 +18,7 @@ const LINE: Record<CloudAddProvider, string> = {
 type RowAction = { line: string; action: "add" | "check" | "settings" };
 
 function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAction {
+  if (isDisconnected(cloud, provider)) return { line: `Disconnected from ${cloudAccount(cloud, provider)}. Reconnect it in Settings.`, action: "settings" };
   if (cloudAddCopy(cloud, provider) !== null) return { line: LINE[provider], action: "add" };
   if (provider === "gcp" && cloud.gcp.account !== null) return { line: "Choose its billing account and project in Settings first.", action: "settings" };
   const problem = provider === "gcp" ? cloud.gcp.problem : provider === "aws" ? cloud.aws?.problem : cloud.blaxel.problem;
@@ -27,7 +28,7 @@ function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAction {
 /**
  * "Add a computer…" from the machine chip. Each cloud row adds a machine on the user's own sign-in,
  * after a confirm that names its shape and what it bills, the same confirm Settings ▸ Devices shows.
- * A row whose sign-in isn't ready says what to do instead. AWS shows only where the server offers it.
+ * A row whose sign-in isn't ready, or was disconnected from Realm, says what to do instead. AWS shows only where the server offers it.
  */
 export function AddComputerSheet() {
   const store = useAppStore();

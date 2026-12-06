@@ -154,7 +154,7 @@ function CreditRow({ credit, spend, onSaved }: { credit: CloudCredit | null; spe
 
 function Caption({ reading, loading, now }: { reading: CloudProviderReading | null; loading: boolean; now: number }) {
   if (loading || !reading) return <div className="cap">Reading…</div>;
-  if (reading.status === "not-connected") return <div className="cap">Not set up</div>;
+  if (reading.status === "not-connected") return <div className="cap">{reading.setupCommand === null && reading.setup ? reading.setup : "Not set up"}</div>;
   if (reading.status === "error") {
     return <div className="cap cloud-err" title={reading.error ?? undefined}><Icon name="alert" size={12} />{reading.error}</div>;
   }

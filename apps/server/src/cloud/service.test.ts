@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CtlError } from "../ctl/errors";
@@ -10,6 +11,7 @@ import { BlaxelProvider } from "./blaxel";
 import { GcpProvider, type Gcloud } from "./gcp";
 import { CloudHostService } from "./hosts";
 import { CloudProviders } from "./provider";
+import { DisconnectedAccounts } from "./disconnected";
 import { CloudService, GCP_BILLING_ACCOUNT_KEY, GCP_PROJECT_KEY } from "./service";
 
 const ACCOUNTS = [
@@ -17,7 +19,10 @@ const ACCOUNTS = [
   { name: "billingAccounts/BBBBBB-222222-000000", displayName: "Old", open: false },
 ];
 
-function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null; realmKeys?: string[] } = {}) {
+type Answers = { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null; realmKeys?: string[]; db?: string };
+
+/** Each answer is read when the CLI is asked, so a test can sign a CLI in to another account midway. */
+function setup(answers: Answers = {}) {
   const calls: string[] = [];
   const gcloud: Gcloud = async (args) => {
     const said = args.join(" ");
@@ -43,7 +48,7 @@ function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; f
     throw new Error(`unexpected aws ${said}`);
   };
   const ec2 = new AwsProvider(aws);
-  const db = openDatabase(join(tempDir("realm-cloud-"), "realm.db"));
+  const db = openDatabase(answers.db ?? join(tempDir("realm-cloud-"), "realm.db"));
   const settings = new SettingsStore(db);
   const gcp = new GcpProvider(gcloud, () => settings.get(GCP_PROJECT_KEY) as string | null);
   const blaxelWorkspace = () => (answers.blaxelWorkspace === undefined ? "ws-one" : answers.blaxelWorkspace);
@@ -56,8 +61,14 @@ function setup(answers: { account?: string | null; accounts?: typeof ACCOUNTS; f
   const blaxel = new BlaxelProvider(async () => ({ workspace: "ws-one", token: "tok" }), http);
   const keyAsks: string[] = [];
   const realmKey = answers.realmKeys && (async (p: string) => { keyAsks.push(p); return answers.realmKeys!.includes(p); });
-  const cloud = new CloudService({ gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, hosts: new CloudHostService(new CloudHostsStore(db), new CloudProviders([gcp, ec2, blaxel])) });
-  return { cloud, settings, calls, blaxelCalls, awsCalls, keyAsks };
+  const keyDeletes: string[] = [];
+  const store = new CloudHostsStore(db);
+  const cloud = new CloudService({
+    gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, disconnected: new DisconnectedAccounts(settings),
+    deleteRealmKey: async (p) => { keyDeletes.push(p); },
+    hosts: new CloudHostService(store, new CloudProviders([gcp, ec2, blaxel])),
+  });
+  return { cloud, settings, store, db, calls, blaxel, blaxelCalls, awsCalls, keyAsks, keyDeletes };
 }
 
 describe("CloudService", () => {
@@ -157,5 +168,83 @@ describe("CloudService", () => {
     const after = await cloud.add("aws", null);
     expect(after.hosts).toMatchObject([{ provider: "aws", lastState: "running", providerRef: "us-east-1/i-00000000000000001", endpoint: null }]);
     expect(awsCalls.filter((c) => c.startsWith("ec2"))).toEqual([expect.stringMatching(/^ec2 describe-security-groups/), expect.stringMatching(/^ec2 authorize-security-group-ingress/), expect.stringMatching(/^ec2 run-instances/)]);
+  });
+});
+
+describe("CloudService disconnecting a CLI account", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("stops using the gcloud account, never signs gcloud out, and remembers it after a restart", async () => {
+    const path = join(tempDir("realm-cloud-"), "realm.db");
+    const { cloud, calls, db } = setup({ account: "dev@example.com", db: path });
+    await cloud.chooseGcp("AAAAAA-111111-000000", "realm-hosts");
+    const [made] = (await cloud.add("gcp", null)).hosts;
+
+    const after = await cloud.disconnect("gcp");
+    expect(after.disconnectedAccounts).toEqual([{ provider: "gcp", account: "dev@example.com", disconnectedAt: expect.any(Number) }]);
+    expect(after.hosts).toEqual([]);
+    expect(after.gcp).toMatchObject({ account: "dev@example.com", billingAccounts: [], projects: [] });
+    expect(calls.filter((c) => /revoke|logout|config set/.test(c))).toEqual([]);
+    expect(cloud.runsOn(made!.id)).toBe(false);
+    db.close();
+
+    const restarted = setup({ account: "dev@example.com", db: path });
+    expect((await restarted.cloud.status()).hosts).toEqual([]);
+    expect(restarted.cloud.runsOn(made!.id)).toBe(false);
+    // Hidden, never deleted: the row is still there to come back.
+    expect(restarted.store.get(made!.id)).not.toBeNull();
+  });
+
+  it("refuses to add a machine on the disconnected account, but not on another one the CLI signs in to", async () => {
+    const answers: Answers = { blaxelWorkspace: "ws-one" };
+    const { cloud, blaxelCalls } = setup(answers);
+    const [first] = (await cloud.add("blaxel", null)).hosts;
+    await cloud.disconnect("blaxel");
+    const made = blaxelCalls.length;
+
+    await expect(cloud.add("blaxel", null)).rejects.toMatchObject({ code: "CLOUD_ACCOUNT_DISCONNECTED", message: expect.stringMatching(/ws-one on Blaxel/) });
+    expect(blaxelCalls).toHaveLength(made);
+
+    answers.blaxelWorkspace = "ws-two";
+    const status = await cloud.add("blaxel", null);
+    expect(status.hosts).toHaveLength(1);
+    expect(status.hosts[0]!.id).not.toBe(first!.id);
+    expect(status.disconnectedAccounts.map((r) => r.account)).toEqual(["ws-one"]);
+    expect(cloud.runsOn(status.hosts[0]!.id)).toBe(true);
+  });
+
+  it("counts a machine made before hosts kept their account as made on the one disconnected, and Reconnect brings it back", async () => {
+    const answers: Answers = { blaxelWorkspace: "ws-one" };
+    const { cloud, store } = setup(answers);
+    store.insert({ id: "old", spaceId: null, name: "realm-old", spec: DEFAULT_CLOUD_HOST_SPECS.blaxel });
+    await cloud.disconnect("blaxel");
+    expect(store.account("old")).toBe("ws-one");
+
+    answers.blaxelWorkspace = "ws-two";
+    expect((await cloud.status()).hosts).toEqual([]);
+    const back = await cloud.reconnect("blaxel", "ws-one");
+    expect(back.hosts.map((h) => h.id)).toEqual(["old"]);
+    expect(back.disconnectedAccounts).toEqual([]);
+    expect(cloud.runsOn("old")).toBe(true);
+  });
+
+  it("deletes Realm's own key as well, and with no CLI sign-in deletes only the key", async () => {
+    const signedIn = setup({ realmKeys: ["gcp"] });
+    await signedIn.cloud.disconnect("gcp");
+    expect(signedIn.keyDeletes).toEqual(["gcp"]);
+    expect(new DisconnectedAccounts(signedIn.settings).has("gcp", "someone@example.com")).toBe(true);
+
+    const signedOut = setup({ account: null, realmKeys: ["gcp"] });
+    expect((await signedOut.cloud.disconnect("gcp")).disconnectedAccounts).toEqual([]);
+    expect(signedOut.keyDeletes).toEqual(["gcp"]);
+  });
+
+  it("refuses AWS without REALM_AWS_HOSTS=1, before deleting or recording anything", async () => {
+    vi.stubEnv("REALM_AWS_HOSTS", undefined);
+    const { cloud, keyDeletes, awsCalls } = setup();
+    await expect(cloud.disconnect("aws")).rejects.toMatchObject({ code: "CLOUD_PROVIDER_UNAVAILABLE" });
+    expect([keyDeletes, awsCalls]).toEqual([[], []]);
+    vi.stubEnv("REALM_AWS_HOSTS", "1");
+    expect((await cloud.disconnect("aws")).disconnectedAccounts).toMatchObject([{ provider: "aws", account: "000000000000" }]);
   });
 });

@@ -89,6 +89,15 @@ describe("Add a computer sheet", () => {
     await waitFor(() => expect(api.calls.filter((c) => c === "cloudStatus")).toHaveLength(2));
   });
 
+  it("offers no Add on a disconnected account, only the way to reconnect it", async () => {
+    const base = fakeApi().data.cloud;
+    const { store } = await mount({ cloud: { ...base, disconnectedAccounts: [{ provider: "blaxel", account: "your-team", disconnectedAt: 1 }] } });
+    await row("Blaxel").findByText("Disconnected from your-team. Reconnect it in Settings.");
+    expect(row("Blaxel").queryByRole("button", { name: "Add" })).toBeNull();
+    fireEvent.click(row("Blaxel").getByRole("button", { name: "Open Settings" }));
+    expect(store.getState().settingsPageTab).toBe("devices");
+  });
+
   it("leaves AWS out where the server doesn't offer it", async () => {
     const base = fakeApi().data.cloud;
     await mount({ cloud: { ...base, aws: null } });

@@ -26,7 +26,7 @@ describe("readGcpKey", () => {
   it("falls back to the account gcloud is signed in as, with the active configuration's project, and writes nothing", () => {
     const { home, dir } = gcloudHome();
     const before = tree(dir);
-    expect(readGcpKey({}, null, home)).toEqual({ key: USER_KEY, project: "proj-from-config" });
+    expect(readGcpKey({}, null, home)).toEqual({ key: USER_KEY, project: "proj-from-config", account: "me@example.com" });
     expect(tree(dir)).toEqual(before);
   });
 
@@ -34,7 +34,7 @@ describe("readGcpKey", () => {
     const { home, dir } = gcloudHome();
     const adc = { ...USER_KEY, refresh_token: "adc-rt" };
     writeFileSync(join(dir, "application_default_credentials.json"), JSON.stringify(adc));
-    expect(readGcpKey({}, null, home)).toEqual({ key: adc, project: "proj-from-config" });
+    expect(readGcpKey({}, null, home)).toEqual({ key: adc, project: "proj-from-config", account: "me@example.com" });
   });
 
   it("is null when gcloud has no signed-in account", () => {
