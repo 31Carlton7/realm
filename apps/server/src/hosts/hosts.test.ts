@@ -25,6 +25,14 @@ describe("Hosts", () => {
     ]);
   });
 
+  it("leaves out a host made on a disconnected account, so the machine chip never offers it", () => {
+    const db = fresh();
+    db.exec(`INSERT INTO cloud_hosts (id, provider, name, region, spec_json, account, created_at, updated_at)
+      VALUES ('off', 'blaxel', 'sandbox-off', 'us-pdx-1', '{}', 'ws-one', 1, 1), ('on', 'blaxel', 'sandbox-on', 'us-pdx-1', '{}', 'ws-two', 2, 2);`);
+    const hosts = new Hosts(db, "Studio", () => false, (provider, account) => provider === "blaxel" && account === "ws-one").list();
+    expect(hosts.map((h) => h.id)).toEqual(["local", "on"]);
+  });
+
   it("names an Apple chip by its short name", () => {
     expect(chipName("Apple M4 Max")).toBe("M4 Max");
     expect(chipName("Intel(R) Core(TM) i9")).toBeNull();

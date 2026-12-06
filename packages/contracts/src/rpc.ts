@@ -2211,6 +2211,10 @@ export const Methods = {
   "cloud.hosts.update": { params: z.object({ id: IdSchema, spec: CloudHostSpecSchema }), result: CloudStatusSchema },
   "cloud.hosts.answers": { params: z.object({ id: IdSchema }), result: z.object({ answers: z.boolean() }) },
   "cloud.hosts.remove": { params: z.object({ id: IdSchema }), result: CloudStatusSchema },
+  /** Stop using the account the provider's CLI is signed in to, and delete Realm's own Keychain key
+   *  for the provider if there is one. The CLI sign-in and its config are left alone. */
+  "cloud.accounts.disconnect": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]) }), result: CloudStatusSchema },
+  "cloud.accounts.reconnect": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), account: z.string().min(1) }), result: CloudStatusSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },
