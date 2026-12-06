@@ -507,6 +507,19 @@ describe("the documents home as a grid", () => {
     expect(document.querySelector(".li")).toBeNull();
   });
 
+  it("lays the cards across the pane's width when it opens on the grid, not one to a row", async () => {
+    /* The scroller is drawn only once the lists arrive, after the loading mark. THE MUTANT: the
+       columns measured on mount, when there is no scroller yet, and never again — every card on its
+       own row until the view is switched away and back. */
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("docs-home-scroll") ? 700 : 0;
+    });
+    await mount({ artifacts: [art("a1", "lead", "a.md", 300), art("a2", "lead", "b.md", 200)], settings: { "ui.documentsView": "grid" } });
+    expect(await cardsIn("This session")).toEqual(["a.md", "b.md"]);
+    await waitFor(() => expect(document.querySelector<HTMLElement>(".docs-home-scroll")!.style.getPropertyValue("--cols")).toBe("4"));
+    vi.restoreAllMocks();
+  });
+
   it("opens from a card what its row opens: a document and a picture as the pane's tabs, a video in the viewer", async () => {
     /* One file, one way in, whichever view shows it. THE MUTANT: the card's click wired to something
        other than the row's `open` — the viewer for everything, or the tab for a video. */

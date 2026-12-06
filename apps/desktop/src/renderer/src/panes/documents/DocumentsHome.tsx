@@ -162,7 +162,6 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const scroller = useRef<HTMLDivElement>(null);
   const codeButton = useRef<HTMLButtonElement>(null);
   useDissolve(scroller);
-  const columns = useColumns(scroller, grid);
   /* Every fetch carries the generation it was started under, so an answer for a query already retyped
      can never land on top of the answer for the one on screen. */
   const generation = useRef(0);
@@ -313,6 +312,10 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const chord = chordsForCommand(keybindings, "palette.files")[0];
   const nothing = !inFolder && sections !== null && !searching && (sections.session ?? []).length === 0 && sections.meetings.length === 0 && sections.library.length === 0
     && (lists?.folders ?? []).length === 0;
+  /* The scroller is drawn only once the lists have loaded, so the columns are measured when it is,
+     not on mount, when there is none yet. */
+  const drawn = !(nothing && naming === null) && !(inFolder ? !folderFiles : !shown);
+  const columns = useColumns(scroller, grid && drawn);
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     const rows = [...(scroller.current?.querySelectorAll<HTMLButtonElement>(".library-open") ?? [])];
