@@ -6,7 +6,7 @@
  * renderer over http so the squircle worklet loads. `gcloud` and `aws` on the PATH are stand-ins that
  * answer from a table and log every call, so the section's reads, Add and Remove run Realm's real code
  * end to end and nothing reaches Google Cloud or AWS. The app's SHELL answers nothing, so no login
- * PATH goes ahead of the stand-ins. REALM_AWS_HOSTS=1 shows the AWS row.
+ * PATH goes ahead of the stand-ins.
  *
  *   empty    signed in, one open billing account picked for you, no project yet: Add is off.
  *   chosen   a project picked; Add opens its sheet with the shape and the hourly price.
@@ -194,7 +194,7 @@ async function main() {
   app = await launchLiveApp({
     name: "cloud-machines", inspect: true, rendererUrl, timeoutMs: 60_000,
     args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
-    env: { HOME: home, SHELL: "/usr/bin/false", PATH: `${bin}:${process.env.PATH}`, REALM_LIVE_SCRATCH: "1", REALM_AWS_HOSTS: "1" },
+    env: { HOME: home, SHELL: "/usr/bin/false", PATH: `${bin}:${process.env.PATH}`, REALM_LIVE_SCRATCH: "1" },
   });
 
   api = rpc(app.ports.server, await daemonToken(app.home));

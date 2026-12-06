@@ -105,25 +105,23 @@ export function CloudMachinesSection() {
         )}
       </ul>
 
-      {a !== null && (
-        <ul className="settings-list" aria-label="AWS">
-          <li className="settings-row device-row">
-            <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK.aws} size={16} colored /></span>
-            <div className="settings-row-main">
-              <span className="settings-row-name">AWS</span>
-              <span className="settings-row-desc">{a.account !== null ? `Signed in to account ${a.account} in aws` : a.problem}</span>
-            </div>
-            {a.account === null ? (
-              <button type="button" className="btn" onClick={() => void run(() => loadCloud())}>Check again</button>
-            ) : (
-              <button type="button" className="btn" disabled={busy !== null} onClick={() => setAdding("aws")}>
-                {busy === "add-aws" && <Spinner size={12} />}
-                {busy === "add-aws" ? "Making the instance…" : "Add an instance"}
-              </button>
-            )}
-          </li>
-        </ul>
-      )}
+      <ul className="settings-list" aria-label="AWS">
+        <li className="settings-row device-row">
+          <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK.aws} size={16} colored /></span>
+          <div className="settings-row-main">
+            <span className="settings-row-name">AWS</span>
+            <span className="settings-row-desc">{a.account !== null ? `Signed in to account ${a.account} in aws` : a.problem}</span>
+          </div>
+          {a.account === null ? (
+            <button type="button" className="btn" onClick={() => void run(() => loadCloud())}>Check again</button>
+          ) : (
+            <button type="button" className="btn" disabled={busy !== null} onClick={() => setAdding("aws")}>
+              {busy === "add-aws" && <Spinner size={12} />}
+              {busy === "add-aws" ? "Making the instance…" : "Add an instance"}
+            </button>
+          )}
+        </li>
+      </ul>
 
       <ul className="settings-list" aria-label="Blaxel">
         <li className="settings-row device-row">
