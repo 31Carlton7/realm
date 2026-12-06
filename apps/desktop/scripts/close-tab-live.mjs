@@ -54,8 +54,7 @@ const page = app.page;
 const ev = (expr) => page.eval(expr);
 const CARD = `document.querySelector('.md-filecards button[aria-label^="Open survey.md"]')`;
 const PANE = `[...document.querySelectorAll(".documents-pane")].find((p) => p.getBoundingClientRect().width > 0)`;
-const state = () => ev(`(() => { const s = window.__liveStore.getState(); const panes = [...document.querySelectorAll(".documents-pane")].filter((p) => p.getBoundingClientRect().width > 0).length;
-  return { documentsOnScreen: panes, items: s.items.filter((i) => i.kind === "documents").length, tabbedLeaf: JSON.stringify(s.layout).includes('"tabs"') }; })()`);
+const state = () => ev(`(() => ({ documentsOnScreen: [...document.querySelectorAll(".documents-pane")].filter((p) => p.getBoundingClientRect().width > 0).length }))()`);
 
 try {
   await setupLiveSpace(page, "Survey");
