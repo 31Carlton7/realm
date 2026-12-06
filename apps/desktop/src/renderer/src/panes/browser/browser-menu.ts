@@ -19,6 +19,7 @@ export type BrowserMenuChoice =
   | { kind: "zoom"; step: "in" | "out" | "reset" }
   | { kind: "device"; preset: DeviceSize | null }
   | { kind: "screenshot" }
+  | { kind: "annotate" }
   | { kind: "save-download"; id: string }
   | { kind: "show-download"; id: string }
   | { kind: "history"; index: number }
@@ -70,6 +71,7 @@ export function browserMenuItems(s: BrowserMenuInput): NativeMenuItem[] {
     ] },
     { type: "separator" },
     { id: "screenshot", label: "Take a screenshot", enabled: page },
+    { id: "annotate", label: "Pin elements to send together", enabled: page },
     { type: "separator" },
     { label: "Downloads", submenu: downloadRows(s) },
     { label: "History", enabled: page, submenu: historyRows(s) },
@@ -111,7 +113,7 @@ function historyRows(s: BrowserMenuInput): NativeMenuItem[] {
 
 export function parseBrowserMenuChoice(id: string | null): BrowserMenuChoice | null {
   if (id === null) return null;
-  if (id === "find" || id === "print" || id === "screenshot" || id === "clear-data" || id === "settings") return { kind: id };
+  if (id === "find" || id === "print" || id === "screenshot" || id === "annotate" || id === "clear-data" || id === "settings") return { kind: id };
   if (id === "zoom:in" || id === "zoom:out" || id === "zoom:reset") return { kind: "zoom", step: id.slice(5) as "in" | "out" | "reset" };
   if (id === "device:none") return { kind: "device", preset: null };
   const device = DEVICE_ROWS.find((d) => id === `device:${d.id}`);

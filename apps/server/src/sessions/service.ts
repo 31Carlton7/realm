@@ -659,7 +659,7 @@ export class SessionService {
       const checkpoint = await checkpoints.startDesign(session, prompt);
       const init = this.d.events.lastOfType(id, "init");
       this.designEdits.set(id, {
-        checkpoint, targetFile: element.source?.file ?? null, element: { name: designElementName(element.selector), selector: element.selector }, startedAt: Date.now(),
+        checkpoint, targetFile: element.source?.file ?? null, element: { name: designElementName(element.selector, element.tag), selector: element.selector }, startedAt: Date.now(),
         model: session.model ?? (init?.type === "init" ? init.payload.model : null), finishing: false,
       });
       await this.send(id, { text: prompt, attachments: [], byPerson: true, designEdit: true, note: designContext(element) }, "queue");

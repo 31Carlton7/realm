@@ -21,6 +21,9 @@ describe("reading a computed style as the inspector shows it", () => {
     expect(weightName("600")).toBe("Semibold");
     expect(elementName("main > div > a:nth-of-type(2)")).toEqual({ name: "Link", tag: "a" });
     expect(elementName("h1")).toEqual({ name: "Heading", tag: "h1" });
+    expect(elementName("main > a.cta")).toEqual({ name: "Link", tag: "a.cta" });
+    expect(elementName("#trial", "button")).toEqual({ name: "Button", tag: "button#trial" });
+    expect(elementName("#trial")).toEqual({ name: "Element", tag: "#trial" });
   });
   it("calls a fully round corner Full and an absent border none", () => {
     expect(radiusLabel("22px", { x: 0, y: 0, w: 100, h: 44 })).toBe("Full");
