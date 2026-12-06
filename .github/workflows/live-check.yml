@@ -21,6 +21,7 @@ on:
         required: true
         type: choice
         options:
+          - aws-gate-off-live.mjs
           - cloud-machines-live.mjs
           - docs-library-live.mjs
           - docs-tabs-viewer-live.mjs
