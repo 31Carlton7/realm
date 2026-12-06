@@ -106,14 +106,15 @@ try {
   const FIRST_FRAME = `(() => new Promise((done) => {
     const tab = ${IDLE_TAB}; const close = tab.querySelector(".pane-tab-close");
     const read = () => ({ fill: getComputedStyle(tab).backgroundColor, closeOpacity: getComputedStyle(close).opacity });
-    const rest = read(); let over = null;
+    const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const rest = read(); const reducedBefore = reduced(); let over = null;
     window.addEventListener("pointerover", (e) => { over = e.timeStamp; }, { capture: true, once: true });
     const tick = (ts) => {
       if (over === null) return requestAnimationFrame(tick);
       const running = document.getAnimations().filter((a) => a.transitionProperty).map((a) => ({ property: a.transitionProperty, ms: a.effect.getComputedTiming().duration }));
       const first = read();
       for (const a of document.getAnimations()) if (a.transitionProperty) { a.pause(); a.currentTime = 16; }
-      done({ rest, first, running, afterPause: read() });
+      done({ rest, first, running, reducedBefore, reducedAtFirstFrame: reduced() });
     };
     requestAnimationFrame(tick);
   }))()`;
@@ -134,17 +135,19 @@ try {
     const x = r.x + Math.min(r.width / 2, 30), y = r.y + r.height / 2;
     for (let i = 0; i < ROUNDS; i++) {
       await page.eval(`document.getAnimations().forEach((a) => a.cancel())`);
+      await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
       await mouse("mouseMoved", ...PARK);
       await sleep(450);
       const sampling = page.eval(FIRST_FRAME);
       await sleep(40);
       await mouse("mouseMoved", x, y);
       const s = await sampling;
+      if (s.reducedBefore || s.reducedAtFirstFrame) throw new Error(`${mode} round ${i + 1}: reduced motion was on, so no transition would run and the rows would prove nothing`);
       // The settled hover, for comparison: what the first frame should already be.
       await page.eval(`document.getAnimations().forEach((a) => a.cancel())`);
       const settled = await page.eval(`(() => { const t = ${IDLE_TAB}; return { fill: getComputedStyle(t).backgroundColor, closeOpacity: getComputedStyle(t.querySelector(".pane-tab-close")).opacity }; })()`);
       row(`${mode} round ${i + 1}: first frame after the pointer arrives`, {
-        reduceMotion: await page.eval(`matchMedia("(prefers-reduced-motion: reduce)").matches`),
+        reducedBefore: s.reducedBefore, reducedAtFirstFrame: s.reducedAtFirstFrame,
         rest: s.rest, firstFrame: s.first, settled, transitionsRunning: s.running,
         fillPaintedAtFirstFrame: s.first.fill === settled.fill, closeShownAtFirstFrame: s.first.closeOpacity === settled.closeOpacity,
       });
