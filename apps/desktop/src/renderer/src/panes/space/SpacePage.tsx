@@ -1,5 +1,5 @@
 import { SPACE_COLORS, isRunTerminal, type Checkpoint, type Environment, type Run, type RunAttemptOutcome, type RunState, type Ship, type Teammate } from "@realm/contracts";
-import { Icon, teammateFill, type IconName } from "@realm/ui";
+import { Icon, TeammateIcon, type IconName } from "@realm/ui";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { spaceIsPlainFolder, useApp, type SpacePageTab } from "../../state/store";
 import { relativeTime } from "../../components/CheckpointsSheet";
@@ -125,11 +125,6 @@ function NewWorktreeButton({ spaceId }: { spaceId: string }) {
   );
 }
 
-/** A teammate's mark: its colour, and its first letter (the Lead's is a star). */
-function TeammateMark({ teammate: t }: { teammate: Teammate }) {
-  return <span className="sf-tm-mark" aria-hidden="true" style={{ background: teammateFill(t.icon.color) }}>{t.lead ? "★" : t.name.slice(0, 1).toUpperCase()}</span>;
-}
-
 /** How long since a teammate last moved, in the mockup's compact words ("10m"); empty when it never has. */
 function movedAgo(t: Teammate, now: number, activityAt: Readonly<Record<string, number>>): string {
   const last = teammateLastMoved(t, activityAt);
@@ -252,7 +247,7 @@ function TeamTab({ spaceId }: { spaceId: string }) {
         <TeamAccessRow spaceId={spaceId} />
         {members.map((t) => (
           <button key={t.id} type="button" className="sf-row sf-set" aria-label={`Open ${t.name}`} onClick={() => run(() => openTeammate(t.id))}>
-            <TeammateMark teammate={t} />
+            <TeammateIcon icon={t.icon} size={24} lead={t.lead} />
             <div className="txt"><div className="lbl"><b>{t.name}</b></div>{t.brief && <div className="cap">{t.brief}</div>}</div>
             <span className="time">{movedAgo(t, now, activityAt)}</span>
             <Icon className="go" name="chevronRight" size={16} />

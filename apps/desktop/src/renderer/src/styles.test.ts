@@ -4032,8 +4032,8 @@ describe("light mode", () => {
     [".browser-view-host[data-page]:not([data-device]):not([data-yielded])", "the browser view's own ground"],
     // The stop square on the rail's recording light: white on the red fill, one value for both modes.
     [".rail-recording-stop", "ink on a filled control"],
-    // Mockups 20 and 21: white on a space's or teammate's own colour, and on the danger fill, in both modes.
-    [".sf-tile", "white glyph on the space's colour"], [".sf-tm-mark", "white letter on the teammate's colour"],
+    // Mockups 20 and 21: white on a space's own colour, and on the danger fill, in both modes.
+    [".sf-tile", "white glyph on the space's colour"],
     [".sf-btn.danger", "white on the danger fill"],
     // …and the paper itself, white in both modes: the file is the file, never inverted for dark.
     [".pdf-page[data-painted]", "a page of the file is white paper on both faces"],

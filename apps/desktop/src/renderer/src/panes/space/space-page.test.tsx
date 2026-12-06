@@ -797,6 +797,24 @@ describe("SpacePage · Team is its own page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add teammate" }));
     expect(store.getState().sheet).toEqual({ kind: "teammate", spaceId: "s1" });
   });
+
+  it("draws each teammate with the shared mark, and only the Lead's carries the star", async () => {
+    // THE MUTANT: the row back on a coloured disc holding a letter or a ★, not the sidebar's mark.
+    const { store } = await mount({ teammates: [
+      teammate("t1", "s1", { name: "Reviewer", icon: { shape: "circle", color: "green" } }),
+      teammate("t2", "s1", { name: "Planner", lead: true, icon: { shape: "circle", color: "orange" } }),
+    ] });
+    await act(() => store.getState().refreshTeammates());
+    fireEvent.click(screen.getByRole("radio", { name: "Team" }));
+    const reviewer = await screen.findByRole("button", { name: "Open Reviewer" });
+    const planner = screen.getByRole("button", { name: "Open Planner" });
+    expect(reviewer.querySelector("svg[data-shape='circle'][data-color='green']")).not.toBeNull();
+    expect(planner.querySelector("svg[data-shape='circle'][data-color='orange']")).not.toBeNull();
+    expect(reviewer.querySelector("mask")).toBeNull();
+    expect(planner.querySelector("mask")).not.toBeNull();
+    expect(reviewer.textContent).toMatch(/^Reviewer/);
+    expect(planner.textContent).not.toContain("★");
+  });
 });
 
 describe("SpacePage · the nav", () => {
