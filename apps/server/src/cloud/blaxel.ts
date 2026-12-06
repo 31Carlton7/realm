@@ -72,7 +72,7 @@ const blaxelVolumeName = (sandbox: string) => `${sandbox}-home`;
 const STATES: Record<string, CloudHostState> = {
   UPLOADING: "creating", UPLOADED: "creating", BUILDING: "creating", BUILT: "creating", DEPLOYING: "creating",
   DEPLOYED: "running", STANDBY: "paused", DEACTIVATING: "pausing", DEACTIVATED: "paused",
-  DELETING: "destroying", TERMINATED: "destroying", FAILED: "failed",
+  DELETING: "destroying", FAILED: "failed",
 };
 
 /** Blaxel list prices, USD (blaxel.ai/pricing, Dec 4 2026). Compute is billed per GB of memory per
@@ -206,9 +206,12 @@ export class BlaxelProvider implements CloudProvider {
     return s;
   }
 
+  /** Null once Blaxel has no such sandbox. A deleted one is still answered for a while after, as
+   *  TERMINATED, and to Realm it is already gone. */
   private async sandbox(ref: string): Promise<Sandbox | null> {
     try {
-      return await this.api("GET", `/sandboxes/${ref}`) as Sandbox;
+      const sandbox = await this.api("GET", `/sandboxes/${ref}`) as Sandbox;
+      return sandbox.status === "TERMINATED" ? null : sandbox;
     } catch (e) {
       if (e instanceof Missing) return null;
       throw e;

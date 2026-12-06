@@ -138,6 +138,19 @@ describe("BlaxelProvider", () => {
     expect(waited).toEqual([2000]);
   });
 
+  it("takes a sandbox Blaxel still answers as TERMINATED for gone, and deletes its volume", async () => {
+    let reads = 0;
+    const b = fakeBlaxel({
+      "GET /sandboxes/realm-h1": () => (++reads === 1 ? SANDBOX : { ...SANDBOX, status: "TERMINATED" }),
+      "DELETE /sandboxes/realm-h1": {},
+      "DELETE /volumes/realm-h1-home": {},
+    });
+    const p = new BlaxelProvider(signedIn, b.http, noWait);
+    await p.destroy("realm-h1");
+    expect(b.said()).toEqual(["GET /sandboxes/realm-h1", "DELETE /sandboxes/realm-h1", "GET /sandboxes/realm-h1", "DELETE /volumes/realm-h1-home"]);
+    expect(await p.state("realm-h1")).toBeNull();
+  });
+
   it("still deletes the volume when the sandbox is already gone, and calls an already-deleted volume done", async () => {
     const b = fakeBlaxel({ "GET /sandboxes/realm-h1": 404, "DELETE /volumes/realm-h1-home": 404 });
     await new BlaxelProvider(signedIn, b.http).destroy("realm-h1");
