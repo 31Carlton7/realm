@@ -1510,4 +1510,5 @@ export const migrationReads = new Map<string, [string, string][]>([
   [sessionHostMigration, [["sessions", "id"]]],
   [dropDictationCleanUpMigration, [["settings", "value_json"]]],
   [nativeTerminalViewMigration, [["settings", "value_json"]]],
+  [cloudHostAccountMigration, [["cloud_hosts", "id"]]],
 ]);
