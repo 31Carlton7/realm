@@ -2,14 +2,12 @@
 
 import { useEffect, useRef, type ReactNode } from "react"
 
-import u from "@/components/site/site.module.css"
-
 import s from "./landing.module.css"
 import { worlds } from "./worlds/scene"
 
 /**
  * The hero's row of worlds (worlds/scene.ts), each world's name under its tile. If WebGL is missing or
- * its context is lost, the canvas is marked `data-failed` and `fallback` shows instead. Once mounted,
+ * its context is lost, the canvas is marked `data-failed` and `fallback`, a figure on `.heroFallback`, shows instead. Once mounted,
  * the hero is marked `data-anim` and then `data-in`, so its title comes in word by word and the rest
  * fades up; under Reduce Motion it is never marked and the copy simply shows.
  */
@@ -51,7 +49,7 @@ export function Worlds({ fallback }: { fallback: ReactNode }) {
   return (
     <>
       <canvas ref={canvas} className={s.scene} aria-hidden />
-      <figure className={`${s.heroFallback} ${u.shot}`}>{fallback}</figure>
+      {fallback}
       <div ref={labels} className={s.worldLabels} aria-hidden />
     </>
   )
