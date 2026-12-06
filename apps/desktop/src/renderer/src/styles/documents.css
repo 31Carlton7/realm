@@ -188,7 +188,7 @@ span.documents-name:hover { background: none; }
 .docs-lib .lib-bar .search-glass > svg { flex: none; }
 .docs-lib .lib-bar .end { margin-left: auto; flex: none; display: flex; align-items: center; gap: 2px; }
 /* A field too short for its placeholder shows the magnifier alone rather than half a word. */
-@container lib-search (max-width: 72px) {
+@container lib-search (max-width: 80px) {
   .docs-lib .lib-bar .search-glass input:not(:focus)::placeholder { color: transparent; }
 }
 .docs-lib .lib-bar .icon-btn:disabled { color: var(--library-ink-3); background: transparent; }

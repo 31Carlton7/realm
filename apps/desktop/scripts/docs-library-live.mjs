@@ -124,7 +124,13 @@ try {
     const tops = new Set(kids.map((k) => Math.round(k.getBoundingClientRect().top + k.getBoundingClientRect().height / 2)));
     const field = bar.querySelector('.search-glass')?.getBoundingClientRect();
     const crumbCut = [...bar.querySelectorAll('.lib-crumb .seg')].filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent);
-    return { rows: tops.size, overflow: bar.scrollWidth - bar.clientWidth, crumbCut, paneWidth: Math.round(${PANE}.getBoundingClientRect().width), barHeight: Math.round(bar.getBoundingClientRect().height), searchWidth: field ? Math.round(field.width) : null }; })()`);
+    const input = bar.querySelector('.search-glass input');
+    let wordCut = false;
+    if (input && getComputedStyle(input, '::placeholder').color !== 'rgba(0, 0, 0, 0)') {
+      const pen = document.createElement('canvas').getContext('2d'); pen.font = getComputedStyle(input).font;
+      wordCut = pen.measureText(input.placeholder).width > input.clientWidth;
+    }
+    return { rows: tops.size, overflow: bar.scrollWidth - bar.clientWidth, crumbCut, wordCut, paneWidth: Math.round(${PANE}.getBoundingClientRect().width), barHeight: Math.round(bar.getBoundingClientRect().height), searchWidth: field ? Math.round(field.width) : null }; })()`);
 
   await openSideTool(page, null, "Documents");
   await until(() => page.eval(`!!${PANE}?.querySelector('.docs-home .lib-bar')`), 20_000, "the Library home");
@@ -148,7 +154,7 @@ try {
     await shoot(`home-${view}-scrolled-dark`, ".docs-home");
   }
   await setView("list");
-  const wholeBar = (b) => b?.rows === 1 && b.overflow <= 0 && b.crumbCut.length === 0;
+  const wholeBar = (b) => b?.rows === 1 && b.overflow <= 0 && b.crumbCut.length === 0 && !b.wordCut;
   check("the bar is one row at the side pane's width, with nothing cut off", wholeBar(await barRows()), await barRows());
 
   // Narrower: the bar just over 480px, still one row, and under it, where the search takes a row of
@@ -234,6 +240,8 @@ try {
     return { opacity: getComputedStyle(m).opacity, centredX: Math.abs((svg.left + svg.right) / 2 - (home.left + home.right) / 2) < 2, width: Math.round(svg.width), faces: m.querySelectorAll('path[fill]').length,
       shineFill: getComputedStyle(m.querySelector('.loading-mark-shine')).fill, animation: getComputedStyle(m.querySelector('.loading-mark-shine')).animationName }; })()`) : null;
   check("the loading mark is the three-plane mark, centred, with the sweep running", mark?.faces === 3 && mark.centredX && mark.animation === "loading-mark-sweep" && Number(mark.opacity) > 0.9, mark);
+  const waiting = await barRows();
+  check("the bar of a folder on its way has nothing cut off", wholeBar(waiting), waiting);
   // The pane while it waits, then frames of the sweep frozen at points along it, for the eye.
   for (const face of ["dark", "light"]) {
     await theme(face);
