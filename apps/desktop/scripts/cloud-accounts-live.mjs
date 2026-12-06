@@ -158,6 +158,8 @@ try {
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   await setupLiveSpace(page(), "Realm");
+  await evalIn("location.reload()").catch(() => {});
+  await until(() => evalIn(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20_000, "the ordinary sidebar");
   await page().send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1400, deviceScaleFactor: 2, mobile: false });
   await until(async () => {
     await page().send("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
