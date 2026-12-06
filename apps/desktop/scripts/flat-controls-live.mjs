@@ -83,7 +83,7 @@ const STORE = `(() => { const el = document.querySelector('.app'); const k = Obj
 
 /** Stills are posted: any address reads as the stub's, and a Mac's owner comes off its name. */
 const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (.*?Mac(?:Book)?(?: Pro| Air)?)/, "MacBook Pro");
+  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (?:MacBook(?: Pro| Air)?|Mac(?: mini| Studio| Pro)?)$/, "MacBook Pro");
   return true; })()`);
 
 /** The window's material is not in the DOM, so the root is painted with a plain ground for the capture. */
@@ -284,8 +284,9 @@ try {
   for (const mode of ["light", "dark"]) {
     await theme(api, mode);
     await surface(`${mode} library`, async () => {
-      const head = await rectOf(VISIBLE(".libpage .lp-tools"));
-      await shot(`${mode}-library-search.png`, around(head, 8));
+      const head = await rectOf(VISIBLE(".libpage .lp-head"));
+      const tools = await rectOf(VISIBLE(".libpage .lp-tools"));
+      await shot(`${mode}-library-search.png`, around({ x: head.x, y: head.y, width: Math.max(head.width, tools.width), height: tools.y + tools.height - head.y }, 8));
       await judge(mode, "the Library's search and buttons", VISIBLE(".libpage"), ".search-glass, .search-action, .library-add, .library-view button");
       // A tile under the pointer shows its ⋯; the ⋯ itself is then hovered.
       await ev(`(() => { ${VISIBLE(".library-items .gi")}.classList.add("hover"); return true; })()`);
@@ -303,12 +304,12 @@ try {
 
   // ── Connections: its cards' buttons ──
   await ev(`(() => { document.querySelector('.app-rail .rail-btn[aria-label^="Connections"]')?.click(); return true; })()`);
-  await until(() => ev(`!!${VISIBLE(".cx-btn")}`), 15_000, "Connections").catch(() => null);
+  await until(() => ev(`!!${VISIBLE(".cx-card .cx-btn")}`), 15_000, "Connections").catch(() => null);
   await sleep(600);
   for (const mode of ["light", "dark"]) {
     await theme(api, mode);
     await surface(`${mode} connections`, async () => {
-      const first = await rectOf(`${VISIBLE(".cx-btn")}.closest(".cx-card, section, li") ?? ${VISIBLE(".cx-btn")}`);
+      const first = await rectOf(`${VISIBLE(".cx-card .cx-btn")}?.closest(".cx-card")`);
       if (!first) throw new Error("no button on Connections");
       await shot(`${mode}-connections.png`, around(first, 16));
       await judge(mode, "Connections' buttons", `document.body`, ".cx-btn");
