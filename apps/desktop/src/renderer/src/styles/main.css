@@ -178,7 +178,7 @@ button.panel-title:hover { background: var(--fill-2); }
   flex: none; color: var(--ink-3); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
 .pane-tab:not([data-active]) .pane-tab-close { position: absolute; right: 6px; pointer-events: none; }
 .pane-tab:not([data-active]):hover .pane-tab-close { pointer-events: auto; }
-.pane-tab:hover .pane-tab-close, .pane-tab[data-active] .pane-tab-close, .pane-tab-close:focus-visible { opacity: 1; }
+.pane-tab:hover .pane-tab-close, .pane-tab[data-active] .pane-tab-close, .pane-tab-close:focus-visible { opacity: 1; transition-duration: var(--dur-instant); }
 .pane-tab-close:hover { color: var(--ink); }
 /* The × lightens like every other button: a plain fill round the glyph, drawn behind it on a layer of
    its own so the 12px box, and the title's room beside it, stay as they are. */

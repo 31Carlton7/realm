@@ -11,7 +11,7 @@
 /* The card's actions, pushed right and quiet until the card is under the pointer — a plan is
    something to READ first, and three glyphs at full strength beside its title compete with it. */
 .plan-actions { margin-left: auto; display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.plan-card:hover .plan-actions, .plan-actions:focus-within { opacity: 1; }
+.plan-card:hover .plan-actions, .plan-actions:focus-within { opacity: 1; transition-duration: var(--dur-instant); }
 /* The card is a preview. A plan runs long, and an unbounded one pushes the turn either side of it
    off the screen; the cap is generous enough that a short plan is never clipped at all, and the
    fade says there is more rather than ending on a cut mid-word. Expand opens the whole thing. */
