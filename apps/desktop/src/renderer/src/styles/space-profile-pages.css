@@ -169,15 +169,14 @@ button.sf-set:hover, .sf-set.hover { background: var(--hover); border-radius: va
 .sf-empty .c { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 
 /* ── A space's pages under its head: one rhythm, flat controls ──────────────────────────────────────
-   General's head stands 24 above its first section. The Sessions page (and Environment, on the same
-   pattern) and Skills stood 34 and 38 down on a different sum each, so these heads hand their gap to
-   the first block, and every page in the column starts its content one step below the head. */
+   These heads hand their bottom padding to the first block, so every page in the column starts its
+   content one step below the head, as General's does. */
 .space-page-pane .space-page-head:has(+ :is(.space-merged, .space-skills)) { padding-bottom: 0; }
 .space-page-pane .space-merged-section:first-child > .sf-sec { margin-top: var(--sp-6); }
 
 /* The Sessions toolbar: the view, the search and New session on one row at one height, flush with the
-   rows' left edge, the search taking the slack. space-page.css lays out the list under it; the row's
-   hover is restated here so the list and its toolbar speak one hover. */
+   rows' left edge, the search taking the slack. The list itself is laid out in space-page.css; its
+   hovers are overridden here, after it in the cascade. */
 .space-sessions-toolbar { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); }
 .space-sessions-toolbar .seg { --seg-h: var(--h-md); flex: none; }
 .space-sessions-toolbar .seg-opt { display: inline-flex; align-items: center; }
