@@ -174,20 +174,33 @@ export function DocumentsPane({ item }: PaneProps) {
            the reader's typing, and nothing else would show it to them. */
         const held = keptTyping(documentsId);
         const paths = [...row.openPaths, ...[...held.keys()].filter((p) => !row.openPaths.includes(p))];
-        for (const path of paths) {
+        /* The strip keeps `paths` order however the reads finish; a tab the reader opened meanwhile
+           stays after them. */
+        const place = (path: string, b: Buffer) => setBuffers((prev) => {
+          const next = { ...prev, [path]: b };
+          return Object.fromEntries([...paths.filter((p) => p in next), ...Object.keys(next).filter((p) => !paths.includes(p))].map((p) => [p, next[p]!]));
+        });
+        const reopen = async (path: string) => {
           const mine = held.get(path);
           try {
-            if (isBinaryKind(path)) { setBuffers((prev) => ({ ...prev, [path]: opened(path, "", "") })); continue; }
+            if (isBinaryKind(path)) { place(path, opened(path, "", "")); return; }
             const { text, hash } = await readDocument(documentsId, path);
             if (cancelled) return;
-            setBuffers((prev) => ({ ...prev, [path]: mine ? externalChange(mine, text, hash) : opened(path, text, hash) }));
+            place(path, mine ? externalChange(mine, text, hash) : opened(path, text, hash));
           } catch {
             // A tab whose file has since been deleted or grown too large: drop it rather than
             // failing the whole pane. The next setTabs prunes it from the strip for good — unless the
             // reader typed into it, and then it stays, as a file deleted under their typing.
-            if (mine && !cancelled) setBuffers((prev) => ({ ...prev, [path]: externalChange(mine, null, null) }));
+            if (cancelled) return;
+            if (mine) place(path, externalChange(mine, null, null));
+            else setActive((cur) => (cur === path ? null : cur)); // nothing to show: the home, not a blank pane
           }
-        }
+        };
+        /* The file on screen is read first and the rest together: a file just opened from a session
+           joins the end of the strip, and must not wait behind every tab before it (#1058). */
+        if (row.activePath && paths.includes(row.activePath)) await reopen(row.activePath);
+        if (cancelled) return;
+        await Promise.all(paths.filter((p) => p !== row.activePath).map(reopen));
       } catch (e) { if (!cancelled) setError(String(e)); }
     })();
     return () => { cancelled = true; };
@@ -378,7 +391,9 @@ export function DocumentsPane({ item }: PaneProps) {
     setActive((cur) => (cur === from ? path : cur));
   }), [run, renameDocumentFile, documentsId]);
 
-  const showingHome = home || !buf;
+  // The file on screen still being read is not a reason to show the home in its place (#1058).
+  const loadingActive = active !== null && !buf && !!ws?.openPaths.includes(active);
+  const showingHome = home || (!buf && !loadingActive);
 
   /* A file left with typing not yet written is written as it is left for another tab or the home. The
      autosave's timer belonged to the file on screen and went with it, and the text waited in a buffer
