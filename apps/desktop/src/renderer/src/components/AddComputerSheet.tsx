@@ -66,7 +66,7 @@ export function AddComputerSheet() {
     );
   }
 
-  const providers: CloudAddProvider[] = cloud?.aws === null ? ["gcp", "blaxel"] : ["gcp", "aws", "blaxel"];
+  const providers: CloudAddProvider[] = cloud?.aws ? ["gcp", "aws", "blaxel"] : ["gcp", "blaxel"];
   return (
     <Sheet title="Add a computer" onClose={closeSheet} width={480}>
       <div className="form">
