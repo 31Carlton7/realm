@@ -55,8 +55,9 @@ describe("no glass in the documents pane or the media viewer (12-05)", () => {
     }
   });
 
-  it("paints the viewer's head row on the canvas the picture stands on", () => {
-    // THE MUTANT: the head with no ground of its own — the window shows through the file's name.
+  it("paints the viewer's head row on the canvas the picture stands on, in the window and in the pane", () => {
+    // THE MUTANTS: either head with no ground of its own — the window shows through the file's name.
     expect(declared(bodiesFor(".media-viewer-head").join(";"), "background")).toEqual(["var(--canvas)"]);
+    expect(declared(bodiesFor(".documents-pane:has(.documents-surface > .media-viewer-picture) .documents-head").join(";"), "background")).toEqual(["var(--canvas)"]);
   });
 });

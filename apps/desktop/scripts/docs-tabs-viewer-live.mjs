@@ -221,7 +221,7 @@ try {
     await openFromHome("test-card.png");
     await pictureInPane();
     const tabs = await ev(`(() => { const pane = ${PANE}; const panel = pane.closest('.panel'); const bar = panel?.querySelector(':scope > .panel-bar');
-      const docTab = [...(bar?.querySelectorAll('[role=tab]') ?? [])].find((t) => t.textContent.trim() === 'Documents');
+      const docTab = [...(bar?.querySelectorAll('[role=tab]') ?? [])].find((t) => t.textContent.trim().startsWith('Documents'));
       const row = pane.querySelector('[role=tablist][aria-label="Open documents"]');
       const b = bar?.getBoundingClientRect(), r = row?.getBoundingClientRect();
       return { stripTabs: [...(bar?.querySelectorAll('[role=tab]') ?? [])].map((t) => t.textContent.trim()), documentsSelected: docTab?.getAttribute('aria-selected') ?? null,
@@ -256,6 +256,12 @@ try {
     await pictureInPane();
     const readOnly = await stageOf(PANE);
     const head = await ev(`${PANE}.querySelector('.documents-head')?.innerText.replace(/\\s+/g, ' ') ?? null`);
+    const paneHead = await groundOf(`${PANE}.querySelector('.documents-head')`);
+    const ph = await rectOf(`${PANE}.querySelector('.documents-head')`);
+    const paneHeadStill = await stillOverStripes({ x: ph.x + 4, y: ph.y + 4, width: Math.min(200, ph.width - 8), height: ph.height - 8 });
+    await backdrop(false);
+    row(`${mode}: over a picture, the pane's head row is opaque too: --canvas, and the same over moved stripes`,
+      paneHead?.backgroundColor === paneHead?.canvasToken && paneHeadStill.maxDelta <= 2, { paneHead, paneHeadStill });
     row(`${mode}: a read-only picture from outside the space gets the same stage`,
       /Read-only/.test(head ?? "") && readOnly?.ground === readOnly?.canvasToken && readOnly.dots && JSON.stringify(readOnly.controls) === JSON.stringify(paneStage.controls), { head, readOnly });
     await stub();
