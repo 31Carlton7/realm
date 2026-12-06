@@ -1,4 +1,4 @@
-import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
+import { BlaxelSandboxOptionsSchema, DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
@@ -95,6 +95,68 @@ describe("BlaxelProvider", () => {
     expect(sandbox.spec.runtime).not.toHaveProperty("ttl");
     expect(sandbox.spec.runtime).not.toHaveProperty("expires");
     expect(sandbox.spec.runtime).not.toHaveProperty("envs");
+  });
+
+  it("makes the sandbox with every option the user chose, realm serve's port and label kept", async () => {
+    const b = fakeBlaxel({ "POST /volumes": {}, "POST /sandboxes": SANDBOX, "POST /sandboxes/realm-h1/previews": { spec: { url: PREVIEW_URL } } });
+    await new BlaxelProvider(signedIn, b.http).create("realm-h1", {
+      ...SPEC, region: "eu-lon-1", size: "16384", diskGb: 20,
+      blaxel: {
+        image: "blaxel/py-app:latest", displayName: "Data work", labels: { team: "data", "made-by": "someone" },
+        ports: [{ target: 3000, protocol: "HTTP" }, { target: 5432, protocol: "TCP" }],
+        envs: [{ name: "MODE", value: "dev", secret: false }, { name: "TOKEN", value: "s3cret", secret: true }],
+        maxAge: "7d", idleDelete: "1d", deleteAt: "2027-01-31T08:00:00.000Z", standbyGraceSeconds: 10,
+      },
+    });
+    expect(b.calls[0]!.body).toMatchObject({ spec: { size: 20 * 1024, region: "eu-lon-1" } });
+    expect(b.calls[1]!.body).toEqual({
+      metadata: { name: "realm-h1", displayName: "Data work", labels: { team: "data", "made-by": "realm" } },
+      spec: {
+        region: "eu-lon-1",
+        runtime: {
+          image: "blaxel/py-app:latest", memory: 16384, generation: "mk3",
+          ports: [
+            { name: "realm", target: BLAXEL_REALM_PORT, protocol: "HTTP" },
+            { name: "port-3000", target: 3000, protocol: "HTTP" },
+            { name: "port-5432", target: 5432, protocol: "TCP" },
+          ],
+          envs: [{ name: "MODE", value: "dev", secret: false }, { name: "TOKEN", value: "s3cret", secret: true }],
+          standbyGracePeriodSeconds: 10,
+        },
+        lifecycle: { expirationPolicies: [
+          { type: "ttl-max-age", value: "7d", action: "delete" },
+          { type: "ttl-idle", value: "1d", action: "delete" },
+          { type: "date", value: "2027-01-31T08:00:00.000Z", action: "delete" },
+        ] },
+        volumes: [{ name: "realm-h1-home", mountPath: BLAXEL_HOME, readOnly: false }],
+      },
+    });
+  });
+
+  it("changes memory, name, labels and expiry on a made sandbox, sending the rest back as Blaxel answered it", async () => {
+    const current = {
+      metadata: { name: "realm-h1", displayName: "Old", labels: { "made-by": "realm" }, url: "https://sbx" },
+      spec: { region: "us-pdx-1", runtime: { image: "blaxel/base-image:latest", memory: 8192, envs: [{ name: "MODE", value: "dev" }] }, volumes: [{ name: "realm-h1-home" }] },
+      status: "DEPLOYED",
+    };
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1": current, "PUT /sandboxes/realm-h1": {} });
+    await new BlaxelProvider(signedIn, b.http).update("realm-h1", { ...SPEC, size: "4096", blaxel: { ...BlaxelSandboxOptionsSchema.parse({}), labels: { team: "web" }, idleDelete: "1h" } });
+    expect(b.said()).toEqual(["GET /sandboxes/realm-h1", "PUT /sandboxes/realm-h1"]);
+    expect(b.calls[1]!.body).toEqual({
+      metadata: { name: "realm-h1", labels: { team: "web", "made-by": "realm" }, url: "https://sbx" },
+      spec: {
+        region: "us-pdx-1",
+        runtime: { image: "blaxel/base-image:latest", memory: 4096, envs: [{ name: "MODE", value: "dev" }] },
+        volumes: [{ name: "realm-h1-home" }],
+        lifecycle: { expirationPolicies: [{ type: "ttl-idle", value: "1h", action: "delete" }] },
+      },
+    });
+  });
+
+  it("says the sandbox is gone rather than putting one back", async () => {
+    const b = fakeBlaxel({ "GET /sandboxes/realm-h1": 404 });
+    await expect(new BlaxelProvider(signedIn, b.http).update("realm-h1", SPEC)).rejects.toThrow(/no sandbox realm-h1/);
+    expect(b.said()).toEqual(["GET /sandboxes/realm-h1"]);
   });
 
   it("deletes the volume again when the sandbox cannot be made", async () => {

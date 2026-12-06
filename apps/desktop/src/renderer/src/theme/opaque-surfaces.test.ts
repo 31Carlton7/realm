@@ -131,12 +131,6 @@ describe("opaque surfaces, for now (12-05)", () => {
     for (const r of rulesFor(".documents-tab")) expect(r.body, r.selectors.join(", ")).not.toMatch(/backdrop-filter/);
   });
 
-  it("the document's own bar, with its read-only state and Preview/Source toggle, stands on the row of open files' ground", () => {
-    // THE MUTANT: the bar left unpainted, so it shows the pane's brighter canvas under the tab row's page.
-    const rules = RULES.filter((r) => r.selectors.includes(".documents-head"));
-    expect(rules.flatMap((r) => declared(r.body, "background"))).toEqual(["var(--tabs-ground)"]);
-  });
-
   /* Ask 7: the menus and popovers, the setup panel over first run's artwork, and the Documents pane
      go solid too. Each rule that styles the surface itself (any ancestor, any state or attribute on
      it) paints only an opaque ground, never a backdrop filter, and never a ground the translucency
@@ -187,9 +181,7 @@ describe("opaque surfaces, for now (12-05)", () => {
   it("the Documents pane's head and body stand on a solid ground whatever the pane slider says", () => {
     // THE MUTANT: the pane left unpainted, so `.main::before`'s `--pane-ground` shows through.
     expectSolid(".documents-pane", true);
-    // The head stands on --tabs-ground, which is opaque only where the panel shows Documents; that
-    // pairing is asserted with the row of open files, above.
-    expectSolid(".documents-surface", false);
+    for (const cls of [".documents-head", ".documents-surface"]) expectSolid(cls, false);
   });
 
   it("the see-through grounds are kept for when translucency returns, and the rail stays on the chrome", () => {

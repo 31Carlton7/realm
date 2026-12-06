@@ -1666,10 +1666,10 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       data.cloud = { ...data.cloud, gcp: { ...data.cloud.gcp, billingAccount, project } };
       return data.cloud;
     },
-    cloudAddHost: async (provider, spaceId) => {
+    cloudAddHost: async (provider, spaceId, given) => {
       calls.push(provider === "gcp" ? `cloudAddHost:${spaceId}` : `cloudAddHost:${provider}:${spaceId}`);
       const n = data.cloud.hosts.length + 1;
-      const spec = DEFAULT_CLOUD_HOST_SPECS[provider];
+      const spec = given ?? DEFAULT_CLOUD_HOST_SPECS[provider];
       const host: CloudHost = {
         id: `01J0000000000000000000000${n}`, provider, spaceId, name: `realm-host${n}`, region: spec.region, spec,
         providerRef: provider === "gcp" ? `projects/${data.cloud.gcp.project}/zones/us-central1-a/instances/realm-host${n}`
@@ -1678,6 +1678,11 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         lastState: "running", lastStateAt: 1, createdAt: 1, updatedAt: 1,
       };
       data.cloud = { ...data.cloud, hosts: [...data.cloud.hosts, host] };
+      return data.cloud;
+    },
+    cloudUpdateHost: async (id, spec) => {
+      calls.push(`cloudUpdateHost:${id}`);
+      data.cloud = { ...data.cloud, hosts: data.cloud.hosts.map((h) => (h.id === id ? { ...h, spec } : h)) };
       return data.cloud;
     },
     cloudRemoveHost: async (id) => {

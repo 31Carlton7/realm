@@ -52,11 +52,9 @@
 .documents-new { flex: 0 0 auto; margin-left: 2px; }
 
 /* The document's own bar: name, saved state, view toggle — one row, replacing a toolbar that said
-   "doc" and a status strip that repeated the path and the kind again underneath the editor. It stands on
-   the row of open files' own ground, so the two read as one band of chrome above the canvas. */
+   "doc" and a status strip that repeated the path and the kind again underneath the editor. */
 .documents-head {
   display: flex; align-items: center; gap: 8px; flex: 0 0 auto; height: 48px; padding: 0 10px 0 16px;
-  background: var(--tabs-ground);
 }
 .documents-head-glyph { display: none; }
 /* The name is a BUTTON, because it is the rename affordance: it has to invite a click on hover

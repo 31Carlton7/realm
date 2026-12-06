@@ -39,6 +39,11 @@ export class FakeCloudProvider implements CloudProvider {
     return { providerRef: ref, endpoint: this.pauseKind === "standby" ? endpoint : null };
   }
 
+  async update(ref: string, spec: CloudHostSpec): Promise<void> {
+    this.calls.push(`update ${ref}`);
+    this.machine(ref).spec = spec;
+  }
+
   async start(ref: string): Promise<void> {
     this.calls.push(`start ${ref}`);
     if (this.pauseKind === "stop") this.machine(ref).state = "running";

@@ -48,6 +48,78 @@ export const CloudHostEndpointSchema = z.discriminatedUnion("kind", [
 ]);
 export type CloudHostEndpoint = z.infer<typeof CloudHostEndpointSchema>;
 
+/** The regions Blaxel offers self-service sandboxes in (docs.blaxel.ai/Infrastructure/Regions). */
+export const BLAXEL_REGIONS = ["us-pdx-1", "us-was-1", "eu-lon-1", "eu-fra-1"] as const;
+
+/** Sandbox memory sizes in MB that Realm offers. Blaxel gives a sandbox one CPU for every 2 GB. */
+export const BLAXEL_MEMORY_MB = [2048, 4096, 8192, 16384, 32768] as const;
+
+/** Blaxel's public sandbox images (docs.blaxel.ai/Sandboxes/Templates). Any other image the workspace
+ *  can pull, one built with `bl deploy` included, is typed in instead. */
+export const BLAXEL_IMAGES = [
+  "blaxel/base-image:latest", "blaxel/py-app:latest", "blaxel/ts-app:latest", "blaxel/node:latest",
+  "blaxel/claude-code:latest", "blaxel/codex:latest", "blaxel/nextjs:latest", "blaxel/vite:latest",
+  "blaxel/astro:latest", "blaxel/expo:latest", "blaxel/chromium:latest", "blaxel/lightpanda:latest",
+  "blaxel/playwright-chromium:latest", "blaxel/playwright-firefox:latest", "blaxel/docker-in-sandbox:latest",
+  "blaxel/xfce-vnc:latest", "blaxel/cua-xfce:latest", "blaxel/jupyter-notebook:latest",
+  "blaxel/jupyter-server:latest", "blaxel/benchmark:latest",
+] as const;
+
+/** Ports a sandbox cannot declare: 80, 443 and 8080 are Blaxel's own, and realm serve listens on 8787. */
+export const BLAXEL_RESERVED_PORTS = [80, 443, 8080, 8787] as const;
+
+/** A Blaxel duration: a whole number of seconds, minutes, hours, days or weeks ("30m", "7d"). */
+const BlaxelDurationSchema = z.string().regex(/^[1-9]\d*[smhdw]$/, "a duration such as 30m, 24h or 7d");
+
+/**
+ * Everything about a Blaxel sandbox besides its region, memory and volume size, which are the spec's
+ * own `region`, `size` and `diskGb`. Each field defaults to what Realm made before the options
+ * existed, so a spec with no `blaxel` at all makes the same sandbox it always did.
+ *
+ * The three expiry fields become Blaxel expiration policies (`ttl-max-age`, `ttl-idle`, `date`), and
+ * each deletes the sandbox when it comes due. Its volume is a separate resource and stays.
+ *
+ * Variable values are sent to Blaxel at create and never kept: a stored spec has only their names.
+ */
+export const BlaxelSandboxOptionsSchema = z.object({
+  image: z.string().trim().min(1).default("blaxel/base-image:latest"),
+  /** What Blaxel's console shows instead of the sandbox's name. */
+  displayName: z.string().max(63).nullable().default(null),
+  labels: z.record(z.string()).default({}),
+  /** Ports besides realm serve's, reachable through the sandbox API. */
+  ports: z.array(z.object({
+    target: z.number().int().min(1).max(65535),
+    protocol: z.enum(["HTTP", "TCP", "UDP", "TLS"]).default("HTTP"),
+  })).default([]),
+  envs: z.array(z.object({
+    name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "letters, digits and underscores, not starting with a digit"),
+    value: z.string().optional(),
+    secret: z.boolean().default(false),
+  })).default([]),
+  /** Delete this long after it was made. */
+  maxAge: BlaxelDurationSchema.nullable().default(null),
+  /** Delete after this long with no standby or wake. A sandbox busy the whole time counts as idle. */
+  idleDelete: BlaxelDurationSchema.nullable().default(null),
+  /** Delete at this moment, ISO 8601. */
+  deleteAt: z.string().datetime({ offset: true }).nullable().default(null),
+  /** Seconds the sandbox keeps running after Blaxel's standby signal before it is frozen. */
+  standbyGraceSeconds: z.number().int().nonnegative().default(0),
+}).superRefine((o, ctx) => {
+  const ports = o.ports.map((p) => p.target);
+  ports.forEach((port, i) => {
+    if ((BLAXEL_RESERVED_PORTS as readonly number[]).includes(port)) {
+      ctx.addIssue({ code: "custom", path: ["ports", i, "target"], message: `Port ${port} is taken by Blaxel or realm serve` });
+    } else if (ports.indexOf(port) !== i) {
+      ctx.addIssue({ code: "custom", path: ["ports", i, "target"], message: `Port ${port} is listed twice` });
+    }
+  });
+  const names = o.envs.map((e) => e.name);
+  names.forEach((name, i) => {
+    if (names.indexOf(name) !== i) ctx.addIssue({ code: "custom", path: ["envs", i, "name"], message: `${name} is listed twice` });
+  });
+});
+export type BlaxelSandboxOptions = z.infer<typeof BlaxelSandboxOptionsSchema>;
+
 /** What a host is made as. `size` is the provider's own word (`e2-standard-4`, `m7i.xlarge`, a Blaxel
  *  memory in MB as a string) because a size translated between providers is a size nobody asked for. */
 export const CloudHostSpecSchema = z.object({
@@ -59,6 +131,8 @@ export const CloudHostSpecSchema = z.object({
   idleStopMinutes: z.number().int().positive().nullable(),
   /** Spot or preemptible capacity, where the provider has it. A reclaim kills the turn in flight. */
   spot: z.boolean().default(false),
+  /** A Blaxel sandbox's other options. Absent means every default. */
+  blaxel: BlaxelSandboxOptionsSchema.optional(),
 });
 export type CloudHostSpec = z.infer<typeof CloudHostSpecSchema>;
 
@@ -70,6 +144,25 @@ export const DEFAULT_CLOUD_HOST_SPECS = {
   aws: { provider: "aws", region: "us-east-1", size: "m7g.xlarge", diskGb: 100, idleStopMinutes: 30, spot: false },
   blaxel: { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 50, idleStopMinutes: null, spot: false },
 } as const satisfies Record<Exclude<CloudProviderId, "azure">, CloudHostSpec>;
+
+/** Blaxel list prices, USD (blaxel.ai/pricing, Dec 4 2026). Compute is billed per GB of memory per
+ *  active second, CPU scaling with it; standby compute is free, its memory snapshot is not. */
+const BLAXEL_PER_GB_SECOND = 0.0000115;
+const BLAXEL_VOLUME_PER_GB_MONTH = 0.12;
+const BLAXEL_SNAPSHOT_PER_GB_MONTH = 0.20;
+
+/** What a Blaxel sandbox of this memory (MB, as the spec's `size`) and volume costs, or null for a
+ *  size that is not a number of MB. Shared so the create sheet can price a choice as it is made. */
+export function blaxelEstimate(spec: Pick<CloudHostSpec, "size" | "diskGb">): CloudEstimate | null {
+  const memoryGb = Number(spec.size) / 1024;
+  if (!(memoryGb > 0)) return null;
+  const round = (n: number) => Math.round(n * 10_000) / 10_000;
+  return {
+    runningPerHour: round(BLAXEL_PER_GB_SECOND * 3600 * memoryGb),
+    pausedPerMonth: round(BLAXEL_VOLUME_PER_GB_MONTH * spec.diskGb + BLAXEL_SNAPSHOT_PER_GB_MONTH * memoryGb),
+    source: "Blaxel list price, Dec 2026",
+  };
+}
 
 export const CloudHostSchema = z.object({
   id: z.string(),

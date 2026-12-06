@@ -60,6 +60,10 @@ export class CloudHostsStore {
       .run(providerRef, endpoint === null ? null : JSON.stringify(endpoint), realmVersion, now(), id);
   }
 
+  setSpec(id: string, spec: CloudHostSpec): void {
+    this.db.prepare("UPDATE cloud_hosts SET spec_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(spec), now(), id);
+  }
+
   setState(id: string, state: CloudHostState, at: number): void {
     this.db.prepare("UPDATE cloud_hosts SET last_state = ?, last_state_at = ?, updated_at = ? WHERE id = ?").run(state, at, now(), id);
   }

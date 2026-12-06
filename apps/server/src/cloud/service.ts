@@ -1,4 +1,4 @@
-import { DEFAULT_CLOUD_HOST_SPECS, type CloudStatus } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudHostSpec, type CloudStatus } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import type { SettingsStore } from "../store/settings";
 import { awsAccount, type Aws, type AwsProvider } from "./aws";
@@ -40,10 +40,15 @@ export class CloudService {
     return this.status();
   }
 
-  async add(provider: "gcp" | "aws" | "blaxel", spaceId: string | null): Promise<CloudStatus> {
+  async add(provider: "gcp" | "aws" | "blaxel", spaceId: string | null, spec?: CloudHostSpec): Promise<CloudStatus> {
     // The same gate as the AWS row, so an RPC caller can't make an instance Settings doesn't show.
     if (provider === "aws" && !awsHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot run hosts on aws yet");
-    await this.d.hosts.add(provider, spaceId);
+    await this.d.hosts.add(provider, spaceId, spec);
+    return this.status();
+  }
+
+  async update(id: string, spec: CloudHostSpec): Promise<CloudStatus> {
+    await this.d.hosts.update(id, spec);
     return this.status();
   }
 

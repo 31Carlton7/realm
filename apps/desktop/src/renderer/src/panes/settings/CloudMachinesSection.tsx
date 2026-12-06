@@ -5,6 +5,7 @@ import { ConfirmSheet } from "../../components/ConfirmSheet";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
 import { useApp } from "../../state/store";
+import { BlaxelSandboxSheet } from "./BlaxelSandboxSheet";
 import { cloudAddCopy, sizeWord, type CloudAddProvider } from "./cloud-add";
 import { DisconnectCloudSheet } from "./CloudDisconnect";
 
@@ -23,6 +24,8 @@ const PROVIDER_NAME: Record<CloudProviderId, string> = { gcp: "Google Cloud", aw
  * account and project Realm's machines go on, the AWS account the aws CLI is signed in to, the Blaxel
  * workspace bl is signed in to, and the machines themselves. A machine is added here or from the
  * machine chip's Add a computer sheet, and removed only here; deleting a space leaves it running.
+ * A Blaxel sandbox is made from the sheet of its options, and its Settings changes what Blaxel allows
+ * changing after create.
  * Where Realm holds a Keychain key of its own for a provider, its list ends with that key and the
  * Disconnect that deletes it; the CLI sign-ins are never Realm's to remove.
  */
@@ -31,11 +34,13 @@ export function CloudMachinesSection() {
   const loadCloud = useApp((s) => s.loadCloud);
   const chooseGcp = useApp((s) => s.chooseGcp);
   const addCloudHost = useApp((s) => s.addCloudHost);
+  const updateCloudHost = useApp((s) => s.updateCloudHost);
   const removeCloudHost = useApp((s) => s.removeCloudHost);
   const disconnectCloud = useApp((s) => s.disconnectCloud);
   const run = useApp((s) => s.run);
   const [adding, setAdding] = useState<CloudAddProvider | null>(null);
   const [removing, setRemoving] = useState<CloudHost | null>(null);
+  const [editing, setEditing] = useState<CloudHost | null>(null);
   const [disconnecting, setDisconnecting] = useState<CloudAddProvider | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const closeAdd = useCallback(() => setAdding(null), []);
@@ -171,6 +176,12 @@ export function CloudMachinesSection() {
               <span className="settings-row-name">{h.name}</span>
               <span className="settings-row-desc">{sizeWord(h.spec)} · {h.region} · {h.provider === "blaxel" && h.lastState === "paused" ? "Asleep" : STATE_WORD[h.lastState]}</span>
             </div>
+            {h.provider === "blaxel" && h.providerRef !== null && (
+              <button type="button" className="btn-quiet" aria-label={`Settings for ${h.name}`} disabled={busy !== null}
+                onClick={() => setEditing(h)}>
+                {busy === `update-${h.id}` ? "Saving…" : "Settings"}
+              </button>
+            )}
             <button type="button" className="btn-quiet danger" aria-label={`Remove ${h.name}`} disabled={busy !== null}
               onClick={() => setRemoving(h)}>
               {busy === h.id ? "Removing…" : "Remove"}
@@ -188,8 +199,12 @@ export function CloudMachinesSection() {
         )}
       </ul>
 
-      {adding !== null && <CloudAddSheet provider={adding} onClose={closeAdd}
+      {adding === "blaxel" && b.workspace !== null && <BlaxelSandboxSheet base={b.spec} workspace={b.workspace} onClose={closeAdd}
+        onConfirm={(spec) => { closeAdd(); act("add-blaxel", () => addCloudHost("blaxel", spec)); }} />}
+      {adding !== null && adding !== "blaxel" && <CloudAddSheet provider={adding} onClose={closeAdd}
         onConfirm={() => { const p = adding; closeAdd(); act(`add-${p}`, () => addCloudHost(p)); }} />}
+      {editing && b.workspace !== null && <BlaxelSandboxSheet base={editing.spec} workspace={b.workspace} host={editing} onClose={() => setEditing(null)}
+        onConfirm={(spec) => { const h = editing; setEditing(null); act(`update-${h.id}`, () => updateCloudHost(h.id, spec)); }} />}
       {removing && (
         <ConfirmSheet title={`Remove ${removing.name}?`}
           line={`Deletes it on ${PROVIDER_NAME[removing.provider]}, with its ${removing.spec.diskGb} GB ${removing.provider === "blaxel" ? "volume" : "disk"}.`}

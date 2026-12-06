@@ -2,7 +2,10 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState } from "@realm/contracts";
+import {
+  BLAXEL_REGIONS, BlaxelSandboxOptionsSchema, blaxelEstimate,
+  type BlaxelSandboxOptions, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
+} from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import type { CloudProvider, CreatedHost } from "./provider";
 
@@ -63,7 +66,6 @@ export const BLAXEL_REALM_PORT = 8787;
 export const BLAXEL_HOME = "/home/realm";
 const PREVIEW = "realm";
 const KEEP_AWAKE = "realm-keep-awake";
-const IMAGE = "blaxel/base-image:latest";
 const LABELS = { "made-by": "realm" };
 
 /** The volume made with each sandbox. One per sandbox, attachable only at create. */
@@ -75,13 +77,11 @@ const STATES: Record<string, CloudHostState> = {
   DELETING: "destroying", FAILED: "failed",
 };
 
-/** Blaxel list prices, USD (blaxel.ai/pricing, Dec 4 2026). Compute is billed per GB of memory per
- *  active second, CPU scaling with it; standby compute is free, its memory snapshot is not. */
-const PER_GB_SECOND = 0.0000115;
-const VOLUME_PER_GB_MONTH = 0.12;
-const SNAPSHOT_PER_GB_MONTH = 0.20;
-
-type Sandbox = { metadata: { name: string; url?: string }; spec: { volumes?: { name: string }[] | null }; status?: string };
+type Sandbox = {
+  metadata: { name: string; url?: string; displayName?: string; labels?: Record<string, string> };
+  spec: { volumes?: { name: string }[] | null; runtime?: Record<string, unknown>; lifecycle?: Record<string, unknown> };
+  status?: string;
+};
 type Preview = { spec: { url?: string } };
 type PreviewToken = { spec: { token?: string; expiresAt?: string } };
 
@@ -91,8 +91,8 @@ class Missing extends Error {}
  * Blaxel sandboxes through the user's own sign-in. A host is a sandbox on Blaxel's base image with one
  * volume mounted as its home and a private preview in front of realm serve. Blaxel puts it on standby
  * by itself ~15 s after the last connection and wakes it on the next request, so there is nothing to
- * start or stop. Realm sets no expiry or idle-delete policy on it and never changes its envs (on Mark 3
- * that restarts the sandbox): it stays until the user removes it.
+ * start or stop. It stays until the user removes it, unless the user gave it an expiry when making
+ * it. Its envs are set at create only (on Mark 3 a change restarts the sandbox).
  */
 export class BlaxelProvider implements CloudProvider {
   readonly id = "blaxel" as const;
@@ -101,23 +101,34 @@ export class BlaxelProvider implements CloudProvider {
   constructor(private auth: BlaxelAuth, private http: typeof fetch = fetch, private wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {}
 
   async connect(): Promise<CloudAccount> {
-    return { provider: "blaxel", label: (await this.signIn()).workspace, regions: ["us-pdx-1", "us-was-1", "eu-lon-1", "eu-fra-1"] };
+    return { provider: "blaxel", label: (await this.signIn()).workspace, regions: [...BLAXEL_REGIONS] };
   }
 
   /** Makes the volume, then the sandbox with it mounted, then the private preview. When a later step
    *  fails, the earlier ones are deleted again, so a failed create leaves nothing billing. */
   async create(name: string, spec: CloudHostSpec): Promise<CreatedHost> {
+    const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
     const volume = blaxelVolumeName(name);
     await this.api("POST", "/volumes", {
       metadata: { name: volume, labels: LABELS },
       spec: { size: spec.diskGb * 1024, region: spec.region },
     });
     try {
+      const policies = expirationPolicies(o);
       await this.api("POST", "/sandboxes", {
-        metadata: { name, labels: LABELS },
+        metadata: { name, ...naming(o) },
         spec: {
           region: spec.region,
-          runtime: { image: IMAGE, memory: Number(spec.size), generation: "mk3", ports: [{ name: "realm", target: BLAXEL_REALM_PORT, protocol: "HTTP" }] },
+          runtime: {
+            image: o.image, memory: Number(spec.size), generation: "mk3",
+            ports: [
+              { name: "realm", target: BLAXEL_REALM_PORT, protocol: "HTTP" },
+              ...o.ports.map((p) => ({ name: `port-${p.target}`, target: p.target, protocol: p.protocol })),
+            ],
+            ...(o.envs.length > 0 && { envs: o.envs.map((e) => ({ name: e.name, value: e.value ?? "", secret: e.secret })) }),
+            ...(o.standbyGraceSeconds > 0 && { standbyGracePeriodSeconds: o.standbyGraceSeconds }),
+          },
+          ...(policies.length > 0 && { lifecycle: { expirationPolicies: policies } }),
           volumes: [{ name: volume, mountPath: BLAXEL_HOME, readOnly: false }],
         },
       });
@@ -132,6 +143,25 @@ export class BlaxelProvider implements CloudProvider {
       await this.destroy(name);
       throw e;
     }
+  }
+
+  /**
+   * Changes what Blaxel allows changing on a made sandbox: its memory, display name, labels and
+   * expiry. The rest of the sandbox is sent back as Blaxel answered it. A memory change restarts it.
+   */
+  async update(ref: string, spec: CloudHostSpec): Promise<void> {
+    const current = await this.sandbox(ref);
+    if (current === null) throw new CtlError("CLOUD_HOST_GONE", `Blaxel has no sandbox ${ref}`);
+    const o = BlaxelSandboxOptionsSchema.parse(spec.blaxel ?? {});
+    await this.api("PUT", `/sandboxes/${ref}`, {
+      // An undefined display name is left out of the JSON, which clears it.
+      metadata: { ...current.metadata, displayName: undefined, ...naming(o) },
+      spec: {
+        ...current.spec,
+        runtime: { ...current.spec.runtime, memory: Number(spec.size) },
+        lifecycle: { ...current.spec.lifecycle, expirationPolicies: expirationPolicies(o) },
+      },
+    });
   }
 
   async start(_ref: string): Promise<void> {}
@@ -191,13 +221,9 @@ export class BlaxelProvider implements CloudProvider {
   }
 
   estimate(spec: CloudHostSpec): CloudEstimate {
-    const memoryGb = Number(spec.size) / 1024;
-    if (!(memoryGb > 0)) throw new CtlError("CLOUD_NO_PRICE", `${spec.size} is not a Blaxel memory size in MB`);
-    return {
-      runningPerHour: round(PER_GB_SECOND * 3600 * memoryGb),
-      pausedPerMonth: round(VOLUME_PER_GB_MONTH * spec.diskGb + SNAPSHOT_PER_GB_MONTH * memoryGb),
-      source: "Blaxel list price, Dec 2026",
-    };
+    const estimate = blaxelEstimate(spec);
+    if (estimate === null) throw new CtlError("CLOUD_NO_PRICE", `${spec.size} is not a Blaxel memory size in MB`);
+    return estimate;
   }
 
   private async signIn(): Promise<BlaxelSignIn> {
@@ -284,6 +310,17 @@ export function onBlaxelLifecycle(
   };
 }
 
+/** The sandbox's labels, Realm's own always among them, and its display name when it has one. */
+function naming(o: BlaxelSandboxOptions): { labels: Record<string, string>; displayName?: string } {
+  return { labels: { ...o.labels, ...LABELS }, ...(o.displayName && { displayName: o.displayName }) };
+}
+
+/** Blaxel deletes the sandbox when the first of these comes due. */
+function expirationPolicies(o: BlaxelSandboxOptions): { type: string; value: string; action: "delete" }[] {
+  const due: [string, string | null][] = [["ttl-max-age", o.maxAge], ["ttl-idle", o.idleDelete], ["date", o.deleteAt]];
+  return due.filter((d): d is [string, string] => d[1] !== null).map(([type, value]) => ({ type, value, action: "delete" }));
+}
+
 function previewEndpoint(preview: Preview): CloudHostEndpoint | null {
   return preview.spec.url ? { kind: "preview", url: preview.spec.url } : null;
 }
@@ -300,5 +337,3 @@ async function send(http: typeof fetch, method: string, base: string, path: stri
   if (!res.ok) throw new CtlError("CLOUD_PROVIDER_FAILED", `Blaxel refused ${method} ${path}: ${res.status} ${text.slice(0, 300)}`);
   return text === "" ? null : JSON.parse(text);
 }
-
-const round = (n: number) => Math.round(n * 10_000) / 10_000;

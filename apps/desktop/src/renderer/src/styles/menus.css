@@ -121,3 +121,14 @@
 .add-computer-kinds .btn { flex: none; }
 .add-computer-kinds b { font-weight: var(--t-weight-medium); font-size: var(--t-body); line-height: var(--t-body-line); }
 .add-computer-kinds li > span > span { color: var(--ink-2); font-size: var(--t-small); line-height: var(--t-small-line); }
+/* A Blaxel sandbox's options: the fields Realm always asks, then More options folded under them. A port
+   or a variable is one row of its fields with its remove at the end. */
+.blaxel-more > summary { list-style: none; width: fit-content; padding: 2px 0; font-size: var(--t-small); color: var(--ink-2); }
+.blaxel-more > summary::-webkit-details-marker { display: none; }
+.blaxel-more > .form { padding-top: 10px; }
+.blaxel-pair { display: flex; align-items: center; gap: 6px; }
+.blaxel-pair > :is(input, select) { flex: 1; min-width: 0; }
+.blaxel-pair > .icon-btn { flex: none; }
+.blaxel-secret { display: flex; align-items: center; gap: 4px; flex: none; font-size: var(--t-small); color: var(--ink-2); }
+.blaxel-note { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.blaxel-note[data-tone="danger"] { color: var(--red); }

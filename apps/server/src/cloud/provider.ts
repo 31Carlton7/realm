@@ -20,6 +20,9 @@ export interface CloudProvider {
   /** The account the user's sign-in reaches, or a CtlError saying how to sign in. */
   connect(): Promise<CloudAccount>;
   create(name: string, spec: CloudHostSpec): Promise<CreatedHost>;
+  /** Changes a made machine to `spec`, for a provider that allows changes after create. The caller has
+   *  already refused a change to anything that can only be chosen at create. */
+  update?(providerRef: string, spec: CloudHostSpec): Promise<void>;
   start(providerRef: string): Promise<void>;
   pause(providerRef: string): Promise<void>;
   /** Deletes the machine and its disk, logins included. */
