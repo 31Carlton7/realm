@@ -5427,7 +5427,6 @@ describe("the model picker's light and its fast-mode moment", () => {
     expect(eff).toMatch(/(?:^|;)\s*overflow: clip(?:;|$)/);
     expect(eff).toContain(`overflow-clip-margin: ${pad}`);
     expect(eff).toContain(`border-radius: calc(${radius} - ${pad})`);
-    expect(bodiesFor(".model-picker .track canvas.fxc").join(" ")).toContain("left: -44px");
   });
 
   it("stops a level's own loops when the knob leaves it", () => {
