@@ -789,6 +789,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 /* `flex: 1` because the pane slot is a flex ROW: without it the tab is as wide as its content, which
    at a wide pane left the composer and the empty state in a column short of the pane's right edge. */
 .subagents { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--canvas); }
+/* One sub-agent opened in the tab stands on the session's ground (the owner, 12-06), so the tab under
+   it paints nothing either. */
+.subagents:has(> .subagent-view) { background: none; }
 /* A list's band, not the transcript's 68px: Show older is the list's last line, and that depth drew it
    as disabled text. The scroll padding brings it into view at the end, where no band is drawn. */
 .subagents-scroll { flex: 1; position: relative; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
@@ -911,8 +914,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    what can be done about it at the foot. */
 /* The siblings, one click apart. A row of tabs that scrolls sideways and dissolves where it has more;
    no bar under it, which would be the tallest thing in the row. The chosen one is lit by fill, as a
-   segment is, and its mark keeps the state's shape, so the strip reads without colour. */
-.subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--fill-1-solid); }
+   segment is, and its mark keeps the state's shape, so the strip reads without colour. The viewer paints
+   no ground: it is the session's beside it (the owner, 12-06), and its cards step off that. */
+.subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; }
 .subagent-view-head { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 10px; flex: none;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .subagent-view-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }

@@ -116,25 +116,18 @@ describe("opaque surfaces, for now (12-05)", () => {
     }
   });
 
-  it("the Documents pane's strip and its row of open files stand on an opaque ground", () => {
-    // THE MUTANTS: the row's ground back on `--chrome-ground` or `transparent`, or the strip left
-    // unpainted over the title row's see-through chrome.
+  it("the panel's strip over the Documents pane stands on an opaque ground", () => {
+    // THE MUTANTS: the strip's ground back on `--chrome-ground` or `transparent`, or the strip left
+    // unpainted over the title row's see-through chrome. The open files' row and the document's bar
+    // under it stand on the session's ground (`session-ground.test.ts`).
     const showing = ".panel:has(.pane-slot:not([hidden]) .documents-pane)";
     const grounds = RULES.filter((r) => r.selectors.includes(showing)).flatMap((r) => declared(r.body, "--tabs-ground"));
     expect(grounds).toHaveLength(1);
     expect(backgroundIsOpaque(grounds[0]!), `--tabs-ground: ${grounds[0]}`).toEqual([]);
-    for (const surface of [`${showing} > .panel-bar`, ".documents-tabs"]) {
-      const rules = RULES.filter((r) => r.selectors.includes(surface));
-      expect(rules.flatMap((r) => declared(r.body, "background")), surface).toEqual(["var(--tabs-ground)"]);
-      for (const r of rules) expect(r.body, surface).not.toMatch(/backdrop-filter/);
-    }
-    for (const r of rulesFor(".documents-tab")) expect(r.body, r.selectors.join(", ")).not.toMatch(/backdrop-filter/);
-  });
-
-  it("the document's own bar, with its read-only state and Preview/Source toggle, stands on the row of open files' ground", () => {
-    // THE MUTANT: the bar left unpainted, so it shows the pane's brighter canvas under the tab row's page.
-    const rules = RULES.filter((r) => r.selectors.includes(".documents-head"));
+    const rules = RULES.filter((r) => r.selectors.includes(`${showing} > .panel-bar`));
     expect(rules.flatMap((r) => declared(r.body, "background"))).toEqual(["var(--tabs-ground)"]);
+    for (const r of rules) expect(r.body).not.toMatch(/backdrop-filter/);
+    for (const r of rulesFor(".documents-tab")) expect(r.body, r.selectors.join(", ")).not.toMatch(/backdrop-filter/);
   });
 
   /* Ask 7: the menus and popovers, the setup panel over first run's artwork, and the Documents pane
@@ -184,11 +177,9 @@ describe("opaque surfaces, for now (12-05)", () => {
     }
   });
 
-  it("the Documents pane's head and body stand on a solid ground whatever the pane slider says", () => {
-    // THE MUTANT: the pane left unpainted, so `.main::before`'s `--pane-ground` shows through.
-    expectSolid(".documents-pane", true);
-    // The head stands on --tabs-ground, which is opaque only where the panel shows Documents; that
-    // pairing is asserted with the row of open files, above.
+  it("the Documents pane's page stands on a solid ground whatever the pane slider says", () => {
+    // THE MUTANT: the page left unpainted, so `.main::before`'s `--pane-ground` shows through.
+    expectSolid(".documents-body", true);
     expectSolid(".documents-surface", false);
   });
 

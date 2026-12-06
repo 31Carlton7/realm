@@ -48,6 +48,7 @@ on:
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
           - schedule-mode-live.mjs
+          - session-ground-live.mjs
           - settings-set-live.mjs
           - sidebar-subagents-cap-live.mjs
           - smooth-pills-live.mjs
