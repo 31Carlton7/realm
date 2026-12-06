@@ -84,6 +84,9 @@ const page = app.page;
 
 try {
   await setupLiveSpace(page, "Survey");
+  // The first-run sidebar stays until the window is drawn again, and it hides sessions made over RPC.
+  await page.eval("location.reload()").catch(() => {});
+  await until(() => page.eval(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20_000, "the ordinary sidebar");
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.eval(`(() => { const r = document.documentElement; const hold = () => r.removeAttribute("data-window-inactive");
