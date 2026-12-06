@@ -113,31 +113,22 @@ try {
   await api.call("settings.set", { key: "models.fastSupport", value: { "claude:": true } });
   const [space] = await api.call("spaces.list", {});
   await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", title: TITLE, permissionMode: "default" });
-  const mine = async () => (await api.call("sessions.listAllFull", { profileId: null })).find((s) => s.title === TITLE);
-  const { id } = await until(mine, 20_000, "the session");
-  await api.call("sessions.setOptions", { id, fastMode: true });
-  await until(async () => (await mine())?.fastMode === true, 5_000, "fast mode saved");
 
   for (const mode of ["light", "dark"]) {
     await theme(api, mode);
     await until(() => ev(`(() => { const r = [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${JSON.stringify(TITLE)})); if (!r) return false; r.click(); return true; })()`), 20_000, "the session row");
-    await until(() => ev(`!!document.querySelector(${JSON.stringify(CHIP_BOLT)})`), 20_000, "the bolt on the chip");
+    await until(() => ev(`!!document.querySelector('.composer button[aria-label="Model"]')`), 20_000, "the model chip");
     await sleep(600);
-
     const chipBox = () => rectOf(`document.querySelector('.composer button[aria-label="Model"]')`);
-    await shot(`${mode}-chip-1.png`, await chipBox(), 12);
-    const chip = await watch(CHIP_BOLT);
-    await sleep(1000);
-    await shot(`${mode}-chip-2.png`, await chipBox(), 12);
-    row(`${mode}: the chip's bolt carries no animation and looks the same across 1.5 s`, chip.animation === "none" && chip.distinct === 1, chip);
+    const pickBox = () => rectOf(`document.querySelector(".model-picker")`);
 
+    // Fast mode is switched on from the picker's own row, as a person does it.
     await ev(`(document.querySelector('.composer button[aria-label="Model"]').click(), true)`);
     await until(() => ev(`!!document.querySelector(".model-picker .fastrow")`), 5_000, "the Fast mode row");
-    // Switched on from the row itself when the session's request has not lit it.
     await ev(`(() => { const r = document.querySelector(".model-picker .fastrow"); if (r.getAttribute("aria-pressed") !== "true") r.click(); return true; })()`);
-    await until(() => ev(`!!document.querySelector(${JSON.stringify(PICK_BOLT)})`), 10_000, "the bolt in the picker").catch(async (err) => { await app.screenshot(path.join(OUT, "picker-failure.png")).catch(() => {}); throw err; });
+    await until(() => ev(`!!document.querySelector(${JSON.stringify(PICK_BOLT)})`), 10_000, "the bolt in the picker")
+      .catch(async (err) => { await app.screenshot(path.join(OUT, "picker-failure.png")).catch(() => {}); throw err; });
     await sleep(900); // the opening and the switch-on moment have run out
-    const pickBox = () => rectOf(`document.querySelector(".model-picker")`);
     await shot(`${mode}-picker-1.png`, await pickBox(), 8);
     const pick = await watch(PICK_BOLT);
     await sleep(1000);
@@ -146,6 +137,14 @@ try {
     await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
     await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
     await until(() => ev(`!document.querySelector(".model-picker")`), 5_000, "the picker closed");
+
+    await until(() => ev(`!!document.querySelector(${JSON.stringify(CHIP_BOLT)})`), 10_000, "the bolt on the chip");
+    await sleep(900);
+    await shot(`${mode}-chip-1.png`, await chipBox(), 12);
+    const chip = await watch(CHIP_BOLT);
+    await sleep(1000);
+    await shot(`${mode}-chip-2.png`, await chipBox(), 12);
+    row(`${mode}: the chip's bolt carries no animation and looks the same across 1.5 s`, chip.animation === "none" && chip.distinct === 1, chip);
   }
   api.close();
 } catch (err) {
