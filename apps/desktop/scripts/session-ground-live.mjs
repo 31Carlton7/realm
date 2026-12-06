@@ -84,8 +84,8 @@ const js = (v) => JSON.stringify(v);
 const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
   for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
 const VISIBLE = (sel) => `[...document.querySelectorAll(${js(sel)})].find((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 0)`;
-/** The session's own pane, by its title. */
-const SESSION = (title) => `[...document.querySelectorAll('.panehost .panel')].find((p) => !p.hasAttribute('data-tabbed') && p.querySelector(':scope > .panel-bar')?.textContent.includes(${js(title)}))?.querySelector('.session-pane')`;
+/** The session's pane: the one on screen outside the side panel that is showing its transcript. */
+const SESSION = `[...document.querySelectorAll('.panehost .session-pane:not(.session-tui)')].find((p) => !p.closest('#side-panel') && p.checkVisibility())`;
 
 /** Stills are posted: any address reads as the stub's, and a Mac's owner comes off its name. */
 const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -178,13 +178,13 @@ const contact = (shots, file) => ev(`(async () => {
 })()`).then((b64) => fs.writeFileSync(path.join(OUT, file), Buffer.from(b64, "base64")));
 
 /** One surface beside the session pane, at every look and slider value. */
-async function measure(name, surfaceExpr, { inset = 16, sessionTitle = TITLE, sessionExpr = SESSION(sessionTitle) } = {}) {
+async function measure(name, surfaceExpr, { inset = 16 } = {}) {
   const shots = [];
   for (const look of LOOKS) {
     for (const alpha of ALPHAS) {
       await setLook(look, alpha);
       await stub();
-      const [surface, session] = [await candidates(surfaceExpr, inset), await candidates(sessionExpr, 24)];
+      const [surface, session] = [await candidates(surfaceExpr, inset), await candidates(SESSION, 24)];
       const png = await capture();
       const a = surface ? await flatPatch(png, surface.points) : null;
       const b = session ? await flatPatch(png, session.points) : null;
@@ -287,8 +287,7 @@ try {
     await s.getState().setSessionView(${js(session.id)}, "native"); return true; })()`);
   await until(() => ev(`!!(${VISIBLE(".session-tui")})?.querySelector('.xterm-rows')`), 20_000, "Native terminal");
   await sleep(1500);
-  const other = `[...document.querySelectorAll('.panehost .session-pane')].find((p) => !p.classList.contains('session-tui') && p.checkVisibility())`;
-  await measure("native-terminal", `(${VISIBLE(".session-tui")})?.querySelector('.terminal-pane')`, { sessionExpr: other });
+  await measure("native-terminal", `(${VISIBLE(".session-tui")})?.querySelector('.terminal-pane')`);
 
   api.close();
 } catch (err) {
