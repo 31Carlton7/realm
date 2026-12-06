@@ -5377,7 +5377,7 @@ describe("the prompter's mode state draws no ring", () => {
 describe("the model picker's light and its fast-mode moment", () => {
   const LOOPS = [".model-picker .track.lv-max .glow", ".model-picker .track .l-max i.sa", ".model-picker .track .l-max i.sb",
     ".model-picker .track .l-max i.sc", ".model-picker .track.lv-max .k-ring", ".model-picker .track .k-rim::before",
-    ".model-picker .list-row.fastrow.on-fx::after", ".bolt",
+    ".model-picker .list-row.fastrow.on-fx::after",
     ".model-chip .shimmer", ".model-chip .rainbow-text", ".eff-head .shimmer", ".eff-head .rainbow-text"];
 
   it("pauses every looping layer with every other ambient loop", () => {
@@ -6675,5 +6675,15 @@ describe("hover", () => {
   it("does not grow a button under the pointer", () => {
     // A press is a fill, not a size (§ Controls); the video's play button scaled up on hover.
     expect(bodiesFor(".media-play:hover").join(" ")).not.toContain("transform");
+  });
+});
+
+describe("the fast-mode bolt", () => {
+  it("sits still: no rule animates it, on the chip or in the picker", () => {
+    // The bolt flickered forever (a 1.1s opacity blink), which read as a fault. THE MUTANT: an
+    // `animation` put back on `.bolt` or `.bolt.rb`.
+    for (const selector of [".bolt", ".bolt.rb"]) {
+      for (const body of bodiesFor(selector)) expect(body).not.toMatch(/animation/);
+    }
   });
 });

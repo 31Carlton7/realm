@@ -31,6 +31,7 @@ on:
           - documents-open-live.mjs
           - edge-band-live.mjs
           - effort-sparks-live.mjs
+          - fast-bolt-live.mjs
           - flat-controls-live.mjs
           - header-prompter-live.mjs
           - hover-audit-live.mjs
