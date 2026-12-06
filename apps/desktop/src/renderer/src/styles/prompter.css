@@ -248,7 +248,7 @@
    or not the handle is showing. */
 .composer-queue-item .queue-grip { position: absolute; left: calc(-1 * var(--sp-1-5)); top: var(--sp-2); display: flex; align-items: center; justify-content: center; width: var(--sp-3); height: 20px;
   color: var(--ink-3); cursor: grab; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
-.composer-queue-item:is(:hover, :focus-within) .queue-grip { opacity: 1; transition-duration: 0s; }
+.composer-queue-item:is(:hover, :focus-within) .queue-grip { opacity: 1; transition-duration: var(--dur-instant); }
 
 .composer-queue-item .queue-main { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1-5); }
 /* The message itself: the user's own words in the card's ink, two lines, and the rest on a click —
@@ -280,7 +280,7 @@
 .composer-queue-item .queue-held-keys { color: var(--ink-3); }
 .composer-queue-item .queue-actions { flex: none; display: flex; align-items: center; gap: var(--sp-0-5); margin-left: auto; }
 .composer-queue-item .queue-steps { display: flex; gap: var(--sp-0-5); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
-.composer-queue-item:is(:hover, :focus-within) .queue-steps { opacity: 1; transition-duration: 0s; }
+.composer-queue-item:is(:hover, :focus-within) .queue-steps { opacity: 1; transition-duration: var(--dur-instant); }
 @media (hover: none) {
   .composer-queue-item .queue-steps { opacity: 1; }
   .composer-queue-item .queue-grip { display: none; }
@@ -505,13 +505,13 @@
 .attach-tip-name { font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); overflow-wrap: anywhere; }
 .attach-tip-detail { font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--tooltip-muted); }
 .attach-tile:hover .attach-tip, .attach-tile:focus-within .attach-tip {
-  opacity: 1; transform: translateX(-50%) translateY(0); }
+  opacity: 1; transform: translateX(-50%) translateY(0); transition-duration: var(--dur-instant); }
 /* Remove rides the corner and only exists while the pointer is on the tile — at rest the tile is the
    file, not a control. It stays for keyboard focus, which has no hover to trade on. */
 .attach-remove { position: absolute; top: 4px; right: 4px; display: grid; place-items: center;
   width: 16px; height: 16px; border-radius: var(--r-pill); corner-shape: round; color: var(--on-media); background: rgb(0 0 0 / .62);
   box-shadow: var(--shadow-btn); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.attach-tile:hover .attach-remove, .attach-remove:focus-visible { opacity: 1; }
+.attach-tile:hover .attach-remove, .attach-remove:focus-visible { opacity: 1; transition-duration: var(--dur-instant); }
 .attach-remove:hover { background: rgb(0 0 0 / .82); }
 /* The prompter's card: a file that is not a picture, named. Its mark, its name and its kind and size,
    on the same object fill and shadow the square's well wears — a file is picked up wherever it is

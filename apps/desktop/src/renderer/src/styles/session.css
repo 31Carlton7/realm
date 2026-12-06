@@ -400,7 +400,7 @@
 .msg-teammate-head { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-small); line-height: var(--t-small-line);
   font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .msg-teammate-row .msg-user-at { padding-right: 0; }
-.msg-teammate-row:hover .msg-user-at { opacity: 1; transition-duration: 0s; }
+.msg-teammate-row:hover .msg-user-at { opacity: 1; transition-duration: var(--dur-instant); }
 /* A scheduled run's name sits as close to its bubble as an attribution does, without the ring: the
    words in it are the person's own, written into the task, and only the clock sent them. */
 .msg-user-row[data-scheduled] { gap: 3px; }
@@ -410,7 +410,7 @@
    once and only the release fades. */
 .msg-user-at { padding-right: 2px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: var(--t-meta); line-height: var(--t-meta-line);
   color: var(--ink-3); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.msg-user-row:hover .msg-user-at, .msg-user-at:focus-visible { opacity: 1; transition-duration: 0s; }
+.msg-user-row:hover .msg-user-at, .msg-user-at:focus-visible { opacity: 1; transition-duration: var(--dur-instant); }
 /* The goal's own turns: the attribution IS the control that opens them. Right-aligned with the rest
    of the user column, and quiet — it is a label first and a disclosure second. */
 .msg-goal-turn { display: inline-flex; align-items: center; gap: 2px; }

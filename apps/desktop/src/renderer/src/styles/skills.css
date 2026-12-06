@@ -72,7 +72,7 @@
 /* The ⋯ appears on hover or focus. A rare action does not need a permanent control in every row —
    but it must never be reachable ONLY by pointer, which is what `:focus-within` is for. */
 .skill-more { opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.skill-row:hover .skill-more, .skill-more:focus-visible, .skill-row:focus-within .skill-more { opacity: 1; }
+.skill-row:hover .skill-more, .skill-more:focus-visible, .skill-row:focus-within .skill-more { opacity: 1; transition-duration: var(--dur-instant); }
 .skills-details > summary {
   list-style: none; width: fit-content; padding: 2px 0;
   font-size: var(--t-small); color: var(--ink-2);
