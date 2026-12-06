@@ -160,9 +160,10 @@ span.documents-name:hover { background: none; }
    scroller, so they stay put while the lists move under them. */
 .docs-home { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: docs-home / inline-size; }
 /* One row: Back and Forward, the crumb, the count, then a compact search that gives up width before
-   the crumb does, the view switch and the bar's actions. The crumb is the row's unbounded item: its
+   the crumb does, the view switch and the bar's actions. The row does not wrap, since a wrapping one
+   breaks at the search's full width before shrinking it. The crumb is the row's unbounded item: its
    ancestors shorten first, then the folder shown. */
-.docs-lib .lib-bar { min-height: 48px; flex: none; display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; padding: 0 10px 0 8px; }
+.docs-lib .lib-bar { min-height: 48px; flex: none; display: flex; align-items: center; column-gap: 4px; padding: 0 10px 0 8px; }
 .docs-lib .lib-nav { flex: none; display: flex; gap: 2px; }
 .docs-lib .lib-crumb { flex: 0 1 auto; min-width: 48px; display: flex; align-items: center; gap: 2px; overflow: hidden; }
 .docs-lib .lib-crumb .step { flex: 0 10 auto; min-width: 0; display: flex; align-items: center; gap: 2px; color: var(--library-ink-3); }
@@ -177,7 +178,7 @@ span.documents-name:hover { background: none; }
 .docs-lib .lib-crumb button.seg:focus-visible { outline: var(--library-outline-focus); outline-offset: 2px; }
 .docs-lib .lib-crumb .seg[aria-current="page"] { font-weight: var(--t-weight-medium); color: var(--library-ink); }
 .docs-lib .lib-bar .meta { flex: none; padding-left: 2px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.docs-lib .lib-bar .desktop-search { flex: 0 1 auto; min-width: 0; margin-left: auto; gap: 2px; }
+.docs-lib .lib-bar .desktop-search { flex: 0 10 auto; margin-left: auto; gap: 2px; }
 .docs-lib .lib-bar .search-glass { flex: 0 1 200px; min-width: 120px; gap: 6px; padding-inline: 10px; }
 .docs-lib .lib-bar .end { margin-left: auto; flex: none; display: flex; align-items: center; gap: 2px; }
 .docs-lib .lib-bar .desktop-search + .end { margin-left: 0; }
@@ -249,16 +250,16 @@ span.documents-name:hover { background: none; }
 .docs-lib .drop[data-dragover] { color: var(--library-ink); border-color: var(--library-accent); }
 .docs-home-note { margin: 0; padding: 2px 14px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--library-ink-2); text-wrap: pretty; }
 .docs-home-more { margin: 2px 0 0 14px; }
-/* Too narrow for one row: the count and the key go, and the search takes a short second row of its
-   own under the crumb, as the bar used to lay it out, at a field's width rather than the pane's. */
+/* A narrowing pane loses the count and the key first. Too narrow for one row even so, the search takes
+   a short second row of its own under the crumb, at a field's width rather than the pane's. */
 @container docs-home (max-width: 600px) {
   .docs-lib .lib-bar .meta, .docs-lib .lib-bar .library-kbd { display: none; }
 }
-@container docs-home (max-width: 480px) {
-  .docs-lib .lib-bar { padding-bottom: 6px; }
+@container docs-home (max-width: 500px) {
+  .docs-lib .lib-bar { flex-wrap: wrap; padding-bottom: 6px; }
   .docs-lib .lib-bar .desktop-search { order: 1; flex: 1 0 100%; margin-left: 0; padding: 0 2px; }
   .docs-lib .lib-bar .search-glass { flex: 0 1 240px; }
-  .docs-lib .lib-bar .end { margin-left: auto; }
+  .docs-lib .lib-bar .desktop-search + .end { margin-left: auto; }
 }
 /* A side pane is about 320px: the maker's column gives way first, as the Library page's do. */
 @container docs-home (max-width: 400px) {

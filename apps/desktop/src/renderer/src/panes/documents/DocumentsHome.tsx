@@ -364,13 +364,13 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   /* Folded, a grid keeps whole rows: as many cards as fill the rows the list's eight would, so a
      section never ends on one card alone (design.md, "A picture ends where its subject does"). */
   const folded = grid ? columns * Math.ceil(SECTION_ROWS / columns) : SECTION_ROWS;
-  const more = (id: string, files: HomeFile[]) => files.length > folded && (
+  const more = (id: string, files: HomeFile[], limit: number) => files.length > limit && (
     <button type="button" className="btn-quiet docs-home-more" onClick={() => toggle(id)}>
       {expanded.has(id) ? "Show fewer" : `Show all ${files.length}`}
     </button>
   );
-  const rowsOf = (id: string, files: HomeFile[]) => {
-    const visible = expanded.has(id) ? files : files.slice(0, folded);
+  const rowsOf = (id: string, files: HomeFile[], limit = folded) => {
+    const visible = expanded.has(id) ? files : files.slice(0, limit);
     const items = visible.map((f) => (
       <LibraryItem key={f.key} view={grid ? "grid" : "list"} entry={browseEntryOf(f)} onOpen={() => open(f)}
         onAttach={attach(f) ?? undefined} onRemove={remove(f) ?? undefined} />
@@ -378,7 +378,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     return (
       <>
         <div className={grid ? "lib-grid" : "lib-rows"} role="list">{items}</div>
-        {more(id, files)}
+        {more(id, files, limit)}
       </>
     );
   };
@@ -610,7 +610,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
           <>
             {browse.foldersOnTop && foldersGroup(folderFolders)}
             {folderFiles.length > 0 && (
-              <section aria-label="Files">{head("Files", folderFiles.length)}{rowsOf(`folder:${folder}`, folderFiles)}</section>
+              <section aria-label="Files">{head("Files", folderFiles.length)}{rowsOf(folder, folderFiles, Infinity)}</section>
             )}
             {!browse.foldersOnTop && foldersGroup(folderFolders)}
             {folderFiles.length === 0 && folderFolders.length === 0 && naming === null && (

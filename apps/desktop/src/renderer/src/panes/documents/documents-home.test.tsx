@@ -680,6 +680,15 @@ describe("the documents home's folders, opened in place", () => {
     expect(screen.queryByText("Nothing in this library yet")).toBeNull();
   });
 
+  it("lists every file of an open folder, with nothing folded away", async () => {
+    // THE MUTANT: a folder folded to the home's eight rows, which left nothing in it to scroll.
+    const many = Array.from({ length: 20 }, (_, i) => file(`reports/r${String(i).padStart(2, "0")}.md`));
+    await mount({ entries: { "": [dir("reports")], reports: many }, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+    expect(await namesIn("Files")).toHaveLength(20);
+    expect(screen.queryByRole("button", { name: "Show all 20" })).toBeNull();
+  });
+
   it("says a folder is empty rather than showing nothing", async () => {
     await mount({ entries: { "": [dir("empty")] }, artifacts: [art("a1", "lead", "plan.md", 100)] });
     fireEvent.click(await screen.findByRole("button", { name: "empty" }));
