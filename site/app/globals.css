@@ -75,7 +75,6 @@
   --line-strong: rgb(var(--ink-rgb) / 0.14);
   --accent: #3a83f7; --accent-ink: #2c67c5; --accent-fill: #2464cb; --accent-tint: #e8f3fe;
   --panel: #ffffff;
-  --header: rgb(246 246 246 / 0.72);
   --index-wash: #e6edf8;
   --shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.7), inset 0 0 0 0.5px rgb(0 0 0 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 1.5px rgb(0 0 0 / 0.05);
   --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.22), inset 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 1.5px rgb(0 0 0 / 0.08);
@@ -94,7 +93,6 @@
   --line-strong: rgb(var(--ink-rgb) / 0.16);
   --accent: #3d9aff; --accent-ink: #7ec0ff; --accent-fill: #006fd0; --accent-tint: rgb(61 154 255 / 0.16);
   --panel: #15161a;
-  --header: rgb(13 14 17 / 0.66);
   --index-wash: #1b2332;
   --shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.09), inset 0 0 0 0.5px rgb(255 255 255 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.32), 0 1px 1.5px rgb(0 0 0 / 0.22);
   --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.2), inset 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.3), 0 1px 1.5px rgb(0 0 0 / 0.22);

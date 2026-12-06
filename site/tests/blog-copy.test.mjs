@@ -20,9 +20,10 @@ test("no dashes in the blog's or the new sections' copy", () => {
 })
 
 test("every article's cover is one of the covers", () => {
-  const { order } = JSON.parse(read("content/covers.json"))
+  const { order, extra } = JSON.parse(read("content/covers.json"))
+  const names = [...order, ...extra]
   const modules = articles.filter((file) => !file.endsWith("/index.ts"))
   const covers = modules.flatMap((file) => [...read(file).matchAll(/^ {2}cover: "([^"]+)"/gm)].map((m) => m[1]))
   assert.equal(covers.length, modules.length, "an article in content/blog names no cover")
-  assert.deepEqual(covers.filter((name) => !order.includes(name)), [])
+  assert.deepEqual(covers.filter((name) => !names.includes(name)), [])
 })

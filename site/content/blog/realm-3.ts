@@ -44,7 +44,7 @@ export const realm3: Article = {
   title: "Realm 3",
   date: "2026-12-06",
   summary: "Most of Realm is redrawn. A session can read like a terminal, Markdown files open as pages you can edit, and you can keep talking while sub-agents run.",
-  cover: "cobalt",
+  cover: "doorway",
   draft: true,
   body: [
     { kind: "p", text: "Realm 3 is out. Most of the app is redrawn, a session can read like a terminal, and Markdown files open as pages you can edit." },

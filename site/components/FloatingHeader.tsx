@@ -19,7 +19,7 @@ const CONDENSE = 140
  *
  * At the top of a page it is the page's own chrome: no plate, the wordmark on the content's left edge
  * and the download on its right. Over the first 140px of scroll it draws in to a capsule of its own
- * width, centred, on a plate of frosted page colour with a hairline and light from above, a little
+ * width, centred, on a plate of the page's own colour with a hairline and light from above, a little
  * shorter, so what scrolls under it stays out of the way of its words. Every value is read from the
  * scroll position by one rAF-throttled reader; under reduced motion it is either state, never between.
  *
@@ -127,10 +127,10 @@ export function FloatingHeader({ width, flight, downloads }: { width: string; fl
           ref={barRef}
           className="absolute top-1/2 left-1/2 flex h-[calc(64px-8px*var(--p))] max-w-[calc(100vw-16px)] -translate-x-1/2 -translate-y-1/2 items-center pr-[calc(6px*var(--p))] pl-[calc(18px*var(--p))]"
         >
-          {/* The plate: frosted page colour, a hairline, light from above. Faded in, never cut in. */}
+          {/* The plate: the page's own colour, solid, a hairline, light from above. Faded in, never cut in. */}
           <div
             aria-hidden
-            className="app-corner pointer-events-none absolute inset-0 rounded-[20px] bg-page/72 opacity-[var(--p)] shadow-[inset_0_0_0_1px_oklch(1_0_0/0.085),inset_0_1px_0_oklch(1_0_0/0.07),0_10px_30px_-12px_oklch(0_0_0/0.7),0_2px_6px_-2px_oklch(0_0_0/0.4)] backdrop-blur-[22px] backdrop-saturate-[1.6] [@media(prefers-reduced-transparency:reduce)]:bg-page [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none"
+            className="app-corner pointer-events-none absolute inset-0 rounded-[20px] bg-page opacity-[var(--p)] shadow-[inset_0_0_0_1px_oklch(1_0_0/0.085),inset_0_1px_0_oklch(1_0_0/0.07),0_10px_30px_-12px_oklch(0_0_0/0.7),0_2px_6px_-2px_oklch(0_0_0/0.4)]"
           />
           {flight ? (
             <div aria-hidden className="pointer-events-none absolute inset-x-5 bottom-0 h-px overflow-hidden opacity-[var(--p)]">
