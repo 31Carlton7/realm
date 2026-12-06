@@ -159,7 +159,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [codePrompt, setCodePrompt] = useState<ReadonlySet<string> | null>(null);
   const search = useRef<HTMLInputElement>(null);
-  const scroller = useRef<HTMLDivElement | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   /* The scroller is drawn only once the lists have loaded, so the columns are measured from the
      element as it arrives rather than from the ref on mount, when there is none yet. */
   const [scrollerEl, setScrollerEl] = useState<HTMLDivElement | null>(null);
