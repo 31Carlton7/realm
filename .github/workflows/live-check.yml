@@ -38,6 +38,7 @@ on:
           - settings-set-live.mjs
           - sidebar-subagents-cap-live.mjs
           - smooth-pills-live.mjs
+          - space-pages-flat-live.mjs
           - subagent-tables-live.mjs
           - viewer-ground-live.mjs
 
