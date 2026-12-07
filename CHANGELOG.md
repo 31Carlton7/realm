@@ -1,8 +1,26 @@
 # Changelog
 
+## v3.0.4 - 2026-12-06
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### New
+
+- **Chalk and Ink.** Pick a black-and-white Realm icon in Settings ▸ Appearance.
+
+### Fixed
+
+- The Library in the Documents pane lays out its grid on first open. With a filter active, Open the Library stays beside the heading instead of overlapping the first file.
+- Pane tabs and buttons that appear on hover respond immediately. Tooltips no longer delay the hover highlight.
+- The sub-agent viewer, both Documents tab strips, the machine viewer and the pinned terminal follow the session pane background.
+- The server releases mounted installer images after checking them, so you can eject them.
+- Disconnect works for cloud accounts signed in through the Google Cloud and Blaxel CLIs. Realm hides their machines until you reconnect and leaves your CLI sign-in active.
+
 ## v3.0.3 - 2026-12-06
 
 <!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
 
 Most of Realm is redrawn: a new window, prompter and transcript, with tool calls folded to one line. A session can read like a terminal, Markdown files open as pages you can edit, the Library has folders, filters and stars, and you can keep talking to a session while its sub-agents run.
 
