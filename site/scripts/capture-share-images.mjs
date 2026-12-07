@@ -7,9 +7,10 @@
  * REALM_SHARE_ONLY=card takes the card alone and leaves the skies as they are.
  *
  * Writes:
- *   app/opengraph-image.png, app/twitter-image.png and the alt text beside each: /share at 1200 × 630,
- *     the landing page's hero at a card's size, which Next serves as the og:image and twitter:image of
- *     every page without a card of its own.
+ *   scripts/landing-card/opengraph-image.png, twitter-image.png and the alt text beside each: /share at
+ *     1200 × 630, the landing page's hero at a card's size. It was the og:image and twitter:image of every
+ *     page without a card of its own until the Doorway card took its place (scripts/share-cards.mjs),
+ *     and is kept here, out of app/, so Next no longer serves it.
  *   public/og/sky-<name>.jpg: /share/sky/<name>, for each sky lib/og/layout.ts names, the backgrounds
  *     the changelog's cards (lib/og/card.tsx) are drawn over at build. Run `next build` again after.
  *
@@ -138,10 +139,10 @@ try {
 
   const card = await photograph(page, `${base}/share`, SKY)
   for (const name of ["opengraph-image", "twitter-image"]) {
-    fs.writeFileSync(path.join(siteRoot, "app", `${name}.png`), card)
-    fs.writeFileSync(path.join(siteRoot, "app", `${name}.alt.txt`), ALT)
+    fs.writeFileSync(path.join(siteRoot, "scripts/landing-card", `${name}.png`), card)
+    fs.writeFileSync(path.join(siteRoot, "scripts/landing-card", `${name}.alt.txt`), ALT)
   }
-  console.log(`wrote app/opengraph-image.png and app/twitter-image.png (${CARD.width}×${CARD.height}) from ${base}/share`)
+  console.log(`wrote scripts/landing-card/opengraph-image.png and twitter-image.png (${CARD.width}×${CARD.height}) from ${base}/share`)
 
   for (const name of process.env.REALM_SHARE_ONLY === "card" ? [] : Object.keys(SKIES)) {
     const sky = await photograph(page, `${base}/share/sky/${name}`, FIELD)

@@ -13,8 +13,13 @@ export const CARD = { width: 1200, height: 630 } as const
  *  the realms of the sky are kept out from behind them. Inside X's 2:1 crop with room to spare. */
 export const WORDS: Box = { left: 80, top: 72, width: 560, height: 486 }
 
-/** A cover on a card that has one: the right of it, clear of the words. */
-export const COVER: Box = { left: 720, top: 0, width: 480, height: 630 }
+/** A cover on a card that has one: the right of it, reaching in under the end of the words' box, where
+ *  it has not yet come out of the sky. */
+export const COVER: Box = { left: 520, top: 0, width: 680, height: 630 }
+
+/** Where a cover meets the sky, in the card's px: the sky is gone by the end of the first run, before
+ *  the nearest of its realms, and the cover is whole by the end of the second, so neither has an edge. */
+export const FEATHER = { sky: [500, 620], cover: [550, 820] } as const
 
 /** The realm: its middle at this box's middle, its edge half the box's height, which the changelog's
  *  sky holds to 150 px (components/changelog/stage.ts). */

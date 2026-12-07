@@ -1,47 +1,51 @@
 import type { StaticImageData } from "next/image"
 import type { ReactNode } from "react"
 
-import { Screen } from "@/components/realms/Screen"
-import { CAPTURE_DENSITY, WINDOW } from "@/lib/frames"
-import { footOf, sceneImage } from "@/lib/pictures"
+import u from "@/components/site/site.module.css"
+import { CAPTURE_DENSITY, sceneSrcSet, WINDOW } from "@/lib/frames"
+import { shotCorner } from "@/lib/pictures"
 
-/** The corner a crop of the window is drawn with: the app's card corner, on the window's own ground. */
-const CROP_RADIUS = 12
+import styles from "./prose.module.css"
 
 /** A capture with a narrower cut for phones is one of public/blog, shot at this density. */
 const CUT_DENSITY = 2
 
-const partOf = (image: StaticImageData, density: number) => ({
-  src: image.src,
-  width: Math.round(image.width / density),
-  height: Math.round(image.height / density),
-  radius: CROP_RADIUS,
-})
-
 /**
- * A capture of the app in an entry, shown as the landing page shows its pictures (components/realms/
- * Screen): its own edge for a frame, its caption hanging from its foot.
+ * A capture of the app in an entry or an article, in the 3.0 design's frame (site.module.css .shot)
+ * with its caption under it, drawn at its size in the app and never wider than the column.
  *
- * An entry's figure is either a whole window (a scene, shot at the window's size, which also has a 1×
- * copy for phones) or a crop of one, written at the capture's density (lib/frames.ts), so its size in
- * the app is a third of its pixels. One with a `phone` cut is an article's, at CUT_DENSITY.
+ * An entry's figure is either a whole window (a scene, shot at the window's size, with a 1× copy) or a
+ * crop of one, written at the capture's density (lib/frames.ts), so its size in the app is a third of
+ * its pixels. One with a `phone` cut is an article's, at CUT_DENSITY, and a phone is shown that cut.
+ *
+ * Its frame has the window's corner at the capture's scale: round, as the 2.x window an entry's
+ * captures come from drew it, and a squircle for an article's, which are 3.0's.
  */
 export function Figure({ image, phone, alt, caption }: { image: StaticImageData; phone?: StaticImageData; alt: string; caption: ReactNode }) {
-  if (phone) {
-    return <Screen kind="part" image={partOf(image, CUT_DENSITY)} phone={{ image: partOf(phone, CUT_DENSITY) }} alt={alt} caption={caption} />
-  }
   const scene = image.width === WINDOW.width * CAPTURE_DENSITY ? /\/([a-z-]+)-\d+\.[^/]*$/.exec(image.src)?.[1] : undefined
-  if (scene) {
-    return <Screen kind="window" image={sceneImage(scene)} alt={alt} caption={caption} zoom={1} sizes="(min-width: 1024px) 928px, 100vw" />
-  }
-  // A crop is one of public/product/details, named before the hash the build adds to the file.
-  const crop = /\/([a-z-]+)\.[^/]*$/.exec(image.src)?.[1]
+  const density = phone ? CUT_DENSITY : CAPTURE_DENSITY
+  const width = Math.round(image.width / density)
+  const height = Math.round(image.height / density)
+  const cut = phone ? { src: phone.src, width: Math.round(phone.width / CUT_DENSITY), height: Math.round(phone.height / CUT_DENSITY) } : undefined
   return (
-    <Screen
-      kind="part"
-      image={{ ...partOf(image, CAPTURE_DENSITY), foot: crop ? footOf(`details/${crop}`) : undefined }}
-      alt={alt}
-      caption={caption}
-    />
+    <figure className={styles.media}>
+      <div className={`${u.shot} ${styles.frame}`} {...shotCorner({ width, height }, { shape: cut ? "squircle" : "circle", phone: cut })}>
+        <picture>
+          {cut ? <source media="(max-width: 639px)" srcSet={cut.src} width={cut.width} height={cut.height} /> : null}
+          <img
+            src={image.src}
+            srcSet={scene ? sceneSrcSet(scene) : undefined}
+            sizes={scene ? "(min-width: 1024px) 760px, 100vw" : undefined}
+            width={width}
+            height={height}
+            alt={alt}
+            decoding="async"
+            loading="lazy"
+            style={{ width }}
+          />
+        </picture>
+      </div>
+      <figcaption className={u.meta}>{caption}</figcaption>
+    </figure>
   )
 }

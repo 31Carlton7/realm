@@ -31,7 +31,7 @@ for (const { slug, date, cover } of entries) {
   seen.add(slug)
 }
 
-/** The articles this build shows, newest first. While there are none, nothing points at the blog. */
+/** The articles this build shows, newest first. While there are none, the blog says so (app/blog/page.tsx). */
 export const articles: Article[] = entries.filter((article) => showDrafts || !article.draft).sort((a, b) => b.date.localeCompare(a.date))
 
 export function articleBySlug(slug: string): Article | undefined {

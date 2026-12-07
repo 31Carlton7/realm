@@ -80,8 +80,7 @@ the one surface it is about at the size it has in the app. Re-run it after a cap
 scene, and re-read every caption beside what it rewrote.
 
 The layout (`app/docs/layout.tsx`) is the site's header and footer round a map of every page and the
-page itself; beside a wide page, the changelog's rail (`components/changelog/Rail`) marks the section
-being read. Below 1024px the map folds into one control at the head of the page.
+page itself. Below 1024px the map folds into one control at the head of the page.
 
 ## The blog
 
@@ -203,8 +202,10 @@ The mark is flat: the cube's silhouette with the doorway cut out of it. `scripts
   text colour.
 - **Three flat planes**, top `#9cc1ff`, left `#4f8cf5`, right `#2457c4`, for the app icon:
   `public/realm-mark.svg` wherever the page shows the mark large, `public/apple-icon.png` (full-bleed,
-  iOS rounds it) and `public/app-icon.png` (the tile inset the way the Dock draws it). The share
-  images come from `/share` (`pnpm capture:share`), whose wordmark carries this mark.
+  iOS rounds it) and `public/app-icon.png` (the tile inset the way the Dock draws it). The site's
+  share card and its loop are drawn by `scripts/share-cards.mjs` (`pnpm capture:cards`), which lays this
+  mark beside the name; the cards of the changelog, the docs and the blog are drawn at build over skies
+  photographed from `/share` (`pnpm capture:share`).
 
 `app/layout.tsx` lists the icons rather than leaving them to Next's file names, because Safari's mask
 icon has no file convention and naming any icon in the metadata replaces the file-based ones.

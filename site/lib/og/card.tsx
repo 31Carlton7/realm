@@ -9,7 +9,7 @@ import { entryBySlug, formatDate, isWithdrawn, releases, type Entry } from "@/li
 import { coverOfEntry, type CoverName } from "@/lib/covers"
 import { docBySlug, docs, groupOf, plainText } from "@/lib/docs"
 import metrics from "@/lib/og/fonts/metrics.json"
-import { CARD, COVER, WORDS, skyFile, skyFor, type SkyName } from "@/lib/og/layout"
+import { CARD, COVER, FEATHER, WORDS, skyFile, skyFor, type SkyName } from "@/lib/og/layout"
 
 /**
  * The changelog's and the docs' share cards, drawn by next/og at build: the words set over a sky photographed from
@@ -119,18 +119,31 @@ function titleSize(text: string): number {
 const keepWords = (text: string) => text.replace(/(?<=\w)-(?=\w)/g, "\u2011")
 
 const SUMMARY_SIZE = 26
+const SUMMARY_LINE = 1.4
+
+/** The words' box less the title and the summary: the wordmark and the least air under it, the date, the gaps. */
+const FIXED_ROOM = 48 + 32 + 26 + 18 + 24
+/** A release's own name under its version, with the gap over it. */
+const SUBTITLE_ROOM = 10 + 44
+
+/** How many lines of summary the words' box has room for under a title this tall: two under the
+ *  tallest title, and never more than four, so the block stays a caption. */
+function summaryLines(titleHeight: number): number {
+  const room = WORDS.height - FIXED_ROOM - titleHeight
+  return Math.min(4, Math.max(2, Math.floor(room / (SUMMARY_SIZE * SUMMARY_LINE))))
+}
 
 /** Words a cut summary may not end on: "…the split glyph draws the…" stops mid-thought. */
 const SMALL_WORDS = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "its", "of", "on", "onto", "or", "the", "than", "that", "to", "with"])
 
 /**
- * A summary short enough for two lines: whole if it fits; else its first sentences, if they fit and
+ * A summary short enough for the lines it has: whole if it fits; else its first sentences, if they fit and
  * fill a line; else cut at the latest end of a clause (a comma, a semicolon, a colon, a dash) that fits,
  * so the card stops between phrases rather than in one, unless that would leave the second line nearly
  * empty, when it is cut at the last word that fits and is not a small one.
  */
-export function teaser(summary: string): string {
-  const fits = (text: string) => lineCount(text, SUMMARY_SIZE, "400") <= 2
+export function teaser(summary: string, maxLines: number): string {
+  const fits = (text: string) => lineCount(text, SUMMARY_SIZE, "400") <= maxLines
   const wide = (text: string, lines: number) => width(text, SUMMARY_SIZE, "400") > WORDS.width * lines
   if (fits(summary)) return summary
   let sentences: string | undefined
@@ -172,12 +185,33 @@ type Face = {
 
 async function draw(input: Face) {
   const face = { ...input, title: keepWords(input.title), summary: keepWords(input.summary) }
+  const titleLines = lineCount(face.title, face.size, "580", TITLE_TRACKING * face.size)
+  const lines = summaryLines(titleLines * face.size * TITLE_LINE + (face.subtitle ? SUBTITLE_ROOM : 0))
   const [sky, cover, markSrc, fontList] = await Promise.all([loadSky(face.sky), face.cover ? loadCover(face.cover) : undefined, loadMark(), loadFonts()])
   return new ImageResponse(
     (
       <div style={{ display: "flex", position: "relative", width: CARD.width, height: CARD.height, backgroundColor: GROUND, fontFamily: "Inter", color: INK }}>
-        <img src={sky} alt="" width={CARD.width} height={CARD.height} style={{ position: "absolute", left: 0, top: 0 }} />
-        {cover ? <img src={cover} alt="" width={COVER.width} height={COVER.height} style={{ position: "absolute", left: COVER.left, top: COVER.top }} /> : null}
+        <img
+          src={sky}
+          alt=""
+          width={CARD.width}
+          height={CARD.height}
+          style={{ position: "absolute", left: 0, top: 0, ...(cover ? { maskImage: `linear-gradient(to right, black ${FEATHER.sky[0]}px, transparent ${FEATHER.sky[1]}px)` } : null) }}
+        />
+        {cover ? (
+          <img
+            src={cover}
+            alt=""
+            width={COVER.width}
+            height={COVER.height}
+            style={{
+              position: "absolute",
+              left: COVER.left,
+              top: COVER.top,
+              maskImage: `linear-gradient(to right, transparent ${FEATHER.cover[0] - COVER.left}px, black ${FEATHER.cover[1] - COVER.left}px)`,
+            }}
+          />
+        ) : null}
         <div
           style={{
             display: "flex",
@@ -213,7 +247,7 @@ async function draw(input: Face) {
             {face.subtitle ? (
               <div style={{ display: "flex", marginTop: 10, fontSize: 40, fontWeight: HEADING, lineHeight: 1.1, letterSpacing: -1.6 }}>{face.subtitle}</div>
             ) : null}
-            <div style={{ display: "block", lineClamp: 2, marginTop: 24, fontSize: SUMMARY_SIZE, lineHeight: 1.4, color: INK_2 }}>{teaser(face.summary)}</div>
+            <div style={{ display: "block", lineClamp: lines, marginTop: 24, fontSize: SUMMARY_SIZE, lineHeight: SUMMARY_LINE, color: INK_2 }}>{teaser(face.summary, lines)}</div>
           </div>
         </div>
       </div>

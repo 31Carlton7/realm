@@ -32,7 +32,8 @@ function driftIn(html, newest) {
   const version = newest.version.replace(/^v/, "")
   const problems = []
   if (!html.includes(`href="/changelog/${newest.slug}"`)) problems.push(`no link to /changelog/${newest.slug}`)
-  const badge = html.match(/font-mono text-\[12px\] text-accent-ink[^>]*>([^<]+)</)?.[1]
+  // The version beside the mark in the header (components/site/SiteHead.tsx).
+  const badge = html.match(/class="[^"]*__ver"[^>]*>([^<]+)</)?.[1]
   if (badge !== version) problems.push(`the badge says ${badge ?? "nothing"}`)
   for (const named of namedVersions(html)) if (named !== version) problems.push(`the page names ${named}`)
   return problems

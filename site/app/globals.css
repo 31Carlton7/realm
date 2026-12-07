@@ -1,25 +1,8 @@
 @import "tailwindcss";
 
-/* Realm's product palette, mirrored from apps/desktop/src/renderer/src/theme/tokens.css.
-   `--color-page` is also compiled into components/field/stage.ts as its PAGE constant: the live field
-   paints its own background, so the two have to agree or the canvas reads as a square. */
+/* The accent fills and status colours, mirrored from apps/desktop/src/renderer/src/theme/tokens.css.
+   The page's own colours are the 3.0 site's, below. */
 @theme {
-  --color-page: oklch(0.209 0.004 264.477);
-  --color-canvas: oklch(0.231 0.004 264.487);
-  --color-surface: oklch(0.26 0.006 271.191);
-  --color-raised: oklch(0.289 0.006 271.22);
-  --color-raised-2: oklch(0.318 0.007 274.747);
-  --color-inset: oklch(0.243 0.004 264.492);
-
-  --color-ink: oklch(0.964 0.002 247.839);
-  --color-ink-2: oklch(0.731 0.008 260.731);
-  --color-ink-3: oklch(0.541 0.01 264.484);
-
-  --color-line: oklch(1 0 0 / 0.08);
-  --color-line-strong: oklch(1 0 0 / 0.12);
-
-  --color-accent: oklch(0.68 0.173 253.301);
-  --color-accent-ink: oklch(0.788 0.113 248.33);
   /* The ground of anything that carries a word on the accent. White on --color-accent itself is
      2.9 : 1; on this fill — the same hue and chroma, 0.136 deeper, as the app's --accent-fill — it is
      5.0, and hover and press step deeper still (5.9, 7.3). scripts/check-contrast.mjs holds it. */
@@ -40,17 +23,103 @@
   --ease-spring: linear(0, 0.01 2%, 0.036 4%, 0.074 6%, 0.12 8%, 0.171 10%, 0.252 13%, 0.333 16%, 0.437 20%, 0.532 24%, 0.615 28%, 0.703 33%, 0.773 38%, 0.838 44%, 0.885 50%, 0.924 57%, 0.953 65%, 0.973 74%, 0.987 85%, 1);
 }
 
+/* The 3.0 site's colours (realm-3-0-design/site/common/site.css), light by default and dark under
+   `data-mode="dark"`: on the root, where the head script in app/layout.tsx sets it before the first
+   paint, or on a page that is always dark (the share card). Inline, so a utility reads the tokens
+   where it is used and a dark page inside a light root still gets dark ink. */
+@theme inline {
+  --color-page: var(--ground);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--fill-2);
+  --color-raised: var(--fill-3);
+  --color-raised-2: var(--fill-3);
+  --color-inset: var(--fill-1);
+  --color-panel: var(--panel);
+
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+}
+
 :root {
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 28px; --r-panel: 40px; --r-pill: 999px;
+  --sq-k: 1.78;
+
+  --ease-fade: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-swift: cubic-bezier(0.19, 1, 0.22, 1);
+  --dur-press: 120ms; --dur-hover: 160ms; --dur-enter: 220ms; --dur-reveal: 700ms;
+
+  --gutter: 24px;
+  --column: 1120px;
+}
+
+@media (max-width: 980px) {
+  :root { --gutter: 16px; --r-panel: 28px; }
+}
+
+:root, [data-mode="light"] {
+  --ground: #f6f6f6;
+  --canvas: #ffffff;
+  --ink-rgb: 26 28 31;
+  --ink: #1a1c1f; --ink-2: #606163; --ink-3: #626870;
+  --fill-1: rgb(var(--ink-rgb) / 0.04);
+  --fill-2: rgb(var(--ink-rgb) / 0.065);
+  --fill-3: rgb(var(--ink-rgb) / 0.10);
+  --line: rgb(var(--ink-rgb) / 0.08);
+  --line-strong: rgb(var(--ink-rgb) / 0.14);
+  --accent: #3a83f7; --accent-ink: #2c67c5; --accent-fill: #2464cb; --accent-tint: #e8f3fe;
+  --panel: #ffffff;
+  --index-wash: #e6edf8;
+  --shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.7), inset 0 0 0 0.5px rgb(0 0 0 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 1.5px rgb(0 0 0 / 0.05);
+  --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.22), inset 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 1.5px rgb(0 0 0 / 0.08);
+  color-scheme: light;
+}
+
+[data-mode="dark"] {
+  --ground: #0d0e11;
+  --canvas: #1c1d1f;
+  --ink-rgb: 242 243 244;
+  --ink: #f2f3f4; --ink-2: #a5a8ad; --ink-3: #9a9ea6;
+  --fill-1: rgb(var(--ink-rgb) / 0.05);
+  --fill-2: rgb(var(--ink-rgb) / 0.08);
+  --fill-3: rgb(var(--ink-rgb) / 0.12);
+  --line: rgb(var(--ink-rgb) / 0.08);
+  --line-strong: rgb(var(--ink-rgb) / 0.16);
+  --accent: #3d9aff; --accent-ink: #7ec0ff; --accent-fill: #006fd0; --accent-tint: rgb(61 154 255 / 0.16);
+  --panel: #15161a;
+  --index-wash: #1b2332;
+  --shadow-control: inset 0 0.5px 0 rgb(255 255 255 / 0.09), inset 0 0 0 0.5px rgb(255 255 255 / 0.035), 0 0 0 0.5px rgb(0 0 0 / 0.32), 0 1px 1.5px rgb(0 0 0 / 0.22);
+  --shadow-control-fill: inset 0 0.5px 0 rgb(255 255 255 / 0.2), inset 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.3), 0 1px 1.5px rgb(0 0 0 / 0.22);
   color-scheme: dark;
 }
 
+html {
+  background: var(--ground);
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  background: var(--color-page);
-  color: var(--color-ink);
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  font-feature-settings: "ss01", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+}
+
+/* A page that is always dark (the share card) keeps the overscroll round it dark too. */
+html:has(main[data-mode="dark"]) {
+  background: #0d0e11;
 }
 
 h1,
@@ -64,7 +133,7 @@ p {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  background: var(--accent-tint);
 }
 
 :focus-visible {

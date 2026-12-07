@@ -3,7 +3,8 @@ import { Inter, JetBrains_Mono } from "next/font/google"
 
 import { Passage } from "@/components/passage/Passage"
 import { PointerLight } from "@/components/PointerLight"
-import { site } from "@/lib/site"
+import { SET_MODE } from "@/components/site/mode"
+import { site, siteOpenGraph } from "@/lib/site"
 
 import "./globals.css"
 
@@ -18,14 +19,9 @@ const jetbrains = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(`https://${site.domain}`),
-  title: { default: `${site.name}: ${site.tagline}`, template: `%s · ${site.name}` },
+  title: { default: `${site.name}: ${site.headline}`, template: `%s · ${site.name}` },
   description: site.description,
-  openGraph: {
-    type: "website",
-    siteName: site.name,
-    title: `${site.name}: ${site.tagline}`,
-    description: site.description,
-  },
+  openGraph: siteOpenGraph,
   twitter: { card: "summary_large_image", title: site.name, description: site.description },
   // Drawn by scripts/render-icons.mjs. The one-colour mark follows the browser's colour scheme;
   // app/favicon.ico, added by file name, is the fallback for browsers that do not read SVG.
@@ -37,8 +33,11 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#17181a",
-  colorScheme: "dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f6f6" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0e11" },
+  ],
+  colorScheme: "light dark",
 }
 
 /**
@@ -51,10 +50,11 @@ const NAME_OS = `try{var n=navigator,p=((n.userAgentData&&n.userAgentData.platfo
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // The script above sets an attribute React did not render; that difference is the point.
+    // The scripts set attributes React did not render (the system, and light or dark); that difference is the point.
     <html lang="en" className={`${inter.variable} ${jetbrains.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: NAME_OS }} />
+        <script dangerouslySetInnerHTML={{ __html: SET_MODE }} />
       </head>
       <body className="font-sans antialiased">
         {children}

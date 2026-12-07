@@ -1,27 +1,44 @@
-import { ArticleCard } from "@/components/blog/ArticleCard"
-import blog from "@/components/blog/blog.module.css"
-import { SectionHead } from "@/components/blog/KeepReading"
+import type { Route } from "next"
+import Link from "next/link"
+
+import { Cover } from "@/components/Cover"
+import u from "@/components/site/site.module.css"
 import { articles } from "@/lib/blog"
+import { releases } from "@/lib/changelog"
+import { coverFor } from "@/lib/covers"
 
 import s from "./landing.module.css"
 
-/** The newest articles on the landing page. Never releases: their titles name versions older than the newest. */
+/**
+ * Four covers in a row, each a way into an article or a release: the newest articles first, then the
+ * newest releases, skipping one whose cover is already in the row (3.0.3 shares its article's). A
+ * release is named only in its link's label, never in words on the page, so the page still names no
+ * version but the newest (scripts/check-release-drift.mjs).
+ */
 export function FromBlog() {
-  const shown = articles.slice(0, 3)
-  if (shown.length === 0) return null
+  const blog = articles.length > 0
+  const items = [
+    ...articles.map((article) => ({ href: `/blog/${article.slug}` as Route, label: article.title, cover: article.cover })),
+    ...releases.map((release) => ({ href: `/changelog/${release.slug}` as Route, label: `Realm ${release.version} release notes`, cover: coverFor(release.slug) })),
+  ]
+    .filter((item, index, all) => all.findIndex((other) => other.cover === item.cover) === index)
+    .slice(0, 4)
   return (
-    <section className={s.fromBlog} aria-labelledby="from-blog-title">
-      <div className={s.column}>
-        <SectionHead id="from-blog-title" title="From the blog" link={{ href: "/blog", label: "All posts" }} />
-        {shown.length === 1 ? (
-          <ArticleCard item={shown[0]!} variant="row" />
-        ) : (
-          <div className={shown.length === 2 ? "grid grid-cols-1 gap-8 sm:grid-cols-2" : blog.three}>
-            {shown.map((article) => (
-              <ArticleCard key={article.slug} item={article} variant="card" />
-            ))}
-          </div>
-        )}
+    <section className={`${u.wrap} ${s.coverGallery}`} aria-labelledby="gallery-title">
+      <div className={s.galleryHead}>
+        <h2 className={u.h2} id="gallery-title">
+          {blog ? "From the blog and changelog." : "From the changelog."}
+        </h2>
+        <Link className={u.textLink} href={blog ? "/blog" : "/changelog"}>
+          {blog ? "Read the blog" : "Read the changelog"}
+        </Link>
+      </div>
+      <div className={s.galleryArt}>
+        {items.map((item) => (
+          <Link key={item.href} href={item.href} aria-label={item.label}>
+            <Cover name={item.cover} sizes="(max-width: 740px) 50vw, 280px" />
+          </Link>
+        ))}
       </div>
     </section>
   )
