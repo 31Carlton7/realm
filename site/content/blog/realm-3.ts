@@ -42,13 +42,12 @@ import transcript from "@/public/blog/realm-3-transcript.webp"
 export const realm3: Article = {
   slug: "realm-3",
   title: "Realm 3",
-  date: "2026-12-06",
+  date: "2026-12-07",
   summary: "Most of Realm is redrawn. A session can read like a terminal, Markdown files open as pages you can edit, and you can keep talking while sub-agents run.",
   cover: "doorway",
-  draft: true,
   body: [
     { kind: "p", text: "Realm 3 is out. Most of the app is redrawn, a session can read like a terminal, and Markdown files open as pages you can edit." },
-    { kind: "p", text: "The three builds before this one were internal. I ran each of them on my own Mac and kept a list of what bothered me. This release is that list worked through, and it's the first Realm 3 anyone else can download. If you're on Realm 2, everything below is new to you." },
+    { kind: "p", text: "I tested the preview builds on my own Mac and kept a list of what bothered me. This release is that list worked through, and it's the first Realm 3 anyone else can download. If you're on Realm 2, everything below is new to you." },
     { kind: "p", text: "Here are the parts I'd show you first." },
     {
       kind: "figure",

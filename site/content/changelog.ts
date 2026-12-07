@@ -21,19 +21,20 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
-    slug: "v3-0-3",
-    title: "Realm v3.0.3",
-    date: "2026-12-06",
-    version: "v3.0.3",
+    slug: "v3-0-4",
+    title: "Realm v3.0.4",
+    date: "2026-12-07",
+    version: "v3.0.4",
     area: "Release",
     summary:
       "Most of Realm is redrawn: a new window, prompter and transcript, with tool calls folded to one line. A session can read like a terminal, Markdown files open as pages you can edit, the Library has folders, filters and stars, and you can keep talking to a session while its sub-agents run.",
     short: "A new window, Terminal view and a Markdown viewer",
     body: [
       { kind: "p", text: "Most of Realm is redrawn: a new window, prompter and transcript, with tool calls folded to one line. A session can read like a terminal, Markdown files open as pages you can edit, the Library has folders, filters and stars, and you can keep talking to a session while its sub-agents run." },
-      { kind: "note", text: "3.0.0, 3.0.1 and 3.0.2 were never released as builds. Everything below ships in Realm 3.0.3, and it is everything that changed since 2.26.0." },
+      { kind: "note", text: "This is the first public Realm 3 release. These notes cover the changes since 2.26.0." },
       { kind: "h", text: "New" },
       { kind: "ul", items: [
+        "**Chalk and Ink.** Pick a black-and-white Realm icon in Settings ▸ Appearance.",
         "**A new window.** The frame, sidebar, colours, type and icons are redrawn. The icon rail and the space column each mark where you are, and the Team heading in the sidebar opens the space's Team settings. A custom theme's colour now reaches the title bar, the rail and the rim of the frame. A space with an uploaded picture shows it edge to edge on its tile, with no colour ring.",
         "**A new prompter.** The prompter holds your draft, your attachments and one row of controls. Review, working status and queued messages sit above it, and the machine and workspace sit below. A new session centres the greeting and the prompter over your wallpaper. Send stays off until there's a draft or an attachment, and Tab fills the grey suggestion so you can edit it before you send. Attachment chips fold behind a +N and open in place. A waiting message shows your words first, then \"Sends when this turn ends\" with Edit, Remove and Send now.",
         "**A new transcript.** A prompt you send lands near the top, with room under it for the reply. A tool call is one line: a glyph, a past-tense verb like Read, Edited or Ran, its target, its counts and the time. Open a line and its arguments, output and diff sit on one card, with a copy button on a command and an Open in Changes link on an edit. A run of calls folds to one sentence, like \"Read 6 files, ran 2 commands\", and a failed call ends in a red \"Failed, exit N\" pill. Under an answer, copy, retry, hand-off and the thumbs share one row with the turn's time. A skill, file, sub-agent or teammate named in a message is drawn in the sentence as its mark and name, and a click opens it.",
@@ -67,7 +68,7 @@ export const entries: Entry[] = [
         "**Hot reload in the simulator.** With the new ios-hot-reload skill, an agent can reload a saved Swift file into an iOS app running in the simulator without rebuilding it. So far it has been tried on Realm Mobile only, and it takes a one-time Debug setup in the Xcode project.",
         "**The meeting assistant at the notch, and quick chat as one capsule.** The meeting assistant hangs from the top centre of the main display, and while it's open what you type goes to it and not to the app in front. Quick chat opens as one small bar in the bottom-right corner of the display, and its card has one space picker beside Save to space. Quick chat now shows in screenshots and recordings unless you turn on \"Hide the quick chat from screen sharing\" in Settings ▸ Keys ▸ From anywhere. The meeting assistant is always left out of captures.",
         "**A new What's new.** After an update, a sheet shows one list you scroll, with this release's changes at the top and every earlier release under them.",
-        "**Cloud machines, a first piece.** Settings ▸ Devices has a Cloud machines section for Google Cloud and Blaxel, and the machine chip under the prompter opens a menu with Add a computer. Both use the sign-in already on your Mac, and Realm never reads or stores its credentials. Add shows the machine's size and what it costs before anything is made, and Remove asks first. A session can't run on a cloud machine yet, and a machine costs money until you remove it. A Cloud card on Settings ▸ Usage reads Google Cloud, AWS and Blaxel spend and lists the machines that are up. Where Realm reads a provider's spend with a key of its own in your Keychain, Disconnect on that row removes the key, in Usage and in Devices. It asks first, and your CLI sign-in and your machines stay.",
+        "**Cloud machines, a first piece.** Settings ▸ Devices has a Cloud machines section for Google Cloud and Blaxel, and the machine chip under the prompter opens a menu with Add a computer. Both use the sign-in already on your Mac, and Realm never reads or stores its credentials. Add shows the machine's size and what it costs before anything is made, and Remove asks first. A session can't run on a cloud machine yet, and a machine costs money until you remove it. The Cloud card in Settings ▸ Usage shows provider spend and lists running machines.",
       ] },
       { kind: "h", text: "Improved" },
       { kind: "ul", items: [
@@ -92,6 +93,11 @@ export const entries: Entry[] = [
       ] },
       { kind: "h", text: "Fixed" },
       { kind: "ul", items: [
+        "The Library in the Documents pane lays out its grid on first open. With a filter active, Open the Library stays beside the heading instead of overlapping the first file.",
+        "Pane tabs and buttons that appear on hover respond immediately. Tooltips no longer delay the hover highlight.",
+        "The sub-agent viewer, both Documents tab strips, the machine viewer and the pinned terminal follow the session pane background.",
+        "The server releases mounted installer images after checking them, so you can eject them.",
+        "Disconnect works for cloud accounts signed in through the Google Cloud and Blaxel CLIs. Realm hides their machines until you reconnect and leaves your CLI sign-in active.",
         "A sub-agent whose process ended no longer reads \"Running\" with a clock that counts for weeks. It reads Stopped, and rows already stuck are corrected the first time you open Realm.",
         "Usage no longer counts a resumed session's history again. A resumed Codex session had its whole earlier history counted each time, and a free Codex account's allowance could be written into a paid account's bar.",
         "A turn's file count is the turn's own work. If an agent checked out, merged or rebased onto main during a turn, every file main had gained was counted as the turn's.",

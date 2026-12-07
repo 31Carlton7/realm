@@ -31,7 +31,7 @@ export default function TourPage() {
     <Subpage>
       <main>
         <header className={`${u.wrap} ${b.storyHeading}`}>
-          <BackLink href="/changelog/v3-0-3" label="Back to the changelog" />
+          <BackLink href="/changelog/v3-0-4" label="Back to the changelog" />
           <h1 className={u.display} id="tour-title">
             Realm 3 tour
           </h1>
@@ -47,7 +47,7 @@ export default function TourPage() {
         </div>
 
         <p className={`${u.wrap} ${u.body}`}>
-          The full list of changes is in the <Link className={u.textLink} href="/changelog/v3-0-3">changelog</Link>.
+          The full list of changes is in the <Link className={u.textLink} href="/changelog/v3-0-4">changelog</Link>.
         </p>
       </main>
     </Subpage>
