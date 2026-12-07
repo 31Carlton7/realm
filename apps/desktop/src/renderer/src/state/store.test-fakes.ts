@@ -649,6 +649,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       aws: { account: "000000000000", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.aws, estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" }, realmKey: false },
       blaxel: { workspace: "your-team", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.blaxel, estimate: { runningPerHour: 0.3312, pausedPerMonth: 6, source: "fake" }, realmKey: false },
       hosts: [],
+      disconnectedAccounts: [],
     },
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
     cliStatus: overrides.cliStatus ?? [],
@@ -1694,12 +1695,20 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     cloudDisconnect: async (provider) => {
       calls.push(`cloudDisconnect:${provider}`);
       const { gcp, aws, blaxel } = data.cloud;
+      const account = provider === "gcp" ? gcp.account : provider === "aws" ? aws?.account ?? null : blaxel.workspace;
       data.cloud = {
         ...data.cloud,
         gcp: provider === "gcp" ? { ...gcp, realmKey: false } : gcp,
         aws: provider === "aws" && aws ? { ...aws, realmKey: false } : aws,
         blaxel: provider === "blaxel" ? { ...blaxel, realmKey: false } : blaxel,
+        disconnectedAccounts: account === null ? data.cloud.disconnectedAccounts : [...data.cloud.disconnectedAccounts, { provider, account, disconnectedAt: 0 }],
       };
+      return data.cloud;
+    },
+    cloudReconnect: async (provider, account) => {
+      calls.push(`cloudReconnect:${provider}:${account}`);
+      data.cloud = { ...data.cloud, disconnectedAccounts: data.cloud.disconnectedAccounts.filter((r) => !(r.provider === provider && r.account === account)) };
+      return data.cloud;
     },
     layaStatus: async () => { calls.push("layaStatus"); return data.laya; },
     layaInstall: async () => {

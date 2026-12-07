@@ -6,8 +6,8 @@ import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
 import { CLOUD_RESTART_LIMIT_MS, useApp } from "../../state/store";
 import { BlaxelSandboxSheet } from "./BlaxelSandboxSheet";
-import { cloudAddCopy, sizeWord, type CloudAddProvider } from "./cloud-add";
-import { DisconnectCloudSheet } from "./CloudDisconnect";
+import { cloudAccount, cloudAddCopy, isDisconnected, sizeWord, type CloudAddProvider } from "./cloud-add";
+import { DisconnectAccountSheet, DisconnectCloudSheet } from "./CloudDisconnect";
 
 const STATE_WORD: Record<CloudHostState, string> = {
   unknown: "Not checked yet", creating: "Being made", starting: "Starting", running: "Running",
@@ -19,6 +19,8 @@ const PROVIDER_MARK: Record<CloudProviderId, string> = { gcp: "googleCloud", aws
 
 const PROVIDER_NAME: Record<CloudProviderId, string> = { gcp: "Google Cloud", aws: "AWS", blaxel: "Blaxel", azure: "Azure" };
 
+const CLI: Record<CloudAddProvider, string> = { gcp: "gcloud", aws: "aws", blaxel: "bl" };
+
 /**
  * Settings ▸ Devices ▸ Cloud machines: the Google Cloud account gcloud is signed in to, which billing
  * account and project Realm's machines go on, the AWS account the aws CLI is signed in to, the Blaxel
@@ -26,8 +28,9 @@ const PROVIDER_NAME: Record<CloudProviderId, string> = { gcp: "Google Cloud", aw
  * machine chip's Add a computer sheet, and removed only here; deleting a space leaves it running.
  * A Blaxel sandbox is made from the sheet of its options, and its Settings changes what Blaxel allows
  * changing after create.
- * Where Realm holds a Keychain key of its own for a provider, its list ends with that key and the
- * Disconnect that deletes it; the CLI sign-ins are never Realm's to remove.
+ * Each signed-in account has a Disconnect: Realm stops using it, hides its machines and deletes
+ * Realm's own Keychain key for the provider if there is one. The CLI stays signed in. A disconnected
+ * account keeps its row with Reconnect, including one the CLI has since signed out of or moved off.
  */
 export function CloudMachinesSection() {
   const cloud = useApp((s) => s.cloud);
@@ -39,6 +42,7 @@ export function CloudMachinesSection() {
   const restarts = useApp((s) => s.cloudRestarts);
   const awaitCloudRestart = useApp((s) => s.awaitCloudRestart);
   const disconnectCloud = useApp((s) => s.disconnectCloud);
+  const reconnectCloud = useApp((s) => s.reconnectCloud);
   const run = useApp((s) => s.run);
   const [adding, setAdding] = useState<CloudAddProvider | null>(null);
   const [removing, setRemoving] = useState<CloudHost | null>(null);
@@ -74,11 +78,49 @@ export function CloudMachinesSection() {
         <span className="settings-row-name">Keychain key</span>
         <span className="settings-row-desc">Usage reads {PROVIDER_NAME[provider]} spend with realm-cloud-{provider} from your Keychain.</span>
       </div>
-      <button type="button" className="btn-quiet danger" disabled={busy !== null} onClick={() => setDisconnecting(provider)}>
-        {busy === `disconnect-${provider}` ? "Disconnecting…" : "Disconnect"}
-      </button>
     </li>
   );
+
+  const disconnectButton = (provider: CloudAddProvider) => (
+    <button type="button" className="btn-quiet danger" disabled={busy !== null} onClick={() => setDisconnecting(provider)}>
+      {busy === `disconnect-${provider}` ? "Disconnecting…" : "Disconnect"}
+    </button>
+  );
+
+  const reconnectButton = (provider: CloudAddProvider, account: string) => (
+    <button type="button" className="btn" aria-label={`Reconnect ${account}`} disabled={busy !== null}
+      onClick={() => act(`reconnect-${provider}`, () => reconnectCloud(provider, account))}>
+      {busy === `reconnect-${provider}` ? "Reconnecting…" : "Reconnect"}
+    </button>
+  );
+
+  /** What the provider's row says under its name. */
+  const accountLine = (provider: CloudAddProvider, signedIn: string, problem: string | null) =>
+    cloudAccount(cloud, provider) === null ? problem
+      : isDisconnected(cloud, provider) ? `Disconnected from ${cloudAccount(cloud, provider)}. Your ${CLI[provider]} sign-in stays.`
+      : signedIn;
+
+  /** Accounts disconnected earlier that the CLI is no longer signed in to, each with Reconnect. */
+  const earlierAccounts = (provider: CloudAddProvider) => cloud.disconnectedAccounts
+    .filter((r) => r.provider === provider && r.account !== cloudAccount(cloud, provider))
+    .map((r) => (
+      <li key={r.account} className="settings-row" data-setting={`cloud-${provider}-disconnected`}>
+        <div className="settings-row-main">
+          <span className="settings-row-name">{r.account}</span>
+          <span className="settings-row-desc">Disconnected. Its machines are hidden until you reconnect it.</span>
+        </div>
+        {reconnectButton(provider, r.account)}
+      </li>
+    ));
+
+  const realmKey = { gcp: g.realmKey, aws: a?.realmKey ?? false, blaxel: b.realmKey };
+  const disconnectingAccount = disconnecting === null ? null : cloudAccount(cloud, disconnecting);
+  const keepConnected = () => setDisconnecting(null);
+  const disconnect = (provider: CloudAddProvider) => { setDisconnecting(null); act(`disconnect-${provider}`, () => disconnectCloud(provider)); };
+
+  const gOff = isDisconnected(cloud, "gcp");
+  const bOff = isDisconnected(cloud, "blaxel");
+  const aOff = isDisconnected(cloud, "aws");
 
   return (
     <>
@@ -88,11 +130,12 @@ export function CloudMachinesSection() {
           <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK.gcp} size={16} colored /></span>
           <div className="settings-row-main">
             <span className="settings-row-name">Google Cloud</span>
-            <span className="settings-row-desc">{g.account !== null ? `Signed in as ${g.account} in gcloud` : g.problem}</span>
+            <span className="settings-row-desc">{accountLine("gcp", `Signed in as ${g.account} in gcloud`, g.problem)}</span>
           </div>
+          {((g.account !== null && !gOff) || g.realmKey) && disconnectButton("gcp")}
           {g.account === null ? (
             <button type="button" className="btn" onClick={() => void run(() => loadCloud())}>Check again</button>
-          ) : (
+          ) : gOff ? reconnectButton("gcp", g.account) : (
             <button type="button" className="btn" disabled={g.project === null || busy !== null} onClick={() => setAdding("gcp")}
               title={g.project === null ? "Choose a billing account and project first." : undefined}>
               {busy === "add-gcp" && <Spinner size={12} />}
@@ -100,7 +143,7 @@ export function CloudMachinesSection() {
             </button>
           )}
         </li>
-        {g.account !== null && (
+        {g.account !== null && !gOff && (
           <li className="settings-row" data-setting="cloud-gcp-billing">
             <div className="settings-row-main"><span className="settings-row-name">Billing account</span></div>
             <select aria-label="Billing account" value={g.billingAccount ?? ""} disabled={busy !== null}
@@ -112,7 +155,7 @@ export function CloudMachinesSection() {
             </select>
           </li>
         )}
-        {g.billingAccount !== null && (
+        {g.billingAccount !== null && !gOff && (
           <li className="settings-row" data-setting="cloud-gcp-project">
             <div className="settings-row-main">
               <span className="settings-row-name">Project</span>
@@ -128,6 +171,7 @@ export function CloudMachinesSection() {
           </li>
         )}
         {g.realmKey && keyRow("gcp")}
+        {earlierAccounts("gcp")}
       </ul>
 
       {a != null && (
@@ -136,11 +180,12 @@ export function CloudMachinesSection() {
             <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK.aws} size={16} colored /></span>
             <div className="settings-row-main">
               <span className="settings-row-name">AWS</span>
-              <span className="settings-row-desc">{a.account !== null ? `Signed in to account ${a.account} in aws` : a.problem}</span>
+              <span className="settings-row-desc">{accountLine("aws", `Signed in to account ${a.account} in aws`, a.problem)}</span>
             </div>
+            {((a.account !== null && !aOff) || a.realmKey) && disconnectButton("aws")}
             {a.account === null ? (
               <button type="button" className="btn" onClick={() => void run(() => loadCloud())}>Check again</button>
-            ) : (
+            ) : aOff ? reconnectButton("aws", a.account) : (
               <button type="button" className="btn" disabled={busy !== null} onClick={() => setAdding("aws")}>
                 {busy === "add-aws" && <Spinner size={12} />}
                 {busy === "add-aws" ? "Making the instance…" : "Add an instance"}
@@ -148,6 +193,7 @@ export function CloudMachinesSection() {
             )}
           </li>
           {a.realmKey && keyRow("aws")}
+          {earlierAccounts("aws")}
         </ul>
       )}
 
@@ -156,11 +202,12 @@ export function CloudMachinesSection() {
           <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK.blaxel} size={16} colored /></span>
           <div className="settings-row-main">
             <span className="settings-row-name">Blaxel</span>
-            <span className="settings-row-desc">{b.workspace !== null ? `Signed in to the ${b.workspace} workspace in bl. Pauses by itself when idle.` : b.problem}</span>
+            <span className="settings-row-desc">{accountLine("blaxel", `Signed in to the ${b.workspace} workspace in bl. Pauses by itself when idle.`, b.problem)}</span>
           </div>
+          {((b.workspace !== null && !bOff) || b.realmKey) && disconnectButton("blaxel")}
           {b.workspace === null ? (
             <button type="button" className="btn" onClick={() => void run(() => loadCloud())}>Check again</button>
-          ) : (
+          ) : bOff ? reconnectButton("blaxel", b.workspace) : (
             <button type="button" className="btn" disabled={busy !== null} onClick={() => setAdding("blaxel")}>
               {busy === "add-blaxel" && <Spinner size={12} />}
               {busy === "add-blaxel" ? "Making the sandbox…" : "Add a sandbox"}
@@ -168,6 +215,7 @@ export function CloudMachinesSection() {
           )}
         </li>
         {b.realmKey && keyRow("blaxel")}
+        {earlierAccounts("blaxel")}
       </ul>
 
       <ul className="settings-list" aria-label="Cloud machines">
@@ -203,8 +251,17 @@ export function CloudMachinesSection() {
           <li className="settings-row device-row device-empty">
             <span className="device-mark" aria-hidden="true"><Icon name="machine" size={16} /></span>
             <div className="settings-row-main">
-              <span className="settings-row-name">No cloud machines yet.</span>
-              <span className="settings-row-desc">A machine stays until you remove it here, even when its space is deleted.</span>
+              {cloud.disconnectedAccounts.length > 0 ? (
+                <>
+                  <span className="settings-row-name">No machines on a connected account.</span>
+                  <span className="settings-row-desc">Machines on a disconnected account come back when you reconnect it.</span>
+                </>
+              ) : (
+                <>
+                  <span className="settings-row-name">No cloud machines yet.</span>
+                  <span className="settings-row-desc">A machine stays until you remove it here, even when its space is deleted.</span>
+                </>
+              )}
             </div>
           </li>
         )}
@@ -223,10 +280,10 @@ export function CloudMachinesSection() {
           confirmLabel="Remove machine" onCancel={keepHost}
           onConfirm={() => { const h = removing; setRemoving(null); act(h.id, () => removeCloudHost(h.id)); }} />
       )}
-      {disconnecting && (
-        <DisconnectCloudSheet provider={disconnecting} onCancel={() => setDisconnecting(null)}
-          onConfirm={() => { const p = disconnecting; setDisconnecting(null); act(`disconnect-${p}`, () => disconnectCloud(p)); }} />
-      )}
+      {disconnecting && (disconnectingAccount !== null && !isDisconnected(cloud, disconnecting)
+        ? <DisconnectAccountSheet provider={disconnecting} account={disconnectingAccount} realmKey={realmKey[disconnecting]}
+            onCancel={keepConnected} onConfirm={() => disconnect(disconnecting)} />
+        : <DisconnectCloudSheet provider={disconnecting} onCancel={keepConnected} onConfirm={() => disconnect(disconnecting)} />)}
     </>
   );
 }

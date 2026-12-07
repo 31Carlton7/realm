@@ -14,6 +14,7 @@
  *
  *   spawnLiveElectron(args, options)   drop-in for spawn(electronBin, args, options)
  *   launchLiveApp({ name, … })          the whole boot: scratch home, free ports, CDP to the page
+ *                                       (`visible: "<why>"` for a check seen on screen, behind awayGate)
  *   claimPorts(ports) / reapPort(port)  for a port a script gives to a process it starts some other way
  *   node lib/live-app.mjs x-live.cjs    run a check that is its own Electron main, the same way
  *   quietMain                           the built quiet-windows module, for an entry that is not Realm's
@@ -368,7 +369,7 @@ export function launchEnv({ home, env = {}, base = process.env }) {
  * the renderer from a URL (for the paint worklet, which file:// refuses). Its page target is found by
  * whichever of file:// or that URL it loaded.
  */
-export async function launchLiveApp({ name = "app", env = {}, args = [], inspect = false, rendererUrl = null, fakeAgent = true, keep = false, timeoutMs = 30_000 } = {}) {
+export async function launchLiveApp({ name = "app", env = {}, args = [], inspect = false, rendererUrl = null, fakeAgent = true, keep = false, timeoutMs = 30_000, visible } = {}) {
   for (const f of [mainEntry, serverEntry]) if (!fs.existsSync(f)) throw new Error(`${f} is missing — run \`pnpm build\` first (a live check runs the BUILT app)`);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), `realm-${name}-live-`));
   const home = path.join(scratch, "home");
@@ -398,6 +399,7 @@ export async function launchLiveApp({ name = "app", env = {}, args = [], inspect
       },
     }),
     stdio: ["ignore", log, log],
+    visible,
   });
   const entry = launched.at(-1);
   const targets = () => fetch(`http://127.0.0.1:${ports.cdp}/json/list`).then((r) => r.json());

@@ -127,9 +127,9 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel[data-window-top] > .panel-bar { height: calc(var(--frame-top) + var(--frame-border)); padding-bottom: var(--frame-border); }
 .panel[data-tabbed] > .panel-bar { padding-inline: 10px 8px; }
 .panel[data-tabbed]:not([data-window-top]) > .panel-bar { height: 44px; background: var(--tabs-ground); border-bottom: var(--frame-border) solid var(--line); }
-/* Nothing is see-through for now (12-05), so the panel showing Documents stands its strip and the
-   open files' row under it on the chrome's solid end, as the frame's rim does, rather than on a ground
-   the sliders thin to the desktop. */
+/* Nothing is see-through for now (12-05), so the panel showing Documents stands its strip on the
+   chrome's solid end, as the frame's rim does, rather than on a ground the sliders thin to the desktop.
+   The open files' row and the document's bar under it are the pane's, and stand on the session's ground. */
 .panel:has(.pane-slot:not([hidden]) .documents-pane) { --tabs-ground: var(--page); }
 .panel:has(.pane-slot:not([hidden]) .documents-pane) > .panel-bar { background: var(--tabs-ground); }
 .panel-bar :is(.pane-tab, .documents-tab) { -webkit-app-region: no-drag; }
@@ -265,12 +265,12 @@ button.panel-title:hover { background: var(--fill-2); }
    dither through, and the dots read as lying on the words. Over a wall each fill is the same step laid
    on the canvas as one solid colour, which is what the wall's own ground is, so a card looks as it
    does without one. The transcript over a session's wall is held to the same; the prompter keeps its
-   own rules over a picture. The documents pane is a page of writing and takes the canvas whole. */
+   own rules over a picture. The documents pane's page is writing and takes the canvas whole. */
 :root:root .page-wall-host:has(> .hero-backdrop),
 :root:root .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript {
   --fill-1: var(--fill-1-solid); --fill-2: var(--fill-2-solid); --fill-3: var(--fill-3-solid); }
 :root:root .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript { --tx-face: var(--tx-face-solid); }
-:root:root .page-wall-host:has(> .hero-backdrop) .documents-pane { background: var(--canvas); }
+:root:root .page-wall-host:has(> .hero-backdrop) .documents-body { background: var(--canvas); }
 .pane-placeholder { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; color: var(--ink-2); }
 /* An empty page or pane (`EmptyState`): a 44 tile holding the glyph, a title of five words or fewer,
    a caption of two lines at most and one action, centred in whatever it fills. The tile is a card's

@@ -479,70 +479,77 @@ export function DocumentsPane({ item }: PaneProps) {
         )}
       </div>
 
-      {error && <div className="documents-error">{error}</div>}
-
-      {showingHome && ws && (
-        <DocumentsHome spaceId={item.spaceId} documentsId={documentsId} root={root} sessionId={sessionId} searchAsk={searchAsk}
-          onOpen={(p) => run(() => openPath(p))} onNewKind={createNew} onNewFile={createNamed}
-          onBrowse={() => setPicking(true)} taken={takenNames} />
-      )}
-
       {buf && !showingHome && (
-        <>
-          <DocumentHead
-            buffer={buf} kind={unshown[buf.path] ? "unsupported" : kind} mode={mode} onSetMode={setMode}
-            renaming={renaming} onRenaming={setRenaming} filePath={shownPath}
-            onRename={(stem) => renameActive(buf.path, stem)} onToolsSlot={setHeadSlot} meta={pdfMeta}
-          />
-          {buf.conflict && (
-            <ConflictBar
-              onKeepMine={() => { setBuffer(buf.path, keepMine); void save(buf.path); }}
-              onTakeTheirs={() => setBuffer(buf.path, takeTheirs)}
-            />
-          )}
-          {buf.missing && !buf.conflict && (
-            // `alert`, not `status`: the head bar already carries the save state as this pane's one
-            // polite status, and a file vanishing under an open editor is not a polite update. A file
-            // nobody typed into stays deleted; one with typing in it is the reader's to put back, as a
-            // conflict is theirs to settle — the pane never does either on its own.
-            <div className="documents-bar warn" role="alert">
-              <Icon name="alert" size={12} />
-              {canRecreate(buf) && !isOutsideTab(buf.path) ? (
-                <>
-                  <span>This file was deleted on disk while you were editing.</span>
-                  <button type="button" className="btn-quiet" onClick={() => { void save(buf.path, true); }}>Keep mine</button>
-                </>
-              ) : <span>This file was deleted on disk.</span>}
-            </div>
-          )}
-          {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : shownGuide ? null : (
-            <Editor
-              buffer={buf} kind={kind} mode={mode} documentsId={documentsId}
-              reveal={reveal?.path === buf.path ? reveal : null} headSlot={headSlot} filePath={shownPath} onPages={setPdfPages}
-              readOnly={isOutsideTab(buf.path)} root={root}
-              onChange={(text) => setBuffer(buf.path, (b) => edited(b, text))}
-              onSave={() => { void save(buf.path); }}
-            />
-          )}
-        </>
+        <DocumentHead
+          buffer={buf} kind={unshown[buf.path] ? "unsupported" : kind} mode={mode} onSetMode={setMode}
+          renaming={renaming} onRenaming={setRenaming} filePath={shownPath}
+          onRename={(stem) => renameActive(buf.path, stem)} onToolsSlot={setHeadSlot} meta={pdfMeta}
+        />
       )}
 
-      {/* The guides, in a layer of their own rather than in the editor: the editor is not drawn while
-          the home is up, and a frame that went with it would reload. The one shown takes the editor's
-          place; the rest stay laid out, out of sight and out of the keyboard's way. Each frame reloads
-          on its DISK hash: while the user edits the source, the preview keeps showing the last saved
-          version, and the autosave tick (or an agent's write) refreshes it. */}
-      {guides.length > 0 && (
-        <div className="documents-guides" data-shown={shownGuide ? true : undefined}>
-          {guides.map((p) => (
-            <div key={p} className="documents-guide" data-shown={p === shownGuide || undefined}
-              inert={p !== shownGuide || undefined} aria-hidden={p !== shownGuide || undefined}>
-              <PreviewFrame documentsId={documentsId} path={p} version={buffers[p]?.baseHash ?? null}
-                scrollKey={`doc:${documentsId}:preview:${p}`} />
-            </div>
-          ))}
-        </div>
-      )}
+      {/* The page under the two strips. The strips stand on the panes' own ground, as a session does,
+          and the page is the canvas whatever the pane slider says. */}
+      <div className="documents-body">
+        {error && <div className="documents-error">{error}</div>}
+
+        {showingHome && ws && (
+          <DocumentsHome spaceId={item.spaceId} documentsId={documentsId} root={root} sessionId={sessionId} searchAsk={searchAsk}
+            onOpen={(p) => run(() => openPath(p))} onNewKind={createNew} onNewFile={createNamed}
+            onBrowse={() => setPicking(true)} taken={takenNames} />
+        )}
+
+        {buf && !showingHome && (
+          <>
+            {buf.conflict && (
+              <ConflictBar
+                onKeepMine={() => { setBuffer(buf.path, keepMine); void save(buf.path); }}
+                onTakeTheirs={() => setBuffer(buf.path, takeTheirs)}
+              />
+            )}
+            {buf.missing && !buf.conflict && (
+              // `alert`, not `status`: the head bar already carries the save state as this pane's one
+              // polite status, and a file vanishing under an open editor is not a polite update. A file
+              // nobody typed into stays deleted; one with typing in it is the reader's to put back, as a
+              // conflict is theirs to settle — the pane never does either on its own.
+              <div className="documents-bar warn" role="alert">
+                <Icon name="alert" size={12} />
+                {canRecreate(buf) && !isOutsideTab(buf.path) ? (
+                  <>
+                    <span>This file was deleted on disk while you were editing.</span>
+                    <button type="button" className="btn-quiet" onClick={() => { void save(buf.path, true); }}>Keep mine</button>
+                  </>
+                ) : <span>This file was deleted on disk.</span>}
+              </div>
+            )}
+            {unshown[buf.path] ? <Unshown path={buf.path} reason={unshown[buf.path]!} /> : shownGuide ? null : (
+              <Editor
+                buffer={buf} kind={kind} mode={mode} documentsId={documentsId}
+                reveal={reveal?.path === buf.path ? reveal : null} headSlot={headSlot} filePath={shownPath} onPages={setPdfPages}
+                readOnly={isOutsideTab(buf.path)} root={root}
+                onChange={(text) => setBuffer(buf.path, (b) => edited(b, text))}
+                onSave={() => { void save(buf.path); }}
+              />
+            )}
+          </>
+        )}
+
+        {/* The guides, in a layer of their own rather than in the editor: the editor is not drawn while
+            the home is up, and a frame that went with it would reload. The one shown takes the editor's
+            place; the rest stay laid out, out of sight and out of the keyboard's way. Each frame reloads
+            on its DISK hash: while the user edits the source, the preview keeps showing the last saved
+            version, and the autosave tick (or an agent's write) refreshes it. */}
+        {guides.length > 0 && (
+          <div className="documents-guides" data-shown={shownGuide ? true : undefined}>
+            {guides.map((p) => (
+              <div key={p} className="documents-guide" data-shown={p === shownGuide || undefined}
+                inert={p !== shownGuide || undefined} aria-hidden={p !== shownGuide || undefined}>
+                <PreviewFrame documentsId={documentsId} path={p} version={buffers[p]?.baseHash ?? null}
+                  scrollKey={`doc:${documentsId}:preview:${p}`} />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

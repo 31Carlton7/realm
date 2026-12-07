@@ -143,6 +143,21 @@ describe("app icon", () => {
     expect(hex(icon.pixel(140, 512))).toBe("#15161a"); // the body itself
   });
 
+  /* Chalk and Ink are the flat mark in greys alone, white on black and black on white: every pixel of
+     the picture the Dock is handed, the shadow and the glass edge included, has no hue. */
+  it("draws Chalk and Ink in greys only, the top plane in the ink and the body in the ground", () => {
+    for (const [id, top, body] of [["chalk", "#ffffff", "#0b0b0b"], ["ink", "#0b0b0b", "#fafafa"]] as const) {
+      const icon = rgbaPng(readFileSync(join(__dirname, "../renderer/src/assets/app-icons", `${id}.png`)));
+      for (let i = 0; i < icon.data.length; i += 4) {
+        const [r, g, b] = [icon.data[i]!, icon.data[i + 1]!, icon.data[i + 2]!];
+        if (r !== g || g !== b) throw new Error(`${id}: pixel ${i / 4} is ${hex([r, g, b])}, not a grey`);
+      }
+      // The 256 px picture is the 1024 grid at a quarter: the mark at (58, 44), 3.5 px to a mark unit.
+      expect(hex(icon.pixel(58 + 20 * 3.5, 44 + 15 * 3.5)), id).toBe(top);
+      expect(hex(icon.pixel(36, 128)), id).toBe(body);
+    }
+  });
+
   it("the default icon's source is the flat mark, not the shaded one", async () => {
     const src = join(__dirname, "../../../../resources/icon-src");
     const { ICONS, iconSvg } = (await import(join(src, "icons.mjs"))) as { ICONS: { id: string }[]; iconSvg: (i: unknown) => string };

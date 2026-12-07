@@ -10,9 +10,20 @@ const usd = (n: number) => `$${n.toFixed(2)}`;
 /** A Blaxel size is memory in MB; a VM's is the provider's own shape name. */
 export const sizeWord = (spec: CloudHostSpec) => (spec.provider === "blaxel" ? `${Number(spec.size) / 1024} GB` : spec.size);
 
-/** Null while the provider can't take a new machine yet: signed out, no GCP project chosen, or AWS
- *  not offered by this server. */
+/** The account the provider's CLI is signed in to: a gcloud email, an AWS account id, a bl workspace. */
+export function cloudAccount(cloud: CloudStatus, provider: CloudAddProvider): string | null {
+  return provider === "gcp" ? cloud.gcp.account : provider === "aws" ? cloud.aws?.account ?? null : cloud.blaxel.workspace;
+}
+
+/** Whether the user disconnected `account` (the signed-in one unless named) from Realm. */
+export function isDisconnected(cloud: CloudStatus, provider: CloudAddProvider, account = cloudAccount(cloud, provider)): boolean {
+  return account !== null && cloud.disconnectedAccounts.some((r) => r.provider === provider && r.account === account);
+}
+
+/** Null while the provider can't take a new machine yet: signed out, disconnected, no GCP project
+ *  chosen, or AWS not offered by this server. */
 export function cloudAddCopy(cloud: CloudStatus, provider: CloudAddProvider): CloudAddCopy | null {
+  if (isDisconnected(cloud, provider)) return null;
   if (provider === "gcp") {
     const g = cloud.gcp;
     if (g.project === null) return null;
