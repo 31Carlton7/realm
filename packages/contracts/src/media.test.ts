@@ -190,6 +190,18 @@ describe("documentImageSrc", () => {
     expect(documentImageSrc("pic.png", "note.md", null)).toBe("pic.png");
     expect(documentImageSrc("pic.png", "/Users/me/Downloads/readme.md", root)).toBe("pic.png");
   });
+
+  it("leaves a Windows file outside the space alone, by drive letter or UNC share", () => {
+    for (const doc of ["C:\\Users\\me\\readme.md", "c:/Users/me/readme.md", "\\\\server\\share\\readme.md"]) {
+      expect(documentImageSrc("pic.png", doc, root), doc).toBe("pic.png");
+    }
+  });
+
+  it("reads backslashes as folder separators in the document's path and in the src", () => {
+    expect(shown("./pic.png", "notes\\week 1.md")).toEqual({ root, path: "notes/pic.png" });
+    expect(shown("../pic.png", "notes\\week 1.md")).toEqual({ root, path: "pic.png" });
+    expect(shown("img%5Cpic.png", "notes/week 1.md")).toEqual({ root, path: "notes/img/pic.png" });
+  });
 });
 
 describe("spaceImageFromMediaUrl", () => {
