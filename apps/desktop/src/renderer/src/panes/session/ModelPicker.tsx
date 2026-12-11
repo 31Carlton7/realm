@@ -289,13 +289,6 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
   /* Raised to whatever the held box grows to, and never lowered. Watched through the box's own size
      rather than on this component's renders, so a sign-in panel that grew inside the account section
      raises it too. */
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setHeight((h) => (h !== null && el.offsetHeight > h ? el.offsetHeight : h)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
   const queried = useMemo(() => filterRows(held, query), [held, query]);
   const groups = useMemo(() => groupRows(queried, { query, kind: opened.kind }), [queried, query, opened.kind]);
   const shown = useMemo(() => flatten(groups), [groups]);
