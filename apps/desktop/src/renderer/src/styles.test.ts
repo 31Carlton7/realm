@@ -1270,6 +1270,16 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(RULES.filter((r) => r.selectors.some((s) => s.includes(".slash-picker")) && /(^|[;\s])width:/.test(r.body))).toEqual([]);
   });
 
+  it("a held model picker's list keeps its floor as a preference, so at the box's cap the card stays inside it", () => {
+    /* The floor was a min-height on the list, which a box at its cap could not give: the account
+       section's sign-in panel ran 46px past the bottom of the card (#1105). As a flex basis the list
+       starts from the floor and shrinks under it only when the box has nowhere left to grow. */
+    const wrap = bodiesFor(".model-picker[data-held] .mp-list-wrap").join(" ");
+    expect(wrap).toMatch(/flex: 1 1 var\(--mp-floor, 0px\)/);
+    expect(wrap).not.toMatch(/min-height: var\(--mp-floor/);
+    expect(bodiesFor(".mp-list-wrap").join(" ")).toMatch(/min-height: 0/);
+  });
+
   it("the prompter's four pickers take one width and one row height, from one pair of tokens", () => {
     // "+" was 364px with 30px rows, the model list 372, `@` 420 and `/` 320 — four widths and two row
     // heights for one kind of list opened from one row of controls.

@@ -22,7 +22,7 @@ html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
    new model's card leaves, down to the floor the picker set — so the card can change size and nothing
    above it moves. A card that needs more grows the box, and at the box's cap the list goes under its
    floor rather than let the foot run past the edge. */
-.model-picker[data-held] .mp-list-wrap { flex: 1 1 var(--mp-floor, 0px); min-height: 0; }
+.model-picker[data-held] .mp-list-wrap { flex: 1 1 var(--mp-floor, 0px); }
 .model-picker[data-held] .mp-list { max-height: none; padding-bottom: calc(20px + var(--mp-slack, 0px)); }
 .model-picker .hr { height: 1px; background: var(--line); margin: 4px -6px; }
 .mp-row { height: var(--picker-row-h); }

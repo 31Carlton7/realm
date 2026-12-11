@@ -23,8 +23,9 @@ export { formatEffort };
  *  key users read as "zero", and a tenth badge nobody can press is worse than no badge. */
 const MAX_SHORTCUTS = 9;
 
-/** The most of the list a box held after a pick insists on keeping (`ModelPopover`'s `floor`): three
- *  rows and the list's own padding, which is enough to see the row just pressed and its neighbours. */
+/** How much of the list a box held after a pick would rather keep (`ModelPopover`'s `floor`): three
+ *  rows and the list's own padding, which is enough to see the row just pressed and its neighbours.
+ *  A box at its cap gives it up before it lets the card run past its edge. */
 const LIST_FLOOR = 32 * 3 + 22;
 
 /** Controls the prompter's control row could not fit: when its left group overflows, the permission
@@ -251,10 +252,12 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
      that moves the session to another harness must not re-sort the list under the pointer. */
   const [opened] = useState(() => ({ rows, kind }));
   const held = useMemo(() => holdRows(rows, opened.rows), [rows, opened]);
-  /** The box's height from the first pick on. The new model's card can be another size — more levels,
-   *  none, no bolt — and the popover hangs from its chip, so a card that changed height moved
-   *  everything above it, the row just pressed included. Held, the list takes up the difference: it is
-   *  the one part that scrolls. A search lets go, because a shorter list is a smaller box. */
+  /** The least height the box keeps from the first pick on. The new model's card can be another size —
+   *  more levels, none, no bolt — and the popover hangs from its chip, so a card that changed height
+   *  moved everything above it, the row just pressed included. Held, the list takes up the difference:
+   *  it is the one part that scrolls. A card that needs more grows the box, and the box keeps that
+   *  height too, so the next smaller card does not bring its top back down. A search lets go, because
+   *  a shorter list is a smaller box. */
   const [height, setHeight] = useState<number | null>(null);
   /** How much of the list a held box keeps, so a card that grew cannot squeeze it to nothing: past
    *  that, the box grows by what the card still needs, and only a box at its cap takes more from the
@@ -283,6 +286,16 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
     focusedIn.current = true;
     search.current?.focus();
   }, [pos]);
+  /* Raised to whatever the held box grows to, and never lowered. Watched through the box's own size
+     rather than on this component's renders, so a sign-in panel that grew inside the account section
+     raises it too. */
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeight((h) => (h !== null && el.offsetHeight > h ? el.offsetHeight : h)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
   const queried = useMemo(() => filterRows(held, query), [held, query]);
   const groups = useMemo(() => groupRows(queried, { query, kind: opened.kind }), [queried, query, opened.kind]);
   const shown = useMemo(() => flatten(groups), [groups]);
