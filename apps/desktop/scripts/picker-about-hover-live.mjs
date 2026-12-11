@@ -172,7 +172,7 @@ try {
       const fit = await ev(`(() => { const card = document.querySelector(".model-picker"), l = card.querySelector(".mp-list").getBoundingClientRect();
         const clear = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.top >= l.top + 20 && r.bottom <= l.bottom - 20; };
         return { cap: parseFloat(card.style.maxHeight), held: card.hasAttribute("data-held"), clear: clear(${JSON.stringify(pair.plain.id)}) && clear(${JSON.stringify(pair.setup.id)}) }; })()`);
-      row(`${mode} rest: both rows in view, room to grow, no height held`, fit.clear && !fit.held && fit.cap >= rest.height + STRIP && rest.active === pair.plain.id,
+      row(`${mode} rest: both rows in view, room to grow, no height held`, fit.clear && !fit.held && fit.cap >= rest.height + (rest.strip === null ? STRIP : 0) && rest.active === pair.plain.id,
         { pair, rest, ...fit }, `${pair.plain.label} / ${pair.setup.label}`);
 
       // The same crop for rest and hover, with room above for a box that grows.
