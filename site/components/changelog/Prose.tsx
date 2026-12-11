@@ -2,11 +2,10 @@ import type { ReactNode } from "react"
 
 import { outline, type Block } from "@/lib/changelog"
 
+import docs from "../docs/docs.module.css"
 import { Figure } from "./Figure"
 import styles from "./prose.module.css"
-
-/** The two inline spans an entry may use. Anything else is a block. */
-const SPAN = /(`[^`]+`|\*\*[^*]+\*\*)/g
+import { SPAN, linkOf } from "./spans"
 
 export function inline(text: string): ReactNode[] {
   return text.split(SPAN).map((part, index) => {
@@ -15,6 +14,14 @@ export function inline(text: string): ReactNode[] {
     }
     if (part.length > 4 && part.startsWith("**") && part.endsWith("**")) {
       return <strong key={index}>{inline(part.slice(2, -2))}</strong>
+    }
+    const link = linkOf(part)
+    if (link) {
+      return (
+        <a key={index} href={link.href} target="_blank" rel="noreferrer noopener" className={docs.link}>
+          {link.text}
+        </a>
+      )
     }
     return part
   })
