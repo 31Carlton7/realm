@@ -1437,17 +1437,18 @@ const scenes = [
     },
   },
   {
-    // Settings ▸ Appearance, at the app icons: the new icon and the eight the Dock can wear instead.
+    // Settings ▸ Appearance, with More ▸ App icon opened: the new icon and the ten the Dock can wear instead.
     name: "appearance",
-    async run({ settings, reveal, park, shot, boxOf, sleep }) {
+    async run({ evaluate, settings, reveal, park, shot, boxOf, sleep }) {
       await settings("Appearance")
+      await evaluate(`(() => { const d = document.querySelector('.settings-page-pane details[data-setting="app-icon"]'); if (d) d.open = true; return !!d; })()`)
       await reveal('.settings-page-pane [data-setting="app-icon"]', "start", -60)
       await sleep(300)
       await park()
-      const expect = `!!document.querySelector('.settings-page-pane [data-setting="app-icon"]') && [...document.querySelectorAll('.settings-page-pane [data-setting="app-icon"] img')].filter((i) => i.complete && i.naturalWidth > 0).length >= 9`
+      const expect = `!!document.querySelector('.settings-page-pane [data-setting="app-icon"]') && [...document.querySelectorAll('.settings-page-pane details[data-setting="app-icon"][open] .app-icon-opt img')].filter((i) => i.complete && i.naturalWidth > 0).length === 11`
       await shot("appearance", expect)
-      // From the row's own top, which is the hairline under the row before it: above that is the
-      // last of the Theme row.
+      // From the row's own top, which is the hairline under what comes before it: above that is the
+      // More heading.
       const icons = await boxOf(['.settings-page-pane [data-setting="app-icon"]'], 20)
       if (icons) await shot("app-icons", expect, { clip: { ...icons, y: icons.y + 21, height: icons.height - 21 } })
     },

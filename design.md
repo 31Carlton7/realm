@@ -80,8 +80,10 @@ layer. Check the painted blur in the built app with detailed artwork behind it.
   paler blue rather than light (the owner, 12-05: "it's a blue shimmer… should be a white glow"). Under
   Reduce motion the mark is simply drawn. Every drawing of the mark is written from that one file.
 - The app icon is the three-plane mark on a near-black body (`#15161a`), one look that holds in a
-  light Dock and a dark one. It and its eight Dock alternates (the shaded mark in eight colourings)
-  are one vector drawing (`resources/icon-src/icons.mjs`), rendered natively at every size. The body
+  light Dock and a dark one. It and its ten Dock alternates (Chalk and Ink, the flat three-plane
+  mark in greys alone: white, light and mid grey on black, and black, dark and mid grey on white; and
+  the shaded mark in eight colourings) are one vector drawing (`resources/icon-src/icons.mjs`),
+  rendered natively at every size. The body
   and its shadow are macOS's own, measured on the machine rather than recalled from a template
   (`shape.swift`): an app icon whose body is not the system's shape is shrunk onto a grey plate, which is how the last one
   sat in the Dock. The artwork carries no edge light of its own, because macOS lays its glass edge

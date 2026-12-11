@@ -271,7 +271,7 @@ async function main() {
   // ── 5. Settings ▸ App: the icon picker draws the icons this build ships ───────────────────
   await evalIn(c, `(() => { const b = [...document.querySelectorAll('.page-rail button, .page-rail [role=tab], .page-rail label, .page-nav button, nav button')].find((x) => ["App", "Appearance"].includes(x.textContent.trim())); b?.click(); return !!b; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.app-icon-grid')`), 10000, "app icon grid");
-  // The grid is folded under Appearance ▸ More ▸ App icon; shut, its tiles measure 0 px.
+  // The grid is folded under Appearance ▸ More ▸ App icon; shut, it is not painted, so the shots below would miss it.
   await evalIn(c, `document.querySelector('details[data-setting="app-icon"]').open = true`);
   await evalIn(c, `document.querySelector('.app-icon-grid').scrollIntoView({ block: "center" }), true`);
   await sleep(600);

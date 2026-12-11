@@ -10,7 +10,8 @@
  *
  * The Dock is not in a CDP capture, so on a CI runner (`GITHUB_ACTIONS=true`) the app
  * runs seen, as a Dock app, and each pick is followed by a `screencapture` of the screen, Dock and
- * all. Anywhere else the run stays quiet and takes no Dock pictures.
+ * all. Anywhere else the run stays quiet and takes no Dock pictures. The call into
+ * `app.dock.setIcon` is the unit test's.
  *
  * Ports: env-overridable. Touches only a scratch dir; kills only the processes it started.
  */
@@ -216,6 +217,8 @@ const userData = () => path.join(scratch, "userData");
 const read = (f) => { try { return fs.readFileSync(path.join(userData(), f)); } catch { return null; } };
 
 async function main() {
+  // LIVE_OUT also holds the CI log, so only a folder of the script's own is emptied.
+  if (shots !== process.env.LIVE_OUT) fs.rmSync(shots, { recursive: true, force: true });
   fs.mkdirSync(shots, { recursive: true });
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
   let c = await launch();
@@ -230,6 +233,7 @@ async function main() {
   const offered = await evalIn(c, `[...document.querySelectorAll('.app-icon-grid input')].map((i) => i.value)`);
   console.log(`  offered ${offered.join(" ")}`);
 
+  for (const id of ["chalk", "ink"]) check(`Settings offers ${id}`, offered.includes(id), offered);
   const mono = ["chalk", "ink"].filter((id) => offered.includes(id));
   for (const id of mono) {
     await pick(c, id);
@@ -261,13 +265,14 @@ async function main() {
         return null; })()`);
       await sleep(500);
       const name = `picker-${mode}-${palette?.toLowerCase() ?? "default"}-${id}`;
-      console.log(`  ${name} grid at ${JSON.stringify(await boxOf2(c, ".app-icon-grid", 0))}`);
+      const box = await boxOf(c, ".app-icon-grid");
+      check(`${name}: the grid is inside the shot`, box !== null && box.w > 0 && box.h > 0 && box.x >= 0 && box.y >= 0 && box.x + box.w <= 1280 && box.y + box.h <= 860, box);
       await shot(c, name);
     }
   }
 
   await pick(c, "ocean");
-  await until(() => read("app-icon.json"), 5000, "app-icon.json");
+  await until(() => read("app-icon.json") && JSON.parse(read("app-icon.json").toString()).id === "ocean", 5000, "ocean kept");
   const meta = JSON.parse(read("app-icon.json").toString());
   const png = read("app-icon.png");
   const asset = fs.readFileSync(path.join(repoRoot, "apps/desktop/src/renderer/src/assets/app-icons/ocean.png"));
