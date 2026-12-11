@@ -103,8 +103,9 @@ html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
   border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
 .account-signin-step { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); text-wrap: pretty; }
 .account-signin .account-signin-code { flex: none; width: 100%; box-sizing: border-box; background: var(--fill-1); }
-/* The placeholder is a sentence; only what is pasted is the code. */
-.account-signin-code::placeholder { font-family: var(--font-ui); color: var(--ink-3); }
+/* The placeholder is a sentence; only what is pasted is the code. It takes the secondary ink: the
+   quiet one falls under 3:1 on the field's fill laid over the panel's. */
+.account-signin-code::placeholder { font-family: var(--font-ui); color: var(--ink-2); }
 .account-signin-actions { display: flex; align-items: center; gap: 6px; }
 .account-signin-actions > .btn-quiet { flex: none; white-space: nowrap; }
 .account-signin-actions > :first-child { margin-left: -7px; }
