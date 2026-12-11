@@ -49,6 +49,7 @@ on:
           - notify-done-live.mjs
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
+          - picker-contrast-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
           - settings-set-live.mjs
