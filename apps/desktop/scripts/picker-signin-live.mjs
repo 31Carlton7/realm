@@ -6,11 +6,14 @@
  *
  * Boots the built app quietly on a scratch home with the scripted agent standing in for Codex, so
  * nothing is billed and no CLI login runs. It opens the picker, starts Add account with the renderer's
- * `addAccount` answered by a stub sign-in, and walks it through the states the panel shows: starting,
- * the browser step, then the code step. A second pass opens straight onto the code step. Those cards are
- * at their cap, so a third pass makes the window tall and keeps the whole list back, which leaves the
- * card to grow. Each row holds the panel's box against the card's. Rows go to results.json and a crop of the card beside it, in
- * LIVE_OUT_DIR / LIVE_OUT.
+ * `addAccount` answered by a stub sign-in, and walks it through the states the panel shows as a real
+ * one arrives: starting (what Add account answers with), then the browser step and the code step as
+ * changes to it. Those cards are at their cap, so a second pass makes the window tall and keeps the whole
+ * list back, which leaves the card to grow; each row holds the panel's box against the card's. Then
+ * Cancel puts the account row back, and the box must keep the height it grew to, its top where it was,
+ * the list taking the room. Last, a search down to a few rows and picks of a model with a smaller card,
+ * one with a taller card and the first again: the box must not come back down. Rows go to results.json
+ * and a crop of the card beside it, in LIVE_OUT_DIR / LIVE_OUT.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -24,10 +27,10 @@ fs.mkdirSync(OUT, { recursive: true });
 
 const W = 1440, H = 900, TALL = 1400;
 const TITLE = "Search migration";
+const STEPS = ["starting", "browser", "code"];
 const RUNS = [
-  { name: "starting", steps: ["starting", "browser", "code"], height: H },
-  { name: "code-first", steps: ["code"], height: H },
-  { name: "code-grown", steps: ["code"], height: TALL, grows: true },
+  { name: "capped", height: H },
+  { name: "grown", height: TALL, grows: true },
 ];
 
 const rows = [];
@@ -83,9 +86,33 @@ const measure = () => ev(`(() => {
   const card = document.querySelector(".model-picker"), panel = card?.querySelector(".account-signin");
   if (!panel) return null;
   const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; };
-  return { card: box(card), panel: box(panel), held: card.hasAttribute("data-held"), height: card.style.height, maxHeight: card.style.maxHeight,
+  return { card: box(card), panel: box(panel), held: card.hasAttribute("data-held"), height: card.style.height, minHeight: card.style.minHeight, maxHeight: card.style.maxHeight,
     scrollHeight: card.scrollHeight, list: box(card.querySelector(".mp-list-wrap")).height, floor: card.style.getPropertyValue("--mp-floor") };
 })()`);
+
+/** The card alone: where its top is, how tall it is and how much of it the list has. */
+const cardNow = () => ev(`(() => { const card = document.querySelector(".model-picker"); if (!card) return null;
+  const r = card.getBoundingClientRect();
+  return { top: r.top, bottom: r.bottom, height: r.height, list: card.querySelector(".mp-list-wrap").getBoundingClientRect().height,
+    minHeight: card.style.minHeight, maxHeight: card.style.maxHeight, held: card.hasAttribute("data-held") }; })()`);
+const cardShot = async (file) => {
+  const r = await ev(`(() => { const r = document.querySelector(".model-picker").getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
+  await shot(file, { x: r.x - 24, y: r.y - 24, width: r.width + 48, height: r.height + 48 });
+};
+/** Within a pixel, top and height both: the box held still. */
+const still = (a, b) => Math.abs(a.top - b.top) <= 1 && Math.abs(a.height - b.height) <= 1;
+
+/** Typed into the search the way React hears it. */
+const setQuery = (q) => ev(`(() => { const i = document.querySelector(".model-picker .mp-search input");
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${JSON.stringify(q)});
+  i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+const options = () => ev(`[...document.querySelectorAll('.model-picker [role="option"]')].map((o) => o.getAttribute("aria-label"))`);
+const pickRow = async (label) => {
+  const ok = await ev(`(() => { const o = [...document.querySelectorAll('.model-picker [role="option"]')].find((e) => e.getAttribute("aria-label") === ${JSON.stringify(label)});
+    if (!o) return false; o.click(); return true; })()`);
+  if (!ok) throw new Error(`no row ${label}`);
+  await sleep(600);
+};
 
 /** `over` is a height the card must have grown past. */
 async function judge(label, file, over = 0) {
@@ -155,11 +182,11 @@ try {
 
   for (const mode of ["light", "dark"]) {
     await theme(api, mode);
-    for (const { name, steps, height, grows } of RUNS) {
+    for (const { name, height, grows } of RUNS) {
       try {
         await emulate(height);
         await sleep(500);
-        await ev(`window.liveSignIn.state = ${JSON.stringify(steps[0])}, (${CHIP}).click(), true`);
+        await ev(`window.liveSignIn.state = "starting", (${CHIP}).click(), true`);
         await until(() => ev(`!!document.querySelector(".model-picker")`), 5_000, "the model picker");
         await sleep(500);
         await ev(`(document.querySelector(".model-picker .mp-account-head")).click(), true`);
@@ -171,10 +198,21 @@ try {
         }
         await ev(`(document.querySelector(".model-picker .mp-account-add")).click(), true`);
         await until(() => ev(`!!document.querySelector(".model-picker .account-signin")`), 5_000, "the sign-in panel");
-        await judge(`${mode} ${name}`, `${mode}-${name}.png`, over);
-        for (const step of steps.slice(1)) {
-          await ev(`window.liveStep(${JSON.stringify(step)}), true`);
-          await judge(`${mode} ${step}`, `${mode}-${step}.png`);
+        for (const [i, step] of STEPS.entries()) {
+          if (i > 0) await ev(`window.liveStep(${JSON.stringify(step)}), true`);
+          await judge(`${mode} ${name} ${step}`, `${mode}-${name}-${step}.png`, step === "code" ? over : 0);
+        }
+        if (grows) {
+          // Cancel puts the account row back where the panel was: the box keeps the height the panel
+          // grew it to, so its top, the search and every row stay put, and the list takes the room.
+          const before = await cardNow();
+          await ev(`[...document.querySelectorAll(".model-picker .account-signin button")].find((b) => b.textContent.trim() === "Cancel").click(), true`);
+          await until(() => ev(`!document.querySelector(".model-picker .account-signin")`), 5_000, "the panel gone");
+          await sleep(600);
+          const after = await cardNow();
+          row(`${mode} ${name} cancel: the box keeps its height and top`, still(before, after) && after.list > before.list + 1, { before, after },
+            `top ${Math.round(after.top - before.top)} px, height ${Math.round(after.height - before.height)} px, list +${Math.round(after.list - before.list)} px`);
+          await cardShot(`${mode}-${name}-cancel.png`);
         }
       } catch (err) {
         row(`${mode} ${name}: ran`, false, String(err?.stack ?? err));
@@ -182,6 +220,62 @@ try {
       }
       await key("Escape", "Escape", 27);
       await until(() => ev(`!document.querySelector(".model-picker")`), 5_000, "the picker closed");
+    }
+
+    /* A taller card, then a smaller one, in a box searched down to a few rows: the box keeps the
+       height the taller card grew it to. Which models have which card is read off the picker. */
+    try {
+      await emulate(H);
+      await sleep(500);
+      const open = async () => {
+        await ev(`(${CHIP}).click(), true`);
+        await until(() => ev(`!!document.querySelector(".model-picker")`), 5_000, "the model picker");
+        await sleep(500);
+      };
+      const close = async () => {
+        await key("Escape", "Escape", 27);
+        await until(() => ev(`!document.querySelector(".model-picker")`), 5_000, "the picker closed");
+      };
+      await open();
+      const card = {};
+      for (const label of (await options()).slice(0, 10)) {
+        await pickRow(label);
+        card[label] = await ev(`(() => { const c = document.querySelector(".model-picker"); return c.offsetHeight - c.querySelector(".mp-list-wrap").offsetHeight; })()`);
+      }
+      await close();
+      const sorted = Object.entries(card).sort((a, b) => a[1] - b[1]);
+      const [short, tall] = [sorted[0], sorted.at(-1)];
+      // A search that keeps both and little else, from what the two names share.
+      const terms = [];
+      const [a, b] = [short[0].toLowerCase(), tall[0].toLowerCase()];
+      for (let n = 4; n >= 1; n--) for (let i = 0; i + n <= a.length; i++) { const t = a.slice(i, i + n); if (t.trim() === t && b.includes(t) && !terms.includes(t)) terms.push(t); }
+      let term = null;
+      await open();
+      for (const t of terms) {
+        await setQuery(t);
+        await sleep(200);
+        const found = await options();
+        if (found.includes(short[0]) && found.includes(tall[0]) && found.length <= 4) { term = t; break; }
+      }
+      if (!tall || tall[1] - short[1] < 8 || term === null) {
+        console.log(`SKIP ${mode} swap: no two models a short search keeps whose cards differ ${JSON.stringify({ card, terms })}`);
+      } else {
+        await pickRow(short[0]);
+        const first = await cardNow();
+        await pickRow(tall[0]);
+        const grown = await cardNow();
+        await cardShot(`${mode}-swap-tall.png`);
+        await pickRow(short[0]);
+        const back = await cardNow();
+        await cardShot(`${mode}-swap-short.png`);
+        row(`${mode} swap: a smaller card after a taller one leaves the box where it grew to`, grown.height > first.height + 1 && still(grown, back) && back.list > grown.list + 1,
+          { term, short, tall, first, grown, back }, `grew ${Math.round(grown.height - first.height)} px, then top ${Math.round(back.top - grown.top)} px, height ${Math.round(back.height - grown.height)} px`);
+      }
+      await close();
+    } catch (err) {
+      row(`${mode} swap: ran`, false, String(err?.stack ?? err));
+      await shot(`failure-${mode}-swap.png`).catch(() => {});
+      await key("Escape", "Escape", 27).catch(() => {});
     }
   }
   api.close();
