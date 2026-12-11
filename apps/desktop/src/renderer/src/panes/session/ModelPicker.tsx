@@ -257,7 +257,8 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
    *  the one part that scrolls. A search lets go, because a shorter list is a smaller box. */
   const [height, setHeight] = useState<number | null>(null);
   /** How much of the list a held box keeps, so a card that grew cannot squeeze it to nothing: past
-   *  that, the box grows by what the card still needs rather than clip it. */
+   *  that, the box grows by what the card still needs, and only a box at its cap takes more from the
+   *  list. */
   const [floor, setFloor] = useState(0);
   /** Room under the list's last row, for a list scrolled near its end when a card smaller than the one
    *  it replaces gives the list the difference: with nothing more to show, the browser pulls the
@@ -282,11 +283,6 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
     focusedIn.current = true;
     search.current?.focus();
   }, [pos]);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (height !== null && el && el.scrollHeight > height) setHeight(el.scrollHeight);
-  });
-
   const queried = useMemo(() => filterRows(held, query), [held, query]);
   const groups = useMemo(() => groupRows(queried, { query, kind: opened.kind }), [queried, query, opened.kind]);
   const shown = useMemo(() => flatten(groups), [groups]);
@@ -414,7 +410,7 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
   const hasFoot = runs || (overflow?.length ?? 0) > 0 || !!account;
   return (
     <Popover state={popover} className="model-picker" aria-label="Model picker" role="dialog"
-      style={{ maxHeight: cap ?? undefined, height: height ?? undefined, "--mp-floor": `${floor}px`, "--mp-slack": `${slack}px` } as CSSProperties}
+      style={{ maxHeight: cap ?? undefined, minHeight: height === null ? undefined : Math.min(height, cap ?? height), "--mp-floor": `${floor}px`, "--mp-slack": `${slack}px` } as CSSProperties}
       data-held={height !== null || undefined} data-eggs={eggs || undefined}>
       <div className="mp-search">
         <Icon name="search" />

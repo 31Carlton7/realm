@@ -229,17 +229,17 @@ describe("picking", () => {
     }
     try {
       mount({ fast: { on: false, state: null, reason: null, requested: null, onChange: () => {}, availability: { state: "unknown" }, tip: "Fast mode." } });
-      expect(dialog()!.style.height).toBe("");
+      expect(dialog()!.style.minHeight).toBe("");
       screen.getByRole("listbox", { name: "Models" }).scrollTop = 160;
       fireEvent.click(option("Claude Sonnet 5"));
-      expect(dialog()!.style.height).toBe("480px");
+      expect(dialog()!.style.minHeight).toBe("480px");
       expect(dialog()).toHaveAttribute("data-held");
       // At most three rows of the list are kept back from a card that grew; past that, the box grows.
       expect(dialog()!.style.getPropertyValue("--mp-floor")).toBe("118px");
       // The card could give back all 111 of its height, and the list has 40 to absorb it: 71 under it.
       expect(dialog()!.style.getPropertyValue("--mp-slack")).toBe("71px");
       fireEvent.change(search(), { target: { value: "op" } });
-      expect(dialog()!.style.height).toBe("");
+      expect(dialog()!.style.minHeight).toBe("");
       expect(dialog()).not.toHaveAttribute("data-held");
     } finally {
       for (const [prop, d] of own) {
