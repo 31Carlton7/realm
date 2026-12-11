@@ -49,6 +49,31 @@ describe("the sealed copy of the app's token", () => {
     expect(sealAppToken(scratch(), mintAppToken(), keyring)).toBe(true);
   });
 
+  it("is not read on basic_text either, and a copy already written there is deleted", () => {
+    const home = scratch();
+    const token = mintAppToken();
+    sealAppToken(home, token, sealer());
+    const basicText = { ...sealer(), getSelectedStorageBackend: () => "basic_text" };
+    expect(unsealAppToken(home, state({ appTokenSha256: appTokenSha256(token) }), basicText)).toBeNull();
+    expect(() => statSync(sealedTokenPath(home))).toThrow();
+  });
+
+  it("is deleted on basic_text even when the running server names no app token", () => {
+    const home = scratch();
+    sealAppToken(home, mintAppToken(), sealer());
+    const basicText = { ...sealer(), getSelectedStorageBackend: () => "basic_text" };
+    expect(unsealAppToken(home, state(), basicText)).toBeNull();
+    expect(() => statSync(sealedTokenPath(home))).toThrow();
+  });
+
+  it("is read back on a Linux keyring backend", () => {
+    const home = scratch();
+    const token = mintAppToken();
+    const keyring = { ...sealer(), getSelectedStorageBackend: () => "gnome_libsecret" };
+    sealAppToken(home, token, keyring);
+    expect(unsealAppToken(home, state({ appTokenSha256: appTokenSha256(token) }), keyring)).toBe(token);
+  });
+
   it("is sealed on a first launch too, before anything has made the home", () => {
     const home = join(scratch(), "Realm");
     const token = mintAppToken();

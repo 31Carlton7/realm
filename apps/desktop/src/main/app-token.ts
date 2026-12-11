@@ -19,7 +19,7 @@
  * Keychain call of its own.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DAEMON_SEALED_TOKEN_FILE, type DaemonState } from "@realm/contracts";
 import type { SafeStorageLike } from "./secret-store";
@@ -31,11 +31,16 @@ export const appTokenSha256 = (token: string): string => createHash("sha256").up
 
 export const sealedTokenPath = (home: string): string => join(home, DAEMON_SEALED_TOKEN_FILE);
 
+type TokenSealer = SafeStorageLike & { getSelectedStorageBackend?(): string };
+
+/** Linux with no keyring: safeStorage reports encryption there, but its `basic_text` key is built
+ *  into Chromium. */
+const isBasicText = (safe: TokenSealer): boolean => safe.getSelectedStorageBackend?.() === "basic_text";
+
 /** Seal `token` for the next launch. False when there is no Keychain to seal with: the next launch
- *  then replaces the server rather than reattaching to it. Linux with no keyring counts as none:
- *  safeStorage reports encryption there, but its `basic_text` key is built into Chromium. */
-export function sealAppToken(home: string, token: string, safe: SafeStorageLike & { getSelectedStorageBackend?(): string }): boolean {
-  if (!safe.isEncryptionAvailable() || safe.getSelectedStorageBackend?.() === "basic_text") return false;
+ *  then replaces the server rather than reattaching to it. `basic_text` counts as none. */
+export function sealAppToken(home: string, token: string, safe: TokenSealer): boolean {
+  if (!safe.isEncryptionAvailable() || isBasicText(safe)) return false;
   const target = sealedTokenPath(home);
   const tmp = `${target}.${process.pid}.tmp`;
   // A first launch seals before anything else has made the home.
@@ -45,10 +50,15 @@ export function sealAppToken(home: string, token: string, safe: SafeStorageLike 
   return true;
 }
 
-/** The sealed token, if it is the one the running server was handed; null for every other case. */
-export function unsealAppToken(home: string, state: Pick<DaemonState, "appTokenSha256">, safe: SafeStorageLike): string | null {
-  if (!state.appTokenSha256 || !safe.isEncryptionAvailable()) return null;
+/** The sealed token, if it is the one the running server was handed; null for every other case. A
+ *  copy found under `basic_text` is deleted. */
+export function unsealAppToken(home: string, state: Pick<DaemonState, "appTokenSha256">, safe: TokenSealer): string | null {
   try {
+    if (isBasicText(safe)) {
+      rmSync(sealedTokenPath(home), { force: true });
+      return null;
+    }
+    if (!state.appTokenSha256 || !safe.isEncryptionAvailable()) return null;
     const token = safe.decryptString(Buffer.from(readFileSync(sealedTokenPath(home), "utf8"), "base64"));
     return appTokenSha256(token) === state.appTokenSha256 ? token : null;
   } catch { return null; }
