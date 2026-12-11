@@ -418,6 +418,8 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
     const availability = row.notes[route];
     return availability === "not installed" || availability === "signed out" || modelAbout(row, route, info).command !== null;
   };
+  /** Some listed row needs setup, so the strip's room stays for every highlight. */
+  const setupShown = shown.some((r) => needsSetup(r, routeOf(r)));
   const harness = AGENT_META[kind].label;
   const runs = (effort?.levels.length ?? 0) > 0 || !!fast;
   const hasFoot = runs || (overflow?.length ?? 0) > 0 || !!account;
@@ -511,8 +513,14 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
           onSwitch={() => void confirmSwitch()} />
       ) : <>
         {/* Price and description ride each row's tooltip; the strip stays only where a pick needs a setup
-                step the person must act on. */}
-        {activeRow && needsSetup(activeRow, routeOf(activeRow)) && <About row={activeRow} route={routeOf(activeRow)} info={info} />}
+                step the person must act on. While any listed row has one, the strip's box stays, empty
+                for the others: hover moves the highlight, and a box that came and went with it would
+                move the rows under the pointer. */}
+        {setupShown && (
+          <div className="mp-about">
+            {activeRow && needsSetup(activeRow, routeOf(activeRow)) && <About row={activeRow} route={routeOf(activeRow)} info={info} />}
+          </div>
+        )}
         {hasFoot && (
           <div className="mp-foot">
             {/* Nothing on this surface closes it: the model, the level, fast mode and a folded chip's
@@ -535,7 +543,8 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
  * command lifts shows that command in the price's line instead, to copy.
  *
  * Fixed because the popover grows UPWARD from the chip: a strip that took a line more for one model
- * than the next would move every row above it, and the row under the pointer with them.
+ * than the next, or that was there for one and gone for the next, would move every row above it, and
+ * the row under the pointer with them. So the picker draws the box, and this fills it.
  */
 function About({ row, route, info }: { row: ModelRow; route: AgentKind; info: Record<string, ModelInfo> }) {
   const { note, warning, specs, billing, command } = modelAbout(row, route, info);
@@ -543,7 +552,7 @@ function About({ row, route, info }: { row: ModelRow; route: AgentKind; info: Re
   // is about the highlighted one, which may be a screen away.
   const name = isHarnessDefault(row) ? AGENT_META[route].label : modelLabel({ ...row, kind: route });
   return (
-    <div className="mp-about">
+    <>
       <p className="mp-about-note" data-tone={warning ? "warning" : undefined} title={plainCode(warning ?? note)}>
         {warning
           ? <><Icon name="alert" size={12} />{withCode(warning)}</>
@@ -552,7 +561,7 @@ function About({ row, route, info }: { row: ModelRow; route: AgentKind; info: Re
       {command
         ? <CommandCopy command={command} />
         : <p className="mp-about-specs" title={plainCode(billing)}>{withCode(specs ?? billingLead(billing))}</p>}
-    </div>
+    </>
   );
 }
 
