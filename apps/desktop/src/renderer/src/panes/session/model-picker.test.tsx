@@ -229,23 +229,91 @@ describe("picking", () => {
     }
     try {
       mount({ fast: { on: false, state: null, reason: null, requested: null, onChange: () => {}, availability: { state: "unknown" }, tip: "Fast mode." } });
-      expect(dialog()!.style.height).toBe("");
+      expect(dialog()!.style.minHeight).toBe("");
       screen.getByRole("listbox", { name: "Models" }).scrollTop = 160;
       fireEvent.click(option("Claude Sonnet 5"));
-      expect(dialog()!.style.height).toBe("480px");
+      expect(dialog()!.style.minHeight).toBe("480px");
       expect(dialog()).toHaveAttribute("data-held");
       // At most three rows of the list are kept back from a card that grew; past that, the box grows.
       expect(dialog()!.style.getPropertyValue("--mp-floor")).toBe("118px");
       // The card could give back all 111 of its height, and the list has 40 to absorb it: 71 under it.
       expect(dialog()!.style.getPropertyValue("--mp-slack")).toBe("71px");
       fireEvent.change(search(), { target: { value: "op" } });
-      expect(dialog()!.style.height).toBe("");
+      expect(dialog()!.style.minHeight).toBe("");
       expect(dialog()).not.toHaveAttribute("data-held");
     } finally {
       for (const [prop, d] of own) {
         if (d) Object.defineProperty(HTMLElement.prototype, prop, d);
         else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[prop];
       }
+    }
+  });
+
+  /** The picker box's laid-out height, staged: jsdom lays nothing out. Undone by the returned function. */
+  const stageBox = (box: { height: number }) => {
+    const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) {
+      return this.classList.contains("model-picker") ? box.height : 0;
+    } });
+    return () => {
+      if (d) Object.defineProperty(HTMLElement.prototype, "offsetHeight", d);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight;
+    };
+  };
+
+  it("keeps the height a held box grew to, so the next smaller card leaves its top where it was", () => {
+    /* A card with an effort track, or the account section's sign-in panel, grows a held box; the box
+       hangs from its chip, so going back to the first-pick height drops its top edge, the search and
+       every row, the one just clicked out from under the pointer. THE MUTANTS: no ratchet, a ratchet
+       that lowers, and one that holds a box a search let go of. */
+    const watching = new Set<ResizeObserverCallback>();
+    vi.stubGlobal("ResizeObserver", class {
+      cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+      observe() { watching.add(this.cb); }
+      unobserve() { watching.delete(this.cb); }
+      disconnect() { watching.delete(this.cb); }
+    });
+    const resized = () => act(() => { for (const cb of watching) cb([], {} as ResizeObserver); });
+    const box = { height: 480 };
+    const unstage = stageBox(box);
+    try {
+      mount();
+      fireEvent.click(option("Claude Sonnet 5"));
+      expect(dialog()!.style.minHeight).toBe("480px");
+      box.height = 575;
+      resized();
+      expect(dialog()!.style.minHeight).toBe("575px");
+      box.height = 520;
+      resized();
+      expect(dialog()!.style.minHeight).toBe("575px");
+      fireEvent.change(search(), { target: { value: "op" } });
+      box.height = 600;
+      resized();
+      expect(dialog()!.style.minHeight).toBe("");
+      expect(dialog()).not.toHaveAttribute("data-held");
+    } finally {
+      unstage();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("holds no more than its cap, so a short window keeps the card inside the box", () => {
+    /* Held at 480 under a chip with 430 on its roomier side: a box made to keep 480 inside a cap of
+       430 runs its foot, the sign-in panel included, past the bottom edge (#1105). */
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("aria-label") === "Model" ? new DOMRect(900, 300, 140, 28) : real.call(this);
+    });
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(768);
+    const unstage = stageBox({ height: 480 });
+    try {
+      mount();
+      fireEvent.click(option("Claude Sonnet 5"));
+      expect(dialog()!.style.maxHeight).toBe("430px");
+      expect(dialog()!.style.minHeight).toBe("430px");
+    } finally {
+      unstage();
     }
   });
 
