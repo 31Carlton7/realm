@@ -86,6 +86,7 @@ describe("peeking at a session", () => {
     const { store } = await mount();
     await store.getState().peekSession("other", "s2");
     await store.getState().selectSpace("s2");
+    await store.getState().openItem("i-other");
     expect(store.getState().peek).toBeNull();
     expect(allItems(store.getState().layout!)).toEqual(["i-other"]);
     expect(side(store)).toBeNull();

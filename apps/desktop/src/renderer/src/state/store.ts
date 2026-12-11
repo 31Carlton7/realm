@@ -4820,20 +4820,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     /** When a session item's conversation last moved (`sessionActivityAt`), else when it was made. */
     const lastMovedAt = (item: Item): number =>
       get().sessionActivityAt[item.refId] ?? get().sessions[item.refId]?.activityAt ?? item.createdAt;
-    /** The newest session of a space that has a pane to open — by when its conversation last moved,
-     *  which is what "most recent" means to the person who last worked on it. */
-    const newestSessionItem = (spaceId: string): Item | null => {
-      let best: Item | null = null;
-      let bestAt = -1;
-      for (const item of get().items) {
-        if (item.spaceId !== spaceId || item.kind !== "session" || item.archived) continue;
-        const at = lastMovedAt(item);
-        if (at <= bestAt) continue;
-        best = item;
-        bestAt = at;
-      }
-      return best;
-    };
 
     /** Adopt a freshly created item: refresh items, then open it into targetLeafId ?? the focused leaf.
      *  (A concurrent items.changed refresh can't have opened it — reconcile is prune-only.) Takes an
@@ -5415,8 +5401,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const landing = spaces.find((sp) => sp.id === api.landingSpaceId());
         const pid = [landing?.profileId, api.boundProfileId(), savedProfile, savedSpace?.profileId].find(known)
           ?? profiles.find((p) => spaces.some((sp) => sp.profileId === p.id))?.id ?? profiles[0]?.id ?? null;
-        /* A window opened for a space lands on it — on its newest session, or its Overview the first
-           time, when the window has no view of its own yet to bring back. */
+        /* A window opened for a space lands on it — where it was left, or its Overview the first time,
+           when the window has no view of its own yet to bring back. */
         const boundSpace = landing ?? spaces.find((sp) => sp.id === api.boundSpaceId() && sp.profileId === pid);
         if (pid) await enterProfile(pid, boundSpace?.id ?? savedSpace?.id ?? null);
         if (boundSpace && (get().activeSpaceId !== boundSpace.id || allItems(get().layout ?? emptyLayout()).length === 0)) {
@@ -5525,11 +5511,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const layout = get().layout ?? emptyLayout();
         const shown = allItems(layout).map((itemId) => get().items.find((i) => i.id === itemId))
           .filter((i): i is Item => !!i && i.kind === "session" && i.spaceId === id && !findLeafOfItem(layout, i.id)?.tabs);
-        const newest = shown.sort((a, b) => lastMovedAt(b) - lastMovedAt(a))[0]
-          ?? newestSessionItem(id);
-        // Its most recent session, in the main view — focus moving there is what makes it current.
+        const newest = shown.sort((a, b) => lastMovedAt(b) - lastMovedAt(a))[0];
         if (newest) { await get().openItem(newest.id); return; }
-        // Nothing to open: the space's Overview, which says how to start.
+        // Never left anywhere in this window: its Overview, as for a session gone since — not its
+        // newest session, which is whatever last ran on its own.
         get().openSpacePage(id);
       }); },
       async nextSpace() {

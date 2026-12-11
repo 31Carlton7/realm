@@ -30,8 +30,8 @@ describe("the window's trail — where you were, across spaces", () => {
     const { store } = await boot(twoSpaces());
     expect(stops(store)).toEqual([{ spaceId: "s1", itemId: "i1" }]);
     await store.getState().selectSpace("s2");
-    // Its newest session, in the pane that had the keyboard — and the stop names that space.
-    expect(stops(store)).toEqual([{ spaceId: "s1", itemId: "i1" }, { spaceId: "s2", itemId: "i2" }]);
+    // Its Overview, over the pane that had the keyboard — and the stop names that space.
+    expect(stops(store)).toEqual([{ spaceId: "s1", itemId: "i1" }, { spaceId: "s2", itemId: "i1" }]);
   });
 
   it("opening a session of another space is ONE stop, so Go back is one step to where you were", async () => {

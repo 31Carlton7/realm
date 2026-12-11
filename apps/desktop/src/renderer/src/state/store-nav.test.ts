@@ -132,20 +132,17 @@ describe("a page overlay when another space is made current", () => {
     expect(store.getState().pageOverlay?.spaceId).toBe("s2");
   });
 
-  it("gives way from a destination page, landing on the new space's newest session", async () => {
+  it("gives way from a destination page to the Overview of a space the window has not been in", async () => {
     /* Settings, Agents, Library, Connections, Scheduled tasks: none of them is about the space being
-       switched to, and switching is a request to be back in the work. THE MUTANT: close the page and
-       stop — an empty space then shows "open something from the sidebar", which is the screen this
-       is meant to avoid. */
+       switched to. THE MUTANT: close the page and stop — an empty space then shows "open something
+       from the sidebar", which is the screen this is meant to avoid. */
     const { store } = await boot({ items: TWO_SPACE_ITEMS, sessions: SESSIONS });
     store.getState().openDestinationPage("code-review-page");
     expect(store.getState().pageOverlay).not.toBeNull();
 
     await store.getState().selectSpace("s2");
-    expect(store.getState().pageOverlay).toBeNull();
-    // `i3` is se3, updated at 99 — newer than se2's 20, and the FIRST item, not the last.
-    expect(allItems(store.getState().layout!)).toContain("i3");
-    expect(allItems(store.getState().layout!)).not.toContain("i2");
+    expect(store.getState().pageOverlay).toEqual({ kind: "space-page", refId: "s2", spaceId: "s2" });
+    expect(allItems(store.getState().layout!)).not.toContain("i3");
   });
 
   it("goes to a session of the space already on screen rather than moving another pane", async () => {
