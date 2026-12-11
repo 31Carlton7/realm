@@ -6,7 +6,7 @@ import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { SettingsStore } from "../store/settings";
 import type { RunFile } from "../cloud-spend/keychain";
-import { CloudAccounts, type Login } from "./accounts";
+import { browserLogin, CloudAccounts, type Login } from "./accounts";
 import { AwsProvider } from "./aws";
 import { BlaxelProvider } from "./blaxel";
 import { cliEnv, type CliEnvOf } from "./cli-env";
@@ -166,6 +166,21 @@ describe("CloudAccounts", () => {
     expect(keys.items.size).toBe(0);
     expect(existsSync(join(home, "cloud-accounts", account.id))).toBe(false);
     expect(accounts.defaults().blaxel).toBe("cli");
+  });
+});
+
+describe("browserLogin", () => {
+  const url = "https://accounts.google.com/o/oauth2/auth?client_id=stub";
+  const cli = (then: string) => ["-e", `process.stderr.write("Your browser has been opened to visit: ${url}"); ${then}`];
+
+  it.each([
+    ["times out", "setInterval(() => {}, 1000)", 2000, "The sign-in timed out before it finished. Try again."],
+    ["fails", "process.exit(1)", 30_000, "The sign-in did not finish. Try again."],
+  ])("says plainly that the sign-in %s, and leaves the CLI's output to the server log", async (_what, then, timeoutMs, message) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(browserLogin(timeoutMs)(process.execPath, cli(then), process.env)).rejects.toMatchObject({ code: "CLOUD_SIGNED_OUT", message });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(url));
+    log.mockRestore();
   });
 });
 

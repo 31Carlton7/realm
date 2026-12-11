@@ -26,11 +26,13 @@ const LOGIN_TIMEOUT_MS = 6 * 60_000;
  *  finishes there. */
 export type Login = (cmd: string, args: string[], env: NodeJS.ProcessEnv) => Promise<void>;
 
-const login: Login = (cmd, args, env) => new Promise((resolve, reject) => {
-  execFile(cmd, args, { timeout: LOGIN_TIMEOUT_MS, env }, (err, _stdout, stderr) => {
-    if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") reject(new CtlError("CLOUD_SIGNED_OUT", `${cmd} is not installed`));
-    else if (err) reject(new CtlError("CLOUD_SIGNED_OUT", String(stderr).trim() || `${cmd} sign-in did not finish`));
-    else resolve();
+/** What the CLI printed carries the sign-in URL, so it goes to the server log and not into the error. */
+export const browserLogin = (timeoutMs = LOGIN_TIMEOUT_MS): Login => (cmd, args, env) => new Promise((resolve, reject) => {
+  execFile(cmd, args, { timeout: timeoutMs, env }, (err, _stdout, stderr) => {
+    if (!err) return resolve();
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return reject(new CtlError("CLOUD_SIGNED_OUT", `${cmd} is not installed`));
+    console.error(`[cloud] ${cmd} ${args.join(" ")} failed: ${stderr.trim() || err.message}`);
+    reject(new CtlError("CLOUD_SIGNED_OUT", err.killed ? "The sign-in timed out before it finished. Try again." : "The sign-in did not finish. Try again."));
   });
 });
 
@@ -62,7 +64,7 @@ export class CloudAccounts {
 
   constructor(private d: Deps) {
     this.keychain = d.keychain ?? runFile;
-    this.login = d.login ?? login;
+    this.login = d.login ?? browserLogin();
     this.clock = d.clock ?? Date.now;
   }
 
