@@ -39,17 +39,19 @@ export interface CloudProvider {
   estimate(spec: CloudHostSpec): CloudEstimate;
 }
 
-/** The providers this build can drive, by id. One not registered is refused by name. */
+/** The providers this build can drive, by id: `providers` as the CLI sign-in, and `forAccount` as an
+ *  account Realm stores. One not registered is refused by name. */
 export class CloudProviders {
   private byId = new Map<CloudProviderId, CloudProvider>();
 
-  constructor(providers: CloudProvider[]) {
+  constructor(providers: CloudProvider[], private forAccount?: (accountId: string) => CloudProvider | undefined) {
     for (const p of providers) this.byId.set(p.id, p);
   }
 
-  get(id: CloudProviderId): CloudProvider {
-    const p = this.byId.get(id);
+  get(id: CloudProviderId, accountId: string | null = null): CloudProvider {
+    const p = accountId === null ? this.byId.get(id) : this.forAccount?.(accountId);
     if (!p) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", `Realm cannot run hosts on ${id} yet`);
+    if (p.id !== id) throw new CtlError("CLOUD_SPEC_MISMATCH", `That account is on ${p.id}, not ${id}`);
     return p;
   }
 }

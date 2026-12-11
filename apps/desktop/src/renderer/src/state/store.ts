@@ -27,7 +27,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudHostSpec, type CloudStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { boundsOf, type Rect } from "./no-overlay";
@@ -473,14 +473,20 @@ export type Api = TeammatesApi & {
   /** `cloud.*` — cloud machines (Settings ▸ Devices). Each answers the fresh status. */
   cloudStatus(): Promise<CloudStatus>;
   cloudChooseGcp(billingAccount: string, project: string | null): Promise<CloudStatus>;
-  cloudAddHost(provider: "gcp" | "aws" | "blaxel", spaceId: string | null, spec?: CloudHostSpec): Promise<CloudStatus>;
+  /** `accountId` is a stored account, or `cli`; the provider's default account when left out. */
+  cloudAddHost(provider: "gcp" | "aws" | "blaxel", spaceId: string | null, spec?: CloudHostSpec, accountId?: string): Promise<CloudStatus>;
   cloudUpdateHost(id: string, spec: CloudHostSpec): Promise<CloudStatus>;
   cloudHostAnswers(id: string): Promise<{ answers: boolean }>;
   cloudRemoveHost(id: string): Promise<CloudStatus>;
   /** Stops using the account the provider's CLI is signed in to and deletes Realm's own Keychain key
    *  for it, if any. The CLI stays signed in. */
-  cloudDisconnect(provider: "gcp" | "aws" | "blaxel"): Promise<CloudStatus>;
-  cloudReconnect(provider: "gcp" | "aws" | "blaxel", account: string): Promise<CloudStatus>;
+  cloudDisconnect(provider: "gcp" | "aws" | "blaxel", accountId?: string): Promise<CloudStatus>;
+  cloudReconnect(provider: "gcp" | "aws" | "blaxel", account: string, accountId?: string): Promise<CloudStatus>;
+  /** Accounts Realm stores beside each CLI sign-in: added by browser sign-in or key, removed with
+   *  their Keychain item and config folder. */
+  cloudAddAccount(input: CloudAccountAdd): Promise<CloudStatus>;
+  cloudRemoveAccount(id: string): Promise<CloudStatus>;
+  cloudSetDefaultAccount(provider: "gcp" | "aws" | "blaxel", id: string): Promise<CloudStatus>;
   layaStatus(): Promise<LayaStatus>;
   layaInstall(): Promise<LayaStatus>;
   layaSetMode(mode: LayaMode): Promise<LayaStatus>;
@@ -2520,15 +2526,18 @@ export type AppState = TeammatesSlice & {
   cloud: CloudStatus | null;
   loadCloud(): Promise<void>;
   chooseGcp(billingAccount: string, project: string | null): Promise<void>;
-  addCloudHost(provider: "gcp" | "aws" | "blaxel", spec?: CloudHostSpec): Promise<void>;
+  addCloudHost(provider: "gcp" | "aws" | "blaxel", spec?: CloudHostSpec, accountId?: string): Promise<void>;
   updateCloudHost(id: string, spec: CloudHostSpec): Promise<void>;
   /** Machines restarting after a memory change, until the machine itself answers, and those that did
    *  not answer within CLOUD_RESTART_LIMIT_MS. */
   cloudRestarts: Record<string, "restarting" | "unreachable">;
   awaitCloudRestart(id: string): Promise<void>;
   removeCloudHost(id: string): Promise<void>;
-  disconnectCloud(provider: "gcp" | "aws" | "blaxel"): Promise<void>;
-  reconnectCloud(provider: "gcp" | "aws" | "blaxel", account: string): Promise<void>;
+  disconnectCloud(provider: "gcp" | "aws" | "blaxel", accountId?: string): Promise<void>;
+  reconnectCloud(provider: "gcp" | "aws" | "blaxel", account: string, accountId?: string): Promise<void>;
+  addCloudAccount(input: CloudAccountAdd): Promise<void>;
+  removeCloudAccount(id: string): Promise<void>;
+  setDefaultCloudAccount(provider: "gcp" | "aws" | "blaxel", id: string): Promise<void>;
   installLaya(): Promise<void>;
   setLayaMode(mode: LayaMode): Promise<void>;
   deleteLayaLog(): Promise<void>;
@@ -7536,9 +7545,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async chooseGcp(billingAccount, project) { set({ cloud: await api.cloudChooseGcp(billingAccount, project) }); },
       /* The machine chip lists hosts from their own read, so it learns of a machine made or removed here
          from that read too. A create that fails still leaves its row, which Settings shows. */
-      async addCloudHost(provider, spec) {
+      async addCloudHost(provider, spec, accountId) {
         try {
-          set({ cloud: await api.cloudAddHost(provider, get().activeSpaceId, spec) });
+          set({ cloud: await api.cloudAddHost(provider, get().activeSpaceId, spec, accountId) });
         } catch (e) {
           await get().loadCloud().catch(() => {});
           throw e;
@@ -7572,14 +7581,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         }
       },
       // The machine chip lists hosts too, and a disconnected account's machines leave it.
-      async disconnectCloud(provider) {
-        set({ cloud: await api.cloudDisconnect(provider) });
+      async disconnectCloud(provider, accountId) {
+        set({ cloud: await api.cloudDisconnect(provider, accountId) });
         await get().loadHosts().catch(() => {});
       },
-      async reconnectCloud(provider, account) {
-        set({ cloud: await api.cloudReconnect(provider, account) });
+      async reconnectCloud(provider, account, accountId) {
+        set({ cloud: await api.cloudReconnect(provider, account, accountId) });
         await get().loadHosts().catch(() => {});
       },
+      async addCloudAccount(input) { set({ cloud: await api.cloudAddAccount(input) }); },
+      async removeCloudAccount(id) { set({ cloud: await api.cloudRemoveAccount(id) }); },
+      async setDefaultCloudAccount(provider, id) { set({ cloud: await api.cloudSetDefaultAccount(provider, id) }); },
       async installLaya() { set({ laya: await api.layaInstall() }); },
       async setLayaMode(mode) { set({ laya: await api.layaSetMode(mode) }); },
       async deleteLayaLog() { set({ laya: await api.layaDeleteLog() }); },

@@ -7,6 +7,7 @@ import {
   type BlaxelSandboxOptions, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
 } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
+import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
 import type { CloudProvider, CreatedHost } from "./provider";
 
 export type BlaxelSignIn = { workspace: string; token: string };
@@ -14,17 +15,24 @@ export type BlaxelAuth = () => Promise<BlaxelSignIn | null>;
 
 export type Bl = (args: string[]) => Promise<string>;
 
-export const bl: Bl = (args) => new Promise((resolve, reject) => {
-  execFile("bl", [...args, "--skip-version-warning"], { timeout: 60_000 }, (err, stdout, stderr) => {
-    if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
-      reject(new CtlError("CLOUD_SIGNED_OUT", "The Blaxel CLI is not installed. Install it, then run bl login."));
-    } else if (err) {
-      reject(new CtlError("CLOUD_PROVIDER_FAILED", String(stderr).trim() || err.message));
-    } else {
-      resolve(stdout);
-    }
+/** bl with `env` laid over each call. bl has no variable for its config folder and keeps it in
+ *  $HOME/.blaxel, so a stored account's HOME is its own folder under the Realm home. */
+export const blIn = (envOf: CliEnvOf = noCliEnv): Bl => async (args) => {
+  const env = cliEnv(await envOf());
+  return new Promise((resolve, reject) => {
+    execFile("bl", [...args, "--skip-version-warning"], { timeout: 60_000, env }, (err, stdout, stderr) => {
+      if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+        reject(new CtlError("CLOUD_SIGNED_OUT", "The Blaxel CLI is not installed. Install it, then run bl login."));
+      } else if (err) {
+        reject(new CtlError("CLOUD_PROVIDER_FAILED", String(stderr).trim() || err.message));
+      } else {
+        resolve(stdout);
+      }
+    });
   });
-});
+};
+
+export const bl = blIn();
 
 /**
  * The user's own Blaxel sign-in: `BL_API_KEY` and `BL_WORKSPACE` when both are set, else whatever `bl`

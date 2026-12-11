@@ -1,23 +1,31 @@
 import { execFile } from "node:child_process";
 import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, GcpBillingAccount } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
+import { cliEnv, noCliEnv, type CliEnvOf } from "./cli-env";
 import type { CloudProvider, CreatedHost } from "./provider";
 
 /** Runs `gcloud <args>` as the user's own sign-in and hands back its JSON output. Realm never reads or
  *  writes gcloud's credentials itself; it asks the CLI the user signed in with. */
 export type Gcloud = (args: string[]) => Promise<unknown>;
 
-export const gcloud: Gcloud = (args) => new Promise((resolve, reject) => {
-  execFile("gcloud", [...args, "--format=json", "--quiet"], { timeout: 300_000, maxBuffer: 16 << 20 }, (err, stdout, stderr) => {
-    if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
-      reject(new CtlError("CLOUD_SIGNED_OUT", "The Google Cloud CLI is not installed. Install it, then run gcloud auth login."));
-    } else if (err) {
-      reject(new CtlError("CLOUD_PROVIDER_FAILED", String(stderr).trim() || err.message));
-    } else {
-      resolve(stdout.trim() === "" ? null : JSON.parse(stdout));
-    }
+/** gcloud with `env` laid over each call: a stored account's CLOUDSDK_CONFIG, or nothing for the
+ *  user's own sign-in. */
+export const gcloudIn = (envOf: CliEnvOf = noCliEnv): Gcloud => async (args) => {
+  const env = cliEnv(await envOf());
+  return new Promise((resolve, reject) => {
+    execFile("gcloud", [...args, "--format=json", "--quiet"], { timeout: 300_000, maxBuffer: 16 << 20, env }, (err, stdout, stderr) => {
+      if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+        reject(new CtlError("CLOUD_SIGNED_OUT", "The Google Cloud CLI is not installed. Install it, then run gcloud auth login."));
+      } else if (err) {
+        reject(new CtlError("CLOUD_PROVIDER_FAILED", String(stderr).trim() || err.message));
+      } else {
+        resolve(stdout.trim() === "" ? null : JSON.parse(stdout));
+      }
+    });
   });
-});
+};
+
+export const gcloud = gcloudIn();
 
 /** The account gcloud is signed in as, or null when nobody is. */
 export async function gcpActiveAccount(run: Gcloud): Promise<string | null> {

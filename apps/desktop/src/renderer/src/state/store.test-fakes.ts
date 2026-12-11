@@ -650,6 +650,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       blaxel: { workspace: "your-team", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.blaxel, estimate: { runningPerHour: 0.3312, pausedPerMonth: 6, source: "fake" }, realmKey: false },
       hosts: [],
       disconnectedAccounts: [],
+      accounts: [],
+      defaultAccounts: { gcp: "cli", aws: "cli", blaxel: "cli" },
     },
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
     cliStatus: overrides.cliStatus ?? [],
@@ -1667,8 +1669,9 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       data.cloud = { ...data.cloud, gcp: { ...data.cloud.gcp, billingAccount, project } };
       return data.cloud;
     },
-    cloudAddHost: async (provider, spaceId, given) => {
-      calls.push(provider === "gcp" ? `cloudAddHost:${spaceId}` : `cloudAddHost:${provider}:${spaceId}`);
+    cloudAddHost: async (provider, spaceId, given, accountId) => {
+      calls.push((provider === "gcp" ? `cloudAddHost:${spaceId}` : `cloudAddHost:${provider}:${spaceId}`) + (accountId ? `:${accountId}` : ""));
+      const stored = data.cloud.accounts.find((a) => a.id === accountId);
       const n = data.cloud.hosts.length + 1;
       const spec = given ?? DEFAULT_CLOUD_HOST_SPECS[provider];
       const host: CloudHost = {
@@ -1677,6 +1680,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
           : provider === "aws" ? `us-east-1/i-0000000000000000${n}` : `realm-host${n}`,
         endpoint: provider !== "blaxel" ? null : { kind: "preview", url: `https://host${n}.preview.example.invalid` }, realmVersion: null,
         lastState: "running", lastStateAt: 1, createdAt: 1, updatedAt: 1,
+        account: stored?.name ?? null, accountId: stored?.id ?? null,
       };
       data.cloud = { ...data.cloud, hosts: [...data.cloud.hosts, host] };
       return data.cloud;
@@ -1692,8 +1696,12 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       data.cloud = { ...data.cloud, hosts: data.cloud.hosts.filter((h) => h.id !== id) };
       return data.cloud;
     },
-    cloudDisconnect: async (provider) => {
-      calls.push(`cloudDisconnect:${provider}`);
+    cloudDisconnect: async (provider, accountId) => {
+      calls.push(`cloudDisconnect:${provider}${accountId ? `:${accountId}` : ""}`);
+      if (accountId) {
+        data.cloud = { ...data.cloud, accounts: data.cloud.accounts.map((a) => (a.id === accountId ? { ...a, disconnected: true } : a)) };
+        return data.cloud;
+      }
       const { gcp, aws, blaxel } = data.cloud;
       const account = provider === "gcp" ? gcp.account : provider === "aws" ? aws?.account ?? null : blaxel.workspace;
       data.cloud = {
@@ -1705,9 +1713,30 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       };
       return data.cloud;
     },
-    cloudReconnect: async (provider, account) => {
-      calls.push(`cloudReconnect:${provider}:${account}`);
+    cloudReconnect: async (provider, account, accountId) => {
+      calls.push(`cloudReconnect:${provider}:${account}${accountId ? `:${accountId}` : ""}`);
+      if (accountId) {
+        data.cloud = { ...data.cloud, accounts: data.cloud.accounts.map((a) => (a.id === accountId ? { ...a, disconnected: false } : a)) };
+        return data.cloud;
+      }
       data.cloud = { ...data.cloud, disconnectedAccounts: data.cloud.disconnectedAccounts.filter((r) => !(r.provider === provider && r.account === account)) };
+      return data.cloud;
+    },
+    cloudAddAccount: async (input) => {
+      calls.push(`cloudAddAccount:${input.provider}:${input.method}`);
+      const n = data.cloud.accounts.length + 1;
+      const name = input.provider === "blaxel" ? input.keyId ?? `stub-workspace-${n}` : input.provider === "aws" ? "000000000001" : `you${n}@example.com`;
+      data.cloud = { ...data.cloud, accounts: [...data.cloud.accounts, { id: `acct-${n}`, provider: input.provider, name, method: input.method, project: input.project ?? null, addedAt: 1, disconnected: false }] };
+      return data.cloud;
+    },
+    cloudRemoveAccount: async (id) => {
+      calls.push(`cloudRemoveAccount:${id}`);
+      data.cloud = { ...data.cloud, accounts: data.cloud.accounts.filter((a) => a.id !== id) };
+      return data.cloud;
+    },
+    cloudSetDefaultAccount: async (provider, id) => {
+      calls.push(`cloudSetDefaultAccount:${provider}:${id}`);
+      data.cloud = { ...data.cloud, defaultAccounts: { ...data.cloud.defaultAccounts, [provider]: id } };
       return data.cloud;
     },
     layaStatus: async () => { calls.push("layaStatus"); return data.laya; },

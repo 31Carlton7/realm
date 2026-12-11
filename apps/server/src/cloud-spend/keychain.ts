@@ -3,17 +3,22 @@ import { execFile } from "node:child_process";
 /**
  * Cloud keys Realm reads from the login Keychain, one generic password per provider, which the user
  * adds with `security add-generic-password`. Realm reads them with the same `security` tool, so the
- * item's access list already trusts the reader and no prompt appears. Nothing here adds or changes
- * one; Disconnect deletes one, and only one under these service names.
+ * item's access list already trusts the reader and no prompt appears. The items under these names
+ * are the user's to add; Disconnect deletes one. A cloud account added in Settings ▸ Devices gets its
+ * own item (`cloudAccountKeychainService`), which Realm adds and deletes itself.
  */
 export const KEYCHAIN_SERVICE = { gcp: "realm-cloud-gcp", aws: "realm-cloud-aws", blaxel: "realm-cloud-blaxel" } as const;
 
 export type KeychainItem = { account: string; comment: string | null; secret: string };
 
-export type RunFile = (cmd: string, args: string[]) => Promise<{ stdout: string }>;
+export const cloudAccountKeychainService = (provider: keyof typeof KEYCHAIN_SERVICE, accountId: string) => `${KEYCHAIN_SERVICE[provider]}-${accountId}`;
 
-export const runFile: RunFile = (cmd, args) => new Promise((resolve, reject) => {
-  execFile(cmd, args, { timeout: 10_000 }, (err, stdout) => (err ? reject(err) : resolve({ stdout })));
+/** Runs `cmd`, writing `input` to its stdin when given. */
+export type RunFile = (cmd: string, args: string[], input?: string) => Promise<{ stdout: string }>;
+
+export const runFile: RunFile = (cmd, args, input) => new Promise((resolve, reject) => {
+  const child = execFile(cmd, args, { timeout: 10_000 }, (err, stdout) => (err ? reject(err) : resolve({ stdout })));
+  if (input !== undefined) child.stdin?.end(input);
 });
 
 /** One attribute from `security find-generic-password` output: `"acct"<blob>="name"`. */
@@ -58,6 +63,19 @@ export async function hasKeychainItem(service: string, run: RunFile = runFile): 
   } catch {
     return false;
   }
+}
+
+/**
+ * Adds the item, or replaces the one already under `service`. The command goes to `security -i` on
+ * stdin with the secret as hex, so the secret is never on a command line another process can read.
+ * `security -i` runs one command per line, so a name holding a newline is refused.
+ */
+export async function addKeychainItem(service: string, account: string, secret: string, run: RunFile = runFile): Promise<void> {
+  if (process.platform !== "darwin" && run === runFile) throw new Error("Realm keeps cloud keys in the macOS Keychain");
+  if ([service, account].some((s) => /[\x00-\x1f\x7f]/.test(s))) throw new Error("A Keychain item's name cannot hold control characters");
+  const quote = (s: string) => `"${s.replace(/["\\]/g, "\\$&")}"`;
+  const hex = Buffer.from(secret, "utf8").toString("hex");
+  await run("/usr/bin/security", ["-i"], `add-generic-password -U -s ${quote(service)} -a ${quote(account)} -X ${hex}\n`);
 }
 
 /**

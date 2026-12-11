@@ -4,7 +4,7 @@ import { cloudHostTarget } from "./dial";
 
 const host = (endpoint: CloudHost["endpoint"]): CloudHost => ({
   id: "h1", provider: "gcp", spaceId: null, name: "realm-h1", region: "us-central1", spec: DEFAULT_CLOUD_HOST_SPECS.gcp,
-  providerRef: "ref", endpoint, realmVersion: null, lastState: "running", lastStateAt: null, createdAt: 1, updatedAt: 1,
+  providerRef: "ref", endpoint, realmVersion: null, lastState: "running", lastStateAt: null, createdAt: 1, updatedAt: 1, account: null, accountId: null,
 });
 
 it("dials a host on its tailnet name with its token, and says why when it cannot", () => {

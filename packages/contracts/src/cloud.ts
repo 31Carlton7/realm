@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IdSchema } from "./ids";
 
 /**
  * Cloud sessions: a session that runs on a machine Realm made on the user's own cloud account, where
@@ -180,6 +181,11 @@ export const CloudHostSchema = z.object({
   lastStateAt: z.number().nullable(),
   createdAt: z.number(),
   updatedAt: z.number(),
+  /** Who it was made as: the gcloud account, AWS account id or Blaxel workspace. Null for a host made
+   *  before hosts kept it. */
+  account: z.string().nullable().default(null),
+  /** The account Realm stores that made it (`CloudStoredAccount.id`), or null for the CLI sign-in. */
+  accountId: z.string().nullable().default(null),
 });
 export type CloudHost = z.infer<typeof CloudHostSchema>;
 
@@ -212,8 +218,44 @@ export const CloudDisconnectedAccountSchema = z.object({
   provider: z.enum(["gcp", "aws", "blaxel"]),
   account: z.string().min(1),
   disconnectedAt: z.number(),
+  /** Set for an account Realm stores, which is told apart by id: it may sign in as the same name as
+   *  the CLI does. */
+  accountId: z.string().optional(),
 });
 export type CloudDisconnectedAccount = z.infer<typeof CloudDisconnectedAccountSchema>;
+
+/** The id the CLI sign-in has among a provider's accounts. */
+export const CLI_CLOUD_ACCOUNT = "cli";
+
+/**
+ * A cloud account Realm stores itself, beside the provider CLI's own sign-in. Its secret is a Keychain
+ * item and its CLI config a folder under the Realm home, both handed to the CLI per call through the
+ * environment, so ~/.config/gcloud, ~/.aws and ~/.blaxel are never read or written for it. `name` is
+ * who it signs in as: a Google account or service account email, an AWS account id, a Blaxel
+ * workspace. `project` is the Google Cloud project its machines go in.
+ */
+export const CloudStoredAccountSchema = z.object({
+  /** Names the account's folder, and any RPC client can write the setting it is read from. */
+  id: IdSchema,
+  provider: z.enum(["gcp", "aws", "blaxel"]),
+  name: z.string().min(1),
+  method: z.enum(["browser", "key"]),
+  project: z.string().nullable().default(null),
+  addedAt: z.number(),
+});
+export type CloudStoredAccount = z.infer<typeof CloudStoredAccountSchema>;
+
+/** How an account is added: a browser sign-in through the provider's CLI, or a key. `keyId` is the
+ *  AWS access key id or the Blaxel workspace, `secret` the key itself (a Google service account's
+ *  JSON key, an AWS secret access key, a Blaxel API key). */
+export const CloudAccountAddSchema = z.object({
+  provider: z.enum(["gcp", "aws", "blaxel"]),
+  method: z.enum(["browser", "key"]),
+  keyId: z.string().min(1).optional(),
+  secret: z.string().min(1).optional(),
+  project: z.string().min(1).optional(),
+});
+export type CloudAccountAdd = z.infer<typeof CloudAccountAddSchema>;
 
 /** What Settings shows about cloud machines. For GCP: the gcloud account (null with `problem` saying
  *  why), the billing accounts it can see and the projects billed to the chosen one, the user's two
@@ -253,5 +295,11 @@ export const CloudStatusSchema = z.object({
   /** Machines made on a disconnected account are left out until it is reconnected. */
   hosts: z.array(CloudHostSchema),
   disconnectedAccounts: z.array(CloudDisconnectedAccountSchema).default([]),
+  /** The accounts Realm stores, each with whether it is disconnected. */
+  accounts: z.array(CloudStoredAccountSchema.extend({ disconnected: z.boolean() })).default([]),
+  /** The account a new machine goes on when none is picked, by provider: a stored account's id, or
+   *  `cli` (the default) for the CLI sign-in. */
+  defaultAccounts: z.object({ gcp: z.string(), aws: z.string(), blaxel: z.string() })
+    .default({ gcp: CLI_CLOUD_ACCOUNT, aws: CLI_CLOUD_ACCOUNT, blaxel: CLI_CLOUD_ACCOUNT }),
 });
 export type CloudStatus = z.infer<typeof CloudStatusSchema>;

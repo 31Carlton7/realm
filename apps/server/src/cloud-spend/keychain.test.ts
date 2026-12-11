@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeSecret, deleteKeychainItem, hasKeychainItem, readKeychainItem, type RunFile } from "./keychain";
+import { addKeychainItem, decodeSecret, deleteKeychainItem, hasKeychainItem, readKeychainItem, type RunFile } from "./keychain";
 
 describe("decodeSecret", () => {
   it("decodes the bare hex `security -w` prints for a multi-line secret", () => {
@@ -77,5 +77,22 @@ describe("deleteKeychainItem", () => {
 
   it("stops rather than loop forever on an item that will not go", async () => {
     await expect(deleteKeychainItem("realm-cloud-aws", async () => ({ stdout: "" }))).rejects.toThrow(/Keychain Access/);
+  });
+});
+
+describe("addKeychainItem", () => {
+  it("sends the secret as hex on stdin, never on the command line", async () => {
+    const calls: { args: string[]; input?: string }[] = [];
+    const secret = "{\"private_key\": \"a \\\"b\\\"\"}\nline two";
+    await addKeychainItem("realm-cloud-gcp-acct1", "you@example.com", secret, async (_cmd, args, input) => { calls.push({ args, input }); return { stdout: "" }; });
+    expect(calls).toEqual([{ args: ["-i"], input: `add-generic-password -U -s "realm-cloud-gcp-acct1" -a "you@example.com" -X ${Buffer.from(secret).toString("hex")}\n` }]);
+  });
+
+  it.each(["\n", "\r", "\0", "\x7f"])("refuses a name holding %j and runs no security command", async (bad) => {
+    const calls: string[][] = [];
+    const run: RunFile = async (_cmd, args) => { calls.push(args); return { stdout: "" }; };
+    await expect(addKeychainItem("realm-cloud-gcp-acct1", `stub${bad}delete-keychain`, "s", run)).rejects.toThrow(/control characters/);
+    await expect(addKeychainItem(`realm-cloud-gcp${bad}`, "stub@example.com", "s", run)).rejects.toThrow(/control characters/);
+    expect(calls).toEqual([]);
   });
 });
