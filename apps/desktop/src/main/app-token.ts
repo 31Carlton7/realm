@@ -32,9 +32,10 @@ export const appTokenSha256 = (token: string): string => createHash("sha256").up
 export const sealedTokenPath = (home: string): string => join(home, DAEMON_SEALED_TOKEN_FILE);
 
 /** Seal `token` for the next launch. False when there is no Keychain to seal with: the next launch
- *  then replaces the server rather than reattaching to it. */
-export function sealAppToken(home: string, token: string, safe: SafeStorageLike): boolean {
-  if (!safe.isEncryptionAvailable()) return false;
+ *  then replaces the server rather than reattaching to it. Linux with no keyring counts as none:
+ *  safeStorage reports encryption there, but its `basic_text` key is built into Chromium. */
+export function sealAppToken(home: string, token: string, safe: SafeStorageLike & { getSelectedStorageBackend?(): string }): boolean {
+  if (!safe.isEncryptionAvailable() || safe.getSelectedStorageBackend?.() === "basic_text") return false;
   const target = sealedTokenPath(home);
   const tmp = `${target}.${process.pid}.tmp`;
   // A first launch seals before anything else has made the home.

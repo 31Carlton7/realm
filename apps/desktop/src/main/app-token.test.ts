@@ -37,6 +37,18 @@ describe("the sealed copy of the app's token", () => {
     expect(unsealAppToken(home, state({ appTokenSha256: appTokenSha256(token) }), sealer())).toBe(token);
   });
 
+  it("is not written on Linux's basic_text backend, whose key is built into Chromium", () => {
+    const home = scratch();
+    const basicText = { ...sealer(), getSelectedStorageBackend: () => "basic_text" };
+    expect(sealAppToken(home, mintAppToken(), basicText)).toBe(false);
+    expect(() => statSync(sealedTokenPath(home))).toThrow();
+  });
+
+  it("is written on a Linux keyring backend", () => {
+    const keyring = { ...sealer(), getSelectedStorageBackend: () => "gnome_libsecret" };
+    expect(sealAppToken(scratch(), mintAppToken(), keyring)).toBe(true);
+  });
+
   it("is sealed on a first launch too, before anything has made the home", () => {
     const home = join(scratch(), "Realm");
     const token = mintAppToken();
