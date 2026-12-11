@@ -157,6 +157,53 @@ describe("when the session a space was left on is gone", () => {
   });
 });
 
+describe("a space never left anywhere", () => {
+  /* THE mutant: the old landing, the space's newest session — the task session that ran on its own. */
+  it("opens on its Overview, not its newest session", async () => {
+    const store = await boot(fakeApi(twoSpaces()));
+    await store.getState().selectSpace("s2");
+    expect(store.getState().pageOverlay).toEqual({ kind: "space-page", refId: "s2", spaceId: "s2" });
+    expect(store.getState().activeSpaceId).toBe("s2");
+    expect(focused(store)).toBe("i1");
+  });
+
+  it("a window opened for it lands on its Overview", async () => {
+    const store = await boot({ ...fakeApi(twoSpaces()), boundSpaceId: () => "s2" });
+    expect(store.getState().pageOverlay).toEqual({ kind: "space-page", refId: "s2", spaceId: "s2" });
+    expect(store.getState().activeSpaceId).toBe("s2");
+  });
+});
+
+describe("a deleted space's screen", () => {
+  const stored = (api: FakeApi) => api.data.settings["ui.spaceScreens:p1"] as Record<string, unknown>;
+
+  it("is dropped the next time the map is saved", async () => {
+    const api = fakeApi(twoSpaces());
+    const store = await boot(api);
+    await leaveReleaseOnCaptain(store);
+    await settle();
+    expect(stored(api)).toHaveProperty("s2");
+    await store.getState().deleteSpace("s2");
+    store.getState().openSettingsPage();
+    await settle();
+    expect(stored(api)).not.toHaveProperty("s2");
+    expect(stored(api)).toHaveProperty("s1");
+  });
+
+  /* THE mutant: the stored map merged back in at boot and written out again whole. */
+  it("stored before a relaunch, is not written back after it", async () => {
+    const data = twoSpaces();
+    data.settings = { "ui.spaceScreens:p1": { gone: { itemId: "x", page: null } } };
+    const api = fakeApi(data);
+    const store = await boot(api);
+    await store.getState().selectSpace("s2");
+    await store.getState().openItem("cap");
+    await settle();
+    expect(stored(api)).toHaveProperty("s2");
+    expect(stored(api)).not.toHaveProperty("gone");
+  });
+});
+
 describe("parseSpaceScreens", () => {
   it("keeps what this build can put back and drops the rest", () => {
     expect(parseSpaceScreens({

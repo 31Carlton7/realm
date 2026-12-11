@@ -105,6 +105,8 @@ describe("the rail", () => {
       fireEvent.click(library());
       await waitFor(() => expect(store.getState().pageOverlay).toBeNull());
       expect(home()).toHaveAttribute("aria-current", "page");
+      // Left on a session of s2 once, so going back to s2 lands on it, not its Overview.
+      await act(async () => { await store.getState().openItem("i-b"); await store.getState().selectSpace("s1"); });
       await act(async () => { await store.getState().selectSpace("s2"); });
       expect(store.getState().activeSpaceId).toBe("s2");
       expect(store.getState().pageOverlay).toBeNull();

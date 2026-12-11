@@ -54,6 +54,7 @@ on:
           - settings-set-live.mjs
           - sidebar-subagents-cap-live.mjs
           - smooth-pills-live.mjs
+          - space-first-visit-live.mjs
           - space-pages-flat-live.mjs
           - space-team-icons-live.mjs
           - subagent-tables-live.mjs

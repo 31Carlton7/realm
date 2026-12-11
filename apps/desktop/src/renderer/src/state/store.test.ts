@@ -108,7 +108,7 @@ describe("app store", () => {
     await b.getState().boot(); expect(b.getState().themePref).toBe("system");
   });
 
-  it("selectSpace opens the space's most recent session in the main view, in the focused pane's place", async () => {
+  it("selectSpace opens a space the window has not been in on its Overview, and its session left there after", async () => {
     const store = createAppStore(fakeApi({
       spaces: [space("s1", "p1", "Versed", { layout: leaf("L1", "a") }), space("s2", "p1", "Homework")],
       items: { s1: [item("a", "s1", { kind: "session", refId: "sa" })],
@@ -117,13 +117,17 @@ describe("app store", () => {
     }));
     await store.getState().boot();
     await store.getState().selectSpace("s2");
-    expect(allItems(store.getState().layout!)).toEqual(["new"]);
-    expect(itemIdOfLeaf(store.getState().layout, store.getState().focusedLeafId)).toBe("new");
+    // Not "new", the session that moved last: nobody chose it.
+    expect(store.getState().pageOverlay).toEqual({ kind: "space-page", refId: "s2", spaceId: "s2" });
+    expect(allItems(store.getState().layout!)).toEqual(["a"]);
     expect(store.getState().activeSpaceId).toBe("s2");
-    expect(store.getState().pageOverlay).toBeNull();
+    await store.getState().openItem("old");
     // Going back is the same gesture, and the session left on screen comes back to it.
     await store.getState().selectSpace("s1");
     expect(allItems(store.getState().layout!)).toEqual(["a"]);
+    await store.getState().selectSpace("s2");
+    expect(allItems(store.getState().layout!)).toEqual(["old"]);
+    expect(store.getState().pageOverlay).toBeNull();
   });
 
   it("selectSpace on a space with no session shows its Overview, which makes it current", async () => {
@@ -1139,6 +1143,7 @@ describe("app store", () => {
       expect(store.getState().view!.sidePanes).toEqual({ i2: { tabs: ["w2", "gone"], itemId: "w2" } });
       // Read, its session opens with the tab it kept, and the one that is gone is dropped.
       await store.getState().selectSpace("s2");
+      await store.getState().openItem("i2");
       expect(allItems(store.getState().layout!).sort()).toEqual(["i2", "w2"]);
     });
 
