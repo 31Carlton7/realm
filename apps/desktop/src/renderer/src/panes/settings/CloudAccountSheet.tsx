@@ -39,7 +39,9 @@ export function CloudAccountSheet({ provider, onClose, onConfirm }: {
         <p className="confirm-line">
           {method === "browser"
             ? `${CLI[provider]} opens your browser to sign in. Realm keeps the sign-in in a folder of its own, apart from yours.`
-            : "Realm keeps the key in your Keychain and hands it to the CLI only for its own calls."}
+            : provider === "gcp"
+              ? "Realm keeps the key in your Keychain. gcloud keeps a copy in a folder of Realm's own, apart from yours."
+              : "Realm keeps the key in your Keychain and hands it to the CLI only for its own calls."}
         </p>
         {BROWSER[provider] && (
           <div className="field"><span>Sign in with</span>

@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import {
   CLI_CLOUD_ACCOUNT, CloudStoredAccountSchema, newId,
   type CloudAccountAdd, type CloudStatus, type CloudStoredAccount,
 } from "@realm/contracts";
+import { z } from "zod";
 import { CtlError } from "../ctl/errors";
 import { addKeychainItem, cloudAccountKeychainService, deleteKeychainItem, hasKeychainItem, readKeychainItem, runFile, type RunFile } from "../cloud-spend/keychain";
 import { awsAccount, awsIn, AwsProvider, type Aws } from "./aws";
@@ -21,6 +22,20 @@ type Settings = { get(key: string): unknown; set(key: string, value: unknown): v
 
 /** A browser sign-in the user never finishes is given up on after this long. */
 const LOGIN_TIMEOUT_MS = 6 * 60_000;
+
+/** What an AWS access key id or a Blaxel workspace may be spelled with. */
+const KEY_ID = /^[\w.@-]+$/;
+
+const ServiceAccountKeySchema = z.object({ type: z.literal("service_account"), client_email: z.string().email(), project_id: z.string().optional() });
+type ServiceAccountKey = z.infer<typeof ServiceAccountKeySchema>;
+
+function serviceAccountKey(secret: string): ServiceAccountKey {
+  let json: unknown;
+  try { json = JSON.parse(secret); } catch { json = null; }
+  const key = ServiceAccountKeySchema.safeParse(json);
+  if (!key.success) throw new CtlError("CLOUD_ACCOUNT_KEY", "That is not a service account's JSON key");
+  return key.data;
+}
 
 /** Runs a CLI's browser sign-in to the end. It opens the browser itself and returns once the user
  *  finishes there. */
@@ -98,15 +113,32 @@ export class CloudAccounts {
     this.d.settings.set(CLOUD_DEFAULT_ACCOUNTS_KEY, { ...(saved && typeof saved === "object" ? saved : {}), [provider]: id });
   }
 
+  /** Throws for an id that would put the folder anywhere but directly under `cloud-accounts`, since
+   *  Remove deletes it whole. */
   dir(id: string): string {
-    return join(this.d.home, "cloud-accounts", id);
+    const root = resolve(this.d.home, "cloud-accounts");
+    const dir = resolve(root, id);
+    if (dirname(dir) !== root) throw new CtlError("CLOUD_ACCOUNT_UNKNOWN", `No account ${id} is stored`);
+    return dir;
+  }
+
+  /** gcloud and bl keep their credentials in here, so only the user may open it. */
+  private privateDir(id: string): string {
+    const dir = this.dir(id);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    chmodSync(dir, 0o700);
+    return dir;
   }
 
   /** What the account lays over the environment of each CLI call. */
   async env(account: CloudStoredAccount): Promise<CliEnv> {
-    const dir = this.dir(account.id);
+    const dir = this.privateDir(account.id);
     if (account.provider === "gcp") {
-      return { CLOUDSDK_CONFIG: join(dir, "gcloud"), CLOUDSDK_CORE_ACCOUNT: undefined, CLOUDSDK_CORE_PROJECT: undefined, CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: undefined, GOOGLE_APPLICATION_CREDENTIALS: undefined };
+      return {
+        CLOUDSDK_CONFIG: join(dir, "gcloud"), CLOUDSDK_CORE_ACCOUNT: undefined, CLOUDSDK_CORE_PROJECT: undefined, CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: undefined, GOOGLE_APPLICATION_CREDENTIALS: undefined,
+        CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT: undefined, CLOUDSDK_PROXY_TYPE: undefined, CLOUDSDK_PROXY_ADDRESS: undefined, CLOUDSDK_PROXY_PORT: undefined,
+        CLOUDSDK_PROXY_RDNS: undefined, CLOUDSDK_PROXY_USERNAME: undefined, CLOUDSDK_PROXY_PASSWORD: undefined,
+      };
     }
     if (account.provider === "aws") {
       const item = await this.secret(account);
@@ -139,10 +171,15 @@ export class CloudAccounts {
   async add(input: CloudAccountAdd): Promise<CloudStoredAccount> {
     if (input.method === "browser" && input.provider === "aws") throw new CtlError("CLOUD_ACCOUNT_METHOD", "Add an AWS account with an access key");
     if (input.method === "key" && (!input.secret || (input.provider !== "gcp" && !input.keyId))) throw new CtlError("CLOUD_ACCOUNT_KEY", "The key is missing");
+    // Checked before anything is made: the key id and the email go into a `security -i` command.
+    const serviceAccount = input.method === "key" && input.provider === "gcp" ? serviceAccountKey(input.secret!) : null;
+    if (input.method === "key" && input.provider !== "gcp" && !KEY_ID.test(input.keyId!)) {
+      throw new CtlError("CLOUD_ACCOUNT_KEY", `The ${input.provider === "aws" ? "access key ID" : "workspace"} can only hold letters, numbers, and _ . @ -`);
+    }
     const draft: CloudStoredAccount = { id: newId(), provider: input.provider, name: "", method: input.method, project: input.project ?? null, addedAt: this.clock() };
-    mkdirSync(this.dir(draft.id), { recursive: true, mode: 0o700 });
+    this.privateDir(draft.id);
     try {
-      const account = input.method === "browser" ? await this.signInWithBrowser(draft) : await this.signInWithKey(draft, input.keyId ?? "", input.secret!);
+      const account = input.method === "browser" ? await this.signInWithBrowser(draft) : await this.signInWithKey(draft, input.keyId ?? "", input.secret!, serviceAccount);
       if (this.list().some((a) => a.provider === account.provider && a.name === account.name)) {
         throw new CtlError("CLOUD_ACCOUNT_EXISTS", `Realm already stores ${account.name}`);
       }
@@ -197,14 +234,12 @@ export class CloudAccounts {
     return { ...draft, name };
   }
 
-  private async signInWithKey(draft: CloudStoredAccount, keyId: string, secret: string): Promise<CloudStoredAccount> {
-    if (draft.provider === "gcp") {
-      let key: { type?: string; client_email?: string; project_id?: string };
-      try { key = JSON.parse(secret); } catch { key = {}; }
-      if (key.type !== "service_account" || !key.client_email) throw new CtlError("CLOUD_ACCOUNT_KEY", "That is not a service account's JSON key");
-      const account = { ...draft, name: key.client_email, project: draft.project ?? key.project_id ?? null };
-      await this.storeSecret(account, key.client_email, secret);
-      // gcloud reads a key only from a file: it is there only while gcloud takes it in.
+  private async signInWithKey(draft: CloudStoredAccount, keyId: string, secret: string, serviceAccount: ServiceAccountKey | null): Promise<CloudStoredAccount> {
+    if (serviceAccount) {
+      const account = { ...draft, name: serviceAccount.client_email, project: draft.project ?? serviceAccount.project_id ?? null };
+      await this.storeSecret(account, serviceAccount.client_email, secret);
+      // gcloud reads a key only from a file, which is deleted afterwards. It copies the key into the
+      // credentials database in the account's folder, where it stays until the account is removed.
       const file = join(this.dir(draft.id), "key.json");
       writeFileSync(file, secret, { mode: 0o600 });
       try {

@@ -68,9 +68,11 @@ export async function hasKeychainItem(service: string, run: RunFile = runFile): 
 /**
  * Adds the item, or replaces the one already under `service`. The command goes to `security -i` on
  * stdin with the secret as hex, so the secret is never on a command line another process can read.
+ * `security -i` runs one command per line, so a name holding a newline is refused.
  */
 export async function addKeychainItem(service: string, account: string, secret: string, run: RunFile = runFile): Promise<void> {
   if (process.platform !== "darwin" && run === runFile) throw new Error("Realm keeps cloud keys in the macOS Keychain");
+  if ([service, account].some((s) => /[\x00-\x1f\x7f]/.test(s))) throw new Error("A Keychain item's name cannot hold control characters");
   const quote = (s: string) => `"${s.replace(/["\\]/g, "\\$&")}"`;
   const hex = Buffer.from(secret, "utf8").toString("hex");
   await run("/usr/bin/security", ["-i"], `add-generic-password -U -s ${quote(service)} -a ${quote(account)} -X ${hex}\n`);

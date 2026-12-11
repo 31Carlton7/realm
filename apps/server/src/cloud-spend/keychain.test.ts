@@ -87,4 +87,12 @@ describe("addKeychainItem", () => {
     await addKeychainItem("realm-cloud-gcp-acct1", "you@example.com", secret, async (_cmd, args, input) => { calls.push({ args, input }); return { stdout: "" }; });
     expect(calls).toEqual([{ args: ["-i"], input: `add-generic-password -U -s "realm-cloud-gcp-acct1" -a "you@example.com" -X ${Buffer.from(secret).toString("hex")}\n` }]);
   });
+
+  it.each(["\n", "\r", "\0", "\x7f"])("refuses a name holding %j and runs no security command", async (bad) => {
+    const calls: string[][] = [];
+    const run: RunFile = async (_cmd, args) => { calls.push(args); return { stdout: "" }; };
+    await expect(addKeychainItem("realm-cloud-gcp-acct1", `stub${bad}delete-keychain`, "s", run)).rejects.toThrow(/control characters/);
+    await expect(addKeychainItem(`realm-cloud-gcp${bad}`, "stub@example.com", "s", run)).rejects.toThrow(/control characters/);
+    expect(calls).toEqual([]);
+  });
 });

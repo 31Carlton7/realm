@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { CloudStoredAccountSchema, newId } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openDatabase } from "../db/database";
@@ -47,6 +48,8 @@ function setup(opts: { awsAccount?: string | null } = {}) {
   const db = openDatabase(join(home, "realm.db"));
   const settings = new SettingsStore(db);
   const keys = keychain();
+  const securityCalls: string[][] = [];
+  const security: RunFile = (cmd, args, input) => { securityCalls.push(args); return keys.run(cmd, args, input); };
   const calls: Call[] = [];
   const record = (cli: string) => (envOf: CliEnvOf) => async (args: string[]) => {
     const env = cliEnv(await envOf(), { HOME: "/Users/someone", AWS_PROFILE: "mine", GOOGLE_APPLICATION_CREDENTIALS: "/Users/someone/key.json" });
@@ -76,7 +79,7 @@ function setup(opts: { awsAccount?: string | null } = {}) {
     blaxelCalls.push(`${init.method} ${url.replace(/^https:\/\/[^/]+\/v0/, "")} ${(init.headers as Record<string, string>).authorization ?? ""}`);
     return new Response(JSON.stringify(url.endsWith("/previews") ? { spec: { url: "https://h.preview.bl.run" } } : {}), { status: 200 });
   }) as typeof fetch;
-  const accounts = new CloudAccounts({ home, settings, keychain: keys.run, login, gcloudIn, awsIn, http, clock: () => 7 });
+  const accounts = new CloudAccounts({ home, settings, keychain: security, login, gcloudIn, awsIn, http, clock: () => 7 });
 
   const cliCalls: string[] = [];
   const cliGcloud: Gcloud = async (args) => {
@@ -98,7 +101,7 @@ function setup(opts: { awsAccount?: string | null } = {}) {
       return a ? accounts.provider(a) : undefined;
     })),
   });
-  return { home, accounts, keys, calls, logins, cloud, cliCalls, blaxelCalls, store };
+  return { home, accounts, keys, securityCalls, calls, logins, cloud, cliCalls, blaxelCalls, store };
 }
 
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -147,6 +150,48 @@ describe("CloudAccounts", () => {
     expect(logins[1]!.env.HOME).toBe(join(home, "cloud-accounts", blaxel.id));
     expect(calls.map((c) => c.env.CLOUDSDK_CONFIG)).toEqual([join(home, "cloud-accounts", google.id, "gcloud")]);
     expect([google.name, google.project, blaxel.name]).toEqual(["you@example.com", "stub-project", "stub-workspace"]);
+  });
+
+  it.each([
+    ["a service account's email", { provider: "gcp", method: "key", secret: JSON.stringify({ type: "service_account", client_email: "stub@example.com\ndelete-keychain stub" }) }],
+    ["a service account's email that is not an email", { provider: "gcp", method: "key", secret: JSON.stringify({ type: "service_account", client_email: "stub" }) }],
+    ["an access key id", { provider: "aws", method: "key", keyId: "AKIASTUB\ndelete-keychain stub", secret: "s" }],
+    ["a Blaxel workspace", { provider: "blaxel", method: "key", keyId: "stub-workspace\ndelete-keychain stub", secret: "s" }],
+  ] as const)("refuses %s with a line of its own before any security command runs", async (_what, input) => {
+    const { accounts, securityCalls, calls } = setup();
+    await expect(accounts.add(input)).rejects.toMatchObject({ code: "CLOUD_ACCOUNT_KEY" });
+    expect([securityCalls, calls, accounts.list()]).toEqual([[], [], []]);
+  });
+
+  it("reads no stored record whose id is not one Realm makes, so no folder outside its own is deleted", () => {
+    const record = { id: newId(), provider: "blaxel", name: "stub-workspace", method: "key", addedAt: 7 };
+    expect(CloudStoredAccountSchema.safeParse(record).success).toBe(true);
+    for (const id of ["../..", ".", "a/b", record.id.toLowerCase(), `${record.id}\n`]) {
+      expect(CloudStoredAccountSchema.safeParse({ ...record, id }).success).toBe(false);
+    }
+  });
+
+  it("names no folder outside cloud-accounts", () => {
+    const { accounts, home } = setup();
+    for (const id of ["../..", "..", ".", "", "a/b", "/tmp"]) expect(() => accounts.dir(id)).toThrow(/is stored/);
+    expect(accounts.dir("stub")).toBe(join(home, "cloud-accounts", "stub"));
+  });
+
+  it("keeps the account's folder, where gcloud copies the key, to the user alone", async () => {
+    const { accounts } = setup();
+    const account = await accounts.add({ provider: "gcp", method: "key", secret: SA_KEY });
+    const mode = () => statSync(accounts.dir(account.id)).mode & 0o777;
+    expect(mode()).toBe(0o700);
+    chmodSync(accounts.dir(account.id), 0o755);
+    await accounts.env(account);
+    expect(mode()).toBe(0o700);
+  });
+
+  it("takes the user's impersonation and proxy settings out of a Google account's calls", async () => {
+    const { accounts } = setup();
+    const account = await accounts.add({ provider: "gcp", method: "browser" });
+    const theirs = Object.fromEntries(["AUTH_IMPERSONATE_SERVICE_ACCOUNT", "PROXY_TYPE", "PROXY_ADDRESS", "PROXY_PORT", "PROXY_RDNS", "PROXY_USERNAME", "PROXY_PASSWORD"].map((k) => [`CLOUDSDK_${k}`, "mine"]));
+    expect(Object.values(cliEnv(await accounts.env(account), theirs))).not.toContain("mine");
   });
 
   it("refuses a second copy of an account it already stores, and deletes what the copy made", async () => {
@@ -234,6 +279,18 @@ describe("CloudService with stored accounts", () => {
     store.delete(host!.id);
     const after = await cloud.removeAccount(account.id);
     expect([after.accounts, after.disconnectedAccounts, keys.items.size]).toEqual([[], [], 0]);
+  });
+
+  it("refuses to remove an account while a machine is being added on it, and lets go when the add fails", async () => {
+    const { cloud, accounts } = setup();
+    const account = await accounts.add({ provider: "blaxel", method: "key", keyId: "stub-workspace", secret: "stub-key" });
+    let fail!: (e: Error) => void;
+    vi.spyOn(accounts.provider(account), "connect").mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+    const adding = cloud.add("blaxel", null, undefined, account.id);
+    await expect(cloud.removeAccount(account.id)).rejects.toMatchObject({ code: "CLOUD_ACCOUNT_IN_USE", message: "Wait for the machine being added on stub-workspace to finish." });
+    fail(new Error("no capacity"));
+    await expect(adding).rejects.toThrow("no capacity");
+    expect((await cloud.removeAccount(account.id)).accounts).toEqual([]);
   });
 
   it("adds no AWS account without REALM_AWS_HOSTS=1", async () => {

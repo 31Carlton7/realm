@@ -25,6 +25,9 @@ export function disconnectedError(provider: Provider, account: string): CtlError
  * and project are the user's picks from what gcloud lists; Realm keeps only those two names.
  */
 export class CloudService {
+  /** Machines being added on each stored account right now. */
+  private adding = new Map<string, number>();
+
   constructor(private d: {
     gcloud: Gcloud; aws: Aws; settings: SettingsStore; hosts: CloudHostService;
     gcp: GcpProvider; ec2: AwsProvider; blaxel: BlaxelProvider; blaxelWorkspace: () => string | null;
@@ -102,6 +105,8 @@ export class CloudService {
   async removeAccount(id: string): Promise<CloudStatus> {
     const account = this.accounts().get(id);
     if (!account) throw new CtlError("CLOUD_ACCOUNT_UNKNOWN", `No account ${id} is stored`);
+    // An add has no row until it has connected, so the count below would miss it.
+    if (this.adding.has(id)) throw new CtlError("CLOUD_ACCOUNT_IN_USE", `Wait for the machine being added on ${account.name} to finish.`);
     const machines = this.d.hosts.countOn(id);
     if (machines > 0) throw new CtlError("CLOUD_ACCOUNT_IN_USE", `Remove the ${machines === 1 ? "machine" : `${machines} machines`} on ${account.name} first.`);
     await this.accounts().remove(id);
@@ -128,7 +133,14 @@ export class CloudService {
     if (on !== CLI_CLOUD_ACCOUNT) {
       const stored = this.stored(provider, on);
       if (this.d.disconnected.has(provider, stored.name, stored.id)) throw disconnectedError(provider, stored.name);
-      await this.d.hosts.add(provider, spaceId, spec, stored.name, stored.id);
+      this.adding.set(stored.id, (this.adding.get(stored.id) ?? 0) + 1);
+      try {
+        await this.d.hosts.add(provider, spaceId, spec, stored.name, stored.id);
+      } finally {
+        const left = this.adding.get(stored.id)! - 1;
+        if (left === 0) this.adding.delete(stored.id);
+        else this.adding.set(stored.id, left);
+      }
       return this.status();
     }
     const account = await this.signedIn(provider);

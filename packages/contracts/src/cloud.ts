@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IdSchema } from "./ids";
 
 /**
  * Cloud sessions: a session that runs on a machine Realm made on the user's own cloud account, where
@@ -234,7 +235,8 @@ export const CLI_CLOUD_ACCOUNT = "cli";
  * workspace. `project` is the Google Cloud project its machines go in.
  */
 export const CloudStoredAccountSchema = z.object({
-  id: z.string().min(1),
+  /** Names the account's folder, and any RPC client can write the setting it is read from. */
+  id: IdSchema,
   provider: z.enum(["gcp", "aws", "blaxel"]),
   name: z.string().min(1),
   method: z.enum(["browser", "key"]),
