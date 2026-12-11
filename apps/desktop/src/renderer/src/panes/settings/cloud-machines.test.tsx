@@ -369,7 +369,20 @@ describe("Settings ▸ Devices ▸ Cloud machines with accounts Realm stores", (
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Add sandbox/ }));
     await machines().findByText("realm-host2");
     expect(machines().getByRole("listitem", { name: "Machines on stub-workspace" })).toBeInTheDocument();
+    expect(machines().getByRole("listitem", { name: "Machines on your-team (bl)" })).toBeInTheDocument();
+  });
+
+  it("tells a stored account's machines from the CLI sign-in's when both have the same name", async () => {
+    const base = fakeApi().data.cloud;
+    await devices({ cloud: { ...base, accounts: [stored({ name: "your-team" })] } });
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox on your-team" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Add sandbox/ }));
+    await machines().findByText("realm-host1");
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Add sandbox/ }));
+    await machines().findByText("realm-host2");
     expect(machines().getByRole("listitem", { name: "Machines on your-team" })).toBeInTheDocument();
+    expect(machines().getByRole("listitem", { name: "Machines on your-team (bl)" })).toBeInTheDocument();
   });
 
   it("disconnects and removes a stored account through their confirms", async () => {

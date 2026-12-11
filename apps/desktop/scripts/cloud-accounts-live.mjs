@@ -210,7 +210,7 @@ try {
     await evalIn(`document.querySelector('input[name="settings-page-tab"][value="devices"]').click()`);
     await until(() => evalIn(`!!${MACHINES} && ${MACHINES}.textContent.includes("stub-sandbox-2")`), 20_000, "the machines");
     check("the machines are listed under the account each was made on",
-      await evalIn(`!!${MACHINES}.querySelector('[aria-label="Machines on stub-workspace"]') && !!${MACHINES}.querySelector('[aria-label="Machines on your-team"]')`));
+      await evalIn(`!!${MACHINES}.querySelector('[aria-label="Machines on stub-workspace"]') && !!${MACHINES}.querySelector('[aria-label="Machines on your-team (bl)"]')`));
     check("the default picker names the stored account", await evalIn(`document.querySelector('select[aria-label="Default Blaxel account"]')?.value === ${js(blaxelAccount.id)}`));
     await shootBoth("devices-after");
 

@@ -200,8 +200,10 @@ export function CloudMachinesSection() {
   /** The machines by the account they were made on, in the order each account first appears. */
   const groups = new Map<string, { label: string; provider: CloudProviderId; hosts: CloudHost[] }>();
   for (const h of cloud.hosts) {
-    const label = hostAccountLabel(cloud, h);
-    const key = `${h.provider}:${h.accountId ?? `cli:${label}`}`;
+    const name = hostAccountLabel(cloud, h);
+    // A stored account can share its name with the CLI sign-in, so the CLI's heading says whose it is.
+    const label = h.accountId === null && h.provider !== "azure" ? `${name} (${CLI[h.provider]})` : name;
+    const key = `${h.provider}:${h.accountId ?? `cli:${name}`}`;
     const group = groups.get(key) ?? { label, provider: h.provider, hosts: [] };
     group.hosts.push(h);
     groups.set(key, group);
