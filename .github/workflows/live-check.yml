@@ -50,6 +50,7 @@ on:
           - notify-done-live.mjs
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
+          - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
           - picker-signin-live.mjs
           - schedule-mode-live.mjs

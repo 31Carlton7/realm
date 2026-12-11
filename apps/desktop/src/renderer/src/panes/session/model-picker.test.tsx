@@ -53,8 +53,8 @@ describe("the current choice", () => {
     // The vendor's word is the heading's and the mark's; the row says the model.
     expect(opus.querySelector(".mp-row-name")).toHaveTextContent(/^Opus 5$/);
     expect(opus.getAttribute("title")).toContain(MODEL_NOTES.get(canonicalModelKey("Claude Opus 5"))!);
-    // The strip stays only where a pick needs a setup step.
-    expect(document.querySelector(".mp-about")).toBeNull();
+    // The strip speaks only where a pick needs a setup step.
+    expect(document.querySelector(".mp-about-note")).toBeNull();
   });
 
   it("ticks exactly one row", () => {
@@ -73,7 +73,7 @@ describe("no current choice", () => {
     expect(search()).toHaveFocus();
     expect(active()).toBeNull();
     expect(search()).not.toHaveAttribute("aria-activedescendant");
-    expect(document.querySelector(".mp-about")).toBeNull();
+    expect(document.querySelector(".mp-about-note")).toBeNull();
     expect(picked).toEqual([]);
   });
 
@@ -717,8 +717,22 @@ describe("a harness's setup command", () => {
     expect(writeText).toHaveBeenCalledWith(command);
   });
 
-  it("draws no strip for a harness with no setup command", () => {
+  it("keeps one strip, empty, for every highlight while a listed row needs setup", () => {
     mount();
+    // Opened on the current model, which needs none, with agents listed that aren't installed.
+    const strip = document.querySelector(".mp-about")!;
+    expect(strip).toBeEmptyDOMElement();
+    fireEvent.mouseEnter(option(/^Hermes/));
+    expect(document.querySelector(".mp-about")).toBe(strip);
+    expect(strip.querySelector(".mp-about-note")).not.toBeNull();
+    fireEvent.mouseEnter(option("Claude Opus 5"));
+    expect(document.querySelector(".mp-about")).toBe(strip);
+    expect(strip).toBeEmptyDOMElement();
+  });
+
+  it("draws no strip where no listed row needs setup", () => {
+    mount();
+    fireEvent.change(search(), { target: { value: "Opus 5" } });
     expect(document.querySelector(".mp-about")).toBeNull();
   });
 });
