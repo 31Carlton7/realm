@@ -83,6 +83,9 @@ export function spaceImageFromMediaUrl(url: string): { root: string; path: strin
   try { return { root: decodeURIComponent(root), path: decodeURIComponent(path) }; } catch { return null; }
 }
 
+const isAbsolutePath = (path: string): boolean => /^(\/|\\\\|[a-z]:[\\/])/i.test(path);
+const toSlashes = (path: string): string => path.replace(/\\/g, "/");
+
 /**
  * What an `<img>` in the Documents pane loads for a Markdown image's `src`.
  *
@@ -95,10 +98,10 @@ export function spaceImageFromMediaUrl(url: string): { root: string; path: strin
  * never writes this URL into the file.
  */
 export function documentImageSrc(src: string, documentPath: string, root: string | null): string {
-  if (!root || src === "" || src.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(src) || documentPath.startsWith("/")) return src;
+  if (!root || src === "" || src.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(src) || isAbsolutePath(documentPath)) return src;
   let decoded: string;
-  try { decoded = decodeURIComponent(src.replace(/[?#].*$/, "")); } catch { return src; }
-  const parts = decoded.startsWith("/") ? [] : documentPath.split("/").slice(0, -1);
+  try { decoded = toSlashes(decodeURIComponent(src.replace(/[?#].*$/, ""))); } catch { return src; }
+  const parts = decoded.startsWith("/") ? [] : toSlashes(documentPath).split("/").slice(0, -1);
   for (const part of decoded.split("/")) {
     if (part === "" || part === ".") continue;
     // A climb past the folder stays in the path: main refuses it, where a clamp would show another file.
