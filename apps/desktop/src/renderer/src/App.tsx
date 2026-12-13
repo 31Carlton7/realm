@@ -80,7 +80,9 @@ export function AppShell() {
   // everything that has to agree with it.
   const width = useApp((s) => s.sidebarWidth);
   const firstRun = useApp((s) => s.booted && s.onboardingPending);
-  const readySpace = useApp((s) => !s.onboardingPending && s.onboardingSessionId !== null &&
+  // A page over the panes gets the real shell: its sections take the sidebar's column (page-nav.tsx),
+  // and the setup column has no slot for them (#1111). Putting the page away brings Ready back.
+  const readySpace = useApp((s) => !s.onboardingPending && s.onboardingSessionId !== null && s.pageOverlay === null &&
     s.sessions[s.onboardingSessionId]?.spaceId === s.activeSpaceId
     ? s.spaces.find((space) => space.id === s.activeSpaceId) ?? null : null);
   const onboardingArtActive = useApp((s) => s.onboardingPending || s.onboardingSessionId !== null);
