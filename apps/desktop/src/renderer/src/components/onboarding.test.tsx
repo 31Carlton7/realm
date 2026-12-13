@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent, waitFor, within } from "@testing-librar
 import { AGENT_META, SELECTABLE_AGENT_KINDS, allItems, platformCapabilities, sessionEvent, type SessionImportProgress } from "@realm/contracts";
 import { AppShell, Main } from "../App";
 import { DEFAULT_SPACE_COLOR, Onboarding } from "./Onboarding";
+import { PageNavProvider } from "./page-nav";
 import { StoreContext, SETTING_LAST_AGENT, createAppStore } from "../state/store";
 import { fakeApi, item, space, type FakeData } from "../state/store.test-fakes";
 
@@ -231,6 +232,20 @@ describe("first-run onboarding", () => {
       sessionId: id, seq: 1, ephemeral: false, event: sessionEvent("user_message", { text: "First task", attachments: [] }),
     }));
     expect(screen.queryByRole("list", { name: "Setup progress" })).not.toBeInTheDocument();
+  });
+
+  it("gives Settings its rail when it is opened from Ready, and Ready back when it is put away", async () => {
+    const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady] });
+    const store = createAppStore(api); await store.getState().boot();
+    const { container } = render(<StoreContext.Provider value={store}><PageNavProvider><AppShell /></PageNavProvider></StoreContext.Provider>);
+    toSpace();
+    next(); next(); next();
+    await waitFor(() => expect(setupStep()).toHaveTextContent("Ready"));
+    act(() => store.getState().openSettingsPage("general"));
+    await waitFor(() => expect(container.querySelector(".settings-rail")).toBeInTheDocument());
+    expect(screen.getByRole("radio", { name: "Appearance" })).toBeInTheDocument();
+    act(() => store.getState().closePageOverlay());
+    expect(setupStep()).toHaveTextContent("Ready");
   });
 
   it("focuses the name field and advances with Enter", async () => {
