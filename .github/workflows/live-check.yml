@@ -44,6 +44,7 @@ on:
           - hover-audit-live.mjs
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
+          - markdown-math-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
