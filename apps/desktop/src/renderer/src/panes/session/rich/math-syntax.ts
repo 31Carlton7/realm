@@ -9,10 +9,10 @@ import type { MarkedExtension, TokenizerExtension, Tokens } from "marked";
  *  - the closer is not followed by a digit, so "$5 and $10" does not read as `5 and ` in math;
  *  - the opener is not itself escaped (`\$`) or doubled (`$$`, which is the display tokenizer's).
  *  A `$` that fails any of them is left as the literal character it almost always is. */
-const INLINE_DOLLAR = /^\$(?![\s$])((?:\\[\s\S]|[^$\\])+?)(?<![\s\\])\$(?!\d)/;
-const INLINE_PAREN = /^\\\(([\s\S]+?)\\\)/;
-const BLOCK_DOLLAR = /^\$\$((?:[^$]|\$(?!\$))+?)\$\$(?:\n+|$)/;
-const BLOCK_BRACKET = /^\\\[([\s\S]+?)\\\](?:\n+|$)/;
+export const INLINE_DOLLAR = /^\$(?![\s$])((?:\\[\s\S]|[^$\\])+?)(?<![\s\\])\$(?!\d)/;
+export const INLINE_PAREN = /^\\\(([\s\S]+?)\\\)/;
+export const BLOCK_DOLLAR = /^\$\$((?:[^$]|\$(?!\$))+?)\$\$(?:\n+|$)/;
+export const BLOCK_BRACKET = /^\\\[([\s\S]+?)\\\](?:\n+|$)/;
 
 const blockMath: TokenizerExtension = {
   name: "blockMath",

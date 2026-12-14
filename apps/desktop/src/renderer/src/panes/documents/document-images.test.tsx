@@ -6,6 +6,7 @@ import { DOMParser, DOMSerializer } from "@tiptap/pm/model";
 import { documentImageSrc, spaceImageFromMediaUrl } from "@realm/contracts";
 import { RichTextEditor } from "./RichTextEditor";
 import { DocumentImage, RawBlock, TABLE_EXTENSIONS, parseMarkdown, serializeMarkdown } from "./markdown-model";
+import { MathBlock, MathInline } from "./document-math";
 
 afterEach(() => { cleanup(); });
 
@@ -50,7 +51,7 @@ describe("a picture in a Markdown document", () => {
 
   /* Copy and paste reads the editor's own HTML back, and that HTML carries the resolved URL in `src`. */
   it("comes back from the editor's own HTML with its relative path", () => {
-    const schema = getSchema([StarterKit, DocumentImage.configure({ inline: true, resolveSrc: (s: string) => documentImageSrc(s, "note.md", ROOT) }), ...TABLE_EXTENSIONS, RawBlock]);
+    const schema = getSchema([StarterKit, DocumentImage.configure({ inline: true, resolveSrc: (s: string) => documentImageSrc(s, "note.md", ROOT) }), ...TABLE_EXTENSIONS, RawBlock, MathInline, MathBlock]);
     const doc = parseMarkdown("![x](pic.png)\n", schema);
     const html = DOMSerializer.fromSchema(schema).serializeFragment(doc.content);
     const box = document.createElement("div");
