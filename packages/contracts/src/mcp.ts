@@ -223,6 +223,9 @@ export const McpImportCandidateSchema = z.object({
   disabled: z.boolean(),
   /** Can't be added to this space; a note says why. */
   blocked: z.boolean(),
+  /** Starts unticked although it is on and new: it comes only from a project's config, or something
+   *  that limited it in the other tool doesn't carry over. */
+  askFirst: z.boolean(),
   /** What the import cannot carry over, or why it can't be added, one sentence each. */
   notes: z.array(z.string()),
 });

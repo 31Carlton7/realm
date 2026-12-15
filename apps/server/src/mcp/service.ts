@@ -1,8 +1,9 @@
-import { COMPUTER_PROVIDER_NAME, MACHINE_PROVIDER_NAME, connectorById, MCP_SECRET_STORAGE_NOTE, type ItemScope, type McpImportCandidate, type McpOauthStatus, type McpOauthVia, type McpServer, type McpServerStatus, type McpTransport } from "@realm/contracts";
+import { COMPUTER_PROVIDER_NAME, MACHINE_PROVIDER_NAME, MCP_IMPORT_TOOL_NAMES, connectorById, MCP_SECRET_STORAGE_NOTE, type ItemScope, type McpImportCandidate, type McpOauthStatus, type McpOauthVia, type McpServer, type McpServerStatus, type McpTransport } from "@realm/contracts";
 import { APP_PROVIDER_NAME } from "../app-ui/agent-tools";
 import { freeName, mcpServerKey, previewArgs, previewUrl, previewValue, type FoundMcpServer } from "../import/mcp-servers";
 import { RpcError } from "../store/rows";
 import { liveCheck, type McpTestResult } from "./live-check";
+import { REDACTED } from "./redact";
 import type { SettingsStore } from "../store/settings";
 import type { McpServerInput, McpServerRow, McpServersStore } from "../store/mcp";
 import { readOauthState } from "./oauth";
@@ -435,10 +436,18 @@ export class McpService {
       const name = existingId || f.connectorId ? f.name : freeName(f.name, names);
       names.add(name.toLowerCase());
       const block = existingId ? null : blocked(f);
+      const preview = { command: previewValue(f.command), args: previewArgs(f.args), url: previewUrl(f.url) };
+      const notes = [...f.notes];
+      if (!f.connectorId && [preview.command, ...preview.args, preview.url].some((x) => x.includes(REDACTED))) {
+        notes.push(`Part of what it runs is hidden in case it holds a key. Check it in ${[...new Set(f.sources.map((x) => MCP_IMPORT_TOOL_NAMES[x.tool]))].join(" or ")} before adding it.`);
+      }
+      if (block) notes.push(block);
       return {
-        key: f.key, name, transport: f.transport, command: previewValue(f.command), args: previewArgs(f.args), url: previewUrl(f.url),
+        key: f.key, name, transport: f.transport, ...preview,
         envKeys: Object.keys(f.env).sort(), headerKeys: Object.keys(f.headers).sort(),
-        sources: f.sources, connectorId: f.connectorId, existingId, disabled: f.disabled, notes: block ? [...f.notes, block] : f.notes, blocked: block !== null,
+        sources: f.sources, connectorId: f.connectorId, existingId, disabled: f.disabled, blocked: block !== null,
+        // A project's config arrives with its repository, so what it would run is the user's to tick.
+        askFirst: f.askFirst || f.sources.every((x) => x.project !== null), notes,
       };
     });
   }

@@ -545,11 +545,12 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-import-row .checkbox { flex: none; margin-top: 6px; }
 .cx-import-row .b { flex: 1; min-width: 0; }
 .cx-import-row .n { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
-.cx-import-row .a { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Every line wraps: the row is where someone decides what to run, so none of it is cut short. */
+.cx-import-row .a { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); overflow-wrap: anywhere; }
 /* The command or address in full, wrapped, since the row is where someone decides whether to run it. */
-.cx-import-row .a.run { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); white-space: normal; overflow-wrap: anywhere; }
+.cx-import-row .a.run { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
 /* A warning: orange on its glyph, the sentence in ink. */
-.cx-import-row .a.note { display: flex; gap: 6px; align-items: flex-start; white-space: normal; color: var(--ink); }
+.cx-import-row .a.note { display: flex; gap: 6px; align-items: flex-start; color: var(--ink); }
 .cx-import-row .a.note > svg { flex: none; margin-top: 2px; color: var(--orange); }
 .cx-import-row .state { flex: none; margin-top: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .cx-import-row[data-added] .n { color: var(--ink-2); }

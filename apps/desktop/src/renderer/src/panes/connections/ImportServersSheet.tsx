@@ -1,6 +1,6 @@
 import { MCP_IMPORT_TOOL_NAMES, MCP_SECRET_STORAGE_NOTE, McpImportToolSchema, connectorById, type McpImportCandidate } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { Sheet } from "../../components/Sheet";
 import { useApp } from "../../state/store";
@@ -97,22 +97,23 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
   );
 }
 
-/** The user's own servers that are on where they were found and not here yet. A project's config
- *  comes with its repository, so what it would run is left for the user to tick. */
-const tickedAtFirst = (s: McpImportCandidate) => !s.existingId && !s.disabled && !s.blocked && s.sources.some((x) => x.project === null);
+/** The servers that are on where they were found, not here yet, and need no second look (see
+ *  `askFirst`: a project's own, or one whose limits don't carry over). */
+const tickedAtFirst = (s: McpImportCandidate) => !s.existingId && !s.disabled && !s.blocked && !s.askFirst;
 
 function ImportRow({ s, checked, onToggle }: { s: McpImportCandidate; checked: boolean; onToggle: () => void }) {
   const connector = s.connectorId ? connectorById(s.connectorId) : undefined;
   const name = connector?.name ?? s.name;
   const keys = [...s.envKeys, ...s.headerKeys];
   const locked = s.existingId !== null || s.blocked;
+  const detail = useId();
   return (
     <li>
       <label className="cx-import-row" data-added={locked ? "" : undefined}>
-        <input type="checkbox" className="checkbox" checked={checked} disabled={locked} onChange={onToggle}
+        <input type="checkbox" className="checkbox" checked={checked} disabled={locked} onChange={onToggle} aria-describedby={detail}
           aria-label={s.existingId ? `${name}, already added` : s.blocked ? `${name}, can't be added here` : `Add ${name}`} />
         <ConnectionMark icon={connector?.icon ?? s.name.toLowerCase()} size={28} />
-        <div className="b">
+        <div className="b" id={detail}>
           <div className="n">{name}</div>
           <div className="a">{foundIn(s)}</div>
           {connector ? <div className="a">Signs in to {connector.name} in Realm</div> : <div className="a run">{what(s)}</div>}

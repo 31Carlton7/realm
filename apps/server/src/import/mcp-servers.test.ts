@@ -177,6 +177,9 @@ describe("secrets in the import", () => {
         "mcp-remote", `https://x.example.com/sse?api_key=${SK}`, "--pat", GHP, "--connection-string", `postgresql://u:${PG}@h/db`,
         "--config", `{"apiKey":"${SK}"}`, "--access-token", `-${SHORT}`, "--dsn", SK, "--env", `OTHER=${SK}`, SK, GHP,
         `https://h.example.com/u/${MIXED}/mcp`, `https://h.example.com/k/${SHORT}/mcp`, `https://u:${PG}@h.example.com/mcp`,
+        "-p", "hunter2", "-u", "admin:hunter2", "-H", "Authorization:abcdefgh", "-phunter2", "-eFOO=hunter2", "password:hunter2",
+        "xoxb-123456-123456-abcdef", "sk-proj-abcdef1234", "sbp_0123abcd", "https://h.example.com/mcp/sk-ak-abc/sse",
+        "https://h.example.com/s/abcdefghijklmnopqrstuvwx/mcp",
       ], env: { K: `\${API_KEY:-${DEFAULT}}` } },
     } }),
     ".cursor/mcp.json": json({ mcpServers: { airtable: { command: "other-airtable" } } }),
@@ -185,19 +188,26 @@ describe("secrets in the import", () => {
   it("never puts a value in the preview, only the keys' names", () => {
     const preview = service().mcp.importPreview(findMcpServers(roots, [project]), SPACE);
     const wire = JSON.stringify(preview);
-    for (const secret of [KEY, ARG_KEY, PATH_KEY, PG, GHP, SK, MIXED, SHORT, DEFAULT]) expect(wire).not.toContain(secret);
+    for (const secret of [KEY, ARG_KEY, PATH_KEY, PG, GHP, SK, MIXED, SHORT, DEFAULT, "hunter2", "abcdefgh", "123456", "abcdef1234", "0123abcd", "sk-ak-abc", "abcdefghijklmnopqrstuvwx"]) {
+      expect(wire).not.toContain(secret);
+    }
     expect(preview.find((p) => p.name === "airtable")).toMatchObject({ envKeys: ["AIRTABLE_API_KEY"], args: ["-y", "airtable-mcp", "--api-key", "[redacted]", "--token=[redacted]"] });
-    expect(preview.find((p) => p.name === "exa")).toMatchObject({ headerKeys: ["x-api-key"], url: "https://mcp.exa.ai/mcp" });
-    expect(preview.find((p) => p.name === "zapier")?.url).toBe("https://mcp.zapier.com/api/mcp/s/[redacted]/mcp");
+    expect(preview.find((p) => p.name === "exa")).toMatchObject({ headerKeys: ["x-api-key"], url: "https://mcp.exa.ai/mcp", command: "" });
+    // Nothing of exa's address is hidden but its query, so it carries no "hidden" note.
+    expect(preview.find((p) => p.name === "exa")?.notes).toEqual([]);
+    expect(preview.find((p) => p.name === "zapier")?.url).toBe("https://mcp.zapier.com/api/mcp/[redacted]/[redacted]/mcp");
     const probes = preview.find((p) => p.name === "probes")!;
+    const R = "[redacted]";
     expect(probes.args).toEqual([
-      "postgres://localhost/db", "run", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN=[redacted]", "API_KEY=[redacted]", "-API_KEY=[redacted]",
-      "mcp-remote", "https://x.example.com/sse", "--pat", "[redacted]", "--connection-string", "[redacted]",
-      "--config", "[redacted]", "--access-token", "[redacted]", "--dsn", "[redacted]", "--env", "OTHER=[redacted]", "[redacted]", "[redacted]",
-      "https://h.example.com/u/[redacted]/mcp", "https://h.example.com/k/[redacted]/mcp", "https://h.example.com/mcp",
+      `postgres://localhost/${R}`, "run", "-e", `GITHUB_PERSONAL_ACCESS_TOKEN=${R}`, `API_KEY=${R}`, R,
+      "mcp-remote", "https://x.example.com/sse", "--pat", R, "--connection-string", R,
+      "--config", R, "--access-token", R, "--dsn", R, "--env", `OTHER=${R}`, R, R,
+      `https://h.example.com/${R}/${R}/mcp`, `https://h.example.com/${R}/${R}/mcp`, "https://h.example.com/mcp",
+      "-p", R, "-u", R, "-H", R, R, R, R, R, R, R, `https://h.example.com/mcp/${R}/sse`, `https://h.example.com/${R}/${R}/mcp`,
     ]);
-    // The note names the variable, never its default.
+    // The note names the variable, never its default, and says part of the line is hidden.
     expect(probes.notes.join(" ")).toContain("${API_KEY}");
+    expect(probes.notes.join(" ")).toContain("Part of what it runs is hidden");
   });
 
   it("stores the values on the server, renames a clash, and skips what Realm already has", () => {
@@ -258,45 +268,79 @@ describe("what the other tools say", () => {
   const { roots, project } = fixture({
     ".claude.json": "{}",
     ".cursor/mcp.json": json({ mcpServers: {
-      // GitHub's read-only server is not the full connector.
+      // GitHub's read-only server is not the full connector, by path or by header.
       ghro: { url: "https://api.githubcopilot.com/mcp/readonly" },
+      ghheader: { url: "https://api.githubcopilot.com/mcp/", headers: { "X-MCP-Readonly": "true" } },
       ghsse: { command: "npx", args: ["mcp-remote", "https://mcp.linear.app/sse"] },
+      lfiltered: { command: "npx", args: ["mcp-remote", "https://mcp.linear.app/mcp", "--ignore-tool", "delete*"] },
+      // Only an address once the tool fills in the port; the scan must not fail on it.
+      porty: { url: "http://localhost:${PORT}/mcp" },
+      twin1: { url: "https://u1:p1@twin.example.com/mcp" },
+      twin2: { url: "https://u2:p2@twin.example.com/mcp" },
+      own: { command: "own-server", disabled: true },
     } }),
+    ".codex/config.toml": "[mcp_servers.narrow]\ncommand = \"narrow\"\ndisabled_tools = [\"execute_sql\"]\n[mcp_servers.incwd]\ncommand = \"incwd\"\ncwd = \"/somewhere\"\n",
+    ".gemini/settings.json": json({ mcpServers: { gnarrow: { command: "gnarrow", excludeTools: ["drop"] } } }),
     "proj/.mcp.json": json({ mcpServers: {
-      local: { type: "stdio", command: "./bin/server", args: ["tool.js", ".", "-y", "pkg"] },
+      local: { type: "stdio", command: "./bin/server", args: ["tool.js", ".", "-y", "pkg", "mcp/postgres", "~/notes", "--root=./x", "owner/repo"] },
       declined: { type: "stdio", command: "declined" },
+      declined2: { type: "stdio", command: "declined2" },
       db: { type: "stdio", command: "db-mcp", env: { DATABASE_URL: "postgres://one" } },
+      own: { type: "stdio", command: "own-server" },
     } }),
+    "proj/.claude/settings.local.json": json({ disabledMcpjsonServers: ["declined2"] }),
+    "proj/.vscode/mcp.json": json({ servers: { ws: { type: "stdio", command: "node", args: ["${workspaceFolder}/server.js"] } } }),
     "proj/tool.js": "",
     "other/.mcp.json": json({ mcpServers: { db: { type: "stdio", command: "db-mcp", env: { DATABASE_URL: "postgres://two" } } } }),
   });
   writeFileSync(roots.mcpConfigs[0]!.path, json({
-    mcpServers: { muted: { type: "stdio", command: "muted" } },
+    mcpServers: { muted: { type: "stdio", command: "muted" }, mutedhere: { type: "stdio", command: "mutedhere" } },
     disabledMcpServers: ["muted"],
-    projects: { [project]: { disabledMcpjsonServers: ["declined"] } },
+    // `/mcp` in this project switched off a user-level server.
+    projects: { [project]: { disabledMcpjsonServers: ["declined"], disabledMcpServers: ["mutedhere"] } },
   }));
   const other = join(dirname(project), "other");
   const found = findMcpServers(roots, [project, other]);
   const by = (name: string) => found.find((f) => f.name === name);
 
-  it("maps only a connector's own address or its /sse sibling", () => {
+  it("maps onto a connector only what nothing narrows", () => {
     expect(by("ghro")).toMatchObject({ connectorId: null, url: "https://api.githubcopilot.com/mcp/readonly" });
+    expect(by("ghheader")).toMatchObject({ connectorId: null, headers: { "X-MCP-Readonly": "true" } });
+    expect(by("lfiltered")).toMatchObject({ connectorId: null, transport: "stdio" });
     expect(by("realm-linear")?.connectorId).toBe("linear");
   });
 
-  it("honours what Claude Code switched off or declined", () => {
-    expect(by("muted")?.disabled).toBe(true);
-    expect(by("declined")?.disabled).toBe(true);
-    expect(by("local")?.disabled).toBe(false);
+  it("reads an address that is only one once the tool fills it in, without failing the scan", () => {
+    expect(by("porty")).toMatchObject({ transport: "http" });
+    expect(by("porty")?.notes.join(" ")).toContain("${PORT}");
   });
 
-  it("points a project's relative paths into the project, and says it runs outside it", () => {
-    expect(by("local")).toMatchObject({ command: join(project, "bin/server"), args: [join(project, "tool.js"), project, "-y", "pkg"] });
+  it("honours what Claude Code switched off or declined, wherever it wrote it", () => {
+    expect(by("muted")?.disabled).toBe(true);
+    expect(by("mutedhere")?.disabled).toBe(true);
+    expect(by("declined")?.disabled).toBe(true);
+    expect(by("declined2")?.disabled).toBe(true);
+    expect(by("local")?.disabled).toBe(false);
+    // Off in the user's own copy, on in the project's: off.
+    expect(by("own")?.disabled).toBe(true);
+  });
+
+  it("asks before adding a server whose tool limits or folder don't carry over", () => {
+    for (const name of ["narrow", "gnarrow", "incwd"]) expect(by(name)?.askFirst, name).toBe(true);
+    expect(by("narrow")?.notes.join(" ")).toContain("only some of its tools");
+    expect(by("muted")?.askFirst).toBe(false);
+  });
+
+  it("points a project's relative paths into the project, and leaves what isn't one", () => {
+    expect(by("local")).toMatchObject({ command: join(project, "bin/server"),
+      args: [join(project, "tool.js"), project, "-y", "pkg", "mcp/postgres", "~/notes", `--root=${join(project, "x")}`, "owner/repo"] });
     expect(by("local")?.notes.join(" ")).toContain("Realm starts it outside proj");
+    expect(by("ws")?.args).toEqual([join(project, "server.js")]);
   });
 
   it("keeps one name with two different credentials as two servers", () => {
     expect(found.filter((f) => f.command === "db-mcp").map((f) => f.name)).toEqual(["db", "db-2"]);
+    expect(by("twin1")?.key).not.toBe(by("twin2")?.key);
   });
 });
 
@@ -307,7 +351,8 @@ describe("previewArgs", () => {
   });
 
   it("shows the plain structure of a command line", () => {
-    const plain = ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/Documents", "@playwright/mcp@latest", "--port=3000", "--path", "./src", "es2022", "1.2.3-beta.4"];
+    const plain = ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/Documents", "@playwright/mcp@latest", "--port=3000", "--path", "./src",
+      "run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server", "/Users/me/Library/Application Support/x.json"];
     expect(previewArgs(plain)).toEqual(plain);
   });
 });
