@@ -7,6 +7,7 @@ import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from
 import type { Node as ProseNode, Schema } from "@tiptap/pm/model";
 import { fenceClosed } from "@realm/contracts";
 import { propertiesSpec, readProperties } from "./front-matter";
+import { MathBlock, MathInline, mathPlugin, writeDollarSafeText } from "./document-math";
 
 /**
  * Markdown ⇄ ProseMirror for the docs editor (Plan 17 W2).
@@ -90,18 +91,18 @@ export const TABLE_EXTENSIONS = [
   Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
 ] as const;
 
-export const docSchema: Schema = getSchema([StarterKit, Image.configure({ inline: true }), ...TABLE_EXTENSIONS, RawBlock]);
+export const docSchema: Schema = getSchema([StarterKit, Image.configure({ inline: true }), ...TABLE_EXTENSIONS, RawBlock, MathInline, MathBlock]);
 
 /** GFM-ish: CommonMark plus strikethrough and tables. Tables become rawBlocks — enabling them is what
  *  lets the tokenizer RECOGNISE one, which is precisely what stops it being shredded into paragraphs. */
-const md = MarkdownIt("default", { html: true, linkify: false, typographer: false });
+const md = MarkdownIt("default", { html: true, linkify: false, typographer: false }).use(mathPlugin);
 
 /** Block tokens with a home in the schema. Everything else is preserved verbatim. */
 const HANDLED = new Set([
   "paragraph_open", "paragraph_close", "heading_open", "heading_close",
   "blockquote_open", "blockquote_close", "bullet_list_open", "bullet_list_close",
   "ordered_list_open", "ordered_list_close", "list_item_open", "list_item_close",
-  "code_block", "fence", "hr", "inline", "text",
+  "code_block", "fence", "hr", "inline", "text", "math_block",
   // GFM tables. `thead`/`tbody` are deliberately absent: markdown-it emits them, ProseMirror's table
   // schema has no such node, and the spec below maps them to `ignore` so their children are hoisted
   // straight into the table. Listing them here only keeps `foldUnsupported` from folding the whole
@@ -235,6 +236,8 @@ function buildParser(schema: Schema): MarkdownParser {
       alt: tok.children?.[0]?.content ?? null,
       }) },
       raw_block: { node: "rawBlock", getAttrs: (tok) => ({ source: tok.content }) },
+      math_block: { node: "mathBlock", getAttrs: (tok) => ({ tex: tok.content, source: tok.markup }) },
+      math_inline: { node: "mathInline", getAttrs: (tok) => ({ tex: tok.content, source: tok.markup }) },
       table: { block: "table" },
       // Hoisted away: markdown-it groups rows under thead/tbody, ProseMirror's table holds rows
       // directly, and `ignore` is the spec's own word for "keep the children, drop the wrapper".
@@ -437,10 +440,13 @@ const serializer = new MarkdownSerializer(
       const text = node.text ?? "";
       const task = parent.type.name === "paragraph" && index === 0 ? /^\[[ xX]\](?= |$)/.exec(text) : null;
       if (task) state.write(task[0]);
-      state.text(task ? text.slice(task[0].length) : text);
+      writeDollarSafeText(state, task ? text.slice(task[0].length) : text);
     },
     // Verbatim, by definition: this node exists precisely because the schema cannot re-derive it.
     rawBlock: (state, node) => { state.write(node.attrs.source as string); state.closeBlock(node); },
+    // A formula is written as it was read, delimiters and all (`document-math.ts`).
+    mathInline: (state, node) => state.text(node.attrs.source as string, false),
+    mathBlock: (state, node) => { state.text(node.attrs.source as string, false); state.closeBlock(node); },
     /*
      * GFM tables.
      *
