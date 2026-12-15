@@ -2200,6 +2200,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       await wait("importApply");
       return data.importResult;
     },
+    importRefileScan: async (spaceId) => { calls.push(`importRefileScan:${spaceId}`); return { sessions: [] }; },
+    importRefileApply: async (selection) => { calls.push(`importRefileApply:${selection.sessions.length}`); return { sessions: [], spacesCreated: [] }; },
     gitInfo: async (cwd) => { calls.push(`gitInfo:${cwd}`); await wait(`gitInfo:${cwd}`); return data.gitInfo[cwd] ?? null; },
     diff: async (cwd) => { calls.push(`diff:${cwd}`); await wait(`diff:${cwd}`); return data.diffs[cwd] ?? null; },
     fileDiff: async (cwd, path, staged) => {

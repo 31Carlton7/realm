@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { IMPORT_MEMORY_MARKER_OPEN, IMPORTED_SPACE_NAME } from "@realm/contracts";
+import { IMPORT_MEMORY_MARKER_OPEN, IMPORTED_SPACE_NAME, sessionEvent } from "@realm/contracts";
 import { openDatabase } from "../db/database";
 import { dbPath } from "../paths";
 import { EnvironmentsStore } from "../store/environments";
@@ -88,7 +88,13 @@ function harness(): Harness {
   const events = new SessionEventsStore(db);
   const items = new ItemsStore(db);
   const rpc = { broadcast: () => {} } as unknown as RpcServer;
-  const deps = { home, db, rpc, spaces, profiles, projects, environments, sessions, events, items, settings, memory, roots };
+  // The store half of `SessionService.moveToSpace`, which the server wires in.
+  const moveSession = (id: string, spaceId: string, place?: { checkoutAt: string | null }) => {
+    if (!place) throw new Error("this harness moves only with a place");
+    const env = place.checkoutAt ? environments.ensureAt(spaceId, place.checkoutAt, "checkout") : environments.ensurePrimary(spaceId);
+    sessions.moveToSpace(id, spaceId, env.id, null);
+  };
+  const deps = { home, db, rpc, spaces, profiles, projects, environments, sessions, events, items, settings, memory, roots, moveSession };
   const imports = new ImportService(deps);
   return { home, roots, imports, freshService: () => new ImportService(deps), sessions, events, items, spaces, profiles, projects, environments, memory,
     workProfileId: work.id, realmSpaceId: realm.id, realmProjectRoot };
@@ -305,6 +311,34 @@ describe("ImportService.apply — sessions", () => {
     write(join(h.roots.claude, "projects", "-a", "c2.jsonl"), claudeTranscript("c2", root, 1));
     const later = (await h.imports.scan()).sessions.find((s) => s.providerSessionId === "c2")!;
     expect(later.match).toMatchObject({ spaceId: null, reason: "fallback" });
+  });
+
+  it("finds where a session in Imported ran: from its init event, or from its transcript on disk", async () => {
+    const gone = join(h.home, "deleted-project");
+    write(join(h.roots.claude, "projects", "-a", "c1.jsonl"), claudeTranscript("c1", gone, 2));
+    // An archive from before imports recorded `init`: in the catch-all's own folder, no provider id.
+    const imported = h.spaces.create({ profileId: h.workProfileId, name: "Imported", icon: "folder" });
+    const env = h.environments.ensurePrimary(imported.id);
+    const old = h.sessions.create({ spaceId: imported.id, projectId: null, agentKind: "claude", model: null, effort: null,
+      permissionMode: "default", environmentId: env.id, title: "Old archive", dispatchedBy: { kind: "import", sessionId: null } });
+    h.events.append(old.id, sessionEvent("user_message", { text: "ask 0", attachments: [] }, 1));
+    // Only its first message is looked up: a later one need not open any transcript.
+    h.events.append(old.id, sessionEvent("user_message", { text: "ask 1", attachments: [] }, 2));
+    // Carried on with in Realm once: the agent's own `init` names the folder it was given, the catch-all's.
+    h.events.append(old.id, sessionEvent("init", { providerSessionId: "p", model: "", tools: [], cwd: env.path }, 3));
+    const recent = h.sessions.create({ spaceId: imported.id, projectId: null, agentKind: "codex", model: null, effort: null,
+      permissionMode: "default", environmentId: env.id, title: "Recent", dispatchedBy: { kind: "import", sessionId: null } });
+    h.events.append(recent.id, sessionEvent("init", { providerSessionId: "x", model: "", tools: [], cwd: h.realmProjectRoot }, 1));
+
+    const { sessions } = await h.imports.refileScan(imported.id);
+    expect(sessions.find((s) => s.key === old.id)).toMatchObject({ cwd: gone, found: "transcript", match: { spaceId: null, fallbackProfileId: h.workProfileId } });
+    expect(sessions.find((s) => s.key === recent.id)).toMatchObject({ cwd: h.realmProjectRoot, found: "init", match: { spaceId: h.realmSpaceId } });
+
+    const r = await h.imports.refileApply({ sessions: [{ key: recent.id, spaceId: h.realmSpaceId, newSpace: null }, { key: old.id, spaceId: null, newSpace: null }] });
+    expect(r.sessions.map((s) => s.state)).toEqual(["imported", "skipped"]);
+    expect(h.sessions.get(recent.id)).toMatchObject({ spaceId: h.realmSpaceId, cwd: h.realmProjectRoot });
+    expect(h.events.listAfter(recent.id, 0, 10)).toHaveLength(1);
+    expect(h.sessions.get(old.id)!.spaceId).toBe(imported.id);
   });
 
   it("refuses to make a space in a folder that is not there", async () => {

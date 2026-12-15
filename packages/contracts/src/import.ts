@@ -262,6 +262,36 @@ export type ImportApplyParams = {
   skills?: string[];
 };
 
+/**
+ * An imported session already in a space — the catch-all an import filled — offered to be filed by
+ * its project (`import.refile.scan`). `key` is the session's id.
+ *
+ * Where it ran is read from the best record there is, named in `found`:
+ * - `init`       — the event an import now opens every transcript with, holding the exact path.
+ * - `checkout`   — the checkout the import registered, which it did when the folder was still there.
+ * - `transcript` — the CLI's transcript on disk, found by the session's provider id or, for an
+ *                  archive that has none, by its first message.
+ * Null `cwd` means none of them said, and the session stays where it is.
+ */
+export const ImportRefileCandidateSchema = z.object({
+  key: IdSchema,
+  title: z.string(),
+  agentKind: AgentKindSchema,
+  cwd: z.string().nullable(),
+  cwdExists: z.boolean(),
+  found: z.enum(["init", "checkout", "transcript"]).nullable(),
+  /** The space it sits in. */
+  spaceId: IdSchema,
+  updatedAt: z.number().int(),
+  /** Where it would go: a space that matches its folder, or its catch-all's profile when none does. */
+  match: ImportMatchSchema,
+  project: ImportProjectSchema.nullable(),
+});
+export type ImportRefileCandidate = z.infer<typeof ImportRefileCandidateSchema>;
+
+/** What a client asks `import.refile.apply` to move, in the same shape `import.apply` takes sessions. */
+export type ImportRefileParams = { sessions: { key: string; spaceId?: string | null; profileId?: string | null; newSpace?: ImportNewSpace | null }[] };
+
 /** What `apply` did with one candidate. `skipped` carries the reason in `detail` — a candidate the
  *  user selected but that turned out to be already imported, unreadable, or homeless. */
 export const ImportOutcomeSchema = z.object({
@@ -281,6 +311,9 @@ export const ImportResultSchema = z.object({
   spacesCreated: z.array(z.object({ id: IdSchema, profileId: IdSchema, name: z.string() })),
 });
 export type ImportResult = z.infer<typeof ImportResultSchema>;
+
+export const ImportRefileResultSchema = ImportResultSchema.pick({ sessions: true, spacesCreated: true });
+export type ImportRefileResult = z.infer<typeof ImportRefileResultSchema>;
 
 /**
  * The marker fencing an imported memory index inside a space's Realm memory document.
