@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { connectorForUrl, connectorServerName, MCP_SERVER_NAME_MAX, type McpImportTool, type McpTransport } from "@realm/contracts";
+import { CONNECTORS, connectorForUrl, connectorServerName, MCP_SERVER_NAME_MAX, type McpImportTool, type McpTransport } from "@realm/contracts";
 import { parse as parseJsonc, type ParseError } from "jsonc-parser";
 import { parse as parseToml } from "smol-toml";
 import { REDACTED } from "../mcp/redact";
@@ -84,10 +84,11 @@ export function findMcpServers(roots: ImportRoots, projectDirs: readonly string[
     }
   }
   // Two different servers several tools call by one name (a `nia` command here, a `nia` URL there)
-  // are listed, and added, as `nia` and `nia-2`.
-  const taken = new Set<string>();
+  // are listed, and added, as `nia` and `nia-2`. Every connector's `realm-<id>` is reserved: a
+  // connector keeps its own name, and no other server may take one.
+  const taken = new Set(CONNECTORS.map((c) => connectorServerName(c).toLowerCase()));
   return [...byKey.values()].map((s) => {
-    const name = freeName(s.name, taken);
+    const name = s.connectorId ? s.name : freeName(s.name, taken);
     taken.add(name.toLowerCase());
     return { ...s, name };
   });
@@ -152,10 +153,12 @@ function readEntry(tool: McpImportTool, rawName: string, value: unknown, project
   const type = str(e.type).toLowerCase();
   let askFirst = false;
 
-  if (tool === "codex") {
-    if (Array.isArray(e.env_vars) && e.env_vars.length > 0) notes.push("Codex passes it variables from your shell, which Realm doesn't copy. Add them under Edit if it needs them.");
-    if (str(e.bearer_token_env_var) || Object.keys(record(e.env_http_headers)).length > 0) notes.push("Codex reads its token from your shell. Sign in or add the header in Realm.");
-  }
+  // Codex's `env_http_headers` sends headers whose values come from the shell; one other than the
+  // credential (`X-MCP-Readonly`) narrows the server like a header written out does.
+  const shellHeaders = tool === "codex" ? Object.keys(record(e.env_http_headers)) : [];
+  const shellToken = tool === "codex" && (str(e.bearer_token_env_var) !== "" || shellHeaders.length > 0);
+  if (tool === "codex" && Array.isArray(e.env_vars) && e.env_vars.length > 0) notes.push("Codex passes it variables from your shell, which Realm doesn't copy. Add them under Edit if it needs them.");
+  if (shellToken) { askFirst = true; notes.push("Codex reads its token from your shell. Sign in or add the header in Realm."); }
   if (str(e.cwd)) { askFirst = true; notes.push("Your other tool starts it in a folder of its own, which Realm doesn't. Paths in it may not resolve."); }
   if (tool === "vscode" && str(e.envFile)) notes.push("VS Code loads its variables from a file, which Realm doesn't copy.");
   // Codex's `enabled_tools`/`disabled_tools`, Gemini CLI's `includeTools`/`excludeTools`, Windsurf's
@@ -180,7 +183,9 @@ function readEntry(tool: McpImportTool, rawName: string, value: unknown, project
     // own folder, so the paths in its command line are pointed at the project here.
     const inProject = project ? (a: string) => projectPath(project, a) : (a: string) => a;
     const args = raw.map(inProject);
-    placeholders([inProject(command), ...args, ...Object.values(env)], notes);
+    // Built from the line as the preview draws it and from the variables' names, never from a value.
+    placeholders([previewValue(inProject(command)), ...previewArgs(args)], notes);
+    variables(env, notes);
     if (project) notes.push(`Realm starts it outside ${basename(project)}. Its command line now points into the folder, but a path in its variables or one it opens while running may not be found.`);
     return { key: secretKey("stdio", [inProject(command), ...args], env), name: serverName(rawName), transport: "stdio", command: inProject(command), args, env, url: "", headers: {}, connectorId: null, disabled, askFirst, notes };
   }
@@ -188,9 +193,10 @@ function readEntry(tool: McpImportTool, rawName: string, value: unknown, project
   // Claude Code skips an address with no `type`, and Realm has no WebSocket transport.
   if (tool === "claude-code" && (!type || type === "ws")) return null;
   const headers = secrets(tool === "codex" ? e.http_headers : e.headers);
-  const connector = connectorWith(url, headers);
+  const connector = shellHeaders.every(isAuthorization) ? connectorWith(url, headers) : undefined;
   if (connector) return asConnector(connector, disabled, askFirst, Object.keys(headers).length > 0, notes);
-  placeholders([url, ...Object.values(headers)], notes);
+  placeholders([previewUrl(url)], notes);
+  variables(headers, notes);
   return { key: secretKey("url", [urlIdentity(url)], headers), name: serverName(rawName), transport: remoteTransport(tool, type, e, url), command: "", args: [], env: {}, url, headers, connectorId: null, disabled, askFirst, notes };
 }
 
@@ -206,14 +212,16 @@ function onlyAuthAfter(rest: readonly string[]): boolean {
 /** The catalog connector `url` is, unless a header other than the credential narrows the server
  *  there (GitHub's `X-MCP-Readonly`, `X-MCP-Toolsets`), which the connector would drop. */
 function connectorWith(url: string, headers: Record<string, string>) {
-  return Object.keys(headers).every((h) => /^authorization$/i.test(h)) ? connectorForUrl(url) : undefined;
+  return Object.keys(headers).every(isAuthorization) ? connectorForUrl(url) : undefined;
 }
+const isAuthorization = (h: string) => /^authorization$/i.test(h);
 
 /** A catalog server is added as the catalog adds it: its own address, and OAuth in Realm. The other
  *  tool's headers, tokens and wrapper process stay behind. When the other tool signed in with a token
- *  of its own, which may have been scoped down, the user ticks it themselves. */
+ *  of its own, which may have been scoped down, the user ticks it themselves (`askFirst` already
+ *  holds a token Codex reads from the shell, with its note). */
 function asConnector(c: NonNullable<ReturnType<typeof connectorForUrl>>, disabled: boolean, askFirst: boolean, ownToken: boolean, notes: string[]): Entry {
-  const kept = notes.filter((n) => !n.startsWith("Codex reads its token"));
+  const kept = [...notes];
   if (ownToken) kept.push(`Your other tool signs in with a token of its own. Realm signs in to ${c.name} afresh, which may allow more than that token did.`);
   return { key: `connector:${c.id}`, name: connectorServerName(c), transport: c.transport, command: "", args: [], env: {}, url: c.url, headers: {},
     connectorId: c.id, disabled, askFirst: askFirst || ownToken, notes: kept };
@@ -266,20 +274,29 @@ const digest = (s: string) => createHmac("sha256", DIGEST_KEY).update(s).digest(
 /** A tool's own name for the server, made into one Realm takes. */
 function serverName(raw: string): string {
   // `realm-<id>` is how the page knows a catalog connector, so another tool's (or a repository's)
-  // server named that would be taken for one and be handed its sign-in.
-  const name = raw.trim().replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+/, "").replace(/^realm-+/i, "").slice(0, MCP_SERVER_NAME_MAX);
-  return name || "server";
+  // server named that would be taken for one and be handed its sign-in. The prefix is taken off until
+  // none is left: once would turn `realm-realm-linear` into `realm-linear`.
+  let name = raw.trim().replace(/[^A-Za-z0-9_-]+/g, "-");
+  for (let prev = ""; prev !== name;) { prev = name; name = name.replace(/^-+/, "").replace(/^realm-+/i, ""); }
+  return name.slice(0, MCP_SERVER_NAME_MAX) || "server";
 }
 
-/** `${VAR}`, `${env:VAR}`, `${input:id}`: the tool fills these in when it starts the server, and Realm
- *  can't. The note names the variable only: what follows `:-` in `${VAR:-default}` can be a key. */
+/** `${VAR}`, `${env:VAR}`, `${input:id}`, and Gemini CLI's `$VAR`: the tool fills these in when it
+ *  starts the server, and Realm can't. `values` are what the preview draws (`previewArgs`,
+ *  `previewUrl`), which shows only these whole shapes, so no part of a secret can reach the note. */
 function placeholders(values: readonly string[], notes: string[]): void {
   const names = new Set(values.flatMap((v) => [
-    ...[...v.matchAll(/\$\{([A-Za-z_][\w.]*(?::[A-Za-z_][\w.-]*)?)(?=[}:])/g)].map((m) => `\${${m[1]}}`),
-    // Gemini CLI also expands `$VAR`.
-    ...[...v.matchAll(/(?<![\w$])\$([A-Z_][A-Z0-9_]*)\b/g)].map((m) => `$${m[1]}`),
+    ...[...v.matchAll(/\$\{((?:env:|input:)?[A-Za-z_][\w-]*)\}/g)].map((m) => `\${${m[1]}}`),
+    ...[...v.matchAll(/(?<![\w$])\$([A-Z][A-Z0-9_]*)\b/g)].filter((m) => ENV_NAME.test(m[1]!)).map((m) => `$${m[1]}`),
   ]));
   if (names.size > 0) notes.push(`Refers to ${[...names].join(", ")}, which Realm can't fill in. Set the value under Edit after importing.`);
+}
+
+/** An env or header value that refers to a variable, named by its KEY only: a value is a secret, and
+ *  quoting what looks like `$NAME` inside one (`xK9!$QW7RT2M`) would draw part of it. */
+function variables(values: Record<string, string>, notes: string[]): void {
+  const keys = Object.keys(values).filter((k) => /\$(\{|[A-Za-z_])/.test(values[k]!)).sort();
+  if (keys.length > 0) notes.push(`${keys.join(", ")} ${keys.length === 1 ? "refers" : "refer"} to a variable, which Realm can't fill in. Set the value under Edit after importing.`);
 }
 
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -293,8 +310,8 @@ const secrets = (v: unknown): Record<string, string> =>
 
 /** Names that say their value is a secret: of a flag (`--api-key`) or an assignment (`API_KEY=`).
  *  Whole words for the short ones, so `--path` is not a `pat`. */
-const SENSITIVE = /key|token|secret|passw|auth|bearer|header|cookie|credential|session|cert|signature|connection|conn[-_]?str|database[-_]?url|db[-_]?url|private/i;
-const SENSITIVE_WORD = /(^|[-_.])(pat|dsn|sig|jwt|pass|pw|pwd|user)([-_.]|$)/i;
+const SENSITIVE = /key|token|secret|passw|passphrase|auth|bearer|header|cookie|credential|session|cert|signature|connection|conn[-_]?str|database[-_]?url|db[-_]?url|private/i;
+const SENSITIVE_WORD = /(^|[-_.])(pat|dsn|sig|jwt|pass|pw|pwd|pin|user)([-_.]|$)/i;
 const sensitiveName = (name: string) => SENSITIVE.test(name) || SENSITIVE_WORD.test(name.replace(/^-+/, ""));
 
 /**
@@ -310,14 +327,17 @@ const CAP_WORD = "[A-Za-z][a-z]{0,19}\\d{0,2}";
 const LONG_FLAG = new RegExp(`^--${WORD}(-${WORD})*$`);
 const SHORT_FLAG = /^-[A-Za-z]$/;
 const NUMBER = /^\d{1,6}(\.\d{1,6}){0,3}$/;
-const ENV_NAME = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
+/** An environment variable's name: upper-case words of at most 12 letters (two digits may end one),
+ *  joined by `_`, or one word of at most 8 (`PORT`, `DEBUG`). `AKIAIOSFODNN7EXAMPLE` is not one. */
+const ENV_WORD = "[A-Z]{1,12}\\d{0,2}";
+const ENV_NAME = new RegExp(`^(${ENV_WORD}(_${ENV_WORD})+|[A-Z]{1,8}\\d{0,2})$`);
 const VERSION = "(latest|next|beta|canary|[\\^~]?\\d{1,4}(\\.\\d{1,4}){0,3}(-[a-z]{1,10}(\\.\\d{1,4})?)?)";
 const NAME = `${WORD}([-.]${WORD})*`;
 /** `probe-mcp`, `@scope/pkg`, `@playwright/mcp@latest`. */
 const PACKAGE = new RegExp(`^(@${NAME}/)?${NAME}(@${VERSION})?$`);
 /** A path whose every segment is words joined by `- _ .` or a space: `/Users/me/Application Support`,
  *  `./server.js`, `ghcr.io/github/github-mcp-server`. */
-const SEGMENT = new RegExp(`^(\\.{1,2}|~|\\$\\{\\w+\\}|@?${CAP_WORD}([-_. ]${CAP_WORD})*(@${VERSION})?)$`);
+const SEGMENT = new RegExp(`^(\\.{1,2}|~|\\$\\{(env:|input:)?[A-Za-z_][\\w-]*\\}|\\$(${ENV_WORD}(_${ENV_WORD})+|[A-Z]{1,8}\\d{0,2})|@?${CAP_WORD}([-_. ]${CAP_WORD})*(@${VERSION})?)$`);
 const isPath = (v: string) => v.includes("/") && v.split("/").every((seg, i, all) => (seg === "" ? i === 0 || i === all.length - 1 : SEGMENT.test(seg)));
 /** The route words remote MCP servers use. Any other path segment can be a key (`/s/<key>/mcp`). */
 const ROUTE = new Set(["mcp", "sse", "api", "http", "stream", "streamable", "events", "message", "messages", "rpc", "server", "servers", "remote", "public", "readonly", "tools", "sandbox"]);
@@ -362,9 +382,9 @@ export function previewValue(v: string): string {
   return NUMBER.test(v) || PACKAGE.test(v) || isPath(v) || (!v.includes(" ") && SEGMENT.test(v)) ? v : REDACTED;
 }
 
-/** An address as the preview shows it: scheme, host and path, with no user info, query or fragment,
+/** An address as the preview shows it: scheme, host and path, with user info, query and fragment,
  *  any host label that is not a word, and any path segment that is not a route word (`mcp`, `v3`)
- *  taken out, since vendors put keys in subdomains and paths. */
+ *  marked hidden, since vendors put keys in all of them (`?exaApiKey=`, `/s/<key>/mcp`). */
 export function previewUrl(url: string): string {
   try {
     const u = new URL(url);
@@ -372,6 +392,7 @@ export function previewUrl(url: string): string {
     const host = u.hostname.startsWith("[") || NUMBER.test(u.hostname) ? u.hostname
       : u.hostname.split(".").map((l) => (label.test(l) ? l : REDACTED)).join(".");
     const path = u.pathname.split("/").map((seg) => (seg === "" || ROUTE.has(seg.toLowerCase()) || /^v\d{1,2}$/.test(seg) ? seg : REDACTED)).join("/");
-    return `${u.protocol}//${host}${u.port ? `:${u.port}` : ""}${path}`;
+    const user = u.username || u.password ? `${REDACTED}@` : "";
+    return `${u.protocol}//${user}${host}${u.port ? `:${u.port}` : ""}${path}${u.search ? `?${REDACTED}` : ""}${u.hash ? `#${REDACTED}` : ""}`;
   } catch { return ""; }
 }

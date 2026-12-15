@@ -1,4 +1,4 @@
-import { MCP_IMPORT_TOOL_NAMES, MCP_SECRET_STORAGE_NOTE, McpImportToolSchema, connectorById, type McpImportCandidate } from "@realm/contracts";
+import { MCP_IMPORT_TOOL_NAMES, MCP_SECRET_STORAGE_NOTE, connectorById, type McpImportCandidate } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useId, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
@@ -6,13 +6,11 @@ import { Sheet } from "../../components/Sheet";
 import { useApp } from "../../state/store";
 import { ConnectionMark } from "./ConnectionMark";
 
-const TOOLS = McpImportToolSchema.options.map((t) => MCP_IMPORT_TOOL_NAMES[t]);
-
 /**
  * Import from other tools: the MCP servers Claude Code, Codex, Cursor and the rest are set up with,
  * one row and one checkbox each. A server starts ticked only when it is the user's own (not from a
- * project's config, which arrives with the repository), switched on where it was found, and not in
- * this space yet. Nothing is read until the sheet opens and nothing is written until Add; the other
+ * project's config, which arrives with the repository), switched on where it was found, not in this
+ * space yet, and has nothing the preview hides (see `askFirst`). Nothing is read until the sheet opens and nothing is written until Add; the other
  * tools' files are never changed.
  */
 export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }: {
@@ -28,6 +26,8 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [addTo, setAddTo] = useState(initialAddTo);
   const [busy, setBusy] = useState(false);
+  /** Why each server the last Add left out was left out, shown on its row. */
+  const [leftOut, setLeftOut] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
     let cancelled = false;
@@ -52,9 +52,12 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
     run(async () => {
       try {
         const { skipped } = await importMcpServers(spaceId, [...checked], addTo);
-        const nameOf = (key: string) => found?.find((s) => s.key === key)?.name ?? key;
-        if (skipped.length > 0) toast({ tone: "warning", text: skipped.map((x) => `Left out ${nameOf(x.key)}: ${x.reason}`).join(" ") });
-        onClose();
+        if (skipped.length === 0) { onClose(); return; }
+        // A count and one reason; the sheet stays, read again, with each one's reason on its row.
+        const n = skipped.length;
+        toast({ tone: "warning", text: `Left out ${n === 1 ? "1 server" : `${n} servers`}. ${skipped[0]!.reason}${new Set(skipped.map((x) => x.reason)).size > 1 ? " Each row says why." : ""}` });
+        setLeftOut(new Map(skipped.map((x) => [x.key, x.reason])));
+        setAttempt((a) => a + 1);
       } finally { setBusy(false); }
     });
   };
@@ -90,12 +93,12 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
         </EmptyState>
       )}
       {found !== null && found.length === 0 && (
-        <EmptyState icon="plug-01" title="No servers found">Realm looked in {TOOLS.join(", ")}, and in this space's projects.</EmptyState>
+        <EmptyState icon="plug-01" title="No servers found">Nothing set up in your other tools or this space's projects.</EmptyState>
       )}
       {found !== null && found.length > 0 && <>
         <p className="sheet-lede">Servers set up in your other tools and in this space's projects. Their files are only read.</p>
         <ul className="cx-import" aria-label="Servers in other tools">
-          {found.map((s) => <ImportRow key={s.key} s={s} checked={checked.has(s.key)} onToggle={() => toggle(s.key)} />)}
+          {found.map((s) => <ImportRow key={s.key} s={s} leftOut={leftOut.get(s.key)} checked={checked.has(s.key)} onToggle={() => toggle(s.key)} />)}
         </ul>
         <p className="cx-note">{MCP_SECRET_STORAGE_NOTE}</p>
       </>}
@@ -107,7 +110,7 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
  *  `askFirst`: a project's own, or one whose limits don't carry over). */
 const tickedAtFirst = (s: McpImportCandidate) => !s.existingId && !s.disabled && !s.blocked && !s.askFirst;
 
-function ImportRow({ s, checked, onToggle }: { s: McpImportCandidate; checked: boolean; onToggle: () => void }) {
+function ImportRow({ s, leftOut, checked, onToggle }: { s: McpImportCandidate; leftOut: string | undefined; checked: boolean; onToggle: () => void }) {
   const connector = s.connectorId ? connectorById(s.connectorId) : undefined;
   const name = connector?.name ?? s.name;
   const keys = [...s.envKeys, ...s.headerKeys];
@@ -124,7 +127,7 @@ function ImportRow({ s, checked, onToggle }: { s: McpImportCandidate; checked: b
           <div className="a">{foundIn(s)}</div>
           {connector ? <div className="a">Signs in to {connector.name} in Realm</div> : <div className="a run">{what(s)}</div>}
           {keys.length > 0 && <div className="a">Copies {keys.join(", ")}</div>}
-          {s.notes.map((n) => <div key={n} className="a note"><Icon name="alertCircle" size={14} />{n}</div>)}
+          {[...s.notes, ...(leftOut && !s.existingId && !s.notes.includes(leftOut) ? [`Left out: ${leftOut}`] : [])].map((n) => <div key={n} className="a note"><Icon name="alertCircle" size={14} />{n}</div>)}
         </div>
         {s.existingId ? <span className="state">Added</span> : s.disabled && <span className="state">Off there</span>}
       </label>

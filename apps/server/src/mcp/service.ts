@@ -1,6 +1,6 @@
-import { COMPUTER_PROVIDER_NAME, MACHINE_PROVIDER_NAME, MCP_IMPORT_TOOL_NAMES, connectorById, MCP_SECRET_STORAGE_NOTE, type ItemScope, type McpImportCandidate, type McpOauthStatus, type McpOauthVia, type McpServer, type McpServerStatus, type McpTransport } from "@realm/contracts";
+import { COMPUTER_PROVIDER_NAME, MACHINE_PROVIDER_NAME, MCP_IMPORT_TOOL_NAMES, CONNECTORS, connectorById, connectorServerName, MCP_SECRET_STORAGE_NOTE, type ItemScope, type McpImportCandidate, type McpOauthStatus, type McpOauthVia, type McpServer, type McpServerStatus, type McpTransport } from "@realm/contracts";
 import { APP_PROVIDER_NAME } from "../app-ui/agent-tools";
-import { freeName, mcpServerKey, previewArgs, previewUrl, previewValue, type FoundMcpServer } from "../import/mcp-servers";
+import { freeName, mcpServerKey, previewArgs, previewValue, type FoundMcpServer } from "../import/mcp-servers";
 import { RpcError } from "../store/rows";
 import { liveCheck, type McpTestResult } from "./live-check";
 import { REDACTED } from "./redact";
@@ -433,16 +433,20 @@ export class McpService {
     const plan = this.importPlan(found, spaceId, false);
     return found.map((f, i) => {
       const { existingId, name, blocked } = plan[i]!;
-      const preview = { command: previewValue(f.command), args: previewArgs(f.args), url: previewUrl(f.url) };
+      const preview = { command: previewValue(f.command), args: previewArgs(f.args), url: f.url ? previewValue(f.url) : "" };
       const notes = [...f.notes];
-      if (!f.connectorId && [preview.command, ...preview.args, preview.url].some((x) => x.includes(REDACTED))) {
-        notes.push(`Part of what it runs is hidden in case it holds a key. Check it in ${[...new Set(f.sources.map((x) => MCP_IMPORT_TOOL_NAMES[x.tool]))].join(" or ")} before adding it.`);
+      // What the preview hides is stored as written, and Realm's connection details show a server's
+      // command line and address in full, as they do for one typed in. So a server with something
+      // hidden here starts unticked, and its note says the key will show there.
+      const hidden = !f.connectorId && [preview.command, ...preview.args, preview.url].some((x) => x.includes(REDACTED));
+      if (hidden) {
+        notes.push(`Part of what it runs is hidden here in case it holds a key. Check it in ${[...new Set(f.sources.map((x) => MCP_IMPORT_TOOL_NAMES[x.tool]))].join(" or ")}: once added, it shows in full in Realm's connection details.`);
       }
       if (blocked) notes.push(blocked);
       return {
         key: f.key, name, transport: f.transport, ...preview,
         envKeys: Object.keys(f.env).sort(), headerKeys: Object.keys(f.headers).sort(),
-        sources: f.sources, connectorId: f.connectorId, existingId, disabled: f.disabled, blocked: blocked !== null, askFirst: f.askFirst, notes,
+        sources: f.sources, connectorId: f.connectorId, existingId, disabled: f.disabled, blocked: blocked !== null, askFirst: f.askFirst || hidden, notes,
       };
     });
   }
@@ -488,7 +492,8 @@ export class McpService {
     const siblings = every && profileId ? this.d.scopes!.spaceIdsOf(profileId).filter((s) => s !== spaceId) : [];
     const elsewhere = new Set(rows.filter((r) => siblings.some((s) => this.appliesTo(r.scope, s))).map((r) => mcpServerKey(r)));
     const held = new Set(rows.map((r) => r.name.toLowerCase()));
-    const names = new Set(held);
+    // A connector's `realm-<id>` is its own even before it is added, so nothing else is renamed onto it.
+    const names = new Set([...held, ...CONNECTORS.map((c) => connectorServerName(c).toLowerCase())]);
     return found.map((f) => {
       const existingId = reaching.get(f.key) ?? null;
       const name = existingId || f.connectorId ? f.name : freeName(f.name, names);
