@@ -32,6 +32,9 @@ const check = (name, ok, detail) => {
 
 /* ── The fixture home ─────────────────────────────────────────────────────────────────────── */
 const KEY = "stand-in-key-0123456789";
+/** Stand-ins shaped like the keys people leave on command lines and in addresses. None may be drawn. */
+const FAKES = ["Pw9xQ2fake", "ghp_Fake0a1B2c3D4e5F6g7H8i9J0", "sk-Fake9x2Lq7Rt4Vw1Zp8", "AbCdEfGhIjKlMnOpQrStUvWx", "abc123def456", "sk-default-Secret42"];
+const [PG, GHP, SK, MIXED, SHORT, DEFAULT] = FAKES;
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-mcp-import-"));
 const home = path.join(scratch, "home");
 const project = path.join(home, "Projects", "atlas");
@@ -45,6 +48,11 @@ write(".claude.json", json({ mcpServers: {
 write("Library/Application Support/Claude/claude_desktop_config.json", json({ mcpServers: {
   playwright: { command: "npx", args: ["@playwright/mcp@latest"] },
   filesystem: { command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/Documents"] },
+  "secrets-probe": { command: "npx", env: { K: `\${API_KEY:-${DEFAULT}}` }, args: [
+    "-y", "probe-mcp", `postgres://u:${PG}@localhost/db`, "-e", `GITHUB_PERSONAL_ACCESS_TOKEN=${GHP}`, `API_KEY=${SK}`,
+    "--pat", GHP, "--config", `{"apiKey":"${SK}"}`, "--access-token", `-${SHORT}`, `https://h.example.com/u/${MIXED}/mcp?api_key=${SK}`,
+    `https://h.example.com/k/${SHORT}/mcp`,
+  ] },
 } }));
 write(".codex/config.toml", [
   "[mcp_servers.browserbase]", "command = \"npx\"", "args = [\"@browserbasehq/mcp\"]",
@@ -158,18 +166,20 @@ try {
 
   // The scan itself: what crosses the wire.
   const scan = (await api.call("mcp.import.scan", { spaceId: space.id })).servers;
-  check("the scan finds every tool's servers and the project's", js(scan.map((s) => s.name).sort()) === js(["atlas-db", "browserbase", "deepwiki", "exa", "filesystem", "granola", "memory", "playwright", "realm-linear", "realm-notion", "tavily"]), scan.map((s) => s.name));
-  check("the scan carries no secret value", !js(scan).includes(KEY));
+  check("the scan finds every tool's servers and the project's", js(scan.map((s) => s.name).sort()) === js(["atlas-db", "browserbase", "deepwiki", "exa", "filesystem", "granola", "memory", "playwright", "realm-linear", "realm-notion", "secrets-probe", "tavily"]), scan.map((s) => s.name));
+  check("the scan carries no secret value", [KEY, ...FAKES].every((k) => !js(scan).includes(k)), [KEY, ...FAKES].filter((k) => js(scan).includes(k)));
   check("Linear behind mcp-remote and Notion from Codex map onto their connectors",
     scan.find((s) => s.name === "realm-linear")?.connectorId === "linear" && scan.find((s) => s.name === "realm-notion")?.connectorId === "notion");
 
   await openImport();
   const rows = await evalIn(`[...document.querySelectorAll('.cx-import-row')].map((r) => ({ name: r.querySelector('.n').textContent, checked: r.querySelector('input').checked }))`);
-  check("everything not switched off is ticked", rows.every((r) => r.checked === (r.name !== "memory")), rows);
+  check("the user's own servers that are on start ticked; the project's and the switched-off ones don't", rows.every((r) => r.checked === !["memory", "atlas-db"].includes(r.name)), rows);
+  const drawn = await evalIn(`${DIALOG}.innerText`);
+  check("the sheet draws no secret value", [KEY, ...FAKES].every((k) => !drawn.includes(k)), [KEY, ...FAKES].filter((k) => drawn.includes(k)));
   for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`import-sheet-${theme}`, rect(DIALOG)); }
 
-  // Leave filesystem out, add the rest.
-  await evalIn(`[...document.querySelectorAll('.cx-import-row')].find((r) => r.querySelector('.n').textContent === "filesystem").querySelector('input').click()`);
+  // Leave filesystem and the probe out, take the project's server, add the rest.
+  for (const name of ["filesystem", "secrets-probe", "atlas-db"]) await evalIn(`[...document.querySelectorAll('.cx-import-row')].find((r) => r.querySelector('.n').textContent === ${js(name)}).querySelector('input').click()`);
   await evalIn(`${button(DIALOG, "Add 9 servers")}.click()`);
   await until(() => evalIn(`!${DIALOG}`), 10_000, "the import to finish");
 
@@ -186,7 +196,7 @@ try {
 
   await openImport();
   const again = await evalIn(`[...document.querySelectorAll('.cx-import-row')].map((r) => ({ name: r.querySelector('.n').textContent, added: r.hasAttribute('data-added') }))`);
-  check("opened again, all but the two left out read as added", again.every((r) => r.added === !["filesystem", "memory"].includes(r.name)), again);
+  check("opened again, all but the three left out read as added", again.every((r) => r.added === !["filesystem", "memory", "secrets-probe"].includes(r.name)), again);
   for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`import-again-${theme}`, rect(DIALOG)); }
   await closeSheet();
 } catch (err) {

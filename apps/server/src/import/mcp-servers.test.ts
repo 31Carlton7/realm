@@ -146,37 +146,64 @@ describe("reading each tool's MCP config", () => {
   });
 });
 
+/** Two spaces of one profile, wired as app.ts wires the scope seam. */
+const SPACE_B = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
+const PROFILE = "01ARZ3NDEKTSV4RRFFQ69G5FAX";
+function service(): { mcp: McpService; store: McpServersStore } {
+  const db = openDatabase(join(tempDir("realm-mcp-import-db-"), "realm.db"));
+  const store = new McpServersStore(db);
+  const mcp = new McpService({ servers: store, settings: new SettingsStore(db), scopes: {
+    profileIdOf: () => PROFILE, spaceIdsOf: () => [SPACE, SPACE_B], allSpaceIds: () => [SPACE, SPACE_B],
+  } });
+  return { mcp, store };
+}
+
 describe("secrets in the import", () => {
+  /** Shapes a key takes on a command line or in an address. None of these may reach the preview. */
+  const PG = "Pw9xQ2fake";
+  const GHP = "ghp_Fake0a1B2c3D4e5F6g7H8i9J0";
+  const SK = "sk-Fake9x2Lq7Rt4Vw1Zp8";
+  const MIXED = "AbCdEfGhIjKlMnOpQrStUvWx";
+  const SHORT = "abc123def456";
+  const DEFAULT = "sk-default-Secret42";
   const { roots, project } = fixture({
     ".claude.json": json({ mcpServers: {
       airtable: { type: "stdio", command: "npx", args: ["-y", "airtable-mcp", "--api-key", ARG_KEY, `--token=${ARG_KEY}`], env: { AIRTABLE_API_KEY: KEY } },
       exa: { type: "http", url: `https://mcp.exa.ai/mcp?exaApiKey=${ARG_KEY}`, headers: { "x-api-key": KEY } },
       github: { type: "http", url: "https://api.githubcopilot.com/mcp/", headers: { Authorization: `Bearer ${KEY}` } },
       zapier: { type: "http", url: `https://mcp.zapier.com/api/mcp/s/${PATH_KEY}/mcp` },
+      probes: { type: "stdio", command: "probe", args: [
+        `postgres://u:${PG}@localhost/db`, "run", "-e", `GITHUB_PERSONAL_ACCESS_TOKEN=${GHP}`, `API_KEY=${SK}`, `-API_KEY=${SK}`,
+        "mcp-remote", `https://x.example.com/sse?api_key=${SK}`, "--pat", GHP, "--connection-string", `postgresql://u:${PG}@h/db`,
+        "--config", `{"apiKey":"${SK}"}`, "--access-token", `-${SHORT}`, "--dsn", SK, "--env", `OTHER=${SK}`, SK, GHP,
+        `https://h.example.com/u/${MIXED}/mcp`, `https://h.example.com/k/${SHORT}/mcp`, `https://u:${PG}@h.example.com/mcp`,
+      ], env: { K: `\${API_KEY:-${DEFAULT}}` } },
     } }),
     ".cursor/mcp.json": json({ mcpServers: { airtable: { command: "other-airtable" } } }),
   });
-  let store: McpServersStore;
-  const service = () => {
-    const db = openDatabase(join(tempDir("realm-mcp-import-db-"), "realm.db"));
-    store = new McpServersStore(db);
-    return new McpService({ servers: store, settings: new SettingsStore(db) });
-  };
 
   it("never puts a value in the preview, only the keys' names", () => {
-    const preview = service().importPreview(findMcpServers(roots, [project]));
-    expect(JSON.stringify(preview)).not.toContain(KEY);
-    expect(JSON.stringify(preview)).not.toContain(ARG_KEY);
-    expect(JSON.stringify(preview)).not.toContain(PATH_KEY);
+    const preview = service().mcp.importPreview(findMcpServers(roots, [project]), SPACE);
+    const wire = JSON.stringify(preview);
+    for (const secret of [KEY, ARG_KEY, PATH_KEY, PG, GHP, SK, MIXED, SHORT, DEFAULT]) expect(wire).not.toContain(secret);
     expect(preview.find((p) => p.name === "airtable")).toMatchObject({ envKeys: ["AIRTABLE_API_KEY"], args: ["-y", "airtable-mcp", "--api-key", "[redacted]", "--token=[redacted]"] });
     expect(preview.find((p) => p.name === "exa")).toMatchObject({ headerKeys: ["x-api-key"], url: "https://mcp.exa.ai/mcp" });
     expect(preview.find((p) => p.name === "zapier")?.url).toBe("https://mcp.zapier.com/api/mcp/s/[redacted]/mcp");
+    const probes = preview.find((p) => p.name === "probes")!;
+    expect(probes.args).toEqual([
+      "postgres://localhost/db", "run", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN=[redacted]", "API_KEY=[redacted]", "-API_KEY=[redacted]",
+      "mcp-remote", "https://x.example.com/sse", "--pat", "[redacted]", "--connection-string", "[redacted]",
+      "--config", "[redacted]", "--access-token", "[redacted]", "--dsn", "[redacted]", "--env", "OTHER=[redacted]", "[redacted]", "[redacted]",
+      "https://h.example.com/u/[redacted]/mcp", "https://h.example.com/k/[redacted]/mcp", "https://h.example.com/mcp",
+    ]);
+    // The note names the variable, never its default.
+    expect(probes.notes.join(" ")).toContain("${API_KEY}");
   });
 
   it("stores the values on the server, renames a clash, and skips what Realm already has", () => {
-    const mcp = service();
-    const found = findMcpServers(roots, [project]);
-    const first = mcp.importServers(found, SPACE, null);
+    const { mcp, store } = service();
+    const found = findMcpServers(roots, [project]).filter((f) => f.name !== "probes");
+    const first = mcp.importServers(found, SPACE, false);
     expect(first.added.map((s) => s.name).sort()).toEqual(["airtable", "airtable-2", "exa", "realm-github", "zapier"]);
     // Through the same path as a server typed into the form, so the key goes where that one's does.
     const airtable = first.added.find((s) => s.name === "airtable")!;
@@ -187,10 +214,89 @@ describe("secrets in the import", () => {
     expect(store.get(github.id)?.secrets).toEqual({});
     expect(JSON.stringify(first)).not.toContain(KEY);
 
-    const again = mcp.importServers(found, SPACE, null);
+    const again = mcp.importServers(found, SPACE, false);
     expect(again.added).toEqual([]);
     expect(again.skipped).toHaveLength(5);
-    expect(mcp.importPreview(found).every((p) => p.existingId !== null)).toBe(true);
+    expect(mcp.importPreview(found, SPACE).every((p) => p.existingId !== null)).toBe(true);
+  });
+});
+
+describe("what reaches a space", () => {
+  const { roots } = fixture({
+    ".claude.json": json({ mcpServers: {
+      exa: { type: "http", url: "https://mcp.exa.ai/mcp" },
+      linear: { type: "http", url: "https://mcp.linear.app/mcp" },
+    } }),
+  });
+  const found = findMcpServers(roots, []);
+
+  it("reads a server another space holds as not added here", () => {
+    const { mcp } = service();
+    mcp.importServers(found, SPACE_B, false);
+    const here = mcp.importPreview(found, SPACE);
+    // exa is B's alone: addable here, under a free name.
+    expect(here.find((p) => p.key === found.find((f) => f.name === "exa")!.key)).toMatchObject({ existingId: null, name: "exa-2", blocked: false });
+    // A connector has one name the page knows it by, so it is not added twice under another.
+    const linear = here.find((p) => p.connectorId === "linear")!;
+    expect(linear).toMatchObject({ existingId: null, name: "realm-linear", blocked: true });
+    expect(linear.notes.join(" ")).toContain("Another space already has Linear");
+    const applied = mcp.importServers(found, SPACE, false);
+    expect(applied.added.map((s) => s.name)).toEqual(["exa-2"]);
+    expect(applied.skipped.map((s) => s.reason)).toEqual([expect.stringContaining("Another space already has Linear")]);
+  });
+
+  it("adds to every space the way the form does: here, then promoted", () => {
+    const { mcp } = service();
+    const { added } = mcp.importServers(found, SPACE, true);
+    expect(added.map((s) => s.scope)).toEqual([{ kind: "profile", profileId: PROFILE }, { kind: "profile", profileId: PROFILE }]);
+    // Promotion is effective-set neutral: the other existing space was never opted in, so stays off.
+    expect(added.every((s) => mcp.isEnabled(SPACE, s.id) && !mcp.isEnabled(SPACE_B, s.id))).toBe(true);
+  });
+});
+
+describe("what the other tools say", () => {
+  const { roots, project } = fixture({
+    ".claude.json": "{}",
+    ".cursor/mcp.json": json({ mcpServers: {
+      // GitHub's read-only server is not the full connector.
+      ghro: { url: "https://api.githubcopilot.com/mcp/readonly" },
+      ghsse: { command: "npx", args: ["mcp-remote", "https://mcp.linear.app/sse"] },
+    } }),
+    "proj/.mcp.json": json({ mcpServers: {
+      local: { type: "stdio", command: "./bin/server", args: ["tool.js", ".", "-y", "pkg"] },
+      declined: { type: "stdio", command: "declined" },
+      db: { type: "stdio", command: "db-mcp", env: { DATABASE_URL: "postgres://one" } },
+    } }),
+    "proj/tool.js": "",
+    "other/.mcp.json": json({ mcpServers: { db: { type: "stdio", command: "db-mcp", env: { DATABASE_URL: "postgres://two" } } } }),
+  });
+  writeFileSync(roots.mcpConfigs[0]!.path, json({
+    mcpServers: { muted: { type: "stdio", command: "muted" } },
+    disabledMcpServers: ["muted"],
+    projects: { [project]: { disabledMcpjsonServers: ["declined"] } },
+  }));
+  const other = join(dirname(project), "other");
+  const found = findMcpServers(roots, [project, other]);
+  const by = (name: string) => found.find((f) => f.name === name);
+
+  it("maps only a connector's own address or its /sse sibling", () => {
+    expect(by("ghro")).toMatchObject({ connectorId: null, url: "https://api.githubcopilot.com/mcp/readonly" });
+    expect(by("realm-linear")?.connectorId).toBe("linear");
+  });
+
+  it("honours what Claude Code switched off or declined", () => {
+    expect(by("muted")?.disabled).toBe(true);
+    expect(by("declined")?.disabled).toBe(true);
+    expect(by("local")?.disabled).toBe(false);
+  });
+
+  it("points a project's relative paths into the project, and says it runs outside it", () => {
+    expect(by("local")).toMatchObject({ command: join(project, "bin/server"), args: [join(project, "tool.js"), project, "-y", "pkg"] });
+    expect(by("local")?.notes.join(" ")).toContain("Realm starts it outside proj");
+  });
+
+  it("keeps one name with two different credentials as two servers", () => {
+    expect(found.filter((f) => f.command === "db-mcp").map((f) => f.name)).toEqual(["db", "db-2"]);
   });
 });
 
@@ -198,5 +304,10 @@ describe("previewArgs", () => {
   it("takes out the value after a flag that names a secret, and header lines", () => {
     expect(previewArgs(["-y", "pkg", "--api-key", KEY, "--header", `Authorization: Bearer ${KEY}`, "--port", "3000", `--secret=${KEY}`]))
       .toEqual(["-y", "pkg", "--api-key", "[redacted]", "--header", "[redacted]", "--port", "3000", "--secret=[redacted]"]);
+  });
+
+  it("shows the plain structure of a command line", () => {
+    const plain = ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/Documents", "@playwright/mcp@latest", "--port=3000", "--path", "./src", "es2022", "1.2.3-beta.4"];
+    expect(previewArgs(plain)).toEqual(plain);
   });
 });

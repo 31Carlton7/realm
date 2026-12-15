@@ -1427,7 +1427,8 @@ export const Methods = {
   /**
    * Add the chosen candidates, by `key`. The configs are read again here, so the values added are the
    * ones in the files now and never ones that crossed the wire. A key the scan does not produce, or
-   * one already in Realm, comes back skipped. `addTo: "every"` adds them at the space's profile.
+   * one already reaching this space, comes back skipped. `addTo: "every"` adds them here and promotes
+   * them to the space's profile, as the form's "Every space" does.
    */
   "mcp.import.apply": {
     params: z.object({ spaceId: IdSchema, keys: z.array(z.string()).min(1), addTo: z.enum(["space", "every"]).default("space") }),

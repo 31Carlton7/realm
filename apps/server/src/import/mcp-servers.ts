@@ -1,4 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
+import { statSync } from "node:fs";
+import { basename, isAbsolute, resolve } from "node:path";
 import { connectorForUrl, connectorServerName, MCP_SERVER_NAME_MAX, type McpImportTool, type McpTransport } from "@realm/contracts";
 import { parse as parseJsonc, type ParseError } from "jsonc-parser";
 import { parse as parseToml } from "smol-toml";
@@ -35,10 +37,11 @@ export type FoundMcpServer = {
  *  tools share is listed once; the first config it was found in supplies its fields. */
 export function findMcpServers(roots: ImportRoots, projectDirs: readonly string[]): FoundMcpServer[] {
   const byKey = new Map<string, FoundMcpServer>();
-  const add = (tool: McpImportTool, project: string | null, entries: Record<string, unknown>) => {
+  const add = (tool: McpImportTool, project: string | null, entries: Record<string, unknown>, off: ReadonlySet<string> = new Set()) => {
     for (const [name, entry] of Object.entries(entries)) {
-      const s = readEntry(tool, name, entry);
+      const s = readEntry(tool, name, entry, project);
       if (!s) continue;
+      s.disabled ||= off.has(name);
       const had = byKey.get(s.key);
       if (!had) { byKey.set(s.key, { ...s, sources: [{ tool, project }] }); continue; }
       if (!had.sources.some((x) => x.tool === tool && x.project === project)) had.sources.push({ tool, project });
@@ -46,26 +49,33 @@ export function findMcpServers(roots: ImportRoots, projectDirs: readonly string[
       for (const n of s.notes) if (!had.notes.includes(n)) had.notes.push(n);
     }
   };
-  for (const file of roots.mcpConfigs) {
-    const doc = readConfig(file);
-    if (doc) add(file.tool, null, serversOf(file.tool, doc));
-  }
+  // Claude Code records the servers someone switched off, or declined from a project's `.mcp.json`,
+  // as name lists in ~/.claude.json, at the top level and per project.
   const claudeJson = roots.mcpConfigs.find((f) => f.tool === "claude-code");
-  const claudeProjects = claudeJson ? record(readConfig(claudeJson)?.projects) : {};
+  const claude = (claudeJson && readConfig(claudeJson)) || {};
+  const claudeProjects = record(claude.projects);
+  const names = (...lists: unknown[]) => new Set(lists.flatMap(strings));
+  for (const file of roots.mcpConfigs) {
+    const doc = file === claudeJson ? claude : readConfig(file);
+    if (doc) add(file.tool, null, serversOf(file.tool, doc), file === claudeJson ? names(claude.disabledMcpServers) : undefined);
+  }
   for (const dir of projectDirs) {
+    const here = record(claudeProjects[dir]);
     // Claude Code's `claude mcp add` (local scope) writes under the folder's path in ~/.claude.json.
-    add("claude-code", dir, record(record(claudeProjects[dir]).mcpServers));
+    add("claude-code", dir, record(record(here).mcpServers), names(claude.disabledMcpServers, here.disabledMcpServers));
     for (const file of projectMcpConfigs(dir)) {
       const doc = readConfig(file);
-      if (doc) add(file.tool, dir, serversOf(file.tool, doc));
+      if (!doc) continue;
+      add(file.tool, dir, serversOf(file.tool, doc), file.tool === "claude-code"
+        ? names(claude.disabledMcpjsonServers, here.disabledMcpjsonServers, here.disabledMcpServers) : undefined);
     }
   }
   // Two different servers several tools call by one name (a `nia` command here, a `nia` URL there)
   // are listed, and added, as `nia` and `nia-2`.
-  const names = new Set<string>();
+  const taken = new Set<string>();
   return [...byKey.values()].map((s) => {
-    const name = freeName(s.name, names);
-    names.add(name.toLowerCase());
+    const name = freeName(s.name, taken);
+    taken.add(name.toLowerCase());
     return { ...s, name };
   });
 }
@@ -101,7 +111,7 @@ function serversOf(tool: McpImportTool, doc: Record<string, unknown>): Record<st
 
 type Entry = Omit<FoundMcpServer, "sources">;
 
-function readEntry(tool: McpImportTool, rawName: string, value: unknown): Entry | null {
+function readEntry(tool: McpImportTool, rawName: string, value: unknown, project: string | null): Entry | null {
   const e = record(value);
   const notes: string[] = [];
   const disabled = e.disabled === true || e.enabled === false;
@@ -116,15 +126,20 @@ function readEntry(tool: McpImportTool, rawName: string, value: unknown): Entry 
   if (tool === "vscode" && str(e.envFile)) notes.push("VS Code loads its variables from a file, which Realm doesn't copy.");
 
   if (command) {
-    const args = strings(e.args);
+    const raw = strings(e.args);
     // `npx mcp-remote <url>` is how tools without remote support reach a remote server. When the
     // address is a catalog connector, Realm connects to it directly and signs in itself.
-    const remote = args.find((a, i) => i > 0 && /^https?:\/\//.test(a) && /^mcp-remote(@|$)/.test(args[i - 1] ?? ""));
+    const remote = raw.find((a, i) => i > 0 && /^https?:\/\//.test(a) && /^mcp-remote(@|$)/.test(raw[i - 1] ?? ""));
     const connector = remote ? connectorForUrl(remote) : undefined;
     if (connector) return asConnector(connector, disabled);
     const env = secrets(e.env);
-    placeholders([command, ...args, ...Object.values(env)], notes);
-    return { key: stdioKey(command, args), name: serverName(rawName), transport: "stdio", command, args, env, url: "", headers: {}, connectorId: null, disabled, notes };
+    placeholders([command, ...raw, ...Object.values(env)], notes);
+    // A project's config is written to run inside the project, and Realm starts every server in its
+    // own folder, so the paths in it are pointed at the project here.
+    const inProject = project ? (a: string) => projectPath(project, a) : (a: string) => a;
+    const args = raw.map(inProject);
+    if (project) notes.push(`Realm starts it outside ${basename(project)}. Its paths now point into the folder, but a file it opens by a relative path while running may not be found.`);
+    return { key: secretKey("stdio", [inProject(command), ...args], env), name: serverName(rawName), transport: "stdio", command: inProject(command), args, env, url: "", headers: {}, connectorId: null, disabled, notes };
   }
   if (!/^https?:\/\//i.test(url)) return null;
   // Claude Code skips an address with no `type`, and Realm has no WebSocket transport.
@@ -133,7 +148,7 @@ function readEntry(tool: McpImportTool, rawName: string, value: unknown): Entry 
   if (connector) return asConnector(connector, disabled);
   const headers = secrets(tool === "codex" ? e.http_headers : e.headers);
   placeholders([url, ...Object.values(headers)], notes);
-  return { key: urlKey(url), name: serverName(rawName), transport: remoteTransport(tool, type, e, url), command: "", args: [], env: {}, url, headers, connectorId: null, disabled, notes };
+  return { key: secretKey("url", [urlIdentity(url)], headers), name: serverName(rawName), transport: remoteTransport(tool, type, e, url), command: "", args: [], env: {}, url, headers, connectorId: null, disabled, notes };
 }
 
 /** A catalog server is added as the catalog adds it: its own address, and OAuth in Realm. The other
@@ -154,18 +169,32 @@ function remoteTransport(tool: McpImportTool, type: string, e: Record<string, un
   return /\/sse\/?$/.test(new URL(url).pathname) ? "sse" : "http";
 }
 
-/** What makes two configs one server, also applied to the servers already in Realm. */
-export function mcpServerKey(s: { name?: string; transport: McpTransport; command: string; args: readonly string[]; url: string }): string {
-  if (s.transport === "stdio") return stdioKey(s.command, s.args);
+/** A relative path in a project's config made absolute against the project: `./bin/server`, `..`,
+ *  or a file such as `tool.js` that is there. A bare word (`npx`, a package name) is left alone. */
+function projectPath(project: string, a: string): string {
+  if (isAbsolute(a) || a.startsWith("-") || a.includes("://")) return a;
+  if (/^\.\.?(\/|$)/.test(a) || (a.includes("/") && !a.startsWith("@"))) return resolve(project, a);
+  try { return /\.\w+$/.test(a) && statSync(resolve(project, a)).isFile() ? resolve(project, a) : a; } catch { return a; }
+}
+
+/**
+ * What makes two configs one server, also applied to the servers already in Realm: the command line
+ * or address, and the env or header VALUES, so one `db` server holding two different credentials
+ * stays two rows. The key goes to the client, so it is a keyed digest: the key is random per process
+ * and never leaves it, so a key cannot be checked against a guessed value.
+ */
+export function mcpServerKey(s: { transport: McpTransport; command: string; args: readonly string[]; url: string; secrets: Record<string, string> }): string {
+  if (s.transport === "stdio") return secretKey("stdio", [s.command, ...s.args], s.secrets);
   const c = connectorForUrl(s.url);
-  return c ? `connector:${c.id}` : urlKey(s.url);
+  return c ? `connector:${c.id}` : secretKey("url", [urlIdentity(s.url)], s.secrets);
 }
-// Hashed, because a command line or a query string can hold a key and the key goes to the client.
-const stdioKey = (command: string, args: readonly string[]) => `stdio:${digest(JSON.stringify([command, ...args]))}`;
-function urlKey(url: string): string {
-  try { const u = new URL(url); return `url:${digest(`${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, "")}${u.search}`)}`; } catch { return `url:${digest(url)}`; }
+const secretKey = (kind: string, parts: readonly string[], values: Record<string, string>) =>
+  `${kind}:${digest(JSON.stringify([parts, Object.entries(values).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))]))}`;
+function urlIdentity(url: string): string {
+  try { const u = new URL(url); return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, "")}${u.search}`; } catch { return url; }
 }
-const digest = (s: string) => createHash("sha256").update(s).digest("base64url").slice(0, 22);
+const DIGEST_KEY = randomBytes(32);
+const digest = (s: string) => createHmac("sha256", DIGEST_KEY).update(s).digest("base64url").slice(0, 22);
 
 /** A tool's own name for the server, made into one Realm takes. */
 function serverName(raw: string): string {
@@ -173,9 +202,10 @@ function serverName(raw: string): string {
   return name || "server";
 }
 
-/** `${VAR}`, `${env:VAR}`, `${input:id}`: the tool fills these in when it starts the server, and Realm can't. */
+/** `${VAR}`, `${env:VAR}`, `${input:id}`: the tool fills these in when it starts the server, and Realm
+ *  can't. The note names the variable only: what follows `:-` in `${VAR:-default}` can be a key. */
 function placeholders(values: readonly string[], notes: string[]): void {
-  const names = new Set(values.flatMap((v) => [...v.matchAll(/\$\{([^}]+)\}/g)].map((m) => m[1]!)));
+  const names = new Set(values.flatMap((v) => [...v.matchAll(/\$\{([A-Za-z_][\w.]*(?::[A-Za-z_][\w.-]*)?)(?=[}:])/g)].map((m) => m[1]!)));
   if (names.size > 0) notes.push(`Refers to ${[...names].map((n) => `\${${n}}`).join(", ")}, which Realm can't fill in. Set the value under Edit after importing.`);
 }
 
@@ -185,31 +215,67 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 const secrets = (v: unknown): Record<string, string> =>
   Object.fromEntries(Object.entries(record(v)).filter((kv): kv is [string, string] => kv[0] !== "" && typeof kv[1] === "string"));
 
-const SENSITIVE = /key|token|secret|passw|auth|bearer|header|cookie|credential/i;
+/** Names that say their value is a secret: of a flag (`--api-key`), an assignment (`API_KEY=`) or a
+ *  header. Whole words for the short ones, so `--path` is not a `pat`. */
+const SENSITIVE = /key|token|secret|passw|auth|bearer|header|cookie|credential|session|cert|signature|connection|conn[-_]?str|database[-_]?url|db[-_]?url|private/i;
+const SENSITIVE_WORD = /(^|[-_.])(pat|dsn|sig|jwt|pass|pw|pwd)([-_.]|$)/i;
+const sensitiveName = (name: string) => SENSITIVE.test(name) || SENSITIVE_WORD.test(name.replace(/^-+/, ""));
+const FLAG = /^--?[A-Za-z][\w.-]*$/;
+const ENV_FLAG = /^(-e|--env)$/;
 
 /**
- * Arguments as the import preview shows them. A command line can carry a key as well as `env` can
- * (`--api-key sk-…`, `--header "Authorization: Bearer …"`), and the preview is drawn before anyone
- * chose to put it in Realm, so the value after a flag that names a secret is not sent.
+ * Arguments as the import preview shows them. The preview is drawn before anyone chose to put the
+ * server in Realm, and `mcp.import.scan` carries no secret value, so this fails safe: a flag, a word,
+ * a version or a path made of plain words is shown, and anything else, such as a value after a flag
+ * that names a secret, after `-e`, in `NAME=value` with a secret's name, a URL's user info, query or
+ * token-like path segment, or any argument with spaces, quotes or braces in it, is `[redacted]`.
  */
 export function previewArgs(args: readonly string[]): string[] {
   return args.map((a, i) => {
-    const eq = /^(--?[^=\s]+)=/.exec(a);
-    if (eq && SENSITIVE.test(eq[1]!)) return `${eq[1]}=${REDACTED}`;
-    if (/^(bearer|basic)\s/i.test(a) || (/^[\w-]+:\s*\S/.test(a) && SENSITIVE.test(a.split(":")[0]!))) return REDACTED;
     const prev = args[i - 1] ?? "";
-    return /^--?\w/.test(prev) && !prev.includes("=") && SENSITIVE.test(prev) && !a.startsWith("-") ? REDACTED : a;
+    if (ENV_FLAG.test(prev)) return assignment(a, true);
+    if (FLAG.test(prev) && sensitiveName(prev)) return REDACTED;
+    if (FLAG.test(a)) return a;
+    return assignment(a, false);
   });
 }
 
-/** An address as the preview shows it: no user info, no query, and no path segment that reads as a
- *  token (`/s/<key>/mcp`), the three places vendors put a key in a URL. */
+/** `NAME=value` with the value judged on its own, or redacted when the name is a secret's or the
+ *  argument followed `-e`. Anything that is no assignment is a plain value. */
+function assignment(a: string, afterEnv: boolean): string {
+  const m = /^(-{0,2}[A-Za-z_][\w.-]*)=([\s\S]*)$/.exec(a);
+  if (!m) return afterEnv && /^[A-Za-z_]\w*$/.test(a) ? a : previewValue(a);
+  return afterEnv || sensitiveName(m[1]!) ? `${m[1]}=${REDACTED}` : `${m[1]}=${previewValue(m[2]!)}`;
+}
+
+/** One value: an address through `previewUrl`, a path segment by segment, anything else whole. */
+export function previewValue(v: string): string {
+  if (v.includes("://")) return previewUrl(v) || REDACTED;
+  if (!/^[\w@./:~+,${}-]*$/.test(v)) return REDACTED;
+  return v.split("/").map((seg) => (plainText(seg) ? seg : REDACTED)).join("/");
+}
+
+/** An address as the preview shows it: scheme, host and path, with no user info, query or fragment,
+ *  and any host label or path segment that is not plain words (`/s/<key>/mcp`) taken out. */
 export function previewUrl(url: string): string {
   try {
     const u = new URL(url);
-    u.username = ""; u.password = ""; u.search = ""; u.hash = "";
-    u.pathname = u.pathname.split("/").map((seg) => (looksLikeToken(seg) ? REDACTED : seg)).join("/");
-    return u.toString().replaceAll(encodeURIComponent(REDACTED), REDACTED);
+    const host = u.hostname.startsWith("[") ? u.hostname : u.hostname.split(".").map((l) => (plainText(l) ? l : REDACTED)).join(".");
+    const path = u.pathname.split("/").map((seg) => (plainText(decoded(seg)) ? seg : REDACTED)).join("/");
+    return `${u.protocol}//${host}${u.port ? `:${u.port}` : ""}${path}`;
   } catch { return ""; }
 }
-const looksLikeToken = (seg: string) => seg.length >= 20 && /^[\w.~-]+$/.test(seg) && /\d/.test(seg) && /[a-z]/i.test(seg);
+const decoded = (seg: string): string => { try { return decodeURIComponent(seg); } catch { return "%"; } };
+
+/**
+ * Whether a piece of text reads as plain words rather than a key: each run between `@ . : ~ + , _ -`
+ * is a lower-case word with at most a short number on its end (`mcp`, `v3`, `es2022`), a capitalised
+ * or upper-case word, or a short number. A `${NAME}` placeholder counts as a word; one with a
+ * `:-default` does not, since the default can be the key. Mixed case, letters and digits mixed through,
+ * and anything long are not plain.
+ */
+function plainText(s: string): boolean {
+  const t = s.replace(/\$\{[A-Za-z_][\w.]*(?::[A-Za-z_][\w.-]*)?\}/g, "x");
+  return /^[\w@.:~+,-]*$/.test(t) && t.split(/[@.:~+,_-]/).every((p) => p === "" || (p.length <= 24 && PLAIN_WORD.test(p)));
+}
+const PLAIN_WORD = /^(?:[a-z]+\d{0,4}|[A-Z][a-z]+|[A-Z]+|\d{1,8})$/;

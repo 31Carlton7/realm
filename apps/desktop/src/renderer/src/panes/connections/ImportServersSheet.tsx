@@ -1,4 +1,5 @@
 import { MCP_IMPORT_TOOL_NAMES, MCP_SECRET_STORAGE_NOTE, McpImportToolSchema, connectorById, type McpImportCandidate } from "@realm/contracts";
+import { Icon } from "@realm/ui";
 import { useEffect, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { Sheet } from "../../components/Sheet";
@@ -9,8 +10,9 @@ const TOOLS = McpImportToolSchema.options.map((t) => MCP_IMPORT_TOOL_NAMES[t]);
 
 /**
  * Import from other tools: the MCP servers Claude Code, Codex, Cursor and the rest are set up with,
- * one row and one checkbox each, ticked unless the server is already in Realm or switched off where
- * it was found. Nothing is read until the sheet opens and nothing is written until Add; the other
+ * one row and one checkbox each. A server starts ticked only when it is the user's own (not from a
+ * project's config, which arrives with the repository), switched on where it was found, and not in
+ * this space yet. Nothing is read until the sheet opens and nothing is written until Add; the other
  * tools' files are never changed.
  */
 export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }: {
@@ -19,7 +21,9 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
   const scanMcpImport = useApp((s) => s.scanMcpImport);
   const importMcpServers = useApp((s) => s.importMcpServers);
   const run = useApp((s) => s.run);
+  const toast = useApp((s) => s.toast);
   const [found, setFound] = useState<McpImportCandidate[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [addTo, setAddTo] = useState(initialAddTo);
   const [busy, setBusy] = useState(false);
@@ -27,10 +31,15 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
   useEffect(() => {
     let cancelled = false;
     run(async () => {
-      const servers = await scanMcpImport(spaceId);
-      if (cancelled) return;
-      setFound(servers);
-      setChecked(new Set(servers.filter((s) => !s.existingId && !s.disabled).map((s) => s.key)));
+      try {
+        const servers = await scanMcpImport(spaceId);
+        if (cancelled) return;
+        setFound(servers);
+        setChecked(new Set(servers.filter(tickedAtFirst).map((s) => s.key)));
+      } catch (e) {
+        if (!cancelled) setFailed(true);
+        throw e;
+      }
     });
     return () => { cancelled = true; };
   }, [spaceId, scanMcpImport, run]);
@@ -40,7 +49,12 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
     if (busy || checked.size === 0) return;
     setBusy(true);
     run(async () => {
-      try { await importMcpServers(spaceId, [...checked], addTo); onClose(); } finally { setBusy(false); }
+      try {
+        const { skipped } = await importMcpServers(spaceId, [...checked], addTo);
+        const nameOf = (key: string) => found?.find((s) => s.key === key)?.name ?? key;
+        if (skipped.length > 0) toast({ tone: "warning", text: skipped.map((x) => `Left out ${nameOf(x.key)}: ${x.reason}`).join(" ") });
+        onClose();
+      } finally { setBusy(false); }
     });
   };
 
@@ -67,7 +81,8 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
 
   return (
     <Sheet title="Import from other tools" onClose={onClose} width={640} footer={footer || undefined}>
-      {found === null && <p className="muted">Reading your other tools' settings…</p>}
+      {found === null && !failed && <p className="muted">Reading your other tools' settings…</p>}
+      {found === null && failed && <EmptyState icon="plug-01" title="Couldn't read their settings">Close this and try again.</EmptyState>}
       {found !== null && found.length === 0 && (
         <EmptyState icon="plug-01" title="No servers found">Realm looked in {TOOLS.join(", ")}, and in this space's projects.</EmptyState>
       )}
@@ -82,20 +97,27 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
   );
 }
 
+/** The user's own servers that are on where they were found and not here yet. A project's config
+ *  comes with its repository, so what it would run is left for the user to tick. */
+const tickedAtFirst = (s: McpImportCandidate) => !s.existingId && !s.disabled && !s.blocked && s.sources.some((x) => x.project === null);
+
 function ImportRow({ s, checked, onToggle }: { s: McpImportCandidate; checked: boolean; onToggle: () => void }) {
   const connector = s.connectorId ? connectorById(s.connectorId) : undefined;
   const name = connector?.name ?? s.name;
   const keys = [...s.envKeys, ...s.headerKeys];
+  const locked = s.existingId !== null || s.blocked;
   return (
     <li>
-      <label className="cx-import-row" data-added={s.existingId ? "" : undefined} title={keys.length > 0 ? `Copies ${keys.join(", ")}` : undefined}>
-        <input type="checkbox" className="checkbox" checked={checked} disabled={s.existingId !== null} onChange={onToggle}
-          aria-label={s.existingId ? `${name}, already added` : `Add ${name}`} />
+      <label className="cx-import-row" data-added={locked ? "" : undefined}>
+        <input type="checkbox" className="checkbox" checked={checked} disabled={locked} onChange={onToggle}
+          aria-label={s.existingId ? `${name}, already added` : s.blocked ? `${name}, can't be added here` : `Add ${name}`} />
         <ConnectionMark icon={connector?.icon ?? s.name.toLowerCase()} size={28} />
         <div className="b">
           <div className="n">{name}</div>
-          <div className="a">{[foundIn(s), what(s, connector?.name)].join(" · ")}</div>
-          {s.notes.map((n) => <div key={n} className="a note">{n}</div>)}
+          <div className="a">{foundIn(s)}</div>
+          {connector ? <div className="a">Signs in to {connector.name} in Realm</div> : <div className="a run">{what(s)}</div>}
+          {keys.length > 0 && <div className="a">Copies {keys.join(", ")}</div>}
+          {s.notes.map((n) => <div key={n} className="a note"><Icon name="alertCircle" size={14} />{n}</div>)}
         </div>
         {s.existingId ? <span className="state">Added</span> : s.disabled && <span className="state">Off there</span>}
       </label>
@@ -110,9 +132,7 @@ function foundIn(s: McpImportCandidate): string {
   return project ? `${tools} in ${project.split("/").pop()}` : tools;
 }
 
-/** What Realm will run or reach. */
-function what(s: McpImportCandidate, connector: string | undefined): string {
-  if (connector) return `Signs in to ${connector} in Realm`;
-  if (s.transport === "stdio") return [s.command.split("/").pop(), ...s.args].join(" ");
-  try { const u = new URL(s.url); return `${u.host}${u.pathname === "/" ? "" : decodeURI(u.pathname)}`; } catch { return s.url; }
+/** What Realm will run or reach, in full: the user is choosing whether to run it. */
+function what(s: McpImportCandidate): string {
+  return s.transport === "stdio" ? [s.command, ...s.args].join(" ") : s.url;
 }

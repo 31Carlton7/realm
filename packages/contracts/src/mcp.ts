@@ -221,7 +221,9 @@ export const McpImportCandidateSchema = z.object({
   existingId: IdSchema.nullable(),
   /** Switched off in every config it was found in. */
   disabled: z.boolean(),
-  /** What the import cannot carry over, one sentence each. */
+  /** Can't be added to this space; a note says why. */
+  blocked: z.boolean(),
+  /** What the import cannot carry over, or why it can't be added, one sentence each. */
   notes: z.array(z.string()),
 });
 export type McpImportCandidate = z.infer<typeof McpImportCandidateSchema>;
