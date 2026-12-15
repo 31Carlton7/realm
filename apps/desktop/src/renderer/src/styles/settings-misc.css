@@ -47,6 +47,12 @@
 .sm-group[open] > summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .sm-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .sm-count { flex: 1; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+/* A project's folder beside its name: the place the new space would work in. It yields before the name. */
+.sm-group-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
+.sm-group-path + .sm-count { flex: none; }
+.sm-group-path ~ .sm-target { margin-left: auto; }
+/* The repos filed inside a project, each with the way to give it its own group. */
+.sm-nested { margin: 0; padding: 2px 24px 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .sm-group > .sm-rows { padding-top: 0; }
 
 /* A run of candidates: dense rows on a card, a hairline inset from both ends between them. */
@@ -57,7 +63,8 @@
 .sm-check { display: flex; flex: none; align-items: center; }
 .sm-rows > li > svg { flex: none; }
 .sm-title { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.sm-meta { flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+/* Yields to the title: below a project the meta also says where in it the session ran. */
+.sm-meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
 .sm-desc { flex: 1 1 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 /* The match rule that fired: quiet, but on every row, so a wrong destination can be traced to it. */

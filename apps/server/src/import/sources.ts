@@ -1,5 +1,5 @@
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, resolve, sep } from "node:path";
+import { isAbsolute, join, resolve, sep } from "node:path";
 
 /**
  * Where each agent CLI keeps the things this feature reads. Every one is READ-ONLY to Realm — see
@@ -44,13 +44,17 @@ export function defaultRoots(home = homedir()): ImportRoots {
  */
 const SCRATCH_PREFIXES = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", "/var/tmp", "/private/var/tmp"];
 
+/** The Claude desktop app's throwaway folder per chat: a scratch directory that only looks like a
+ *  project because it lives under the home folder. */
+const CLAUDE_SCRATCH = join("Library", "Application Support", "Claude", "scratch-workspaces");
+
 /** Whether a recorded cwd is a scratch directory rather than somewhere the user works. Path-shaped,
  *  not content-shaped: it asks where the session ran, never what it said. */
-export function isScratchPath(cwd: string, tmp = tmpdir()): boolean {
+export function isScratchPath(cwd: string, tmp = tmpdir(), home = homedir()): boolean {
   if (!cwd || !isAbsolute(cwd)) return true; // no usable cwd at all — nothing to match a space on
   const p = resolve(cwd);
   const under = (prefix: string) => p === prefix || p.startsWith(prefix.endsWith(sep) ? prefix : prefix + sep);
-  return [...SCRATCH_PREFIXES, resolve(tmp)].some(under);
+  return [...SCRATCH_PREFIXES, resolve(tmp), resolve(home, CLAUDE_SCRATCH)].some(under);
 }
 
 /**

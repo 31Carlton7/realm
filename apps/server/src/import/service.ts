@@ -1,9 +1,10 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, rmdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { setImmediate } from "node:timers/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
-  IMPORTED_SPACE_NAME, ImportSourceSchema, SkillIdSchema, newId, withImportedMemory,
-  type ImportMatch, type ImportMemoryCandidate, type ImportOutcome, type ImportResult, type ImportScan,
+  IMPORTED_SPACE_NAME, ImportSourceSchema, SkillIdSchema, newId, sessionEvent, withImportedMemory,
+  type ImportMatch, type ImportNewSpace, type ImportMemoryCandidate, type ImportOutcome, type ImportResult, type ImportScan,
   type ImportSessionCandidate, type ImportSkillCandidate, type ImportSourceReport,
   type SessionImportProgress, type SessionImportStatus, type Space,
 } from "@realm/contracts";
@@ -24,6 +25,8 @@ import {
   loadTranscript, readText, type FoundSession,
 } from "./discover";
 import { matchSpace, type MatchWorld } from "./match";
+import { resolveProject } from "./project";
+import { pickFolder } from "../workspace/spaces";
 import { defaultRoots, isScratchPath, type ImportRoots } from "./sources";
 import type { ParsedTranscript } from "./transcript";
 
@@ -55,7 +58,7 @@ const siblingLinks = (text: string): string[] => [...text.matchAll(SIBLING_LINK)
  *  that live in a space, the space the user settled on — so a preview the user re-targeted is
  *  honoured, and `apply` never re-runs the matcher behind their back. */
 export type ImportSelection = {
-  sessions: { key: string; spaceId: string | null; profileId: string | null }[];
+  sessions: { key: string; spaceId: string | null; profileId: string | null; newSpace?: ImportNewSpace | null }[];
   memories: { key: string; spaceId: string | null; profileId: string | null }[];
   skills: string[];
 };
@@ -76,6 +79,8 @@ export type ImportDeps = {
   memory: MemoryService;
   /** Overridable as a unit so tests read a fixture tree — never the developer's own `~/.claude`. */
   roots?: ImportRoots;
+  /** The user's home folder, which decides what counts as a container rather than a project. */
+  userHome?: string;
   now?: () => number;
 };
 
@@ -92,12 +97,14 @@ export type ImportDeps = {
 export class ImportService {
   private readonly roots: ImportRoots;
   private readonly now: () => number;
+  private readonly userHome: string;
   private sessionImport: SessionImportJob | null = null;
   private closing = false;
 
   constructor(private d: ImportDeps) {
     this.roots = d.roots ?? defaultRoots();
     this.now = d.now ?? Date.now;
+    this.userHome = d.userHome ?? homedir();
   }
 
   startSessionImport(profileId?: string): SessionImportProgress {
@@ -293,6 +300,7 @@ export class ImportService {
 
     const sessions: ImportSessionCandidate[] = [];
     const matches = new Map<string, ImportMatch>();
+    const projects = new Map<string, ReturnType<typeof resolveProject>>();
     const unreadable = { claude: 0, codex: 0, cursor: 0 };
     for (const f of this.allFound()) {
       // A turn of the event loop between transcripts: ~/.claude alone can be gigabytes, and read in one
@@ -309,7 +317,9 @@ export class ImportService {
       if (!t) { unreadable[f.source]++; continue; }
       const cwd = projectCwd(t.cwd);
       const matchPath = cwd ?? "";
-      const match = matches.get(matchPath) ?? matchSpace(matchPath, world, matchByName);
+      const project = projects.has(matchPath) ? projects.get(matchPath)! : this.projectOf(matchPath);
+      projects.set(matchPath, project);
+      const match = matches.get(matchPath) ?? this.matchSession(matchPath, project, world, matchByName);
       matches.set(matchPath, match);
       sessions.push({
         key: f.key, source: f.source, agentKind: f.agentKind,
@@ -323,6 +333,7 @@ export class ImportService {
           || this.d.settings.has(importedSessionKey(f.agentKind, t.providerSessionId)),
         duplicate: false, // decided below, once every candidate sharing an id can be compared
         match,
+        project: project && { root: project.root, name: project.name, git: project.git, nested: project.nested },
       });
     }
     markDuplicates(sessions);
@@ -331,13 +342,43 @@ export class ImportService {
     return { sessions, unreadable };
   }
 
+  /** A scratch folder is temporary wherever it sits, so it has no project to file under; nor does a
+   *  folder no space may work in (an agent's settings, `~/Library`), since its sessions are placed there. */
+  private projectOf(cwd: string): ReturnType<typeof resolveProject> {
+    if (isScratchPath(cwd)) return null;
+    const project = resolveProject(cwd, this.userHome);
+    const usable = (dir: string) => !("error" in pickFolder({ userHome: this.userHome, realmHome: this.d.home }, dir));
+    return project && usable(project.root) && usable(project.nearest) ? project : null;
+  }
+
+  /**
+   * The space a session belongs to: by its own folder first, with the bounded walk `matchSpace`
+   * explains, then by its project's folders. A worktree or a deleted subfolder reaches its repo's
+   * space through the project, which is resolved from evidence in the path and in `.git`, not by
+   * walking further up. So the project's folders match at zero hops: one level above a repo is a
+   * folder of repos, which is no evidence about this one.
+   */
+  private matchSession(cwd: string, project: ReturnType<typeof resolveProject>, world: MatchWorld, matchByName: boolean): ImportMatch {
+    const own = matchSpace(cwd, world, matchByName);
+    if (own.spaceId || !project) return own;
+    for (const dir of [project.nested, project.root]) {
+      if (!dir) continue;
+      const m = matchSpace(dir, world, matchByName, 0);
+      if (m.spaceId) return m;
+    }
+    return own;
+  }
+
   /** The live rows the matcher reasons over. Rebuilt per scan — a cached world would answer with
-   *  spaces the user deleted while the preview was open. */
+   *  spaces the user deleted while the preview was open.
+   *
+   *  A catch-all's checkouts are left out: they record where its sessions ran, not that the folders
+   *  belong to it, and as evidence they would file every later session from those folders there. */
   private world(): MatchWorld {
     const spaces = this.d.spaces.listAll();
     return {
       spaces, profiles: this.d.profiles.list(),
-      environments: spaces.flatMap((s) => this.d.environments.list(s.id)),
+      environments: spaces.filter((s) => s.name !== IMPORTED_SPACE_NAME).flatMap((s) => this.d.environments.list(s.id)),
       projects: spaces.flatMap((s) => this.d.projects.list(s.id)),
     };
   }
@@ -359,7 +400,30 @@ export class ImportService {
       fallbacks.set(profileId, space);
       return space;
     };
-    const target = (spaceId: string | null, profileId: string | null): Space => {
+    // A new space per project folder, made the first time a session asks for it. One that already
+    // has this folder as a project is reused, so applying twice cannot make the space twice.
+    const projectSpaces = new Map<string, Space>();
+    const ensureProjectSpace = (profileId: string, want: ImportNewSpace): Space => {
+      if (!this.d.profiles.get(profileId)) throw new RpcError("NOT_FOUND", `profile ${profileId} no longer exists`);
+      const picked = pickFolder({ userHome: this.userHome, realmHome: this.d.home }, want.root);
+      if ("error" in picked) throw new RpcError("IMPORT_BAD_FOLDER", picked.error);
+      const key = JSON.stringify([profileId, picked.path]);
+      const cached = projectSpaces.get(key);
+      if (cached && this.d.spaces.get(cached.id)) return cached;
+      const existing = this.d.spaces.list(profileId).find((s) => this.d.projects.list(s.id).some((p) => p.rootPath === picked.path));
+      if (existing) { projectSpaces.set(key, existing); return existing; }
+      const space = this.d.spaces.create({ profileId, name: want.name.trim(), icon: "folder" });
+      this.d.projects.create({ spaceId: space.id, name: basename(picked.path) || picked.path, rootPath: picked.path, defaultBranch: "main" });
+      this.d.environments.ensureAt(space.id, picked.path, "checkout");
+      created.push({ id: space.id, profileId, name: space.name });
+      projectSpaces.set(key, space);
+      return space;
+    };
+    const target = (spaceId: string | null, profileId: string | null, newSpace?: ImportNewSpace | null): Space => {
+      if (newSpace) {
+        if (!profileId) throw new RpcError("IMPORT_NO_TARGET", "a new space needs a profile to go in");
+        return ensureProjectSpace(profileId, newSpace);
+      }
       if (spaceId) {
         const s = this.d.spaces.get(spaceId);
         if (!s) throw new RpcError("NOT_FOUND", `space ${spaceId} no longer exists`);
@@ -381,7 +445,7 @@ export class ImportService {
     const sessions = selection.sessions.map((sel): ImportOutcome => {
       const found = index.get(sel.key);
       if (!found) return { key: sel.key, state: "skipped", refId: null, detail: "no longer on disk" };
-      return this.importSession(found, now, legacyKeys, touchedSpaces, () => target(sel.spaceId, sel.profileId));
+      return this.importSession(found, now, legacyKeys, touchedSpaces, () => target(sel.spaceId, sel.profileId, sel.newSpace));
     });
     const memories = selection.memories.map((sel) => this.importMemory(sel, target, touchedMemory));
     const skills = selection.skills.map((id) => this.importSkill(id));
@@ -439,12 +503,15 @@ export class ImportService {
   private writeSession(found: FoundSession, t: ParsedTranscript, importedKey: string, target: () => Space) {
     const cwd = projectCwd(t.cwd);
     const checkout = directoryExists(cwd) ? cwd : null;
+    // A folder that is gone is stood in for by the nearest folder of its project that is not, so the
+    // session still says which project it ran in rather than taking the destination's own folder.
+    const place = checkout ?? (cwd === null ? null : this.projectOf(cwd)?.nearest ?? null);
     const title = clipTitle(t.title || "Imported session");
     this.d.db.exec("BEGIN");
     try {
       const space = target();
       // An existing checkout belongs to the user. Realm only registers it in the database.
-      const env = checkout ? this.d.environments.ensureAt(space.id, checkout, "checkout") : this.d.environments.ensurePrimary(space.id);
+      const env = place ? this.d.environments.ensureAt(space.id, place, "checkout") : this.d.environments.ensurePrimary(space.id);
       const session = this.d.sessions.create({
         spaceId: space.id, projectId: null, agentKind: found.agentKind,
         model: t.model, effort: null, permissionMode: "default", environmentId: env.id, title,
@@ -452,7 +519,11 @@ export class ImportService {
         // conversation from one that happened in Realm. No parent session: nothing dispatched it.
         dispatchedBy: { kind: "import", sessionId: null },
       });
-      let lastSeq = 0;
+      // The CLI's own handshake, recorded first: the exact folder the conversation ran in and its id
+      // there. It is the one record of the original path once that folder is gone.
+      let lastSeq = this.d.events.append(session.id, sessionEvent("init", {
+        providerSessionId: t.providerSessionId, model: t.model ?? "", tools: [], cwd: t.cwd,
+      }, t.startedAt || this.now())).seq;
       for (const ev of t.events) lastSeq = this.d.events.append(session.id, ev).seq;
       this.d.sessions.update({
         id: session.id, lastEventSeq: lastSeq,

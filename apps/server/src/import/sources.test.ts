@@ -9,6 +9,12 @@ describe("isScratchPath", () => {
     expect(isScratchPath("/private/tmp/scratch")).toBe(true);
   });
 
+  it("catches the Claude desktop app's per-chat scratch folders under the home folder", () => {
+    const scratch = "/Users/me/Library/Application Support/Claude/scratch-workspaces/8903c617/094e6cb2/scratch-2026-10-12-ffa30e";
+    expect(isScratchPath(scratch, "/tmp", "/Users/me")).toBe(true);
+    expect(isScratchPath("/Users/me/Library/Application Support/Claude", "/tmp", "/Users/me")).toBe(false);
+  });
+
   it("leaves real working directories alone", () => {
     expect(isScratchPath("/Users/me/Projects/realm")).toBe(false);
     expect(isScratchPath("/Users/me/Realm/work/versed")).toBe(false);

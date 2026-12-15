@@ -10,6 +10,7 @@ const session = (over: Partial<ImportScan["sessions"][number]> = {}): ImportScan
   cwd: "/Users/me/proj", cwdExists: true, title: "A session", messages: 4, startedAt: 1, updatedAt: 1_780_000_000_000,
   fromRealm: false, scratch: false, imported: false, duplicate: false,
   match: { spaceId: "s1", fallbackProfileId: null, reason: "project", evidence: "project \"proj\"" },
+  project: null,
   ...over,
 });
 
@@ -120,6 +121,65 @@ describe("the Import panel", () => {
       { key: "/a.jsonl", spaceId: "s2", profileId: null },
       { key: "/b.jsonl", spaceId: "s2", profileId: null },
     ]);
+  });
+
+  it("files sessions by project, and makes a space only for the groups the user wants one for", async () => {
+    const home = { spaceId: null, fallbackProfileId: "p1", reason: "fallback" as const, evidence: null };
+    const infragrid = { root: "/Users/me/Documents/Infragrid", name: "Infragrid", git: true, nested: null };
+    const browserbase = { root: "/Users/me/Documents/GitHub/Browserbase", name: "Browserbase", git: false, nested: null };
+    const { api } = await mount({
+      importScan: scanWith({
+        sessions: [
+          session({ key: "/i1.jsonl", title: "I one", cwd: infragrid.root, match: home, project: infragrid }),
+          session({ key: "/i2.jsonl", title: "I two", cwd: `${infragrid.root}/research/run-4`, cwdExists: false, match: home, project: infragrid }),
+          session({ key: "/b1.jsonl", title: "B one", cwd: browserbase.root, match: home, project: browserbase }),
+          session({ key: "/h.jsonl", title: "Home one", cwd: "/Users/me", match: home }),
+        ],
+      }),
+    });
+    await screen.findByText("I one");
+    // A deleted folder still says where it ran, relative to its project.
+    expect(within(screen.getByText("I two").closest("li")!).getByText(/research\/run-4/)).toBeInTheDocument();
+    // A repo with several sessions starts as a new space; a plain folder starts in the catch-all.
+    expect(screen.getByRole("combobox", { name: "Where the Infragrid sessions go" })).toHaveValue("new");
+    const bb = screen.getByRole("combobox", { name: "Where the Browserbase sessions go" });
+    expect(bb).toHaveValue("p:p1");
+    fireEvent.change(bb, { target: { value: "new" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Import / }));
+    await waitFor(() => expect(api.importApplied).toHaveLength(1));
+    expect(api.importApplied[0]!.sessions).toEqual(expect.arrayContaining([
+      { key: "/i1.jsonl", spaceId: null, profileId: "p1", newSpace: { root: infragrid.root, name: "Infragrid" } },
+      { key: "/i2.jsonl", spaceId: null, profileId: "p1", newSpace: { root: infragrid.root, name: "Infragrid" } },
+      { key: "/b1.jsonl", spaceId: null, profileId: "p1", newSpace: { root: browserbase.root, name: "Browserbase" } },
+      { key: "/h.jsonl", spaceId: null, profileId: "p1" },
+    ]));
+  });
+
+  it("files a nested repo with its outer project until the user splits it out", async () => {
+    const home = { spaceId: null, fallbackProfileId: "p1", reason: "fallback" as const, evidence: null };
+    const outer = "/Users/me/Documents/Infragrid", inner = `${outer}/code-data/unified_synth_pipeline`;
+    const { api } = await mount({
+      importScan: scanWith({
+        sessions: [
+          session({ key: "/o.jsonl", title: "Outer", cwd: outer, match: home, project: { root: outer, name: "Infragrid", git: true, nested: null } }),
+          session({ key: "/n.jsonl", title: "Inner", cwd: inner, match: home, project: { root: outer, name: "Infragrid", git: true, nested: inner } }),
+        ],
+      }),
+    });
+    await screen.findByText("Outer");
+    expect(screen.getByText(/unified_synth_pipeline \(1\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Split out" }));
+    const own = screen.getByRole("combobox", { name: "Where the unified_synth_pipeline sessions go" });
+    // One session alone is not presumed to be a project; the user decides.
+    expect(own).toHaveValue("p:p1");
+    fireEvent.change(own, { target: { value: "new" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Import / }));
+    await waitFor(() => expect(api.importApplied).toHaveLength(1));
+    expect(api.importApplied[0]!.sessions).toEqual(expect.arrayContaining([
+      { key: "/n.jsonl", spaceId: null, profileId: "p1", newSpace: { root: inner, name: "unified_synth_pipeline" } },
+    ]));
   });
 
   it("a deselected row never reaches the wire", async () => {
