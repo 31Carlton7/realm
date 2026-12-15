@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
@@ -56,7 +56,7 @@ type Harness = {
    *  facts that must survive one (the imported-source set). */
   freshService(): ImportService;
   sessions: SessionsStore; events: SessionEventsStore; items: ItemsStore;
-  spaces: SpacesStore; profiles: ProfilesStore; memory: MemoryService;
+  spaces: SpacesStore; profiles: ProfilesStore; projects: ProjectsStore; environments: EnvironmentsStore; memory: MemoryService;
   workProfileId: string; realmSpaceId: string; realmProjectRoot: string;
 };
 
@@ -90,7 +90,7 @@ function harness(): Harness {
   const rpc = { broadcast: () => {} } as unknown as RpcServer;
   const deps = { home, db, rpc, spaces, profiles, projects, environments, sessions, events, items, settings, memory, roots };
   const imports = new ImportService(deps);
-  return { home, roots, imports, freshService: () => new ImportService(deps), sessions, events, items, spaces, profiles, memory,
+  return { home, roots, imports, freshService: () => new ImportService(deps), sessions, events, items, spaces, profiles, projects, environments, memory,
     workProfileId: work.id, realmSpaceId: realm.id, realmProjectRoot };
 }
 
@@ -270,10 +270,49 @@ describe("ImportService.apply — sessions", () => {
     expect(session).toMatchObject({ spaceId: h.realmSpaceId, agentKind: "claude", status: "ended", title: "Session c1" });
     expect(session.dispatchedBy).toEqual({ kind: "import", sessionId: null });
     const events = h.events.listAfter(session.id, 0, 100);
-    expect(events).toHaveLength(4);
-    expect(events[0]!.event.ts).toBe(1_780_000_000_000);
-    expect(session.lastEventSeq).toBe(events[3]!.seq);
+    expect(events).toHaveLength(5);
+    expect(events[0]!.event).toMatchObject({ type: "init", ts: 1_780_000_000_000, payload: { providerSessionId: "c1", cwd: h.realmProjectRoot } });
+    expect(events[1]!.event.ts).toBe(1_780_000_000_000);
+    expect(session.lastEventSeq).toBe(events[4]!.seq);
     expect(h.items.list(h.realmSpaceId).some((i) => i.refId === session.id)).toBe(true);
+  });
+
+  it("makes one space working in a project's folder for every session that asks for it, across applies", async () => {
+    const root = tempDir("realm-import-infragrid-");
+    mkdirSync(join(root, "research"), { recursive: true });
+    write(join(h.roots.claude, "projects", "-a", "c1.jsonl"), claudeTranscript("c1", root, 1));
+    write(join(h.roots.claude, "projects", "-a", "c2.jsonl"), claudeTranscript("c2", join(root, "research"), 1));
+    write(join(h.roots.claude, "projects", "-a", "c3.jsonl"), claudeTranscript("c3", root, 1));
+    const keys = (await h.imports.scan()).sessions.map((s) => s.key).sort();
+    const newSpace = { root, name: "Infragrid" };
+    const first = applySessions(keys.slice(0, 2).map((key) => ({ key, spaceId: null, profileId: h.workProfileId, newSpace })));
+    const second = applySessions([{ key: keys[2]!, spaceId: null, profileId: h.workProfileId, newSpace }]);
+
+    expect([...first.sessions, ...second.sessions].map((s) => s.state)).toEqual(["imported", "imported", "imported"]);
+    expect(first.spacesCreated).toHaveLength(1);
+    expect(second.spacesCreated).toEqual([]);
+    const space = h.spaces.list(h.workProfileId).filter((s) => s.name === "Infragrid");
+    expect(space).toHaveLength(1);
+    expect(new Set(h.sessions.listAll().map((s) => s.spaceId))).toEqual(new Set([space[0]!.id]));
+    expect(h.projects.list(space[0]!.id)).toMatchObject([{ rootPath: realpathSync(root) }]);
+    expect(h.environments.list(space[0]!.id).map((e) => [e.kind, e.path])).toContainEqual(["checkout", realpathSync(root)]);
+  });
+
+  it("does not take a folder for the catch-all because one of its sessions ran there", async () => {
+    const root = tempDir("realm-import-errand-");
+    write(join(h.roots.claude, "projects", "-a", "c1.jsonl"), claudeTranscript("c1", root, 1));
+    applySessions([{ key: (await h.imports.scan()).sessions[0]!.key, spaceId: null, profileId: h.workProfileId }]);
+    write(join(h.roots.claude, "projects", "-a", "c2.jsonl"), claudeTranscript("c2", root, 1));
+    const later = (await h.imports.scan()).sessions.find((s) => s.providerSessionId === "c2")!;
+    expect(later.match).toMatchObject({ spaceId: null, reason: "fallback" });
+  });
+
+  it("refuses to make a space in a folder that is not there", async () => {
+    write(join(h.roots.claude, "projects", "-a", "c1.jsonl"), claudeTranscript("c1", h.realmProjectRoot, 1));
+    const key = (await h.imports.scan()).sessions[0]!.key;
+    const r = applySessions([{ key, spaceId: null, profileId: h.workProfileId, newSpace: { root: join(h.home, "nope"), name: "Nope" } }]);
+    expect(r.sessions[0]).toMatchObject({ state: "failed" });
+    expect(h.spaces.list(h.workProfileId).some((s) => s.name === "Nope")).toBe(false);
   });
 
   it("carries the provider id when the cwd still exists, so the session can be resumed", async () => {
