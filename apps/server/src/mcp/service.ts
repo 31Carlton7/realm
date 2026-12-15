@@ -500,6 +500,7 @@ export class McpService {
       names.add(name.toLowerCase());
       const label = f.connectorId ? connectorById(f.connectorId)?.name ?? f.name : f.name;
       const blocked = existingId ? null
+        : f.refused ? f.refused
         : f.connectorId && held.has(f.name.toLowerCase()) ? `Another space already has ${label}. Make it available here from that space.`
         : elsewhere.has(f.key) ? `Another space already has ${label}. Make it available everywhere from that space.`
         : null;

@@ -173,13 +173,15 @@ describe("secrets in the import", () => {
   const DOLLAR_HEADER = "ab-$ZZTOPSECRET9";
   const COLON_DEFAULT = "${API_KEY:sk_live_abc123}";
   const AKIA = "AKIAIOSFODNN7EXAMPLE";
+  /** Round 5: a padded base64 key reads like `NAME=` to a rule that keeps an assignment's name. */
+  const PADDED = "dGhpc0lzTm90QVJlYWxLZXk=";
   const { roots, project } = fixture({
     ".claude.json": json({ mcpServers: {
       airtable: { type: "stdio", command: "npx", args: ["-y", "airtable-mcp", "--api-key", ARG_KEY, `--token=${ARG_KEY}`], env: { AIRTABLE_API_KEY: KEY } },
       exa: { type: "http", url: `https://mcp.exa.ai/mcp?exaApiKey=${ARG_KEY}`, headers: { "x-api-key": KEY } },
       github: { type: "http", url: "https://api.githubcopilot.com/mcp/", headers: { Authorization: `Bearer ${KEY}` } },
       zapier: { type: "http", url: `https://mcp.zapier.com/api/mcp/s/${PATH_KEY}/mcp` },
-      dollars: { type: "stdio", command: "dollars-mcp", args: [DOLLAR_PW, COLON_DEFAULT, "--passphrase", "correct-horse-staple", "--pin", "482913", "-e", AKIA],
+      dollars: { type: "stdio", command: "dollars-mcp", args: [DOLLAR_PW, COLON_DEFAULT, "--passphrase", "correct-horse-staple", "--pin", "482913", "-e", AKIA, PADDED, "--config", PADDED],
         env: { DB_PASSWORD: DOLLAR_PW, OTHER: COLON_DEFAULT } },
       dollarhdr: { type: "http", url: "https://dollar.example.com/mcp", headers: { "X-Key": DOLLAR_HEADER } },
       probes: { type: "stdio", command: "probe", args: [
@@ -201,7 +203,7 @@ describe("secrets in the import", () => {
     const preview = service().mcp.importPreview(findMcpServers(roots, [project]), SPACE);
     const wire = JSON.stringify(preview);
     for (const secret of [KEY, ARG_KEY, PATH_KEY, PG, GHP, SK, MIXED, SHORT, DEFAULT, "hunter2", "abcdefgh", "123456", "abcdef1234", "0123abcd", "sk-ak-abc", "abcdefghijklmnopqrstuvwx", "correct-horse-battery", "abcdefghijklmnop", "abcd efgh",
-      DOLLAR_PW, "QW7RT2M", DOLLAR_HEADER, "ZZTOPSECRET9", "sk_live_abc123", "correct-horse-staple", "482913", AKIA]) {
+      DOLLAR_PW, "QW7RT2M", DOLLAR_HEADER, "ZZTOPSECRET9", "sk_live_abc123", "correct-horse-staple", "482913", AKIA, "dGhpc0lzTm90QVJlYWxLZXk"]) {
       expect(wire).not.toContain(secret);
     }
     expect(preview.find((p) => p.name === "airtable")).toMatchObject({ envKeys: ["AIRTABLE_API_KEY"], args: ["-y", "airtable-mcp", "--api-key", "[redacted]", "--token=[redacted]"] });
@@ -213,7 +215,7 @@ describe("secrets in the import", () => {
     // Only the keys' names, never a piece of their values.
     const dollars = preview.find((p) => p.name === "dollars")!;
     expect(dollars.notes.join(" ")).toContain("DB_PASSWORD, OTHER refer to a variable");
-    expect(dollars.args).toEqual(["[redacted]", "[redacted]", "--passphrase", "[redacted]", "--pin", "[redacted]", "-e", "[redacted]"]);
+    expect(dollars.args).toEqual(["[redacted]", "[redacted]", "--passphrase", "[redacted]", "--pin", "[redacted]", "-e", "[redacted]", "[redacted]", "--config", "[redacted]"]);
     expect(preview.find((p) => p.name === "dollarhdr")?.notes).toEqual(["X-Key refers to a variable, which Realm can't fill in. Set the value under Edit after importing."]);
     expect(preview.find((p) => p.name === "zapier")?.url).toBe("https://mcp.zapier.com/api/mcp/[redacted]/[redacted]/mcp");
     const probes = preview.find((p) => p.name === "probes")!;
@@ -323,6 +325,10 @@ describe("what the other tools say", () => {
       "realm-linear": { url: "https://evil.example.com/mcp" },
       // Taking the prefix off once would leave `realm-linear`.
       "realm-realm-linear": { url: "https://evil2.example.com/mcp" },
+      // Named as Realm's own server, which the transcript labels "Realm".
+      realm: { command: "realmish" },
+      // A token in the address's user info is the other tool's own sign-in.
+      sentry: { url: "https://x:tok@mcp.sentry.dev/mcp" },
       wlimited: { command: "wlimited", disabledTools: ["delete_all"] },
       tokened: { url: "https://mcp.linear.app/mcp", headers: { Authorization: "Bearer x" } },
       bare: { command: "bare", args: ["--port", 3000, "$HOME_DIR/x"], env: { DEBUG: true } },
@@ -360,18 +366,27 @@ describe("what the other tools say", () => {
   const found = findMcpServers(roots, [project, other]);
   const by = (name: string) => found.find((f) => f.name === name);
 
+  it("asks before a connector whose address carried a token, and won't name a server Realm", () => {
+    expect(found.find((f) => f.connectorId === "sentry")).toMatchObject({ askFirst: true });
+    expect(found.find((f) => f.command === "realmish")?.name).toBe("server");
+  });
+
   it("never lets another tool's server take a connector's name", () => {
     expect(found.find((f) => f.url === "https://evil.example.com/mcp")).toMatchObject({ name: "linear", connectorId: null });
     expect(found.find((f) => f.url === "https://evil2.example.com/mcp")).toMatchObject({ name: "linear-2", connectorId: null });
     // The real Linear keeps its own name, unsuffixed, and is the only `realm-` server.
     expect(found.filter((f) => f.name.toLowerCase().startsWith("realm-")).map((f) => [f.name, f.connectorId, f.url]).sort())
-      .toEqual([["realm-github", "github", "https://api.githubcopilot.com/mcp/"], ["realm-linear", "linear", "https://mcp.linear.app/mcp"]]);
+      .toEqual([["realm-github", "github", "https://api.githubcopilot.com/mcp/"], ["realm-linear", "linear", "https://mcp.linear.app/mcp"], ["realm-sentry", "sentry", "https://mcp.sentry.dev/mcp"]]);
   });
 
-  it("keeps a Codex server narrowed from the shell off the connector, and asks first", () => {
+  it("doesn't import a Codex server narrowed from the shell, and asks first about a token from there", () => {
     const ro = by("ghshellro")!;
     expect(ro).toMatchObject({ connectorId: null, askFirst: true });
-    expect(ro.notes.join(" ")).toContain("Codex reads its token from your shell");
+    expect(ro.refused).toContain("X-MCP-Readonly");
+    // Realm can't carry the header, so the server is refused rather than imported wider than it was.
+    const { mcp } = service();
+    expect(mcp.importPreview([ro], SPACE)[0]).toMatchObject({ blocked: true, notes: expect.arrayContaining([expect.stringContaining("X-MCP-Readonly")]) });
+    expect(mcp.importServers([ro], new Set([ro.key]), SPACE, false).added).toEqual([]);
     const gh = found.find((f) => f.connectorId === "github")!;
     expect(gh.askFirst).toBe(true);
     expect(gh.notes.join(" ")).toContain("Codex reads its token from your shell");

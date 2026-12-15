@@ -1,6 +1,6 @@
 import { MCP_IMPORT_TOOL_NAMES, MCP_SECRET_STORAGE_NOTE, connectorById, type McpImportCandidate } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { Sheet } from "../../components/Sheet";
 import { useApp } from "../../state/store";
@@ -27,6 +27,7 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
   const [addTo, setAddTo] = useState(initialAddTo);
   const [busy, setBusy] = useState(false);
   /** Why each server the last Add left out was left out, shown on its row. */
+  const loaded = useRef(false);
   const [leftOut, setLeftOut] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
@@ -36,7 +37,12 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
         const servers = await scanMcpImport(spaceId);
         if (cancelled) return;
         setFound(servers);
-        setChecked(new Set(servers.filter(tickedAtFirst).map((s) => s.key)));
+        // The defaults on the first read only. Read again after an Add that left some out, the
+        // user's own choice stands, less what is now added or can't be.
+        // Read before the updater runs: React calls it later, after `loaded` has been set.
+        const again = loaded.current;
+        loaded.current = true;
+        setChecked((prev) => new Set(servers.filter(again ? (s) => prev.has(s.key) && !s.existingId && !s.blocked : tickedAtFirst).map((s) => s.key)));
       } catch (e) {
         if (!cancelled) setFailed(true);
         throw e;

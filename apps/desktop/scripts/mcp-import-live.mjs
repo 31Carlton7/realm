@@ -35,10 +35,12 @@ const KEY = "stand-in-key-0123456789";
 /** Stand-ins shaped like the keys people leave on command lines and in addresses. None may be drawn. */
 const FAKES = ["Pw9xQ2fake", "ghp_Fake0a1B2c3D4e5F6g7H8i9J0", "sk-Fake9x2Lq7Rt4Vw1Zp8", "AbCdEfGhIjKlMnOpQrStUvWx", "abc123def456", "sk-default-Secret42",
   // Round 4: values with a `$NAME` or `${NAME:default}` inside, secret flags and an AWS-shaped key.
-  "xK9!$QW7RT2M", "ab-$ZZTOPSECRET9", "sk_live_abc123", "correct-horse-staple", "482913", "AKIAIOSFODNN7EXAMPLE"];
-const [PG, GHP, SK, MIXED, SHORT, DEFAULT, DOLLAR_PW, DOLLAR_HEADER, LIVE, PHRASE, PIN, AKIA] = FAKES;
+  "xK9!$QW7RT2M", "ab-$ZZTOPSECRET9", "sk_live_abc123", "correct-horse-staple", "482913", "AKIAIOSFODNN7EXAMPLE",
+  // Round 5: a padded base64 key, which ends in `=` like an assignment.
+  "c3RhbmRJbkJhc2U2NEtleQ=="];
+const [PG, GHP, SK, MIXED, SHORT, DEFAULT, DOLLAR_PW, DOLLAR_HEADER, LIVE, PHRASE, PIN, AKIA, PADDED] = FAKES;
 /** Fragments a note quoting `$NAME` out of those values would draw. */
-const FRAGMENTS = ["QW7RT2M", "ZZTOPSECRET9"];
+const FRAGMENTS = ["QW7RT2M", "ZZTOPSECRET9", "c3RhbmRJbkJhc2U2NEtleQ"];
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-mcp-import-"));
 const home = path.join(scratch, "home");
 const project = path.join(home, "Projects", "atlas");
@@ -53,7 +55,7 @@ write("Library/Application Support/Claude/claude_desktop_config.json", json({ mc
   playwright: { command: "npx", args: ["@playwright/mcp@latest"] },
   filesystem: { command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/Documents"] },
   "secrets-probe": { command: "npx", env: { K: `\${API_KEY:-${DEFAULT}}`, DB_PASSWORD: DOLLAR_PW, OTHER: `\${API_KEY:${LIVE}}` }, args: [
-    DOLLAR_PW, `\${API_KEY:${LIVE}}`, "--passphrase", PHRASE, "--pin", PIN, "-e", AKIA,
+    DOLLAR_PW, `\${API_KEY:${LIVE}}`, "--passphrase", PHRASE, "--pin", PIN, "-e", AKIA, PADDED,
     "-y", "probe-mcp", `postgres://u:${PG}@localhost/db`, "-e", `GITHUB_PERSONAL_ACCESS_TOKEN=${GHP}`, `API_KEY=${SK}`,
     "--pat", GHP, "--config", `{"apiKey":"${SK}"}`, "--access-token", `-${SHORT}`, `https://h.example.com/u/${MIXED}/mcp?api_key=${SK}`,
     `https://h.example.com/k/${SHORT}/mcp`,

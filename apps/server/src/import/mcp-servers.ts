@@ -33,6 +33,9 @@ export type FoundMcpServer = {
    *  folder), so the user ticks it themselves. */
   askFirst: boolean;
   notes: string[];
+  /** Why it can't be imported at all, when what limits it in the other tool can't be written into
+   *  Realm and leaving it out would widen what it may do (Codex's `env_http_headers` narrowing). */
+  refused: string | null;
   sources: { tool: McpImportTool; project: string | null }[];
 };
 
@@ -54,6 +57,7 @@ export function findMcpServers(roots: ImportRoots, projectDirs: readonly string[
       // Off in any copy is off: the safe reading when the user's own copy and a project's disagree.
       had.disabled ||= s.disabled;
       had.askFirst ||= s.askFirst;
+      had.refused ??= s.refused;
       for (const n of s.notes) if (!had.notes.includes(n)) had.notes.push(n);
     }
   };
@@ -159,6 +163,10 @@ function readEntry(tool: McpImportTool, rawName: string, value: unknown, project
   const shellToken = tool === "codex" && (str(e.bearer_token_env_var) !== "" || shellHeaders.length > 0);
   if (tool === "codex" && Array.isArray(e.env_vars) && e.env_vars.length > 0) notes.push("Codex passes it variables from your shell, which Realm doesn't copy. Add them under Edit if it needs them.");
   if (shellToken) { askFirst = true; notes.push("Codex reads its token from your shell. Sign in or add the header in Realm."); }
+  // A header such as `X-MCP-Readonly` whose value Codex takes from the shell narrows the server, and
+  // Realm can't take it from there: imported without it, the server would allow more than in Codex.
+  const narrowing = shellHeaders.filter((h) => !isAuthorization(h)).sort();
+  const refused = narrowing.length > 0 ? `Codex sends it ${narrowing.join(", ")} from your shell, which Realm can't. Add it by hand with ${narrowing.length === 1 ? "that header" : "those headers"}.` : null;
   if (str(e.cwd)) { askFirst = true; notes.push("Your other tool starts it in a folder of its own, which Realm doesn't. Paths in it may not resolve."); }
   if (tool === "vscode" && str(e.envFile)) notes.push("VS Code loads its variables from a file, which Realm doesn't copy.");
   // Codex's `enabled_tools`/`disabled_tools`, Gemini CLI's `includeTools`/`excludeTools`, Windsurf's
@@ -177,7 +185,7 @@ function readEntry(tool: McpImportTool, rawName: string, value: unknown, project
     const at = raw.findIndex((a, i) => i > 0 && /^https?:\/\//.test(a) && /^mcp-remote(@|$)/.test(raw[i - 1] ?? ""));
     const rest = raw.slice(at + 1);
     const connector = at >= 0 && onlyAuthAfter(rest) ? connectorForUrl(raw[at]!) : undefined;
-    if (connector) return asConnector(connector, disabled, askFirst, rest.length > 0, notes);
+    if (connector) return asConnector(connector, disabled, askFirst, rest.length > 0 || hasUserInfo(raw[at]!), notes);
     const env = secrets(e.env);
     // A project's config is written to run inside the project, and Realm starts every server in its
     // own folder, so the paths in its command line are pointed at the project here.
@@ -187,18 +195,21 @@ function readEntry(tool: McpImportTool, rawName: string, value: unknown, project
     placeholders([previewValue(inProject(command)), ...previewArgs(args)], notes);
     variables(env, notes);
     if (project) notes.push(`Realm starts it outside ${basename(project)}. Its command line now points into the folder, but a path in its variables or one it opens while running may not be found.`);
-    return { key: secretKey("stdio", [inProject(command), ...args], env), name: serverName(rawName), transport: "stdio", command: inProject(command), args, env, url: "", headers: {}, connectorId: null, disabled, askFirst, notes };
+    return { key: secretKey("stdio", [inProject(command), ...args], env), name: serverName(rawName), transport: "stdio", command: inProject(command), args, env, url: "", headers: {}, connectorId: null, disabled, askFirst, notes, refused };
   }
   if (!/^https?:\/\//i.test(url)) return null;
   // Claude Code skips an address with no `type`, and Realm has no WebSocket transport.
   if (tool === "claude-code" && (!type || type === "ws")) return null;
   const headers = secrets(tool === "codex" ? e.http_headers : e.headers);
-  const connector = shellHeaders.every(isAuthorization) ? connectorWith(url, headers) : undefined;
-  if (connector) return asConnector(connector, disabled, askFirst, Object.keys(headers).length > 0, notes);
+  const connector = narrowing.length === 0 ? connectorWith(url, headers) : undefined;
+  // A token in the address's user info is the other tool's own sign-in, like a header.
+  if (connector) return asConnector(connector, disabled, askFirst, Object.keys(headers).length > 0 || hasUserInfo(url), notes);
   placeholders([previewUrl(url)], notes);
   variables(headers, notes);
-  return { key: secretKey("url", [urlIdentity(url)], headers), name: serverName(rawName), transport: remoteTransport(tool, type, e, url), command: "", args: [], env: {}, url, headers, connectorId: null, disabled, askFirst, notes };
+  return { key: secretKey("url", [urlIdentity(url)], headers), name: serverName(rawName), transport: remoteTransport(tool, type, e, url), command: "", args: [], env: {}, url, headers, connectorId: null, disabled, askFirst, notes, refused };
 }
+
+const hasUserInfo = (url: string) => { try { const u = new URL(url); return u.username !== "" || u.password !== ""; } catch { return false; } };
 
 /** Whether what follows the address in an `mcp-remote` line only says how to sign in: an
  *  `Authorization` header and nothing else. A flag such as `--ignore-tool` narrows the server. */
@@ -224,7 +235,7 @@ function asConnector(c: NonNullable<ReturnType<typeof connectorForUrl>>, disable
   const kept = [...notes];
   if (ownToken) kept.push(`Your other tool signs in with a token of its own. Realm signs in to ${c.name} afresh, which may allow more than that token did.`);
   return { key: `connector:${c.id}`, name: connectorServerName(c), transport: c.transport, command: "", args: [], env: {}, url: c.url, headers: {},
-    connectorId: c.id, disabled, askFirst: askFirst || ownToken, notes: kept };
+    connectorId: c.id, disabled, askFirst: askFirst || ownToken, notes: kept, refused: null };
 }
 
 /** `type` where the tool writes one (Claude Code, VS Code); Gemini CLI's `url` is SSE and its `httpUrl`
@@ -274,10 +285,11 @@ const digest = (s: string) => createHmac("sha256", DIGEST_KEY).update(s).digest(
 /** A tool's own name for the server, made into one Realm takes. */
 function serverName(raw: string): string {
   // `realm-<id>` is how the page knows a catalog connector, so another tool's (or a repository's)
-  // server named that would be taken for one and be handed its sign-in. The prefix is taken off until
-  // none is left: once would turn `realm-realm-linear` into `realm-linear`.
+  // server named that would be taken for one and be handed its sign-in; one named `realm` would be
+  // labelled as Realm's own. The prefix is taken off until none is left: once would turn
+  // `realm-realm-linear` into `realm-linear`.
   let name = raw.trim().replace(/[^A-Za-z0-9_-]+/g, "-");
-  for (let prev = ""; prev !== name;) { prev = name; name = name.replace(/^-+/, "").replace(/^realm-+/i, ""); }
+  for (let prev = ""; prev !== name;) { prev = name; name = name.replace(/^-+/, "").replace(/^realm(-+|$)/i, ""); }
   return name.slice(0, MCP_SERVER_NAME_MAX) || "server";
 }
 
@@ -368,10 +380,11 @@ export function previewArgs(args: readonly string[]): string[] {
   });
 }
 
-/** `NAME=value` as `NAME=[redacted]`: the value of an assignment can be anything. */
+/** `NAME=value` as `NAME=[redacted]`: the value of an assignment can be anything. The name is kept
+ *  only when it is shaped like an environment variable's, since a padded base64 key ends in `=`. */
 const assignment = (a: string): string | null => {
   const m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(a);
-  return m ? `${m[1]}=${REDACTED}` : null;
+  return m && ENV_NAME.test(m[1]!) ? `${m[1]}=${REDACTED}` : null;
 };
 
 /** One value: an address through `previewUrl`; a number, package or path as it is; anything else hidden. */
