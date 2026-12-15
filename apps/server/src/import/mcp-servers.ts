@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { connectorForUrl, connectorServerName, MCP_SERVER_NAME_MAX, type McpImportTool, type McpTransport } from "@realm/contracts";
 import { parse as parseJsonc, type ParseError } from "jsonc-parser";
 import { parse as parseToml } from "smol-toml";
@@ -40,11 +40,14 @@ export type FoundMcpServer = {
  *  tools share is listed once; the first config it was found in supplies its fields. */
 export function findMcpServers(roots: ImportRoots, projectDirs: readonly string[]): FoundMcpServer[] {
   const byKey = new Map<string, FoundMcpServer>();
-  const add = (tool: McpImportTool, project: string | null, entries: Record<string, unknown>, off: ReadonlySet<string> = new Set()) => {
+  /** `fromRepo`: a config file in the project folder, which arrives with the repository, so what it
+   *  would run is the user's to tick. Claude Code's local-scope entries are the user's own. */
+  const add = (tool: McpImportTool, project: string | null, entries: Record<string, unknown>, off: ReadonlySet<string> = new Set(), fromRepo = false) => {
     for (const [name, entry] of Object.entries(entries)) {
       const s = readEntry(tool, name, entry, project);
       if (!s) continue;
       s.disabled ||= off.has(name);
+      s.askFirst ||= fromRepo;
       const had = byKey.get(s.key);
       if (!had) { byKey.set(s.key, { ...s, sources: [{ tool, project }] }); continue; }
       if (!had.sources.some((x) => x.tool === tool && x.project === project)) had.sources.push({ tool, project });
@@ -67,7 +70,7 @@ export function findMcpServers(roots: ImportRoots, projectDirs: readonly string[
   const userOff = names(claude.disabledMcpServers, ...projectDirs.map((d) => here(d).disabledMcpServers));
   for (const file of roots.mcpConfigs) {
     const doc = file === claudeJson ? claude : readConfig(file);
-    if (doc) add(file.tool, null, serversOf(file.tool, doc), file === claudeJson ? userOff : undefined);
+    if (doc) add(file.tool, null, serversOf(file.tool, doc), file === claudeJson ? userOff : file.tool === "gemini" ? geminiOff(doc, file.path) : undefined);
   }
   const userSettings = settings(join(roots.claude, "settings.json"));
   for (const dir of projectDirs) {
@@ -77,7 +80,7 @@ export function findMcpServers(roots: ImportRoots, projectDirs: readonly string[
       ...[".claude/settings.json", ".claude/settings.local.json"].map((f) => settings(join(dir, f)).disabledMcpjsonServers));
     for (const file of projectMcpConfigs(dir)) {
       const doc = readConfig(file);
-      if (doc) add(file.tool, dir, serversOf(file.tool, doc), file.tool === "claude-code" ? declined : undefined);
+      if (doc) add(file.tool, dir, serversOf(file.tool, doc), file.tool === "claude-code" ? declined : file.tool === "gemini" ? geminiOff(doc, null) : undefined, true);
     }
   }
   // Two different servers several tools call by one name (a `nia` command here, a `nia` URL there)
@@ -88,6 +91,25 @@ export function findMcpServers(roots: ImportRoots, projectDirs: readonly string[
     taken.add(name.toLowerCase());
     return { ...s, name };
   });
+}
+
+/**
+ * The servers Gemini CLI has switched off: those `mcp.excluded` names, those `mcp.allowed` leaves out
+ * when it is set, and, beside the user's settings, those `gemini mcp disable` recorded in
+ * `mcp-server-enablement.json` (a name mapped to `false` or to `{ enabled: false }`).
+ */
+function geminiOff(doc: Record<string, unknown>, settingsPath: string | null): Set<string> {
+  const mcp = record(doc.mcp);
+  const off = new Set(strings(mcp.excluded));
+  if (Array.isArray(mcp.allowed)) {
+    const allowed = new Set(strings(mcp.allowed));
+    for (const name of Object.keys(serversOf("gemini", doc))) if (!allowed.has(name)) off.add(name);
+  }
+  if (settingsPath) {
+    const states = readConfig({ tool: "gemini", path: join(dirname(settingsPath), "mcp-server-enablement.json") }) ?? {};
+    for (const [name, v] of Object.entries(states)) if (v === false || record(v).enabled === false) off.add(name);
+  }
+  return off;
 }
 
 /** `base`, or the first of `base-2`, `base-3`… that `taken` (lower-cased) does not hold. */
@@ -133,12 +155,13 @@ function readEntry(tool: McpImportTool, rawName: string, value: unknown, project
   if (tool === "codex") {
     if (Array.isArray(e.env_vars) && e.env_vars.length > 0) notes.push("Codex passes it variables from your shell, which Realm doesn't copy. Add them under Edit if it needs them.");
     if (str(e.bearer_token_env_var) || Object.keys(record(e.env_http_headers)).length > 0) notes.push("Codex reads its token from your shell. Sign in or add the header in Realm.");
-    if (str(e.cwd)) { askFirst = true; notes.push("Codex starts it in a folder of its own, which Realm doesn't. Paths in it may not resolve."); }
   }
+  if (str(e.cwd)) { askFirst = true; notes.push("Your other tool starts it in a folder of its own, which Realm doesn't. Paths in it may not resolve."); }
   if (tool === "vscode" && str(e.envFile)) notes.push("VS Code loads its variables from a file, which Realm doesn't copy.");
-  // Codex's `enabled_tools`/`disabled_tools`, Gemini CLI's `includeTools`/`excludeTools`: the tool
+  // Codex's `enabled_tools`/`disabled_tools`, Gemini CLI's `includeTools`/`excludeTools`, Windsurf's
+  // and Antigravity's `enabledTools`/`disabledTools`: the tool
   // limits what the server may do, and Realm would allow every tool until someone chose.
-  if (["enabled_tools", "disabled_tools", "includeTools", "excludeTools"].some((k) => Array.isArray(e[k]))) {
+  if (["enabled_tools", "disabled_tools", "includeTools", "excludeTools", "enabledTools", "disabledTools"].some((k) => Array.isArray(e[k]))) {
     askFirst = true;
     notes.push("Your other tool lets it use only some of its tools. Realm allows them all until you choose its tools after importing.");
   }
@@ -149,25 +172,24 @@ function readEntry(tool: McpImportTool, rawName: string, value: unknown, project
     // address is a catalog connector, and nothing after it narrows the server, Realm connects to it
     // directly and signs in itself.
     const at = raw.findIndex((a, i) => i > 0 && /^https?:\/\//.test(a) && /^mcp-remote(@|$)/.test(raw[i - 1] ?? ""));
-    const connector = at >= 0 && onlyAuthAfter(raw.slice(at + 1)) ? connectorForUrl(raw[at]!) : undefined;
-    if (connector) return asConnector(connector, disabled, askFirst, notes);
+    const rest = raw.slice(at + 1);
+    const connector = at >= 0 && onlyAuthAfter(rest) ? connectorForUrl(raw[at]!) : undefined;
+    if (connector) return asConnector(connector, disabled, askFirst, rest.length > 0, notes);
     const env = secrets(e.env);
-    placeholders([command, ...raw, ...Object.values(env)], notes);
     // A project's config is written to run inside the project, and Realm starts every server in its
-    // own folder, so the paths in it are pointed at the project here.
+    // own folder, so the paths in its command line are pointed at the project here.
     const inProject = project ? (a: string) => projectPath(project, a) : (a: string) => a;
     const args = raw.map(inProject);
-    if (project) notes.push(`Realm starts it outside ${basename(project)}. Its paths now point into the folder, but a file it opens by a relative path while running may not be found.`);
+    placeholders([inProject(command), ...args, ...Object.values(env)], notes);
+    if (project) notes.push(`Realm starts it outside ${basename(project)}. Its command line now points into the folder, but a path in its variables or one it opens while running may not be found.`);
     return { key: secretKey("stdio", [inProject(command), ...args], env), name: serverName(rawName), transport: "stdio", command: inProject(command), args, env, url: "", headers: {}, connectorId: null, disabled, askFirst, notes };
   }
   if (!/^https?:\/\//i.test(url)) return null;
   // Claude Code skips an address with no `type`, and Realm has no WebSocket transport.
   if (tool === "claude-code" && (!type || type === "ws")) return null;
   const headers = secrets(tool === "codex" ? e.http_headers : e.headers);
-  // Headers other than the credential can narrow the server (GitHub's `X-MCP-Readonly`,
-  // `X-MCP-Toolsets`), and the connector would drop them.
-  const connector = Object.keys(headers).every((h) => /^authorization$/i.test(h)) ? connectorForUrl(url) : undefined;
-  if (connector) return asConnector(connector, disabled, askFirst, notes);
+  const connector = connectorWith(url, headers);
+  if (connector) return asConnector(connector, disabled, askFirst, Object.keys(headers).length > 0, notes);
   placeholders([url, ...Object.values(headers)], notes);
   return { key: secretKey("url", [urlIdentity(url)], headers), name: serverName(rawName), transport: remoteTransport(tool, type, e, url), command: "", args: [], env: {}, url, headers, connectorId: null, disabled, askFirst, notes };
 }
@@ -181,11 +203,20 @@ function onlyAuthAfter(rest: readonly string[]): boolean {
   return true;
 }
 
+/** The catalog connector `url` is, unless a header other than the credential narrows the server
+ *  there (GitHub's `X-MCP-Readonly`, `X-MCP-Toolsets`), which the connector would drop. */
+function connectorWith(url: string, headers: Record<string, string>) {
+  return Object.keys(headers).every((h) => /^authorization$/i.test(h)) ? connectorForUrl(url) : undefined;
+}
+
 /** A catalog server is added as the catalog adds it: its own address, and OAuth in Realm. The other
- *  tool's headers, tokens and wrapper process stay behind. */
-function asConnector(c: NonNullable<ReturnType<typeof connectorForUrl>>, disabled: boolean, askFirst: boolean, notes: string[]): Entry {
+ *  tool's headers, tokens and wrapper process stay behind. When the other tool signed in with a token
+ *  of its own, which may have been scoped down, the user ticks it themselves. */
+function asConnector(c: NonNullable<ReturnType<typeof connectorForUrl>>, disabled: boolean, askFirst: boolean, ownToken: boolean, notes: string[]): Entry {
+  const kept = notes.filter((n) => !n.startsWith("Codex reads its token"));
+  if (ownToken) kept.push(`Your other tool signs in with a token of its own. Realm signs in to ${c.name} afresh, which may allow more than that token did.`);
   return { key: `connector:${c.id}`, name: connectorServerName(c), transport: c.transport, command: "", args: [], env: {}, url: c.url, headers: {},
-    connectorId: c.id, disabled, askFirst, notes: notes.filter((n) => !n.startsWith("Codex reads its token")) };
+    connectorId: c.id, disabled, askFirst: askFirst || ownToken, notes: kept };
 }
 
 /** `type` where the tool writes one (Claude Code, VS Code); Gemini CLI's `url` is SSE and its `httpUrl`
@@ -220,7 +251,7 @@ function projectPath(project: string, a: string): string {
  */
 export function mcpServerKey(s: { transport: McpTransport; command: string; args: readonly string[]; url: string; secrets: Record<string, string> }): string {
   if (s.transport === "stdio") return secretKey("stdio", [s.command, ...s.args], s.secrets);
-  const c = connectorForUrl(s.url);
+  const c = connectorWith(s.url, s.secrets);
   return c ? `connector:${c.id}` : secretKey("url", [urlIdentity(s.url)], s.secrets);
 }
 const secretKey = (kind: string, parts: readonly string[], values: Record<string, string>) =>
@@ -234,22 +265,31 @@ const digest = (s: string) => createHmac("sha256", DIGEST_KEY).update(s).digest(
 
 /** A tool's own name for the server, made into one Realm takes. */
 function serverName(raw: string): string {
-  const name = raw.trim().replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+/, "").slice(0, MCP_SERVER_NAME_MAX);
+  // `realm-<id>` is how the page knows a catalog connector, so another tool's (or a repository's)
+  // server named that would be taken for one and be handed its sign-in.
+  const name = raw.trim().replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+/, "").replace(/^realm-+/i, "").slice(0, MCP_SERVER_NAME_MAX);
   return name || "server";
 }
 
 /** `${VAR}`, `${env:VAR}`, `${input:id}`: the tool fills these in when it starts the server, and Realm
  *  can't. The note names the variable only: what follows `:-` in `${VAR:-default}` can be a key. */
 function placeholders(values: readonly string[], notes: string[]): void {
-  const names = new Set(values.flatMap((v) => [...v.matchAll(/\$\{([A-Za-z_][\w.]*(?::[A-Za-z_][\w.-]*)?)(?=[}:])/g)].map((m) => m[1]!)));
-  if (names.size > 0) notes.push(`Refers to ${[...names].map((n) => `\${${n}}`).join(", ")}, which Realm can't fill in. Set the value under Edit after importing.`);
+  const names = new Set(values.flatMap((v) => [
+    ...[...v.matchAll(/\$\{([A-Za-z_][\w.]*(?::[A-Za-z_][\w.-]*)?)(?=[}:])/g)].map((m) => `\${${m[1]}}`),
+    // Gemini CLI also expands `$VAR`.
+    ...[...v.matchAll(/(?<![\w$])\$([A-Z_][A-Z0-9_]*)\b/g)].map((m) => `$${m[1]}`),
+  ]));
+  if (names.size > 0) notes.push(`Refers to ${[...names].join(", ")}, which Realm can't fill in. Set the value under Edit after importing.`);
 }
 
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
-const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+/** Strings, with the numbers and booleans a JSON or TOML config writes bare (`["--port", 3000]`,
+ *  `DEBUG = true`) as the text the tool would pass. */
+const scalar = (x: unknown): string | null => (typeof x === "string" ? x : typeof x === "number" || typeof x === "boolean" ? String(x) : null);
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(scalar).filter((x): x is string => x !== null) : []);
 const secrets = (v: unknown): Record<string, string> =>
-  Object.fromEntries(Object.entries(record(v)).filter((kv): kv is [string, string] => kv[0] !== "" && typeof kv[1] === "string"));
+  Object.fromEntries(Object.entries(record(v)).flatMap(([k, x]) => { const text = scalar(x); return k !== "" && text !== null ? [[k, text]] : []; }));
 
 /** Names that say their value is a secret: of a flag (`--api-key`) or an assignment (`API_KEY=`).
  *  Whole words for the short ones, so `--path` is not a `pat`. */
@@ -294,7 +334,9 @@ export function previewArgs(args: readonly string[]): string[] {
     if (LONG_FLAG.test(a) || SHORT_FLAG.test(a)) return a;
     const prev = args[i - 1] ?? "";
     if (/^(-e|--env)$/.test(prev)) return ENV_NAME.test(a) ? a : assignment(a) ?? REDACTED;
-    if ((LONG_FLAG.test(prev) || SHORT_FLAG.test(prev)) && sensitiveName(prev)) return REDACTED;
+    // After a flag of a shape not named above (`--api_key`, `--apiKey`, `--API-KEY`), or one whose
+    // name is a secret's, the value is hidden.
+    if (prev.startsWith("-") && !NUMBER.test(prev.slice(1)) && (!(LONG_FLAG.test(prev) || SHORT_FLAG.test(prev)) || sensitiveName(prev))) return REDACTED;
     const flagged = /^(--[a-z][\w-]*)=([\s\S]*)$/.exec(a);
     if (flagged && LONG_FLAG.test(flagged[1]!)) return `${flagged[1]}=${sensitiveName(flagged[1]!) ? REDACTED : previewValue(flagged[2]!)}`;
     const assigned = assignment(a);
@@ -316,7 +358,8 @@ const assignment = (a: string): string | null => {
 export function previewValue(v: string): string {
   if (v === "") return v;
   if (v.includes("://")) return previewUrl(v) || REDACTED;
-  return NUMBER.test(v) || PACKAGE.test(v) || isPath(v) || SEGMENT.test(v) ? v : REDACTED;
+  // A space belongs in a path's folder name, never in a bare value (`abcd efgh ijkl mnop`).
+  return NUMBER.test(v) || PACKAGE.test(v) || isPath(v) || (!v.includes(" ") && SEGMENT.test(v)) ? v : REDACTED;
 }
 
 /** An address as the preview shows it: scheme, host and path, with no user info, query or fragment,

@@ -24,6 +24,7 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
   const toast = useApp((s) => s.toast);
   const [found, setFound] = useState<McpImportCandidate[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [addTo, setAddTo] = useState(initialAddTo);
   const [busy, setBusy] = useState(false);
@@ -42,7 +43,7 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
       }
     });
     return () => { cancelled = true; };
-  }, [spaceId, scanMcpImport, run]);
+  }, [spaceId, scanMcpImport, run, attempt]);
 
   const toggle = (key: string) => setChecked((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const add = () => {
@@ -82,7 +83,12 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
   return (
     <Sheet title="Import from other tools" onClose={onClose} width={640} footer={footer || undefined}>
       {found === null && !failed && <p className="muted">Reading your other tools' settings…</p>}
-      {found === null && failed && <EmptyState icon="plug-01" title="Couldn't read their settings">Close this and try again.</EmptyState>}
+      {found === null && failed && (
+        <EmptyState icon="plug-01" title="Couldn't read their settings"
+          actions={<button type="button" className="btn" onClick={() => { setFailed(false); setAttempt((n) => n + 1); }}>Try again</button>}>
+          Realm couldn't read the other tools' settings files.
+        </EmptyState>
+      )}
       {found !== null && found.length === 0 && (
         <EmptyState icon="plug-01" title="No servers found">Realm looked in {TOOLS.join(", ")}, and in this space's projects.</EmptyState>
       )}
@@ -133,7 +139,7 @@ function foundIn(s: McpImportCandidate): string {
   return project ? `${tools} in ${project.split("/").pop()}` : tools;
 }
 
-/** What Realm will run or reach, in full: the user is choosing whether to run it. */
+/** What Realm will run or reach, as the scan shows it: every word, and a mark where a value is hidden. */
 function what(s: McpImportCandidate): string {
   return s.transport === "stdio" ? [s.command, ...s.args].join(" ") : s.url;
 }

@@ -502,11 +502,9 @@ export function registerMethods(d: Deps): void {
     if (!d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
     // Read again rather than trusting the scan the client saw: the values added are the files' own.
     const found = d.imports.findMcpServers(p.spaceId);
-    const keys = new Set(p.keys);
-    const chosen = found.filter((f) => keys.has(f.key));
     const every = p.addTo === "every";
-    const result = d.mcp.importServers(chosen, p.spaceId, every);
-    const missing = p.keys.filter((k) => !chosen.some((f) => f.key === k)).map((key) => ({ key, reason: "No longer in the other tool's config." }));
+    const result = d.mcp.importServers(found, new Set(p.keys), p.spaceId, every);
+    const missing = p.keys.filter((k) => !found.some((f) => f.key === k)).map((key) => ({ key, reason: "No longer in the other tool's config." }));
     if (result.added.length > 0) {
       // Promoting moves what every space of the profile sees, as `mcp.promote` does.
       for (const sp of every ? d.spaces.listAll() : [d.spaces.get(p.spaceId)!]) d.gateway.notifyPolicyChanged(sp.id);

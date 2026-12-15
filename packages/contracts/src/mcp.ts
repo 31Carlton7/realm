@@ -219,12 +219,12 @@ export const McpImportCandidateSchema = z.object({
   connectorId: z.string().nullable(),
   /** The Realm server that already is this one, when there is one. */
   existingId: IdSchema.nullable(),
-  /** Switched off in every config it was found in. */
+  /** Switched off in any config it was found in, the safe reading when two copies disagree. */
   disabled: z.boolean(),
   /** Can't be added to this space; a note says why. */
   blocked: z.boolean(),
-  /** Starts unticked although it is on and new: it comes only from a project's config, or something
-   *  that limited it in the other tool doesn't carry over. */
+  /** Starts unticked although it is on and new: it comes from a config file in a project, which
+   *  arrives with the repository, or something that limited it in the other tool doesn't carry over. */
   askFirst: z.boolean(),
   /** What the import cannot carry over, or why it can't be added, one sentence each. */
   notes: z.array(z.string()),
