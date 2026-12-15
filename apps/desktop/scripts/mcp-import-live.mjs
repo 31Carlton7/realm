@@ -1,0 +1,198 @@
+/**
+ * Live check for Connections ▸ Add connection ▸ From your other tools
+ * (run: node apps/desktop/scripts/mcp-import-live.mjs, after `pnpm build`).
+ *
+ * The built app boots quietly on a scratch REALM_HOME with HOME pointed at a fixture home that holds
+ * Claude Code's, Claude Desktop's, Codex's, Cursor's, Gemini CLI's, Antigravity's, VS Code's and
+ * Windsurf's MCP configs, each in its own format, and a project folder with a `.mcp.json`. Every key
+ * in them is a stand-in. Nothing is dialled: imported servers are switched off before any session
+ * could start them.
+ *
+ *   import-sheet       the preview: one row per server, catalog ones as their connector, notes.
+ *   import-after       Connections with the imported servers, Linear waiting on its sign-in.
+ *   import-again       the preview opened again: what was added reads as Added.
+ *
+ * Every capture is taken dark and light, into LIVE_OUT.
+ */
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+
+const OUT = process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-mcp-import-live");
+fs.mkdirSync(OUT, { recursive: true });
+const js = (v) => JSON.stringify(v);
+const check = (name, ok, detail) => {
+  if (!ok) process.exitCode = 1;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail !== undefined ? ` ${js(detail)}` : ""}`);
+};
+
+/* ── The fixture home ─────────────────────────────────────────────────────────────────────── */
+const KEY = "stand-in-key-0123456789";
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-mcp-import-"));
+const home = path.join(scratch, "home");
+const project = path.join(home, "Projects", "atlas");
+const write = (rel, text) => { const p = path.join(home, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+const json = (v) => JSON.stringify(v, null, 2);
+write(".claude.json", json({ mcpServers: {
+  playwright: { type: "stdio", command: "npx", args: ["@playwright/mcp@latest"], env: {} },
+  exa: { type: "http", url: "https://mcp.exa.ai/mcp", headers: { "x-api-key": KEY } },
+  linear: { type: "stdio", command: "npx", args: ["-y", "mcp-remote", "https://mcp.linear.app/sse"] },
+} }));
+write("Library/Application Support/Claude/claude_desktop_config.json", json({ mcpServers: {
+  playwright: { command: "npx", args: ["@playwright/mcp@latest"] },
+  filesystem: { command: "npx", args: ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/Documents"] },
+} }));
+write(".codex/config.toml", [
+  "[mcp_servers.browserbase]", "command = \"npx\"", "args = [\"@browserbasehq/mcp\"]",
+  "[mcp_servers.browserbase.env]", `BROWSERBASE_API_KEY = "${KEY}"`, `BROWSERBASE_PROJECT_ID = "stand-in"`,
+  "[mcp_servers.notion]", "url = \"https://mcp.notion.com/mcp\"",
+].join("\n"));
+write(".cursor/mcp.json", json({ mcpServers: { memory: { command: "npx", args: ["-y", "@modelcontextprotocol/server-memory"], disabled: true } } }));
+write(".gemini/settings.json", json({ mcpServers: { deepwiki: { httpUrl: "https://mcp.deepwiki.com/mcp" } } }));
+write("Library/Application Support/Code/User/mcp.json", `{
+  // VS Code asks for the token when it starts the server.
+  "inputs": [{ "type": "promptString", "id": "tavily-key", "password": true }],
+  "servers": { "tavily": { "type": "http", "url": "https://mcp.tavily.com/mcp", "headers": { "Authorization": "Bearer \${input:tavily-key}" } } },
+}`);
+write(".codeium/windsurf/mcp_config.json", json({ mcpServers: { granola: { serverUrl: "https://mcp.granola.ai/mcp" } } }));
+write("Projects/atlas/.mcp.json", json({ mcpServers: { "atlas-db": { type: "stdio", command: "./scripts/db-mcp", env: { DATABASE_URL: `postgres://${KEY}@localhost/atlas` } } } }));
+
+/* ── The app ──────────────────────────────────────────────────────────────────────────────── */
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => { const msg = JSON.parse(m.data); if (msg.id !== undefined) pending.get(String(msg.id))?.(msg); });
+  return {
+    ready: new Promise((res) => ws.addEventListener("open", res)),
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      ws.send(js({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+const httpPort = await freePort();
+const web = spawn("python3", ["-m", "http.server", String(httpPort), "--bind", "127.0.0.1"], { cwd: path.join(desktopRoot, "out/renderer"), stdio: "ignore" });
+const rendererUrl = `http://127.0.0.1:${httpPort}/index.html`;
+let app = null, api = null;
+
+async function teardown() {
+  api?.close();
+  await app?.stop().catch(() => {});
+  web.kill();
+  fs.rmSync(scratch, { recursive: true, force: true });
+}
+
+const evalIn = (expr) => app.page.eval(expr);
+const button = (scope, label) => `[...(${scope}).querySelectorAll('button')].find((b) => b.textContent.trim() === ${js(label)})`;
+const DIALOG = `document.querySelector('.sheet[role="dialog"]')`;
+const sql = (query) => execFileSync("/usr/bin/sqlite3", [path.join(app.home, "realm.db"), query], { encoding: "utf8" }).trim();
+
+async function setTheme(theme) {
+  await api.call("settings.set", { key: "ui.theme", value: theme });
+  await until(() => evalIn(`document.documentElement.dataset.mode === ${js(theme)}`), 5_000, theme);
+  await sleep(600);
+}
+
+/** The page is clear over the window's material, which a CDP capture does not hold, so each capture
+ *  is laid over the theme's page colour, made solid over a ground like the material's. */
+async function flatten() {
+  const { r, g, b } = await evalIn(`(() => {
+    const probe = document.createElement("div");
+    probe.style.background = "var(--page)";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const base = document.documentElement.dataset.mode === "light" ? "rgb(246 246 246)" : "rgb(30 30 30)";
+    const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+    ctx.fillStyle = base; ctx.fillRect(0, 0, 1, 1);
+    ctx.fillStyle = colour; ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return { r, g, b };
+  })()`);
+  await app.page.send("Emulation.setDefaultBackgroundColorOverride", { color: { r, g, b, a: 1 } });
+}
+
+const rect = (sel) => `(() => { const n = ${sel}; if (!n) return null; const b = n.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })()`;
+async function shoot(name, box) {
+  await flatten();
+  // The pointer is parked off every row, so no capture holds a hover.
+  await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
+  let r = await evalIn(box);
+  for (let i = 0; i < 20; i++) { await sleep(150); const again = await evalIn(box); if (js(again) === js(r)) break; r = again; }
+  if (!r) throw new Error(`nothing to capture for ${name}`);
+  const pad = 20;
+  const file = path.join(OUT, `${name}.png`);
+  await app.screenshot(file, { x: Math.max(0, r.x - pad), y: Math.max(0, r.y - pad), width: r.width + pad * 2, height: r.height + pad * 2 });
+  console.log(`SCREENSHOT ${file}`);
+}
+
+async function openImport() {
+  await evalIn(`${button("document", "Add connection")}.click()`);
+  await until(() => evalIn(`!!document.querySelector('.cx-sheet')`), 5_000, "the add sheet");
+  await evalIn(`${button("document.querySelector('.cx-sheet')", "Review")}.click()`);
+  await until(() => evalIn(`!!document.querySelector('.cx-import') || !!${DIALOG}?.querySelector('.empty-state')`), 10_000, "the import list");
+}
+const closeSheet = () => evalIn(`${button(DIALOG, "Cancel")}.click()`).then(() => until(() => evalIn(`!${DIALOG}`), 5_000, "the sheet to close"));
+
+try {
+  await until(() => fetch(rendererUrl).then((r) => r.ok), 10_000, "the renderer over http");
+  app = await launchLiveApp({ name: "mcp-import", rendererUrl, keep: !!process.env.LIVE_KEEP, env: { HOME: home, SHELL: "/usr/bin/false", CLAUDE_CONFIG_DIR: "", CODEX_HOME: "" } });
+  api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  await setupLiveSpace(app.page, "Atlas");
+  await evalIn("location.reload()").catch(() => {});
+  await until(() => evalIn(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20_000, "the ordinary sidebar");
+  const space = (await api.call("spaces.list", {})).find((s) => s.name === "Atlas");
+  await api.call("projects.create", { spaceId: space.id, name: "atlas", rootPath: project });
+  await app.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1000, deviceScaleFactor: 2, mobile: false });
+  await evalIn(`document.querySelector('.app-rail .rail-btn[aria-label^="Connections"]').click()`);
+  await until(() => evalIn(`!!document.querySelector('.connections-page-pane')`), 10_000, "Connections");
+
+  // The scan itself: what crosses the wire.
+  const scan = (await api.call("mcp.import.scan", { spaceId: space.id })).servers;
+  check("the scan finds every tool's servers and the project's", js(scan.map((s) => s.name).sort()) === js(["atlas-db", "browserbase", "deepwiki", "exa", "filesystem", "granola", "memory", "playwright", "realm-linear", "realm-notion", "tavily"]), scan.map((s) => s.name));
+  check("the scan carries no secret value", !js(scan).includes(KEY));
+  check("Linear behind mcp-remote and Notion from Codex map onto their connectors",
+    scan.find((s) => s.name === "realm-linear")?.connectorId === "linear" && scan.find((s) => s.name === "realm-notion")?.connectorId === "notion");
+
+  await openImport();
+  const rows = await evalIn(`[...document.querySelectorAll('.cx-import-row')].map((r) => ({ name: r.querySelector('.n').textContent, checked: r.querySelector('input').checked }))`);
+  check("everything not switched off is ticked", rows.every((r) => r.checked === (r.name !== "memory")), rows);
+  for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`import-sheet-${theme}`, rect(DIALOG)); }
+
+  // Leave filesystem out, add the rest.
+  await evalIn(`[...document.querySelectorAll('.cx-import-row')].find((r) => r.querySelector('.n').textContent === "filesystem").querySelector('input').click()`);
+  await evalIn(`${button(DIALOG, "Add 9 servers")}.click()`);
+  await until(() => evalIn(`!${DIALOG}`), 10_000, "the import to finish");
+
+  const listed = (await api.call("mcp.list", { spaceId: space.id })).servers;
+  // Switched off at once, so no session in this run dials a vendor.
+  for (const s of listed) await api.call("mcp.setEnabled", { spaceId: space.id, id: s.id, enabled: false });
+  check("the nine chosen servers are in the space", js(listed.map((s) => s.name).sort()) === js(["atlas-db", "browserbase", "deepwiki", "exa", "granola", "playwright", "realm-linear", "realm-notion", "tavily"]), listed.map((s) => s.name));
+  check("keys land where a typed-in server's do", sql(`SELECT secrets_json FROM mcp_servers WHERE name = 'browserbase'`).includes(KEY) && sql(`SELECT secrets_json FROM mcp_servers WHERE name = 'exa'`).includes(KEY));
+  check("Linear takes Realm's own sign-in, with none of the other tool's token", sql(`SELECT url || '|' || secrets_json FROM mcp_servers WHERE name = 'realm-linear'`) === "https://mcp.linear.app/mcp|{}");
+  check("the tools' own files are unchanged", fs.readFileSync(path.join(home, ".claude.json"), "utf8").includes("mcp-remote"));
+
+  await until(() => evalIn(`!!document.querySelector('.connections-page-pane > .cx, .connections-page-pane .cx:not(.split)')`), 10_000, "the connections list");
+  for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`import-after-${theme}`, rect(`document.querySelector('.connections-page-pane > .cx, .connections-page-pane .cx:not(.split)')`)); }
+
+  await openImport();
+  const again = await evalIn(`[...document.querySelectorAll('.cx-import-row')].map((r) => ({ name: r.querySelector('.n').textContent, added: r.hasAttribute('data-added') }))`);
+  check("opened again, all but the two left out read as added", again.every((r) => r.added === !["filesystem", "memory"].includes(r.name)), again);
+  for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`import-again-${theme}`, rect(DIALOG)); }
+  await closeSheet();
+} catch (err) {
+  process.exitCode = 1;
+  console.error(err);
+  await app?.screenshot(path.join(OUT, "failure.png")).catch(() => {});
+} finally {
+  await teardown();
+}

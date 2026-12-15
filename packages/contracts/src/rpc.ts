@@ -22,7 +22,7 @@ import {
   PROJECT_QUERY_MAX, ProjectFilesResultSchema, ProjectGrepResultSchema,
 } from "./project-search";
 import { CatalogFontSchema, EditorThemeSchema, InstalledFontSchema, StoredThemeSchema } from "./theme-seed";
-import { McpCallSchema, McpSecretsSchema, McpServerNameSchema, McpServerSchema, McpServerStatusSchema, McpToolSchema, McpTransportSchema, McpOauthStatusSchema, McpSignInOptionsSchema } from "./mcp";
+import { McpCallSchema, McpImportCandidateSchema, McpSecretsSchema, McpServerNameSchema, McpServerSchema, McpServerStatusSchema, McpToolSchema, McpTransportSchema, McpOauthStatusSchema, McpSignInOptionsSchema } from "./mcp";
 import { AppViewSchema } from "./mcp-apps";
 import { BrowserActorSchema } from "./browser-agent";
 import { CLAUDE_PROJECT_LEFT_OUT, MEMORY_DOC_MAX, MemoryClaudeBackfillSchema, MemoryClaudeImportSchema, MemoryRemoteCheckSchema, MemoryRepoCommitSchema, MemoryRepoScopeSchema, MemoryRepoStateSchema, MemorySourcesSchema, MemoryStateSchema } from "./memory";
@@ -1417,6 +1417,21 @@ export const Methods = {
       url: z.string().optional(), headers: McpSecretsSchema.optional(),
     }),
     result: McpServerSchema,
+  },
+  /**
+   * The MCP servers the user's other tools (Claude Code, Codex, Cursor and the rest) are set up with,
+   * user-level and in this space's projects. Reads their config files and WRITES NOTHING, theirs or
+   * Realm's. Secret values stay on the server: a candidate names its env and header keys only.
+   */
+  "mcp.import.scan": { params: z.object({ spaceId: IdSchema }), result: z.object({ servers: z.array(McpImportCandidateSchema) }) },
+  /**
+   * Add the chosen candidates, by `key`. The configs are read again here, so the values added are the
+   * ones in the files now and never ones that crossed the wire. A key the scan does not produce, or
+   * one already in Realm, comes back skipped. `addTo: "every"` adds them at the space's profile.
+   */
+  "mcp.import.apply": {
+    params: z.object({ spaceId: IdSchema, keys: z.array(z.string()).min(1), addTo: z.enum(["space", "every"]).default("space") }),
+    result: z.object({ added: z.array(McpServerSchema), skipped: z.array(z.object({ key: z.string(), reason: z.string() })) }),
   },
   /** Forget a server everywhere, secrets included. Its per-space enable flags go with it. */
   "mcp.remove": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },

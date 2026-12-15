@@ -537,3 +537,20 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .sheet.cx-panel { display: block; align-self: start; position: relative; top: 104px; padding: 14px; border-radius: var(--cx-sq-xl); corner-shape: var(--cx-k); }
 .cx-panel .sh { display: flex; align-items: center; gap: 8px; padding: 6px 4px 12px 10px; }
 .cx-panel .sh h2 { margin: 0 auto 0 0; font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); letter-spacing: normal; }
+
+/* Import from other tools: one row per server found, its checkbox first. */
+.cx-import { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cx-import-row { display: flex; align-items: flex-start; gap: 12px; padding: 10px; border-radius: var(--cx-sq-md); corner-shape: var(--cx-k); }
+.cx-import-row:hover:has(.checkbox:not(:disabled)) { background: var(--fill-2); }
+.cx-import-row .checkbox { flex: none; margin-top: 6px; }
+.cx-import-row .b { flex: 1; min-width: 0; }
+.cx-import-row .n { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.cx-import-row .a { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cx-import-row .a.note { white-space: normal; color: var(--orange); }
+.cx-import-row .state { flex: none; margin-top: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.cx-import-row[data-added] .n { color: var(--ink-2); }
+.cx-import + .cx-note { margin: 12px 10px 0; }
+/* In the import sheet's footer, the destination sits at the start of the bar, centred with the buttons. */
+.sheet-foot:has(> .cx-addto) { align-items: center; }
+.sheet-foot > .cx-addto { margin: 0 auto 0 0; padding: 0; min-height: 0; }
+.sheet-foot > .sheet-actions { margin: 0; }

@@ -1,5 +1,6 @@
-import { COMPUTER_PROVIDER_NAME, MACHINE_PROVIDER_NAME, MCP_SECRET_STORAGE_NOTE, type ItemScope, type McpOauthStatus, type McpOauthVia, type McpServer, type McpServerStatus, type McpTransport } from "@realm/contracts";
+import { COMPUTER_PROVIDER_NAME, MACHINE_PROVIDER_NAME, MCP_SECRET_STORAGE_NOTE, type ItemScope, type McpImportCandidate, type McpOauthStatus, type McpOauthVia, type McpServer, type McpServerStatus, type McpTransport } from "@realm/contracts";
 import { APP_PROVIDER_NAME } from "../app-ui/agent-tools";
+import { freeName, mcpServerKey, previewArgs, previewUrl, type FoundMcpServer } from "../import/mcp-servers";
 import { RpcError } from "../store/rows";
 import { liveCheck, type McpTestResult } from "./live-check";
 import type { SettingsStore } from "../store/settings";
@@ -422,6 +423,46 @@ export class McpService {
 
   private statusOf(id: string): McpServerStatus {
     return (this.d.statusOf ?? (() => "idle" as const))(id);
+  }
+
+  /** `mcp.import.scan`'s projection of what the other tools hold: keys of env and headers, never their
+   *  values, arguments and addresses with what looks like a key taken out, and the Realm server each
+   *  one already is, matched across every scope. */
+  importPreview(found: readonly FoundMcpServer[]): McpImportCandidate[] {
+    const rows = this.d.servers.list();
+    const existing = new Map(rows.map((r) => [mcpServerKey(r), r.id]));
+    const names = new Set(rows.map((r) => r.name.toLowerCase()));
+    return found.map((f) => {
+      const name = existing.has(f.key) ? f.name : freeName(f.name, names);
+      names.add(name.toLowerCase());
+      return {
+        key: f.key, name, transport: f.transport, command: f.command, args: previewArgs(f.args), url: previewUrl(f.url),
+        envKeys: Object.keys(f.env).sort(), headerKeys: Object.keys(f.headers).sort(),
+        sources: f.sources, connectorId: f.connectorId, existingId: existing.get(f.key) ?? null, disabled: f.disabled, notes: f.notes,
+      };
+    });
+  }
+
+  /**
+   * Add the found servers that are not in Realm yet, through `add`, so an imported server is stored,
+   * scoped and enabled exactly as one typed into the form. A name another server holds gets the next
+   * free `-2`, `-3`; a connector keeps its own name, which nothing else can hold.
+   */
+  importServers(found: readonly FoundMcpServer[], spaceId: string | null, profileId: string | null): { added: McpServer[]; skipped: { key: string; reason: string }[] } {
+    const rows = this.d.servers.list();
+    const existing = new Set(rows.map((r) => mcpServerKey(r)));
+    const names = new Set(rows.map((r) => r.name.toLowerCase()));
+    const added: McpServer[] = [];
+    const skipped: { key: string; reason: string }[] = [];
+    for (const f of found) {
+      if (existing.has(f.key)) { skipped.push({ key: f.key, reason: "Already in Realm." }); continue; }
+      const name = freeName(f.name, names);
+      names.add(name.toLowerCase());
+      const fields = f.transport === "stdio" ? { command: f.command, args: f.args, env: f.env } : { url: f.url, headers: f.headers };
+      added.push(this.add({ name, transport: f.transport, ...fields }, spaceId, profileId));
+      existing.add(f.key);
+    }
+    return { added, skipped };
   }
 }
 

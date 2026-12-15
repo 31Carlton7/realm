@@ -187,6 +187,45 @@ export type McpServer = z.infer<typeof McpServerSchema>;
 /** stdio `env` / remote `headers` on the way IN. The only shape any secret value is ever carried by. */
 export const McpSecretsSchema = z.record(z.string().min(1), z.string());
 
+/** The other tools whose MCP server configs Connections can import from. */
+export const McpImportToolSchema = z.enum(["claude-code", "claude-desktop", "codex", "cursor", "gemini", "antigravity", "vscode", "windsurf"]);
+export type McpImportTool = z.infer<typeof McpImportToolSchema>;
+
+export const MCP_IMPORT_TOOL_NAMES: Record<McpImportTool, string> = {
+  "claude-code": "Claude Code", "claude-desktop": "Claude Desktop", codex: "Codex", cursor: "Cursor",
+  gemini: "Gemini CLI", antigravity: "Antigravity", vscode: "VS Code", windsurf: "Windsurf",
+};
+
+/**
+ * One server found in another tool's config, as `mcp.import.scan` reports it. Like `McpServerSchema`,
+ * no secret VALUE is carried: `envKeys` and `headerKeys` name what the import will copy, and the
+ * values are read again from the tool's file when the import is applied.
+ */
+export const McpImportCandidateSchema = z.object({
+  /** What makes two configs the same server: a catalog connector, a URL, or a command line. */
+  key: z.string(),
+  /** The name it will be added under. */
+  name: McpServerNameSchema,
+  transport: McpTransportSchema,
+  command: z.string(),
+  args: z.array(z.string()),
+  url: z.string(),
+  envKeys: z.array(z.string()),
+  headerKeys: z.array(z.string()),
+  /** Every config it was found in. `project` is the project folder, or null for the user's own config. */
+  sources: z.array(z.object({ tool: McpImportToolSchema, project: z.string().nullable() })),
+  /** The catalog connector it maps onto. Such a server is added as that connector and signs in with
+   *  OAuth like one; the other tool's tokens and headers are not copied. */
+  connectorId: z.string().nullable(),
+  /** The Realm server that already is this one, when there is one. */
+  existingId: IdSchema.nullable(),
+  /** Switched off in every config it was found in. */
+  disabled: z.boolean(),
+  /** What the import cannot carry over, one sentence each. */
+  notes: z.array(z.string()),
+});
+export type McpImportCandidate = z.infer<typeof McpImportCandidateSchema>;
+
 /**
  * Whether an agent takes MCP servers at all.
  *

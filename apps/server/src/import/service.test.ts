@@ -65,7 +65,7 @@ function harness(): Harness {
   const fixtures = tempDir("realm-import-src-");
   const roots: ImportRoots = {
     claude: join(fixtures, "claude"), codex: join(fixtures, "codex"), cursor: join(fixtures, "cursor"),
-    extraSkillDirs: [join(fixtures, "agents", "skills")],
+    extraSkillDirs: [join(fixtures, "agents", "skills")], mcpConfigs: [],
   };
 
   const db = openDatabase(dbPath(home));
