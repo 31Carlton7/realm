@@ -310,6 +310,21 @@ describe("the phone's rows", () => {
     expect(summarize("mcp__x__y", { url: "https://x" })).toBe("https://x");
     expect(summarize("Mystery", {})).toBe("Mystery");
   });
+
+  it("names the skill, the agent started and the files a Codex patch touched", () => {
+    expect(summarize("Skill", { skill: "caikins-deslop", args: "the diff" })).toBe("caikins-deslop");
+    expect(summarize("Agent", { description: "Find the formatter", prompt: "…", model: "sonnet" })).toBe("Find the formatter (sonnet)");
+    expect(summarize("mcp__realm__realm-agent__agent_start", { goal: "Fix it\nthen test", title: "oncall-fix", constraints: { agentKind: "codex", model: "gpt-5" } }))
+      .toBe("oncall-fix (gpt-5)");
+    expect(summarize("agent_run", { goal: "Fix it\nthen test" })).toBe("Fix it");
+    expect(summarize("exec_command", { command: "pnpm test\n--run", cwd: "/w" })).toBe("pnpm test");
+    expect(summarize("apply_patch", { changes: [{ path: "/w/a.ts", kind: { type: "update" }, diff: "" }, { path: "/w/b.ts", kind: { type: "add" }, diff: "" }] }))
+      .toBe("/w/a.ts +1 more");
+    expect(summarize("apply_patch", { changes: [] })).toBe("apply_patch");
+    // Codex names an MCP call `server.tool`, and Realm's tools reach it through the one gateway server.
+    expect(summarize("realm.realm-browser__browser_open", { browserId: "01JPANE", url: "https://example.com" })).toBe("https://example.com");
+    expect(summarize("realm.realm-agent__agent_start", { goal: "g", title: "oncall-fix" })).toBe("oncall-fix");
+  });
 });
 
 describe("a goal's turns and the agent's to-do list on the phone", () => {

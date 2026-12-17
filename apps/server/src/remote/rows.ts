@@ -25,6 +25,7 @@ const clip = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0
 /** The end of a path, which names its file: the folders at its start are what a short line can lose. */
 const clipStart = (s: string, n: number): string => (s.length <= n ? s : `…${s.slice(s.length - n + 1)}`);
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
+const withModel = (what: string, model: string | null): string => (model ? `${what} (${model})` : what);
 
 export function summarize(name: string, input: Record<string, unknown>): string {
   const first = (...keys: string[]) => { for (const k of keys) { const v = str(input[k]); if (v) return v; } return null; };
@@ -37,8 +38,20 @@ export function summarize(name: string, input: Record<string, unknown>): string 
     case "Grep": case "Glob": return line(first("pattern") ?? name);
     case "WebFetch": return line(first("url") ?? name);
     case "WebSearch": return line(first("query") ?? name);
-    case "Task": case "Agent": return line(first("description", "prompt") ?? name);
+    case "Task": case "Agent": return line(withModel(first("description", "prompt") ?? name, str(input.model)));
     case "TodoWrite": return "Updated the to-do list";
+    case "Skill": return line(first("skill", "command") ?? name);
+    case "exec_command": return line(first("command") ?? name);
+    case "apply_patch": {
+      const paths = (Array.isArray(input.changes) ? input.changes : []).map((c) => str((c as { path?: unknown } | null)?.path)).filter((p) => p !== null);
+      if (paths.length === 0) return name;
+      return clipStart(paths[0]!, 120) + (paths.length > 1 ? ` +${paths.length - 1} more` : "");
+    }
+  }
+  const bare = bareToolName(name);
+  if (bare === "agent_start" || bare === "agent_run") {
+    const constraints = input.constraints as { model?: unknown } | undefined;
+    return line(withModel(first("title", "goal") ?? name, str(constraints?.model)));
   }
   for (const v of Object.values(input)) { const s = str(v); if (s) return line(s); }
   return name;
