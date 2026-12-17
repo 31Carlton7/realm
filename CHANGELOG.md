@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.0.5 - 2026-12-17
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- Typing no longer lags in a long session. Once you scroll back to the end, or click New messages, the transcript lets go of the older blocks it was holding and draws only the newest ones again.
+- Settings shows its rail of sections when you open it from the first-run Ready screen.
+- Hovering a model that needs setup no longer moves the model picker under the pointer.
+- The sign-in panel stays inside the model picker's card at its code step.
+- The sign-in code field's placeholder is readable in every theme.
+- A Markdown document on a Windows drive or network path finds its relative pictures.
+- On Linux without a keyring, Realm no longer stores or reads its app token with the built-in fallback key.
+
 ## v3.0.4 - 2026-12-06
 
 <!-- tour: https://realm.computer/tour/3-0-3 -->
