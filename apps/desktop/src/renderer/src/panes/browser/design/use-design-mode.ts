@@ -12,6 +12,11 @@ export interface DesignSelection { sessionId: string; element: DesignElement; pi
 /** One inspector edit kept for the change request: what the field read before, and what it says now. */
 export interface DesignChange { label: string; from: string; to: string; edits: DesignEdit[] }
 
+/** The accent as the window shows it now, for the marks on the page: read at each pick rather than left to the copy main keeps, which trails a theme change. */
+function readAccent(): string | undefined {
+  return getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || undefined;
+}
+
 /** The window's own colours, resolved, for what the page draws (see `designSelectionScript`). */
 function readTheme(): DesignTheme {
   const style = getComputedStyle(document.documentElement);
@@ -20,7 +25,7 @@ function readTheme(): DesignTheme {
   const ground = read("--prompter-ground");
   return {
     canvas: read("--canvas"), bar: ground, ink: read("--ink"), ink2: read("--ink-2"), ink3: read("--ink-3"), fill2: read("--fill-2"), line: read("--line"),
-    accent: read("--accent-fill"), accentTint: read("--accent-tint"), accentInk: read("--accent-ink"), onAccent: read("--on-media"),
+    accent: read("--accent-fill"), accentTint: read("--accent-tint"), accentInk: read("--accent-ink"), onAccent: read("--on-accent"),
     askFill: ground, raised: read("--shadow-raised"),
     radius: `${(parseFloat(read("--r-lg")) || 12) * 1.6}px`,
   };
@@ -64,7 +69,7 @@ export function useDesignMode(browserId: string, store: StoreApi<AppState> | nul
       const session = target && state ? state.sessions[target.refId] : undefined;
       const model = session && state ? modelLabel(session.agentKind, session.model ?? null, state.agentProbe ?? []) : undefined;
       let picked = null;
-      try { picked = await getBrowserBridges().host.pickElement(browserId, undefined, readTheme(), model || undefined); }
+      try { picked = await getBrowserBridges().host.pickElement(browserId, readAccent(), readTheme(), model || undefined); }
       catch { say("Realm could not take control of this page.", "alert"); break; }
       if (run.current !== id || !picked) break;
       if (!target) { say("Open a session pane in this group first."); break; }
