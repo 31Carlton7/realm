@@ -20,7 +20,7 @@ function readTheme(): DesignTheme {
   const ground = read("--prompter-ground");
   return {
     canvas: read("--canvas"), bar: ground, ink: read("--ink"), ink2: read("--ink-2"), ink3: read("--ink-3"), fill2: read("--fill-2"), line: read("--line"),
-    accent: read("--accent-fill"), accentTint: read("--accent-tint"), accentInk: read("--accent-ink"), onAccent: read("--on-media"),
+    accent: read("--accent-fill"), accentTint: read("--accent-tint"), accentInk: read("--accent-ink"), onAccent: read("--on-accent"),
     askFill: ground, raised: read("--shadow-raised"),
     radius: `${(parseFloat(read("--r-lg")) || 12) * 1.6}px`,
   };

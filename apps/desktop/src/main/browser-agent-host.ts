@@ -478,7 +478,7 @@ export class BrowserAgentHost {
     if (entry.annotate) { this.finishAnnotate(entry, { outcome: "closed" }); await disarmAnnotate(entry.binding.send); }
     const ref = await new Promise<number | null>((resolve) => {
       entry.pick = resolve;
-      void armElementPick(entry.binding.send, accent ?? this.accent, design !== undefined).catch(() => this.settlePick(entry, null));
+      void armElementPick(entry.binding.send, accent ?? this.accent, design).catch(() => this.settlePick(entry, null));
     });
     // A later `pickElement` has taken the view over — it owns inspect mode now, and disarming from
     // here would switch off the picker the user has just re-armed.
@@ -492,7 +492,7 @@ export class BrowserAgentHost {
       const tag = picked.tag.toLowerCase();
       const name = /^h[1-6]$/.test(tag) ? "Heading" : DESIGN_TAG_NAMES[tag] ?? (tag ? tag[0]!.toUpperCase() + tag.slice(1) : "Element");
       await entry.binding.send("Runtime.addBinding", { name: DESIGN_ASK_BINDING }).catch(() => {});
-      await entry.binding.send("Runtime.evaluate", { expression: designSelectionScript({ selector: picked.selector, name, parents: picked.inspection.parents, theme: design, model }) }).catch(() => {});
+      await entry.binding.send("Runtime.evaluate", { expression: designSelectionScript({ selector: picked.selector, name, parents: picked.inspection.parents, accent: accent ?? this.accent, theme: design, model }) }).catch(() => {});
     }
     return picked;
   }
