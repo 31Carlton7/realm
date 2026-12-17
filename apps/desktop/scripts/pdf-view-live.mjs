@@ -22,8 +22,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { corruptPdf, cjkPdf, jpxPdf, passwordPdf, slidesPdf, textPdf } from "./pdf-fixtures.mjs";
+import { corruptPdf, cjkPdf, denseTextPdf, jpxPdf, passwordPdf, slidesPdf, textPdf } from "./pdf-fixtures.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9239), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8799);
@@ -171,10 +172,7 @@ async function main() {
   const keyed = `(() => { const r = document.documentElement; r.removeAttribute('data-window-inactive');
     if (!window.__keyed) { window.__keyed = new MutationObserver(() => r.removeAttribute('data-window-inactive')); window.__keyed.observe(r, { attributes: true, attributeFilter: ['data-window-inactive'] }); } return true; })()`;
 
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30000, "onboarding");
-  await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Live");
-    input.dispatchEvent(new Event("input", { bubbles: true })); input.closest("form").requestSubmit(); return true; })()`);
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
   await until(() => evalIn(c, `!!document.querySelector('.panel')`), 30000, "first pane");
   await evalIn(c, keyed);
 
@@ -201,6 +199,7 @@ async function main() {
   put("locked.pdf", passwordPdf());
   put("broken.pdf", corruptPdf());
   put("slides.pdf", slidesPdf(30));
+  put("formula-sheet.pdf", denseTextPdf());
 
   await paletteRow(c, "Documents");
   await until(() => evalIn(c, `!!document.querySelector('.documents-pane')`), 15000, "documents pane");
@@ -361,6 +360,14 @@ async function main() {
   const nextOff = await evalIn(c, `document.querySelector('[aria-label="Next page"]').disabled`);
   check("› reaches slide 30 of 30 and then goes dark", toEnd.at(-1)?.startsWith("30@") && nextOff, { toEnd, nextOff });
   await shot(c, "pdf-slides-end", pane);
+
+  // 4c. A math sheet whose six thousand runs once held the window for minutes: the renderer keeps
+  // answering while it opens, and every run comes out as selectable text.
+  await openFile(c, "formula-sheet.pdf");
+  const slowest = [];
+  for (let i = 0; i < 12; i++) { const t = Date.now(); await evalIn(c, "1"); slowest.push(Date.now() - t); await sleep(250); }
+  const runs = await until(() => evalIn(c, `document.querySelectorAll('.pdf-page .textLayer span').length || null`), 10000, "math sheet text");
+  check("a 6000-run math sheet opens without freezing the window", Math.max(...slowest) < 1000 && runs >= 6000, { slowestMs: Math.max(...slowest), runs });
 
   // 5. CJK, a JPEG 2000 scan, a password, a corrupt file.
   await openFile(c, "japanese.pdf");
