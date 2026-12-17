@@ -429,7 +429,8 @@ span.documents-name:hover { background: none; }
 .pdf-body { position: relative; display: flex; min-height: 0; min-width: 0; background: var(--canvas); }
 .pdf-view { flex: 1 1 auto; min-width: 0; position: relative; overflow: auto; background: var(--canvas); outline: none; }
 .pdf-view:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
-.pdf-pages { position: relative; }
+/* Isolated: the text and link layers' z-indexes stack inside the column, never over the PDF bar. */
+.pdf-pages { position: relative; isolation: isolate; }
 /* A page not yet drawn is a sheet of the frame's tone at the page's size — no spinner, no shimmer. Once
    drawn it is paper: the object shadow a file wears wherever it is shown, and the picture outline
    (white at low alpha on dark, black on light) drawn over its edge, so a white page on the light
