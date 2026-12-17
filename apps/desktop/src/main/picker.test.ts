@@ -241,7 +241,7 @@ describe("nothing left behind", () => {
 });
 
 describe("the picker in design mode", () => {
-  const armDesign = () => new Function(pickerScript("rgb(76, 141, 255)", true))();
+  const armDesign = () => new Function(pickerScript("rgb(76, 141, 255)", { accent: "#216adc", onAccent: "#ffffff" }))();
 
   it("lets an Option-click through to the page and picks nothing", () => {
     const link = element("link", { x: 0, y: 0, w: 80, h: 20 });

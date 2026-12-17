@@ -1052,6 +1052,17 @@ describe("BrowserAgentHost — element picking", () => {
     ]);
   });
 
+  it("arms design mode's hover in the window's accent, with its tag on the theme's fill and ink", async () => {
+    const { host, calls, emitEvent } = setup({ responses: PICKED });
+    const design = { canvas: "#fff", bar: "#fff", ink: "#111", ink2: "#555", ink3: "#888", fill2: "#eee", line: "#ddd", accent: "#8c6bb8", accentTint: "#eee", accentInk: "#6b4f98", onAccent: "#191724", askFill: "#fff", raised: "none", radius: "19.2px" };
+    const pending = host.pickElement("b1", "#c4a7e7", design);
+    emitPick(emitEvent);
+    await pending;
+    const arm = calls.map((c) => String(c.params?.expression ?? "")).find((e) => e.includes("addEventListener") && e.includes("__realmPicker"))!;
+    expect(arm).toContain('const ACCENT = "#c4a7e7";');
+    expect(arm).toContain('const DESIGN = {"fill":"#8c6bb8","ink":"#191724"};');
+  });
+
   /* Two accent overlays chasing one pointer is the failure. The agent's cursor and the picker's box
      are the same colour and follow the same hand, so arming the picker takes the agent's marks down
      first — and the mutant is deleting that line, which leaves a user aiming at a page with a second
