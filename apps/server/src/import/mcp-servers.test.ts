@@ -6,7 +6,7 @@ import { openDatabase } from "../db/database";
 import { McpServersStore } from "../store/mcp";
 import { SettingsStore } from "../store/settings";
 import { McpService } from "../mcp/service";
-import { findMcpServers, previewArgs } from "./mcp-servers";
+import { findMcpServers, previewArgs, previewValue } from "./mcp-servers";
 import type { ImportRoots } from "./sources";
 
 /** Never real keys: every assertion about them is that they are NOT somewhere. `KEY` is in env and
@@ -461,5 +461,10 @@ describe("previewArgs", () => {
     const plain = ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/Documents", "@playwright/mcp@latest", "--port=3000", "--path", "./src",
       "run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server", "/Users/me/Library/Application Support/x.json"];
     expect(previewArgs(plain)).toEqual(plain);
+  });
+
+  it("shows an app's own binary but still hides mixed-case folder names that are not the system's", () => {
+    expect(previewValue("/Applications/screenpipe.app/Contents/MacOS/bun")).toBe("/Applications/screenpipe.app/Contents/MacOS/bun");
+    expect(previewValue("/Applications/x.app/Contents/aBcDeFgH/bun")).toBe("[redacted]");
   });
 });

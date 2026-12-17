@@ -350,7 +350,10 @@ const PACKAGE = new RegExp(`^(@${NAME}/)?${NAME}(@${VERSION})?$`);
 /** A path whose every segment is words joined by `- _ .` or a space: `/Users/me/Application Support`,
  *  `./server.js`, `ghcr.io/github/github-mcp-server`. */
 const SEGMENT = new RegExp(`^(\\.{1,2}|~|\\$\\{(env:|input:)?[A-Za-z_][\\w-]*\\}|\\$(${ENV_WORD}(_${ENV_WORD})+|[A-Z]{1,8}\\d{0,2})|@?${CAP_WORD}([-_. ]${CAP_WORD})*(@${VERSION})?)$`);
-const isPath = (v: string) => v.includes("/") && v.split("/").every((seg, i, all) => (seg === "" ? i === 0 || i === all.length - 1 : SEGMENT.test(seg)));
+/** Folder names that mix case but are fixed by the system, not chosen: an app's own binary lives in
+ *  `/Applications/X.app/Contents/MacOS/x`. Named one by one so mixed case stays hidden otherwise. */
+const SYSTEM_SEGMENTS = new Set(["MacOS"]);
+const isPath = (v: string) => v.includes("/") && v.split("/").every((seg, i, all) => (seg === "" ? i === 0 || i === all.length - 1 : SYSTEM_SEGMENTS.has(seg) || SEGMENT.test(seg)));
 /** The route words remote MCP servers use. Any other path segment can be a key (`/s/<key>/mcp`). */
 const ROUTE = new Set(["mcp", "sse", "api", "http", "stream", "streamable", "events", "message", "messages", "rpc", "server", "servers", "remote", "public", "readonly", "tools", "sandbox"]);
 
