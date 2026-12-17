@@ -9,6 +9,16 @@ export const MARK_FACES: readonly { fill: string; d: string }[] = [
   { fill: "#2457c4", d: "M20 24L30 6.6795L40 24L30 41.3205Z" },
 ];
 
+/** The white sweep's stops, a soft glow short of solid white; boot-splash.test.ts holds the boot mark's
+ *  copy in index.html to them. */
+export const SHINE_STOPS: readonly { offset: string; opacity: string }[] = [
+  { offset: "0", opacity: "0" },
+  { offset: ".3", opacity: ".12" },
+  { offset: ".5", opacity: ".65" },
+  { offset: ".7", opacity: ".12" },
+  { offset: "1", opacity: "0" },
+];
+
 /**
  * A surface waiting on its first answer: the blue three-plane mark centred in whatever it fills, with
  * a white glow crossing it at the boot mark's tempo. The glow is clipped to the mark and blooms only
@@ -25,11 +35,7 @@ export function LoadingMark({ label }: { label: string }) {
         <defs>
           <clipPath id={shape}><path clipRule="evenodd" d={REALM_MARK_PATH} /></clipPath>
           <linearGradient id={shine} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#fff" stopOpacity="0" />
-            <stop offset=".3" stopColor="#fff" stopOpacity=".2" />
-            <stop offset=".5" stopColor="#fff" stopOpacity=".9" />
-            <stop offset=".7" stopColor="#fff" stopOpacity=".2" />
-            <stop offset="1" stopColor="#fff" stopOpacity="0" />
+            {SHINE_STOPS.map((stop) => <stop key={stop.offset} offset={stop.offset} stopColor="#fff" stopOpacity={stop.opacity} />)}
           </linearGradient>
         </defs>
         <g clipPath={`url(#${shape})`}>

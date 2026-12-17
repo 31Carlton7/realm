@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { dismissBootSplash, resetBootSplashForTests } from "./boot-splash";
-import { MARK_FACES } from "./components/LoadingMark";
+import { MARK_FACES, SHINE_STOPS } from "./components/LoadingMark";
 
 const html = readFileSync(join(dirname(new URL(import.meta.url).pathname), "../index.html"), "utf8");
 
@@ -76,6 +76,18 @@ describe("the boot mark's markup", () => {
     // The loading mark (LoadingMark.tsx) draws the same faces from its own copy.
     expect(MARK_FACES.map((f) => f.d)).toEqual(shapes(mark).slice(1));
     expect(MARK_FACES.map((f) => f.fill)).toEqual(fills(mark));
+  });
+
+  /* The boot mark and LoadingMark are one glow drawn twice: the owner tuned it once ("less bright",
+     12-17), and a copy left at the old values is the bright one coming back on every launch. */
+  it("sweeps the same soft white glow as LoadingMark", () => {
+    const gradient = html.slice(html.indexOf('<linearGradient id="b-shine"'), html.indexOf("</linearGradient>", html.indexOf('id="b-shine"')));
+    const stops = [...gradient.matchAll(/<stop offset="([^"]+)" stop-color="#fff" stop-opacity="([^"]+)"\/>/g)].map((m) => ({ offset: m[1], opacity: m[2] }));
+    expect(stops).toEqual(SHINE_STOPS);
+    const css = readFileSync(join(dirname(new URL(import.meta.url).pathname), "styles/library.css"), "utf8");
+    const glow = (source: string, selector: string) => source.match(new RegExp(`\\.${selector}\\s*\\{\\s*filter:\\s*([^;]+);`))?.[1];
+    expect(glow(html, "boot-glow")).toBeDefined();
+    expect(glow(html, "boot-glow")).toBe(glow(css, "loading-mark-glow"));
   });
 
   it("is the flat mark, not the old shaded one: no graded faces and no lit doorway", () => {
