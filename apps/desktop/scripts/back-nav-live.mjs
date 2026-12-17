@@ -3,8 +3,8 @@
  *
  *   pnpm build && node apps/desktop/scripts/back-nav-live.mjs
  *
- * Boots the built app quietly on a fresh scratch home with the scripted agent and walks setup to its
- * ready screen. Then, with the window's own Go back and Go forward and the Settings column's Back:
+ * Boots the built app quietly on a fresh scratch home with the scripted agent, walks setup to its
+ * ready screen and puts that screen away. Then, with the window's own Go back and Go forward and the Settings column's Back:
  *
  *   1. Library, then Settings, then Go back lands on the Library.
  *   2. Go back again lands on the session view, with no page up.
@@ -71,6 +71,10 @@ try {
   await setupLiveSpace(page, "Atlas");
   await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await until(() => ev(`!!document.querySelector(".onboarding-ready-shell")`), 15_000, "the ready screen");
+  // The ready screen draws no window arrows. A first reply puts it away; nothing is sent here, so the
+  // state that reply leaves is set directly.
+  await ev(`(() => { ${STORE}.setState({ onboardingSessionId: null }); return true; })()`);
+  await until(() => ev(`!!document.querySelector(".rail-nav")`), 10_000, "the window arrows");
 
   await ev(`(() => { ${STORE}.getState().openDestinationPage("library-page"); return true; })()`);
   await sleep(700);
