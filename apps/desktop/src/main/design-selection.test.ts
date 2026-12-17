@@ -20,7 +20,7 @@ afterEach(() => { asks.length = 0; document.body.innerHTML = ""; document.docume
 describe("design mode's selection, as the page draws it", () => {
   it("outlines the element with four handles, its size, and the path to it", () => {
     button();
-    new Function(designSelectionScript({ selector: "#cta", name: "button", parents: ["body", "main", "main > div"], theme }))();
+    new Function(designSelectionScript({ selector: "#cta", name: "button", parents: ["body", "main", "main > div"], accent: "#0a84ff", theme }))();
     const root = host()!.shadowRoot!;
     expect(root.querySelectorAll(".h")).toHaveLength(4);
     expect(text(".d")).toBe("168 × 44");
@@ -34,7 +34,7 @@ describe("design mode's selection, as the page draws it", () => {
 
   // No see-through surfaces (12-05): the path bar and the Ask box are opaque, in the colours handed over.
   it("draws the path bar and the Ask box opaque, with nothing blurred behind them", () => {
-    const script = designSelectionScript({ selector: "#cta", name: "button", parents: [], theme: { ...theme, bar: "#101010", askFill: "#202020" } });
+    const script = designSelectionScript({ selector: "#cta", name: "button", parents: [], accent: "#0a84ff", theme: { ...theme, bar: "#101010", askFill: "#202020" } });
     expect(script).not.toContain("backdrop-filter");
     expect(script).toContain('"bar":"#101010"');
     expect(script).toContain('"askFill":"#202020"');
@@ -42,7 +42,7 @@ describe("design mode's selection, as the page draws it", () => {
 
   it("is replaced by the next selection and removed by the clear", () => {
     button();
-    const spec = { selector: "#cta", name: "button", parents: [], theme };
+    const spec = { selector: "#cta", name: "button", parents: [], accent: "#0a84ff", theme };
     new Function(designSelectionScript(spec))();
     new Function(designSelectionScript(spec))();
     expect(document.querySelectorAll(DESIGN_SELECTION_HOST)).toHaveLength(1);
@@ -51,18 +51,33 @@ describe("design mode's selection, as the page draws it", () => {
   });
 
   it("draws nothing for a selector that finds nothing", () => {
-    new Function(designSelectionScript({ selector: "#gone", name: "x", parents: [], theme }))();
+    new Function(designSelectionScript({ selector: "#gone", name: "x", parents: [], accent: "#0a84ff", theme }))();
     expect(host()).toBeNull();
   });
 
-  it("wears the mock's blue on hover only in design mode", () => {
-    expect(pickerScript("rgb(1, 2, 3)", true)).toContain("const DESIGN = true;");
-    expect(pickerScript("rgb(1, 2, 3)")).toContain("const DESIGN = false;");
+  it("draws the outline and handles in the accent it is given, and the tag on the accent's fill", () => {
+    button();
+    const lavender = { ...theme, accent: "#8c6bb8", onAccent: "#191724" };
+    const script = designSelectionScript({ selector: "#cta", name: "button", parents: [], accent: "#c4a7e7", theme: lavender });
+    expect(script).not.toContain("3a83f7");
+    new Function(script)();
+    const css = host()!.shadowRoot!.querySelector("style")!.textContent!;
+    expect(css).toContain(".sel{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid #c4a7e7}");
+    expect(css).toMatch(/\.h\{[^}]*background:#fff;border:1.5px solid #c4a7e7/);
+    expect(css).toMatch(/\.tag\{[^}]*color:#191724;background:#8c6bb8\}/);
+  });
+
+  it("hovers in the accent only in design mode, with the tag on the theme's fill and ink", () => {
+    const design = pickerScript("rgb(1, 2, 3)", { accent: "#8c6bb8", onAccent: "#191724" });
+    expect(design).toContain('const DESIGN = {"fill":"#8c6bb8","ink":"#191724"};');
+    expect(design).not.toContain("3a83f7");
+    expect(design).not.toContain("58 131 247");
+    expect(pickerScript("rgb(1, 2, 3)")).toContain("const DESIGN = null;");
   });
 });
 
 describe("the Ask box under the selection", () => {
-  const draw = () => { button(); new Function(designSelectionScript({ selector: "#cta", name: "button", parents: ["body"], theme, model: "Opus 5.5" }))(); return host()!.shadowRoot!; };
+  const draw = () => { button(); new Function(designSelectionScript({ selector: "#cta", name: "button", parents: ["body"], accent: "#0a84ff", theme, model: "Opus 5.5" }))(); return host()!.shadowRoot!; };
   const type = (root: ShadowRoot, text: string) => {
     const input = root.querySelector("textarea")!;
     input.value = text;

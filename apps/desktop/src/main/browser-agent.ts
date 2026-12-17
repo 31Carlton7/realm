@@ -2265,10 +2265,10 @@ const PICKER_SCRIPT = `(() => {
   if (window.__realmPicker) window.__realmPicker.stop();
   for (const n of document.querySelectorAll(HOST_NAME)) n.remove();
   const ACCENT = ACCENT_RGB;
-  const DESIGN = DESIGN_FLAG;
+  const DESIGN = DESIGN_THEME;
   const GAP = GAP_PX, MIN_R = MIN_RADIUS_PX;
-  /* Design mode is drawn in the mock's blue, not the user's accent: a hover outline 6 px wide and
-     4 px tall off the element, a 4 px corner, and a blue tag that carries the size. */
+  /* Design mode is drawn in the theme's accent: a hover outline 6 px wide and 4 px tall off the
+     element, a 4 px corner, and a tag that carries the size on the accent's fill. */
   const GX = DESIGN ? 6 : GAP, GY = DESIGN ? 4 : GAP;
   const host = document.createElement(HOST_NAME);
   host.setAttribute("aria-hidden", "true");
@@ -2288,9 +2288,9 @@ const PICKER_SCRIPT = `(() => {
     ".size{font-weight:450;color:rgba(245,245,246,.62);font-variant-numeric:tabular-nums}",
     "[data-on]{opacity:1}",
     "[data-instant]{transition:none}",
-    DESIGN ? ".box{border-color:color-mix(in srgb,#3a83f7 70%,transparent);background:rgb(58 131 247/.06)}"
-      + ".label{align-items:center;height:22px;padding:0 8px;border-radius:6px;background:color-mix(in srgb,#3a83f7 85%,#000);color:#fff;box-shadow:none;font:500 12px/16px Inter,ui-sans-serif,system-ui,sans-serif}"
-      + ".size{font:400 11px/14px 'JetBrains Mono',ui-monospace,'SF Mono',monospace;color:#fff;opacity:.8}" : "",
+    DESIGN ? ".box{border-color:" + ACCENT + ";background:color-mix(in srgb," + ACCENT + " 6%,transparent)}"
+      + ".label{align-items:center;height:22px;padding:0 8px;border-radius:6px;background:" + DESIGN.fill + ";color:" + DESIGN.ink + ";box-shadow:none;font:500 12px/16px Inter,ui-sans-serif,system-ui,sans-serif}"
+      + ".size{font:400 11px/14px 'JetBrains Mono',ui-monospace,'SF Mono',monospace;color:" + DESIGN.ink + ";opacity:.8}" : "",
     ".box[data-picked]{background:color-mix(in srgb," + ACCENT + " 26%,transparent);opacity:0;transition:background-color 80ms ease,opacity 160ms ease 80ms}",
     "@media (prefers-reduced-motion:reduce){.box,.label{transition:none!important}}",
   ].join("");
@@ -2423,9 +2423,9 @@ const PICKER_SCRIPT = `(() => {
 
 /** The picker script with its page-side constants substituted in. `accent` is the user's own theme
  *  colour, so the overlay is the colour of the app it belongs to rather than a fixed blue. */
-export function pickerScript(accent: string, design = false): string {
+export function pickerScript(accent: string, design?: Pick<DesignTheme, "accent" | "onAccent">): string {
   return PICKER_SCRIPT
-    .replace("DESIGN_FLAG", String(design))
+    .replace("DESIGN_THEME", JSON.stringify(design ? { fill: design.accent, ink: design.onAccent } : null))
     .replace("ACCENT_RGB", JSON.stringify(accent))
     .replace("GAP_PX", String(PICK_OUTLINE_GAP))
     .replace("MIN_RADIUS_PX", String(PICK_OUTLINE_MIN_RADIUS))
@@ -2454,7 +2454,7 @@ const DESIGN_ICONS = {
 };
 
 /**
- * Design mode's selection, drawn in the page and left there after the pick: a 1.5 px blue outline
+ * Design mode's selection, drawn in the page and left there after the pick: a 1.5 px outline in the theme's accent
  * with four handles, the name tag with its size, an opaque bar at the foot with the parent path, and
  * the Ask box anchored under the element (50 Design mode). The box is in the page because the native
  * view composites over anything Realm draws beside it; what is typed there reaches main through
@@ -2462,7 +2462,7 @@ const DESIGN_ICONS = {
  * down by accident; `CLEAR_DESIGN_SELECTION_JS` does. It finds the element again by its selector so it
  * follows a scroll, and re-measures it when a live edit resizes it.
  */
-export function designSelectionScript(spec: { selector: string; name: string; parents: string[]; theme: DesignTheme; model?: string }): string {
+export function designSelectionScript(spec: { selector: string; name: string; parents: string[]; accent: string; theme: DesignTheme; model?: string }): string {
   return `(() => {
   const spec = ${JSON.stringify(spec)};
   const ICONS = ${JSON.stringify(DESIGN_ICONS)};
@@ -2473,11 +2473,11 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   const host = document.createElement(${JSON.stringify(DESIGN_SELECTION_HOST)});
   host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none";
   const root = host.attachShadow({ mode: "open" });
-  const T = spec.theme, BLUE = "#3a83f7", UI = "Inter,ui-sans-serif,system-ui,sans-serif", MONO = '"JetBrains Mono",ui-monospace,"SF Mono",monospace';
+  const T = spec.theme, MARK = spec.accent, UI = "Inter,ui-sans-serif,system-ui,sans-serif", MONO = '"JetBrains Mono",ui-monospace,"SF Mono",monospace';
   const SQ = "corner-shape:superellipse(1.6)";
   const style = document.createElement("style");
   style.textContent = [
-    ".sel{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid " + BLUE + "}",
+    ".sel{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid " + MARK + "}",
     ".sel[data-pending]{border-style:dashed}",
     ".sweep{display:none;position:absolute;inset:2.5px;overflow:hidden;pointer-events:none}",
     ".sel[data-pending] .sweep{display:block}",
@@ -2485,9 +2485,9 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     "@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}",
     "@keyframes spin{to{transform:rotate(360deg)}}",
     "@media (prefers-reduced-motion:reduce){.sweep::after{animation:none;transform:translateX(10%)}.spin{animation:none}}",
-    ".h{position:absolute;width:7px;height:7px;box-sizing:border-box;background:#fff;border:1.5px solid " + BLUE + ";border-radius:2px}",
+    ".h{position:absolute;width:7px;height:7px;box-sizing:border-box;background:#fff;border:1.5px solid " + MARK + ";border-radius:2px}",
     ".tl{left:-4.5px;top:-4.5px}.tr{right:-4.5px;top:-4.5px}.bl{left:-4.5px;bottom:-4.5px}.br{right:-4.5px;bottom:-4.5px}",
-    ".tag{position:absolute;left:-1.5px;bottom:calc(100% + 4px);display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;white-space:nowrap;font:500 12px/16px " + UI + ";color:#fff;background:" + BLUE + "}",
+    ".tag{position:absolute;left:-1.5px;bottom:calc(100% + 4px);display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;white-space:nowrap;font:500 12px/16px " + UI + ";color:" + T.onAccent + ";background:" + T.accent + "}",
     ".d{font:400 11px/14px " + MONO + ";opacity:.8}",
     ".bar{position:absolute;left:12px;bottom:12px;display:inline-flex;align-items:center;gap:2px;height:28px;padding:0 6px;box-sizing:border-box;font:400 12px/16px " + MONO + ";color:" + T.ink2 + ";"
       + "background:" + T.bar + ";border-radius:22.4px;box-shadow:inset 0 0 0 .5px " + T.line + "}",
@@ -2661,7 +2661,7 @@ export const CLEAR_DESIGN_SELECTION_JS = `(() => { for (const n of document.quer
  * payload means the page has stamped `PICK_ATTR` on the chosen element, and an empty one means the
  * user pressed Escape.
  */
-export async function armElementPick(send: CdpSend, accent?: string, design = false): Promise<void> {
+export async function armElementPick(send: CdpSend, accent?: string, design?: DesignTheme): Promise<void> {
   await send("Runtime.enable").catch(() => {});
   await send("Runtime.addBinding", { name: PICK_BINDING });
   // Two accent overlays chasing one pointer is the failure this removal exists to prevent: the
