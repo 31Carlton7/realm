@@ -179,4 +179,43 @@ describe("app icon", () => {
       expect(png.readUInt32BE(16), `${n}@2x`).toBe(n * 2);
     }
   });
+
+  /* The bundle's icon is an Icon Composer document, which electron-builder compiles into Assets.car:
+     macOS 26 and later draws an icns-only app shrunk onto a light plate at 32 pt and below, which is
+     how Force Quit showed Realm. One flat layer on the default icon's near-black body. */
+  const composer = join(__dirname, "../../../../resources/icon.icon");
+  it("resources/icon.icon is the flat mark on near-black, every layer's image in Assets/", () => {
+    const icon = JSON.parse(readFileSync(join(composer, "icon.json"), "utf8")) as {
+      fill: { solid: string };
+      groups: { layers: { "image-name": string; glass: boolean }[]; specular: boolean; translucency: { enabled: boolean } }[];
+    };
+    const rgb = icon.fill.solid.replace(/^srgb:/, "").split(",").slice(0, 3).map((c) => Math.round(Number(c) * 255));
+    expect(hex(rgb)).toBe("#15161a");
+    const layers = icon.groups.flatMap((g) => g.layers);
+    expect(layers.length).toBeGreaterThan(0);
+    for (const layer of layers) {
+      expect(readdirSync(join(composer, "Assets")), layer["image-name"]).toContain(layer["image-name"]);
+      expect(layer.glass).toBe(false);
+    }
+    for (const g of icon.groups) expect([g.specular, g.translucency.enabled]).toEqual([false, false]);
+  });
+
+  /* Icon Composer's renderer is not Chrome: it clips by the nonzero rule, which once filled the
+     doorway in. Read the icon actool draws, on the same 1024 grid as icon.png, at a quarter. */
+  it.skipIf(process.platform !== "darwin")("actool compiles resources/icon.icon into the bundle's icon, doorway cut", () => {
+    const out = tempDir("realm-icon-");
+    execFileSync("xcrun", [
+      "actool", composer, "--compile", out, "--app-icon", "icon", "--platform", "macosx", "--target-device", "mac",
+      "--minimum-deployment-target", "26.0", "--output-partial-info-plist", join(out, "p.plist"),
+    ]);
+    expect(readdirSync(out)).toContain("Assets.car");
+    execFileSync("iconutil", ["-c", "iconset", join(out, "icon.icns"), "-o", join(out, "icon.iconset")]);
+    const icon = rgbaPng(readFileSync(join(out, "icon.iconset", "icon_128x128@2x.png")));
+    expect([icon.width, icon.height]).toEqual([256, 256]);
+    const at = (x: number, y: number) => hex(icon.pixel(Math.floor((232 + x * 14) / 4), Math.floor((176 + y * 14) / 4)));
+    expect(at(20, 15)).toBe("#9cc1ff"); // the top
+    expect(at(30, 10.5)).toBe("#2457c4"); // the right wall, above the door
+    expect(at(30.15, 24.26)).toBe("#15161a"); // the doorway
+    expect(hex(icon.pixel(35, 128))).toBe("#15161a"); // the body, beside the mark
+  });
 });

@@ -86,7 +86,10 @@ layer. Check the painted blur in the built app with detailed artwork behind it.
   rendered natively at every size. The body
   and its shadow are macOS's own, measured on the machine rather than recalled from a template
   (`shape.swift`): an app icon whose body is not the system's shape is shrunk onto a grey plate, which is how the last one
-  sat in the Dock. The artwork carries no edge light of its own, because macOS lays its glass edge
+  sat in the Dock. From macOS 26 an app that ships only an `.icns` is plated the same way at 32 pt and
+  below however exact its body, which is the big white border Force Quit and Finder's lists showed,
+  so the bundle's icon is an Icon Composer document (`resources/icon.icon`: one flat layer, no glass)
+  that the build compiles into `Assets.car`; it fills the body at every size. The artwork carries no edge light of its own, because macOS lays its glass edge
   over every app icon it draws, and an icon lit twice is the shine the generated set was dropped for.
   A picture with no source can only be regenerated, never adjusted, which is why the colourings are
   data. A running Mac app can change only its own Dock tile — the Finder keeps the bundle's icon — and
