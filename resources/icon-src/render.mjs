@@ -110,14 +110,17 @@ async function sheet(browser, file) {
 
 /**
  * The boot mark, inline in the renderer's index.html: it covers the gap before the bundle runs, so it
- * may fetch nothing. The page sweeps a highlight across it (`.boot-shine`), clipped to its shape.
+ * may fetch nothing. The page sweeps a soft white glow across it (`.boot-shine` in `.boot-glow`),
+ * clipped to its shape, with the stops LoadingMark.tsx draws.
  */
 function bootMark() {
   const { defs, body } = planesLayer(undefined, "b-");
   const shine = [
     '<linearGradient id="b-shine" x1="0" y1="0" x2="1" y2="0">',
     '  <stop offset="0" stop-color="#fff" stop-opacity="0"/>',
-    '  <stop offset=".5" stop-color="#fff" stop-opacity=".45"/>',
+    '  <stop offset=".3" stop-color="#fff" stop-opacity=".12"/>',
+    '  <stop offset=".5" stop-color="#fff" stop-opacity=".65"/>',
+    '  <stop offset=".7" stop-color="#fff" stop-opacity=".12"/>',
     '  <stop offset="1" stop-color="#fff" stop-opacity="0"/>',
     "</linearGradient>",
   ];
@@ -125,7 +128,7 @@ function bootMark() {
     `<svg class="boot-mark" viewBox="0 0 ${MARK_BOX.width} ${MARK_BOX.height}" fill="none" xmlns="http://www.w3.org/2000/svg">`,
     "      <defs>", ...[...defs, ...shine].map((l) => `        ${l}`), "      </defs>",
     ...body.map((l) => `      ${l}`),
-    '      <g clip-path="url(#b-shape)"><rect class="boot-shine" x="-44" y="-4" width="44" height="56" fill="url(#b-shine)"/></g>',
+    '      <g class="boot-glow"><g clip-path="url(#b-shape)"><rect class="boot-shine" x="-44" y="-4" width="44" height="56" fill="url(#b-shine)"/></g></g>',
     "    </svg>",
   ].join("\n");
 }
