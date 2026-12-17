@@ -37,8 +37,8 @@ describe("a full page's wallpaper", () => {
     for (const k of ["library-page", "documents", "connections-page", "schedules-page", "code-review-page", "settings-page", "profile-page"]) expect(PAGE_KINDS.has(k as never)).toBe(true);
     expect(PAGE_KINDS.has("session")).toBe(false);
   });
-  it("is shell.js's paintPageWall: lift 0.2 dark, 0.12 light, fade 0.1 to 1.25", () => {
-    expect(PAGE_LOOK.dark).toEqual({ lift: 0.2, contrast: 1.8, fade: [0.1, 1.25], cell: 1 });
-    expect(PAGE_LOOK.light).toEqual({ lift: 0.12, contrast: 1.8, fade: [0.1, 1.25], cell: 1 });
+  it("is shell.js's paintPageWall, with no fade, to the bottom edge (the owner, 12-17): lift 0.2 dark, 0.12 light", () => {
+    expect(PAGE_LOOK.dark).toEqual({ lift: 0.2, contrast: 1.8, cell: 1 });
+    expect(PAGE_LOOK.light).toEqual({ lift: 0.12, contrast: 1.8, cell: 1 });
   });
 });
