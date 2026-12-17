@@ -309,6 +309,26 @@ describe("session_read", () => {
     expect(s.calls.reads.map((r) => r.types)).toEqual([["user_message", "assistant_text", "tool_call"], ["assistant_text"]]);
   });
 
+  it("says what each tool call touched: the skill, the file, the command, the address", async () => {
+    const call = (name: string, input: Record<string, unknown>): SessionEvent => sessionEvent("tool_call", { toolUseId: name, name, input, parentToolUseId: null });
+    const s = setup({ events: { [PEER]: [
+      said("user", "go"),
+      call("Skill", { skill: "caikins-deslop" }),
+      call("Edit", { file_path: "/w/src/a.ts", old_string: "x", new_string: "y" }),
+      call("Bash", { command: "pnpm vitest run\necho done" }),
+      call("Grep", { pattern: "session_read" }),
+      call("WebFetch", { url: "https://example.com/doc", prompt: "summarize" }),
+      call("exec_command", { command: "git status", cwd: "/w" }),
+      call("apply_patch", { changes: [{ path: "/w/b.ts", kind: { type: "update" }, diff: "@@" }] }),
+      call("ToolSearch", {}),
+      said("assistant", "done"),
+    ] } });
+    const t = text(await s.call("session_read", { sessionId: PEER }));
+    // THE MUTANT: bare names. "Skill, Edit, Bash" says a session was busy, not what it did.
+    expect(t).toContain("] tools: Skill(caikins-deslop), Edit(/w/src/a.ts), Bash(pnpm vitest run), Grep(session_read), "
+      + "WebFetch(https://example.com/doc), exec_command(git status), apply_patch(/w/b.ts), ToolSearch\n");
+  });
+
   it("clips a long message and caps the page, and says the page was cut", async () => {
     const huge = "x".repeat(5_000);
     const s = setup({ events: { [PEER]: Array.from({ length: 20 }, () => said("assistant", huge)) } });

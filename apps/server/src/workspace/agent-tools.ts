@@ -8,6 +8,7 @@ import {
 } from "@realm/contracts";
 import type { ProviderCallContext, RealmToolProvider } from "../mcp/gateway";
 import { err, head, ok, parseArgs } from "../mcp/tool-result";
+import { summarize } from "../remote/rows";
 import type { BrowserHostBridge } from "../browsers/host-bridge";
 import type { RpcServer } from "../rpc/server";
 import type { ItemsStore } from "../store/items";
@@ -471,19 +472,26 @@ function entryText(seq: number, text: string): string {
   return shown.length < text.length ? `${shown} … ${text.length - shown.length} more characters: session_read with entry ${seq}.` : text;
 }
 
-/** The page as lines: what was said, the start of each long message, and each run of tool calls folded into one line of names. */
+/** A tool call as `Edit(src/a.ts)`: its name and what it touched, or the name alone when its input names nothing. */
+function toolLabel(name: string, input: Record<string, unknown>): string {
+  const what = summarize(name, input);
+  return what === name ? name : `${name}(${what})`;
+}
+
+/** The page as lines: what was said, the start of each long message, and each run of tool calls folded into one line. */
 function transcriptEntries(rows: StoredSessionEvent[]): Entry[] {
   const out: Entry[] = [];
-  let tools: { names: string[]; seq: number; lastSeq: number } | null = null;
+  let tools: { labels: string[]; seq: number; lastSeq: number } | null = null;
   const flush = () => {
     if (!tools) return;
-    out.push({ text: `[${tools.seq}] tools: ${tools.names.join(", ")}`, lastSeq: tools.lastSeq });
+    out.push({ text: `[${tools.seq}] tools: ${tools.labels.join(", ")}`, lastSeq: tools.lastSeq });
     tools = null;
   };
   for (const { seq, event } of rows) {
     if (event.type === "tool_call") {
-      if (tools) { tools.names.push(event.payload.name); tools.lastSeq = seq; }
-      else tools = { names: [event.payload.name], seq, lastSeq: seq };
+      const label = toolLabel(event.payload.name, event.payload.input);
+      if (tools) { tools.labels.push(label); tools.lastSeq = seq; }
+      else tools = { labels: [label], seq, lastSeq: seq };
       continue;
     }
     flush();
