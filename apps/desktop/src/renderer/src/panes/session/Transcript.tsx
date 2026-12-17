@@ -675,7 +675,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     const mark = markOf(el);
     if (hasLandingRoom()) mark.atEnd = false;
     pin(mark);
-    if (atBottom.current) setPill(false);
+    // Back at the end, the window follows the newest blocks again. A hold kept past here grows by
+    // every block a long run adds, and each new event re-renders all of them.
+    if (atBottom.current) { setPill(false); setFloor(null); }
     // Leaving the bottom holds the window where it is, so the rows being read stay put while more
     // arrive below them.
     else if (floor === null && startRef.current > 0) setFloor(startRef.current + baseRef.current);
@@ -1223,7 +1225,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
           attached. It also leaves the track just behind the prompter in the tab order, rather than
           behind every timestamp in the log. */}
       {track && <ScrollTrack scrollRef={ref} prompts={prompts} onJump={jump} now={now} onSave={onSave} reveal={reveal} onRevealed={onRevealed} />}
-      {pill && <button className="pill new-msgs-pill" onClick={scrollToBottom}><Icon name="arrowDown" size={12} /> New messages</button>}
+      {pill && <button className="pill new-msgs-pill" onClick={() => { setFloor(null); scrollToBottom(); }}><Icon name="arrowDown" size={12} /> New messages</button>}
     </div>
   );
 }
