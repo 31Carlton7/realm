@@ -115,13 +115,23 @@ export function clampPlace(place: PdfPlace, pages: number): PdfPlace {
   return place;
 }
 
-/** The pages worth drawing: those within `reach` viewports of what is on screen. Everything else is
- *  a sized placeholder holding no bitmap, so a 300-page scan holds a handful of canvases, not 300. */
+/** The most pages that hold a bitmap, unless more than this are on screen: those always do. */
+export const MOST_DRAWN = 12;
+
+/** The pages worth drawing: those within `reach` viewports of what is on screen, no more than
+ *  `MOST_DRAWN` of them unless more are on screen, the ones ahead taken first. Everything else is a
+ *  sized placeholder holding no bitmap, so a 300-page scan holds a handful of canvases, not 300, and a
+ *  deck zoomed out to thumbnails does not hold forty. */
 export function pagesInReach(layout: PdfLayout, scrollTop: number, viewport: number, reach = 2): { first: number; last: number } {
   const n = layout.tops.length;
   if (n === 0) return { first: 0, last: -1 };
-  const first = pageAt(layout, Math.max(0, scrollTop - reach * viewport));
-  const last = pageAt(layout, scrollTop + (reach + 1) * viewport);
+  const from = pageAt(layout, Math.max(0, scrollTop - reach * viewport));
+  const to = pageAt(layout, scrollTop + (reach + 1) * viewport);
+  let first = pageAt(layout, scrollTop), last = pageAt(layout, scrollTop + viewport);
+  while (last - first + 1 < MOST_DRAWN && (last < to || first > from)) {
+    if (last < to) last++;
+    if (first > from && last - first + 1 < MOST_DRAWN) first--;
+  }
   return { first, last };
 }
 

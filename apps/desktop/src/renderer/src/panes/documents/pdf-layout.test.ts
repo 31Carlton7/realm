@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_FIT_WIDTH, PAD_X, PAD_Y, PAGE_GAP, anchorZoom, currentPage, layoutPages, pagesInReach, placeOf, scaleFor, scrollTopFor,
+  MAX_FIT_WIDTH, MOST_DRAWN, PAD_X, PAD_Y, PAGE_GAP, anchorZoom, currentPage, layoutPages, pagesInReach, placeOf, scaleFor, scrollTopFor,
 } from "./pdf-layout";
 import { findInPage, findLabel } from "./pdf-find";
 
@@ -80,6 +80,18 @@ describe("the reader's place", () => {
     expect(r.first).toBeGreaterThanOrEqual(97);
     expect(r.last).toBeLessThanOrEqual(103);
     expect(r.last - r.first).toBeLessThanOrEqual(6);
+  });
+
+  /* THE mutant: reach in viewports alone. Zoomed out on a deck, two viewports either way held forty
+     slides' bitmaps, each drawn on the window's own thread. */
+  it("small pages hold no more than a dozen bitmaps, and every page on screen holds one", () => {
+    const deck = layoutPages(pages(200, SLIDE), 0.1); // slides 82 tall, 98 apart: 99 to 107 on screen
+    const r = pagesInReach(deck, 9800, 800);
+    expect(r.last - r.first + 1).toBe(MOST_DRAWN);
+    expect(r.first).toBeLessThanOrEqual(99);
+    expect(r.last).toBeGreaterThanOrEqual(107);
+    const thumbs = layoutPages(pages(200, SLIDE), 0.02); // 16 tall, 32 apart: 0 to 24 on screen
+    expect(pagesInReach(thumbs, 0, 800)).toEqual({ first: 0, last: 24 });
   });
 
   it("a zoom round the pointer keeps the line under it", () => {

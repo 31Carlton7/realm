@@ -603,7 +603,7 @@
    `color` alone still paints the text on some platforms. The placeholder has to opt back IN, since it
    has no mirror behind it — the mirror is empty in exactly the state the placeholder shows. */
 .composer-input, .composer-input::selection { -webkit-text-fill-color: transparent; }
-.composer-input::placeholder { color: var(--ink-3); -webkit-text-fill-color: var(--ink-3); }
+.composer-input::placeholder { color: var(--composer-placeholder-ink, var(--ink-3)); -webkit-text-fill-color: var(--composer-placeholder-ink, var(--ink-3)); }
 /* The suggested prompt (prompt-hint.ts), sitting exactly where the placeholder would: same font, same
    padding box, one layer under the transparent textarea like the mirror is. Never a second line — the
    empty box is one row tall — so the sentence ellipsizes and the ⇥ cap keeps its width. Click-through
@@ -1018,7 +1018,12 @@
 .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip > svg {
   color: var(--ink-2);
 }
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-input::placeholder,
+/* The placeholder's ink is handed to the input, never picked out by a :has() rule that ends in
+   ::placeholder: Chrome answers one of those by restyling the whole window after every change to the
+   DOM anywhere in it, which dropped frames down a long PDF (#1130). */
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-input {
+  --composer-placeholder-ink: var(--ink-2);
+}
 .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-hint {
   color: var(--ink-2);
   -webkit-text-fill-color: var(--ink-2);

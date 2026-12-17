@@ -82,6 +82,33 @@ export function textPdf(pages = 40, linkTo = 30) {
   return writePdf(objs);
 }
 
+/** A long scanned book's worth of Letter pages: each a sheet of text over a halftone of ten thousand
+ *  marks, so every page costs pdf.js real work to draw. The body is one stream every page shares; only
+ *  the heading differs. Flung through by the wheel, 600 of these dropped one frame in twenty (#1130). */
+export function manyPagesPdf(pages = 600) {
+  const body = [];
+  // A halftone under the text, as a scan's speckle is: thousands of small filled marks.
+  for (let y = 40; y < 750; y += 6) {
+    body.push(`${(0.75 + (y % 30) / 150).toFixed(2)} g`);
+    for (let x = 40; x < 570; x += 6) body.push(`${x} ${y} 3 3 re f`);
+  }
+  body.push("0 g");
+  for (let k = 0; k < 40; k++) body.push(`BT /F1 11 Tf 72 ${680 - k * 15} Td (${esc("The quick brown fox jumps over the lazy dog; pack my box with five dozen liquor jugs.")}) Tj ET`);
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>", "",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
+    { dict: "", stream: body.join("\n") },
+  ];
+  const kids = [];
+  for (let n = 1; n <= pages; n++) {
+    objs.push({ dict: "", stream: `BT /F2 24 Tf 72 712 Td (${esc(`Page ${n} of ${pages}`)}) Tj ET` });
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents [5 0 R ${objs.length} 0 R] >>`);
+    kids.push(`${objs.length} 0 R`);
+  }
+  objs[1] = `<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${pages} >>`;
+  return writePdf(objs);
+}
+
 /** A lecture's slides: `pages` 16:9 pages (960 × 540 pt, PowerPoint's widescreen), each saying its
  *  number in large type. A page this short is shorter than the reading line's depth in a tall pane. */
 export function slidesPdf(pages = 30) {
