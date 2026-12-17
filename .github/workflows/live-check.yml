@@ -25,6 +25,7 @@ on:
           - app-icon-live.mjs
           - archive-pane-live.mjs
           - aws-gate-off-live.mjs
+          - back-home-live.mjs
           - browser-design-live.mjs
           - cloud-cli-disconnect-live.mjs
           - cloud-disconnect-live.mjs

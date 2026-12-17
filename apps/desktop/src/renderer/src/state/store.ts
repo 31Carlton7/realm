@@ -2314,7 +2314,8 @@ export type AppState = TeammatesSlice & {
    *  as it stood — item AND in-pane view. No-op at either end. */
   stepPaneNav(leafId: string, delta: number): Promise<void>;
   /** Step the window `delta` stops along `windowTrail` (`-1` back, `+1` forward): back onto the pane
-   *  that had the keyboard there, opening it again if it has left the screen. No-op at either end. */
+   *  that had the keyboard there, opening it again if it has left the screen. No-op at either end.
+   *  Back from a page is Home (`goHome`), not the stop before it (#1134). */
   stepWindow(delta: number): Promise<void>;
   /** Is there somewhere to go `delta` steps along the window's trail? */
   canStepWindow(delta: number): boolean;
@@ -6563,10 +6564,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       promptTaken(n) { if (get().promptFor?.n === n) set({ promptFor: null }); },
       canStepWindow(delta) {
+        if (delta < 0 && get().pageOverlay) return true;
         const known = new Set(get().spaces.map((s) => s.id));
         return stepTarget(get().windowTrail, delta, (stop) => known.has(stop.spaceId)) !== null;
       },
       async stepWindow(delta) {
+        if (delta < 0 && get().pageOverlay) return get().goHome();
         const t = get().windowTrail;
         const known = new Set(get().spaces.map((s) => s.id));
         const i = stepTarget(t, delta, (stop) => known.has(stop.spaceId));

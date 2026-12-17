@@ -100,4 +100,28 @@ describe("the window's trail — where you were, across spaces", () => {
     await store.getState().stepWindow(-1);
     expect(store.getState().keyboardFor).toEqual({ sessionId: "se1", n: 2 });
   });
+
+  it("Back from a page goes Home, not to the place before it (#1134)", async () => {
+    /* THE MUTANT: step the trail with a page up. Library, then Settings, then Back put the page away
+       and landed in Versed — the stop before — instead of on the session that was in front. */
+    const { store } = await boot(twoSpaces());
+    await store.getState().revealSession("se2", "s2");
+    store.getState().openDestinationPage("library-page");
+    store.getState().openSettingsPage("general");
+    await store.getState().stepWindow(-1);
+    expect(store.getState().pageOverlay).toBeNull();
+    expect(where(store)).toEqual({ spaceId: "s2", itemId: "i2" });
+    expect(stops(store).map((s) => s.itemId)).toEqual(["i1", "i2"]);
+  });
+
+  it("Back is there from a page even when the window has been nowhere else", async () => {
+    // THE MUTANT: Back greyed out over a page in a fresh window, leaving no arrow Home.
+    const { store } = await boot(twoSpaces());
+    expect(store.getState().canStepWindow(-1)).toBe(false);
+    store.getState().openDestinationPage("library-page");
+    expect(store.getState().canStepWindow(-1)).toBe(true);
+    await store.getState().stepWindow(-1);
+    expect(store.getState().pageOverlay).toBeNull();
+    expect(where(store)).toEqual({ spaceId: "s1", itemId: "i1" });
+  });
 });

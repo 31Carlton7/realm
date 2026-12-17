@@ -151,12 +151,18 @@ describe("the rail", () => {
   });
 
   it("steps the window back and forward from the lead, greyed at either end of the trail", async () => {
-    const { store } = await mount({ settings: { "ui.sidebarCollapsed": true } }, true);
+    const { store } = await mount({
+      settings: { "ui.sidebarCollapsed": true },
+      spaces: [space("s1", "p1", "Versed", { layout: { type: "leaf", id: "L1", itemId: "i1" } }), space("s2", "p1", "Homework")],
+      items: { s1: [item("i1", "s1", { kind: "session", refId: "se1" })], s2: [item("i2", "s2", { kind: "session", refId: "se2" })] },
+      sessions: [session("se1", "s1"), session("se2", "s2")],
+    }, true);
     const back = () => within(lead()).getByRole("button", { name: "Go back" });
     const forward = () => within(lead()).getByRole("button", { name: "Go forward" });
     expect(back()).toBeDisabled();
     expect(forward()).toBeDisabled();
-    await act(async () => { await store.getState().selectSpace("s2"); });
+    // Into s2 by a session, not its Overview: Back from a page goes Home, not along the trail (#1134).
+    await act(async () => { await store.getState().revealSession("se2", "s2"); });
     await waitFor(() => expect(back()).toBeEnabled());
     fireEvent.click(back());
     await waitFor(() => expect(store.getState().activeSpaceId).toBe("s1"));
