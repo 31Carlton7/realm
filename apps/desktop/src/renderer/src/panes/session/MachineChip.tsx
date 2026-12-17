@@ -36,7 +36,7 @@ export function MachineChip({ hosts, current, onAddComputer }: { hosts: readonly
   const name = here?.name ?? (current === LOCAL_HOST ? "This Mac" : "Another computer");
   return (
     <ChipMenu ariaLabel="Computer" title={`Runs on ${name}`} className="strip-machine" inApp menuClassName="machine-menu"
-      icon={<HostMark kind={here?.kind ?? "mac"} size={14} />} label={name}
+      icon={<HostMark kind={here?.kind ?? "mac"} size={12} />} label={name}
       items={machineMenuItems(hosts, current, onAddComputer)} />
   );
 }
