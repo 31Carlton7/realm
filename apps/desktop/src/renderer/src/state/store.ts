@@ -16,7 +16,7 @@ import { createStore, useStore, type StoreApi } from "zustand";
 import { EMPTY_TRAIL, pushStop, settleStop, stepTarget, type WindowStop, type WindowTrail } from "./window-trail";
 import { parseSpaceScreens, sameScreen, screensSettingKey, type SpaceScreen, type SpaceScreens } from "./space-screens";
 import {
-  allItems, closeItem as layoutClose, closeLeaf as layoutCloseLeaf, emptyLayout, moveTab as layoutMoveTab, openInSidePane as layoutOpenInSidePane, equalizeSplit as layoutEqualize, findLeaf, findLeafOfItem, findPanel, itemIdOfLeaf, openItem as layoutOpen, sideTabsOf, tabOwner, updateSizes, AgentKindSchema, LayoutSchema, modeWireValue, sessionModeOf, holdsGoalMode,
+  allItems, closeItem as layoutClose, closeLeaf as layoutCloseLeaf, vacateItem, emptyLayout, moveTab as layoutMoveTab, openInSidePane as layoutOpenInSidePane, equalizeSplit as layoutEqualize, findLeaf, findLeafOfItem, findPanel, itemIdOfLeaf, openItem as layoutOpen, sideTabsOf, tabOwner, updateSizes, AgentKindSchema, LayoutSchema, modeWireValue, sessionModeOf, holdsGoalMode,
   lectureWrapUpPrompt, localDateStamp, sessionEvent,
   groupsFromLayout, SpaceGroupsSchema,
   besidePane, clampPanelShare, columnOf, firstPaneLeaf, normalizeView, openBesideInView, parseStoredView, primaryLeaves, pruneView, rememberSidePane, showInView, splitEmptyInView, viewFromGroups, withoutItem, type BesideEdge, type Room, type StoredView, type WindowView,
@@ -2279,8 +2279,9 @@ export type AppState = TeammatesSlice & {
    *  session is next shown. Never a column of its own beside whatever has focus. */
   applyAgentPaneOpened(p: { spaceId: string; itemId: string; openedBy: string }): Promise<void>;
   /** Layout-only close: the item leaves the screen but keeps existing in its space. Never deletes.
-   *  A session's side pane is kept for when it is shown again. */
-  closeFromLayout(itemId: string): Promise<void>;
+   *  A session's side pane is kept for when it is shown again. `keepPane` leaves the main pane it
+   *  filled on screen, empty, instead of closing it. */
+  closeFromLayout(itemId: string, opts?: { keepPane?: boolean }): Promise<void>;
   /** Drop an empty pane out of the layout. Keyed by LEAF, because an empty pane has no item. */
   closeEmptyPane(leafId: string): Promise<void>;
   /** ⌘W, and every control that says it: what closing means in `leafId` (the focused pane by
@@ -6123,7 +6124,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // explain, and doing it in this order means a failure in between leaves the item visible
         // rather than invisible-but-open. Unarchiving touches no layout: the row comes back to its
         // space unopened, exactly where closing would have left it.
-        if (archived) await get().closeFromLayout(itemId);
+        // The pane it filled stays on screen, empty: archiving puts a session away, it does not ask for another.
+        if (archived) await get().closeFromLayout(itemId, { keepPane: true });
         await get().updateItem({ id: itemId, archived });
         // Back/forward must not walk into a shelved pane. Same prune deleteItem owes the trails, for
         // the same reason — the difference is only that the item still exists to come back to.
@@ -6370,7 +6372,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (leaf?.tabs) showPanelIfAside();
         await persist();
       },
-      async closeFromLayout(itemId) {
+      async closeFromLayout(itemId, { keepPane = false } = {}) {
         // Closing is the one thing that ends a browser's view. An unmounting pane only releases it
         // (another pane may be about to show it), and this runs for every close path there is — the
         // panel bar's ×, ⌘W, the sidebar row, archive and delete.
@@ -6394,12 +6396,12 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           await persist();
           return;
         }
-        set(writeLayout(layoutClose(view.layout, itemId, opener)));
+        set(writeLayout(keepPane ? vacateItem(view.layout, itemId) : layoutClose(view.layout, itemId, opener)));
         await persist();
         // Closing the last pane lands in a fresh prompter, never the empty-state placeholder.
         // Deliberately scoped to this path: a prune also empties the view while taking deleted items
         // off it, and a server hiccup there must not manufacture sessions.
-        if (allItems(get().layout ?? emptyLayout()).length === 0) await get().newSessionInstant();
+        if (!keepPane && allItems(get().layout ?? emptyLayout()).length === 0) await get().newSessionInstant();
       },
       /**
        * Drop a deliberately-empty pane out of the layout.

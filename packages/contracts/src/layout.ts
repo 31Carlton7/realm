@@ -177,6 +177,12 @@ export function closeItem(l: Layout, itemId: string, opener?: string): Layout {
   }
 }
 
+/** Take an item off the main pane it fills, leaving that pane where it is, empty. A tab, or an item
+ *  not open at all, leaves the layout as it was. */
+export function vacateItem(l: Layout, itemId: string): Layout {
+  return findLeafOfItem(l, itemId)?.tabs ? l : mapLeaves(l, (leaf) => (leaf.itemId === itemId ? { ...leaf, itemId: null } : leaf));
+}
+
 /** A leaf with its tab strip and owners taken off — what a leaf is once it holds one thing or none. */
 function plainLeaf(l: LayoutLeaf): LayoutLeaf {
   const { tabs: _t, owner: _o, owners: _os, ...plain } = l;
