@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { axisGutter, bucketLabel, niceScale, tickIndices } from "./chart-model";
+import { axisGutter, bucketLabel, columnGeometry, drawnSegments, niceScale, tickIndices, topRoundedBar } from "./chart-model";
 import { useMeasuredWidth } from "./Charts";
 
 export type SpendSeries = { key: string; label: string; color: string; values: readonly number[] };
@@ -11,7 +11,8 @@ const H = 170, GUTTER = 34, B = 20, T = 6;
 
 /**
  * Spend (or tokens) over time, one stacked column per bucket. Port of 25-usage's plot: hairline grid,
- * 4 px rounded data end on the top segment only, a 2 px gap between segments, 0.92 opacity at rest.
+ * a 2 px gap between segments, 0.92 opacity at rest. A column is at most 24 px wide with air beside
+ * it, and only its top is round, on the ladder's `--r-xs`; the foot and the joins stay square.
  *
  * A pointer over a column, or the keyboard stepper (a slider over the same columns), opens the
  * mockup's tooltip card with one row per series.
@@ -30,28 +31,23 @@ export function SpendChart({ buckets, bucketKind, series, format, tickFormat, la
   const sums = buckets.map((_, i) => series.reduce((a, s) => a + (s.values[i] ?? 0), 0));
   const { max, ticks } = niceScale(Math.max(0, ...sums));
   const L = axisGutter(ticks.map(tickFormat), GUTTER);
-  const bw = (W - L) / Math.max(1, n);
-  const inner = Math.max(1, bw - 4);
+  const { slot: bw, bar } = columnGeometry(W - L, n, 24, 4);
+  const barX = (i: number) => L + i * bw + (bw - bar) / 2;
   const y = (v: number) => T + (H - T - B) * (1 - v / max);
   const labelAt = new Set(tickIndices(n, bw));
   const sliderId = useId();
+  const radius = parseFloat(getComputedStyle(plotRef.current ?? document.documentElement).getPropertyValue("--r-xs")) || 6;
 
   const columns = buckets.map((_, i) => {
-    const x = L + i * bw + 2;
+    const x = barX(i);
     const op = i === active ? 1 : 0.92;
-    const parts = series.map((s) => ({ s, v: Math.max(0, s.values[i] ?? 0) })).filter((p) => p.v > 0);
-    let acc = 0;
-    return parts.map(({ s, v }, k) => {
-      const lower = y(acc), upper = y(acc + v);
-      acc += v;
-      const isTop = k === parts.length - 1;
-      const height = lower - upper;
-      // A segment too thin to survive its own gap is left out, as the mockup does for the top one.
-      if (k > 0 && height <= 3) return null;
-      const base = k === 0 ? lower : lower - 2;
-      const r = isTop ? Math.min(4, (base - upper) / 2, inner / 2) : 0;
-      return <path key={`${i}-${s.key}`} className="chart-bar" fill={s.color} opacity={op}
-        d={`M${x},${base} V${upper + r} Q${x},${upper} ${x + r},${upper} H${x + inner - r} Q${x + inner},${upper} ${x + inner},${upper + r} V${base} Z`} />;
+    const drawn = drawnSegments(series.map((s) => s.values[i] ?? 0), y);
+    return drawn.map(({ index, upper, base }, k) => {
+      const s = series[index]!;
+      const d = k === drawn.length - 1
+        ? topRoundedBar(x, upper, bar, base, radius)
+        : `M${x},${base} V${upper} H${x + bar} V${base} Z`;
+      return <path key={`${i}-${s.key}`} className="chart-bar" fill={s.color} opacity={op} d={d} />;
     });
   });
 
@@ -83,7 +79,7 @@ export function SpendChart({ buckets, bucketKind, series, format, tickFormat, la
         </g>
         {columns}
         {buckets.map((ts, i) => labelAt.has(i) && (
-          <text key={ts} x={i === n - 1 ? L + i * bw + 2 + inner : L + i * bw + 2 + inner / 2} y={H - 4} textAnchor={i === n - 1 ? "end" : "middle"}>
+          <text key={ts} x={i === n - 1 ? barX(i) + bar : barX(i) + bar / 2} y={H - 4} textAnchor={i === n - 1 ? "end" : "middle"}>
             {bucketLabel(ts, bucketKind)}
           </text>
         ))}
