@@ -84,6 +84,37 @@ describe("a long transcript draws its newest part", () => {
     // The first drawn row is the same one: the window did not slide out from under the reader.
     expect(document.querySelector(".msg-user-row")!.textContent).toBe(first);
   });
+
+  /* A long run that arrives while the window is held: the reader scrolled up once, or sent a prompt.
+     Nothing let the hold go, so a thousand tool calls later every one of them was still drawn. */
+  const longRun = (blocks: Block[]) => [...blocks, ...session(100, 10).map((b) => ({ ...b, ts: b.ts + 1e9 }))];
+  const holdThenGrow = () => {
+    const blocks = session(200, 10);
+    const props = { sessionStatus: "idle" as const, onDecide: () => {} };
+    const { rerender } = render(<Transcript transcript={model(blocks)} {...props} />);
+    const el = document.querySelector(".transcript") as HTMLElement;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: 10_000 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, value: 500 });
+    el.scrollTop = 1000;
+    fireEvent.scroll(el);
+    act(() => { rerender(<Transcript transcript={model(longRun(blocks))} {...props} />); });
+    // Held: what the reader was reading is still drawn, with everything that arrived below it.
+    expect(document.querySelectorAll(".msg-user-row").length).toBe((WINDOW_BLOCKS + 1000) / 10);
+    return el;
+  };
+
+  it("lets the window go once the reader is back at the end — THE mutant is never releasing the hold", () => {
+    const el = holdThenGrow();
+    el.scrollTop = 9_500;
+    act(() => { fireEvent.scroll(el); });
+    expect(document.querySelectorAll(".msg-user-row").length).toBe(WINDOW_BLOCKS / 10);
+  });
+
+  it("lets the window go when the reader takes the New messages pill to the end", () => {
+    holdThenGrow();
+    act(() => { fireEvent.click(screen.getByRole("button", { name: /new messages/i })); });
+    expect(document.querySelectorAll(".msg-user-row").length).toBe(WINDOW_BLOCKS / 10);
+  });
 });
 
 describe("a session read from its end", () => {
