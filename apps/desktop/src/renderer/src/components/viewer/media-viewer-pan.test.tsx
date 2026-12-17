@@ -191,3 +191,31 @@ describe("the left button keeps its old behaviour", () => {
     expect(at()).toEqual({ x: zoomed.x + 60, y: zoomed.y + 40 });
   });
 });
+
+/* #1132: a pinch re-laid the picture out at every wheel event, and each new size is a new raster of
+   the whole picture — for a big one, a fresh decode of it, half a second with the window stopped.
+   Through a pinch the picture keeps the size it had and the frame scales it; it is laid out at the
+   new size once the wheel has been still a moment. */
+describe("a pinch scales the picture it has, and lays it out once the pinch is over", () => {
+  const pinch = (deltaY: number) => fireEvent.wheel(canvas(), { deltaY, ctrlKey: true, clientX: 400, clientY: 300 });
+  const scaleOf = () => Number(/scale\(([\d.]+)\)/.exec(frame().style.transform)?.[1] ?? 1);
+
+  it("holds the picture's size through the pinch, and lays it out at the new scale when the wheel is still", async () => {
+    await open();
+    expect(img()!.style.width).toBe("800px");
+    for (let i = 0; i < 3; i++) pinch(-10);
+    // THE MUTANT: laying the picture out per wheel event, as before, makes its width 1080px here.
+    expect(img()!.style.width).toBe("800px");
+    expect(scaleOf()).toBeCloseTo(Math.exp(0.3), 2);
+    expect(zoomBar().getByRole("button", { name: /%$/ })).toHaveTextContent("67%");
+    await waitFor(() => expect(img()!.style.width).toBe("1080px"));
+    expect(scaleOf()).toBe(1);
+  });
+
+  it("a button's zoom lays the picture out at once", async () => {
+    await open();
+    fireEvent.click(zoomBar().getByRole("button", { name: "Zoom in" }));
+    expect(img()!.style.width).toBe(`${Math.round(PICTURE.w * 0.67)}px`);
+    expect(scaleOf()).toBe(1);
+  });
+});
