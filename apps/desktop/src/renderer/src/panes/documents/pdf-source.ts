@@ -199,8 +199,14 @@ function wrap(doc: PDFDocumentProxy): PdfDocument {
     },
     async textLayer(i, container, scale) {
       const p = await page(i);
-      const layer = new TextLayer({ textContentSource: await textOf(i), container, viewport: p.getViewport({ scale: scale * PT_TO_PX }) });
+      // Laid out off the document, then put in whole. pdf.js measures every run by setting a font on a
+      // canvas in the document, and each set recalculates the style of everything connected: a math
+      // sheet's six thousand runs laid out in place held the window for close to a minute.
+      const detached = container.cloneNode(false) as HTMLElement;
+      const layer = new TextLayer({ textContentSource: await textOf(i), container: detached, viewport: p.getViewport({ scale: scale * PT_TO_PX }) });
       await layer.render();
+      container.style.cssText = detached.style.cssText;
+      container.append(...detached.childNodes);
       return {
         spans: layer.textDivs,
         rescale: (s) => layer.update({ viewport: p.getViewport({ scale: s * PT_TO_PX }) }),
