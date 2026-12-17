@@ -23,6 +23,7 @@ on:
         type: choice
         options:
           - app-icon-live.mjs
+          - archive-pane-live.mjs
           - aws-gate-off-live.mjs
           - browser-design-live.mjs
           - blaxel-options-live.mjs
