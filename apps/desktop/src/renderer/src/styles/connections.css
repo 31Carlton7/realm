@@ -544,11 +544,11 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-import-group.cx-builtin:not([open]) { margin-bottom: 0; }
 .cx-import-head { align-items: center; padding-left: var(--sp-4); }
 .cx-import-group > summary.cx-sec { padding-left: var(--sp-4); }
-.cx-import-head .checkbox { margin-right: var(--sp-1-5); }
+.cx-import-all { display: inline-flex; align-items: center; gap: var(--sp-3); }
 .cx-import-head .cnt, .cx-import-group > summary .cnt { font-weight: var(--t-weight-regular); font-variant-numeric: tabular-nums; }
 .cx-import { list-style: none; margin: var(--sp-1) 0 0; }
-.cx-import-item { position: relative; }
-.cx-import-item + .cx-import-item::before { content: ""; position: absolute; top: 0; left: 74px; right: 10px; height: 1px; background: var(--line); }
+.cx-import-item { position: relative; --cx-import-indent: 74px; }
+.cx-import-item + .cx-import-item::before { content: ""; position: absolute; top: 0; left: var(--cx-import-indent); right: 10px; height: 1px; background: var(--line); }
 .cx-import-row { display: flex; align-items: center; gap: var(--sp-3); height: 44px; padding: 0 var(--sp-1) 0 10px; border-radius: var(--cx-sq-md); corner-shape: var(--cx-k); }
 .cx-import-row:hover:has(.checkbox:not(:disabled)) { background: var(--fill-2); }
 .cx-import-item:has(> .cx-import-row:hover)::before, .cx-import-item:has(> .cx-import-row:hover) + .cx-import-item::before { opacity: 0; }
@@ -565,18 +565,19 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 /* A warning: orange on its glyph, the words in ink. */
 .cx-import-row .state[data-warn] { color: var(--ink); }
-.cx-import-row .state > svg, .cx-import-detail .note > svg { flex: none; color: var(--orange); }
-.cx-import-more { flex: none; color: var(--ink-3); }
+.cx-import-row .state > svg, .cx-import-detail .notes > li > svg { flex: none; color: var(--orange); }
+.cx-import-more { flex: none; color: var(--ink-2); }
 .cx-import-more[aria-expanded="true"] > .disclosure-mark { rotate: 90deg; }
 /* The details line up under the name, a label column and its value; the command wraps whole, since
    this is where someone reads what will run on their machine. */
-.cx-import-detail { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4);
-  margin: 0; padding: var(--sp-1) var(--sp-3) var(--sp-3) 74px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.cx-import-detail { padding: var(--sp-1) var(--sp-3) var(--sp-3) var(--cx-import-indent); font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.cx-import-detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); margin: 0; }
 .cx-import-detail dt { color: var(--ink-2); }
 .cx-import-detail dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .cx-import-detail .mono { font: var(--t-weight-regular) var(--t-meta)/var(--t-small-line) var(--font-mono); }
-.cx-import-detail .note { grid-column: 1 / -1; display: flex; gap: var(--sp-1-5); align-items: flex-start; color: var(--ink); }
-.cx-import-detail .note > svg { margin-top: 2px; }
+.cx-import-detail .notes { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.cx-import-detail .notes > li { display: flex; gap: var(--sp-1-5); align-items: flex-start; color: var(--ink); }
+.cx-import-detail .notes > li > svg { margin-top: 2px; }
 .cx-import-group + .cx-note { margin: var(--sp-4) 10px 0; }
 @media (prefers-reduced-motion: reduce) { .cx-import-more > .disclosure-mark { transition: none; } }
 /* In the import sheet's footer, the destination sits at the start of the bar, centred with the buttons. */

@@ -203,6 +203,9 @@ try {
   const cleared = await ticked();
   await evalIn(`${READY}.querySelector('.cx-import-head input').click()`);
   check("a group's checkbox clears and ticks every row in it", cleared === 0 && (await ticked()) === 5, cleared);
+  check("the servers that start unticked on purpose have no select-all", await evalIn(`[...${DIALOG}.querySelectorAll('section.cx-import-group')][2].querySelector('.cx-import-head input') === null`));
+  const described = await evalIn(`(() => { const b = ${ROW("secrets-probe")}.querySelector('.cx-import-pick input'); return document.getElementById(b.getAttribute('aria-describedby'))?.textContent ?? ""; })()`);
+  check("a row's checkbox is described by why it starts unticked, with its details shut", described.includes("hidden here in case it holds a key"), described);
   const statuses = await evalIn(`Object.fromEntries([...document.querySelectorAll('.cx-import-item')].map((r) => [r.dataset.name, r.querySelector('.state')?.textContent ?? ""]))`);
   check("a row's status is a few words", statuses.memory === "Off in Cursor" && statuses["secrets-probe"] === "Hidden value" && statuses["atlas-db"] === "From a project" && statuses.exa === "Needs setup" && Object.values(statuses).every((t) => t.length <= 16), statuses);
   check("no row draws a command, address or variable list until its details open", !(await evalIn(`${DIALOG}.innerText`)).includes("REPL_SETTING_01") && !(await evalIn(`${DIALOG}.innerText`)).includes("npx"));

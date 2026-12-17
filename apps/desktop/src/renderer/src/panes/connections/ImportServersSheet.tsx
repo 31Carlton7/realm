@@ -30,6 +30,8 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [addTo, setAddTo] = useState(initialAddTo);
   const [busy, setBusy] = useState(false);
+  /** Rows whose details are open, kept here so a row that moves group after an Add stays open. */
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   const loaded = useRef(false);
   /** Why each server the last Add left out was left out, shown on its row. */
   const [leftOut, setLeftOut] = useState<Map<string, string>>(new Map());
@@ -55,6 +57,7 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
     return () => { cancelled = true; };
   }, [spaceId, scanMcpImport, run, attempt]);
 
+  const flip = (key: string) => setOpened((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const toggle = (key: string) => setChecked((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   /** Tick or clear every row of a group that can be ticked. */
   const setAll = (keys: readonly string[], on: boolean) => setChecked((prev) => {
@@ -118,13 +121,13 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
           ? (
             <details key={g.id} className="cx-import-group cx-builtin">
               <summary className="cx-sec"><Icon name="chevronRight" size={12} className="disclosure-mark" />{g.title}<span className="cnt">{g.rows.length}</span></summary>
-              <ImportGroupRows g={g} checked={checked} leftOut={leftOut} onToggle={toggle} />
+              <ImportGroupRows g={g} checked={checked} opened={opened} leftOut={leftOut} onToggle={toggle} onFlip={flip} />
             </details>
           )
           : (
             <section key={g.id} className="cx-import-group" aria-labelledby={`cx-import-${g.id}`}>
               <GroupHead g={g} checked={checked} onSetAll={setAll} />
-              <ImportGroupRows g={g} checked={checked} leftOut={leftOut} onToggle={toggle} />
+              <ImportGroupRows g={g} checked={checked} opened={opened} leftOut={leftOut} onToggle={toggle} onFlip={flip} />
             </section>
           ))}
         <p className="cx-note">{MCP_SECRET_STORAGE_NOTE}</p>
@@ -156,32 +159,41 @@ function groupsOf(found: readonly McpImportCandidate[], leftOut: ReadonlyMap<str
 
 /** A group's head: its name, how many it holds, and one checkbox for every row in it that can be ticked. */
 function GroupHead({ g, checked, onSetAll }: { g: Group; checked: ReadonlySet<string>; onSetAll: (keys: readonly string[], on: boolean) => void }) {
-  const keys = g.rows.filter((s) => !s.blocked).map((s) => s.key);
+  // What starts unticked on purpose is ticked one at a time, after a look at why.
+  const keys = g.id === "check" ? [] : g.rows.filter((s) => !s.blocked).map((s) => s.key);
   const on = keys.filter((k) => checked.has(k)).length;
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => { if (box.current) box.current.indeterminate = on > 0 && on < keys.length; }, [on, keys.length]);
   return (
     <div className="cx-sec cx-import-head">
-      {keys.length > 0 && (
-        <input ref={box} type="checkbox" className="checkbox" checked={keys.length > 0 && on === keys.length}
-          aria-label={`Select all ${keys.length} in ${g.title}`} onChange={() => onSetAll(keys, on < keys.length)} />
-      )}
-      <span id={`cx-import-${g.id}`}>{g.title}</span>
+      <label className="cx-import-all">
+        {keys.length > 0 && (
+          <input ref={box} type="checkbox" className="checkbox" checked={on === keys.length}
+            aria-label={`Select all ${keys.length} in ${g.title}`} onChange={() => onSetAll(keys, on < keys.length)} />
+        )}
+        <span id={`cx-import-${g.id}`}>{g.title}</span>
+      </label>
       <span className="cnt">{g.rows.length}</span>
     </div>
   );
 }
 
-function ImportGroupRows({ g, checked, leftOut, onToggle }: { g: Group; checked: ReadonlySet<string>; leftOut: ReadonlyMap<string, string>; onToggle: (key: string) => void }) {
+function ImportGroupRows({ g, checked, opened, leftOut, onToggle, onFlip }: {
+  g: Group; checked: ReadonlySet<string>; opened: ReadonlySet<string>; leftOut: ReadonlyMap<string, string>;
+  onToggle: (key: string) => void; onFlip: (key: string) => void;
+}) {
   return (
-    <ul className="cx-card cx-import" aria-label={g.title}>
-      {g.rows.map((s) => <ImportRow key={s.key} s={s} leftOut={leftOut.get(s.key)} checked={checked.has(s.key)} onToggle={() => onToggle(s.key)} />)}
+    // A section's list is named by its head already; the folded group's is named here.
+    <ul className="cx-card cx-import" aria-label={g.id === "added" ? g.title : undefined}>
+      {g.rows.map((s) => <ImportRow key={s.key} s={s} leftOut={leftOut.get(s.key)} checked={checked.has(s.key)} open={opened.has(s.key)}
+        onToggle={() => onToggle(s.key)} onFlip={() => onFlip(s.key)} />)}
     </ul>
   );
 }
 
-function ImportRow({ s, leftOut, checked, onToggle }: { s: McpImportCandidate; leftOut: string | undefined; checked: boolean; onToggle: () => void }) {
-  const [open, setOpen] = useState(false);
+function ImportRow({ s, leftOut, checked, open, onToggle, onFlip }: {
+  s: McpImportCandidate; leftOut: string | undefined; checked: boolean; open: boolean; onToggle: () => void; onFlip: () => void;
+}) {
   const connector = s.connectorId ? connectorById(s.connectorId) : undefined;
   const name = connector?.name ?? displayName(s.name);
   const locked = s.existingId !== null || s.blocked;
@@ -192,31 +204,39 @@ function ImportRow({ s, leftOut, checked, onToggle }: { s: McpImportCandidate; l
   return (
     <li className="cx-import-item" data-name={s.name}>
       <div className="cx-import-row" data-added={locked ? "" : undefined}>
-        <label className="cx-import-pick">
+        <label className="cx-import-pick" data-tip="clipped">
           {/* Already here, a tick in the green of "added" rather than a checkbox that can't be used. */}
           {s.existingId ? <Icon name="check" size={16} className="cx-import-done" />
             : <input type="checkbox" className="checkbox" checked={checked} disabled={locked} onChange={onToggle}
-              aria-label={`${name}${st ? `, ${st.label}` : ""}`} />}
+              aria-label={`${name}${st ? `, ${st.label}` : ""}`} aria-describedby={notes.length > 0 ? `${id}-why` : undefined} />}
           <ConnectionMark icon={connector?.icon ?? s.name.toLowerCase()} size={24} />
-          <span className="n">{name}</span>
+          <span className="n" data-tip-text>{name}</span>
           <span className="a">{foundIn(s)}</span>
         </label>
         {st && <span className="state" data-warn={st.warn || undefined}>{st.warn && <Icon name="alertCircle" size={14} />}{st.label}</span>}
-        <button type="button" className="icon-btn cx-import-more" aria-expanded={open} aria-controls={`${id}-d`}
-          aria-label={`Details for ${name}`} title="Details" onClick={() => setOpen((o) => !o)}>
+        <button type="button" className="icon-btn cx-import-more" aria-expanded={open}
+          aria-label={`Details for ${name}`} title="Details" onClick={onFlip}>
           <Icon name="chevronRight" size={14} className="disclosure-mark" />
         </button>
       </div>
+      {/* The reasons, read with the checkbox whether or not the details are open. */}
+      {notes.length > 0 && !open && <span id={`${id}-why`} hidden>{notes.join(" ")}</span>}
       {open && (
-        <dl className="cx-import-detail" id={`${id}-d`}>
-          {notes.map((n) => <div key={n} className="note"><Icon name="alertCircle" size={14} /><span>{n}</span></div>)}
+        <div className="cx-import-detail">
+          {notes.length > 0 && (
+            <ul className="notes" id={`${id}-why`}>
+              {notes.map((n) => <li key={n}><Icon name="alertCircle" size={14} /><span>{n}</span></li>)}
+            </ul>
+          )}
+          <dl>
           {connector
             ? <><dt>Signs in</dt><dd>Through Realm, like adding {connector.name} by hand. Nothing from the other tool's sign-in is copied.</dd></>
             : <><dt>{s.transport === "stdio" ? "Runs" : "Address"}</dt><dd className="mono">{what(s)}</dd></>}
           {keys.length > 0 && <><dt>Copies</dt><dd>{keys.length === 1 ? "1 setting" : `${keys.length} settings`}: <span className="mono">{keys.join(", ")}</span></dd></>}
           <dt>Added as</dt><dd className="mono">{s.name}</dd>
           <dt>Found in</dt><dd>{foundIn(s)}</dd>
-        </dl>
+          </dl>
+        </div>
       )}
     </li>
   );
