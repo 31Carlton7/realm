@@ -57,6 +57,7 @@ async function shot(file) {
 }
 
 const pageKind = () => ev(`${STORE}.getState().pageOverlay?.kind ?? null`);
+const trail = () => ev(`(() => { const t = ${STORE}.getState().windowTrail; return { index: t.index, stops: t.stops.map((s) => [s.itemId ? "item" : "-", s.page?.kind ?? "-"].join(" ")) }; })()`);
 const click = async (sel, name) => {
   const ok = await ev(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getAttribute("aria-label") === ${JSON.stringify(name)} || e.textContent.trim() === ${JSON.stringify(name)});
     if (!b || b.disabled) return false; b.click(); return true; })()`);
@@ -75,19 +76,19 @@ try {
   await sleep(700);
   await ev(`(() => { ${STORE}.getState().openSettingsPage("general"); return true; })()`);
   await sleep(700);
-  row("Library, then Settings, is up", (await pageKind()) === "settings-page", { page: await pageKind() });
+  row("Library, then Settings, is up", (await pageKind()) === "settings-page", { page: await pageKind(), trail: await trail() });
   await shot("1-settings-after-library.png");
 
   const back1 = await click(".rail-nav button", "Go back");
-  row("Go back from Settings lands on the Library", (await pageKind()) === "library-page", { clicked: back1, page: await pageKind() });
+  row("Go back from Settings lands on the Library", (await pageKind()) === "library-page", { clicked: back1, page: await pageKind(), trail: await trail() });
   await shot("2-go-back-lands-on-library.png");
 
   const back2 = await click(".rail-nav button", "Go back");
-  row("Go back again lands on the session view", back2 && (await pageKind()) === null, { clicked: back2, page: await pageKind() });
+  row("Go back again lands on the session view", back2 && (await pageKind()) === null, { clicked: back2, page: await pageKind(), trail: await trail() });
   await shot("3-go-back-again-lands-on-session.png");
 
   const fwd = await click(".rail-nav button", "Go forward");
-  row("Go forward lands on the Library", (await pageKind()) === "library-page", { clicked: fwd, page: await pageKind() });
+  row("Go forward lands on the Library", (await pageKind()) === "library-page", { clicked: fwd, page: await pageKind(), trail: await trail() });
 
   await ev(`(() => { ${STORE}.getState().openSettingsPage("general"); return true; })()`);
   await sleep(700);
