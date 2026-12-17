@@ -186,11 +186,11 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
    *  resize never strands it. */
   const [placed, setPlaced] = useState<Point | null>(null);
   const fitted = centred({ w, h }, fitBox);
-  /** While a wheel turns, the scale the picture stays laid out at — the one it had when the wheel
-   *  started — and the frame scales that to `scale` on the compositor, from what is already drawn.
-   *  Each new size is a new raster of the whole picture, and for a big one a new decode of it: half a
-   *  second with the window stopped, at every step of a pinch (#1132). Once the wheel has been still
-   *  a moment it is laid out at the scale it came to. Null when no wheel is turning. */
+  /** While a wheel turns, the scale the picture stays laid out at: the one it had when the wheel
+   *  started. The frame, its own layer (`willChange`), scales that to `scale` on the compositor from
+   *  what is already drawn. Every new size is a new raster of the whole picture, and for a big one a
+   *  new decode of it, half a second with the window stopped, so a pinch must not lay it out per
+   *  event. Null when no wheel is turning. */
   const [held, setHeld] = useState<number | null>(null);
   const laid = held ?? scale;
   const laidW = natural ? Math.round(natural.w * laid) : 0;

@@ -1,12 +1,14 @@
 /**
  * Live check for zooming a big picture (run with: pnpm build && node apps/desktop/scripts/image-zoom-live.mjs)
  *
- * Boots the BUILT app on a scratch REALM_HOME with the scripted agent, attaches an 8000×6000 PNG to a
- * session and opens it in the viewer, then pinches (ctrl-wheel, as a trackpad sends it) all the way in
- * and back out, middle-drags it about at 8×, and pinches again — the way #1132 froze. Long tasks,
- * the longest gap between frames and a CPU profile of the run are reported, with a shot at 8×.
- * LIVE_TAG names the shots and the profile (before/after). Ports: LIVE_SERVER_PORT (8863),
- * LIVE_CDP_PORT (9263), LIVE_MAIN_INSPECT_PORT (9264). Shots go to LIVE_OUT_DIR.
+ * Boots the BUILT app on a scratch REALM_HOME with the scripted agent, attaches a big picture to a
+ * session and opens it in the viewer, then pinches (ctrl-wheel, as a trackpad sends it) from fit to 8×,
+ * middle-drags it about, pinches out and in again, and back to fit. Reports every input the renderer
+ * took over 100 ms to answer, long tasks, the longest gap between frames on screen and CPU by process,
+ * and checks that no pinch waits and that a pinch keeps the point under the pointer under it.
+ * LIVE_IMAGE is the picture (an 8000×6000 noise PNG otherwise); LIVE_PRESSURE=1 simulates low-memory
+ * warnings through the pinches; LIVE_TRACE=1 prints the slowest Chromium trace events. LIVE_TAG names
+ * the shots (before/after). Ports: LIVE_SERVER_PORT (8863), LIVE_CDP_PORT (9263). Shots go to LIVE_OUT_DIR.
  */
 import { spawnSync } from "node:child_process";
 import { connect } from "node:net";
@@ -125,51 +127,17 @@ function rpc(port, token) {
   };
 }
 
-const click = (selector) => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`;
-async function key(c, k, code = k, vk = 0, type = "both") {
-  if (type !== "up") {
-    await c.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code, windowsVirtualKeyCode: vk });
-    if (k.length === 1) await c.send("Input.dispatchKeyEvent", { type: "char", text: k, key: k });
-  }
-  if (type !== "down") await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
-}
-const escape = (c) => key(c, "Escape", "Escape", 27);
-const mouse = (c, type, x, y, extra = {}) => c.send("Input.dispatchMouseEvent", { type, x, y, button: "none", ...extra });
-async function drag(c, from, to, button = "left", steps = 12) {
-  const buttons = { left: 1, middle: 4 }[button];
-  await mouse(c, "mouseMoved", from[0], from[1]);
-  await mouse(c, "mousePressed", from[0], from[1], { button, buttons, clickCount: 1 });
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    await mouse(c, "mouseMoved", from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, { button, buttons });
-    await sleep(16);
-  }
-  await mouse(c, "mouseReleased", to[0], to[1], { button, buttons: 0, clickCount: 1 });
-}
-
-/** What a person would read off the viewer: where the picture, the stage, the crumb and the window are. */
+/** Where the picture is on screen, its own size, and the zoom readout. */
 const FACTS = `(() => {
   const v = document.querySelector('.media-viewer'); if (!v) return null;
-  const R = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), r: Math.round(r.right), b: Math.round(r.bottom) }; };
   const img = v.querySelector('img.media-viewer-img');
-  const crumb = v.querySelector('.media-viewer-crumb');
-  const cr = crumb?.getBoundingClientRect();
-  const hit = cr ? document.elementFromPoint(cr.left + Math.min(120, cr.width / 2), cr.top + cr.height / 2) : null;
-  const canvas = v.querySelector('.media-viewer-canvas');
+  const r = img?.getBoundingClientRect();
   return {
-    window: { w: innerWidth, h: innerHeight },
-    viewer: R(v), main: R(document.querySelector('main.main')),
-    stage: R(v.querySelector('.media-viewer-stagewrap')), canvas: R(canvas), img: R(img),
-    tools: R(v.querySelector('.media-viewer-tools')), chat: R(v.querySelector('.media-viewer-chat')),
-    band: R(v.querySelector('.answer-band')),
-    // The rightmost edge drawn by anything in the prompter's column: a nowrap line wider than the column shows here.
-    chatReach: Math.round(Math.max(0, ...[...v.querySelectorAll('.media-viewer-chat *')].map((el) => el.getBoundingClientRect().right))),
-    crumb: R(crumb), crumbText: crumb?.textContent ?? null, crumbOnTop: !!hit && !!crumb && (crumb === hit || crumb.contains(hit)),
+    img: r ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } : null,
     natural: img ? [img.naturalWidth, img.naturalHeight] : null,
     zoom: v.querySelector('.media-viewer-zoom')?.textContent ?? null,
   }; })()`;
 const facts = (c) => evalIn(c, FACTS);
-const inside = (a, b, slack = 1) => !!a && !!b && a.x >= b.x - slack && a.y >= b.y - slack && a.r <= b.r + slack && a.b <= b.b + slack;
 
 const settled = (c) => evalIn(c, `Promise.race([
   Promise.all(document.getAnimations().filter((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => null))),
@@ -183,7 +151,7 @@ async function main() {
 
   const wrapper = path.join(scratch, "wrapper.mjs");
   fs.writeFileSync(wrapper, ['import { app } from "electron";', 'app.setPath("userData", process.env.LIVE_USER_DATA);', "await import(process.env.LIVE_MAIN);"].join("\n"));
-  electron = spawnLiveElectron([wrapper, ...UNTHROTTLED, ...(process.env.LIVE_ARGS ?? "").split(" ").filter(Boolean)], {
+  electron = spawnLiveElectron([wrapper, ...UNTHROTTLED], {
     env: {
       ...process.env,
       REALM_HOME: home,
@@ -265,15 +233,11 @@ async function main() {
   await openSession();
   const f = await openPicture();
   note("opened", { natural: f.natural, zoom: f.zoom, img: f.img });
-  if (process.env.LIVE_EVAL) note("eval", await evalIn(c, process.env.LIVE_EVAL));
   const at = [Math.round(f.img.x + f.img.w * 0.6), Math.round(f.img.y + f.img.h * 0.45)];
   await evalIn(c, `(() => { window.__zoomLive = { long: [], gaps: [], last: performance.now(), on: true };
     new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__zoomLive.long.push(Math.round(e.duration)); }).observe({ type: "longtask" });
     const tick = (t) => { const z = window.__zoomLive; z.gaps.push(t - z.last); z.last = t; if (z.on) requestAnimationFrame(tick); };
     requestAnimationFrame(tick); return true; })()`);
-  await c.send("Profiler.enable");
-  await c.send("Profiler.setSamplingInterval", { interval: 500 });
-  await c.send("Profiler.start");
   // What reaches the screen: the compositor's frames, which a stalled raster or GPU process holds back
   // while the page's own main thread looks idle.
   const shown = [];
@@ -337,7 +301,6 @@ async function main() {
   phase = "out";
   await pinch(at, 8, 90);
   const total = performance.now() - t0;
-  const { profile } = await c.send("Profiler.stop");
   await c.send("Page.stopScreencast");
   const cpuAfter = cpu();
   if (traced) {
@@ -355,13 +318,6 @@ async function main() {
   }
   const shownGaps = shown.slice(1).map((t, i) => t - shown[i]);
   const live = await evalIn(c, `(() => { const z = window.__zoomLive; z.on = false; return { long: z.long, gaps: z.gaps.slice(2) }; })()`);
-  fs.writeFileSync(path.join(OUT_DIR, `${TAG}-zoom.cpuprofile`), JSON.stringify(profile));
-  // Self time per function, from the samples.
-  const self = new Map();
-  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
-  const dt = profile.timeDeltas;
-  profile.samples.forEach((id, i) => { const n = byId.get(id); const k = `${n.callFrame.functionName || "(anonymous)"} ${path.basename(n.callFrame.url || "")}:${n.callFrame.lineNumber}`; self.set(k, (self.get(k) ?? 0) + (dt[i] ?? 0) / 1000); });
-  const top = [...self].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, ms]) => `${Math.round(ms)}ms ${k}`);
   const sum = (a) => a.reduce((x, y) => x + y, 0);
   const result = {
     events: waits.length, totalMs: Math.round(total),
@@ -374,7 +330,6 @@ async function main() {
   console.log(`RESULT ${JSON.stringify(result)}`);
   console.log(`SLOW ${slow.map((x) => `${x.phase} ${x.ms}ms`).join(", ")}`);
   note("pinched in", { zoom: deep.zoom, img: deep.img });
-  console.log(`TOP\n  ${top.join("\n  ")}`);
   // Phases named for a pinch (in, out, back) are the wheel turning; the first input after one is
   // where the picture is laid out at its new size, which for a big picture seen at full size for the
   // first time is a decode of the whole of it.

@@ -192,10 +192,9 @@ describe("the left button keeps its old behaviour", () => {
   });
 });
 
-/* #1132: a pinch re-laid the picture out at every wheel event, and each new size is a new raster of
-   the whole picture — for a big one, a fresh decode of it, half a second with the window stopped.
-   Through a pinch the picture keeps the size it had and the frame scales it; it is laid out at the
-   new size once the wheel has been still a moment. */
+/* Each new size of the picture is a new raster of it, and for a big one a new decode: half a second
+   with the window stopped. Through a pinch it keeps the size it had and the frame scales it; it is
+   laid out at the new size once the wheel has been still a moment. */
 describe("a pinch scales the picture it has, and lays it out once the pinch is over", () => {
   const pinch = (deltaY: number) => fireEvent.wheel(canvas(), { deltaY, ctrlKey: true, clientX: 400, clientY: 300 });
   const scaleOf = () => Number(/scale\(([\d.]+)/.exec(frame().style.transform)?.[1] ?? 1);
