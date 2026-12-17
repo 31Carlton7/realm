@@ -217,5 +217,5 @@ describe("app icon", () => {
     expect(at(30, 10.5)).toBe("#2457c4"); // the right wall, above the door
     expect(at(30.15, 24.26)).toBe("#15161a"); // the doorway
     expect(hex(icon.pixel(35, 128))).toBe("#15161a"); // the body, beside the mark
-  });
+  }, 60_000); // actool took over 9 s on a cold CI Mac
 });
