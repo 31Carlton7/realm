@@ -4,6 +4,8 @@
  *
  *   pnpm build && node apps/desktop/scripts/long-session-perf-live.mjs
  *
+ * REALM_PORT and REALM_DEVTOOLS_PORT pin the app's two ports, so a run stays clear of other apps.
+ *
  * Boots the built app quietly on a scratch home with the fake agent. Seeds a session of PERF_EVENTS
  * events (3,500 by default: a prompt, then tool calls and their results, with a short answer every
  * fifty calls) straight into the scratch DB, and times:
@@ -86,7 +88,9 @@ fs.writeFileSync(scriptFile, JSON.stringify([{ on: "PERF_RUN", emit: [
   { kind: "text", text: "Run finished." },
 ] }]));
 
-const app = await launchLiveApp({ name: "long-session-perf", env: { REALM_FAKE_SCRIPT: scriptFile },
+// REALM_PORT and REALM_DEVTOOLS_PORT, when set, pin the app's ports; otherwise free ones are picked.
+const pinned = Object.fromEntries(["REALM_PORT", "REALM_DEVTOOLS_PORT"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+const app = await launchLiveApp({ name: "long-session-perf", env: { REALM_FAKE_SCRIPT: scriptFile, ...pinned },
   args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"] });
 const page = app.page;
 const ev = (expr) => page.eval(expr);
