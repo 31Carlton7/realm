@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { Item } from "@realm/contracts";
@@ -35,6 +36,7 @@ vi.mock("./pdf-source", () => {
           pages: spec.pages,
           size: async () => spec.size ?? { w: 816, h: 1056 },
           render: async () => {},
+          drawFrom: () => {},
           text: async (i: number) => text(i),
           textLayer: async (i: number, box: HTMLElement) => {
             const spans = text(i).map((r) => { const s = document.createElement("span"); s.textContent = r.str; box.append(s); return s; });
@@ -94,7 +96,8 @@ function renderPdf(path = "slides/l4.pdf") {
     documentFiles: { [DOCS_ID]: {} },
   });
   const store = createAppStore(api);
-  return { api, ...render(<StoreContext.Provider value={store}><DocumentsPane item={paneItem} visible /></StoreContext.Provider>) };
+  const pane = <StoreContext.Provider value={store}><DocumentsPane item={paneItem} visible /></StoreContext.Provider>;
+  return { api, ...render(<Profiler id="pane" onRender={() => { commits++; }}>{pane}</Profiler>) };
 }
 
 /** The fit-width scale for a Letter page in the 600px box, and where page `n` (1-based) starts. */
@@ -109,6 +112,10 @@ const press = (name: "Next page" | "Previous page") => fireEvent.click(screen.ge
 /** A 16:9 slide at 100%, and the deck at fit width in the 600px box: 568 × 320, a slide every 336. */
 const SLIDE = { w: 1280, h: 720 };
 const slideTop = (n: number) => PAD_Y + (n - 1) * (Math.round(SLIDE.h * (600 - 32) / SLIDE.w) + PAGE_GAP);
+
+/** Every time React committed the pane. */
+let commits = 0;
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 let restore: () => void;
 beforeEach(() => {
@@ -226,6 +233,22 @@ describe("Realm's own PDF viewer", () => {
     expect(field().value).toBe("12");
     fireEvent.pointerDown(scroller());
     await waitFor(() => expect(field().value).toBe("11"));
+  });
+
+  /* THE mutant (#1130): state set on every scroll event, so each one re-rendered every page of the
+     column — a 600-page file dropped frames all the way down. Only a change in the page being read or
+     the pages in reach is worth a render. */
+  it("scrolling within a page renders nothing", async () => {
+    renderPdf();
+    await waitFor(() => expect(field().value).toBe("1"));
+    await nextFrame();
+    commits = 0;
+    const el = scroller();
+    for (let top = 5; top <= 100; top += 5) { el.scrollTop = top; fireEvent.scroll(el); }
+    await nextFrame(); await nextFrame();
+    expect(commits).toBe(0);
+    for (let top = 100; top <= pageTop(4); top += 50) { el.scrollTop = top; fireEvent.scroll(el); }
+    await waitFor(() => expect(field().value).toBe("4"));
   });
 
   /* THE mutant: a zoom step of its own instead of the media viewer's rungs, or a readout that only

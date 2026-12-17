@@ -11,6 +11,7 @@
  *   3. an agent rewriting the file keeps the reader's page; a shorter rewrite clamps it
  *   4. a 200-page file holds only the canvases in reach; ‹ › pressed with the mouse step one slide of
  *      a 16:9 deck at a time, both ways, zoomed out, quickly, and to its last slide
+ *   4d. a 600-page file scrolled by the wheel keeps its frames: p95 frame gap under 34 ms
  *   5. CJK through a predefined CMap, a JPEG 2000 picture (the WASM decoder), a password, a corrupt file
  *   6. screenshots, dark and light, to look at
  *
@@ -22,7 +23,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { corruptPdf, cjkPdf, denseTextPdf, jpxPdf, passwordPdf, slidesPdf, textPdf } from "./pdf-fixtures.mjs";
+import { corruptPdf, cjkPdf, denseTextPdf, jpxPdf, manyPagesPdf, passwordPdf, slidesPdf, textPdf } from "./pdf-fixtures.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
@@ -143,6 +144,30 @@ const inkOf = (c, index, region = null) => evalIn(c, `(() => {
   return { ink: ink / (d.length / 4), red: red / (d.length / 4) };
 })()`);
 
+/** 4d. 600 pages scrolled by the wheel at a fling's pace. Every frame the renderer draws while the
+ *  pages move is timed; the slow ones are what the reader sees as lag (#1130). */
+async function wheelThroughBook(c) {
+  await openFile(c, "book.pdf");
+  await until(async () => (await state(c)).painted >= 1, 20000, "book painted");
+  await sleep(1000);
+  const mid = await evalIn(c, `(() => { const r = document.querySelector('.pdf-view').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+  await evalIn(c, `(() => { const gaps = window.__gaps = []; let last = 0; window.__timing = true;
+    const tick = (t) => { if (last) gaps.push(t - last); last = t; if (window.__timing) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick); return true; })()`);
+  let canvases = 0;
+  for (let i = 0; i < 200; i++) {
+    await c.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: mid.x, y: mid.y, deltaX: 0, deltaY: 400 });
+    await sleep(16);
+    if (i % 20 === 19) canvases = Math.max(canvases, (await state(c)).canvases);
+  }
+  await sleep(300);
+  const gaps = (await evalIn(c, `(window.__timing = false, window.__gaps)`)).sort((a, b) => a - b);
+  const at = (q) => +gaps[Math.floor(gaps.length * q)].toFixed(1);
+  const page = (await state(c)).field;
+  console.log("SCROLL", JSON.stringify({ frames: gaps.length, p50: at(0.5), p95: at(0.95), max: +gaps.at(-1).toFixed(1), page, canvases }));
+  check("600 pages scrolled by the wheel: p95 frame gap under 34 ms", at(0.95) < 34 && Number(page) > 60, { p95: at(0.95), page });
+}
+
 async function main() {
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
   const wrapper = path.join(scratch, "wrapper.mjs");
@@ -200,6 +225,7 @@ async function main() {
   put("broken.pdf", corruptPdf());
   put("slides.pdf", slidesPdf(30));
   put("formula-sheet.pdf", denseTextPdf());
+  put("book.pdf", manyPagesPdf(600));
 
   await paletteRow(c, "Documents");
   await until(() => evalIn(c, `!!document.querySelector('.documents-pane')`), 15000, "documents pane");
@@ -368,6 +394,8 @@ async function main() {
   for (let i = 0; i < 12; i++) { const t = Date.now(); await evalIn(c, "1"); slowest.push(Date.now() - t); await sleep(250); }
   const runs = await until(() => evalIn(c, `document.querySelectorAll('.pdf-page .textLayer span').length || null`), 10000, "math sheet text");
   check("a 6000-run math sheet opens without freezing the window", Math.max(...slowest) < 1000 && runs >= 6000, { slowestMs: Math.max(...slowest), runs });
+
+  await wheelThroughBook(c);
 
   // 5. CJK, a JPEG 2000 scan, a password, a corrupt file.
   await openFile(c, "japanese.pdf");

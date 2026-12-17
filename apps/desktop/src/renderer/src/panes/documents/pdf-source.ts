@@ -51,8 +51,11 @@ export interface PdfDocument {
   readonly pages: number;
   /** A page's size at 100%, in CSS pixels. */
   size(index: number): Promise<PageSize>;
-  /** Draw a page at `scale` into a canvas sized for the screen's pixel density. */
+  /** Draw a page at `scale` into a canvas sized for the screen's pixel density. Pages wait their turn,
+   *  nearest the reader's first; one aborted while it waits is never drawn. */
   render(index: number, canvas: HTMLCanvasElement, scale: number, signal: AbortSignal): Promise<void>;
+  /** The page the reader is on, which the pages waiting to be drawn are ordered by. */
+  drawFrom(index: number): void;
   textLayer(index: number, container: HTMLElement, scale: number): Promise<PdfTextLayer>;
   text(index: number): Promise<PdfTextRun[]>;
   links(index: number): Promise<PdfLink[]>;
@@ -164,12 +167,36 @@ function openError(e: unknown): PdfOpenError {
 
 type TextContent = Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
 
+/** Pages drawn at once. pdf.js paints on this thread, and a fling or a zoom otherwise starts every page
+ *  in reach together, all painting into the same frames (#1130). */
+const DRAWING_AT_ONCE = 2;
+
 function wrap(doc: PDFDocumentProxy): PdfDocument {
   const pages = new Map<number, Promise<PDFPageProxy>>();
   const page = (i: number) => {
     let p = pages.get(i);
     if (!p) { p = doc.getPage(i + 1); pages.set(i, p); }
     return p;
+  };
+  let drawing = 0, reader = 0;
+  const waiting: { index: number; start: () => void }[] = [];
+  /** Resolves true once the page may draw, or false if it was aborted while it waited. */
+  const turn = (index: number, signal: AbortSignal) => new Promise<boolean>((resolve) => {
+    if (drawing < DRAWING_AT_ONCE) { drawing++; resolve(true); return; }
+    const entry = { index, start: () => resolve(true) };
+    waiting.push(entry);
+    signal.addEventListener("abort", () => {
+      const at = waiting.indexOf(entry);
+      if (at >= 0) { waiting.splice(at, 1); resolve(false); }
+    }, { once: true });
+  });
+  const drawn = () => {
+    if (waiting.length === 0) { drawing--; return; }
+    let best = 0;
+    for (let k = 1; k < waiting.length; k++) {
+      if (Math.abs(waiting[k]!.index - reader) < Math.abs(waiting[best]!.index - reader)) best = k;
+    }
+    waiting.splice(best, 1)[0]!.start();
   };
   const texts = new Map<number, Promise<TextContent>>();
   const textOf = (i: number) => {
@@ -184,19 +211,25 @@ function wrap(doc: PDFDocumentProxy): PdfDocument {
       return { w: vp.width, h: vp.height };
     },
     async render(i, canvas, scale, signal) {
-      const p = await page(i);
-      if (signal.aborted) return;
-      const css = p.getViewport({ scale: scale * PT_TO_PX });
-      let ratio = window.devicePixelRatio || 1;
-      ratio = Math.min(ratio, Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, css.width * css.height)));
-      const vp = p.getViewport({ scale: scale * PT_TO_PX * ratio });
-      canvas.width = Math.floor(vp.width);
-      canvas.height = Math.floor(vp.height);
-      const job = p.render({ canvas, viewport: vp });
-      const stop = () => job.cancel();
-      signal.addEventListener("abort", stop);
-      try { await job.promise; } finally { signal.removeEventListener("abort", stop); }
+      if (!(await turn(i, signal))) return;
+      try {
+        const p = await page(i);
+        if (signal.aborted) return;
+        const css = p.getViewport({ scale: scale * PT_TO_PX });
+        let ratio = window.devicePixelRatio || 1;
+        ratio = Math.min(ratio, Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, css.width * css.height)));
+        const vp = p.getViewport({ scale: scale * PT_TO_PX * ratio });
+        canvas.width = Math.floor(vp.width);
+        canvas.height = Math.floor(vp.height);
+        const job = p.render({ canvas, viewport: vp });
+        const stop = () => job.cancel();
+        signal.addEventListener("abort", stop);
+        try { await job.promise; } finally { signal.removeEventListener("abort", stop); }
+      } finally {
+        drawn();
+      }
     },
+    drawFrom(i) { reader = i; },
     async textLayer(i, container, scale) {
       const p = await page(i);
       // Laid out off the document, then put in whole. pdf.js measures every run by setting a font on a

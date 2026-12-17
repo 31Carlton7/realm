@@ -125,7 +125,19 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   /** Null until the reader moves: a file opened fresh starts at the top of the column, ground and all. */
   const place = useRef<PdfPlace | null>(recalled?.place ?? null);
   const pending = useRef<{ from: PdfLayout; at: { x: number; y: number }; scroll: { left: number; top: number } } | null>(null);
-  const [scrollTop, setScrollTop] = useState(0);
+  /* What the render reads off the scroll: the page under the reading line and the pages in reach,
+     read once a frame. A scroll that moves neither renders nothing; the column holds a box for every
+     page, and a long file re-rendered all of them on every scroll event (#1130). */
+  const [view, setView] = useState({ page: 0, first: 0, last: -1 });
+  const see = useCallback((top: number) => {
+    const page = currentPage(layout, top, box.h);
+    const { first, last } = pagesInReach(layout, top, box.h);
+    setView((v) => (v.page === page && v.first === first && v.last === last ? v : { page, first, last }));
+  }, [layout, box.h]);
+  const seeLatest = useRef(see);
+  seeLatest.current = see;
+  const frame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
   /** The offset a restore just wrote: the scroll event it causes is not the reader moving. */
   const restored = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -140,15 +152,18 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
       el.scrollTop = place.current ? scrollTopFor(layout, place.current) : 0;
     }
     restored.current = el.scrollTop;
-    setScrollTop(el.scrollTop);
+    see(el.scrollTop);
     // A zoom round a point moved the place; a restore put it back where it was, and keeps it exact.
     if (p) place.current = placeOf(layout, el.scrollTop);
-  }, [layout, box]);
+  }, [layout, box, see]);
   useEffect(() => { if (place.current) rememberPdfPlace(scrollKey, place.current, zoom); }, [scrollKey, zoom]);
 
   const onScroll = () => {
     const el = scroller.current; if (!el) return;
-    setScrollTop(el.scrollTop);
+    frame.current ||= requestAnimationFrame(() => {
+      frame.current = 0;
+      if (scroller.current) seeLatest.current(scroller.current.scrollTop);
+    });
     const own = restored.current !== null && Math.abs(el.scrollTop - restored.current) < 1;
     restored.current = null;
     if (own) return;
@@ -199,8 +214,8 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
 
   // ---- pages -------------------------------------------------------------------------------------
   // A rewrite can leave a jump past the new file's end; the reader's place has already been clamped.
-  const page = jumped !== null && jumped < layout.tops.length ? jumped : currentPage(layout, scrollTop, box.h);
-  const reach = pagesInReach(layout, scrollTop, box.h);
+  const page = jumped !== null && jumped < layout.tops.length ? jumped : view.page;
+  useEffect(() => { doc?.drawFrom(page); }, [doc, page]);
   const goTo = useCallback((to: PdfPlace, smooth = true) => {
     const el = scroller.current; if (!el || layout.tops.length === 0) return;
     // A page jump lands with a little of the ground above the page, as the column starts.
@@ -388,7 +403,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
               // between device pixels and soften every glyph on the page.
               <PdfPage key={i} doc={doc} index={i} top={layout.tops[i]!} left={Math.round((Math.max(layout.width, box.w) - size.w) / 2)}
                 size={size} scale={paintScale}
-                live={i >= reach.first && i <= reach.last}
+                live={i >= view.first && i <= view.last}
                 hits={hitsByPage.get(i) ?? NO_HITS} current={current?.page === i ? current : null}
                 onLink={follow} onRevealed={onRevealed} />
             ))}
@@ -415,8 +430,10 @@ function PdfStrip({ doc, sizes, page, floating, onPage }: {
     if (!root || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver((entries) => {
       setNear((prev) => {
+        const moved = entries.filter((e) => e.isIntersecting !== prev.has(Number((e.target as HTMLElement).dataset.index)));
+        if (moved.length === 0) return prev;
         const next = new Set(prev);
-        for (const e of entries) {
+        for (const e of moved) {
           const i = Number((e.target as HTMLElement).dataset.index);
           if (e.isIntersecting) next.add(i); else next.delete(i);
         }

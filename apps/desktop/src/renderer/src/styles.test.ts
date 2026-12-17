@@ -1359,7 +1359,7 @@ describe("Ara refresh §3/§4 geometry", () => {
     // Selected text too, or the UA's selection foreground paints the hidden glyphs back over the mirror.
     expect(bodiesFor(".composer-input::selection").join(" ")).toContain("-webkit-text-fill-color: transparent");
     // ...but the placeholder shows in exactly the state the mirror is empty, so it opts back in.
-    expect(bodiesFor(".composer-input::placeholder").join(" ")).toContain("-webkit-text-fill-color: var(--ink-3)");
+    expect(bodiesFor(".composer-input::placeholder").join(" ")).toContain("-webkit-text-fill-color: var(--composer-placeholder-ink, var(--ink-3))");
     // A classic scrollbar would take width from the textarea's text box and not from the mirror's.
     expect(input).toContain("scrollbar-width: none");
   });
@@ -6719,5 +6719,27 @@ describe("the fast-mode bolt", () => {
     for (const selector of [".bolt", ".bolt.rb"]) {
       for (const body of bodiesFor(selector)) expect(body).not.toMatch(/animation/);
     }
+  });
+});
+
+describe("selectors Chrome restyles the whole window for", () => {
+  /* THE mutant (#1130): one `…:has(> .hero-backdrop) … .composer-input::placeholder` rule. Chrome
+     answers a :has() that reaches a ::placeholder by restyling every element in the window after any
+     change to the DOM, anywhere; a PDF putting a page's text in on each step of a scroll dropped a
+     frame in every twenty. */
+  it("no :has() rule reaches a ::placeholder", () => {
+    const selectors = [...css.matchAll(/([^{}]+)\{/g)].flatMap((m) => {
+      const out: string[] = [];
+      let depth = 0, from = 0;
+      const list = m[1]!;
+      for (let i = 0; i < list.length; i++) {
+        if (list[i] === "(") depth++;
+        else if (list[i] === ")") depth--;
+        else if (list[i] === "," && depth === 0) { out.push(list.slice(from, i).trim()); from = i + 1; }
+      }
+      out.push(list.slice(from).trim());
+      return out;
+    });
+    expect(selectors.filter((s) => s.includes(":has(") && s.includes("::placeholder"))).toEqual([]);
   });
 });
