@@ -133,7 +133,7 @@ const FACTS = `(() => {
   const img = v.querySelector('img.media-viewer-img');
   const r = img?.getBoundingClientRect();
   return {
-    img: r ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } : null,
+    img: r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null,
     natural: img ? [img.naturalWidth, img.naturalHeight] : null,
     zoom: v.querySelector('.media-viewer-zoom')?.textContent ?? null,
   }; })()`;
