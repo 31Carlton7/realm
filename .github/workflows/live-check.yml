@@ -25,6 +25,7 @@ on:
           - app-icon-live.mjs
           - archive-pane-live.mjs
           - aws-gate-off-live.mjs
+          - back-home-live.mjs
           - browser-design-live.mjs
           - blaxel-options-live.mjs
           - cloud-accounts-live.mjs
