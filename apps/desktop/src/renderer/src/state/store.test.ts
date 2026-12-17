@@ -898,6 +898,95 @@ describe("app store", () => {
     });
   });
 
+  describe("archiving a session on screen (#1133)", () => {
+    const twoSessions = async () => {
+      const store = createAppStore(api);
+      await store.getState().boot();
+      store.setState({ viewRoom: { width: 4000, height: 2000 } });
+      await store.getState().newSessionInstant();
+      await store.getState().splitNewSession("row");
+      const [left, right] = primaryLeaves(store.getState().layout!);
+      return { store, left: left!, right: right! };
+    };
+    const created = () => api.calls.filter((c) => c.startsWith("createSession")).length;
+
+    it("the right pane of a split opens a new session where the archived one was", async () => {
+      const { store, left, right } = await twoSessions();
+      const before = created();
+      await store.getState().archiveItem(right.itemId!, true);
+      const panes = primaryLeaves(store.getState().layout!);
+      expect(panes.map((p) => p.id)).toEqual([left.id, right.id]);
+      expect(panes[0]!.itemId).toBe(left.itemId);
+      expect(panes[1]!.itemId).not.toBe(right.itemId);
+      expect(store.getState().items.find((i) => i.id === panes[1]!.itemId)?.kind).toBe("session");
+      expect(created()).toBe(before + 1);
+      expect(store.getState().items.find((i) => i.id === right.itemId)?.archived).toBe(true);
+    });
+
+    it("the left pane does the same, and the right one is left alone", async () => {
+      const { store, left, right } = await twoSessions();
+      await store.getState().archiveItem(left.itemId!, true);
+      const panes = primaryLeaves(store.getState().layout!);
+      expect(panes.map((p) => p.id)).toEqual([left.id, right.id]);
+      expect(panes[0]!.itemId).not.toBe(left.itemId);
+      expect(panes[1]!.itemId).toBe(right.itemId);
+    });
+
+    it("a lone pane gets exactly one new session", async () => {
+      const store = createAppStore(api);
+      await store.getState().boot();
+      await store.getState().newSessionInstant();
+      const only = primaryLeaves(store.getState().layout!)[0]!;
+      const before = created();
+      await store.getState().archiveItem(only.itemId!, true);
+      const open = allItems(store.getState().layout!);
+      expect(open).toHaveLength(1);
+      expect(open).not.toContain(only.itemId);
+      expect(created()).toBe(before + 1);
+    });
+
+    it("the new session is made in the archived one's checkout", async () => {
+      api.data.environments["s1"] = [{ id: "envW", spaceId: "s1", path: "/tmp/worktrees/s1/w", branch: "realm/w", kind: "worktree", portBlockStart: 41000, createdAt: 0, updatedAt: 0 }];
+      api.data.sessions.push(session("seW", "s1", { environmentId: "envW", cwd: "/tmp/worktrees/s1/w" }));
+      api.data.items["s1"]!.push(item("iW", "s1", { kind: "session", title: "In a worktree", refId: "seW" }));
+      const store = createAppStore(api);
+      await store.getState().boot();
+      await store.getState().openItem("iW");
+      await store.getState().archiveItem("iW", true);
+      const next = store.getState().items.find((i) => i.id === allItems(store.getState().layout!)[0]);
+      expect(next?.refId).not.toBe("seW");
+      expect(store.getState().sessions[next!.refId]?.environmentId).toBe("envW");
+    });
+
+    it("a session that is not on screen opens nothing, and the view stays as it was", async () => {
+      const { store } = await twoSessions();
+      await store.getState().newSessionInstant(); // replaces the focused pane's session, leaving it off screen
+      const offScreen = store.getState().items.find((i) => i.kind === "session" && !allItems(store.getState().layout!).includes(i.id))!;
+      const layout = store.getState().layout;
+      const before = created();
+      await store.getState().archiveItem(offScreen.id, true);
+      expect(created()).toBe(before);
+      expect(store.getState().layout).toEqual(layout);
+    });
+
+    it("a session only peeked at in the side panel leaves with its tab, and nothing opens", async () => {
+      const store = createAppStore(api);
+      await store.getState().boot();
+      store.setState({ viewRoom: { width: 4000, height: 2000 } });
+      await store.getState().newSessionInstant();
+      const main = allItems(store.getState().layout!)[0]!;
+      await store.getState().newSessionInstant(); // made, then put off screen by the next line
+      const peeked = store.getState().items.find((i) => i.kind === "session" && i.id === allItems(store.getState().layout!)[0])!;
+      await store.getState().openItem(main);
+      await store.getState().peekSession(peeked.refId);
+      expect(allItems(store.getState().layout!)).toEqual([main, peeked.id]);
+      const before = created();
+      await store.getState().archiveItem(peeked.id, true);
+      expect(created()).toBe(before);
+      expect(allItems(store.getState().layout!)).toEqual([main]);
+    });
+  });
+
   it("the view splits for as long as there is room, and no further", async () => {
     const store = createAppStore(api);
     await store.getState().boot();

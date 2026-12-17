@@ -2209,7 +2209,8 @@ export type AppState = TeammatesSlice & {
   updateItem(input: UpdateItemInput): Promise<void>;
   /** Shelve (or restore) a row. Archiving closes the pane first — a hidden row whose pane is still on
    *  screen is the one state the sidebar could not explain — so this is `updateItem` plus that close,
-   *  in that order; unarchiving only clears the flag and leaves the item unopened in its space. */
+   *  in that order; a session in a main pane leaves a new session in its place. Unarchiving only
+   *  clears the flag and leaves the item unopened in its space. */
   archiveItem(itemId: string, archived: boolean): Promise<void>;
   /** Settings ▸ Archived: every space's archived sessions, the most recently active first. Null
    *  until the page has read them. */
@@ -6130,6 +6131,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // explain, and doing it in this order means a failure in between leaves the item visible
         // rather than invisible-but-open. Unarchiving touches no layout: the row comes back to its
         // space unopened, exactly where closing would have left it.
+        //
+        // A session filling a main pane is replaced there by a new one in its space and checkout:
+        // archiving means done with this conversation, not close this pane, so the split keeps its
+        // shape. A side-panel peek is not a pane of its own and only closes.
+        const pane = archived ? primaryLeaves(get().layout ?? emptyLayout()).find((leaf) => leaf.itemId === itemId) : undefined;
+        const shelved = pane ? get().items.find((i) => i.id === itemId && i.kind === "session") : undefined;
+        if (pane && shelved) {
+          const environmentId = get().sessions[shelved.refId]?.environmentId ?? null;
+          await get().newSession({ ...instantPick(), spaceId: shelved.spaceId, environmentId }, pane.id);
+        }
         if (archived) await get().closeFromLayout(itemId);
         await get().updateItem({ id: itemId, archived });
         // Back/forward must not walk into a shelved pane. Same prune deleteItem owes the trails, for
