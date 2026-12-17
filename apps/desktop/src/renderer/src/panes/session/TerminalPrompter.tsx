@@ -7,6 +7,7 @@ import type { PendingPermission } from "./transcript-model";
 import { sessionModelLabel } from "../agents-tab/subagent-state";
 import { mentionQueryAt } from "./MentionPicker";
 import { labelCandidatesFor, mentionOptions, mentionRows, refFor, useMentionAnswers, type MentionRow, type MentionSources } from "./mention-sources";
+import { indexSlashSkills, slashSkillGroups } from "./slash-skills";
 import { filterSlashCommands, slashCallIn, slashQueryAt, type SlashCommand } from "./slash-commands";
 import { modelIdOn, modelRows } from "./model-catalog";
 import { useDictation, type DictationPort } from "../../voice/use-dictation";
@@ -52,7 +53,7 @@ export function attachmentText(attachments: readonly PickedAttachment[]): string
 export function TerminalPrompter({
   session, status, placeholder, layout = "compact", permission, onDecide, onSend, onStop,
   attachments = NO_ATTACHMENTS, onAttachFiles, onRemoveAttachment, tabs = NO_TABS, onRemoveTab,
-  slashCommands = NO_COMMANDS, mentions, mentionSkills = NO_SKILLS,
+  slashCommands = NO_COMMANDS, mentions, mentionSkills = NO_SKILLS, allSkills = NO_SKILLS, onToggleSkill,
   modes = NO_MODES, mode: modeInForce, onMode, canSwitchAgent = false, ran = null, onPickModel, dictation = null,
 }: {
   session: Session; status: SessionStatus; placeholder?: string; layout?: TerminalPrompterStyle;
@@ -64,6 +65,8 @@ export function TerminalPrompter({
   tabs?: DraftTab[]; onRemoveTab?: (itemId: string) => void;
   slashCommands?: SlashCommand[];
   mentions?: MentionSources & { addRef(ref: UnlabelledRef, candidates: readonly string[]): string }; mentionSkills?: Skill[];
+  /** Every skill this space can see, on or off, for the `/` list's skills (the Composer's own). */
+  allSkills?: Skill[]; onToggleSkill?: (id: string, enabled: boolean) => void;
   /** The modes this agent can be put into, in the order Shift+Tab steps through them. */
   modes?: SessionMode[]; mode?: SessionMode; onMode?: (mode: SessionMode) => void;
   /** Before the first event the session may still change agent, so every harness's models are offered. */
@@ -118,8 +121,14 @@ export function TerminalPrompter({
 
   // ── The lists: `/` commands, `@` names, models. One open at a time, drawn the same way. ──
   const at = Math.min(caret, draft.length);
-  const slashToken = useMemo(() => (slashCommands.length > 0 ? slashQueryAt(draft, at) : null), [slashCommands.length, draft, at]);
+  const slashToken = useMemo(() => (slashCommands.length > 0 || allSkills.length > 0 ? slashQueryAt(draft, at) : null), [slashCommands.length, allSkills.length, draft, at]);
   const slashMatches = useMemo(() => (slashToken ? filterSlashCommands(slashCommands, slashToken.query) : []), [slashCommands, slashToken]);
+  // The same skills, in the same order, as the Composer's `/` list, after the commands.
+  const slashSkillIndex = useMemo(() => indexSlashSkills(allSkills), [allSkills]);
+  const slashSkillAnswer = useMemo(() => (slashToken ? slashSkillGroups(slashSkillIndex, slashToken.query) : null), [slashSkillIndex, slashToken]);
+  const slashSkills = slashSkillAnswer?.shown ?? NO_SKILLS;
+  // As in the Composer: a `/` list that matched nothing by name opens unlit, so Enter still sends.
+  const [slashChosen, setSlashChosen] = useState(false);
   const mentionToken = useMemo(() => (mentions || mentionSkills.length > 0 ? mentionQueryAt(draft, at) : null), [mentions, mentionSkills.length, draft, at]);
   const answers = useMentionAnswers(mentions, mentionToken ? mentionToken.query : null);
   const macSkill = mentions ? mentions.mac : mentionSkills.find((s) => s.id === MAC_SKILL_ID) ?? null;
@@ -139,15 +148,19 @@ export function TerminalPrompter({
     | { kind: "model"; token: string; lines: ListLine[]; pick: (i: number) => void };
   const list: Open | null = modelsOpen && onPickModel && models.length > 0
     ? { kind: "model", token: "model", lines: models.map((r) => ({ key: r.id, name: r.label, detail: r.selected ? "in use" : canSwitchAgent ? r.agentLabel : "" })), pick: (i) => pickModel(i) }
-    : slashToken && slashMatches.length > 0 && dismissed !== `slash:${slashToken.start}`
-      ? { kind: "slash", token: `slash:${slashToken.start}`, lines: slashMatches.map((c) => ({ key: c.id, name: `/${c.id}`, detail: c.hint })), pick: (i) => pickSlash(slashMatches[i]!) }
+    : slashToken && slashMatches.length + slashSkills.length > 0 && dismissed !== `slash:${slashToken.start}`
+      ? { kind: "slash", token: `slash:${slashToken.start}`, lines: [
+          ...slashMatches.map((c) => ({ key: c.id, name: `/${c.id}`, detail: c.hint })),
+          ...slashSkills.map((k) => ({ key: `skill:${k.id}`, name: `@${k.id}`, detail: k.enabled ? k.description : `off in this space, picking turns it on · ${k.description}` })),
+        ], pick: (i) => (i < slashMatches.length ? pickSlash(slashMatches[i]!) : pickSlashSkill(slashSkills[i - slashMatches.length]!)) }
       : mentionToken && mentionMatches.length > 0 && dismissed !== `mention:${mentionToken.start}`
         ? { kind: "mention", token: `mention:${mentionToken.start}`, lines: mentionMatches.map((r) => ({ key: r.key, name: `@${r.name}`, detail: r.detail })), pick: (i) => pickMention(mentionMatches[i]!) }
         : null;
-  const cur = list ? Math.min(active, list.lines.length - 1) : 0;
+  const lit = !list || list.kind !== "slash" || slashMatches.length > 0 || slashSkillAnswer?.named === true || slashChosen;
+  const cur = !list ? 0 : lit ? Math.min(active, list.lines.length - 1) : -1;
   const listToken = list?.token ?? null;
   // A list that opens or changes what it lists starts on its first row.
-  useEffect(() => { setActive(0); }, [listToken, list?.lines.length]);
+  useEffect(() => { setActive(0); setSlashChosen(false); }, [listToken, list?.lines.length, draft]);
   // Leaving the token clears the dismissal, so a fresh `/` or `@` opens again.
   useEffect(() => { if (dismissed && !slashToken && !mentionToken) setDismissed(null); }, [dismissed, slashToken, mentionToken]);
   useEffect(() => { if (modelsOpen && running) setModelsOpen(false); }, [modelsOpen, running]);
@@ -160,6 +173,14 @@ export function TerminalPrompter({
     onDraftChange(rest);
     pendingCaret.current = 0;
     c.run(rest);
+  }
+  /** A skill from the `/` list: `@<id>` over the typed `/query`, switched on first when it is off. */
+  function pickSlashSkill(skill: Skill) {
+    if (!slashToken) return;
+    if (!skill.enabled) onToggleSkill?.(skill.id, true);
+    const insert = `@${skill.id} `;
+    onDraftChange(insert + draft.slice(slashToken.end).replace(/^\s+/, ""));
+    pendingCaret.current = insert.length;
   }
   function pickMention(row: MentionRow) {
     if (!mentionToken) return;
@@ -212,9 +233,9 @@ export function TerminalPrompter({
     if (e.key === "z" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && dictate.undo()) { e.preventDefault(); return; }
     if (list) {
       const n = list.lines.length;
-      if (e.key === "ArrowDown") { e.preventDefault(); setActive((cur + 1) % n); return; }
-      if (e.key === "ArrowUp") { e.preventDefault(); setActive((cur - 1 + n) % n); return; }
-      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") { e.preventDefault(); list.pick(cur); return; }
+      if (e.key === "ArrowDown") { e.preventDefault(); setSlashChosen(true); setActive((cur + 1) % n); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); setSlashChosen(true); setActive(cur < 0 ? n - 1 : (cur - 1 + n) % n); return; }
+      if (((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") && cur >= 0) { e.preventDefault(); list.pick(cur); return; }
       if (e.key === "Escape") {
         e.preventDefault();
         if (list.kind === "model") setModelsOpen(false); else setDismissed(list.token);
@@ -286,18 +307,18 @@ export function TerminalPrompter({
         <textarea ref={field} rows={1} value={shown} readOnly={dictate.live !== null}
           placeholder={placeholder ?? "Ask, or type / for commands"} aria-label="Message"
           role={list ? "combobox" : undefined} aria-expanded={list ? true : undefined} aria-controls={list ? listId : undefined}
-          aria-activedescendant={list ? `${listId}-${cur}` : undefined}
+          aria-activedescendant={list && cur >= 0 ? `${listId}-${cur}` : undefined}
           spellCheck={false} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); }} onKeyDown={onKeyDown} onPaste={onPaste}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)} />
       </label>
       {list && (
         <ul id={listId} className="tp-list" role="listbox" data-kind={list.kind}
-          aria-label={list.kind === "slash" ? "Commands" : list.kind === "mention" ? "Mentions" : "Models"}>
+          aria-label={list.kind === "slash" ? (slashSkills.length > 0 ? "Commands and skills" : "Commands") : list.kind === "mention" ? "Mentions" : "Models"}>
           {list.lines.slice(first, first + LIST_ROWS).map((line, j) => {
             const i = first + j;
             return (
               <li key={line.key} id={`${listId}-${i}`} role="option" aria-selected={i === cur} data-active={i === cur || undefined}
-                onMouseMove={() => { if (i !== cur) setActive(i); }}
+                onMouseMove={() => { if (i !== cur) { setSlashChosen(true); setActive(i); } }}
                 onMouseDown={(e) => e.preventDefault() /* the prompt keeps the keyboard */}
                 onClick={() => list.pick(i)}>
                 <span className="g" aria-hidden="true">{i === cur ? "❯" : ""}</span>
@@ -306,7 +327,7 @@ export function TerminalPrompter({
               </li>
             );
           })}
-          {list.lines.length > LIST_ROWS && <li className="more" aria-hidden="true">{cur + 1} of {list.lines.length}</li>}
+          {list.lines.length > LIST_ROWS && <li className="more" aria-hidden="true">{Math.max(cur, 0) + 1} of {list.lines.length}</li>}
         </ul>
       )}
       {dictate.live?.fetching && (

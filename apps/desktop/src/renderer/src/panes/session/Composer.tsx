@@ -14,7 +14,8 @@ import type { AgentProbe, DraftTab, PickedAttachment, SessionOptions, SubmitKey 
 import { agentAvailability, availabilityNote } from "../../state/agent-availability";
 import { MentionPicker, mentionOptionId, mentionQueryAt } from "./MentionPicker";
 import { fileMark, labelCandidatesFor, mentionOptions, mentionRows, refFor, useMentionAnswers, type MentionRow, type MentionSources } from "./mention-sources";
-import { SlashPicker } from "./SlashPicker";
+import { SlashPicker, slashSkillOptionId } from "./SlashPicker";
+import { indexSlashSkills, slashSkillGroups } from "./slash-skills";
 import { filterSlashCommands, slashCallIn, slashQueryAt, type SlashCommand } from "./slash-commands";
 import { effortInForce, effortOptions, fastModeAvailability, fastModeTip, modelRows, type EffortControl, type FastMode } from "./model-catalog";
 import { SkillPicker } from "./SkillPicker";
@@ -1049,19 +1050,37 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // the message, a command runs and the draft is cleared of it.
   const [slashActive, setSlashActive] = useState(0);
   const [slashDismissed, setSlashDismissed] = useState(false);
+  /* The list lights a row by itself only when something matched by NAME — a command, or a skill's
+     name. Otherwise (`/compact`, a command the agent itself takes, matching only a skill's
+     description) it opens unlit, and Enter and Tab keep their ordinary meaning until an arrow or the
+     pointer chooses a row. Reset by every edit. */
+  const [slashChosen, setSlashChosen] = useState(false);
   const slashToken = useMemo(
-    () => (slashCommands.length > 0 ? slashQueryAt(draft, Math.min(caret, draft.length)) : null),
-    [slashCommands.length, draft, caret],
+    () => (slashCommands.length > 0 || allSkills.length > 0 ? slashQueryAt(draft, Math.min(caret, draft.length)) : null),
+    [slashCommands.length, allSkills.length, draft, caret],
   );
   const slashMatches = useMemo(
     () => (slashToken ? filterSlashCommands(slashCommands, slashToken.query) : []),
     [slashCommands, slashToken],
   );
-  const slashOpen = slashToken !== null && slashMatches.length > 0 && !slashDismissed;
+  /* The skills under the commands (slash-skills.ts): every skill this space can see, on or off, for an
+     agent Realm can hand skills to — `allSkills` is empty for any other, which leaves the section out.
+     Folded once per library; a keystroke only ranks. */
+  const slashSkillIndex = useMemo(() => indexSlashSkills(allSkills), [allSkills]);
+  const slashSkills = useMemo(
+    () => (slashToken ? slashSkillGroups(slashSkillIndex, slashToken.query) : { groups: [], shown: [], more: 0, named: false }),
+    [slashSkillIndex, slashToken],
+  );
+  const slashCount = slashMatches.length + slashSkills.shown.length;
+  const slashOpen = slashToken !== null && slashCount > 0 && !slashDismissed;
   // Leaving the token clears the dismissal, so a fresh `/` reopens. There is only ever one slash
   // token (it must open the draft), so unlike the mention's this is a plain boolean.
   useEffect(() => { if (slashToken === null && slashDismissed) setSlashDismissed(false); }, [slashToken, slashDismissed]);
-  const slashCur = Math.min(slashActive, slashMatches.length - 1);
+  const slashLit = slashMatches.length > 0 || slashSkills.named || slashChosen;
+  const slashCur = slashLit ? Math.min(slashActive, slashCount - 1) : -1;
+  const hoverSlash = (i: number) => { setSlashChosen(true); setSlashActive(i); };
+  /** The skill under the highlight, when it is past the commands. */
+  const slashSkillAt = (i: number): Skill | null => (i >= slashMatches.length ? slashSkills.shown[i - slashMatches.length] ?? null : null);
   /** Run a command and take its token out of the draft. The token is removed BEFORE the command
    *  runs, so one that opens a dialog does not leave `/export` sitting in the box behind it — and
    *  anything else the user had typed after the token survives, because only the token is cut. */
@@ -1090,6 +1109,23 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // What followed the command goes to the command as well as back into the box: `/plan look at the
     // auth code` flips the mode and leaves the sentence ready to send.
     c.run(rest);
+  };
+  /** Put a skill from the `/` list in the draft as `@<id>`, the token the `@` list leaves, over the
+   *  `/query` typed; anything after the token stays. A skill off in this space is switched on first,
+   *  through the same call the + → Skills switch makes, because an `@` of a skill that is off reaches
+   *  the agent as plain text. */
+  const pickSlashSkill = (skill: Skill) => {
+    if (!slashToken) return;
+    setSlashActive(0);
+    if (!skill.enabled) onToggleSkill?.(skill.id, true);
+    const insert = `@${skill.id} `;
+    onDraftChange(insert + draft.slice(slashToken.end).replace(/^\s+/, ""));
+    pendingSel.current = { start: insert.length, end: insert.length };
+  };
+  const pickSlashAt = (i: number) => {
+    const skill = slashSkillAt(i);
+    if (skill) pickSlashSkill(skill);
+    else if (slashMatches[i]) pickSlash(slashMatches[i]!);
   };
 
   /** The "+" menu's Skills item: prime the @-mention picker — insert `@` at the caret (led by a space
@@ -1259,9 +1295,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // Ahead of the mention branch, and they can never both be open: a mention token needs an `@`
     // preceded by whitespace or nothing, and a slash token has to BE the start of the draft.
     if (slashOpen) {
-      if (e.key === "ArrowDown") { e.preventDefault(); setSlashActive(Math.min(slashMatches.length - 1, slashCur + 1)); return; }
-      if (e.key === "ArrowUp") { e.preventDefault(); setSlashActive(Math.max(0, slashCur - 1)); return; }
-      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pickSlash(slashMatches[slashCur]!); return; }
+      if (e.key === "ArrowDown") { e.preventDefault(); hoverSlash(Math.min(slashCount - 1, slashCur + 1)); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); hoverSlash(Math.max(0, slashCur - 1)); return; }
+      // Unlit, Enter and Tab fall through to their ordinary meaning (send, and the rest).
+      if ((e.key === "Enter" || e.key === "Tab") && slashCur >= 0) { e.preventDefault(); pickSlashAt(slashCur); return; }
       // Escape reaches us through the popover hook's own window listener → onClose → dismissal.
     }
     if (mentionOpen) {
@@ -1577,14 +1614,14 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             </div>
           )}
           <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : goalMode === "armed" ? "Describe the goal to work toward" : hero && placeholder === "Ask anything" ? "Ask anything, @ for files, / for skills" : placeholder} rows={1}
-            value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(0); setHotChip(null); }}
+            value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(0); setSlashChosen(false); setHotChip(null); }}
             onSelect={(e) => { setCaret(e.currentTarget.selectionStart ?? 0); setSelEnd(e.currentTarget.selectionEnd ?? 0); }}
             onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
             onKeyDown={onKeyDown} onPaste={onPaste} onScroll={() => { syncScroll(); setHotChip(null); }}
             data-chip-selected={selectedChip ? "" : undefined}
             aria-describedby={hint ? hintId : undefined}
             aria-controls={slashOpen ? "slash-list" : mentionOpen ? "mention-list" : undefined}
-            aria-activedescendant={slashOpen ? `slash-${slashMatches[slashCur]!.id}`
+            aria-activedescendant={slashOpen ? (slashCur < 0 ? undefined : slashSkillAt(slashCur) ? slashSkillOptionId(slashSkillAt(slashCur)!.id) : `slash-${slashMatches[slashCur]!.id}`)
               : mentionOpen ? mentionOptionId(mentionMatches[mentionCur]!.key) : undefined} />
           {/* The hovered chip's × — its mark, turned into a button for as long as the pointer is on
               the chip. Out of the tab order: it exists only under a pointer, and the keyboard already
@@ -1614,8 +1651,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           </p>
         )}
         {slashOpen && (
-          <SlashPicker commands={slashMatches} activeIndex={slashCur} anchorRef={ta}
-            onPick={pickSlash} onHover={setSlashActive} onClose={() => setSlashDismissed(true)} onPlace={setPickerAbove} />
+          <SlashPicker commands={slashMatches} skillGroups={slashSkills.groups} moreSkills={slashSkills.more} activeIndex={slashCur} anchorRef={ta}
+            onPick={pickSlash} onPickSkill={pickSlashSkill} onHover={hoverSlash} onClose={() => setSlashDismissed(true)} onPlace={setPickerAbove} />
         )}
         {mentionOpen && (
           <MentionPicker rows={mentionMatches} activeIndex={mentionCur} anchorRef={ta} appIcons={mentions?.appIcons ?? NO_ICONS}
