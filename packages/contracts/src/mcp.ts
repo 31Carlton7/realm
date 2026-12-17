@@ -226,6 +226,9 @@ export const McpImportCandidateSchema = z.object({
   /** Starts unticked although it is on and new: it comes from a config file in a project, which
    *  arrives with the repository, or something that limited it in the other tool doesn't carry over. */
   askFirst: z.boolean(),
+  /** Part of its command line or address is `[redacted]` in this preview, in case it holds a key.
+   *  Such a server also starts unticked (`askFirst`). */
+  hidden: z.boolean(),
   /** What the import cannot carry over, or why it can't be added, one sentence each. */
   notes: z.array(z.string()),
 });

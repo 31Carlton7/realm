@@ -446,7 +446,7 @@ export class McpService {
       return {
         key: f.key, name, transport: f.transport, ...preview,
         envKeys: Object.keys(f.env).sort(), headerKeys: Object.keys(f.headers).sort(),
-        sources: f.sources, connectorId: f.connectorId, existingId, disabled: f.disabled, blocked: blocked !== null, askFirst: f.askFirst || hidden, notes,
+        sources: f.sources, connectorId: f.connectorId, existingId, disabled: f.disabled, blocked: blocked !== null, askFirst: f.askFirst || hidden, hidden, notes,
       };
     });
   }

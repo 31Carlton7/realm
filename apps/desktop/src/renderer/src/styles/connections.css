@@ -531,31 +531,56 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .tool .d { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .cx-test { padding: 0 10px 8px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 
-.cx-detail .row .v.mono-s, .tool .nm { letter-spacing: normal; }
+.cx-detail .row .v.mono-s, .tool .nm, .cx-import-detail .mono { letter-spacing: normal; }
 
 /* The add sheet's panel: the mockup's .sheet, drawn at its top edge rather than the middle. */
 .sheet.cx-panel { display: block; align-self: start; position: relative; top: 104px; padding: 14px; border-radius: var(--cx-sq-xl); corner-shape: var(--cx-k); }
 .cx-panel .sh { display: flex; align-items: center; gap: 8px; padding: 6px 4px 12px 10px; }
 .cx-panel .sh h2 { margin: 0 auto 0 0; font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-semibold); letter-spacing: normal; }
 
-/* Import from other tools: one row per server found, its checkbox first. */
-.cx-import { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.cx-import-row { display: flex; align-items: flex-start; gap: 12px; padding: 10px; border-radius: var(--cx-sq-md); corner-shape: var(--cx-k); }
+/* Import from other tools: a card per group, a row per server, one line each. The row's details
+   open under it; nothing wordy sits on the row itself (design.md, Text). */
+.cx-import-group { margin-top: var(--sp-4); }
+.cx-import-group.cx-builtin:not([open]) { margin-bottom: 0; }
+.cx-import-head { align-items: center; padding-left: var(--sp-4); }
+.cx-import-group > summary.cx-sec { padding-left: var(--sp-4); }
+.cx-import-head .checkbox { margin-right: var(--sp-1-5); }
+.cx-import-head .cnt, .cx-import-group > summary .cnt { font-weight: var(--t-weight-regular); font-variant-numeric: tabular-nums; }
+.cx-import { list-style: none; margin: var(--sp-1) 0 0; }
+.cx-import-item { position: relative; }
+.cx-import-item + .cx-import-item::before { content: ""; position: absolute; top: 0; left: 74px; right: 10px; height: 1px; background: var(--line); }
+.cx-import-row { display: flex; align-items: center; gap: var(--sp-3); height: 44px; padding: 0 var(--sp-1) 0 10px; border-radius: var(--cx-sq-md); corner-shape: var(--cx-k); }
 .cx-import-row:hover:has(.checkbox:not(:disabled)) { background: var(--fill-2); }
-.cx-import-row .checkbox { flex: none; margin-top: 6px; }
-.cx-import-row .b { flex: 1; min-width: 0; }
-.cx-import-row .n { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); }
-/* Every line wraps: the row is where someone decides what to run, so none of it is cut short. */
-.cx-import-row .a { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); overflow-wrap: anywhere; }
-/* The command or address in full, wrapped, since the row is where someone decides whether to run it. */
-.cx-import-row .a.run { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
-/* A warning: orange on its glyph, the sentence in ink. */
-.cx-import-row .a.note { display: flex; gap: 6px; align-items: flex-start; color: var(--ink); }
-.cx-import-row .a.note > svg { flex: none; margin-top: 2px; color: var(--orange); }
-.cx-import-row .state { flex: none; margin-top: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.cx-import-item:has(> .cx-import-row:hover)::before, .cx-import-item:has(> .cx-import-row:hover) + .cx-import-item::before { opacity: 0; }
+/* The label is the row's target: the checkbox, the mark, the name and where it was found. Where it was
+   found yields first, so a name is never cut while there is room to spare beside it. */
+.cx-import-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); height: 100%; }
+.cx-import-pick .n { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.cx-import-pick .a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .cx-import-row[data-added] .n { color: var(--ink-2); }
-.cx-import + .cx-note { margin: 12px 10px 0; }
+.cx-import-done { flex: none; color: var(--green); }
+.cx-import-row .state { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1-5);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+/* A warning: orange on its glyph, the words in ink. */
+.cx-import-row .state[data-warn] { color: var(--ink); }
+.cx-import-row .state > svg, .cx-import-detail .note > svg { flex: none; color: var(--orange); }
+.cx-import-more { flex: none; color: var(--ink-3); }
+.cx-import-more[aria-expanded="true"] > .disclosure-mark { rotate: 90deg; }
+/* The details line up under the name, a label column and its value; the command wraps whole, since
+   this is where someone reads what will run on their machine. */
+.cx-import-detail { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4);
+  margin: 0; padding: var(--sp-1) var(--sp-3) var(--sp-3) 74px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.cx-import-detail dt { color: var(--ink-2); }
+.cx-import-detail dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.cx-import-detail .mono { font: var(--t-weight-regular) var(--t-meta)/var(--t-small-line) var(--font-mono); }
+.cx-import-detail .note { grid-column: 1 / -1; display: flex; gap: var(--sp-1-5); align-items: flex-start; color: var(--ink); }
+.cx-import-detail .note > svg { margin-top: 2px; }
+.cx-import-group + .cx-note { margin: var(--sp-4) 10px 0; }
+@media (prefers-reduced-motion: reduce) { .cx-import-more > .disclosure-mark { transition: none; } }
 /* In the import sheet's footer, the destination sits at the start of the bar, centred with the buttons. */
 .sheet-foot:has(> .cx-addto) { align-items: center; }
 .sheet-foot > .cx-addto { margin: 0 auto 0 0; padding: 0; min-height: 0; }
+.sheet-foot > .cx-addto .t { flex: none; color: var(--ink-2); }
 .sheet-foot > .sheet-actions { margin: 0; }

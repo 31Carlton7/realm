@@ -8,7 +8,8 @@
  * in them is a stand-in. Nothing is dialled: imported servers are switched off before any session
  * could start them.
  *
- *   import-sheet       the preview: one row per server, catalog ones as their connector, notes.
+ *   import-sheet       the preview: one line per server in groups, catalog ones as their connector.
+ *   import-details     the same, with the details of the probe and the long-variable server open.
  *   import-after       Connections with the imported servers, Linear waiting on its sign-in.
  *   import-again       the preview opened again: what was added reads as Added.
  *
@@ -66,7 +67,13 @@ write(".codex/config.toml", [
   "[mcp_servers.browserbase.env]", `BROWSERBASE_API_KEY = "${KEY}"`, `BROWSERBASE_PROJECT_ID = "stand-in"`,
   "[mcp_servers.notion]", "url = \"https://mcp.notion.com/mcp\"",
 ].join("\n"));
-write(".cursor/mcp.json", json({ mcpServers: { memory: { command: "npx", args: ["-y", "@modelcontextprotocol/server-memory"], disabled: true } } }));
+/** A server with a long list of variables, switched off where it is: its row counts them, and its
+ *  details list the names. */
+const REPL_ENV = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`REPL_SETTING_${String(i + 1).padStart(2, "0")}`, "stand-in"]));
+write(".cursor/mcp.json", json({ mcpServers: {
+  memory: { command: "npx", args: ["-y", "@modelcontextprotocol/server-memory"], disabled: true },
+  node_repl: { command: "npx", args: ["-y", "node-repl-mcp"], env: REPL_ENV, disabled: true },
+} }));
 write(".gemini/settings.json", json({ mcpServers: { deepwiki: { httpUrl: "https://mcp.deepwiki.com/mcp" } } }));
 write("Library/Application Support/Code/User/mcp.json", `{
   // VS Code asks for the token when it starts the server.
@@ -168,26 +175,55 @@ try {
   const space = (await api.call("spaces.list", {})).find((s) => s.name === "Atlas");
   await api.call("projects.create", { spaceId: space.id, name: "atlas", rootPath: project });
   await app.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1000, deviceScaleFactor: 2, mobile: false });
-  await evalIn(`document.querySelector('.app-rail .rail-btn[aria-label^="Connections"]').click()`);
-  await until(() => evalIn(`!!document.querySelector('.connections-page-pane')`), 10_000, "Connections");
+  // Pressed again until the page is up: under load a press can land while the rail is still settling.
+  await until(() => evalIn(`!!document.querySelector('.connections-page-pane') || void document.querySelector('.app-rail .rail-btn[aria-label^="Connections"]').click()`).then((v) => v || sleep(1000).then(() => false)), 30_000, "Connections");
 
   // The scan itself: what crosses the wire.
   const scan = (await api.call("mcp.import.scan", { spaceId: space.id })).servers;
-  check("the scan finds every tool's servers and the project's", js(scan.map((s) => s.name).sort()) === js(["atlas-db", "browserbase", "deepwiki", "exa", "filesystem", "granola", "memory", "playwright", "realm-linear", "realm-notion", "secrets-probe", "tavily"]), scan.map((s) => s.name));
+  check("the scan finds every tool's servers and the project's", js(scan.map((s) => s.name).sort()) === js(["atlas-db", "browserbase", "deepwiki", "exa", "filesystem", "granola", "memory", "node_repl", "playwright", "realm-linear", "realm-notion", "secrets-probe", "tavily"]), scan.map((s) => s.name));
   const SECRETS = [KEY, ...FAKES, ...FRAGMENTS];
   check("the scan carries no secret value", SECRETS.every((k) => !js(scan).includes(k)), SECRETS.filter((k) => js(scan).includes(k)));
   check("Linear behind mcp-remote and Notion from Codex map onto their connectors",
     scan.find((s) => s.name === "realm-linear")?.connectorId === "linear" && scan.find((s) => s.name === "realm-notion")?.connectorId === "notion");
 
   await openImport();
-  const rows = await evalIn(`[...document.querySelectorAll('.cx-import-row')].map((r) => ({ name: r.querySelector('.n').textContent, checked: r.querySelector('input').checked }))`);
-  check("the user's own servers that are on start ticked; the project's, the switched-off ones and one with a hidden key don't", rows.every((r) => r.checked === !["memory", "atlas-db", "secrets-probe"].includes(r.name)), rows);
+  const ROW = (name) => `[...document.querySelectorAll('.cx-import-item')].find((r) => r.dataset.name === ${js(name)})`;
+  const rows = await evalIn(`[...document.querySelectorAll('.cx-import-item')].map((r) => ({ name: r.dataset.name, checked: r.querySelector('.cx-import-pick input').checked, height: r.querySelector('.cx-import-row').getBoundingClientRect().height }))`);
+  check("the user's own servers that are on start ticked; the project's, the switched-off ones and one with a hidden key don't", rows.every((r) => r.checked === !["memory", "node_repl", "atlas-db", "secrets-probe"].includes(r.name)), rows);
+  check("every row is one line", rows.every((r) => r.height <= 44), rows.map((r) => r.height));
+  const groups = await evalIn(`[...${DIALOG}.querySelectorAll('.cx-import-group')].map((g) => g.querySelector('.cx-sec').textContent + ":" + [...g.querySelectorAll('.cx-import-item')].map((r) => r.dataset.name).join(","))`);
+  check("servers are grouped: ready, the apps that sign in through Realm, then those to check", js(groups) === js([
+    "Ready to add5:playwright,filesystem,browserbase,deepwiki,granola", "Sign in through Realm2:realm-linear,realm-notion",
+    "Check before adding6:exa,secrets-probe,memory,node_repl,tavily,atlas-db",
+  ]), groups);
+  // A group's own checkbox clears every row in it, and ticks them all again.
+  const READY = `[...${DIALOG}.querySelectorAll('section.cx-import-group')][0]`;
+  const ticked = () => evalIn(`[...${READY}.querySelectorAll('.cx-import-pick input')].filter((b) => b.checked).length`);
+  await evalIn(`${READY}.querySelector('.cx-import-head input').click()`);
+  const cleared = await ticked();
+  await evalIn(`${READY}.querySelector('.cx-import-head input').click()`);
+  check("a group's checkbox clears and ticks every row in it", cleared === 0 && (await ticked()) === 5, cleared);
+  const statuses = await evalIn(`Object.fromEntries([...document.querySelectorAll('.cx-import-item')].map((r) => [r.dataset.name, r.querySelector('.state')?.textContent ?? ""]))`);
+  check("a row's status is a few words", statuses.memory === "Off in Cursor" && statuses["secrets-probe"] === "Hidden value" && statuses["atlas-db"] === "From a project" && statuses.exa === "Needs setup" && Object.values(statuses).every((t) => t.length <= 16), statuses);
+  check("no row draws a command, address or variable list until its details open", !(await evalIn(`${DIALOG}.innerText`)).includes("REPL_SETTING_01") && !(await evalIn(`${DIALOG}.innerText`)).includes("npx"));
   const drawn = await evalIn(`${DIALOG}.innerText`);
   check("the sheet draws no secret value", SECRETS.every((k) => !drawn.includes(k)), SECRETS.filter((k) => drawn.includes(k)));
   for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`import-sheet-${theme}`, rect(DIALOG)); }
 
+  // Every row's details open: the redaction holds there too, and a long list of variables is counted.
+  const opened = await evalIn(`(() => { const b = [...document.querySelectorAll('.cx-import-more')]; b.forEach((x) => x.click()); return b.length; })()`);
+  await sleep(200);
+  const all = await evalIn(`${DIALOG}.innerText`);
+  check("with every row's details open, the sheet still draws no secret value", opened === rows.length && SECRETS.every((k) => !all.includes(k)), SECRETS.filter((k) => all.includes(k)));
+  check("the long-variable server's details count its settings and keep its key", (await evalIn(`${ROW("node_repl")}.querySelector('.cx-import-detail').innerText`)).includes("24 settings")
+    && (await evalIn(`${ROW("node_repl")}.querySelector('.n').textContent`)) === "Node repl");
+  await evalIn(`[...document.querySelectorAll('.cx-import-more')].filter((b) => !['secrets-probe', 'node_repl'].includes(b.closest('.cx-import-item').dataset.name)).forEach((b) => b.click())`);
+  await evalIn(`${ROW("secrets-probe")}.scrollIntoView({ block: "start" })`);
+  for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`import-details-${theme}`, rect(DIALOG)); }
+  await evalIn(`[...document.querySelectorAll('.cx-import-more[aria-expanded="true"]')].forEach((b) => b.click())`);
+
   // Leave filesystem out (the probe starts unticked), take the project's server, add the rest.
-  for (const name of ["filesystem", "atlas-db"]) await evalIn(`[...document.querySelectorAll('.cx-import-row')].find((r) => r.querySelector('.n').textContent === ${js(name)}).querySelector('input').click()`);
+  for (const name of ["filesystem", "atlas-db"]) await evalIn(`${ROW(name)}.querySelector('.cx-import-pick input').click()`);
   await evalIn(`${button(DIALOG, "Add 9 servers")}.click()`);
   await until(() => evalIn(`!${DIALOG}`), 10_000, "the import to finish");
 
@@ -203,8 +239,10 @@ try {
   for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`import-after-${theme}`, rect(`document.querySelector('.connections-page-pane > .cx, .connections-page-pane .cx:not(.split)')`)); }
 
   await openImport();
-  const again = await evalIn(`[...document.querySelectorAll('.cx-import-row')].map((r) => ({ name: r.querySelector('.n').textContent, added: r.hasAttribute('data-added') }))`);
-  check("opened again, all but the three left out read as added", again.every((r) => r.added === !["filesystem", "memory", "secrets-probe"].includes(r.name)), again);
+  const again = await evalIn(`[...document.querySelectorAll('.cx-import-item')].map((r) => ({ name: r.dataset.name, added: r.querySelector('.cx-import-row').hasAttribute('data-added') }))`);
+  check("opened again, all but the four left out read as added", again.every((r) => r.added === !["filesystem", "memory", "node_repl", "secrets-probe"].includes(r.name)), again);
+  // What is already here is folded away under its own head; open it for the capture.
+  await evalIn(`${DIALOG}.querySelector('details.cx-import-group')?.setAttribute('open', '')`);
   for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`import-again-${theme}`, rect(DIALOG)); }
   await closeSheet();
 } catch (err) {
