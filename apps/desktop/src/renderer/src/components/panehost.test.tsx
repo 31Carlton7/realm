@@ -115,7 +115,8 @@ describe("PaneHost", () => {
   it("renders the placeholder and a close-only bar for an empty leaf", () => {
     renderHost({ layout: { type: "leaf", id: "L", itemId: null }, items: [], focusedLeafId: "L" });
     expect(screen.getByRole("button", { name: "New session" })).toBeInTheDocument();
-    expect(screen.getByText("or drag something here from the sidebar")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Nothing open in this pane" })).toBeInTheDocument();
+    expect(screen.getByText("Start a session here, or drag one in from the sidebar.")).toBeInTheDocument();
     const bar = document.querySelector(".panel-bar");
     expect(bar).toHaveClass("panel-bar-empty");
     // The ×, not the trash: closing an empty pane deletes nothing.
