@@ -193,6 +193,8 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
    *  a moment it is laid out at the scale it came to. Null when no wheel is turning. */
   const [held, setHeld] = useState<number | null>(null);
   const laid = held ?? scale;
+  const laidW = natural ? Math.round(natural.w * laid) : 0;
+  const laidH = natural ? Math.round(natural.h * laid) : 0;
   const offset = placed === null ? { x: fitBox.x + fitted.x, y: fitBox.y + fitted.y } : clampOffset(placed, { w, h }, box);
 
   useLayoutEffect(() => {
@@ -404,11 +406,11 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
         {/* Sized from its own pixels once they are known, and held back until then: before its load a
             picture has no size to fit, and a frame of it at full size would flash past. */}
         <div ref={frame} className="media-viewer-frame" style={natural ? {
-          transform: `translate(${offset.x}px, ${offset.y}px)${laid === scale ? "" : ` scale(${scale / laid})`}`,
+          transform: `translate(${offset.x}px, ${offset.y}px)${laidW === w && laidH === h ? "" : ` scale(${w / laidW}, ${h / laidH})`}`,
           transformOrigin: "0 0", willChange: "transform",
         } : undefined} {...pen}>
           <img className="media-viewer-img" src={src} alt={alt} draggable={false}
-            style={natural ? { width: Math.round(natural.w * laid), height: Math.round(natural.h * laid), maxWidth: "none", maxHeight: "none" } : { visibility: "hidden" }}
+            style={natural ? { width: laidW, height: laidH, maxWidth: "none", maxHeight: "none" } : { visibility: "hidden" }}
             onLoad={(e) => {
               const size = { w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight };
               setNatural(size); onNatural?.(size);
@@ -416,7 +418,7 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
             onError={() => setFailed(true)} />
           {/* The marks, in the picture's own pixels, laid over it at whatever size it is shown. */}
           {natural && marking && (
-            <svg className="media-viewer-marks" viewBox={`0 0 ${natural.w} ${natural.h}`} style={{ width: natural.w * laid, height: natural.h * laid }} aria-hidden="true">
+            <svg className="media-viewer-marks" viewBox={`0 0 ${natural.w} ${natural.h}`} style={{ width: laidW, height: laidH }} aria-hidden="true">
               {[...marking.marks, ...(stroke ? [stroke] : [])].map((m, i) => <MarkShape key={i} mark={m} />)}
             </svg>
           )}
