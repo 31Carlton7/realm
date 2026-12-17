@@ -4,6 +4,7 @@ import { allItems, clampPanelShare, findLeaf, firstLeaf, minRoomOf, primaryLeave
 import type { DropEdge } from "../state/store";
 import type { PanelPlace } from "../state/view-room";
 import { Icon } from "@realm/ui";
+import { EmptyState } from "./EmptyState";
 import { PanelBar } from "./PanelBar";
 import { PanelEdge } from "./PanelEdge";
 import { OwnerCueContext } from "./owner-cue";
@@ -78,12 +79,12 @@ const EDGE_THRESHOLD = 0.32;
  *  other way it fills, a drag from the sidebar. */
 function EmptyPane({ onNewSession }: { onNewSession?: () => void }) {
   const chord = useChord("session.new");
-  if (!onNewSession) return <div className="pane-placeholder muted">Drag something here from the sidebar.</div>;
+  if (!onNewSession) return <EmptyState icon="session" title="Nothing open in this pane">Drag a session in from the sidebar.</EmptyState>;
   return (
-    <div className="pane-placeholder">
-      <button className="btn" title={chord ? `Start a session in this pane (${chord})` : "Start a session in this pane"} onClick={onNewSession}>New session</button>
-      <div className="muted">or drag something here from the sidebar</div>
-    </div>
+    <EmptyState icon="session" title="Nothing open in this pane"
+      actions={<button type="button" className="btn primary" title={chord ? `Start a session in this pane (${chord})` : "Start a session in this pane"} onClick={onNewSession}>New session</button>}>
+      Start a session here, or drag one in from the sidebar.
+    </EmptyState>
   );
 }
 
