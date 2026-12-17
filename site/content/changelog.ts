@@ -21,6 +21,29 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v3-0-5",
+    title: "Realm v3.0.5",
+    date: "2026-12-17",
+    version: "v3.0.5",
+    area: "Release",
+    summary:
+      "Typing in a long session lags less while a run streams, though a very fast run can still make it lag. Seven smaller fixes come with it.",
+    short: "Less typing lag in long sessions, and seven fixes",
+    body: [
+      { kind: "p", text: "Typing in a long session lags less while a run streams, though a very fast run can still make it lag. Seven smaller fixes come with it. Nothing else changed." },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "Typing in a long session lags less while a run streams. After you sent a message, Realm kept every block the run added on screen, even once you were back at the bottom, so a session with thousands of tool calls ended up drawing thousands of them and each keystroke waited in line. It now lets go of the old blocks as soon as you're back at the end, by scrolling there or clicking New messages. In a test session of 3,500 events, a keystroke while a run streamed took 216 ms at the median instead of 576 ms, and the window drew about 8,500 elements instead of about 29,000. It's still not instant: while a very fast run streams, a keystroke can take over 200 ms.",
+        "Settings opened from the first-run Ready screen had no list of sections down the side. It has one now.",
+        "Pointing at a model that needs setup in the model picker moved the whole picker, so the row under your pointer changed. The picker stays where it is.",
+        "The sign-in panel in the model picker ran past the bottom of its card at the code step. It now fits inside the card.",
+        "The placeholder in the sign-in code field was too faint to read in every theme. It's darker now.",
+        "A Markdown file on a Windows drive or a network path couldn't find the pictures it linked by relative path. It finds them now.",
+        "On Linux without a keyring, Realm stored and read its app token with a key that's built into Chromium, which protects nothing. It no longer does that, and deletes a copy it finds.",
+      ] },
+    ],
+  },
+  {
     slug: "v3-0-4",
     title: "Realm v3.0.4",
     date: "2026-12-07",
