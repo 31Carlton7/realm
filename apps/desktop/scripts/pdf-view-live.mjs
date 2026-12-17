@@ -27,7 +27,7 @@ import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9239), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8799);
-const SHOTS = process.env.LIVE_SHOTS ?? path.join(os.homedir(), ".cache", "realm-pdf-live");
+const SHOTS = process.env.LIVE_SHOTS ?? process.env.LIVE_OUT ?? path.join(os.homedir(), ".cache", "realm-pdf-live");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-pdf-live-"));
 let electron = null;
@@ -223,6 +223,24 @@ async function main() {
       ground: getComputedStyle(document.querySelector('.pdf-view')).backgroundColor, shadow: cs.boxShadow, outline: cs.outlineColor, radius: cs.borderRadius };
   })()`);
   check("fit width caps the page at 900px and spaces pages by 16", geom.p0.w <= 900 && Math.round(geom.gap) === 16, geom);
+  // What a pointer at the middle of each control in the bar lands on. A text page sits behind the bar,
+  // and its text and link layers stacked over it took every click (#1131).
+  const onTop = await evalIn(c, `[...document.querySelectorAll('.pdf-glassbar :is(button, input)')].map((b) => {
+    const r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return b.contains(hit) ? null : (b.getAttribute('aria-label') ?? b.className) + ' under ' + (hit?.className || hit?.tagName); }).filter(Boolean)`);
+  check("nothing on the page covers a control in the bar", onTop.length === 0, onTop);
+  const press = async (label) => {
+    const at = await evalIn(c, `(() => { const r = document.querySelector('[aria-label="${label}"]').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      await c.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
+    }
+  };
+  await press("Next page");
+  await until(async () => (await state(c)).field === "2", 3000, "› to page 2").catch(() => null);
+  check("› pressed with the mouse over a text page goes to page 2", (await state(c)).field === "2", { field: (await state(c)).field });
+  await press("Previous page");
+  await until(async () => (await state(c)).field === "1", 3000, "‹ to page 1").catch(() => null);
+  check("‹ pressed with the mouse comes back to page 1", (await state(c)).field === "1", { field: (await state(c)).field });
   check("no pdf.js warnings for fonts, CMaps or decoders", !c.events.some((e) => /Unable to load|failed to fetch|cmap|standardFontData/i.test(e)), c.events.slice(-5));
   await shot(c, "pdf-dark-window");
   await shot(c, "pdf-dark-pane", { x: geom.view.x - 1, y: geom.view.y - 52, width: geom.view.w + 2, height: geom.view.h + 52 });
@@ -325,12 +343,6 @@ async function main() {
   // scrolled to the top: the two places the arrows went nowhere.
   await openFile(c, "slides.pdf");
   await until(async () => (await state(c)).painted >= 1, 20000, "slides painted");
-  const press = async (label) => {
-    const at = await evalIn(c, `(() => { const r = document.querySelector('[aria-label="${label}"]').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
-    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
-      await c.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
-    }
-  };
   /** The slide whose top is nearest the view's top, read off the pages themselves. */
   const slideAtTop = () => evalIn(c, `(() => { const v = document.querySelector('.pdf-view').getBoundingClientRect().top;
     const ps = [...document.querySelectorAll('.pdf-page')]; let best = 0;
