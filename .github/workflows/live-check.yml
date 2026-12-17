@@ -24,6 +24,7 @@ on:
         options:
           - app-icon-live.mjs
           - aws-gate-off-live.mjs
+          - back-nav-live.mjs
           - browser-design-live.mjs
           - blaxel-options-live.mjs
           - cloud-accounts-live.mjs
