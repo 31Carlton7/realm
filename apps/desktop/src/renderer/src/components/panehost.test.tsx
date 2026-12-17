@@ -127,6 +127,13 @@ describe("PaneHost", () => {
     expect(within(bar as HTMLElement).queryByRole("button", { name: /Pane menu/ })).toBeNull();
   });
 
+  it("an empty pane with no way to make a session offers none and says to drag one in", () => {
+    renderHost({ layout: { type: "leaf", id: "L", itemId: null }, items: [], focusedLeafId: "L", onNewSessionHere: undefined });
+    expect(screen.getByRole("heading", { name: "Nothing open in this pane" })).toBeInTheDocument();
+    expect(screen.getByText("Drag a session in from the sidebar.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New session" })).toBeNull();
+  });
+
   it("an empty pane's New session is made in THAT pane, by leaf — not the focused one", () => {
     // THE MUTANT: a button that makes the session wherever the focus is.
     const withEmpty: Layout = { type: "split", id: "root", dir: "row", sizes: [50, 50], children: [
