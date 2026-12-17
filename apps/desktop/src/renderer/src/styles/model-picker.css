@@ -28,6 +28,9 @@ html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
 .mp-row { height: var(--picker-row-h); }
 .mp-row[data-active], .mp-row[aria-selected="true"] { background: var(--fill-2); }
 .mp-row-mark { flex: none; display: grid; place-items: center; }
+/* A vendor that draws its mark in no colour of its own keeps the mark at full ink, so it does not read
+   as disabled beside the rows that do; a coloured mark sets its own fill and ignores this. */
+.model-picker .mp-row .mp-row-mark { color: var(--ink); }
 .mp-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-row-hint { flex: none; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); white-space: nowrap; }
 .mp-row-hint[data-tone="warning"] { color: var(--orange); }
