@@ -5222,7 +5222,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       const s = get();
       const spaceId = currentSpaceOf(s);
       if (!spaceId || !layoutHydrated) return null;
-      return { spaceId, itemId: itemIdOfLeaf(s.layout, s.focusedLeafId) };
+      const stop: WindowStop = { spaceId, itemId: itemIdOfLeaf(s.layout, s.focusedLeafId) };
+      if (s.pageOverlay) stop.page = { kind: s.pageOverlay.kind, refId: s.pageOverlay.refId };
+      return stop;
     };
     const noteStop = () => {
       const stop = here(); if (!stop) return;
@@ -6590,6 +6592,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           // …and the keyboard with it, as an open from a list hands it over: coming back to a session
           // is coming back to typing in it.
           if (item?.kind === "session") set({ keyboardFor: { sessionId: item.refId, n: (get().keyboardFor?.n ?? 0) + 1 } });
+          // The page that was up there comes back over it; a stop with none is the panes, whatever
+          // the space last had over it.
+          set({ pageOverlay: stop.page ? { ...stop.page, spaceId: stop.spaceId } : null });
         } finally {
           trailHeld--;
           // Where the step landed IS that stop now (`settleStop`): an item gone since must not fork the trail.

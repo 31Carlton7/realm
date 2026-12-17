@@ -6,12 +6,15 @@
  * question a room switch raises instead: where was I. Following an agent into another room and
  * coming back is one step back along it.
  *
- * A stop is a room and the item whose pane had the keyboard there. Pure, so the rules — what counts as
- * a new stop, what a step skips — are testable without a store.
+ * A stop is a room, the item whose pane had the keyboard there, and the page up over it if any. Pure,
+ * so the rules — what counts as a new stop, what a step skips — are testable without a store.
  */
+import type { Item } from "@realm/contracts";
 
-/** One place the window has been. `itemId` is null for a room whose focused pane held nothing. */
-export type WindowStop = { spaceId: string; itemId: string | null };
+/** One place the window has been. `itemId` is null for a room whose focused pane held nothing; `page`
+ *  is the page that was up over it, when one was — Settings, the Library — so Back lands on that page
+ *  and not on the session under it. */
+export type WindowStop = { spaceId: string; itemId: string | null; page?: { kind: Item["kind"]; refId: string } };
 
 /** The stops, oldest first, and where the window stands among them; -1 before the first landing. */
 export type WindowTrail = { stops: WindowStop[]; index: number };
@@ -23,7 +26,8 @@ export const EMPTY_TRAIL: WindowTrail = { stops: [], index: -1 };
 export const WINDOW_TRAIL_LIMIT = 50;
 
 export const sameStop = (a: WindowStop | undefined, b: WindowStop): boolean =>
-  a !== undefined && a.spaceId === b.spaceId && a.itemId === b.itemId;
+  a !== undefined && a.spaceId === b.spaceId && a.itemId === b.itemId
+  && a.page?.kind === b.page?.kind && a.page?.refId === b.page?.refId;
 
 /**
  * Record a landing. Standing where you already are is not a stop, which is what lets every write be

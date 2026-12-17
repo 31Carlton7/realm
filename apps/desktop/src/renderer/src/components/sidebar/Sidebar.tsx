@@ -79,8 +79,9 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
 
 /**
  * The column while a page's rail has it: the slot the page draws its rail into, under a Back that
- * closes the page and gives the spaces back when the page asks for one (`PageRail`'s `back`). Back is
- * the column's own way out for a page opened from a menu — the page's bar draws no close, and nothing
+ * steps back along the window's trail — to the page this one was opened from, or the spaces — when
+ * the page asks for one (`PageRail`'s `back`), and closes the page with nothing behind it. Back is the
+ * column's own way out for a page opened from a menu — the page's bar draws no close, and nothing
  * on the rail is lit — because a sidebar that changed what it lists needs to say, where it changed,
  * how to change it back. It stands where the profile does, at the head of what the column lists.
  * Escape goes back from every page, with or without it. A page the rail opened is headed by its name
@@ -90,6 +91,10 @@ function PageNavColumn({ label, back, title, setSlot }: {
   label: string; back: boolean; title: string | null; setSlot: (el: HTMLElement | null) => void;
 }) {
   const close = useApp((s) => s.closePageOverlay);
+  const canStepBack = useApp((s) => s.canStepWindow(-1));
+  const stepWindow = useApp((s) => s.stepWindow);
+  const run = useApp((s) => s.run);
+  const goBack = () => (canStepBack ? run(() => stepWindow(-1)) : close());
   /* The slot scrolls when a page's rail is longer than the column, and dissolves like the spaces it
      stands in for. The page finds it through the same ref, handed over before the first paint. */
   const nav = useRef<HTMLDivElement>(null);
@@ -99,7 +104,7 @@ function PageNavColumn({ label, back, title, setSlot }: {
     <div className="sb-page">
       {back && (
         <div className="sb-page-head">
-          <button type="button" className="sb-page-back" title={`Close ${label} and go back to your spaces (Esc)`} onClick={close}>
+          <button type="button" className="sb-page-back" title={`Close ${label} and go back (Esc closes)`} onClick={goBack}>
             <Icon name="chevronLeft" size={14} /><span>Back</span>
           </button>
         </div>

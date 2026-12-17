@@ -31,7 +31,7 @@ describe("the window's trail — where you were, across spaces", () => {
     expect(stops(store)).toEqual([{ spaceId: "s1", itemId: "i1" }]);
     await store.getState().selectSpace("s2");
     // Its Overview, over the pane that had the keyboard — and the stop names that space.
-    expect(stops(store)).toEqual([{ spaceId: "s1", itemId: "i1" }, { spaceId: "s2", itemId: "i1" }]);
+    expect(stops(store)).toEqual([{ spaceId: "s1", itemId: "i1" }, { spaceId: "s2", itemId: "i1", page: { kind: "space-page", refId: "s2" } }]);
   });
 
   it("opening a session of another space is ONE stop, so Go back is one step to where you were", async () => {
@@ -99,5 +99,53 @@ describe("the window's trail — where you were, across spaces", () => {
     expect(store.getState().keyboardFor).toEqual({ sessionId: "se2", n: 1 });
     await store.getState().stepWindow(-1);
     expect(store.getState().keyboardFor).toEqual({ sessionId: "se1", n: 2 });
+  });
+
+  it("a page is a stop: Back from the Library lands on Settings, then on the session under them (#1134)", async () => {
+    /* THE MUTANT: leave the page out of the stop. Every page then stands where the session under it
+       stands, so opening one records nothing and Back skips over all of them to the last session —
+       the user is sent Home from any page. */
+    const { store } = await boot(twoSpaces());
+    const page = () => store.getState().pageOverlay?.kind ?? null;
+    store.getState().openSettingsPage();
+    store.getState().openDestinationPage("library-page");
+    expect(page()).toBe("library-page");
+    await store.getState().stepWindow(-1);
+    expect(page()).toBe("settings-page");
+    await store.getState().stepWindow(-1);
+    expect(page()).toBeNull();
+    expect(where(store)).toEqual({ spaceId: "s1", itemId: "i1" });
+    expect(store.getState().canStepWindow(-1)).toBe(false);
+    await store.getState().stepWindow(1);
+    expect(page()).toBe("settings-page");
+    await store.getState().stepWindow(1);
+    expect(page()).toBe("library-page");
+    expect(store.getState().canStepWindow(1)).toBe(false);
+  });
+
+  it("Back from a session lands on the page that was up before it, in its own space", async () => {
+    const { store } = await boot(twoSpaces());
+    store.getState().openSettingsPage();
+    await store.getState().revealSession("se2", "s2");
+    expect(store.getState().pageOverlay).toBeNull();
+    await store.getState().stepWindow(-1);
+    expect(store.getState().pageOverlay).toMatchObject({ kind: "settings-page", spaceId: "s1" });
+    expect(store.getState().activeSpaceId).toBe("s1");
+    await store.getState().stepWindow(1);
+    expect(store.getState().pageOverlay).toBeNull();
+    expect(where(store)).toEqual({ spaceId: "s2", itemId: "i2" });
+  });
+
+  it("each window walks its own trail", async () => {
+    const api = fakeApi(twoSpaces());
+    const one = createAppStore(api), two = createAppStore(api);
+    await one.getState().boot();
+    await two.getState().boot();
+    one.getState().openSettingsPage();
+    one.getState().openDestinationPage("library-page");
+    expect(two.getState().canStepWindow(-1)).toBe(false);
+    await one.getState().stepWindow(-1);
+    expect(one.getState().pageOverlay?.kind).toBe("settings-page");
+    expect(two.getState().pageOverlay).toBeNull();
   });
 });

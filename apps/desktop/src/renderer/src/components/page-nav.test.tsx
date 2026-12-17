@@ -128,6 +128,16 @@ describe("a page's rail in the sidebar's place", () => {
     expect(within(sidebar()).getByRole("heading", { name: "Versed" })).toBeInTheDocument();
   });
 
+  it("Back goes to the page you came from, not past it to your spaces (#1134)", async () => {
+    // THE MUTANT: a Back that only closes. Library, then Settings, then Back lands on the sessions.
+    const { store } = await mount();
+    await open(store, "library-page");
+    await open(store, "settings-page");
+    fireEvent.click(await within(sidebar()).findByRole("button", { name: "Back" }));
+    await waitFor(() => expect(store.getState().pageOverlay?.kind).toBe("library-page"));
+    expect(store.getState().canStepWindow(1)).toBe(true);
+  });
+
   it("leaves the sidebar alone for a page with no rail of its own", async () => {
     // THE MUTANT: hand the column over for every page — the page about you has nothing to put there.
     const { store } = await mount();
