@@ -1,5 +1,5 @@
 // Assembles apps/desktop/.pack-stage/ — what electron-builder ships as extraResources, beside the
-// command line's bin/, which it takes from apps/server/bin itself — plus build/icon.icns. Run by
+// command line's bin/, which it takes from apps/server/bin itself — plus the app icon in build/. Run by
 // `pnpm dist` / `pnpm dist:dir` (see electron-builder.yml). Assumes the root `pnpm build` already ran
 // (server dist exists); fails loudly when it hasn't.
 import { execFileSync } from "node:child_process";
@@ -108,11 +108,14 @@ if (helperMinimums.length) {
 if (mac) for (const name of ["trayTemplate.png", "trayTemplate@2x.png"]) cpSync(join(desktop, "resources", name), join(stage, name));
 else cpSync(join(root, "resources", "icon.png"), join(stage, "icon.png"));
 
-// 4. App icon where electron-builder's mac.icon points — and for Linux and Windows the 1024px PNG it
-// is drawn from, which electron-builder turns into the hicolor set and the .ico itself.
+// 4. App icon where electron-builder's mac.icon points: the Icon Composer document, which it compiles
+// into Assets.car and an .icns for macOS before 26. For Linux and Windows the 1024px PNG it is drawn
+// from, which electron-builder turns into the hicolor set and the .ico itself.
 mkdirSync(join(desktop, "build"), { recursive: true });
-if (mac) cpSync(join(root, "resources", "icon.icns"), join(desktop, "build", "icon.icns"));
-else cpSync(join(root, "resources", "icon.png"), join(desktop, "build", "icon.png"));
+if (mac) {
+  rmSync(join(desktop, "build", "icon.icon"), { recursive: true, force: true });
+  cpSync(join(root, "resources", "icon.icon"), join(desktop, "build", "icon.icon"), { recursive: true });
+} else cpSync(join(root, "resources", "icon.png"), join(desktop, "build", "icon.png"));
 
 // 5. The server's imports, checked against the tree as it will be packaged. Running the server here proves
 // little: win-unpacked's junctions pointed back into .pack-stage, so its server started on the machine that

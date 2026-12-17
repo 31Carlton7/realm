@@ -4,8 +4,9 @@
 //   cd resources/icon-src && node render.mjs                 # the shipped files
 //   cd resources/icon-src && node render.mjs --sheet a.png   # every icon at 128, 32 and 16 px, light and dark
 //
-// Writes resources/icon.png and resources/icon.icns from the default — the bundle's own icon, which
-// stage-pack copies to build/ for electron-builder — and a 256 px picture of each icon into the
+// Writes resources/icon.icon from the default — the bundle's own icon, an Icon Composer document that
+// stage-pack copies to build/ for electron-builder to compile — with resources/icon.png and
+// resources/icon.icns drawn from the same default, and a 256 px picture of each icon into the
 // renderer's assets, which Settings ▸ App draws and hands the Dock at run time (it never draws one
 // larger than 256 px on a 2x display). And the mark wherever it is drawn as itself: mark.svg and
 // mark-flat.svg here, the renderer's realm-mark.svg, the boot mark inline in its index.html, and the
@@ -23,7 +24,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { ICONS, iconSvg } from "./icons.mjs";
-import { MARK_BOX, flatMarkSvg, markSvg, planesLayer } from "./mark.mjs";
+import { MARK, MARK_BOX, flatMarkSvg, markSvg, planesLayer, polygon } from "./mark.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const resources = join(here, "..");
@@ -167,6 +168,47 @@ async function writeTray(browser) {
   }
 }
 
+/** The mark's scale on Icon Composer's 1024 pt canvas, which is the whole body (macOS adds the margin
+ *  when it compiles): 68% of the body across, as icons.mjs draws it (14 px a unit on an 824 px body). */
+const COMPOSER_SCALE = (14 * 1024) / 824;
+
+/**
+ * The bundle's icon as an Icon Composer document, which electron-builder compiles with actool into
+ * Assets.car and names in CFBundleIconName. On macOS 26 and later an app with only an .icns is drawn
+ * shrunk onto a light plate at 32 pt and below (Force Quit, Finder's lists); an Icon Composer icon
+ * fills the body at every size. One flat layer: no glass, specular, translucency or shadow.
+ */
+function writeIconComposer() {
+  const dir = join(resources, "icon.icon");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(join(dir, "Assets"), { recursive: true });
+  // Icon Composer clips by the nonzero rule whatever the clip-rule says, so the doorway is wound
+  // against the silhouette: that cuts it under either rule.
+  const door = polygon(MARK.front);
+  const mark = markSvg();
+  if (!mark.includes(door)) throw new Error("no doorway in markSvg()");
+  writeFileSync(join(dir, "Assets", "mark.svg"), mark.replace(door, polygon([...MARK.front].reverse())));
+  const ground = ICONS.find((i) => i.id === "default").ground[0];
+  const srgb = [1, 3, 5].map((i) => (parseInt(ground.slice(i, i + 2), 16) / 255).toFixed(5)).join(",");
+  const icon = {
+    fill: { solid: `srgb:${srgb},1.00000` },
+    groups: [{
+      layers: [{
+        "image-name": "mark.svg",
+        name: "mark",
+        glass: false,
+        position: { scale: Number(COMPOSER_SCALE.toFixed(4)), "translation-in-points": [0, 0] },
+      }],
+      shadow: { kind: "none", opacity: 0 },
+      specular: false,
+      translucency: { enabled: false, value: 0 },
+    }],
+    "supported-platforms": { squares: ["macOS"] },
+  };
+  writeFileSync(join(dir, "icon.json"), `${JSON.stringify(icon, null, 2)}\n`);
+  console.log("wrote resources/icon.icon");
+}
+
 const browser = await openChrome();
 try {
   const sheetAt = process.argv.indexOf("--sheet");
@@ -174,6 +216,7 @@ try {
     await sheet(browser, process.argv[sheetAt + 1] ?? "sheet.png");
   } else {
     writeMarks();
+    writeIconComposer();
     await writeTray(browser);
     mkdirSync(runtime, { recursive: true });
     for (const icon of ICONS) {
