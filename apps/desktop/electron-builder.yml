@@ -46,7 +46,9 @@ mac:
     - dmg
     - zip
   category: public.app-category.developer-tools
-  icon: build/icon.icns
+  # An Icon Composer document (stage-pack copies resources/icon.icon): electron-builder compiles it with
+  # actool, which must be Xcode 26 or later, into Assets.car, CFBundleIconName and a fallback icon.icns.
+  icon: build/icon.icon
   # Signing (Plan 15 W3): no `identity` here — scripts/pack.mjs adds `-c.mac.identity=null` (skip
   # codesign entirely rather than fail hunting for a cert) exactly when the env carries no
   # CSC_LINK/CSC_NAME. With credentials present the build signs with hardened runtime, and
