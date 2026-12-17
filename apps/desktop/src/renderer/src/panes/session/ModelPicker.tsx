@@ -1,6 +1,6 @@
 import { OnboardingAgentMark } from "../../components/OnboardingGlyph";
 import { AGENT_META, accountName, formatContext, type Account, type AgentKind, type AgentSignIn, type ModelInfo } from "@realm/contracts";
-import { hasBrandArt, Icon } from "@realm/ui";
+import { Icon } from "@realm/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ScrollFades } from "../../components/ScrollFades";
 import { AccountSignInSteps, signInLive } from "../../components/AccountSignIn";
@@ -674,14 +674,10 @@ function AccountSection({ control, onGrow }: { control: AccountControl; onGrow: 
   );
 }
 
-/** The mockup draws Claude's and Codex's rows with Hugeicons' stroke glyphs; every other harness keeps
- *  its own mark, in ink unless the vendor's mark is multicolour art, which flattened is not their mark.
- *  `data-brand` stays on the wrapper as the hook for the vendor. */
+/** Each row wears its agent's own mark, in the vendor's colour where the vendor declares one: the
+ *  same marks the model chip and the route segments draw. A vendor with no colour stays in ink. */
 function MakerMark({ kind }: { kind: AgentKind }) {
-  const stroke = kind === "claude" ? "claudeStroke" : kind === "codex" ? "chatGpt" : null;
-  const icon = AGENT_META[kind].icon;
-  if (!stroke) return <Icon name={icon} className="hi mp-row-mark" colored={hasBrandArt(icon)} />;
-  return <span className="hi mp-row-mark" data-brand={icon}><Icon name={stroke} /></span>;
+  return <Icon name={AGENT_META[kind].icon} className="hi mp-row-mark" colored />;
 }
 
 function Segments({ label, items }: { label: string; items: OverflowGroup["items"] }) {
