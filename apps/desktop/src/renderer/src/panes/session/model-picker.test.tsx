@@ -209,6 +209,7 @@ describe("picking", () => {
     expect(document.querySelectorAll(".mp-check")).toHaveLength(1);
     // Fable is still Claude's, and a click on it goes back through Claude, as the row says.
     expect(option("Claude Fable 5.1").querySelector(".mp-row-mark")).toHaveAttribute("data-brand", "claude");
+    expect(option("Claude Fable 5.1").querySelector(".mp-row-mark path")).toHaveAttribute("fill", "var(--claude, #d97757)");
     fireEvent.click(option("Claude Fable 5.1"));
     expect(picked.at(-1)).toEqual(["claude", "claude-fable-5-1"]);
   });
