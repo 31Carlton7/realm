@@ -140,6 +140,10 @@ function DocumentPicture({ path, name, version, onBackdrop }: { path: string; na
   return <ZoomPicture key={`${path}:${version ?? ""}`} src={still} alt={`Preview of ${name}`} onBackdrop={onBackdrop} page markPath={path} />;
 }
 
+/** How long a wheel is still before the picture it has been scaling is laid out at its new size: past
+ *  the gap between a trackpad's events, inside the time a person looks for the picture to sharpen. */
+const WHEEL_SETTLE_MS = 150;
+
 /**
  * A picture that fits the window, never above its own size, and zooms: the wheel or a pinch round the
  * pointer, the − and + under it, a double-click between fit and actual size, and the keys every image
@@ -182,6 +186,15 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
    *  resize never strands it. */
   const [placed, setPlaced] = useState<Point | null>(null);
   const fitted = centred({ w, h }, fitBox);
+  /** While a wheel turns, the scale the picture stays laid out at: the one it had when the wheel
+   *  started. The frame, its own layer (`willChange`), scales that to `scale` on the compositor from
+   *  what is already drawn. Every new size is a new raster of the whole picture, and for a big one a
+   *  new decode of it, half a second with the window stopped, so a pinch must not lay it out per
+   *  event. Null when no wheel is turning. */
+  const [held, setHeld] = useState<number | null>(null);
+  const laid = held ?? scale;
+  const laidW = natural ? Math.round(natural.w * laid) : 0;
+  const laidH = natural ? Math.round(natural.h * laid) : 0;
   const offset = placed === null ? { x: fitBox.x + fitted.x, y: fitBox.y + fitted.y } : clampOffset(placed, { w, h }, box);
 
   useLayoutEffect(() => {
@@ -215,16 +228,20 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
   latest.current = { zoomTo, scale, fit };
   useEffect(() => {
     const el = canvas.current; if (!el) return;
+    let settle: ReturnType<typeof setTimeout> | undefined;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
       const { zoomTo: to, scale: s, fit: f } = latest.current;
+      setHeld((h) => h ?? s);
+      clearTimeout(settle);
+      settle = setTimeout(() => setHeld(null), WHEEL_SETTLE_MS);
       const next = s * wheelFactor(e.deltaY, e.ctrlKey);
       // Zoomed back out past fit, it is fit again, in the middle where it started.
       to(s > f && next <= f ? "fit" : next, { x: e.clientX - r.left, y: e.clientY - r.top });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => { el.removeEventListener("wheel", onWheel); clearTimeout(settle); };
   }, []);
 
   /* Space held is the hand, as in Preview: a drag pans whatever tool is out. Not while anyone types. */
@@ -388,9 +405,12 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
         <div ref={fitArea} className="media-viewer-fit" aria-hidden="true" style={{ "--toolrow-h": `${toolrowH}px` } as CSSProperties} />
         {/* Sized from its own pixels once they are known, and held back until then: before its load a
             picture has no size to fit, and a frame of it at full size would flash past. */}
-        <div ref={frame} className="media-viewer-frame" style={natural ? { transform: `translate(${offset.x}px, ${offset.y}px)` } : undefined} {...pen}>
+        <div ref={frame} className="media-viewer-frame" style={natural ? {
+          transform: `translate(${offset.x}px, ${offset.y}px)${laidW === w && laidH === h ? "" : ` scale(${w / laidW}, ${h / laidH})`}`,
+          transformOrigin: "0 0", willChange: "transform",
+        } : undefined} {...pen}>
           <img className="media-viewer-img" src={src} alt={alt} draggable={false}
-            style={natural ? { width: w, height: h, maxWidth: "none", maxHeight: "none" } : { visibility: "hidden" }}
+            style={natural ? { width: laidW, height: laidH, maxWidth: "none", maxHeight: "none" } : { visibility: "hidden" }}
             onLoad={(e) => {
               const size = { w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight };
               setNatural(size); onNatural?.(size);
@@ -398,13 +418,13 @@ function ZoomPicture({ src, alt, onBackdrop, page = false, markPath = null, onNa
             onError={() => setFailed(true)} />
           {/* The marks, in the picture's own pixels, laid over it at whatever size it is shown. */}
           {natural && marking && (
-            <svg className="media-viewer-marks" viewBox={`0 0 ${natural.w} ${natural.h}`} style={{ width: w, height: h }} aria-hidden="true">
+            <svg className="media-viewer-marks" viewBox={`0 0 ${natural.w} ${natural.h}`} style={{ width: laidW, height: laidH }} aria-hidden="true">
               {[...marking.marks, ...(stroke ? [stroke] : [])].map((m, i) => <MarkShape key={i} mark={m} />)}
             </svg>
           )}
           {typing && (
             <input className="media-viewer-text-mark" aria-label="Text on the picture" autoFocus
-              style={{ left: typing[0] * scale, top: typing[1] * scale, fontSize: markWidth("text", scale) * scale, color: `var(--mark-${colour})` }}
+              style={{ left: typing[0] * laid, top: typing[1] * laid, fontSize: markWidth("text", scale) * laid, color: `var(--mark-${colour})` }}
               onPointerDown={(e) => e.stopPropagation()}
               onKeyDown={(e) => {
                 if (e.key === "Enter") { e.preventDefault(); commitText(e.currentTarget.value); }
