@@ -1,5 +1,16 @@
 # Changelog
 
+## v3.0.8 - 2026-12-18
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- A PDF added to the Library from outside your space folder opens in the PDF reader, not as a still picture of its first page.
+- Over a wallpaper, the Documents pane's row of open files no longer shows the dither at its right end while you scroll.
+- Over a wallpaper, the sub-agent viewer keeps the session pane's background instead of showing the desktop through it.
+
 ## v3.0.7 - 2026-12-18
 
 <!-- tour: https://realm.computer/tour/3-0-3 -->
