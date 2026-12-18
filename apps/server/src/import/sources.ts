@@ -1,5 +1,6 @@
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, resolve, sep } from "node:path";
+import { isAbsolute, join, resolve, sep } from "node:path";
+import type { McpImportTool } from "@realm/contracts";
 
 /**
  * Where each agent CLI keeps the things this feature reads. Every one is READ-ONLY to Realm — see
@@ -20,18 +21,55 @@ export type ImportRoots = {
   /** Skill folders belonging to no single CLI: `~/.agents/skills` (the cross-agent convention) and
    *  `~/.gemini/skills`. Sessions are not read from these; only skills. */
   extraSkillDirs: string[];
+  /** Each tool's user-level MCP server config. Project-level ones are found per folder
+   *  (`projectMcpConfigs`). */
+  mcpConfigs: McpConfigFile[];
 };
+
+export type McpConfigFile = { tool: McpImportTool; path: string };
 
 export function defaultRoots(home = homedir()): ImportRoots {
   const at = (...parts: string[]) => resolve(home, ...parts);
+  const claudeDir = process.env.CLAUDE_CONFIG_DIR;
+  const codex = process.env.CODEX_HOME || at(".codex");
+  // Where the desktop apps keep their settings: Application Support on a Mac, %APPDATA% on
+  // Windows, ~/.config elsewhere.
+  const appData = (...parts: string[]) => process.platform === "darwin" ? at("Library", "Application Support", ...parts)
+    : process.platform === "win32" ? resolve(process.env.APPDATA || at("AppData", "Roaming"), ...parts) : at(".config", ...parts);
   return {
     // The CLI's own override wins, exactly as `claudeUserDir()` honours it for the memory pane — a
     // user who moved their Claude config would otherwise get an empty scan with no explanation.
     claude: process.env.CLAUDE_CONFIG_DIR || at(".claude"),
-    codex: process.env.CODEX_HOME || at(".codex"),
+    codex,
     cursor: at(".cursor"),
     extraSkillDirs: [at(".agents", "skills"), at(".gemini", "skills"), at(".cursor", "skills")],
+    mcpConfigs: [
+      // Claude Code keeps `.claude.json` in its config dir when that is moved, and beside it otherwise.
+      { tool: "claude-code", path: claudeDir ? join(claudeDir, ".claude.json") : at(".claude.json") },
+      { tool: "claude-desktop", path: appData("Claude", "claude_desktop_config.json") },
+      { tool: "codex", path: join(codex, "config.toml") },
+      { tool: "cursor", path: at(".cursor", "mcp.json") },
+      { tool: "gemini", path: at(".gemini", "settings.json") },
+      { tool: "antigravity", path: at(".gemini", "config", "mcp_config.json") },
+      { tool: "vscode", path: appData("Code", "User", "mcp.json") },
+      // Windsurf's editor still reads its old file; Cascade now opens the Devin one.
+      { tool: "windsurf", path: at(".codeium", "windsurf", "mcp_config.json") },
+      { tool: "windsurf", path: resolve(process.env.XDG_CONFIG_HOME || at(".config"), "devin", "mcp_config.json") },
+    ],
   };
+}
+
+/** The MCP configs a project folder can carry, one per tool that reads one from the project. Claude
+ *  Code's other project-level servers live in `~/.claude.json` under the folder's path. */
+export function projectMcpConfigs(dir: string): McpConfigFile[] {
+  return [
+    { tool: "claude-code", path: join(dir, ".mcp.json") },
+    { tool: "codex", path: join(dir, ".codex", "config.toml") },
+    { tool: "cursor", path: join(dir, ".cursor", "mcp.json") },
+    { tool: "gemini", path: join(dir, ".gemini", "settings.json") },
+    { tool: "antigravity", path: join(dir, ".agents", "mcp_config.json") },
+    { tool: "vscode", path: join(dir, ".vscode", "mcp.json") },
+  ];
 }
 
 /**

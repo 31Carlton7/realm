@@ -10,6 +10,7 @@ import { McpServerForm, McpServerRow } from "../../components/sidebar/McpSection
 import { McpSignInSheet } from "../../components/sidebar/McpSignInSheet";
 import type { PaneProps } from "../registry";
 import { AddConnectionSheet } from "./AddConnectionSheet";
+import { ImportServersSheet } from "./ImportServersSheet";
 import { BuiltInTools } from "./BuiltInTools";
 import { ConnectionDetail } from "./ConnectionDetail";
 import { ConnectionMark, SpaceTileMark } from "./ConnectionMark";
@@ -49,6 +50,7 @@ export function ConnectionsPage({ item }: PaneProps) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState<{ url?: string; addTo: "every" | "space" } | null>(null);
+  const [importing, setImporting] = useState<"every" | "space" | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [appFor, setAppFor] = useState<Connector | null>(null);
   const [signIn, setSignIn] = useState<{ serverId: string; reason?: string } | null>(null);
@@ -190,8 +192,10 @@ export function ConnectionsPage({ item }: PaneProps) {
           onClose={() => setAdding(false)}
           onOpen={(id) => { setAdding(false); setOpenId(id); }}
           onConnect={(c, addTo) => press(c, addTo, () => setAdding(false))}
-          onServer={(url, addTo) => { setAdding(false); setForm({ url, addTo }); }} />
+          onServer={(url, addTo) => { setAdding(false); setForm({ url, addTo }); }}
+          onImport={(addTo) => { setAdding(false); setImporting(addTo); }} />
       )}
+      {importing && <ImportServersSheet spaceId={spaceId} spaceName={space.name} initialAddTo={importing} onClose={() => setImporting(null)} />}
       {form && (
         <Sheet title="Add an MCP server" onClose={() => setForm(null)} width={560}>
           <McpServerForm spaceId={spaceId} initial={form.url ? { url: form.url } : undefined}

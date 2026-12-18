@@ -1,7 +1,9 @@
-import { COMPUTER_PROVIDER_NAME, MACHINE_PROVIDER_NAME, MCP_SECRET_STORAGE_NOTE, type ItemScope, type McpOauthStatus, type McpOauthVia, type McpServer, type McpServerStatus, type McpTransport } from "@realm/contracts";
+import { COMPUTER_PROVIDER_NAME, MACHINE_PROVIDER_NAME, MCP_IMPORT_TOOL_NAMES, CONNECTORS, connectorById, connectorServerName, MCP_SECRET_STORAGE_NOTE, type ItemScope, type McpImportCandidate, type McpOauthStatus, type McpOauthVia, type McpServer, type McpServerStatus, type McpTransport } from "@realm/contracts";
 import { APP_PROVIDER_NAME } from "../app-ui/agent-tools";
+import { freeName, mcpServerKey, previewArgs, previewValue, type FoundMcpServer } from "../import/mcp-servers";
 import { RpcError } from "../store/rows";
 import { liveCheck, type McpTestResult } from "./live-check";
+import { REDACTED } from "./redact";
 import type { SettingsStore } from "../store/settings";
 import type { McpServerInput, McpServerRow, McpServersStore } from "../store/mcp";
 import { readOauthState } from "./oauth";
@@ -422,6 +424,88 @@ export class McpService {
 
   private statusOf(id: string): McpServerStatus {
     return (this.d.statusOf ?? (() => "idle" as const))(id);
+  }
+
+  /** `mcp.import.scan`'s projection of what the other tools hold: keys of env and headers, never their
+   *  values, a command line and address with anything that is not a named shape taken out, and the
+   *  server each one already is among those that reach this space. */
+  importPreview(found: readonly FoundMcpServer[], spaceId: string): McpImportCandidate[] {
+    const plan = this.importPlan(found, spaceId, false);
+    return found.map((f, i) => {
+      const { existingId, name, blocked } = plan[i]!;
+      const preview = { command: previewValue(f.command), args: previewArgs(f.args), url: f.url ? previewValue(f.url) : "" };
+      const notes = [...f.notes];
+      // What the preview hides is stored as written, and Realm's connection details show a server's
+      // command line and address in full, as they do for one typed in. So a server with something
+      // hidden here starts unticked, and its note says the key will show there.
+      const hidden = !f.connectorId && [preview.command, ...preview.args, preview.url].some((x) => x.includes(REDACTED));
+      if (hidden) {
+        notes.push(`Part of what it runs is hidden here in case it holds a key. Check it in ${[...new Set(f.sources.map((x) => MCP_IMPORT_TOOL_NAMES[x.tool]))].join(" or ")}: once added, it shows in full in Realm's connection details.`);
+      }
+      if (blocked) notes.push(blocked);
+      return {
+        key: f.key, name, transport: f.transport, ...preview,
+        envKeys: Object.keys(f.env).sort(), headerKeys: Object.keys(f.headers).sort(),
+        sources: f.sources, connectorId: f.connectorId, existingId, disabled: f.disabled, blocked: blocked !== null, askFirst: f.askFirst || hidden, hidden, notes,
+      };
+    });
+  }
+
+  /**
+   * Add the chosen found servers that do not reach this space yet, through `add` and, for every space,
+   * `promote`, the path the form and the connectors take, so an imported server is stored, scoped and
+   * enabled exactly as one typed in. Names are worked out over everything found, as the preview did,
+   * so a server is added under the name the sheet showed. One that fails is reported, not fatal.
+   */
+  importServers(found: readonly FoundMcpServer[], chosen: ReadonlySet<string>, spaceId: string, every: boolean): { added: McpServer[]; skipped: { key: string; reason: string }[] } {
+    const plan = this.importPlan(found, spaceId, every);
+    const added: McpServer[] = [];
+    const skipped: { key: string; reason: string }[] = [];
+    found.forEach((f, i) => {
+      if (!chosen.has(f.key)) return;
+      const { existingId, name, blocked } = plan[i]!;
+      if (existingId) { skipped.push({ key: f.key, reason: "Already in Realm." }); return; }
+      if (blocked) { skipped.push({ key: f.key, reason: blocked }); return; }
+      try {
+        const fields = f.transport === "stdio" ? { command: f.command, args: f.args, env: f.env } : { url: f.url, headers: f.headers };
+        const server = this.add({ name, transport: f.transport, ...fields }, spaceId);
+        if (every) this.promote(spaceId, server.id);
+        added.push(every ? this.get(server.id, spaceId)! : server);
+      } catch (err) {
+        skipped.push({ key: f.key, reason: err instanceof Error ? err.message : String(err) });
+      }
+    });
+    return { added, skipped };
+  }
+
+  /**
+   * For each found server, in order: the server that already is it among those reaching `spaceId`,
+   * the name it would be added under (names are unique across every scope, and a connector keeps its
+   * own, which the page knows it by), and why it can't be added here. A connector can't when a space
+   * this one can't see holds its name; for every space, nothing can when another space of the
+   * profile already has it, which promoting a second copy would only duplicate.
+   */
+  private importPlan(found: readonly FoundMcpServer[], spaceId: string, every: boolean) {
+    const rows = this.d.servers.list();
+    const reaching = new Map(rows.filter((r) => this.appliesTo(r.scope, spaceId)).map((r) => [mcpServerKey(r), r.id]));
+    const profileId = this.profileIdOf(spaceId);
+    const siblings = every && profileId ? this.d.scopes!.spaceIdsOf(profileId).filter((s) => s !== spaceId) : [];
+    const elsewhere = new Set(rows.filter((r) => siblings.some((s) => this.appliesTo(r.scope, s))).map((r) => mcpServerKey(r)));
+    const held = new Set(rows.map((r) => r.name.toLowerCase()));
+    // A connector's `realm-<id>` is its own even before it is added, so nothing else is renamed onto it.
+    const names = new Set([...held, ...CONNECTORS.map((c) => connectorServerName(c).toLowerCase())]);
+    return found.map((f) => {
+      const existingId = reaching.get(f.key) ?? null;
+      const name = existingId || f.connectorId ? f.name : freeName(f.name, names);
+      names.add(name.toLowerCase());
+      const label = f.connectorId ? connectorById(f.connectorId)?.name ?? f.name : f.name;
+      const blocked = existingId ? null
+        : f.refused ? f.refused
+        : f.connectorId && held.has(f.name.toLowerCase()) ? `Another space already has ${label}. Make it available here from that space.`
+        : elsewhere.has(f.key) ? `Another space already has ${label}. Make it available everywhere from that space.`
+        : null;
+      return { existingId, name, blocked };
+    });
   }
 }
 

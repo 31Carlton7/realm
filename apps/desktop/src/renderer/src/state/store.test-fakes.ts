@@ -2323,6 +2323,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       data.mcpServers.push(s);
       return s;
     },
+    scanMcpImport: async () => [],
+    applyMcpImport: async () => ({ added: [], skipped: [] }),
     updateMcpServer: async (input: UpdateMcpServerInput) => {
       calls.push(`updateMcpServer:${input.id}`);
       mcpWrites.push(input);
