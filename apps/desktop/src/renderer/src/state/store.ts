@@ -7063,7 +7063,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           held = false;
           const now = Date.now();
           for (const id of ids) retention.release(id, now);
-          sweepTranscripts();
+          /* Not swept here: a component whose ids change lets go of the old set and holds the new one in
+             the same commit, and a sweep between the two would drop past the cap the ones it holds again. */
+          if (sweepTimer) clearTimeout(sweepTimer);
+          sweepTimer = setTimeout(sweepTranscripts, 0);
         };
       },
       prefetchSession(id) {

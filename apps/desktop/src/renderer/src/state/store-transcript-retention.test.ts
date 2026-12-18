@@ -15,6 +15,7 @@ const ev = (id: string, seq: number): StoredSessionEvent => ({
   seq, sessionId: id,
   event: seq % 100 === 1 ? sessionEvent("user_message", { text: `q${seq}`, attachments: [] }, seq) : sessionEvent("assistant_text", { messageId: `m${seq}`, text: `a${seq}` }, seq),
 });
+const nextTask = () => new Promise((r) => setTimeout(r, 0));
 const said = (blocks: readonly Block[]) => blocks.filter((b) => b.kind === "user" || b.kind === "assistant").length;
 
 let frames: (() => void)[] = [];
@@ -48,8 +49,21 @@ describe("the transcripts a window keeps", () => {
     for (const id of IDS) releases.push(await show(store, id));
     expect(Object.keys(store.getState().transcripts).sort()).toEqual([...IDS].sort());
     for (const release of releases) release();
+    await nextTask();
     // Let go in order: the first two are past the cap and go at once.
     expect(Object.keys(store.getState().transcripts).sort()).toEqual(IDS.slice(2).sort());
+  });
+
+  it("keeps every one of a set held again in the same commit, past the cap or not", async () => {
+    const { store } = await seed();
+    const release = store.getState().holdTranscripts(IDS);
+    for (const id of IDS) await show(store, id).then((r) => r());
+    // A component whose ids change: the old set let go, the new one (one more) held, in one commit.
+    release();
+    const again = store.getState().holdTranscripts([...IDS, "se-new"]);
+    await nextTask();
+    expect(Object.keys(store.getState().transcripts).sort()).toEqual([...IDS].sort());
+    again();
   });
 
   it("drops one let go once its grace is up, and a dropped one takes no events", async () => {
