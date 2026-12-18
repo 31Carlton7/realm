@@ -249,6 +249,8 @@ export const liveApi = (): Api => ({
   clearAvatar: async () => { await rpc().call("avatar.clear", {}); },
   importScan: () => rpc().call("import.scan", {}),
   importApply: (selection) => rpc().call("import.apply", selection),
+  importRefileScan: (spaceId) => rpc().call("import.refile.scan", { spaceId }),
+  importRefileApply: (selection) => rpc().call("import.refile.apply", selection),
   tccProbe: () => window.realm.permissions.probe(),
   credentialList: (profileId) => window.realm.credentials.list(profileId),
   credentialStatus: () => window.realm.credentials.status(),
