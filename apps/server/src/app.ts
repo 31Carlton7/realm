@@ -1996,7 +1996,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   if (opts.claudeDir) importRoots.claude = opts.claudeDir;
   if (opts.codexHome) importRoots.codex = opts.codexHome;
   const imports = new ImportService({ home: opts.home, db, rpc, spaces, profiles, projects, environments,
-    sessions: sessionsStore, events: sessionEvents, items, settings, memory, roots: importRoots });
+    sessions: sessionsStore, events: sessionEvents, items, settings, memory, roots: importRoots,
+    moveSession: (id, spaceId, place) => { sessions.moveToSpace(id, spaceId, place); } });
   const ships = new ShipsStore(db);
   const gitWrite = new GitWriteService({ shipLog: (entry) => {
     ships.record(entry);

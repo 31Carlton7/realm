@@ -63,6 +63,25 @@ export const ImportMatchSchema = z.object({
 });
 export type ImportMatch = z.infer<typeof ImportMatchSchema>;
 
+/**
+ * The project folder a session ran in, which the preview groups sessions by.
+ *
+ * Resolved from the recorded cwd: a known worktree layout names its repo, a folder since deleted
+ * stands in as its nearest surviving parent, and a git repo resolves to its main checkout. A repo
+ * inside another repo rolls up to the outer one, with the inner one kept in `nested` so the user can
+ * split it out. Null on a candidate means no project: a scratch folder, or one that holds many
+ * unrelated things (the home folder, `~/Documents`, a folder of repos).
+ */
+export const ImportProjectSchema = z.object({
+  root: z.string(),
+  name: z.string(),
+  /** A git repo, rather than a plain folder. The preview offers new spaces for these by default. */
+  git: z.boolean(),
+  /** The innermost repo the session ran in, when it is inside `root` rather than `root` itself. */
+  nested: z.string().nullable(),
+});
+export type ImportProject = z.infer<typeof ImportProjectSchema>;
+
 /** One transcript found on disk. `key` is the source path: stable across scans, unique by
  *  construction, and the handle `apply` takes — so a user selecting rows in a preview and applying
  *  them later cannot address anything the scan did not offer. */
@@ -110,6 +129,7 @@ export const ImportSessionCandidateSchema = z.object({
    */
   duplicate: z.boolean(),
   match: ImportMatchSchema,
+  project: ImportProjectSchema.nullable(),
 });
 export type ImportSessionCandidate = z.infer<typeof ImportSessionCandidateSchema>;
 
@@ -221,6 +241,14 @@ export type SessionImportStatus = z.infer<typeof SessionImportStatusSchema>;
 export const IMPORTED_SPACE_NAME = "Imported";
 
 /**
+ * A space the user chose to make for one project group: named, and working in the project's folder
+ * (its first project and a checkout there), exactly as a space made for a folder from the sheet is.
+ * `apply` makes it once per profile and folder, and reuses a space that already has that project.
+ */
+export const ImportNewSpaceSchema = z.object({ root: z.string().min(1), name: z.string().trim().min(1) });
+export type ImportNewSpace = z.infer<typeof ImportNewSpaceSchema>;
+
+/**
  * What a client asks `import.apply` to bring in — the wire shape of its params, named so callers can
  * build a selection without reaching into the `Methods` table.
  *
@@ -229,10 +257,40 @@ export const IMPORTED_SPACE_NAME = "Imported";
  * space, created by `apply` if it is not there yet.
  */
 export type ImportApplyParams = {
-  sessions?: { key: string; spaceId?: string | null; profileId?: string | null }[];
+  sessions?: { key: string; spaceId?: string | null; profileId?: string | null; newSpace?: ImportNewSpace | null }[];
   memories?: { key: string; spaceId?: string | null; profileId?: string | null }[];
   skills?: string[];
 };
+
+/**
+ * An imported session already in a space — the catch-all an import filled — offered to be filed by
+ * its project (`import.refile.scan`). `key` is the session's id.
+ *
+ * Where it ran is read from the best record there is, named in `found`:
+ * - `init`       — the event an import now opens every transcript with, holding the exact path.
+ * - `checkout`   — the checkout the import registered, which it did when the folder was still there.
+ * - `transcript` — the CLI's transcript on disk, found by the session's provider id or, for an
+ *                  archive that has none, by its first message.
+ * Null `cwd` means none of them said, and the session stays where it is.
+ */
+export const ImportRefileCandidateSchema = z.object({
+  key: IdSchema,
+  title: z.string(),
+  agentKind: AgentKindSchema,
+  cwd: z.string().nullable(),
+  cwdExists: z.boolean(),
+  found: z.enum(["init", "checkout", "transcript"]).nullable(),
+  /** The space it sits in. */
+  spaceId: IdSchema,
+  updatedAt: z.number().int(),
+  /** Where it would go: a space that matches its folder, or its catch-all's profile when none does. */
+  match: ImportMatchSchema,
+  project: ImportProjectSchema.nullable(),
+});
+export type ImportRefileCandidate = z.infer<typeof ImportRefileCandidateSchema>;
+
+/** What a client asks `import.refile.apply` to move, in the same shape `import.apply` takes sessions. */
+export type ImportRefileParams = { sessions: { key: string; spaceId?: string | null; profileId?: string | null; newSpace?: ImportNewSpace | null }[] };
 
 /** What `apply` did with one candidate. `skipped` carries the reason in `detail` — a candidate the
  *  user selected but that turned out to be already imported, unreadable, or homeless. */
@@ -253,6 +311,9 @@ export const ImportResultSchema = z.object({
   spacesCreated: z.array(z.object({ id: IdSchema, profileId: IdSchema, name: z.string() })),
 });
 export type ImportResult = z.infer<typeof ImportResultSchema>;
+
+export const ImportRefileResultSchema = ImportResultSchema.pick({ sessions: true, spacesCreated: true });
+export type ImportRefileResult = z.infer<typeof ImportRefileResultSchema>;
 
 /**
  * The marker fencing an imported memory index inside a space's Realm memory document.

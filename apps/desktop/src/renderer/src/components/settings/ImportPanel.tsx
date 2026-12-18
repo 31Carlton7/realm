@@ -1,11 +1,12 @@
 import {
   AGENT_META, IMPORTED_SPACE_NAME, ImportSourceSchema,
-  type AgentKind, type ImportMatchReason, type ImportSource, type ImportMemoryCandidate, type ImportResult, type ImportScan, type ImportSessionCandidate, type ImportSourceReport, type ImportSkillCandidate,
+  type AgentKind, type ImportMatchReason, type ImportSource, type ImportMemoryCandidate, type ImportRefileCandidate, type ImportRefileResult, type ImportResult, type ImportScan, type ImportSessionCandidate, type ImportSourceReport, type ImportSkillCandidate,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Spinner } from "../Spinner";
 import { useApp } from "../../state/store";
+import { defaultChoice, groupByProject, wireTarget, type Choice, type GroupRow, type ImportGroup, type Target } from "./import-groups";
 
 /** Why a row landed in its space, as a word a reader knows. The reason is an enum on the wire; printing
  *  it raw put "space-folder" on screen, which only an uppercase transform had been disguising. */
@@ -22,20 +23,16 @@ const REASON_LABEL: Record<ImportMatchReason, string> = {
  * - It scans on mount, because a scan writes nothing. Nothing is created until "Import" is pressed.
  * - Every row shows the space it would go to AND why (`match.evidence`), so a wrong guess is visible
  *   as wrong instead of merely surprising.
- * - Destinations are editable, per row and per group, and what the user settles on is what goes on
- *   the wire — the server does not re-match.
+ * - Sessions are grouped by the project they ran in. A group with no space yet is a decision: make a
+ *   space working in its folder, or keep it in the catch-all. Memory rows keep a destination each.
+ *   What the user settles on is what goes on the wire — the server does not re-match.
  * - The rows the default filter hides are COUNTED in a line that offers to show them. A preview that
  *   silently dropped two thirds of what it found would be the same lie as an import that did.
  *
- * Re-targeting matters more than it looks: `sessions.moveToSpace` refuses once a session has
- * persisted events, and an imported session has a whole transcript from the moment it exists. This
- * preview is therefore the ONLY chance to place one — which is why the destination select is here
- * and not only in the sidebar afterwards.
+ * Sessions an earlier import left in a catch-all are filed the same way afterwards, under "Sort
+ * sessions in Imported" (`import.refile.*`), with the same groups and choices.
  */
 
-/** A destination the user can pick: a real space, or a profile's catch-all (created on import). */
-type Target = { spaceId: string | null; profileId: string | null };
-const targetKey = (t: Target): string => `${t.spaceId ?? ""}|${t.profileId ?? ""}`;
 /** The scan's proposal, as a destination. `fallbackProfileId` is the match's word for "no space fits,
  *  but this profile does" — the same thing `apply` reads as `profileId`, renamed here so the two
  *  never get confused at a call site. */
@@ -57,6 +54,10 @@ export function ImportPanel() {
   /** Per-key overrides of the scan's proposed destination, and of the default selection. Keyed by the
    *  candidate key, which is stable across re-scans — so a re-scan keeps the user's edits. */
   const [targets, setTargets] = useState<Record<string, Target>>({});
+  /** Per-group decisions for sessions, keyed by group, and the nested repos split out of their
+   *  outer project. Both survive a re-scan, as `targets` does. */
+  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const [split, setSplit] = useState<ReadonlySet<string>>(new Set());
   const [deselected, setDeselected] = useState<Record<string, true>>({});
 
   const rescan = useMemo(() => async () => {
@@ -79,10 +80,12 @@ export function ImportPanel() {
   const skills = (scan?.skills ?? []).filter((s) => showHidden || !s.imported);
 
   const targetOf = (key: string, fallback: Target): Target => targets[key] ?? fallback;
-  const selected = (c: { key: string; imported: boolean }): boolean => !deselected[c.key] && !c.imported;
+  const selected = (c: { key: string; imported?: boolean }): boolean => !deselected[c.key] && !c.imported;
   const toggle = (key: string, on: boolean) =>
     setDeselected((d) => { const next = { ...d }; if (on) delete next[key]; else next[key] = true; return next; });
 
+  const groups = useMemo(() => groupByProject(sessions, split), [sessions, split]);
+  const choiceOf = (g: ImportGroup<GroupRow>): Choice => choices[g.key] ?? defaultChoice(g);
   const chosenSessions = sessions.filter(selected);
   const chosenMemories = memories.filter(selected);
   const chosenSkills = skills.filter(selected);
@@ -92,7 +95,7 @@ export function ImportPanel() {
     setApplying(true);
     try {
       const r = await importApply({
-        sessions: chosenSessions.map((c) => ({ key: c.key, ...targetOf(c.key, matchTarget(c.match)) })),
+        sessions: groups.flatMap((g) => g.rows.filter(selected).map((c) => ({ key: c.key, ...wireTarget(g, choiceOf(g)) }))),
         memories: chosenMemories.map((c) => ({ key: c.key, ...targetOf(c.key, matchTarget(c.match)) })),
         skills: chosenSkills.map((c) => c.key),
       });
@@ -147,7 +150,9 @@ export function ImportPanel() {
           )}
 
           <SessionSection
-            sessions={sessions} targetOf={targetOf} setTargets={setTargets} targetLabel={targetLabel}
+            title="Sessions" count={sessions.length} groups={groups} choiceOf={choiceOf} targetLabel={targetLabel} detail={candidateDetail}
+            choose={(g, c) => setChoices((prev) => ({ ...prev, [g.key]: c }))}
+            splitOut={(root, on) => setSplit((prev) => { const next = new Set(prev); if (on) next.add(root); else next.delete(root); return next; })}
             selected={selected} toggle={toggle} spaces={spaces} profiles={profiles}
           />
 
@@ -168,6 +173,8 @@ export function ImportPanel() {
           {result && <ResultSummary result={result} targetLabel={targetLabel} />}
         </>
       )}
+
+      {spaces.length > 0 && <RefileSection spaces={spaces} profiles={profiles} targetLabel={targetLabel} />}
     </div>
   );
 }
@@ -227,74 +234,206 @@ type SectionProps<T> = {
 };
 
 /**
- * Sessions, GROUPED BY DESTINATION rather than listed flat.
+ * Sessions, GROUPED BY PROJECT rather than listed flat.
  *
- * With 290 candidates and one over-broad catch-all, a flat list is unreviewable and a per-row
- * destination select is 290 decisions. Grouping turns the common correction — "all 161 of these
- * belong in a space of their own" — into one action on the group header.
+ * With 270 candidates, a flat list is unreviewable and a per-row destination is 270 decisions. A
+ * project is the unit the user actually decides about ("Infragrid gets a space, the one-off Codex
+ * folders do not"), so that is the unit with a control. A repo nested in another is filed with the
+ * outer one and named on its card, where it can be split out into a group of its own.
  */
-function SessionSection({ sessions, targetOf, setTargets, targetLabel, selected, toggle, spaces, profiles }:
-  SectionProps<never> & { sessions: ImportSessionCandidate[] }) {
-  const groups = useMemo(() => {
-    const map = new Map<string, { target: Target; rows: ImportSessionCandidate[] }>();
-    for (const s of sessions) {
-      const t = targetOf(s.key, matchTarget(s.match));
-      const k = targetKey(t);
-      const g = map.get(k) ?? { target: t, rows: [] };
-      g.rows.push(s);
-      map.set(k, g);
-    }
-    return [...map.values()].sort((a, b) => b.rows.length - a.rows.length);
-  }, [sessions, targetOf]);
+type SessionRow = GroupRow & { title: string; agentKind: AgentKind; cwd: string | null; updatedAt: number; imported?: boolean };
 
-  const head = <SectionHead title="Sessions" count={sessions.length} />;
-  if (sessions.length === 0) return <>{head}<div className="sp-card group"><p className="sp-empty"><span className="c">No transcripts to import.</span></p></div></>;
+/** The tail of an import candidate's meta line: the facts that decide what importing it makes. */
+const candidateDetail = (s: ImportSessionCandidate): string =>
+  ` · ${s.messages} msg`
+  // The one fact that changes what an imported session IS.
+  + (s.cwdExists ? " · resumable" : " · archive (folder is gone)")
+  + (s.imported ? " · already imported" : "") + (s.fromRealm ? " · Realm's own" : "")
+  + (s.scratch ? " · scratch" : "") + (s.duplicate ? " · older copy of this conversation" : "");
+
+function SessionSection<T extends SessionRow>({ title, count, groups, choiceOf, choose, splitOut, targetLabel, selected, toggle, spaces, profiles, detail, keepLabel, empty = "No transcripts to import." }: {
+  title: string;
+  /** The space a group "kept" stays in, when that is not the profile's Imported. */
+  keepLabel?: string;
+  empty?: string;
+  count: number;
+  groups: ImportGroup<T>[];
+  /** The rest of a row's meta line, after where it ran and when. */
+  detail: (row: T) => string;
+  choiceOf: (g: ImportGroup<GroupRow>) => Choice;
+  choose: (g: ImportGroup<GroupRow>, c: Choice) => void;
+  splitOut: (root: string, on: boolean) => void;
+  targetLabel: (t: Target) => string;
+  selected: (c: { key: string; imported?: boolean }) => boolean;
+  toggle: (key: string, on: boolean) => void;
+  spaces: { id: string; name: string; profileId: string }[];
+  profiles: { id: string; name: string }[];
+}) {
+  const head = <SectionHead title={title} count={count} />;
+  if (count === 0) return <>{head}<div className="sp-card group"><p className="sp-empty"><span className="c">{empty}</span></p></div></>;
 
   return (
     <>
       {head}
-      {groups.map((g) => (
-        <details key={targetKey(g.target)} className="sp-card sm-group" open={groups.length <= 2}>
-          <summary>
-            <Icon name="chevronRight" size={12} className="disclosure-mark" />
-            <span className="sm-group-name">{targetLabel(g.target)}</span>
-            <span className="sm-count">{g.rows.length} session{g.rows.length === 1 ? "" : "s"}</span>
-            <TargetSelect
-              value={g.target} spaces={spaces} profiles={profiles}
-              // Re-targeting a GROUP moves every row currently in it — the bulk correction this
-              // grouping exists for.
-              onChange={(t) => setTargets((prev) => {
-                const next = { ...prev };
-                for (const r of g.rows) next[r.key] = t;
-                return next;
-              })}
-            />
-          </summary>
-          <ul className="sm-rows">
-            {g.rows.map((s) => (
-              <li key={s.key} className="sm-row" data-off={!selected(s) || undefined}>
-                <label className="sm-check">
-                  <input type="checkbox" className="checkbox" checked={selected(s)} disabled={s.imported} onChange={(e) => toggle(s.key, e.target.checked)} />
-                </label>
-                <Icon name={AGENT_META[s.agentKind].icon} size={14} colored />
-                <span className="sm-title" title={s.path}>{s.title}</span>
-                <span className="sm-meta">
-                  {new Date(s.updatedAt).toISOString().slice(0, 10)} · {s.messages} msg
-                  {/* The one fact that changes what an imported session IS. */}
-                  {s.cwdExists ? " · resumable" : " · archive (folder is gone)"}
-                  {s.imported && " · already imported"}
-                  {s.fromRealm && " · Realm's own"}
-                  {s.scratch && " · scratch"}
-                  {s.duplicate && " · older copy of this conversation"}
-                </span>
-                <span className="sm-why" title={s.match.evidence ?? ""}>{REASON_LABEL[s.match.reason]}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ))}
+      {groups.map((g) => {
+        const choice = choiceOf(g);
+        const name = g.kind === "project" ? g.name : g.kind === "space" ? targetLabel({ spaceId: g.spaceId, profileId: null }) : targetLabel({ spaceId: null, profileId: g.profileId });
+        const root = g.kind === "project" ? g.root : null;
+        return (
+          <details key={g.key} className="sp-card sm-group" open={groups.length <= 2}>
+            <summary>
+              <Icon name="chevronRight" size={12} className="disclosure-mark" />
+              <span className="sm-group-name">{name}</span>
+              {root && <code className="sm-group-path" title={root}>{root}</code>}
+              <span className="sm-count">{g.rows.length} session{g.rows.length === 1 ? "" : "s"}</span>
+              <TargetSelect
+                value={choice} spaces={spaces} profiles={profiles}
+                create={g.kind === "project" && g.profileId ? g.name : null}
+                label={`Where the ${name} sessions go`} keepLabel={keepLabel}
+                onChange={(c) => choose(g, c)}
+              />
+            </summary>
+            {g.kind === "project" && (g.nested.length > 0 || g.splitFrom) && (
+              <p className="sm-nested">
+                {g.splitFrom
+                  ? <>Inside {baseName(g.splitFrom)}. <button type="button" className="btn-quiet" onClick={() => splitOut(g.root, false)}>File with {baseName(g.splitFrom)}</button></>
+                  : <>Includes {g.nested.map((n, i) => (
+                    <span key={n.root}>{i > 0 && " · "}{n.name} ({n.rows}){" "}
+                      <button type="button" className="btn-quiet" title={n.root} onClick={() => splitOut(n.root, true)}>Split out</button>
+                    </span>
+                  ))}</>}
+              </p>
+            )}
+            <ul className="sm-rows">
+              {g.rows.map((s) => (
+                <li key={s.key} className="sm-row" data-off={!selected(s) || undefined}>
+                  <label className="sm-check">
+                    <input type="checkbox" className="checkbox" checked={selected(s)} disabled={s.imported} onChange={(e) => toggle(s.key, e.target.checked)} />
+                  </label>
+                  <Icon name={AGENT_META[s.agentKind].icon} size={14} colored />
+                  <span className="sm-title" title={s.title}>{s.title}</span>
+                  <span className="sm-meta" title={s.cwd ?? undefined}>
+                    {where(s.cwd ?? "", root)}{where(s.cwd ?? "", root) && " · "}
+                    {new Date(s.updatedAt).toISOString().slice(0, 10)}{detail(s)}
+                  </span>
+                  <span className="sm-why" title={s.match.evidence ?? ""}>{g.kind === "project" ? "Project folder" : REASON_LABEL[s.match.reason]}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        );
+      })}
     </>
   );
+}
+
+const baseName = (path: string): string => path.split("/").filter(Boolean).pop() ?? path;
+
+/** Where a re-file row's path came from, said only when it is the weaker kind of evidence. */
+const refileDetail = (s: ImportRefileCandidate): string =>
+  s.cwd === null ? " · where it ran is not known" : (s.cwdExists ? "" : " · folder is gone") + (s.found === "transcript" ? " · found by its transcript" : "");
+
+/**
+ * "Sort sessions in Imported": the sessions an earlier import left in a catch-all, grouped and filed
+ * exactly as a fresh import is. The catch-all is chosen rather than found by name, because people
+ * rename it. Nothing is read until asked, since finding where an old archive ran can mean reading
+ * every transcript on disk. A group kept where it is is not touched; a moved session keeps its id,
+ * events and transcript, and gets a checkout where it ran.
+ */
+function RefileSection({ spaces, profiles, targetLabel }: {
+  spaces: { id: string; name: string; profileId: string }[];
+  profiles: { id: string; name: string }[];
+  targetLabel: (t: Target) => string;
+}) {
+  const run = useApp((s) => s.run);
+  const refileScan = useApp((s) => s.importRefileScan);
+  const refileApply = useApp((s) => s.importRefileApply);
+  const [from, setFrom] = useState(() => (spaces.find((s) => s.name === IMPORTED_SPACE_NAME)
+    ?? spaces.find((s) => s.name.toLowerCase().includes(IMPORTED_SPACE_NAME.toLowerCase())))?.id ?? "");
+  const fromName = spaces.find((s) => s.id === from)?.name ?? IMPORTED_SPACE_NAME;
+  const [rows, setRows] = useState<ImportRefileCandidate[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ImportRefileResult | null>(null);
+  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const [split, setSplit] = useState<ReadonlySet<string>>(new Set());
+  const [deselected, setDeselected] = useState<Record<string, true>>({});
+
+  const load = async () => {
+    setBusy(true);
+    try { setRows((await refileScan(from)).sessions); } finally { setBusy(false); }
+  };
+  const groups = useMemo(() => groupByProject(rows ?? [], split), [rows, split]);
+  const choiceOf = (g: ImportGroup<GroupRow>): Choice => choices[g.key] ?? defaultChoice(g);
+  const selected = (c: { key: string }) => !deselected[c.key];
+  // What goes on the wire, and what of it actually moves: a group kept where it is stays put.
+  const moves = groups.flatMap((g) => g.rows.filter(selected).map((r) => ({ key: r.key, ...wireTarget(g, choiceOf(g)) })))
+    .filter((m) => m.newSpace || (m.spaceId !== null && m.spaceId !== from && spaces.find((s) => s.id === m.spaceId)?.name !== IMPORTED_SPACE_NAME));
+  // Here the catch-all is the space being sorted, whatever it is called.
+  const label = (t: Target): string => (t.spaceId === null && t.profileId ? fromName : targetLabel(t));
+
+  const apply = async () => {
+    setBusy(true);
+    try {
+      setResult(await refileApply({ sessions: moves }));
+      setRows((await refileScan(from)).sessions);
+    } finally { setBusy(false); }
+  };
+
+  const moved = result?.sessions.filter((s) => s.state === "imported").length ?? 0;
+  const failed = result?.sessions.filter((s) => s.state === "failed") ?? [];
+  return (
+    <>
+      <div className="sp-sec">
+        <span className="t" role="heading" aria-level={2}>Sort sessions in Imported</span>
+      </div>
+      <p className="sp-lede sm-caption">
+        Files the sessions an earlier import left in Imported by the project they ran in. A moved session keeps its whole transcript.
+      </p>
+      {rows === null ? (
+        <div className="sm-actions">
+          <select className="sm-target" aria-label="The space to sort" value={from} onChange={(e) => setFrom(e.target.value)}>
+            {from === "" && <option value="">Choose a space</option>}
+            {spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <button type="button" className="btn" disabled={busy || from === ""} aria-busy={busy || undefined} onClick={() => run(load)}>
+            {busy && <Spinner size={12} />}
+            {busy ? "Finding where they ran…" : "Sort sessions in Imported"}
+          </button>
+        </div>
+      ) : (
+        <>
+          <SessionSection
+            title={`In ${fromName}`} count={rows.length} groups={groups} choiceOf={choiceOf} targetLabel={label} detail={refileDetail} keepLabel={fromName} empty="No imported sessions in this space."
+            choose={(g, c) => setChoices((prev) => ({ ...prev, [g.key]: c }))}
+            splitOut={(root, on) => setSplit((prev) => { const next = new Set(prev); if (on) next.add(root); else next.delete(root); return next; })}
+            selected={selected} toggle={(key, on) => setDeselected((d) => { const next = { ...d }; if (on) delete next[key]; else next[key] = true; return next; })}
+            spaces={spaces} profiles={profiles}
+          />
+          <div className="sm-actions">
+            <button type="button" className="btn primary" disabled={busy || moves.length === 0} aria-busy={busy || undefined} onClick={() => run(apply)}>
+              {busy && <Spinner size={12} />}
+              {busy ? "Moving…" : moves.length === 0 ? "Nothing to move" : `Move ${moves.length} session${moves.length === 1 ? "" : "s"}`}
+            </button>
+          </div>
+          {result && (
+            <ul className="sp-card sm-rows sm-result">
+              <li>{moved} session{moved === 1 ? "" : "s"} moved{failed.length > 0 && `, ${failed.length} failed`}</li>
+              {result.spacesCreated.map((sp) => <li key={sp.id}>Created the space {targetLabel({ spaceId: sp.id, profileId: null })}</li>)}
+              {failed.slice(0, 10).map((p) => <li key={p.key}><Icon name="errorCircle" size={14} /><span className="sm-title">{p.detail}</span></li>)}
+            </ul>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/** Where a session ran, said relative to its group's folder: nothing when it ran at the root, the
+ *  part below it when it ran inside, and the whole path when it has no project to be relative to. */
+function where(cwd: string, root: string | null): string {
+  if (!root) return cwd;
+  if (cwd === root) return "";
+  return cwd.startsWith(`${root}/`) ? cwd.slice(root.length + 1) : cwd;
 }
 
 function MemorySection({ memories, targetOf, setTargets, targetLabel, selected, toggle, spaces, profiles }:
@@ -322,7 +461,7 @@ function MemorySection({ memories, targetOf, setTargets, targetLabel, selected, 
               {m.imported && " · already imported"}
             </span>
             <TargetSelect value={targetOf(m.key, matchTarget(m.match))} spaces={spaces} profiles={profiles}
-              onChange={(t) => setTargets((prev) => ({ ...prev, [m.key]: t }))} />
+              onChange={(t) => { if (!("create" in t)) setTargets((prev) => ({ ...prev, [m.key]: t })); }} />
             <span className="sm-why" title={m.match.evidence ?? ""}>{REASON_LABEL[m.match.reason]}</span>
           </li>
         ))}
@@ -365,32 +504,50 @@ function SkillSection({ skills, selected, toggle }: {
 
 /** Every space, grouped under its profile, plus one "<profile> › Imported" entry per profile — the
  *  catch-all, offered explicitly so choosing it is a decision rather than something that happens to
- *  rows nobody looked at. */
-function TargetSelect({ value, spaces, profiles, onChange }: {
-  value: Target;
+ *  rows nobody looked at. A project group leads with the space it could become. */
+function TargetSelect({ value, spaces, profiles, onChange, create = null, label, keepLabel }: {
+  value: Choice;
   spaces: { id: string; name: string; profileId: string }[];
   profiles: { id: string; name: string }[];
-  onChange: (t: Target) => void;
+  onChange: (c: Choice) => void;
+  /** The name of the space this group would make, or null when it cannot make one. */
+  create?: string | null;
+  label?: string;
+  keepLabel?: string;
 }) {
+  // A profile's existing catch-all is offered as "Keep in Imported", so a choice naming that space
+  // directly shows as the same option.
+  const catchAll = "create" in value ? null : spaces.find((s) => s.id === value.spaceId && s.name === IMPORTED_SPACE_NAME);
+  const current = "create" in value ? "new" : catchAll ? `p:${catchAll.profileId}`
+    : value.spaceId ? `s:${value.spaceId}` : value.profileId ? `p:${value.profileId}` : "";
   return (
     <select
       className="sm-target"
-      value={value.spaceId ? `s:${value.spaceId}` : value.profileId ? `p:${value.profileId}` : ""}
+      aria-label={label}
+      value={current}
       onClick={(e) => e.stopPropagation()}
       onChange={(e) => {
         const v = e.target.value;
+        if (v === "new") { onChange({ create: true }); return; }
         onChange(v.startsWith("s:") ? { spaceId: v.slice(2), profileId: null }
           : v.startsWith("p:") ? { spaceId: null, profileId: v.slice(2) }
             : { spaceId: null, profileId: null });
       }}
     >
+      {create && <option value="new">New space “{create}”</option>}
       <option value="">No destination — skip</option>
-      {profiles.map((p) => (
-        <optgroup key={p.id} label={p.name}>
-          {spaces.filter((s) => s.profileId === p.id).map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}</option>)}
-          <option value={`p:${p.id}`}>{IMPORTED_SPACE_NAME} (new)</option>
-        </optgroup>
-      ))}
+      {profiles.map((p) => {
+        // The catch-all is offered once per profile: as the space when it is already there, and as
+        // one `apply` will make when it is not.
+        const mine = spaces.filter((s) => s.profileId === p.id);
+        const hasCatchAll = mine.some((s) => s.name === IMPORTED_SPACE_NAME);
+        return (
+          <optgroup key={p.id} label={p.name}>
+            {mine.filter((s) => s.name !== IMPORTED_SPACE_NAME).map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}</option>)}
+            <option value={`p:${p.id}`}>{keepLabel ? `Keep in ${keepLabel}` : hasCatchAll ? `Keep in ${IMPORTED_SPACE_NAME}` : `${IMPORTED_SPACE_NAME} (new)`}</option>
+          </optgroup>
+        );
+      })}
     </select>
   );
 }

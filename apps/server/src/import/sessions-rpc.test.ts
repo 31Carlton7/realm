@@ -110,6 +110,8 @@ it("imports from both engines into project spaces and deduplicates a moved archi
   expect(db.prepare("SELECT name FROM spaces WHERE id = ?").get(newSession.space_id)).toMatchObject({ name: "web" });
   const events = await rpc.call("sessions.events", { id: archiveSession.id });
   expect(events).toMatchObject([
+    // The archive's folder is gone; the handshake is where the path it ran in is still written.
+    { event: { type: "init", payload: { providerSessionId: "shared-id", cwd: gone } } },
     { event: { type: "user_message", payload: { text: "Read the notes" } } },
     { seq: archiveSession.last_event_seq, event: { type: "assistant_text", payload: { text: "Notes read" } } },
   ]);
@@ -150,7 +152,7 @@ it("cancels between transcripts and retries the remainder of a large discovery",
   });
   expect(cancelled.sources[0]).toMatchObject({ source: "claude", done: 1, total, imported: 1 });
   expect(db.prepare("SELECT COUNT(*) AS count FROM sessions").get()).toEqual({ count: 1 });
-  expect(db.prepare("SELECT COUNT(*) AS count FROM session_events").get()).toEqual({ count: 2 });
+  expect(db.prepare("SELECT COUNT(*) AS count FROM session_events").get()).toEqual({ count: 3 });
 
   const restart = await start();
   expect(restart.jobId).not.toBe(job.jobId);
@@ -179,6 +181,6 @@ it("rolls back a failed transcript write and can retry the same engine id", asyn
   db.exec("DROP TRIGGER test_reject_reply");
   await start();
   expect(await finish()).toMatchObject({ phase: "completed", imported: 1, projectsImported: 1 });
-  expect(db.prepare("SELECT seq FROM session_events").all()).toHaveLength(2);
+  expect(db.prepare("SELECT seq FROM session_events").all()).toHaveLength(3);
   expect(existsSync(spaceFolder)).toBe(true);
 }, 15_000);

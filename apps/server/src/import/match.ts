@@ -31,11 +31,11 @@ export const MATCH_MAX_HOPS = 1;
  *  sessions to the catch-all. */
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** The cwd and its ancestors, deepest first, capped at `MATCH_MAX_HOPS` above the cwd. */
-function walk(path: string): string[] {
+/** The cwd and its ancestors, deepest first, capped at `hops` above the cwd. */
+function walk(path: string, hops: number): string[] {
   const out: string[] = [];
   let dir = resolve(path);
-  for (let hop = 0; hop <= MATCH_MAX_HOPS; hop++) {
+  for (let hop = 0; hop <= hops; hop++) {
     out.push(dir);
     const parent = dirname(dir);
     if (parent === dir) break;
@@ -61,11 +61,11 @@ function walk(path: string): string[] {
  * Every result carries its evidence, so a match the user disagrees with can be seen to be wrong
  * rather than merely disliked — and re-pointed in the preview before anything is written.
  */
-export function matchSpace(cwd: string, world: MatchWorld, matchByName = true): ImportMatch {
+export function matchSpace(cwd: string, world: MatchWorld, matchByName = true, hops = MATCH_MAX_HOPS): ImportMatch {
   if (!cwd) return fallbackProfile("", world);
   const live = new Set(world.spaces.map((s) => s.id));
 
-  for (const dir of walk(cwd)) {
+  for (const dir of walk(cwd, hops)) {
     // 1. An environment row at this directory. The strongest evidence there is: Realm has itself run
     //    work here for that space.
     const env = uniqueBy(world.environments.filter((e) => live.has(e.spaceId)), (e) => resolve(e.path) === dir);

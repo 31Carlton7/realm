@@ -36,7 +36,7 @@ import {
 } from "./code-review";
 import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
 import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema, SessionSearchHitSchema } from "./search";
-import { ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
+import { ImportNewSpaceSchema, ImportRefileCandidateSchema, ImportRefileResultSchema, ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
 import { CLOUD_CREDIT_PROVIDERS, CloudSpendProviderIdSchema, CloudSpendSnapshotSchema } from "./cloud-spend";
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
@@ -628,11 +628,29 @@ export const Methods = {
   "import.scan":  { params: z.object({}), result: ImportScanSchema },
   "import.apply": {
     params: z.object({
-      sessions: z.array(z.object({ key: z.string(), spaceId: IdSchema.nullable().default(null), profileId: IdSchema.nullable().default(null) })).default([]),
+      sessions: z.array(z.object({
+        key: z.string(), spaceId: IdSchema.nullable().default(null), profileId: IdSchema.nullable().default(null),
+        newSpace: ImportNewSpaceSchema.nullable().default(null),
+      })).default([]),
       memories: z.array(z.object({ key: z.string(), spaceId: IdSchema.nullable().default(null), profileId: IdSchema.nullable().default(null) })).default([]),
       skills: z.array(SkillIdSchema).default([]),
     }),
     result: ImportResultSchema,
+  },
+  /** The imported sessions sitting in `spaceId` (the catch-all an import filled, under any name), each
+   *  with where it ran and where it would go — the same grouping the import preview uses. Read-only. */
+  "import.refile.scan": { params: z.object({ spaceId: IdSchema }), result: z.object({ sessions: z.array(ImportRefileCandidateSchema) }) },
+  /** Move those the user filed: into a space, or a new one working in the project's folder. A session
+   *  sent back to the space it is in stays. Its id, events and transcript are untouched; only its space and
+   *  checkout change (`SessionService.moveToSpace`). */
+  "import.refile.apply": {
+    params: z.object({
+      sessions: z.array(z.object({
+        key: IdSchema, spaceId: IdSchema.nullable().default(null), profileId: IdSchema.nullable().default(null),
+        newSpace: ImportNewSpaceSchema.nullable().default(null),
+      })),
+    }),
+    result: ImportRefileResultSchema,
   },
 
   /** Starts discovery and import in the daemon. Returns the active job if one already exists. */

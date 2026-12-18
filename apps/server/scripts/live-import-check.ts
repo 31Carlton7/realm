@@ -12,9 +12,12 @@
  *   over the user's actual spaces and profiles — which is the whole point of a preview — while every
  *   write this process could make lands in the scratch copy.
  *
- * Usage: `pnpm --filter @realm/server exec tsx scripts/live-import-check.ts [--all]`
+ * Usage: `pnpm --filter @realm/server exec tsx scripts/live-import-check.ts [--all] [--refile]`
  * `--all` includes the rows the default filter hides (scratch directories, Realm's own transcripts,
  * and anything already imported), so the filter itself can be inspected rather than trusted.
+ * `--refile` also prints how "Sort sessions in Imported" would file the imported sessions in the
+ * catch-all (a space named Imported, or with Imported in its name), and where it found each one's
+ * folder. It moves nothing.
  */
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdtempSync } from "node:fs";
@@ -33,6 +36,7 @@ import { ImportService } from "../src/import/service";
 import type { RpcServer } from "../src/rpc/server";
 
 const all = process.argv.includes("--all");
+const refile = process.argv.includes("--refile");
 
 const realDb = join(homedir(), "Realm", "realm.db");
 if (!existsSync(realDb)) { console.error(`no Realm database at ${realDb}`); process.exit(1); }
@@ -57,6 +61,7 @@ const rpc = { broadcast: () => {} } as unknown as RpcServer;
 const imports = new ImportService({
   home, db, rpc, spaces, profiles, projects: new ProjectsStore(db), environments,
   sessions: new SessionsStore(db), events: new SessionEventsStore(db), items: new ItemsStore(db), settings, memory,
+  moveSession: () => { throw new Error("this check moves nothing"); },
 });
 
 const t0 = Date.now();
@@ -91,9 +96,7 @@ for (const [k, v] of [...byTarget].sort((a, b) => b[1].n - a[1].n)) {
   console.log(`    ${String(v.n).padStart(4)} sessions ${String(v.msgs).padStart(6)} msgs  ${k.padEnd(24)} via ${[...v.reasons].join(", ")}`);
 }
 // The catch-all's contents, by the directory the sessions ran in. What the Import panel's grouping
-// makes editable: a cluster big enough to see here is a cluster worth giving its own space, and
-// re-targeting it in the preview is the only chance to do so (`sessions.moveToSpace` refuses once a
-// session has events, which an imported one has from the moment it exists).
+// makes editable: a cluster big enough to see here is a cluster worth giving its own space.
 const clusters = new Map<string, number>();
 for (const s of keep) if (!s.match.spaceId) clusters.set(s.cwd || "(no recorded directory)", (clusters.get(s.cwd || "(no recorded directory)") ?? 0) + 1);
 if (clusters.size > 0) {
@@ -116,5 +119,26 @@ for (const m of scan.memories) {
 const newSkills = scan.skills.filter((s) => !s.imported);
 console.log(`\nskills: ${scan.skills.length} found, ${newSkills.length} not yet in the library`);
 for (const s of newSkills) console.log(`  ${s.key.padEnd(32)} [${s.origins.join(", ")}] ${s.description.slice(0, 60)}`);
+
+if (refile) {
+  const all = spaces.listAll();
+  const from = all.find((s) => s.name === "Imported") ?? all.find((s) => /imported/i.test(s.name));
+  if (!from) { console.error("no space named Imported"); process.exit(1); }
+  const { sessions } = await imports.refileScan(from.id);
+  const found = new Map<string, number>();
+  for (const s of sessions) found.set(s.found ?? "not found", (found.get(s.found ?? "not found") ?? 0) + 1);
+  console.log(`\nin ${from.name}: ${sessions.length} imported sessions; folder found by ${[...found].map(([k, n]) => `${k} ${n}`).join(", ")}`);
+  // Grouped as the panel groups them, with the panel's default for each group.
+  const groups = new Map<string, { n: number; git: boolean; to: string }>();
+  for (const s of sessions) {
+    const key = s.match.spaceId ? `space ${spaceName.get(s.match.spaceId)}` : s.project ? s.project.root : "stays";
+    const g = groups.get(key) ?? { n: 0, git: s.project?.git ?? false, to: s.match.spaceId ? "→ that space" : "" };
+    g.n++; groups.set(key, g);
+  }
+  for (const [key, g] of [...groups].sort((a, b) => b[1].n - a[1].n)) {
+    const to = g.to || (key === "stays" ? "" : g.git && g.n >= 2 ? "→ new space (default)" : "→ keep (default)");
+    console.log(`  ${String(g.n).padStart(4)}  ${key}  ${to}`);
+  }
+}
 
 db.close();

@@ -1763,14 +1763,21 @@ export class SessionService {
    *
    * `projectId` is always cleared either way: projects are space-scoped rows, and the old one names
    * nothing in the destination.
+   *
+   * `place` overrides both for an imported transcript being re-filed, which ran in no Realm checkout:
+   * its row names wherever the import put it, which for an archive was the catch-all's own folder. It
+   * lands on a checkout at `place` (where it ran, or its project's nearest surviving folder), or on
+   * the destination's primary when there is none.
    */
-  moveToSpace(id: string, spaceId: string): Session {
+  moveToSpace(id: string, spaceId: string, place?: { checkoutAt: string | null }): Session {
     const s = this.get(id);
     if (s.spaceId === spaceId) return s;
     if (!this.d.spaces.get(spaceId)) throw new NotFoundError("space", spaceId);
-    const env = this.d.events.hasAny(id)
-      ? this.carryEnvironment(spaceId, s.environmentId)
-      : this.d.environments.ensurePrimary(spaceId);
+    const env = place
+      ? place.checkoutAt ? this.d.environments.ensureAt(spaceId, place.checkoutAt, "checkout") : this.d.environments.ensurePrimary(spaceId)
+      : this.d.events.hasAny(id)
+        ? this.carryEnvironment(spaceId, s.environmentId)
+        : this.d.environments.ensurePrimary(spaceId);
     // The session's terminal panel, if it was ever opened (openTerminal has no started-guard, so an
     // unstarted session can have a live pty too). Its pty was spawned AT a cwd, so it survives the
     // move exactly when that cwd does — otherwise it is torn down rather than left pointing at a tree

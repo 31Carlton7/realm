@@ -60,7 +60,7 @@ describe("import contracts", () => {
 
   it("apply defaults a session target to 'no space, no profile' rather than inventing one", () => {
     const p = Methods["import.apply"].params.parse({ sessions: [{ key: "/a/b.jsonl" }] });
-    expect(p.sessions[0]).toEqual({ key: "/a/b.jsonl", spaceId: null, profileId: null });
+    expect(p.sessions[0]).toEqual({ key: "/a/b.jsonl", spaceId: null, profileId: null, newSpace: null });
   });
 
   it("apply refuses a skill id that is not a plain directory name", () => {
