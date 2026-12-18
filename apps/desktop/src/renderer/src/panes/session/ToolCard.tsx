@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import type { SessionStatus } from "@realm/contracts";
 import { Spinner } from "../../components/Spinner";
@@ -485,13 +485,21 @@ function StepWindow({ steps, sessionStatus, listRef }: { steps: readonly ToolSte
     <div className="tool-group-steps" ref={listRef} role="list" style={{ paddingTop: padTop, paddingBottom: padBottom }}
       onFocus={(e) => { const at = (e.target as HTMLElement).closest<HTMLElement>("[data-index]"); focused.current = at ? Number(at.dataset.index) : null; }}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) focused.current = null; }}>
-      {drawn.map(({ index }) => {
-        const s = steps[index]!;
+      {drawn.map((row, k) => {
+        const s = steps[row.index]!;
+        const index = row.index;
+        /* The focused row held far from the window: the rows between stand as a spacer, less the two
+           gaps the column puts around it. */
+        const prev = rows && k > 0 ? rows[k - 1]! : null;
+        const skipped = prev && rows ? rows[k]!.start - prev.end - 2 * STEP_GAP : 0;
         return (
-          <div key={s.key} className="tool-step" role="listitem" aria-setsize={steps.length} aria-posinset={index + 1}
+          <Fragment key={s.key}>
+          {skipped > 0 && <div className="tool-step-gap" aria-hidden style={{ height: skipped }} />}
+          <div className="tool-step" role="listitem" aria-setsize={steps.length} aria-posinset={index + 1}
             data-index={index} ref={rows ? virtual.measureElement : undefined}>
             <ToolCard block={s.block} sessionStatus={sessionStatus} enter={s.enter} nested={s.nested} />
           </div>
+          </Fragment>
         );
       })}
     </div>
