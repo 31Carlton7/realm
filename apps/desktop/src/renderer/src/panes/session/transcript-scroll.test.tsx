@@ -130,7 +130,7 @@ describe("sending from the session pane", () => {
     let rowTop = 3850;
     const timed = vi.fn();
     const style = document.createElement("style");
-    style.textContent = ".transcript { padding-bottom: 72px; --dur-land: 360ms; --ease-land: cubic-bezier(0.22, 1, 0.36, 1); }";
+    style.textContent = ".transcript { padding-bottom: 72px; --dur-land: 360ms; --ease-land: cubic-bezier(0.22, 1, 0.36, 1); } .transcript[data-landing] { --fade-top-h: 20px; }";
     document.head.append(style);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       if (this.matches(".transcript > [aria-hidden]")) return DOMRect.fromRect({ y: 3928 - scroller.top });
@@ -170,7 +170,7 @@ describe("sending from the session pane", () => {
       expect(timed).toHaveBeenCalledWith(expect.objectContaining({ duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }));
       scroller.contentGrowsTo(4430);
       frame(0.5);
-      expect(scroller.top).toBe(3601);
+      expect(scroller.top).toBe(3593);
       await act(async () => {
         echo(store);
         finish();
@@ -178,7 +178,7 @@ describe("sending from the session pane", () => {
       expect(screen.getByText(prompt).closest(".msg-user-row")).toBe(row);
       expect(timed).toHaveBeenCalledOnce();
       frame(1);
-      expect(scroller.top).toBe(3830);
+      expect(scroller.top).toBe(3814);
 
       act(() => {
         const t = store.getState().transcripts.se1!.t;
@@ -187,7 +187,7 @@ describe("sending from the session pane", () => {
         } } });
       });
       expect(screen.getByText("the server is a Fastify app")).toBeInTheDocument();
-      expect(scroller.top).toBe(3830);
+      expect(scroller.top).toBe(3814);
       expect(screen.queryByRole("button", { name: /New messages/ })).toBeNull();
     } finally { style.remove(); }
   });
@@ -203,20 +203,41 @@ describe("sending from the session pane", () => {
       fireEvent.change(box(), { target: { value: prompt } });
       await act(async () => { fireEvent.keyDown(box(), { key: "Enter" }); });
 
-      expect(scroller.top).toBe(3830);
+      expect(scroller.top).toBe(3814);
       expect(timed).not.toHaveBeenCalled();
       moveRowBy(-24);
       act(() => store.setState({ sessionStatus: { se1: "running" } }));
-      expect(scroller.top).toBe(3806);
+      expect(scroller.top).toBe(3790);
       unmount();
       scroller.reborn();
       render(pane(store));
 
-      expect(scroller.top).toBe(3806);
+      expect(scroller.top).toBe(3790);
       expect(screen.getByText(prompt).closest(".msg-user-row")).not.toHaveAttribute("data-land");
-      expect(screen.getByRole("log").lastElementChild).toHaveStyle({ height: "406px" });
+      expect(screen.getByRole("log").lastElementChild).toHaveStyle({ height: "390px" });
       expect(screen.queryByRole("button", { name: /New messages/ })).toBeNull();
     } finally { style.remove(); }
+  });
+
+  it("lands clear of a deeper band, and stays put when the band changes under the reply", async () => {
+    const { scroller, style } = stageLanding(true);
+    const review = document.createElement("style");
+    review.textContent = ".transcript[data-landing] { --fade-top-h: 40px; }";
+    document.head.append(review);
+    try {
+      const { api, store } = await mountPane();
+      api.sendMessage = async () => {
+        echo(store);
+      };
+      scroller.contentGrowsTo(4430);
+      fireEvent.change(box(), { target: { value: prompt } });
+      await act(async () => { fireEvent.keyDown(box(), { key: "Enter" }); });
+      expect(scroller.top).toBe(3794);
+
+      review.remove();
+      act(() => store.setState({ sessionStatus: { se1: "running" } }));
+      expect(scroller.top).toBe(3794);
+    } finally { review.remove(); style.remove(); }
   });
 });
 

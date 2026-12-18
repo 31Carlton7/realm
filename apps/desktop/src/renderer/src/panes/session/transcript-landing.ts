@@ -1,10 +1,16 @@
 import { prefersReducedMotion } from "../../reduced-motion";
 
-const LAND_INSET = 20;
+/* A landed prompt rests this far below the inner edge of the transcript's top fade band, the room
+   each user turn already keeps from the one before it, so the blur never reaches its top. */
+const LAND_GAP = 16;
 
-export function reserveLandingRoom(scroller: HTMLElement, tail: HTMLElement, row: HTMLElement): number {
+export function landingInset(scroller: HTMLElement): number {
+  return (parseFloat(getComputedStyle(scroller).getPropertyValue("--fade-top-h")) || 40) + LAND_GAP;
+}
+
+export function reserveLandingRoom(scroller: HTMLElement, tail: HTMLElement, row: HTMLElement, inset: number): number {
   const origin = scroller.getBoundingClientRect().top - scroller.scrollTop;
-  const target = Math.max(0, row.getBoundingClientRect().top - origin - LAND_INSET);
+  const target = Math.max(0, row.getBoundingClientRect().top - origin - inset);
   const naturalHeight = tail.getBoundingClientRect().top - origin + parseFloat(getComputedStyle(scroller).paddingBottom || "0");
   tail.style.height = `${Math.max(0, Math.ceil(target + scroller.clientHeight - naturalHeight))}px`;
   return target;
