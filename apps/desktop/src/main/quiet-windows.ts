@@ -158,9 +158,12 @@ export function installQuietWindows(): void {
     process.stderr.write(`[quiet-windows] ${what}${detail === undefined ? "" : ` ${JSON.stringify(detail)}`}\n`);
   };
 
-  for (const s of ["mute-audio", "disable-backgrounding-occluded-windows", "disable-renderer-backgrounding", "disable-background-timer-throttling"]) {
+  for (const s of ["mute-audio", "disable-backgrounding-occluded-windows", "disable-renderer-backgrounding"]) {
     app.commandLine.appendSwitch(s);
   }
+  // A check of hidden-pane throttling itself (pane-throttling-live) keeps Chromium's timer throttling
+  // (REALM_QUIET_TIMERS=real), so a throttled page ticks at about 1 Hz as it does in the real app.
+  if (process.env.REALM_QUIET_TIMERS !== "real") app.commandLine.appendSwitch("disable-background-timer-throttling");
   // macOS asks for the login password before it hands a Keychain item to a binary it has not seen,
   // in a system dialog that takes the screen (seen: "Electron wants to use … Electron Safe Storage"),
   // and the quiet Electron is re-signed. The mock Keychain never asks. A check of the Keychain itself
