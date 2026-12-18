@@ -1,8 +1,8 @@
 import { mapDesignSource, reactCreationFrame } from "./browser-design-source";
 /**
  * The browser agent op executor (Plan 11 W3), Electron-free: everything Electron lives behind the
- * injected `CdpBinding` factory (browser-pane.ts) and the pane-host callbacks. One instance per
- * window process; state is per browser id — a live CDP attachment, the console/network ring buffers
+ * injected `CdpBinding` factory (browser-pane.ts) and the pane-host callbacks. One instance serves
+ * every window; state is per browser id — a live CDP attachment, the console/network ring buffers
  * (filled from CDP events from the moment of first attach), the download-block notes, and the
  * previous snapshot's fingerprint index that `*[new]` markers diff against.
  */
@@ -341,14 +341,16 @@ export class BrowserAgentHost {
 
   /**
    * The theme accent every mark this host draws inside a page is painted in — the action ring, the
-   * agent cursor, the controlled-screen frame and the picker's overlay.
+   * agent cursor, the controlled-screen frame and the annotated screenshot's ref boxes. The picker,
+   * annotate and design mode are handed the window's accent with each call and use this only when
+   * none comes.
    *
-   * Held here, once, rather than per browser id: the accent is a property of the WINDOW (it is
-   * whatever `--rl-accent` computes to on that document's `:root`) and this host is already one per
-   * window, so a per-view cache would be N copies of one value with N chances to drift. Pushed from
-   * the renderer on every theme apply (`ThemeBridge`), because a page carries none of Realm's CSS
-   * and cannot be asked. The default stands in until the first push, and for a window that never
-   * sends one.
+   * Held here, once, rather than per browser id: the theme is app-wide (`--accent` on each window's
+   * `:root` comes from the same theme) and this one host serves every window, so a per-view cache
+   * would be N copies of one value with N chances to drift. Pushed from each window's `ThemeBridge`
+   * once its store has booted, because a page carries none of Realm's CSS and cannot be asked; main
+   * takes it only from windows with panes (`page-accent.ts`). The default stands in until the first
+   * push.
    */
   private accent = DEFAULT_AGENT_ACCENT;
 

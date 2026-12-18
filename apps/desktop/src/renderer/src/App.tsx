@@ -375,6 +375,7 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
   const cursorStyle = useApp((s) => s.terminalCursorStyle);
   const terminalScheme = useApp((s) => s.terminalColors);
   const themeBubble = useApp((s) => s.themeBubble);
+  const booted = useApp((s) => s.booted);
   /* The page zoom, onto `:root` as a number the stylesheet multiplies by. Chromium already scales
      every px when you press ⌘−; what this buys is the surfaces that should give up MORE than their
      share when you do — the prompter's column, today. */
@@ -403,11 +404,13 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
   // be pushed to it. Read off the live document rather than derived from the store, because the
   // value that matters is the one the page will actually be painted beside — the same resolved
   // colour every other surface in the window is using, and the same read the picker already makes.
-  // Every input `useApplyTheme` takes is a dependency: any one of them can move the accent.
+  // Every input `useApplyTheme` takes is a dependency: any one of them can move the accent. Nothing
+  // goes before boot: until then the store holds the default theme, and main would draw in it.
   useEffect(() => {
+    if (!booted) return;
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
     if (accent) window.realm?.browser?.setAccent?.(accent);
-  }, [color, mode, themes, overrides, contrast, fonts, groundAlpha, paneAlpha]);
+  }, [booted, color, mode, themes, overrides, contrast, fonts, groundAlpha, paneAlpha]);
   return null;
 }
 

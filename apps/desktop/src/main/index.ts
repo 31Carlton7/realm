@@ -101,6 +101,7 @@ import { registerFileActions } from "./file-actions";
 import { registerPdfExport } from "./print-pdf";
 import { AppIconStore, registerAppIcon } from "./app-icon";
 import { registerAppearance, savedAppearance } from "./appearance";
+import { registerPageAccent } from "./page-accent";
 import { titleBarOverlay, windowChrome } from "./window-chrome";
 import { windowArguments } from "./window-args";
 import { registerWhatsNew, WhatsNewState } from "./whats-new";
@@ -1504,14 +1505,17 @@ ipcMain.handle("browser:annotate", async (_e, id: string, accent: unknown, dir: 
 });
 ipcMain.handle("browser:cancel-annotate", (_e, id: string) => { agentHost.cancelAnnotate(String(id)); });
 
-/** The renderer's theme accent, for the marks main draws INSIDE a driven page (Plan 25 W1). Not per
- *  browser id: it is one value for the app — one theme — and one agent host serves every window. */
-ipcMain.on("browser:set-accent", (_e, accent: string) => {
-  if (typeof accent !== "string") return;
-  agentHost.setAccent(accent);
+/** The renderer's theme accent, for the marks main draws INSIDE a driven page (Plan 25 W1) and on
+ *  Realm's own window. Not per browser id: it is one value for the app — one theme — and one agent
+ *  host serves every window. Only a window with panes may set it: the quick-chat panel's store does not
+ *  follow settings or theme changes, so its theme is only as fresh as its last show, and `pinDark`
+ *  flips its face to dark whenever the meeting assistant shows (`page-accent.ts`). */
+registerPageAccent({
+  on: (channel, fn) => ipcMain.on(channel, fn),
+  fromWindow: (sender) => senderPane(sender as WebContents) !== null,
   // The same accent for Realm's own marks: one theme, one colour for "an agent is doing this",
   // whether the thing being driven is a page or the app around it.
-  appDriveHost.setAccent(accent);
+  hosts: [agentHost, appDriveHost],
 });
 
 /** The system clipboard, READ ONLY (Plan 25 W7). A machine pane sends it to a guest, which is a

@@ -53,6 +53,19 @@ it("passes the resolved palette accent to the native browser host when available
   expect(setAccent).toHaveBeenLastCalledWith(document.documentElement.style.getPropertyValue("--accent"));
 });
 
+/* A window that has not booted holds the default theme, and the hidden quick-chat panel stays that
+   way until it is shown. THE mutant is the push without the booted gate: main would draw in the
+   default blue whenever such a window pushed last. */
+it("pushes no accent until the store has booted, then the live one", async () => {
+  const setAccent = vi.fn();
+  vi.stubGlobal("realm", { browser: { setAccent } });
+  const store = createAppStore(fakeApi());
+  render(<StoreContext.Provider value={store}><ThemeBridge /></StoreContext.Provider>);
+  expect(setAccent).not.toHaveBeenCalled();
+  await act(async () => { await store.getState().boot(); });
+  expect(setAccent).toHaveBeenLastCalledWith(document.documentElement.style.getPropertyValue("--accent"));
+});
+
 it("follows the Mac's own switch under System, where the preference never changes", async () => {
   let flip: () => void = () => {};
   const query = { matches: true, addEventListener: (_: string, fn: () => void) => { flip = fn; }, removeEventListener: () => {} };
