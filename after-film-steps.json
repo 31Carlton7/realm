@@ -1,0 +1,71 @@
+[
+  {
+    "what": "/",
+    "lit": "slash-skill-api-docs",
+    "draft": "/"
+  },
+  {
+    "what": "ArrowDown",
+    "lit": "slash-skill-changelog",
+    "draft": "/"
+  },
+  {
+    "what": "ArrowDown",
+    "lit": "slash-skill-db-migration",
+    "draft": "/"
+  },
+  {
+    "what": "ArrowDown",
+    "lit": "slash-skill-deploy-preview",
+    "draft": "/"
+  },
+  {
+    "what": "ArrowDown",
+    "lit": "slash-skill-fix-flaky-test",
+    "draft": "/"
+  },
+  {
+    "what": "ArrowDown",
+    "lit": "slash-skill-release-notes",
+    "draft": "/"
+  },
+  {
+    "what": "ArrowDown",
+    "lit": "slash-skill-review-pr",
+    "draft": "/"
+  },
+  {
+    "what": "ArrowDown",
+    "lit": "slash-skill-write-tests",
+    "draft": "/"
+  },
+  {
+    "what": "ArrowDown",
+    "lit": "slash-build",
+    "draft": "/"
+  },
+  {
+    "what": "ArrowUp",
+    "lit": "slash-skill-write-tests",
+    "draft": "/"
+  },
+  {
+    "what": "Enter on a skill",
+    "lit": null,
+    "draft": "@write-tests "
+  },
+  {
+    "what": "/diff",
+    "lit": "slash-diff",
+    "draft": "/diff"
+  },
+  {
+    "what": "Enter on /diff",
+    "lit": null,
+    "draft": ""
+  },
+  {
+    "what": "diff pane open",
+    "diff": true
+  }
+]
