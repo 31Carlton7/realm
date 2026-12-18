@@ -275,6 +275,7 @@ button.panel-title:hover { background: var(--fill-2); }
 :root:root .page-wall-host:has(> .hero-backdrop) .documents-body,
 :root:root .page-wall-host:has(> .hero-backdrop) .documents-tabs,
 :root:root .page-wall-host:has(> .hero-backdrop) .documents-head { background: var(--canvas); }
+:root:root .page-wall-host:has(> .hero-backdrop) .documents-tabs { --tab-on: var(--fill-3); }
 .pane-placeholder { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; color: var(--ink-2); }
 /* An empty page or pane (`EmptyState`): a 44 tile holding the glyph, a title of five words or fewer,
    a caption of two lines at most and one action, centred in whatever it fills. The tile is a card's

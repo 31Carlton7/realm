@@ -78,4 +78,11 @@ describe("over a wallpaper the Documents strips take the canvas, the session pan
       expect(grounds(`:root:root ${OVER_A_WALL} ${surface}`)).toEqual(grounds(`:root:root ${OVER_A_WALL} .documents-body`));
     });
   }
+
+  it("the open files' active pill is the fill step dark mode uses, not the canvas the row now stands on", () => {
+    // THE MUTANTS: the rule deleted, so light mode's `--tab-on` (the canvas) vanishes into the row;
+    // the value set to `var(--canvas)`.
+    const values = rulesFor(`:root:root ${OVER_A_WALL} .documents-tabs`).flatMap((r) => declared(r.body, "--tab-on"));
+    expect(values).toEqual(["var(--fill-3)"]);
+  });
 });
