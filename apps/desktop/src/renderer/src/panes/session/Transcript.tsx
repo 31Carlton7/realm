@@ -47,7 +47,7 @@ import { NEAR_END_PX, SETTLE_MS, applyScrollTop, markOf, recallScroll, rememberS
 import { ScrollTrack } from "./ScrollTrack";
 import { samePrompts, trackPrompts, type TrackPrompt } from "./scroll-track";
 import type { SessionSubagent } from "./session-subagents";
-import { landPrompt, reserveLandingRoom } from "./transcript-landing";
+import { landPrompt, landingInset, reserveLandingRoom } from "./transcript-landing";
 import { prefersReducedMotion } from "../../reduced-motion";
 import { TerminalHead, TerminalLines } from "./TerminalTranscript";
 
@@ -509,6 +509,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const lastLocalPrompt = useRef<UserBlock | undefined>(undefined);
   const landingTop = useRef<number | null>(null);
   const landingTarget = useRef(0);
+  // Measured once per landing: a band that changes depth mid-reply must not move the prompt.
+  const landInset = useRef(0);
   const stopLanding = useRef<(() => void) | null>(null);
   const cancelLanding = () => {
     stopLanding.current?.();
@@ -749,8 +751,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     if (!el || !tail || !key) return null;
     const row = colRef.current?.querySelector<HTMLElement>(`[data-prompt="${key}"]`);
     if (!row) return null;
+    el.setAttribute("data-landing", "");
+    if (!landInset.current) landInset.current = landingInset(el);
     const previous = landingTarget.current;
-    landingTarget.current = reserveLandingRoom(el, tail, row);
+    landingTarget.current = reserveLandingRoom(el, tail, row, landInset.current);
     const shift = landingTarget.current - previous;
     if (shift && landingTop.current !== null) writeLanding(el, landingTop.current + shift);
     return row;
@@ -758,6 +762,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const clearLandingRoom = () => {
     cancelLanding();
     landedPrompt.current = undefined;
+    landInset.current = 0;
     ref.current?.removeAttribute("data-landing");
     tailRef.current?.style.removeProperty("height");
   };
@@ -799,6 +804,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     if (fresh) cancelLanding();
     landedPrompt.current = landing.key;
     el.setAttribute("data-landing", "");
+    if (fresh || !landInset.current) landInset.current = landingInset(el);
     const row = colRef.current?.querySelector<HTMLElement>(`[data-prompt="${landing.key}"]`);
     if (!row) return;
     row.setAttribute("data-land", "");
@@ -822,9 +828,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     // Coming back to a reader who had scrolled up: put them where they were, and raise NO pill —
     // nothing arrived, the pane was simply rebuilt around the same log.
     if (landedPrompt.current) {
-      const row = syncLandingRoom();
-      if (row) el?.setAttribute("data-landing", "");
-      else if (!landing && restore.current === null) {
+      if (!syncLandingRoom() && !landing && restore.current === null) {
         clearLandingRoom();
         if (el) pin(markOf(el));
       }
