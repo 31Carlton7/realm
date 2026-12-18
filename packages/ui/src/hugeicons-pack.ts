@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 /** The Hugeicons Pro pack. It is an optional dependency: pnpm installs it where the registry token is
  *  set and skips it everywhere else (docs/dev/hugeicons.md). */
@@ -19,10 +20,17 @@ export function hasHugeiconsPro(pack = HUGEICONS_PRO): boolean {
   }
 }
 
-/** For a Vite config's `resolve.alias`: each `#hugeicons…` import is its Pro pack where that is
- *  installed. With no alias, the import is this package's own file through its `imports`: `#hugeicons`
- *  is `hugeicons.ts`, the free pack, and both solid imports are `hugeicons-solid.ts`. */
+/** For a Vite config's `resolve.alias`: `#hugeicons` is the Pro pack where that is installed, and both
+ *  solid imports are `hugeicons-solid-pro.js`, the tile glyphs out of the two Pro solid packs, where both
+ *  are. With no alias, the import is this package's own file through its `imports`: `#hugeicons` is
+ *  `hugeicons.ts`, the free pack, and both solid imports are `hugeicons-solid.ts`. */
 export function hugeiconsAlias(): Record<string, string> {
-  const packs = { "#hugeicons": HUGEICONS_PRO, "#hugeicons-solid": HUGEICONS_PRO_SOLID, "#hugeicons-solid-v4": HUGEICONS_PRO_SOLID_V4 };
-  return Object.fromEntries(Object.entries(packs).filter(([, pack]) => hasHugeiconsPro(pack)));
+  const alias: Record<string, string> = {};
+  if (hasHugeiconsPro()) alias["#hugeicons"] = HUGEICONS_PRO;
+  if (hasHugeiconsPro(HUGEICONS_PRO_SOLID) && hasHugeiconsPro(HUGEICONS_PRO_SOLID_V4)) {
+    const solid = fileURLToPath(new URL("./hugeicons-solid-pro.js", import.meta.url));
+    alias["#hugeicons-solid"] = solid;
+    alias["#hugeicons-solid-v4"] = solid;
+  }
+  return alias;
 }

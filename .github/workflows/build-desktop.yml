@@ -193,8 +193,12 @@ jobs:
           apps/desktop/src/renderer/src/platform.test.ts
           apps/desktop/src/renderer/src/platform-gates.test.ts
 
+      # Node sizes its heap from the machine: about 4 GB on the 16 GB Linux and Windows runners, about
+      # 2 GB on the 7 GB Mac one, and the renderer build's rollup pass holds about 1.9 GB at its peak.
       - name: Build
         run: pnpm build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Package (unsigned)
         if: env.INSTALLERS == 'true'
