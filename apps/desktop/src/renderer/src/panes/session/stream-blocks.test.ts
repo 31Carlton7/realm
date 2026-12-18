@@ -39,6 +39,10 @@ describe("streaming Markdown by block", () => {
     streamAndCompare("- one\n\n- two\n\n    code\n\n    more code\n\ndone\n\n- three", 3, (s) => renderMarkdown(s));
   });
 
+  it("keeps a loose ordered list whole while the next item's number arrives a digit at a time", () => {
+    streamAndCompare("1. one\n\n2. two\n\n10. ten\n\nafter", 1, (s) => renderMarkdown(s));
+  });
+
   it("starts over when the text no longer extends what it rendered", () => {
     const render = (s: string) => renderMarkdown(s);
     const first = renderStreaming("Hello\n\nworld", render, "k", null);
