@@ -43,6 +43,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { buildFixture } from "../../server/scripts/fixtures/code-review-fixture.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9341), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8907);
@@ -251,10 +252,7 @@ async function boot(env, label) {
   await c.send("Runtime.enable"); await c.send("Page.enable");
   await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 860, deviceScaleFactor: 2, mobile: false });
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 40000, "onboarding");
-  await evalIn(c, `(() => { const i = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Live'); i.dispatchEvent(new Event('input', { bubbles: true }));
-    i.closest('form').requestSubmit(); return true; })()`);
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
   await until(() => evalIn(c, `!!document.querySelector('.composer button[aria-label="Model"]')`), 40000, "composer");
   await keyWindow(c);
   const api = rpc(SERVER_PORT, await daemonToken(home));
