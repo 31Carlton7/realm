@@ -4325,8 +4325,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       if (gone.length > 0) {
         for (const id of gone) { pendingDeltas.delete(id); tails.delete(id); }
         const rest = { ...get().transcripts };
-        for (const id of gone) delete rest[id];
-        set({ transcripts: rest });
+        // The "new since you were here" rule goes with the transcript it was drawn in: the next open
+        // places it again from the read mark as it is then, as a first open does.
+        const marks = { ...get().newSinceSeq };
+        for (const id of gone) { delete rest[id]; delete marks[id]; }
+        set({ transcripts: rest, newSinceSeq: marks });
       }
       const due = retention.nextDueIn(Date.now());
       if (due !== null) sweepTimer = setTimeout(sweepTranscripts, due + 50);
