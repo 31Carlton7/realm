@@ -46,6 +46,12 @@ export const SubagentToolLedger = createContext(false);
 export type ToolOpenMemory = { open: Map<string, boolean>; ids: () => readonly string[] };
 export const ToolOpenMemoryContext = createContext<ToolOpenMemory | null>(null);
 
+/** The tool rows a transcript has drawn, by step key. A row mounts again whenever it scrolls back into
+ *  a long run's window, find draws the whole run, a run folds and opens, or a sub-agent's card comes
+ *  back: each is a return, not an arrival, and plays no entrance. One set for the transcript, so it
+ *  outlives every one of those remounts; a group rendered outside a transcript keeps its own. */
+export const DrawnToolSteps = createContext<Set<string> | null>(null);
+
 /**
  * The file a call read or changed, named the way the turn's edit card and the prose name it: the
  * directory dimmed and the name bright. One shape for Claude's `Edit`, Codex's `apply_patch` and an
@@ -420,8 +426,9 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
  *  mounts a row again each time it scrolls back into the window, or when find draws the whole run, and
  *  that is a return. Decided once per mount, so `enter` never changes under the memoized card while it
  *  animates. */
-function StepCard({ step, sessionStatus, drawn }: { step: ToolStep; sessionStatus: SessionStatus; drawn: Set<string> }) {
-  const [enter] = useState(() => step.enter && !drawn.has(step.key));
+function StepCard({ step, sessionStatus, drawn, quiet = false }: { step: ToolStep; sessionStatus: SessionStatus; drawn: Set<string>; quiet?: boolean }) {
+  // `quiet`: find drew the whole run at once to search it, so a row it brings is a return too.
+  const [enter] = useState(() => step.enter && !quiet && !drawn.has(step.key));
   useEffect(() => { drawn.add(step.key); }, [drawn, step.key]);
   return <ToolCard block={step.block} sessionStatus={sessionStatus} enter={enter} nested={step.nested} />;
 }
@@ -435,10 +442,10 @@ function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessi
   stepsRef.current = steps;
   const memory = useRef<ToolOpenMemory | null>(null);
   memory.current ??= { open: new Map(), ids: () => stepsRef.current.map((s) => s.block.toolUseId) };
-  /* The rows this run has drawn, kept here because ToolSteps stays mounted while the window and find's
-     full list take turns below it: a row mounted again by either is a return, not an arrival. */
+  const shared = useContext(DrawnToolSteps);
+  const own = useRef<Set<string> | null>(null);
   const drawn = useRef<Set<string> | null>(null);
-  drawn.current ??= new Set();
+  drawn.current = shared ?? (own.current ??= new Set());
   const long = steps.length >= STEPS_WINDOW_MIN;
   const finding = useFinding(listRef, long);
   return (
@@ -447,7 +454,7 @@ function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessi
         ? <StepWindow steps={steps} sessionStatus={sessionStatus} listRef={listRef} drawn={drawn.current} />
         : (
           <div className="tool-group-steps" ref={listRef}>
-            {steps.map((s) => <StepCard key={s.key} step={s} sessionStatus={sessionStatus} drawn={drawn.current!} />)}
+            {steps.map((s) => <StepCard key={s.key} step={s} sessionStatus={sessionStatus} drawn={drawn.current!} quiet={finding} />)}
           </div>
         )}
     </ToolOpenMemoryContext.Provider>

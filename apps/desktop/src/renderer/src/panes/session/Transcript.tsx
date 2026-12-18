@@ -20,7 +20,7 @@ import { TerminalPermission, inlineChoices } from "./TerminalPermission";
 import { PlanCard } from "./PlanCard";
 import { AnsweredQuestion } from "./QuestionCard";
 import { ToolChanges } from "./rich/ToolViews";
-import { ToolCard, ToolCwd, ToolGroup, ToolWaiting, SubagentToolLedger } from "./ToolCard";
+import { DrawnToolSteps, ToolCard, ToolCwd, ToolGroup, ToolWaiting, SubagentToolLedger } from "./ToolCard";
 import { isDelegationLine, LeadSessionContext } from "./DelegationLine";
 import { DelegationGroupCard, delegationGroupSize } from "./DelegationGroupCard";
 import { DelegationWaitInline, DelegationWaitTray } from "./DelegationWaitTray";
@@ -649,6 +649,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const drawnFrom = useRef(startKey);
   const quiet = startKey < drawnFrom.current ? transcript.blocks.slice(start, drawnFrom.current - base).map((b, j) => blockKey(b, startKey + j)) : undefined;
   drawnFrom.current = Math.min(drawnFrom.current, startKey);
+  // The tool rows this transcript has drawn, for every run in it (DrawnToolSteps says why).
+  const drawnToolSteps = useRef(new Set<string>());
   const isEntering = useEnterTracker([
     ...shown.map((b, j) => blockKey(b, startKey + j)),
     ...permissions.map((p) => permKey(p.requestId)),
@@ -957,6 +959,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         <LeadSessionContext.Provider value={sessionId}>
         <div className="transcript-col" ref={colRef}>
         <ToolCwd.Provider value={cwd}>
+        <DrawnToolSteps.Provider value={drawnToolSteps.current}>
         <ToolChanges.Provider value={onOpenChanges ?? null}>
         <ToolWaiting.Provider value={waiting}>
         <TeammateCallsContext.Provider value={teammateCalls}>
@@ -1235,6 +1238,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>
         </ToolChanges.Provider>
+        </DrawnToolSteps.Provider>
         </ToolCwd.Provider>
         </div>
         </LeadSessionContext.Provider>

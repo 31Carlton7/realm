@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, within, act } from "@testing-library/react";
-import { ToolCard, ToolCwd, ToolGroup, RESULT_CLAMP } from "./ToolCard";
+import { DrawnToolSteps, ToolCard, ToolCwd, ToolGroup, RESULT_CLAMP } from "./ToolCard";
 import { editStat, failureReason, mcpParts, statedExit, toolIcon, toolVerb } from "./tool-summary";
 import * as summaryModule from "./tool-summary";
 import { GROUP_MIN, formatCallDuration, formatDuration, formatToolRun, groupTranscript, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "./tool-group";
@@ -994,6 +994,24 @@ describe("a long run's rows and their entrance", () => {
     expect(entering()).toBe(0);
     await act(async () => { wrap.removeAttribute("data-finding"); await Promise.resolve(); });
     expect(entering()).toBe(0);
+  });
+
+  /* The transcript keeps one set, so a run that mounts again whole (a fold, a sub-agent card coming
+     back into the window) brings its rows back without their entrance. MUTANT: a set per group. */
+  it("plays no entrance when a run mounts again under the same transcript", () => {
+    const drawn = new Set<string>();
+    const live = Array.from({ length: 3 }, (_, i) => tool(`n${i}`, "Read", { file_path: `/n${i}.ts` }, i)).map((b) => ({ key: b.toolUseId, block: b, enter: true, nested: [] }));
+    const group = () => <DrawnToolSteps.Provider value={drawn}><div className="transcript-wrap"><ToolGroup steps={live} sessionStatus="running" /></div></DrawnToolSteps.Provider>;
+    const first = render(group());
+    const open = first.container.querySelector<HTMLElement>("[aria-expanded='false']");
+    if (open) fireEvent.click(open);
+    expect(first.container.querySelectorAll(".tool-group-steps [data-enter]").length).toBe(3);
+    first.unmount();
+    const again = render(group());
+    const reopen = again.container.querySelector<HTMLElement>("[aria-expanded='false']");
+    if (reopen) fireEvent.click(reopen);
+    expect(again.container.querySelectorAll(".tool-group-steps [data-tool-use-id]").length).toBe(3);
+    expect(again.container.querySelectorAll(".tool-group-steps [data-enter]").length).toBe(0);
   });
 });
 
