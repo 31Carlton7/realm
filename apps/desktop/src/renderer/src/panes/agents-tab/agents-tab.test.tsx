@@ -213,6 +213,17 @@ describe("the list of a session's sub-agents", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: /^Sub-agent:/ })).toBeNull());
     expect(await card(/^Write the migration\./)).toBeInTheDocument();
   });
+
+  it("says when the lead stands on a wallpaper, so a sub-agent open in it takes the canvas the wall is laid on (12-18)", async () => {
+    // THE MUTANT: the mark dropped, or set whatever the background, so the tab under an open sub-agent
+    // shows the desktop beside a wall, or paints the canvas beside a see-through session.
+    const { store, container } = await mount();
+    const tab = container.querySelector(".subagents")!;
+    store.setState({ background: "rain-boulevard" });
+    await waitFor(() => expect(tab).toHaveAttribute("data-over-wall"));
+    store.setState({ background: "off" });
+    await waitFor(() => expect(tab).not.toHaveAttribute("data-over-wall"));
+  });
 });
 
 describe("the lead's own harness sub-agents", () => {

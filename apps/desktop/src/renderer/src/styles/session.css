@@ -781,8 +781,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    at a wide pane left the composer and the empty state in a column short of the pane's right edge. */
 .subagents { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--canvas); }
 /* One sub-agent opened in the tab stands on the session's ground (the owner, 12-06), so the tab under
-   it paints nothing either. */
-.subagents:has(> .subagent-view) { background: none; }
+   it paints nothing either. Over a wallpaper the session's ground is the canvas its wall is laid on,
+   which the panes' sheet is not at a see-through pane, so there the tab keeps the canvas (12-18). */
+.subagents:not([data-over-wall]):has(> .subagent-view) { background: none; }
 /* A list's band, not the transcript's 68px: Show older is the list's last line, and that depth drew it
    as disabled text. The scroll padding brings it into view at the end, where no band is drawn. */
 .subagents-scroll { flex: 1; position: relative; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;

@@ -343,6 +343,11 @@ Rules:
   the panel strip's colour, the title row's: they belong to the page, not the strip above. The active
   file's pill there is the fill step dark mode uses, since in light mode the canvas it otherwise paints
   is the row's own colour.
+  The same holds for the sub-agent viewer: over a wallpaper the session's ground is the canvas its wall
+  is laid on, not the panes' sheet, so the Agents tab keeps the canvas under an open sub-agent, beside
+  the session or as a pane of its own. Painting nothing there showed the desktop through it at a
+  see-through pane (the owner, 12-18). "Paint nothing" is right only where the session itself shows
+  the sheet.
   The viewer's prompter stays solid on that ground, as the quick chat's does: nothing of the window
   shows through a field.
   `session-ground.test.ts` and `session-ground-live.mjs` hold them to it. Where the rest of this section describes
