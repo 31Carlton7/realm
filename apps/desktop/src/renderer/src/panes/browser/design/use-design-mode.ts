@@ -12,7 +12,7 @@ export interface DesignSelection { sessionId: string; element: DesignElement; pi
 /** One inspector edit kept for the change request: what the field read before, and what it says now. */
 export interface DesignChange { label: string; from: string; to: string; edits: DesignEdit[] }
 
-/** The accent as the window shows it now, for the marks on the page: read at each pick rather than left to the copy main keeps, which trails a theme change. */
+/** The accent as the window shows it now, for the marks on the page: the same read `ThemeBridge` makes, taken at each pick. */
 function readAccent(): string | undefined {
   return getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || undefined;
 }
