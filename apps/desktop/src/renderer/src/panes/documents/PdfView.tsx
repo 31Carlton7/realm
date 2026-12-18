@@ -13,7 +13,8 @@ import {
 } from "./pdf-layout";
 import { findInPage, findLabel, type PdfHit } from "./pdf-find";
 import { canOpenInPreview, openInPreview } from "./shown-file";
-import { PdfOpenError, openPdf, type PdfDocument, type PdfLink, type PdfTextLayer } from "./pdf-source";
+import { PdfOpenError, openPdf, type PdfDocument, type PdfLink, type PdfSource, type PdfTextLayer } from "./pdf-source";
+import { isOutsideTab } from "./home-model";
 import { prefersReducedMotion } from "../../reduced-motion";
 
 /** How long a zoom has to hold still before the pages are drawn again at the new scale. Until then
@@ -71,9 +72,25 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   const [doc, setDoc] = useState<PdfDocument | null>(null);
   const [sizes, setSizes] = useState<PageSize[]>([]);
   const [error, setError] = useState<PdfOpenError | null>(null);
+  /* A file outside the space's folder is read off disk: the preview server serves only that folder. */
+  const [outside, setOutside] = useState<PdfSource | null>(null);
   useEffect(() => {
-    if (!url) return;
-    const job = openPdf(url);
+    if (!isOutsideTab(path)) return;
+    const files = window.realm?.files;
+    const readRange = files?.readRange;
+    if (!files || !readRange) return;
+    let live = true;
+    void files.stat(path).catch(() => null).then((st) => {
+      if (!live) return;
+      if (st) setOutside({ length: st.size, read: (start, length) => readRange(path, start, length) });
+      else setError(new PdfOpenError("missing", "the file is not on disk"));
+    });
+    return () => { live = false; };
+  }, [path, version]);
+  const source = isOutsideTab(path) ? outside : url;
+  useEffect(() => {
+    if (!source) return;
+    const job = openPdf(source);
     let live = true;
     let opened: PdfDocument | null = null;
     job.promise.then(async (d) => {
@@ -96,7 +113,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
       setDoc((prev) => { prev?.destroy(); return null; });
     });
     return () => { live = false; if (!opened) job.cancel(); };
-  }, [url]);
+  }, [source]);
   // The last document goes with the pane.
   const docRef = useRef(doc);
   docRef.current = doc;
