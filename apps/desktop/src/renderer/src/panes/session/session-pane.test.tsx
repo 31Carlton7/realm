@@ -874,6 +874,7 @@ describe("the prompter's / commands", () => {
     fireEvent.keyDown(box(), { key: "ArrowDown" });
     fireEvent.keyDown(box(), { key: "ArrowDown" });
     expect(lit()).toBe("slash-build");
+    expect(screen.getByRole("option", { selected: true })).toHaveAttribute("id", "slash-build");
     fireEvent.keyDown(box(), { key: "ArrowUp" });
     expect(lit()).toBe("slash-skill-notes");
     fireEvent.keyDown(box(), { key: "Enter" });
