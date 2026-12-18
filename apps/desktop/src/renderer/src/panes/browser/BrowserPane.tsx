@@ -539,9 +539,18 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     let created = false;
     const flags = { dragging: false, settled: false, hasUrl: false, ready: false, failed: false };
 
+    /* The side panel this pane is in, if it is: sliding away or back, the column's width runs a
+       transition while the pane holds its own width, so the pane moves without resizing and no
+       observer hears it (PaneHost's `data-panel-move`). */
+    const column = el.closest(".view-panel");
     const sync = () => {
       if (!created || disposed) return;
-      const r = el.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      // Held at its width on a moving edge: whole pixels, so the page is not laid out again a pixel
+      // narrower on every other frame.
+      const r = el.closest(".panehost[data-panel-move]")
+        ? DOMRect.fromRect({ x: Math.round(box.x), y: box.y, width: Math.round(box.width), height: box.height })
+        : box;
       const hidden = overlayRef.current || coveredRef.current;
       // DevTools, when docked: a second view beside the page, shown and hidden by the page's own
       // verdicts but for the page's load — DevTools have something to show while a page is on its way.
@@ -600,6 +609,15 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
 
     const ro = new ResizeObserver(schedule);
     ro.observe(el);
+    // Every frame for as long as the column's width is moving, read off its running transitions: a
+    // reversal cancels one and starts another, in an order not worth depending on.
+    let follow = 0;
+    const widthMoving = () => !!column?.getAnimations().some((a) => (a as CSSTransition).transitionProperty === "width");
+    const frame = () => { follow = 0; sync(); if (widthMoving()) follow = requestAnimationFrame(frame); };
+    const onColumnRun = (e: Event) => {
+      if (e.target === column && (e as TransitionEvent).propertyName === "width" && !follow) follow = requestAnimationFrame(frame);
+    };
+    column?.addEventListener("transitionrun", onColumnRun);
 
     // The pane-slot enter animation (rl-settle) is moving the placeholder for the first ~150ms;
     // the view appears once the layout has actually settled, not mid-tween.
@@ -640,6 +658,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       disposed = true;
       offState();
       ro.disconnect();
+      column?.removeEventListener("transitionrun", onColumnRun);
+      cancelAnimationFrame(follow);
       syncRef.current = null;
       resettleRef.current = null;
       slot?.removeEventListener("animationend", schedule);

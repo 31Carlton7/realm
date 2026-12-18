@@ -127,6 +127,26 @@ export function topRightLeaf(n: Layout, sidesHidden = false): LayoutLeaf | null 
   return null;
 }
 
+/** The side panel putting itself away or coming back: which way, the width its content is held at
+ *  while the column slides, and — opening — whether the column has been drawn at nothing yet. */
+type PanelMove = { dir: "open" | "close"; w: number; armed: boolean };
+/** What a render saw of the panel, to tell a move from the frame before. */
+type PanelSeen = { kind: PanelPlace["kind"]; id: string | undefined; away: boolean };
+
+/**
+ * Whether this render puts the panel away or brings it back, sliding: only the same panel going
+ * between beside and away with the session where it was. A space switch, another panel, aside, full,
+ * the session's own toggle and the first render are cuts. A move that reverses another keeps the
+ * width its content was held at, so the content never reflows mid-flight.
+ */
+function nextPanelMove(prev: PanelSeen & { move: PanelMove | null }, cur: PanelSeen, rest: number): PanelMove | null {
+  if (prev.id === undefined || prev.id !== cur.id || prev.away !== cur.away) return null;
+  const w = prev.move?.w ?? rest;
+  if (prev.kind === "beside" && cur.kind === "away") return { dir: "close", w, armed: true };
+  if (prev.kind === "away" && cur.kind === "beside") return { dir: "open", w, armed: false };
+  return null;
+}
+
 /** The panel when the layout is in the view's shape: the second child of a row at the root. */
 function rootPanelOf(l: Layout): LayoutLeaf | null {
   if (l.type !== "split" || l.dir !== "row" || l.children.length !== 2) return null;
@@ -235,8 +255,8 @@ export function PaneHost(p: PaneHostProps) {
   // only pane that has to leave room for them — a fact about where a pane IS, which CSS cannot ask.
   const firstLeafId = firstLeaf(shownMain ?? panel!).id;
   // …and the one at its top right, which leaves room for the side panel's toggle the same way: the
-  // panel's own bar while it is drawn, else the main panes' top right.
-  const topRightId = panelDrawn ? panel!.id : shownMain ? topRightLeaf(shownMain, true)?.id : undefined;
+  // panel's own bar while it is drawn, else the main panes' top right (`topRight`, below).
+  const mainTopRightId = shownMain ? topRightLeaf(shownMain, true)?.id : undefined;
   const mainCount = primaryLeaves(main).length;
   /* A pane alone in the main panes' place looks the same focused and unfocused, so its bar takes no
      focus toggle — a control whose entire effect is invisible is the dead chrome the pane bar bans.
@@ -264,6 +284,37 @@ export function PaneHost(p: PaneHostProps) {
   const roomWidth = room?.width ?? 0;
   const need = shownMain ? minRoomOf(shownMain).width : 0;
   const sessionAway = !!p.sessionHidden && place.kind === "beside";
+  /* The panel put away or brought back slides, on the session toggle's box and curve: the column
+     narrows to nothing or widens from it, and its content rides the moving edge at the width it has at
+     rest (`--panel-w`). Decided while rendering, as the sidebar's cut is (App.tsx): the toggle's own
+     commit has to keep the column drawn, or it is display:none before anything could slide it. */
+  const restWidth = useRef(0);
+  const seen: PanelSeen = { kind: place.kind, id: panel?.id, away: sessionAway };
+  const [slide, setSlide] = useState<PanelSeen & { move: PanelMove | null }>({ ...seen, move: null });
+  let move = slide.move;
+  if (slide.kind !== seen.kind || slide.id !== seen.id || slide.away !== seen.away) {
+    const rest = place.kind === "beside" && place.width > 0 ? place.width : restWidth.current || clampPanelShare(p.panelShare) * roomWidth;
+    move = nextPanelMove(slide, seen, Math.round(rest));
+    setSlide({ ...seen, move });
+  }
+  useLayoutEffect(() => {
+    const el = column.current;
+    if (!move || !el) return;
+    const end = () => setSlide((s) => (s.move === move ? { ...s, move: null } : s));
+    // With motion reduced the column has no transition, so there is no end to wait for.
+    if (!(parseFloat(getComputedStyle(el).transitionDuration) > 0)) { end(); return; }
+    if (!move.armed) {
+      // Opening, the column is drawn at nothing first, so the width it opens to is a change to run.
+      void el.offsetWidth;
+      setSlide((s) => (s.move === move ? { ...s, move: { ...move, armed: true } } : s));
+      return;
+    }
+    const timer = setTimeout(end, SESSION_BACK_MS);
+    return () => clearTimeout(timer);
+  }, [move]);
+  // Its bar keeps the window's top right until it has gone, while the main panes' bar makes room
+  // from the first frame, so its title moves with the edge.
+  const topRight = new Set(panelDrawn ? [panel!.id] : move?.dir === "close" ? [panel!.id, mainTopRightId] : [mainTopRightId]);
   // The main panes' width while they are in view, kept for the slide out: their content holds it, so
   // the column narrows over a picture that does not reflow.
   const mainBox = useRef<HTMLDivElement>(null);
@@ -286,26 +337,34 @@ export function PaneHost(p: PaneHostProps) {
   useLayoutEffect(() => {
     // Not on the render that brings the column back: its box has no width yet, and the hold needs the old one.
     if (!sessionHeld && mainBox.current && mainBox.current.offsetWidth > 0) mainWidth.current = mainBox.current.offsetWidth;
+    if (place.kind === "beside" && !move && !sessionHeld && column.current) restWidth.current = column.current.offsetWidth;
   });
-  const panelStyle = place.kind === "beside" && !sessionAway
+  const besideStyle: CSSProperties | undefined = place.kind === "beside" && !sessionAway
     ? (place.width > 0 ? { width: place.width } : { width: `${clampPanelShare(p.panelShare) * 100}%` })
     : undefined;
+  const panelStyle = move
+    ? { ...(move.dir === "open" && move.armed ? besideStyle : { width: 0 }), "--panel-w": `${move.w}px` } as CSSProperties
+    : besideStyle;
   return (
     <OwnerCueContext.Provider value={cue}>
-      <div className="panehost" ref={host} data-zoomed={zoomed ? true : undefined} data-panel={panel ? place.kind : undefined} data-session-away={sessionAway || undefined} data-session-back={sessionBack || undefined} inert={p.covered || undefined}>
+      <div className="panehost" ref={host} data-zoomed={zoomed ? true : undefined} data-panel={panel ? place.kind : undefined} data-session-away={sessionAway || undefined} data-session-back={sessionBack || undefined} data-panel-move={move?.dir} inert={p.covered || undefined}>
         {shownMain && (
           <div key="main" ref={mainBox} className="view-main" inert={sessionAway || undefined}
             style={sessionHeld && mainWidth.current > 0 ? { "--session-w": `${mainWidth.current}px` } as CSSProperties : undefined}>
             {renderNode(shownMain)}
           </div>
         )}
-        {panel && place.kind === "beside" && !sessionAway && (
-          <PanelEdge key="edge" width={place.width} roomWidth={roomWidth} need={need} column={column} onResize={p.onResizePanel ?? (() => {})} />
+        {panel && (place.kind === "beside" || move) && !sessionAway && (
+          <PanelEdge key="edge" width={place.kind === "beside" ? place.width : 0} roomWidth={roomWidth} need={need} column={column} onResize={p.onResizePanel ?? (() => {})} />
         )}
         {panel && (
           <div key="panel" id="side-panel" ref={column} className="view-panel" data-full={place.kind === "full" || undefined}
-            hidden={!panelDrawn || undefined} style={panelStyle}
-            onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === "width") setSessionBack(false); }}>
+            hidden={(!panelDrawn && !move) || undefined} inert={move?.dir === "close" || undefined} style={panelStyle}
+            onTransitionEnd={(e) => {
+              if (e.target !== e.currentTarget || e.propertyName !== "width") return;
+              setSessionBack(false);
+              setSlide((s) => (s.move ? { ...s, move: null } : s));
+            }}>
             {renderNode(panel)}
             {sessionAway && p.sessionPill}
           </div>
@@ -330,12 +389,12 @@ export function PaneHost(p: PaneHostProps) {
       const tabs = n.tabs ? n.tabs.map((id) => byId.get(id)).filter((t): t is Item => !!t) : undefined;
       const isPanel = n.id === panel?.id;
       // Shown: a tab of a panel that is not drawn is mounted (its view kept) and not visible.
-      const live = !isPanel || panelDrawn;
+      const live = !isPanel || panelDrawn || !!move;
       const refusal = !n.tabs && p.splitRefusal ? (dir: "row" | "col") => p.splitRefusal!(n.id, dir) : undefined;
       return (
         <div className="panel" data-leaf-id={n.id} data-item={n.itemId ?? undefined} data-focused={n.id === p.focusedLeafId || undefined}
           data-tabbed={tabs ? true : undefined} data-window-top={top || undefined}
-          data-first-leaf={n.id === firstLeafId || undefined} data-top-right={n.id === topRightId || undefined}
+          data-first-leaf={n.id === firstLeafId || undefined} data-top-right={topRight.has(n.id) || undefined}
           data-owner-active={!n.tabs && n.itemId !== null && n.itemId === activeOwner ? true : undefined}
           data-empty={!item || undefined}
           onPointerDownCapture={(e) => {
