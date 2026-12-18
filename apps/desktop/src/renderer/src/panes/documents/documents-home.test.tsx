@@ -211,12 +211,21 @@ describe("the documents home", () => {
   it("opens a file the pane cannot reach in the media viewer, which does not offer the pane", async () => {
     // A download the user attached: outside the checkout, so no tab could hold it. THE MUTANT: open
     // it as a tab anyway — the server refuses the path and the click ends in an error.
-    const { api } = await mount({ artifacts: [art("a3", "lead", "/Users/ada/Downloads/brief.pdf", 200, { kind: "upload" })] });
+    const { api } = await mount({ artifacts: [art("a3", "lead", "/Users/ada/Downloads/brief.docx", 200, { kind: "upload" })] });
     await screen.findByRole("region", { name: "This session" });
-    fireEvent.click(rowFor("brief.pdf"));
-    expect(await screen.findByRole("dialog", { name: "brief.pdf" })).toBeTruthy();
+    fireEvent.click(rowFor("brief.docx"));
+    expect(await screen.findByRole("dialog", { name: "brief.docx" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open in the documents pane" })).toBeNull();
     expect(api.calls.some((c) => c.startsWith("readDocument:"))).toBe(false);
+  });
+
+  it("opens a PDF from outside the space in the pane's PDF reader, not the media viewer (#1182)", async () => {
+    // THE MUTANT: an outside PDF back to the viewer — a still of its first page instead of the reader.
+    await mount({ artifacts: [art("a3", "lead", "/Users/ada/Downloads/brief.pdf", 200, { kind: "upload" })] });
+    await screen.findByRole("region", { name: "This session" });
+    fireEvent.click(rowFor("brief.pdf"));
+    expect(await screen.findByRole("tab", { name: /^brief/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens a markdown file the session wrote OUTSIDE the space in the pane, rendered and read-only", async () => {

@@ -75,9 +75,17 @@ export class PdfOpenError extends Error {
  *  past this cap the bitmap is drawn smaller and stretched, which reads fine while zoomed that far. */
 const MAX_CANVAS_PIXELS = 4096 * 4096 * 2;
 
-export function openPdf(url: string): { promise: Promise<PdfDocument>; cancel: () => void } {
+/** Where a PDF's bytes come from: the preview server's URL for a file in the pane's folder, or reads off
+ *  disk for one anywhere else, which that server cannot reach. */
+export type PdfSource = string | { length: number; read: (start: number, length: number) => Promise<Uint8Array | null> };
+
+export function openPdf(source: PdfSource): { promise: Promise<PdfDocument>; cancel: () => void } {
+  const { promise, resolve, reject } = Promise.withResolvers<PdfDocument>();
   const task: PDFDocumentLoadingTask = getDocument({
-    url,
+    ...(typeof source === "string" ? { url: source } : {
+      range: new ReadTransport(source.length, source.read, () => { reject(new PdfOpenError("missing", "the file could not be read")); void task.destroy(); }),
+      rangeChunkSize: RANGE_CHUNK, disableStream: true,
+    }),
     cMapUrl: assets("cmaps"), cMapPacked: true,
     standardFontDataUrl: assets("standard_fonts"),
     wasmUrl: assets("wasm"), iccUrl: assets("iccs"),
@@ -86,7 +94,6 @@ export function openPdf(url: string): { promise: Promise<PdfDocument>; cancel: (
     // own JavaScript runs only in a scripting sandbox Realm never creates. XFA forms stay undrawn.
     enableXfa: false,
   });
-  const { promise, resolve, reject } = Promise.withResolvers<PdfDocument>();
   // A password-protected file asks; Realm has no field to answer with, so the ask ends the load.
   task.onPassword = () => { reject(new PdfOpenError("password", "password-protected")); void task.destroy(); };
   task.promise.then((doc) => resolve(wrap(doc)), (e: unknown) => reject(openError(e)));
