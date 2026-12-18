@@ -37,6 +37,12 @@ const COPIED_MS = 1400;
  *  by the transcript; absent — a card drawn somewhere with no session — the path is said whole. */
 export const ToolCwd = createContext<string | null>(null);
 export const SubagentToolLedger = createContext(false);
+/** Which cards of a long run the reader opened, kept by the run rather than by each card. A drawn
+ *  window of a long run (ToolSteps) unmounts the rows scrolled out of it, and a card's own state would
+ *  forget it was open; this outlives the card. `ids` is every call in the run, so ⌥-click can open or
+ *  close the rows that are not drawn as well as the ones that are. */
+export type ToolOpenMemory = { open: Map<string, boolean>; ids: () => readonly string[] };
+export const ToolOpenMemoryContext = createContext<ToolOpenMemory | null>(null);
 
 /**
  * The file a call read or changed, named the way the turn's edit card and the prose name it: the
@@ -142,8 +148,10 @@ function RawWells({ block }: { block: ToolBlock }) {
  *
  * Returns `next` so the caller's own state moves whether or not the modifier was held.
  */
-function expand(e: ReactMouseEvent<HTMLButtonElement>, next: boolean): boolean {
+function expand(e: ReactMouseEvent<HTMLButtonElement>, next: boolean, memory: ToolOpenMemory | null): boolean {
   if (!e.altKey) return next;
+  // The rows of a long run that are not drawn take the choice too, when they are drawn again.
+  if (memory) for (const id of memory.ids()) memory.open.set(id, next);
   const self = e.currentTarget;
   for (const row of self.closest(".transcript-col")?.querySelectorAll<HTMLButtonElement>(".tool-row") ?? [])
     if (row !== self && (row.getAttribute("aria-expanded") === "true") !== next) row.click();
@@ -216,7 +224,9 @@ function ToolObject({ block, summary, title }: { block: ToolBlock; summary: stri
 }
 
 const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = false, nested, waiting }: ToolCardProps & { waiting: boolean }) {
-  const [open, setOpen] = useState(false);
+  const memory = useContext(ToolOpenMemoryContext);
+  const [open, setOpenState] = useState(() => memory?.open.get(block.toolUseId) ?? false);
+  const setOpen = (next: boolean) => { memory?.open.set(block.toolUseId, next); setOpenState(next); };
   const everOpened = useRef(false);
   everOpened.current ||= open;
   const live = sessionStatus === "running" || sessionStatus === "waiting_permission";
@@ -254,7 +264,7 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
     <div className="tool-card" data-tool-use-id={block.toolUseId}
       data-state={state} data-open={open || undefined} data-enter={enter || undefined}>
       <button className="tool-row" aria-expanded={open} aria-label={`${block.name} tool call`} title={block.name}
-        onClick={(e) => setOpen(expand(e, !open))}>
+        onClick={(e) => setOpen(expand(e, !open, memory))}>
         {/* The lead slot: what KIND of act this was, in the ink of a quiet line; red once it failed. A
             settled call wears no tick: thirty identical ticks carry nothing. Running is the Orbit at
             the row's end, and only a call waiting on the person trades its glyph for the question. */}
