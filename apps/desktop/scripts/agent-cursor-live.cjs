@@ -84,6 +84,9 @@ app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
    restatement of "some mark was drawn". */
 const ACCENT = "rgb(0, 200, 0)";
 const isAccent = (r, g, b) => g > 150 && r < 100 && b < 100;
+/* The accent after a theme switch, as far from the green and the page's greys as the green is. */
+const SWITCHED = "rgb(200, 0, 200)";
+const isSwitched = (r, g, b) => r > 150 && b > 150 && g < 100;
 
 const VIEW = { x: 0, y: 0, width: 800, height: 600 };
 
@@ -127,7 +130,7 @@ ${TARGETS.map((t) => `<${t.tag} id="${t.id}" ${t.tag === "button" ? 'type="butto
  * back to DIP at the end — resizing the image to 1x instead would interpolate a 14px mark into a
  * smear and quietly weaken every measurement taken from it.
  */
-async function accentMask(wc) {
+async function accentMask(wc, match = isAccent) {
   const image = await wc.capturePage();
   const { width, height } = image.getSize();
   const bitmap = image.toBitmap(); // BGRA
@@ -135,7 +138,7 @@ async function accentMask(wc) {
   const dw = width * scale;
   const at = (x, y) => {
     const i = (y * dw + x) * 4;
-    return isAccent(bitmap[i + 2], bitmap[i + 1], bitmap[i]);
+    return match(bitmap[i + 2], bitmap[i + 1], bitmap[i]);
   };
   return {
     scale, dw, dh: height * scale,
@@ -294,11 +297,33 @@ async function main() {
   const bottom = during.box(300, VIEW.height - 3, 600, VIEW.height);
   ok("the controlled-screen frame reaches the view's edges", top.n > 0 && bottom.n > 0, `top=${top.n} bottom=${bottom.n}`);
 
+  /* A theme switch while the agent is still acting: the cursor and the frame from the act above are
+     still up, and the next act reuses them. They take the new accent on that act, inside the
+     watchdog's window, rather than keeping the old one until they idle out. */
+  host.setAccent(SWITCHED);
+  const t0 = Date.now();
+  await clickRef(await refFor(TARGETS[0].id));
+  await sleep(300);
+  const elapsed = Date.now() - t0;
+  const old = await accentMask(pageWc);
+  const switched = await accentMask(pageWc, isSwitched);
+  const frameOld = old.box(300, 0, 600, 3).n + old.box(300, VIEW.height - 3, 600, VIEW.height).n;
+  const frameNew = switched.box(300, 0, 600, 3).n + switched.box(300, VIEW.height - 3, 600, VIEW.height).n;
+  const cursorOld = old.box(BOX.left, point.y - 40, BOX.left + BOX.w, point.y + 40).n;
+  const cursorNew = switched.box(BOX.left, point.y - 40, BOX.left + BOX.w, point.y + 40).n;
+  ok(`an act ${elapsed}ms after a switch (inside the ${AGENT_CURSOR.idleMs}ms dwell) recolours the frame and cursor it reuses`,
+    elapsed < AGENT_CURSOR.idleMs && frameOld === 0 && frameNew > 0 && cursorOld === 0 && cursorNew > 0,
+    `frame old=${frameOld} new=${frameNew}; cursor old=${cursorOld} new=${cursorNew}`);
+  if (process.env.LIVE_OUT_DIR) {
+    const shot = await pageWc.capturePage();
+    fs.writeFileSync(path.join(process.env.LIVE_OUT_DIR, `${process.env.LIVE_TAG || "after"}-cursor-switch.png`), shot.toPNG());
+  }
+
   /* The page's own dwell watchdog. Nothing here tells the page to clean up — that is the point. A
      dead bridge, a crashed host or a lost driving:false must not be able to leave a pointer on
      somebody's page, so the timeout is owned by the page and this is the run that proves it fires. */
   await sleep(AGENT_CURSOR.idleMs + AGENT_MOTION.fastMs + 700);
-  const after = await accentMask(pageWc);
+  const after = await accentMask(pageWc, (r, g, b) => isAccent(r, g, b) || isSwitched(r, g, b));
   const anywhere = after.box(0, 0, VIEW.width, VIEW.height);
   ok(`every mark is gone ${AGENT_CURSOR.idleMs}ms after the last act, with nobody asked to remove it`,
     anywhere.n === 0, `${anywhere.n} accent px left in the view`);
