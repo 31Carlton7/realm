@@ -37,7 +37,9 @@ const rigs: Rig[] = [];
 const relays: LocalRelay[] = [];
 
 const fake = () => new FakeAdapter({ script: [
-  { on: "stream", emit: [{ kind: "text", text: "one two three four five six seven eight", paceMs: 15 }] },
+  // Paced past the server's 33 ms delta batch and the gateway's own 100 ms flush together, so a phone
+  // sees the reply grow before it lands whole.
+  { on: "stream", emit: [{ kind: "text", text: "one two three four five six seven eight", paceMs: 40 }] },
   { on: "ask me", emit: [{ kind: "tool", name: "AskUserQuestion", needsPermission: true, result: "Answered", input: { questions: [{ question: "Which database?", header: "Database", multiSelect: false, options: [{ label: "Postgres" }, { label: "SQLite" }] }] } }] },
   { on: "run it", emit: [{ kind: "tool", name: "Bash", needsPermission: true, input: { command: "pnpm test" }, result: "ok" }] },
   { on: "pick regions", emit: [{ kind: "tool", name: "AskUserQuestion", needsPermission: true, result: "Answered", input: { questions: [
