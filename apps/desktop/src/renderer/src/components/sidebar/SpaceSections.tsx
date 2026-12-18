@@ -3,10 +3,10 @@ import { useMemo, useState } from "react";
 import type { Space } from "@realm/contracts";
 import { useApp, useProfileSpaces } from "../../state/store";
 import { teammateOfHome } from "../../state/teammates-slice";
-import { LOCAL_HOST, needsYou, newestRows, pinnedItems, rowsByHost, SECTION_ROWS, teammateSessionRows, type SessionRow, type SidebarState } from "./model";
+import { LOCAL_HOST, newestRows, pinnedItems, rowsByHost, SECTION_ROWS, teammateSessionRows, type SessionRow, type SidebarState } from "./model";
 import { ListRowView } from "./SessionRows";
 import { TeamSection } from "./TeamSection";
-import { useNewSessionIn } from "./use-sidebar-model";
+import { needsYouOf, useNewSessionIn } from "./use-sidebar-model";
 
 /**
  * The space the column shows (direction A): its team, then its sessions. One space at a time — the
@@ -27,7 +27,7 @@ export function SpaceSections({ state, rows, onChanged }: { state: SidebarState;
     return mate ? [mate.id] : [];
   })), [state, spaces, teammates]);
   // A session that needs you is listed once, under Needs you, not again here.
-  const asking = useMemo(() => new Set(needsYou(state).map((r) => r.session.id)), [state]);
+  const asking = useMemo(() => new Set(needsYouOf(state).map((r) => r.session.id)), [state]);
   const grouping = useApp((s) => s.sessionGrouping);
   const teamSessions = useMemo(() => grouping === "teammate"
     ? { of: (id: string) => teammateSessionRows(state, id), onChanged } : undefined, [grouping, state, onChanged]);

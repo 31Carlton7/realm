@@ -6,11 +6,11 @@ import { Avatar } from "../Avatar";
 import { useDissolve } from "../ScrollFades";
 import { Menu } from "../Menu";
 import { SpaceIcon, SpacePicture, useSpacePicture } from "../SpaceIcon";
-import { needsYou, profileWaiting, reorderWithin } from "./model";
+import { profileWaiting, reorderWithin } from "./model";
 import { ShellGlyph } from "../ShellGlyph";
 import { RailRecording } from "./RailRecording";
 import { useSpaceMenu } from "./space-menu";
-import { useChord, useOrderedSpaces, useSidebarState } from "./use-sidebar-model";
+import { needsYouOf, useChord, useOrderedSpaces, useSidebarState } from "./use-sidebar-model";
 import { useWarmSpaces } from "./use-warm-spaces";
 
 /** What a space tile carries in a drag, told apart from an item's. */
@@ -138,7 +138,7 @@ function RailSpaces() {
   const state = useSidebarState();
   const waiting = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const r of needsYou(state)) counts.set(r.spaceId, (counts.get(r.spaceId) ?? 0) + 1);
+    for (const r of needsYouOf(state)) counts.set(r.spaceId, (counts.get(r.spaceId) ?? 0) + 1);
     return counts;
   }, [state]);
   const [dragId, setDragId] = useState<string | null>(null);

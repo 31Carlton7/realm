@@ -5,13 +5,13 @@ import { createPortal } from "react-dom";
 import { placeToastStack, type Rect, type ToastPlacement } from "../state/no-overlay";
 import { useRequestsOnScreen } from "../state/requests-on-screen";
 import { useApp, useBrowserRects, type PermissionDecision } from "../state/store";
+import { useTranscriptHold } from "../state/use-transcript-hold";
 import type { PendingPermission } from "../panes/session/transcript-model";
 import { sessionAsker } from "../panes/session/PendingRequest";
 import { askerIcon, askerLine } from "../panes/session/QuestionCard";
 import { approvalsFrom, type Approval } from "./approval-stack";
 import { relTime } from "./CommandPalette";
-import { needsYou } from "./sidebar/model";
-import { useSidebarState } from "./sidebar/use-sidebar-model";
+import { needsYouOf, useSidebarState } from "./sidebar/use-sidebar-model";
 import { SpaceIcon } from "./SpaceIcon";
 
 /** The mockup's `.ap` width, and the narrowest it goes to stay clear of a browser view. */
@@ -83,9 +83,11 @@ function useMinute(active: boolean): number {
 export function ApprovalStack() {
   const enabled = useApp((s) => s.approvalPopups);
   const state = useSidebarState();
-  const rows = useMemo(() => needsYou(state, { foldAgents: false }).filter((r) => r.status === "waiting_permission"), [state]);
+  const rows = useMemo(() => needsYouOf(state, { foldAgents: false }).filter((r) => r.status === "waiting_permission"), [state]);
   const ids = useMemo(() => rows.map((r) => r.session.id), [rows]);
   const pending = usePending(ids);
+  // Their requests live in their transcripts, which must outlast every pane that showed them.
+  useTranscriptHold(...(enabled ? ids : []));
   const onScreen = useRequestsOnScreen();
   const teammates = useApp((s) => s.teammates);
   const spaces = useApp((s) => s.spaces);
@@ -102,6 +104,8 @@ export function ApprovalStack() {
   // A waiting session no pane has opened has no transcript yet, and its requests live there.
   const asked = useRef(new Set<string>());
   useEffect(() => {
+    // One that stops waiting is let go, and may be dropped before it waits again: it is asked for anew.
+    for (const id of asked.current) if (!enabled || !ids.includes(id)) asked.current.delete(id);
     if (!enabled) return;
     for (const id of ids) {
       if (pending[id] !== undefined || asked.current.has(id)) continue;
