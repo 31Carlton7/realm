@@ -469,7 +469,7 @@
    card that is a control does (`.saved-turn-open`). The arrow at its end says the page opens in the
    browser, not here. */
 .settings-link-row { padding: 0; transition: background-color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
-.settings-link-row:hover { background: var(--fill-2); transition-duration: 0s; }
+.settings-link-row:hover { background: var(--fill-2); }
 .settings-row-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 14px 16px;
   border-radius: inherit; corner-shape: inherit; color: var(--ink-3); text-decoration: none; }
 .settings-row-link > .settings-row-name { flex: 1; min-width: 0; }

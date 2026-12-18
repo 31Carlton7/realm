@@ -65,6 +65,8 @@ const SURFACE_LAYERS = [
   ':root[data-surface="quick-chat"][data-squircle] .quick-chat-card::before',
   '.terminal-host[data-caret="block-soft"]:not([data-caret-program]) .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-bar::before',
   ":is(.pane-tab-close, .documents-tab-close)::before",
+  ".item:not([data-active])::before",
+  '.sb-subagent-row:not([aria-current="true"])::before',
 ];
 
 const zToken = (name: string): number => Number(TOKENS.dark.get(name));

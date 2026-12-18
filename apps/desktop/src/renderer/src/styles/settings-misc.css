@@ -42,7 +42,7 @@
 .sm-group > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; list-style: none;
   border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out); }
 .sm-group > summary::-webkit-details-marker { display: none; }
-.sm-group > summary:hover { background: var(--fill-2); transition-duration: var(--dur-instant); }
+.sm-group > summary:hover { background: var(--fill-2); }
 .sm-group > summary:focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 .sm-group[open] > summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .sm-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); }

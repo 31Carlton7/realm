@@ -130,10 +130,10 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    moves. The height and the corner are the icon button's, so the pill stays on the control rung.
    Each bar's level (`--mic-level`, 0-1) is written onto it each frame; the stop square and the bars
    come in on the icon swap. Under Reduce motion the width and the swap cut, and the bars follow the
-   level alone. The hovered and pressed states keep the width on the spring: a press is what starts it. */
+   level alone. The pressed states keep the width on the spring: a press is what starts it. */
 .composer-actions .composer-dictate { width: 28px;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), width var(--dur-base) var(--spring-smooth); }
-.composer-actions .composer-dictate:is(:hover, :active, [data-press-tracking]) { transition-duration: 0s, 0s, var(--dur-base); }
+.composer-actions .composer-dictate:is(:active, [data-press-tracking]) { transition-duration: 0s, 0s, var(--dur-base); }
 .composer-actions .composer-dictate[aria-pressed="true"] { width: 48px; background: var(--danger-fill); color: var(--on-danger); }
 .composer-actions .composer-dictate[aria-pressed="true"]:hover { background: var(--danger-fill-hover); color: var(--on-danger); }
 .composer-actions .composer-dictate[aria-pressed="true"]:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--danger-fill-press); color: var(--on-danger); }

@@ -216,7 +216,7 @@
 .composer-queue .queue-fold { flex: none; display: flex; align-items: center; gap: 3px; margin-left: auto; height: 22px; padding: 0 6px 0 8px;
   border: 0; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: transparent; font: inherit; font-size: var(--t-meta); color: var(--ink-2);
   transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
-.composer-queue .queue-fold:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); transition-duration: 0s; }
+.composer-queue .queue-fold:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
 .composer-queue .queue-fold:disabled { opacity: .45; }
 
 /* A move waiting on the turn: the head's own grammar, its Cancel where Show all would be. */
@@ -405,7 +405,7 @@
   border-radius: var(--r-pill);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
-.attachment-chip-remove:hover { background: var(--fill-2); color: var(--ink); transition-duration: var(--dur-instant); }
+.attachment-chip-remove:hover { background: var(--fill-2); color: var(--ink); }
 .attachment-chip-more {
   padding: 0 10px;
   gap: 4px;
