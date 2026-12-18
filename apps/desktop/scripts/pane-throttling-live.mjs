@@ -5,8 +5,11 @@
  * The BUILT app on a scratch home, with the throttle grace cut to `GRACE_MS`
  * (`REALM_LIVE_THROTTLE_AFTER_MS`, which shortens both the hidden grace and the agent's). The scripted
  * agent shows two pages, then the window leaves for another space, hiding both. The agent goes on
- * reading one of them every few seconds; the server's clock sweeps once a minute. Main's own
- * `webContents.getBackgroundThrottling()` is what says which is throttled.
+ * reading one of them every few seconds; the server's clock sweeps once a minute.
+ *
+ * What says a page is throttled is the page itself: each runs a 50 ms timer, and a throttled hidden
+ * page reads `document.visibilityState === "hidden"` and ticks at about 1 Hz, while one left running
+ * reads "visible" and ticks near 20 Hz. Main's `getBackgroundThrottling()` is printed beside it.
  */
 import { createServer } from "node:http";
 import fs from "node:fs";
@@ -46,7 +49,8 @@ function rpc(port, token) {
 
 const site = createServer((req, res) => {
   res.setHeader("content-type", "text/html");
-  res.end(`<title>${req.url}</title><body>${req.url}</body>`);
+  // A 50 ms timer the probe below counts: about 20 ticks a second running, about 1 throttled.
+  res.end(`<title>${req.url}</title><body>${req.url}<script>window.__ticks = 0; setInterval(() => { window.__ticks++; }, 50);</script></body>`);
 });
 await new Promise((r) => site.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${site.address().port}`;
@@ -59,16 +63,26 @@ fs.writeFileSync(scriptFile, js([
 ]));
 const app = await launchLiveApp({
   name: "pane-throttling", inspect: true,
-  env: { REALM_LIVE_SCRATCH: "1", REALM_LIVE_THROTTLE_AFTER_MS: String(GRACE_MS), REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile },
+  env: { REALM_QUIET_TIMERS: "real", REALM_LIVE_SCRATCH: "1", REALM_LIVE_THROTTLE_AFTER_MS: String(GRACE_MS), REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile },
 });
 let api = null;
 let driving = null;
 try {
   const ev = (expr) => app.page.eval(expr);
-  /** Each browser page main has loaded, by path: whether Chromium throttles it in the background. */
+  /** Each browser page main has loaded, by path: whether main has set Chromium to throttle it. */
   const throttling = () => app.main.eval(`Object.fromEntries(require("electron").webContents.getAllWebContents()
     .filter((w) => !w.isDestroyed() && w.getURL().startsWith(${js(base)}))
     .map((w) => [new URL(w.getURL()).pathname, w.getBackgroundThrottling()]))`);
+  /** What each page says of itself: its visibility, and its timer's ticks a second over 3 s. */
+  const PROBE = `(async () => { const t0 = performance.now(), n0 = window.__ticks;
+    await new Promise((r) => setTimeout(r, 3000));
+    return { visibility: document.visibilityState, hz: Math.round(10 * (window.__ticks - n0) / ((performance.now() - t0) / 1000)) / 10 }; })()`;
+  const pages = () => app.main.eval(`Promise.all(require("electron").webContents.getAllWebContents()
+    .filter((w) => !w.isDestroyed() && w.getURL().startsWith(${js(base)}))
+    .map(async (w) => [new URL(w.getURL()).pathname, { flag: w.getBackgroundThrottling(), ...await w.executeJavaScript(${js(PROBE)}) }]))
+    .then(Object.fromEntries)`);
+  const running = (p) => p?.visibility === "visible" && p.hz >= 10;
+  const throttledPage = (p) => p?.visibility === "hidden" && p.hz <= 3;
 
   await setupLiveSpace(app.page, "Live");
   api = rpc(app.ports.server, await daemonToken(app.home));
@@ -81,10 +95,12 @@ try {
   for (const name of ["idle", "held"]) {
     browsers[name] = (await api.call("browsers.create", { spaceId: one.id, url: `${base}/${name}` })).browserId;
     await send(`Show the pane ${js({ browserId: browsers[name] })}`);
-    await until(async () => (name in (await throttling())) || null, 30_000, `${name} loaded`);
+    // Keyed by path: "/idle", not "idle".
+    await until(async () => (`/${name}` in (await throttling())) || null, 30_000, `${name} loaded`);
     await sleep(1_000);
   }
-  check("while shown, neither page is throttled", Object.values(await throttling()).every((t) => t === false), await throttling());
+  const shown = await pages();
+  check("before hiding, both pages run: visible, near 20 Hz", running(shown["/idle"]) && running(shown["/held"]), shown);
 
   // Leave for another space: both panes unmount and their views are hidden.
   const away = await api.call("spaces.create", { profileId: one.profileId, name: "Away", icon: "folder" });
@@ -99,11 +115,16 @@ try {
   check("the window leaves for another space", left === true);
   const hiddenAt = Date.now();
   driving = setInterval(() => { void send(`Read the page ${js({ browserId: browsers.held })}`).catch(() => {}); }, 4_000);
-  check("just hidden, neither is throttled yet (grace)", Object.values(await throttling()).every((t) => t === false), await throttling());
+  const graced = await pages();
+  check("just hidden, within the grace, neither page is throttled", running(graced["/idle"]) && running(graced["/held"]), graced);
 
-  const after = await until(async () => { const t = await throttling(); return t["/idle"] === true ? t : null; }, GRACE_MS + 150_000, "the clock's sweep to throttle the idle page");
-  check("past its grace, the hidden page nobody drives is throttled", after["/idle"] === true, { ...after, hiddenForMs: Date.now() - hiddenAt });
-  check("the hidden page an agent is driving is not", after["/held"] === false, after);
+  // The server's clock sweeps once a minute; the first sweep past the grace throttles the idle page.
+  await until(async () => (await throttling())["/idle"] === true || null, GRACE_MS + 150_000, "the clock's sweep to throttle the idle page");
+  const hiddenForMs = Date.now() - hiddenAt;
+  const after = await pages();
+  check("past its grace, the hidden page nobody drives is throttled: hidden, about 1 Hz", throttledPage(after["/idle"]), { ...after, hiddenForMs });
+  check("the hidden page an agent drove recently still runs: visible, near 20 Hz", running(after["/held"]), after);
+  check("it was the grace that passed, not less", hiddenForMs >= GRACE_MS, { hiddenForMs, graceMs: GRACE_MS });
   clearInterval(driving); driving = null;
 } finally {
   if (driving) clearInterval(driving);
