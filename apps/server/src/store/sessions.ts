@@ -330,6 +330,22 @@ function typedSeqs(sessionId: string, types: readonly string[], order: "ASC" | "
   };
 }
 
+/** A session's newest plan: a `plan` event, or a `TodoWrite` call the session made itself (one a
+ *  sub-agent made inside it is that sub-agent's). What `planProgressOf` reads. */
+function isPlanEvent(event: SessionEvent): boolean {
+  return event.type === "plan" || (event.type === "tool_call" && event.payload.name === "TodoWrite" && !event.payload.parentToolUseId);
+}
+
+/** The newest plan's seq in the log of the session row being updated, 0 for none: the search
+ *  `sessions.plan_seq` saves every reader, as the migration that added it does it. */
+const PLAN_SEQ_SQL = `max(
+  COALESCE((SELECT seq FROM session_events WHERE session_id = sessions.id AND type = 'plan' ORDER BY seq DESC LIMIT 1), 0),
+  COALESCE((SELECT call.seq FROM session_events call LEFT JOIN event_tool_names tn ON tn.seq = call.seq
+    WHERE call.session_id = sessions.id AND call.type = 'tool_call'
+      AND COALESCE(tn.tool, json_extract(${payloadSql("call.payload_json")}, '$.name')) = 'TodoWrite'
+      AND json_extract(${payloadSql("call.payload_json")}, '$.parentToolUseId') IS NULL
+    ORDER BY call.seq DESC LIMIT 1), 0))`;
+
 export class SessionEventsStore {
   /** `artifacts` is optional so every existing construction site (and every store test) keeps
    *  working: an events store with no index simply does not maintain one, which is the right
@@ -343,6 +359,8 @@ export class SessionEventsStore {
     if (event.type === "tool_call" && typeof payload !== "string") {
       this.db.prepare("INSERT INTO event_tool_names (seq, tool) VALUES (?, ?)").run(seq, event.payload.name);
     }
+    // The session's newest plan, kept on its row so `latestPlanProgress` never searches the log.
+    if (isPlanEvent(event)) this.db.prepare("UPDATE sessions SET plan_seq = ? WHERE id = ?").run(seq, sessionId);
     // The search index's session source (Plan 16 W1), written HERE — the one choke point every
     // persisted event passes through — so no producer (pump, emitExternal, boot's synthetic denies)
     // can skip it, and so the FTS row commits in the same transaction as the event when the caller
@@ -390,6 +408,9 @@ export class SessionEventsStore {
       // the session's real last event may be older than it (seqs are global across sessions).
       const last = (this.db.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM session_events WHERE session_id = ?").get(sessionId) as { m: number }).m;
       this.db.prepare("UPDATE sessions SET last_event_seq = ?, seen_seq = MIN(seen_seq, ?), updated_at = ? WHERE id = ?").run(last, last, now(), sessionId);
+      // A plan cut off with its turn gives way to the newest one left: the one search of the log for
+      // it, on a write as rare as a restore.
+      this.db.prepare(`UPDATE sessions SET plan_seq = ${PLAN_SEQ_SQL} WHERE id = ? AND plan_seq > ?`).run(sessionId, throughSeq);
       this.db.exec("COMMIT");
       return n;
     } catch (e) { this.db.exec("ROLLBACK"); throw e; }
