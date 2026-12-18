@@ -50,7 +50,7 @@ describe("the ladder a line may climb", () => {
    jsdom reports back the way a browser's computed style does. */
 type Mark = { line(points: number[][], wash: number): string; lum(rgb: number[]): number };
 let under: (x: number, y: number) => Element[];
-const own = vi.fn(() => false);
+const own = vi.fn((_n: Element) => false);
 const helper = (accent = ROSE): Mark => new Function(`return ${markLineScript(accent)}`)()(own);
 const layer = (background: string, extra: Partial<CSSStyleDeclaration> = {}) => {
   const n = document.createElement("div");
@@ -118,12 +118,14 @@ describe("the line, measured against the page", () => {
   it("counts the wash over the ground as the line's inner side, at the picker's 12% and design mode's 6%", () => {
     const bare = helper().line(over([layer("#ffffff")]), 0);
     for (const wash of [0.06, 0.12]) {
-      const tint = channels(rose.rungs[rose.accent]![0]).map((c) => Math.round(wash * c * 255 + (1 - wash) * 255) / 255);
+      // The exact mix, a channel step either way: what the compositor's rounding may paint.
+      const mix = channels(rose.rungs[rose.accent]![0]).map((c) => wash * c * 255 + (1 - wash) * 255);
+      const washed = [Math.floor, Math.ceil].map((round) => srgbLuminance(mix.map((c) => round(c) / 255)));
       const line = helper().line(over([layer("#ffffff")]), wash);
       expect(line).not.toBe(bare);
-      expectNearestClearing(rose, line, [1, srgbLuminance(tint)]);
+      expectNearestClearing(rose, line, [1, ...washed]);
     }
-    expect(helper().line(over([layer("#ffffff")]), 0.06)).toBe("#a286c3");
+    expect(helper().line(over([layer("#ffffff")]), 0.06)).toBe("#a185c3");
     expect(helper().line(over([layer("#ffffff")]), 0.12)).toBe("#9e82c0");
     // Only a point flagged as inside meets the wash.
     under = () => [layer("#ffffff")];

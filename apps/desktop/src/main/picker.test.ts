@@ -285,9 +285,9 @@ describe("the picker's line against the page", () => {
   const lum = (hex: string) => srgbLuminance([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
   const clears = (line: string, ground: string, wash: number) => {
     const tint = [1, 3, 5].map((i) => parseInt(ROSE.slice(i, i + 2), 16));
-    const washed = [1, 3, 5].map((i, k) => Math.round(wash * tint[k]! + (1 - wash) * parseInt(ground.slice(i, i + 2), 16)) / 255);
+    const mix = [1, 3, 5].map((i, k) => wash * tint[k]! + (1 - wash) * parseInt(ground.slice(i, i + 2), 16));
     const y = lum(line), r = (g: number) => (Math.max(y, g) + 0.05) / (Math.min(y, g) + 0.05);
-    return r(lum(ground)) >= 3 && r(srgbLuminance(washed)) >= 3;
+    return r(lum(ground)) >= 3 && [Math.floor, Math.ceil].every((round) => r(srgbLuminance(mix.map((c) => round(c) / 255))) >= 3);
   };
   const hex = (rgb: string) => "#" + rgb.match(/\d+/g)!.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
   const parent = (background: string) => { const p = document.createElement("div"); p.style.backgroundColor = background; page.appendChild(p); return p; };

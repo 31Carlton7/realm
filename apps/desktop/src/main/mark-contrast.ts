@@ -156,7 +156,8 @@ export const MARK_LINE_JS = String.raw`function (ladder, accent, floor, own) {
       var g = ground(p[0], p[1]);
       if (!g) continue;
       ys.push(lum(g));
-      if (wash && p[2]) ys.push(lum(g.map(function (v, k) { return Math.round(wash * tint[k] + (1 - wash) * v); })));
+      /* The compositor's own rounding of the wash lands a step either side of the exact mix, so both count. */
+      if (wash && p[2]) for (var e = 0; e < 2; e++) ys.push(lum(g.map(function (v, k) { var c = wash * tint[k] + (1 - wash) * v; return e ? Math.ceil(c) : Math.floor(c); })));
     }
     if (!ys.length) return accent;
     var clears = function (r) {
