@@ -1085,13 +1085,24 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   and stay. `styles.test.ts` fails on a hover rule that sets an edge, and the few edges that are not a
   control's look (a floating window's own border, a cut-out ring matched to its row) are named there
   with their reason.
-- Hover and press ARRIVE instantly and only a hover's release fades. A highlight that eases in is the
-  window making the pointer wait, which no Mac control does; the fade on the way out is what keeps a
-  sweep across a row of buttons from strobing.
+- A press arrives instantly; a hover eases, in and out, quick and slight. The owner asked for it
+  each time a hover was looked at: a tool row's "a slight animation" (12-04), an underline "very
+  quick and snappy, not instant" (12-05), and the sessions in the sidebar and the buttons inside a
+  session (12-17). An eased fill moves on the first frame, so the pointer never waits on it; the
+  fade on the way out is what keeps a sweep across a row of buttons from strobing. What the pointer
+  reveals (a row's actions, a tooltip) still appears at once, because a control that fades in is one
+  the pointer has to wait for. Inside a session a button lightens on the see-through step (`--hover`),
+  as a tool row does, so over a session's picture it stays "brighter but still transparent" (12-05)
+  rather than the solid step the transcript turns its fills into.
 - A row chosen from a list — a menu item, a palette result, a segment — changes instantly in both
   directions. The highlight is the current choice, and a choice is never half-made.
-- A sidebar row does not light under a passing pointer. Finder's, Mail's and Xcode's do not; the
-  pointer reveals a row's own controls, and a click is what lights it.
+- A sidebar row lights under the pointer as every control does: a see-through step a rung under
+  the selected row's fill, easing in and out (the owner, 12-17: "ensure we can see the background
+  change color to be slightly transparent but brighter"). Every kind of row takes it, a session, a
+  pin, Needs you, a teammate, a team's caption and a sub-agent. Choosing a row is still a cut both
+  ways: it takes the selected fill on the frame it is chosen, with no blend of the two, because a
+  switch of session never waits. In light there is no step lighter than the paper, so the same rung
+  darkens a touch, the ink's own family one under the selected row.
 - The hand over everything a click acts on — a button, a row, a tab, a chip, a menu row, a
   disclosure, a label round a switch — from one rule by tag and role, so a control written tomorrow
   points without asking. That is the owner's call (10-05), and it gives up the Mac's arrow over

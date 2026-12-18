@@ -459,12 +459,17 @@ input.sb-space-name { flex: 1; }
 
 
 .item-list { display: flex; flex-direction: column; gap: 1px; }
-.item { position: relative; display: flex; align-items: center; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); min-height: 32px; font-size: var(--t-body); }
-/* No hover fill. A Mac sidebar does not light a row the pointer passes over — Finder's, Mail's and
-   Xcode's are still until you click — and a column that flickers under every sweep toward the
-   panes is the sidebar being louder than the work, which this file's first rule forbids. What the
-   pointer still reveals is the row's own controls (`.item-close`, `.item-shelf`): things to do,
-   not a highlight. */
+.item { position: relative; isolation: isolate; display: flex; align-items: center; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); min-height: 32px; font-size: var(--t-body); }
+/* Under the pointer a row brightens a rung, see-through, and the brightening eases in and out on the
+   hover rung (the owner, 12-17: "ensure we can see the background change color to be slightly
+   transparent but brighter"; 12-05: "brighter but still transparent"). The fill is a layer under the
+   row's content rather than the row's own background, so selection stays a cut both ways: a row
+   turning active loses the layer with no fade and no second fill on its own, and one that stops being
+   active gets the layer fresh, at rest. Session switching adds nothing to wait for. */
+.item:not([data-active])::before, .sb-subagent-row:not([aria-current="true"])::before { content: ""; position: absolute; inset: 0;
+  z-index: var(--z-local-background); pointer-events: none; border-radius: inherit; corner-shape: inherit; background: var(--fill-2);
+  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+.item:not([data-active]):hover::before, .sb-subagent-row:not([aria-current="true"]):hover::before { opacity: 1; }
 /* Active (Plan 9 W3 — BUI SidebarNav): a fill one step past hover and ink text, nothing else —
    the 2px accent tick and the 550 weight bump are gone (BUI actives never outline or embolden).
    The fills stay translucent (--rl-hover/--rl-active), the W1 vibrancy carve-out: BUI's opaque
@@ -576,6 +581,7 @@ input.sb-space-name { flex: 1; }
   display: flex; align-items: center; gap: 10px; height: var(--h-sm); padding: 0 10px 0 36px; flex: none;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); text-align: left;
+  position: relative; isolation: isolate;
 }
 .sb-subagent-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
 .sb-subagent-status { color: var(--ink-3);
@@ -583,7 +589,7 @@ input.sb-space-name { flex: 1; }
 .sb-subagent-status .spinner { color: var(--ink-2); }
 .sb-subagent-status[data-state="done"] { color: var(--green); }
 .sb-subagent-status:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); }
-.sb-subagent-row[aria-current="true"] { background: var(--fill-2); }
+.sb-subagent-row[aria-current="true"] { background: var(--fill-3); }
 .sb-subagent-row[aria-current="true"] .sb-subagent-title { color: var(--ink); }
 /* A teammate not selected counts its running sub-agents in the age's place: the team glyph and the number. */
 .sb-subagent-count { gap: var(--sp-1); color: var(--ink-3); }

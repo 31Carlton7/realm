@@ -435,7 +435,7 @@
    belongs to and read as indented. */
 .msg-actions { display: flex; align-items: center; gap: 2px; margin-left: -6px; }
 .msg-action { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); color: var(--ink-3); }
-.msg-action:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
+.msg-action:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 /* A thumb's glyph does not change when it is pressed, so the fill has to say so — one rung past
    hover, exactly as .icon-btn's toggles do, and on the transition the button already carries. */
 .msg-action[aria-pressed="true"] { background: var(--fill-3); color: var(--ink); }
@@ -759,7 +759,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .delegation-dock { flex: none; padding: 0 16px 6px; display: flex; flex-direction: column; gap: 2px; }
 .delegation-row { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; padding: 5px 8px;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); text-align: left; font-size: var(--t-small); font-weight: var(--t-weight-medium); color: var(--ink-2); }
-.delegation-row:hover { background: var(--fill-2); color: var(--ink); }
+.delegation-row:hover { background: var(--hover); color: var(--ink); }
 .delegation-row[aria-expanded="true"] .tool-chevron { transform: rotate(90deg); }
 .delegation-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .delegation-elapsed { flex: none; font-variant-numeric: tabular-nums; color: var(--ink-3); }
@@ -770,7 +770,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
   max-height: 132px; overflow-y: auto; --fade-h: 16px; --fade-top-h: 16px; }
 .delegation-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; padding: 3px 8px;
   border-radius: var(--r-ctl); corner-shape: var(--corner-sm); text-align: left; font-size: var(--t-meta); color: var(--ink); }
-.delegation-item:hover { background: var(--fill-2); }
+.delegation-item:hover { background: var(--hover); }
 .delegation-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── A session's Agents tab (panes/agents-tab) ─────────────────────────────
@@ -1037,9 +1037,6 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
    the transcript swaps `--fill-2` for its solid twin, which made a hovered row an opaque slab; the
    root's value stays see-through, so the row brightens and the ground still shows through it. */
 :is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row):is(:hover, [aria-expanded=true]) { background: var(--hover); }
-/* This row eases in on the hover rung rather than lighting on the frame (the owner, 12-04: "a slight
-   animation"). A press still lands at once. */
-:is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row):hover:not(:active, [data-press-tracking]) { transition-duration: var(--dur-hover); }
 :is(.subagent-view, .transcript-col) :is(.tool-name, .tool-group-label) { font-weight: var(--t-weight-medium); color: var(--ink-2); }
 :is(.subagent-view, .transcript-col) .tool-object { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink); }
@@ -1483,7 +1480,7 @@ button.edit-file:hover { background: var(--fill-2); }
 .tool-copy .copied-icon { color: var(--green); }
 .tool-label { display: flex; align-items: center; font-size: var(--t-meta); color: var(--ink-2); margin-bottom: 4px; }
 .tool-copy { margin-left: auto; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--ink-2); }
-.tool-copy:hover { background: var(--fill-2); color: var(--ink); }
+.tool-copy:hover { background: var(--hover); color: var(--ink); }
 .tool-expand { align-self: flex-start; margin-top: 4px; font-size: var(--t-micro); color: var(--ink-2); padding: 2px 6px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--fill-1); }
 .tool-expand:hover { background: var(--fill-2); color: var(--ink); }
 .tool-well, .tool-body pre, .permission-details pre { margin: 0; padding: 8px 10px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--page); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto;
@@ -1819,7 +1816,7 @@ button.edit-file:hover { background: var(--fill-2); }
    Selection used to add a ring, so moving the pointer over a row made it grow a border the row
    below did not have; two rows in the same list disagreeing about whether they have an edge is the
    thing that reads as broken. */
-.permission-option:hover { background: var(--fill-2); color: var(--ink); }
+.permission-option:hover { background: var(--hover); color: var(--ink); }
 .permission-option[data-selected] { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); box-shadow: none; }
 /* The pointer wins over the keyboard's cursor while it is down: two highlighted rows is one too
    many, and the one under the hand is the one about to be chosen. */
@@ -1859,7 +1856,7 @@ button.edit-file:hover { background: var(--fill-2); }
 .question-options { display: flex; flex-direction: column; gap: 1px; }
 .question-option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   text-align: left; font-size: var(--t-small); color: var(--ink-2); }
-.question-option:hover { background: var(--fill-2); color: var(--ink); }
+.question-option:hover { background: var(--hover); color: var(--ink); }
 .question-option[data-selected] { background: var(--fill-3); color: var(--ink); }
 .question-option[data-picked] { color: var(--ink); }
 .question-option-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

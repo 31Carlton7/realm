@@ -59,9 +59,11 @@ fs.writeFileSync(script, JSON.stringify([
   { on: "Plan the search migration", emit: [{ kind: "text", text: "Three steps: copy the rows into SQLite, run both stores side by side, then switch reads over." }] },
 ]));
 
+// A scratch HOME keeps Memory, Skills and Accounts off the real ~/.claude and ~/.codex.
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "realm-hover-latency-home-"));
 const app = await launchLiveApp({
   name: "hover-latency",
-  env: { REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: script },
+  env: { HOME: home, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: script },
   args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
 });
 const page = app.page;
@@ -196,7 +198,7 @@ try {
     await measure("active pane tab ×", VISIBLE(`[data-leaf-id="${sideLeaf}"] .pane-tab[data-active] .pane-tab-close`),
       [["opacity", VISIBLE(`[data-leaf-id="${sideLeaf}"] .pane-tab[data-active] .pane-tab-close`), "::before"]], PARK);
     await measure("sidebar session row", `(${OTHER_ROW})?.querySelector('.item-row')`,
-      [["background-color", `(${OTHER_ROW})?.querySelector('.item-row')`], ["opacity", `(${OTHER_ROW})?.querySelector('.item-actions')`]], PARK);
+      [["opacity", OTHER_ROW, "::before"], ["opacity", `(${OTHER_ROW})?.querySelector('.item-actions')`]], PARK);
     await measure("sidebar space head", VISIBLE("button.sb-space-open"), [["background-color", VISIBLE("button.sb-space-open")]], PARK);
     await measure("rail space", VISIBLE(".app-rail .rail-space[aria-pressed='false'], .app-rail .rail-btn:not([aria-pressed='true'])"),
       [["background-color", VISIBLE(".app-rail .rail-space[aria-pressed='false'], .app-rail .rail-btn:not([aria-pressed='true'])")]], PARK);
@@ -241,4 +243,5 @@ try {
 } finally {
   await app.stop();
   fs.rmSync(scratch, { recursive: true, force: true });
+  fs.rmSync(home, { recursive: true, force: true });
 }

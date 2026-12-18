@@ -179,7 +179,7 @@ span.documents-name:hover { background: none; }
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--library-ink-2); background: transparent; border: 0;
   border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); transition: background-color var(--dur-hover) var(--ease-out);
 }
-.docs-lib .lib-crumb button.seg:hover { background-color: var(--library-fill-2); color: var(--library-ink); transition-duration: 0s; }
+.docs-lib .lib-crumb button.seg:hover { background-color: var(--library-fill-2); color: var(--library-ink); }
 .docs-lib .lib-crumb button.seg:focus-visible { outline: var(--library-outline-focus); outline-offset: 2px; }
 /* Flex shrinks every item in proportion, so the ancestors' factor is large enough that the folder
    shown loses nothing while they have anything left to give. */
