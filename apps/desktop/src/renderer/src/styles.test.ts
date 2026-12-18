@@ -1483,7 +1483,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
     // The ready step's prompter over the artwork. The setup panel and its pill are opaque (12-05).
     const onboardingArt = new Set([".session-pane[data-onboarding-ready] .composer"]);
-    const prompterFace = ':is(.composer, .composer-status)';
+    // The card that stands in the prompter's place while its agent cannot run wears the prompter's face.
+    const prompterFace = ':is(.composer, .composer-status, .install-card)';
     const prompter = new Set([`:root:root .session-pane .composer-dock[data-layout="lifted"] ${prompterFace}`]);
     const prompterPicture = (sel: string) => sel.includes(":has(> .hero-backdrop)") && (
       sel.includes('[data-layout="lifted"]') || sel.endsWith(" .composer-status")
@@ -4913,6 +4914,22 @@ describe("Plan 24 W1: inline UI in the transcript", () => {
     expect(foot).not.toMatch(/background\s*:/);
     expect(bodiesFor(".composer-understrip .understrip-end:empty").join(" ")).toContain("display: none");
     expect(bodiesFor(".composer-status").join(" ")).toContain("border-radius: var(--r-pill)");
+  });
+
+  /* #1143 drew the Apple beside "This Mac" at 12, but a block svg in a 12px span is centred on the
+     24px chip, so its foot hung 1.5px under the label's baseline (16.5 = 12 + (12 - 3) / 2). The
+     mutants: the lift gone or resized, an offset in its place, the lift reaching past the under-strip's
+     chip, or the chip's box changing under it. */
+  it("lifts the Apple beside This Mac onto the label's baseline, and nothing else", () => {
+    const apple = '.composer-understrip .strip-machine svg[data-brand="apple"]';
+    expect(bodiesFor(apple).join(" ")).toContain("translate: 0 -1px");
+    const moved = RULES.filter((r) => /(^|;)\s*(translate|transform):/.test(r.body))
+      .flatMap((r) => r.selectors).filter((sel) => /data-brand|chip-brand|strip-machine|machine-menu|menu-icon/.test(sel));
+    expect(moved).toEqual([apple]);
+    const chip = bodiesFor(".composer-understrip .ghost-chip").join(" ");
+    expect(chip).toContain("height: 24px");
+    expect(chip).toContain("line-height: var(--t-meta-line)");
+    expect(bodiesFor(".chip-base").join(" ")).toContain("align-items: center");
   });
 
   it("stacked above the plan, the over-strip gives up its top corners rather than reaching up for them", () => {
