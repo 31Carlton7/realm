@@ -157,21 +157,25 @@ const READ_CHUNK = 1024 * 1024;
  */
 export function* jsonlFileRows(fd: number): Generator<Record<string, unknown>> {
   const chunk = Buffer.allocUnsafe(READ_CHUNK);
-  let carry: Buffer = Buffer.alloc(0);
+  // The start of a line that has not ended yet, in pieces: joined once when its newline arrives, so
+  // a line longer than a read costs one copy, not one per read.
+  let parts: Buffer[] = [];
+  const line = (tail: Buffer): string => (parts.length > 0 ? Buffer.concat([...parts, tail]) : tail).toString("utf8");
   for (;;) {
     const n = readSync(fd, chunk, 0, READ_CHUNK, null);
     if (n === 0) break;
-    const buf = carry.length > 0 ? Buffer.concat([carry, chunk.subarray(0, n)]) : chunk.subarray(0, n);
+    const buf = chunk.subarray(0, n);
     let start = 0;
     for (let nl = buf.indexOf(10, start); nl !== -1; nl = buf.indexOf(10, start)) {
-      const row = jsonlRow(buf.toString("utf8", start, nl));
+      const row = jsonlRow(line(buf.subarray(start, nl)));
+      parts = [];
       if (row) yield row;
       start = nl + 1;
     }
     // Copied: `chunk` is overwritten by the next read.
-    carry = Buffer.from(buf.subarray(start));
+    if (start < n) parts.push(Buffer.from(buf.subarray(start)));
   }
-  const last = jsonlRow(carry.toString("utf8"));
+  const last = jsonlRow(line(Buffer.alloc(0)));
   if (last) yield last;
 }
 

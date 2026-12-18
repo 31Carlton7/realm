@@ -57,14 +57,14 @@ describe("parseClaudeTranscript", () => {
      character included. Read from disk, it must parse exactly as the same text does in one piece. */
   it("reads a transcript file past the read size the same as its text, across a cut character", () => {
     const pad = (n: number) => ({ ...base, type: "user", timestamp: "2027-01-01T00:00:04.000Z", message: { role: "user", content: [{ type: "text", text: `héllo ${"é".repeat(n)} 😀` }] } });
-    const rows = [...Array.from({ length: 6 }, (_, i) => pad(200_000 + i * 7)), pad(5)];
+    const rows = [...Array.from({ length: 6 }, (_, i) => pad(200_000 + i * 7)), pad(1_600_000), pad(5)]; // one line spans four reads
     const text = `${transcript}\n${jsonl(rows)}\n{"type":"user","messa`; // a truncated last line, as a killed CLI leaves
     expect(Buffer.byteLength(text)).toBeGreaterThan(2 * 1024 * 1024);
     const path = join(tempDir("realm-import-read-"), "s-1.jsonl");
     writeFileSync(path, text);
     const fromFile = loadTranscript({ key: path, source: "claude", agentKind: "claude", path }, NOW)!;
     expect(fromFile).toEqual(parseClaudeTranscript(text, NOW));
-    expect(texts(fromFile.events, "user_message")).toHaveLength(8);
+    expect(texts(fromFile.events, "user_message")).toHaveLength(9);
     expect(loadTranscript({ key: "x", source: "claude", agentKind: "claude", path: join(path, "missing") }, NOW)).toBeNull();
   });
 
