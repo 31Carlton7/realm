@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { ListRow } from "./ListRow";
 import { POPOVER_EXIT_MS, Popover, usePopover } from "./Popover";
 
@@ -42,6 +42,59 @@ describe("Popover", () => {
     expect(onClose).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(1); });
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+/** A prompter's list: opened upward from its anchor, telling its parent which side it took, as the
+ *  Composer's `/` and `@` lists tell it for the greeting. */
+function UpList({ anchor }: { anchor: HTMLElement }) {
+  const [above, setAbove] = useState<boolean | null>(null);
+  const state = usePopover({ anchorRef: { current: anchor }, placement: "up", onClose: () => {}, onPlace: setAbove });
+  return (
+    <>
+      <p data-testid="side">{String(above)}</p>
+      <Popover state={state} enter={false} role="listbox" aria-label="List" />
+    </>
+  );
+}
+
+describe("a popover whose content changes size", () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it("is in its new place, and has told its parent the side, when the observer returns", () => {
+    // The browser calls a ResizeObserver after layout and paints straight after it returns. A state
+    // update made there that React renders in a later task is painted a frame late: the `/` list was
+    // drawn once below the prompter as it opened, and once at a taller list's top as it narrowed.
+    let listH = 400;
+    const fire: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(cb: () => void) { fire.push(cb); }
+      observe() {} unobserve() {} disconnect() {}
+    });
+    const orig = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.classList.contains("popover") ? new DOMRect(0, 0, 420, listH) : orig.call(this);
+    });
+    const anchor = document.createElement("textarea");
+    anchor.getBoundingClientRect = () => new DOMRect(100, 300, 600, 20);
+    document.body.appendChild(anchor);
+    render(<UpList anchor={anchor} />);
+    // 400px does not fit above a text box at 300, so it opens below it.
+    expect(screen.getByRole("listbox").style.top).toBe("324px");
+    expect(screen.getByTestId("side")).toHaveTextContent("false");
+
+    // Outside act, as the browser runs it: nothing may be left for a later task to render.
+    const actEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      listH = 200;
+      for (const cb of fire) cb();
+      expect(screen.getByRole("listbox").style.top).toBe("96px"); // 300 - 200 - 4: above, on the text box
+      expect(screen.getByTestId("side")).toHaveTextContent("true");
+    } finally {
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = actEnv;
+      anchor.remove();
+    }
   });
 });
 
