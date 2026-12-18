@@ -658,7 +658,8 @@ contextBridge.exposeInMainWorld("realm", {
     /** The theme accent main paints the agent's marks — the action ring, the cursor, the
      *  controlled-screen frame — in. A page carries none of Realm's CSS, so main cannot read it and
      *  the renderer has to push it. `send`, not `invoke`, like `setBounds`: nothing waits on a
-     *  colour, and a window that never sends one keeps Realm's default blue. */
+     *  colour. The accent is one value for the app in main: a window that never sends one gets
+     *  whatever accent another window last pushed, and Realm's default blue until any has. */
     setAccent: (accent: string): void => ipcRenderer.send("browser:set-accent", accent),
     /**
      * Plan 23 W4 — downloads the pane blocked, and the user's own consent to fetch one.

@@ -82,7 +82,7 @@ export class AppDriveHost {
   /** The live theme's accent, from the renderer — so Realm's own marks are the colour the user
    *  chose, exactly as the browser executor's are. Until one arrives the marks take Realm's default
    *  blue, which is what `DEFAULT_AGENT_ACCENT` is for. */
-  setAccent(accent: string): void { this.accent = accent; }
+  setAccent(accent: string): void { if (accent) this.accent = accent; }
 
   /** `actor` is the session acting, as the server sent it; one it could not name is drawn unnamed.
    *  `deadline` is when the server stops waiting, which bounds this act's turn and every send in it. */
