@@ -5,6 +5,7 @@ import { AnswerInPlace, type AnswerHome } from "../../components/AnswerInPlace";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon } from "../../components/SpaceIcon";
 import { FALLBACK_AGENT, useApp, type PickedAttachment } from "../../state/store";
+import { useTranscriptHold } from "../../state/use-transcript-hold";
 import { Composer } from "../session/Composer";
 import { draftRun, draftSession as draftAsSession, withOptions, type DraftRun } from "../session/draft-run";
 import { Transcript } from "../session/Transcript";
@@ -72,6 +73,7 @@ export function AskPrompter({ pr, detail, place, places, onPlace }: {
   const [shown, setShown] = useState(true);
   const owner = useApp((s) => (thread ? s.sessions[thread.sessionId] : undefined));
   const entry = useApp((s) => (thread ? s.transcripts[thread.sessionId] : undefined));
+  useTranscriptHold(thread?.sessionId);
   const status: SessionStatus = useApp((s) => (thread ? s.sessionStatus[thread.sessionId] ?? s.sessions[thread.sessionId]?.status ?? "idle" : "idle"));
 
   // The request's session, if a question about it was asked before — loaded so its exchange shows.

@@ -7,6 +7,7 @@ import { useDissolve } from "../../components/ScrollFades";
 import { useScrollMemory } from "../scroll-memory";
 import type { FileLinkContext } from "../session/file-links";
 import { useApp } from "../../state/store";
+import { useTranscriptHold } from "../../state/use-transcript-hold";
 import { harnessState, labelOf, useOpenChild } from "../session/DelegatedRuns";
 import { Markdown } from "../session/Markdown";
 import { PendingRequest } from "../session/PendingRequest";
@@ -235,6 +236,7 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
   // from then on its events stream into it as they would into a pane.
   const loaded = transcript !== undefined;
   useEffect(() => { if (!loaded) run(() => openSession(id)); }, [loaded, id, openSession, run]);
+  useTranscriptHold(id);
   const state = subagentState(child, live, inFlight);
   const ticking = isLive(state);
   const runningFor = useElapsed(child.startedAt, ticking);

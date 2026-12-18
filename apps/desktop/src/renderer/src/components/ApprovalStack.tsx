@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { placeToastStack, type Rect, type ToastPlacement } from "../state/no-overlay";
 import { useRequestsOnScreen } from "../state/requests-on-screen";
 import { useApp, useBrowserRects, type PermissionDecision } from "../state/store";
+import { useTranscriptHold } from "../state/use-transcript-hold";
 import type { PendingPermission } from "../panes/session/transcript-model";
 import { sessionAsker } from "../panes/session/PendingRequest";
 import { askerIcon, askerLine } from "../panes/session/QuestionCard";
@@ -86,6 +87,8 @@ export function ApprovalStack() {
   const rows = useMemo(() => needsYou(state, { foldAgents: false }).filter((r) => r.status === "waiting_permission"), [state]);
   const ids = useMemo(() => rows.map((r) => r.session.id), [rows]);
   const pending = usePending(ids);
+  // Their requests live in their transcripts, which must outlast every pane that showed them.
+  useTranscriptHold(...(enabled ? ids : []));
   const onScreen = useRequestsOnScreen();
   const teammates = useApp((s) => s.teammates);
   const spaces = useApp((s) => s.spaces);
