@@ -56,8 +56,13 @@ describe("which rows the pane opens, and by what tab", () => {
     for (const p of ["/tmp/x/hero.png", "/Users/ada/Realm/library/shot.JPG", "/tmp/x/scan.heic"]) expect(paneTabOf(placeFile(p, ROOT))).toBe(p);
   });
 
+  it("opens a PDF from outside the root by its absolute path, in the PDF reader (#1182)", () => {
+    // THE MUTANT: "pdf" out of the outside kinds — a PDF added to the Library opens as a still of page 1.
+    for (const p of ["/Users/ada/Downloads/brief.pdf", "/tmp/x/SCAN.PDF"]) expect(paneTabOf(placeFile(p, ROOT))).toBe(p);
+  });
+
   it("leaves what it draws through the root's preview server, and what it has no editor for, to the viewer", () => {
-    for (const p of ["/Users/ada/Downloads/brief.pdf", "/tmp/x/guide.html", "/tmp/x/deck.pptx", "/tmp/x/data.csv", "/tmp/x/a.zip"]) {
+    for (const p of ["/tmp/x/guide.html", "/tmp/x/deck.pptx", "/tmp/x/data.csv", "/tmp/x/a.zip"]) {
       expect(paneTabOf(placeFile(p, ROOT))).toBeNull();
     }
     expect(paneTabOf(placeFile("~/notes.md", ROOT))).toBeNull();

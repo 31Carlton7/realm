@@ -2,6 +2,7 @@ import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { Item } from "@realm/contracts";
+import type { PdfSource } from "./pdf-source";
 
 /* The rpc singleton, so the test can fire `documents.fileChanged` (an agent rewriting the file). */
 const listeners = new Map<string, Set<(p: any) => void>>();
@@ -19,14 +20,14 @@ const fire = (event: string, p: unknown) => { act(() => { for (const cb of [...(
 /* pdf.js never loads in jsdom: the viewer's one seam onto it is replaced by documents of N Letter
    pages whose text is known. */
 type FakeRuns = { str: string; eol: boolean }[];
-const opened: string[] = [];
+const opened: PdfSource[] = [];
 let next: { pages: number; size?: { w: number; h: number }; text?: (i: number) => FakeRuns } | { fail: "password" | "corrupt"; reason: string } = { pages: 12 };
 vi.mock("./pdf-source", () => {
   class PdfOpenError extends Error { constructor(readonly kind: string, reason: string) { super(reason); } }
   return {
     PdfOpenError,
-    openPdf: (url: string) => {
-      opened.push(url);
+    openPdf: (source: PdfSource) => {
+      opened.push(source);
       const spec = next;
       if ("fail" in spec) return { promise: Promise.reject(new PdfOpenError(spec.fail, spec.reason)), cancel: () => {} };
       const text = spec.text ?? ((i: number) => [{ str: `Page ${i + 1}`, eol: true }]);
@@ -136,6 +137,24 @@ describe("Realm's own PDF viewer", () => {
     // Never read as text, and no Source toggle.
     expect(api.calls.some((c) => c.startsWith("readDocument:"))).toBe(false);
     expect(screen.queryByRole("button", { name: "Source" })).toBeNull();
+  });
+
+  /* THE mutant: an outside PDF fetched from the preview server, which serves only the pane's folder —
+     the page would say the file is not on disk (#1182). */
+  it("reads a PDF from outside the space's folder off disk, not from the preview server", async () => {
+    const path = "/Users/ada/Downloads/brief.pdf";
+    const readRange = vi.fn(async () => new Uint8Array(4));
+    vi.stubGlobal("realm", { files: { stat: vi.fn(async () => ({ path, size: 2048, mtimeMs: 1 })), readRange } });
+    try {
+      renderPdf(path);
+      await screen.findByRole("region", { name: "PDF brief.pdf" });
+      await waitFor(() => expect(field().value).toBe("1"));
+      const source = opened[0]!;
+      if (typeof source === "string") throw new Error(`fetched ${source}`);
+      expect(source.length).toBe(2048);
+      await source.read(1024, 4);
+      expect(readRange).toHaveBeenCalledWith(path, 1024, 4);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   /* THE mutant: "Saved" back for every kind. Realm never writes a PDF, so the word is a claim nobody made. */

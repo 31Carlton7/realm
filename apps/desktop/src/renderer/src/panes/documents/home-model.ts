@@ -120,13 +120,13 @@ export function meetingFileOf(note: { path: string; modifiedAt: number }, folder
 }
 
 /**
- * Kinds the pane draws from text it reads itself — a document, a deck, source, LaTeX — and so the ones
- * it can draw for a file OUTSIDE its root. A picture is drawn from its own path too, on the viewer's
- * stage (`PaneStage`). The rest it shows through a frame the preview server feeds from the root (a
- * guide, a PDF, a Quick Look render), which reaches nothing outside it; those, and video and sound,
- * go to the viewer.
+ * Kinds the pane draws from what it reads itself — a document, a deck, source, LaTeX, a PDF's bytes
+ * (`PdfView`) — and so the ones it can draw for a file OUTSIDE its root. A picture is drawn from its
+ * own path too, on the viewer's stage (`PaneStage`). The rest it shows through a frame the preview
+ * server feeds from the root (a guide, a Quick Look render), which reaches nothing outside it; those,
+ * and video and sound, go to the viewer.
  */
-const OUTSIDE_KINDS: ReadonlySet<DocumentKind> = new Set<DocumentKind>(["doc", "slides", "code", "latex"]);
+const OUTSIDE_KINDS: ReadonlySet<DocumentKind> = new Set<DocumentKind>(["doc", "slides", "code", "latex", "pdf"]);
 
 /** A tab outside the pane's root is on the strip by its absolute path; one inside it never is. It is
  *  read-only: the pane writes, makes and renames files only inside the space's folder. */
