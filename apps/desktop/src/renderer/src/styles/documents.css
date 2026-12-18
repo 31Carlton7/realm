@@ -133,6 +133,11 @@ span.documents-name:hover { background: none; }
 /* The open-a-file panel: a floating surface card over the editor, on the same shadow and the same
    entrance as every other popover in the app — not a flat strip welded under the tab bar. */
 .documents-topbar { position: relative; flex: 0 0 auto; }
+/* Over a wall the open files' row takes the canvas (main.css), but the row dissolves at whichever end
+   has more tabs past it, and a mask takes the element's own background with it: the ground thinned to
+   the wall's dither at the row's ends (the owner, 3.0.7). The box holding the row is never masked, so
+   the canvas is laid there too and only the tabs fade. */
+:root:root .page-wall-host:has(> .hero-backdrop) .documents-topbar { background: var(--canvas); }
 /* The rows scroll INSIDE the surface, under its head, so the dissolve fades rows and never the
    picker's own corner and shadow. */
 .documents-picker {
