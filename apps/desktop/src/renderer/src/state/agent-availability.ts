@@ -2,16 +2,6 @@ import { AGENT_CLI_COMMANDS, AGENT_LOGIN_HINTS, AGENT_META, type AgentKind } fro
 import type { AgentProbe } from "./store";
 
 /**
- * What the prompter shows for a session's agent.
- *
- * - `ready` — the prompter. Also the answer while the probe is `unknown`: never replace a working
- *   prompter on a guess. `unknown` is reported separately so the onboarding sheet can say "Checking…".
- * - `missing` — the CLI isn't on PATH. Needs the *install* command.
- * - `logged_out` — the CLI runs but has no credentials. Needs the *login* command. Only an explicit
- *   `loggedIn === false` counts: `null` means the probe couldn't tell (Claude's keychain, both ACP
- *   agents), and telling a signed-in user to log in again is worse than saying nothing.
- */
-/**
  * The two agents Realm carries end to end — memory into every session, permission modes, a sign-in it
  * can run and see finish. First run leads with them as cards, and their signed-out card signs in in
  * place; everything else is one line under them.
@@ -24,6 +14,16 @@ export const LEAD_COPY: Record<LeadAgent, { name: string; by: string; signIn: st
 };
 export const isLead = (k: AgentKind): k is LeadAgent => (LEAD_AGENTS as readonly AgentKind[]).includes(k);
 
+/**
+ * What the prompter shows for a session's agent.
+ *
+ * - `ready` — the prompter. Also the answer while the probe is `unknown`: never replace a working
+ *   prompter on a guess. `unknown` is reported separately so the onboarding sheet can say "Checking…".
+ * - `missing` — the CLI isn't on PATH. Needs the *install* command.
+ * - `logged_out` — the CLI runs but has no credentials. Needs the *login* command. Only an explicit
+ *   `loggedIn === false` counts: `null` means the probe couldn't tell (Claude's keychain, both ACP
+ *   agents), and telling a signed-in user to log in again is worse than saying nothing.
+ */
 export type AgentAvailability =
   | { state: "ready" | "unknown" }
   | { state: "missing" | "logged_out"; title: string; reason: string; command: string | null };
