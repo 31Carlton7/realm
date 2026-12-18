@@ -5,6 +5,7 @@
  */
 import { ERR_ABORTED, FAVICON_MAX_BYTES, type BrowserLoadError } from "@realm/contracts";
 import type { CdpSend } from "./browser-agent";
+import { THROTTLE_AFTER_MS, ThrottlingHolds, type ThrottleHold } from "./throttling-holds";
 
 export type ViewRect = { x: number; y: number; width: number; height: number };
 
@@ -672,6 +673,8 @@ export type ViewHandle = {
   setAudioMuted(muted: boolean): void;
   /** Whether the page is making sound now. A muted page that plays still is. */
   isAudible(): boolean;
+  /** Chromium's background throttling for this page (`ThrottlingHolds` decides). */
+  setBackgroundThrottling?(throttled: boolean): void;
   /** The page's renderer process, or null once the page has gone. */
   getOSProcessId(): number | null;
   /** Closes the view's popups with it. */
@@ -763,6 +766,17 @@ export function retainedBudget(policy: { keepHidden: number; never: boolean }): 
 /** However long a sweep's window, an agent's view is spared this long after its last op. */
 export const AGENT_GRACE_MS = 5 * 60_000;
 
+/** A view's throttling holds: made hidden and within its grace, so it runs until a sweep says otherwise. */
+function holdsFor(handle: ViewHandle): ThrottlingHolds {
+  return new ThrottlingHolds((throttled) => handle.setBackgroundThrottling?.(throttled), ["recent"]);
+}
+
+/** A view just left the screen: it runs on for its grace, then the sweep decides. */
+function hiddenNow(t: ThrottlingHolds): void {
+  t.hold("recent", true);
+  t.hold("shown", false);
+}
+
 /**
  * How long a hidden page stays loaded only for being one of the most recently hidden, or because its
  * guard said "loading" — which a frame too slow to answer also says. Past it, the page is discarded
@@ -786,6 +800,9 @@ export class HiddenViews {
     /** How many unmounted views stay loaded, or null for no limit. Absent, `RETAINED_VIEW_LIMIT`. */
     limit?: () => number | null;
     maxAgeMs?: number;
+    /** How long a hidden view, and one an agent drove, runs before it may be throttled. Absent,
+     *  `THROTTLE_AFTER_MS` and `AGENT_GRACE_MS`; a live check shortens both. */
+    throttleAfterMs?: number;
     now?: () => number;
   } = {}) {}
 
@@ -809,7 +826,7 @@ export class HiddenViews {
    * `hiddenMs: 0, keepHidden: 0` is the Memory page's button: everything hidden that may go, now.
    * Answers what went and what stayed, and why.
    */
-  async sweep(o: { hiddenMs: number; keepHidden: number }, hosts: Iterable<BrowserPaneHost> = this.hosts): Promise<{ discarded: string[]; kept: { id: string; reason: KeepReason }[] }> {
+  async sweep(o: { hiddenMs: number; keepHidden: number; keepRunning?: boolean }, hosts: Iterable<BrowserPaneHost> = this.hosts): Promise<{ discarded: string[]; kept: { id: string; reason: KeepReason }[] }> {
     const now = this.now();
     const hidden = [...hosts].flatMap((host) => host.hiddenViews().map((v) => ({ host, ...v })))
       .sort((a, b) => b.hiddenSince - a.hiddenSince);
@@ -824,6 +841,18 @@ export class HiddenViews {
       if (this.spares(reason, hiddenFor)) { out.kept.push({ id, reason: reason! }); continue; }
       if (await host.discard(id, Math.max(o.hiddenMs, AGENT_GRACE_MS))) out.discarded.push(id);
     }
+    // What stayed loaded is throttled unless something holds it running.
+    await this.holdThrottling(o.keepRunning === true, [...hosts]);
+    return out;
+  }
+
+  /** Throttle or let run every hidden view of `hosts` (`BrowserPaneHost.holdThrottling`). */
+  async holdThrottling(user: boolean, hosts: Iterable<BrowserPaneHost> = this.hosts): Promise<{ id: string; throttled: boolean; holds: ThrottleHold[] }[]> {
+    const now = this.now();
+    const after = this.o.throttleAfterMs;
+    const o = { now, throttleAfterMs: after ?? THROTTLE_AFTER_MS, agentGraceMs: after ?? AGENT_GRACE_MS, user };
+    const out: { id: string; throttled: boolean; holds: ThrottleHold[] }[] = [];
+    for (const host of hosts) out.push(...await host.holdThrottling(o));
     return out;
   }
 
@@ -908,6 +937,8 @@ export class BrowserPaneHost {
     shown: boolean; hiddenSince: number | null;
     /** When an agent's op last reached it (`touch`). */
     agentAt: number;
+    /** What keeps its page running while hidden (throttling-holds.ts). */
+    throttle: ThrottlingHolds;
     /** Brought back from a discard and not yet painted: kept hidden until its page is ready, so the
      *  pane never shows a blank white view where the page was. */
     reviving: boolean;
@@ -1081,7 +1112,7 @@ export class BrowserPaneHost {
     if (opened && opened.partition !== partition) opened.page.close();
     const hosted = opened?.partition === partition ? opened : undefined;
     const handle = this.makeView(id, partition, hosted && { page: hosted.page, url: hosted.url });
-    this.views.set(id, { handle, allowlist, partition, device: null, host: null, emulated: null, visible: false, shown: false, hiddenSince: this.now(), agentAt: 0, reviving: false, focusWhenShown: !!hosted?.focus, behind: [], closedBehind: [] });
+    this.views.set(id, { handle, allowlist, partition, device: null, host: null, emulated: null, visible: false, shown: false, hiddenSince: this.now(), agentAt: 0, throttle: holdsFor(handle), reviving: false, focusWhenShown: !!hosted?.focus, behind: [], closedBehind: [] });
     const normalized = normalizeAddress(url);
     if (!hosted && normalized && originAllowed(normalized, allowlist)) handle.loadURL(normalized);
     this.emitState(id);
@@ -1261,7 +1292,7 @@ export class BrowserPaneHost {
     const url = normalizeAddress(d.url);
     const loads = Boolean(url && originAllowed(url, d.allowlist));
     // Hidden until painted only when there is a page coming to paint.
-    this.views.set(id, { handle, allowlist: d.allowlist, partition: d.partition, device: d.device, host: d.host, emulated: null, visible: false, shown: false, hiddenSince: this.now(), agentAt: 0, reviving: loads, focusWhenShown: false, behind: [], closedBehind: [] });
+    this.views.set(id, { handle, allowlist: d.allowlist, partition: d.partition, device: d.device, host: d.host, emulated: null, visible: false, shown: false, hiddenSince: this.now(), agentAt: 0, throttle: holdsFor(handle), reviving: loads, focusWhenShown: false, behind: [], closedBehind: [] });
     if (loads) {
       if (d.scroll && (d.scroll.x !== 0 || d.scroll.y !== 0)) handle.scrollAfterLoad(d.scroll.x, d.scroll.y);
       handle.loadURL(url!);
@@ -1391,8 +1422,8 @@ export class BrowserPaneHost {
     if (onScreen && v.focusWhenShown) { v.focusWhenShown = false; v.handle.focus(); }
     v.visible = visible;
     // The idle clock follows the pane, not the view (`shown`).
-    if (shown) { v.shown = true; v.hiddenSince = null; }
-    else if (v.shown || v.hiddenSince === null) { v.shown = false; v.hiddenSince = this.now(); }
+    if (shown) { v.shown = true; v.hiddenSince = null; v.throttle.hold("shown", true); }
+    else if (v.shown || v.hiddenSince === null) { v.shown = false; v.hiddenSince = this.now(); hiddenNow(v.throttle); }
   }
 
   /** Show the page at a device preset's width, or (null) fit the pane again. In memory, per view. */
@@ -1439,7 +1470,7 @@ export class BrowserPaneHost {
     const v = this.views.get(id); if (!v) return;
     v.handle.setVisible(false);
     v.visible = false;
-    if (v.shown || v.hiddenSince === null) { v.shown = false; v.hiddenSince = this.now(); }
+    if (v.shown || v.hiddenSince === null) { v.shown = false; v.hiddenSince = this.now(); hiddenNow(v.throttle); }
     this.retained.set(id, this.pool.nextStamp());
     void this.pool.enforce();
   }
@@ -1451,7 +1482,8 @@ export class BrowserPaneHost {
    *  in the background out from under it, and the idle sweep spares it. */
   touch(id: string): void {
     const v = this.views.get(id);
-    if (v) v.agentAt = this.now();
+    // Running again before the op does anything: a throttled page would answer at about 1 Hz.
+    if (v) { v.agentAt = this.now(); v.throttle.hold("agent", true); }
     if (this.retained.has(id)) this.retained.set(id, this.pool.nextStamp());
   }
 
@@ -1460,6 +1492,29 @@ export class BrowserPaneHost {
     let at = 0;
     for (const v of this.views.values()) at = Math.max(at, v.agentAt);
     return at;
+  }
+
+  /**
+   * Hold or release each hidden view's throttling by what is true of it now: still within its grace
+   * since it was hidden or since an agent's op, playing sound, kept by its guard for something that
+   * needs the page running, or kept running by the person's choice. The hidden-pane sweep asks.
+   */
+  async holdThrottling(o: { now: number; throttleAfterMs: number; agentGraceMs: number; user: boolean }): Promise<{ id: string; throttled: boolean; holds: ThrottleHold[] }[]> {
+    const out: { id: string; throttled: boolean; holds: ThrottleHold[] }[] = [];
+    for (const [id, v] of this.views) {
+      if (v.shown || v.hiddenSince === null) continue;
+      const reason = await this.keepReason(id);
+      // The views map may have lost it while the guard answered (closed, discarded).
+      if (this.views.get(id) !== v) continue;
+      const t = v.throttle;
+      t.hold("recent", o.now - v.hiddenSince < o.throttleAfterMs);
+      t.hold("agent", o.now - v.agentAt < o.agentGraceMs);
+      t.hold("media", v.handle.isAudible() || reason === "media");
+      for (const r of ["devtools", "popup", "session"] as const) t.hold(r, reason === r);
+      t.hold("user", o.user);
+      out.push({ id, throttled: t.isThrottled(), holds: t.reasons() });
+    }
+    return out;
   }
 
   /** The window's page is going away with its panes still mounted (main's `WindowIdle`): every view
@@ -1474,6 +1529,7 @@ export class BrowserPaneHost {
       v.visible = false;
       v.shown = false;
       v.hiddenSince = this.now();
+      hiddenNow(v.throttle);
     }
   }
 
