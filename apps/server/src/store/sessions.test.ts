@@ -174,7 +174,7 @@ it("reads the latest top-level checklist after later activity, including compres
   const { db, space, env } = fresh();
   const session = new SessionsStore(db).create(input(space.id, env.id));
   const events = new SessionEventsStore(db);
-  const todo = { content: "Check the fixtures".repeat(50), status: "completed" };
+  const todo = { content: "Check the fixtures".repeat(150), status: "completed" };
   const todos = [todo, { content: "Run the tests", status: "pending" }];
   events.append(session.id, sessionEvent("tool_call", {
     toolUseId: "todos", name: "TodoWrite", input: { todos }, parentToolUseId: null,
@@ -207,7 +207,7 @@ it("reads the latest top-level checklist after later activity, including compres
 describe("a session's harness sub-agents (harnessLaunches)", () => {
   // Past `COMPRESS_MIN_BYTES`, so these rows are stored compressed and a call's name is read from
   // `event_tool_names`.
-  const long = "x".repeat(600);
+  const long = "x".repeat(2400);
   function lead() {
     const { db, space, env } = fresh(); const sessions = new SessionsStore(db); const ev = new SessionEventsStore(db);
     const sess = sessions.create(input(space.id, env.id));
