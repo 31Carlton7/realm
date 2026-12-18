@@ -617,6 +617,7 @@ describe("PaneHost's side panel", () => {
 });
 
 describe("PaneHost's side panel sliding away and back", () => {
+  const topRightLeaves = (root: HTMLElement) => [...root.querySelectorAll("[data-top-right]")].map((n) => n.getAttribute("data-leaf-id"));
   const withPanel: Layout = { type: "split", id: "root", dir: "row", sizes: [60, 40], children: [
     { type: "leaf", id: "L1", itemId: "B" },
     { type: "leaf", id: "S1", itemId: "A", tabs: ["A"], owners: { A: "B" } },
@@ -743,14 +744,14 @@ describe("PaneHost's side panel sliding away and back", () => {
     const s = slide({ focusedLeafId: "S1" });
     s.set({ panelPlace: away });
     expect(s.column()).toHaveAttribute("inert");
-    expect([...s.container.querySelectorAll("[data-top-right]")].map((n) => n.getAttribute("data-leaf-id"))).toEqual(["L1", "S1"]);
+    expect(topRightLeaves(s.container)).toEqual(["L1", "S1"]);
     s.ended();
     expect(s.column()).not.toHaveAttribute("inert");
-    expect([...s.container.querySelectorAll("[data-top-right]")].map((n) => n.getAttribute("data-leaf-id"))).toEqual(["L1"]);
+    expect(topRightLeaves(s.container)).toEqual(["L1"]);
     // Opening, the panel's bar has it from the first frame.
     s.set({ panelPlace: beside });
     expect(s.moving()).toBe("open");
-    expect([...s.container.querySelectorAll("[data-top-right]")].map((n) => n.getAttribute("data-leaf-id"))).toEqual(["S1"]);
+    expect(topRightLeaves(s.container)).toEqual(["S1"]);
   });
 });
 
