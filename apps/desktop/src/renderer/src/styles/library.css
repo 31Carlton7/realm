@@ -71,7 +71,7 @@
    found it), and where it is kept with how long ago it changed. Chosen, it takes the active fill. */
 .memory-row { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 10px; text-align: left;
   border-radius: var(--r-md); corner-shape: var(--corner-md); transition: background-color var(--dur-hover) var(--ease-out); }
-.memory-row:hover { background: var(--fill-2); transition-duration: 0s; }
+.memory-row:hover { background: var(--fill-2); }
 .memory-row[data-selected] { background: var(--fill-3); }
 .memory-row-tile { width: 32px; height: 32px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
   border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
@@ -602,7 +602,7 @@
   width: 32px;
   padding: 0;
 }
-:is(.libpage, .docs-lib) .search-action:hover, :is(.libpage, .docs-lib) .search-action[aria-expanded="true"] { background-color: var(--library-fill-2); transition-duration: 0s; }
+:is(.libpage, .docs-lib) .search-action:hover, :is(.libpage, .docs-lib) .search-action[aria-expanded="true"] { background-color: var(--library-fill-2); }
 :is(.libpage, .docs-lib) .search-action:is([data-pressed], :active:focus-visible) { background-color: var(--library-fill-3); }
 :is(.libpage, .docs-lib) .search-action.on { color: var(--library-accent-ink); }
 .libpage .desktop-search { width: min(420px, 100%); }
@@ -722,10 +722,10 @@
 .library-items .li .acts { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: none; gap: 2px; z-index: var(--z-local-control); }
 /* Under the pointer an item lightens with a tint of the ink, translucent in both views and over a page's
    wall too, where the resting fills go solid (the owner, 12-04: "the background should not be solid…
-   a little transparent"). The tint arrives at once and fades on the way out. */
+   a little transparent"). The tint eases in and out on the hover rung. */
 .library-items :is(.li, .gi) { transition: background-color var(--dur-hover) var(--ease-out); }
 .library-items :is(.li, .gi):is(.hover, :hover) {
-  background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), transparent); transition-duration: 0s; }
+  background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), transparent); }
 .library-items .li.hover .when, .library-items .li:hover .when { visibility: hidden; }
 .library-items .li.sel { background: var(--library-fill-3); }
 .library-items .li.focus, .library-items .gi.focus { box-shadow: var(--library-ring-focus); }
@@ -752,7 +752,7 @@
 }
 /* Over the tile's picture the button is the canvas, solid, and under the pointer the canvas a fill
    lighter: flat, never a blur of the picture (the owner, 12-05: no glass buttons). */
-.library-items .gi .glass-more:hover { background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), var(--library-canvas)); transition-duration: 0s; }
+.library-items .gi .glass-more:hover { background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), var(--library-canvas)); }
 
 .library-items .gi.hover .th > .sp, .library-items .gi:hover .th > .sp { display: none; }
 .library-items .pv { position: absolute; inset: 0; background: center / cover no-repeat; }

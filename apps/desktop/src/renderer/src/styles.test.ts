@@ -542,7 +542,7 @@ describe("§6 motion table", () => {
   });
 
   /* A Mac button does not shrink; it darkens, on the mouse-down frame. THE mutants: a scale coming
-     back onto any press, and the zero leaving the hovered/pressed state (the highlight eases in). */
+     back onto any press, and the zero leaving the pressed state (the press eases in). */
   it("a press is a fill one rung past hover, never a change of size", () => {
     for (const r of RULES.filter((r) => r.selectors.some((s) => s.includes(":active"))))
       expect(r.body, r.selectors.join(", ")).not.toMatch(/\bscale\b/);
@@ -560,13 +560,25 @@ describe("§6 motion table", () => {
     expect(bodiesFor(".ghost-chip").join(" ")).not.toContain("transform");
   });
 
-  it("a hover or press arrives on the frame the pointer does, and only the release fades", () => {
-    const instant = RULES.filter((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.includes(":is(:hover, :active, [data-press-tracking])")));
+  /* 12-17: "hover states above sessions or buttons in sessions need slight but quick animations".
+     THE mutants: `:hover` back in the instant list, which cuts every hover in again; and a per-control
+     zero on a hovered fill, which cuts that one. */
+  it("a press arrives on the frame the pointer does, and a hover eases in and out on the hover rung", () => {
+    const instant = RULES.filter((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.includes(":is(:active, [data-press-tracking])")));
     expect(instant).toHaveLength(1);
     const sel = instant[0]!.selectors.join(", ");
     // A tracked press is instant BOTH ways: dragged off a held button, the highlight goes at once.
-    expect(sel).toContain(":is(:hover, :active, [data-press-tracking])");
-    for (const control of ["button", '[role="button"]', '[role^="menuitem"]', ".item-row"]) expect(sel).toContain(control);
+    expect(sel).toContain(":is(:active, [data-press-tracking])");
+    expect(sel).not.toContain(":hover");
+    for (const control of ["button", '[role="button"]', '[role^="menuitem"]', ".item-row", ".pane-tab"]) expect(sel).toContain(control);
+    // The fills the owner pointed at keep their own eased hover: no zero on the hovered state.
+    for (const hovered of [
+      ".msg-action:hover:not(:disabled)", ".tool-copy:hover", ".permission-option:hover", ".question-option:hover",
+      ".delegation-row:hover", ".delegation-item:hover", ".composer-queue .queue-fold:hover:not(:disabled)",
+      ".attachment-chip-remove:hover", ".memory-row:hover", ".settings-link-row:hover", ".sm-group > summary:hover",
+      ".sp-engine-open:hover", ".docs-lib .lib-crumb button.seg:hover",
+    ]) expect(bodiesFor(hovered).join(" "), hovered).not.toMatch(/transition(-duration)?:/);
+    expect(RULES.some((r) => partsOf(r).includes(".composer-actions .composer-dictate:is(:hover, :active, [data-press-tracking])"))).toBe(false);
   });
 
   it("a control revealed by hovering its parent appears on the frame the pointer arrives", () => {
@@ -586,8 +598,8 @@ describe("§6 motion table", () => {
       ".library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption",
     ];
     for (const selector of reveals) expect(instant(selector), selector).toBe(true);
-    // A tab is a div, not a button, so the hovered-control list has to name it for its own fill.
-    const list = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.includes(":is(:hover, :active, [data-press-tracking])")));
+    // A tab is a div, not a button, so the pressed-control list has to name it for its own press.
+    const list = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.includes(":is(:active, [data-press-tracking])")));
     expect(list!.selectors.join(", ")).toContain(".pane-tab");
   });
 
@@ -2043,11 +2055,11 @@ describe("Plan 9 W1 — the BUI bridge", () => {
 
   it("lightens a hovered message action with a fill and no raised edge", () => {
     /* The thumbs-up lifted on --shadow-control under the pointer, which read as a hard ring (the owner,
-       12-05). Hover is one step up the fill ladder and nothing else. THE mutant: the lift back. */
+       12-05). Hover is one see-through step up the fill ladder and nothing else. THE mutant: the lift back. */
     const hovered = RULES.filter((r) => partsOf(r).some((sel) => /\.msg-action:hover/.test(sel)));
     expect(hovered.length).toBeGreaterThan(0);
     for (const rule of hovered) expect(rule.body).not.toMatch(/box-shadow|outline|border/);
-    expect(hovered.map((r) => r.body).join(" ")).toContain("background: var(--fill-2)");
+    expect(hovered.map((r) => r.body).join(" ")).toContain("background: var(--hover)");
   });
 
   it("aligns the page navigation headers under the title bar", () => {
@@ -2285,13 +2297,17 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
   });
 
   /* 12-04: over a session's picture the transcript's --fill-2 is solid, so a hovered row was an opaque
-     slab ("brighter, but still transparent"). The root's --hover is the ink's alpha. */
-  it("a tool row brightens on the shared see-through hover, and eases in on the hover rung", () => {
+     slab ("brighter, but still transparent"). The root's --hover is the ink's alpha, and every button in
+     the transcript lightens on it (12-17). */
+  it("a tool row and the buttons in a session brighten on the shared see-through hover", () => {
     const parts = (sel: string) => RULES.filter((r) => partsOf(r).includes(sel)).map((r) => r.body).join(" ");
     const rows = ":is(.subagent-view, .transcript-col) :is(.tool-row, .tool-group-row)";
     expect(parts(`${rows}:is(:hover, [aria-expanded=true])`)).toContain("background: var(--hover)");
     expect(tokensCss).toMatch(/:root \{[^}]*--hover: var\(--fill-2\);/);
-    expect(parts(`${rows}:hover:not(:active, [data-press-tracking])`)).toContain("transition-duration: var(--dur-hover)");
+    for (const sel of [".msg-action:hover:not(:disabled)", ".tool-copy:hover", ".permission-option:hover", ".question-option:hover", ".delegation-row:hover", ".delegation-item:hover"])
+      expect(parts(sel), sel).toContain("background: var(--hover)");
+    // The row's ease is the shared hover timing; no exception of its own is left to drift from it.
+    expect(RULES.some((r) => partsOf(r).includes(`${rows}:hover:not(:active, [data-press-tracking])`))).toBe(false);
   });
 
   /* 12-04: the quiet run line was absolutely placed in a flex column, so every turn's line went to the
@@ -5858,15 +5874,30 @@ describe("the Mac idiom", () => {
 });
 
 describe("the Mac idiom, continued", () => {
-  it("does not light a sidebar row the pointer passes over, and still shows the row's own controls", () => {
-    // Nothing under the pointer paints the row. The row's actions DO come up on hover — in the slot
-    // its state gives up (Plan 26 W1), which moves the title's padding but lights nothing.
-    const lights = (sel: string) => RULES.filter((r) => r.selectors.includes(sel) && /\b(background|color|box-shadow)\s*:/.test(r.body));
+  /* 12-17: "ensure we can see the background change color to be slightly transparent but brighter".
+     THE mutants: the layer on an active row too (a fill-3 plus fill-2 composite on the frame a row is
+     chosen); a transition on the selected fill (a session switch that fades); the layer off its
+     see-through rung; the fade dropped. */
+  it("lights a sidebar row the pointer passes over through an eased see-through layer, and selects it on the frame", () => {
+    const parts = (sel: string) => RULES.filter((r) => partsOf(r).includes(sel)).map((r) => r.body).join(" ");
+    const layer = parts(".item:not([data-active])::before");
+    for (const decl of ["background: var(--fill-2)", "opacity: 0", "transition: opacity var(--dur-hover) var(--ease-out)", "z-index: var(--z-local-background)", "pointer-events: none"])
+      expect(layer, decl).toContain(decl);
+    expect(parts(".item:not([data-active]):hover::before")).toContain("opacity: 1");
+    expect(bodiesFor(".item").join(" ")).toContain("isolation: isolate");
+    // A hover never paints the row itself, so the active row's fill is the only fill it ever has.
+    const lights = (sel: string) => RULES.filter((r) => partsOf(r).includes(sel) && /\b(background|box-shadow)\s*:/.test(r.body));
     expect(lights(".item:hover")).toEqual([]);
     expect(lights(".item:hover .item-row")).toEqual([]);
+    expect(RULES.some((r) => partsOf(r).some((sel) => sel.startsWith(".item[data-active]") && sel.includes("::before")))).toBe(false);
+    for (const r of RULES.filter((r) => partsOf(r).some((sel) => /^\.item\[data-active\]/.test(sel))))
+      expect(r.body, partsOf(r).join(", ")).not.toMatch(/transition/);
     expect(bodiesFor(".item:hover .item-actions").join(" ")).toContain("opacity: 1");
-    // The selection still reads: clicking is what lights a row.
     expect(bodiesFor(".item[data-active]").join(" ")).toContain("background: var(--fill-3)");
+    // A sub-agent row is a row of the same column: the same layer, and its current row the selected fill.
+    expect(parts('.sb-subagent-row:not([aria-current="true"])::before')).toContain("background: var(--fill-2)");
+    expect(parts('.sb-subagent-row:not([aria-current="true"]):hover::before')).toContain("opacity: 1");
+    expect(parts('.sb-subagent-row[aria-current="true"]')).toContain("background: var(--fill-3)");
   });
 
   it("keeps code copyable in the chrome, but not inside a control, where a drag is a press", () => {
@@ -6373,8 +6404,8 @@ describe("dictation in the prompter", () => {
     expect(pill).toContain("color: var(--on-danger)");
     expect(pill).toContain("width: 48px");
     expect(bodiesFor(".composer-actions .composer-dictate").join(" ")).toContain("width var(--dur-base) var(--spring-smooth)");
-    // The press that starts it is a hover, whose zero duration would cut the morph.
-    expect(bodiesFor(".composer-actions .composer-dictate:is(:hover, :active, [data-press-tracking])").join(" "))
+    // The press that starts it is instant, and that zero would cut the morph.
+    expect(bodiesFor(".composer-actions .composer-dictate:is(:active, [data-press-tracking])").join(" "))
       .toContain("transition-duration: 0s, 0s, var(--dur-base)");
     expect(bodiesFor('.composer-actions .composer-dictate[aria-pressed="true"]:hover').join(" ")).toContain("background: var(--danger-fill-hover)");
     expect(bodiesFor('.composer-actions .composer-dictate[aria-pressed="true"]:is([data-pressed], :active:focus-visible):not(:disabled)').join(" "))

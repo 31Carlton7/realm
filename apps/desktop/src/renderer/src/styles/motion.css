@@ -176,19 +176,19 @@
 .icon-btn:is([data-pressed], :active:focus-visible):not(:disabled), .permission-option:is([data-pressed], :active:focus-visible):not(:disabled), .tool-copy:is([data-pressed], :active:focus-visible):not(:disabled),
 .msg-action:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); color: var(--ink); }
 .composer-send:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--accent-fill-press); }
-/* Arriving is instant; leaving fades — except during a tracked press, where leaving is instant too:
-   a button the pointer was dragged off lets go of its highlight at once, as an NSButton does. A hover or a press that eases IN is the pointer waiting on the
-   window, which is the latency a Mac control never shows — the highlight is on the frame the pointer
-   got there. The fade belongs to the way OUT, where it is what keeps a sweep across a list from
-   strobing. A transition runs on the timing of the state it is ENTERING, so stating the zero on the
-   hovered and pressed states and nowhere else is the whole mechanism; every base rule above keeps
-   its own duration for the release. */
+/* A press is instant both ways: the fill goes down on the mouse-down frame, and a button the pointer
+   was dragged off lets go of its highlight at once, as an NSButton does. A hover is not a press: it
+   eases in and out on each control's own hover rung, quick and slight (the owner, 12-04 on tool rows:
+   "a slight animation"; 12-05: "very quick and snappy, not instant"), and the fade on the way out
+   keeps a sweep across a row of buttons from strobing. An eased fill moves on the first frame, so it
+   keeps none of the pointer waiting. A transition runs on the timing of the state it is ENTERING, so
+   stating the zero on the pressed states and nowhere else is the whole mechanism. */
 :is(button, [role="button"], [role="tab"], [role="option"], [role^="menuitem"], [role="switch"], summary,
   .item-row, .tool-row, .tool-group-row, .delegation-row, .delegation-item,
-  .space-card, .question-option, .question-skip, .pane-tab):is(:hover, :active, [data-press-tracking]) { transition-duration: var(--dur-instant); }
+  .space-card, .question-option, .question-skip, .pane-tab):is(:active, [data-press-tracking]) { transition-duration: var(--dur-instant); }
 /* …and a ROW that is chosen from a list changes instantly both ways. An NSMenu's highlight, a
    segmented control's selection, Spotlight's result row: none of them fade, in or out, because the
-   highlight IS the current choice and a choice is never half-made. The fade-out above is for a
+   highlight IS the current choice and a choice is never half-made. The ease above is for a
    button the pointer happens to pass; here the highlight follows the arrow keys as much as the
    pointer, and a trail behind it reads as a lag in the selection itself. */
 .palette-opt, .menu [role^="menuitem"], .mp-row, .seg-opt, .mention-row, .skill-picker-row { transition-duration: var(--dur-instant); }
