@@ -51,6 +51,7 @@ import type { ThemePref } from "../theme/useTheme";
 import { emptyTranscript, lastUserMessage, prependTranscript, reduceAll, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
 import type { ToolBlock } from "../panes/session/tool-group";
 import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf } from "./transcript-paging";
+import { isUnread } from "./attention";
 import { TailCache } from "./tail-cache";
 import { TranscriptRetention } from "./transcript-retention";
 import { activityOf, type SessionActivity } from "./session-activity";
@@ -1525,6 +1526,17 @@ export type AppState = TeammatesSlice & {
    * a status the session passes through on a resume, or any other write to its row. Never backwards.
    */
   sessionActivityAt: Record<string, number>;
+  /**
+   * How far each session's log has been written (`last`) and read (`seen`), exactly, as this window has
+   * heard: every persisted event moves `last`, every read mark moves `seen`.
+   *
+   * Kept out of `sessions` and `allSessions` because those are what the sidebar derives its rows from,
+   * and a counter that moves per event in them made every event re-derive every row of every space
+   * (perf review, renderer finding 2). Those rows' own `lastEventSeq` and `seenSeq` are moved only
+   * when what is read off them changes: whether the session is unread (`isUnread`) and whether it has
+   * run at all. Read the exact counts with `sessionCounts`.
+   */
+  sessionSeq: Record<string, { last: number; seen: number }>;
   /**
    * Every session in the home, as a row — what the sidebar draws a session of ANOTHER profile from.
    *
@@ -3659,6 +3671,14 @@ export function spaceBadge(
  * about status. A session with a timestamp and no status entry is ordinary here (nothing has
  * broadcast about it yet), and iterating statuses would score its space at zero.
  */
+/** How far a session's log has been written and read, as this window knows it: the larger of what its
+ *  row was last listed with and what it has heard since (`sessionSeq`). */
+export function sessionCounts(s: Pick<AppState, "sessions" | "allSessions" | "sessionSeq">, id: string): { last: number; seen: number } {
+  const row = s.sessions[id] ?? s.allSessions[id];
+  const heard = s.sessionSeq[id];
+  return { last: Math.max(row?.lastEventSeq ?? 0, heard?.last ?? 0), seen: Math.max(row?.seenSeq ?? 0, heard?.seen ?? 0) };
+}
+
 export function spaceActivity(
   sessionStatus: Record<string, SessionStatus>,
   sessionSpace: Record<string, string>,
@@ -4145,20 +4165,25 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      * event, the cost that function exists to keep down.
      */
     const logGrew = (id: string, seq: number): Partial<AppState> | undefined => {
-      const all = get().allSessions[id], own = get().sessions[id];
-      const patch: Partial<AppState> = {};
-      if (all && all.lastEventSeq < seq) patch.allSessions = { ...get().allSessions, [id]: { ...all, lastEventSeq: seq } };
-      if (own && own.lastEventSeq < seq) patch.sessions = { ...get().sessions, [id]: { ...own, lastEventSeq: seq } };
-      return patch.allSessions || patch.sessions ? patch : undefined;
+      const now = sessionCounts(get(), id);
+      return seq > now.last ? countsMoved(id, { last: seq, seen: now.seen }) : undefined;
     };
     /** The write a read mark at `seq` owes the rows that describe its session: their `seenSeq`, the
      *  other half of what the unread ring reads (`logGrew`'s twin). Undefined when neither is behind. */
     const readTo = (id: string, seq: number): Partial<AppState> | undefined => {
+      const now = sessionCounts(get(), id);
+      return seq > now.seen ? countsMoved(id, { last: now.last, seen: seq }) : undefined;
+    };
+    /** The exact counts into `sessionSeq`, and into a row that describes the session only when what the
+     *  sidebar reads off it changes (`sessionSeq`): the rows' maps keep their identity otherwise. */
+    const countsMoved = (id: string, next: { last: number; seen: number }): Partial<AppState> => {
+      const patch: Partial<AppState> = { sessionSeq: { ...get().sessionSeq, [id]: next } };
+      const shows = (r: { lastEventSeq: number; seenSeq: number }) => `${isUnread(r)}:${r.lastEventSeq > 0}`;
+      const row = { lastEventSeq: next.last, seenSeq: next.seen };
       const all = get().allSessions[id], own = get().sessions[id];
-      const patch: Partial<AppState> = {};
-      if (all && all.seenSeq < seq) patch.allSessions = { ...get().allSessions, [id]: { ...all, seenSeq: seq } };
-      if (own && own.seenSeq < seq) patch.sessions = { ...get().sessions, [id]: { ...own, seenSeq: seq } };
-      return patch.allSessions || patch.sessions ? patch : undefined;
+      if (all && shows(all) !== shows(row)) patch.allSessions = { ...get().allSessions, [id]: { ...all, ...row } };
+      if (own && shows(own) !== shows(row)) patch.sessions = { ...get().sessions, [id]: { ...own, ...row } };
+      return patch;
     };
     /** Re-read one run's attempt log. Every run write opens or closes an attempt, so a panel left
      *  holding the old log would misreport the history it exists to show. */
@@ -4324,7 +4349,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     };
     /** How far back an open reads to reach the reader's mark (`readBack`'s `reach`). */
     const markOf = (id: string) => {
-      const markAt = (get().sessions[id] ?? get().allSessions[id])?.seenSeq ?? 0;
+      const markAt = sessionCounts(get(), id).seen;
       return markAt > 0 ? markAt : null;
     };
     /** A log end read ahead of the click: the first page an open reads, and only that. One that does
@@ -4343,8 +4368,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       // is something on both sides of it: a session opened for the first time (`seenSeq` 0) has
       // missed nothing, and one already caught up has nothing to divide.
       const row = get().sessions[id];
+      const seen = sessionCounts(get(), id).seen;
       // A mark before the stretch read is out of reach: the rule would land on its first event.
-      const seenSeq = row && row.seenSeq > 0 && (markFrom === null || row.seenSeq >= markFrom.from) ? row.seenSeq : null;
+      const seenSeq = row && seen > 0 && (markFrom === null || seen >= markFrom.from) ? seen : null;
       let { lastSeq, t } = get().transcripts[id] ?? { lastSeq: 0, t: emptyTranscript() };
       const { earlier } = read;
       if (earlier !== null && !get().transcripts[id]) {
@@ -5340,7 +5366,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       cloud: null, cloudRestarts: {},
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
-      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
+      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
@@ -6986,7 +7012,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
              it stops, as a catch-up does. */
           const row0 = get().sessions[id] ?? get().allSessions[id];
           const cached = get().transcripts[id] ? undefined : tails.take(id);
-          const early = cached && (!row0 || (cached.events.at(-1)?.seq ?? 0) <= row0.lastEventSeq) ? cached : undefined;
+          const early = cached && (!row0 || (cached.events.at(-1)?.seq ?? 0) <= sessionCounts(get(), id).last) ? cached : undefined;
           if (early) foldRead(id, early, [], early.earlier);
           const held = get().transcripts[id];
           const prev = held ?? { lastSeq: 0, t: emptyTranscript() };
@@ -9347,7 +9373,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async markSessionSeen(sessionId) {
         const t = get().transcripts[sessionId];
         const row = get().sessions[sessionId] ?? get().allSessions[sessionId];
-        if (!t || !row || t.lastSeq <= row.seenSeq) return;
+        if (!t || !row || t.lastSeq <= sessionCounts(get(), sessionId).seen) return;
         // Optimistic, because the dot is on screen and waiting a round trip to clear it is a flicker
         // the user reads as the app not noticing them. Only the read mark moves: writing the whole row
         // back would write its status over the live one too, and the row is only as fresh as the last

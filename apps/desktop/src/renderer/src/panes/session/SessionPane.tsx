@@ -8,7 +8,7 @@ const EMPTY_COMMANDS: readonly UserCommand[] = Object.freeze([]);
 
 /** Stable empty array for `useSyncExternalStore`: a fresh `[]` per render reads as a change forever. */
 const NO_LINKS: LinkChip[] = [];
-import { spaceCheckoutPath, useApp, useAppStore, type DraftTab, type PickedAttachment } from "../../state/store";
+import { sessionCounts, spaceCheckoutPath, useApp, useAppStore, type DraftTab, type PickedAttachment } from "../../state/store";
 import { desktopDictation } from "../../voice/use-dictation";
 import { agentAvailability, isBlocked } from "../../state/agent-availability";
 import type { PaneProps } from "../registry";
@@ -781,7 +781,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
       refs: keepLiveRefs(text, draftRefs),
       tabs: draftTabs.flatMap(({ card }) => card ? [card] : []),
     };
-    const pending = { block, after: entry?.lastSeq ?? session.lastEventSeq };
+    const pending = { block, after: entry?.lastSeq ?? sessionCounts(appStore.getState(), id).last };
     setPendingPrompt(pending);
     run(async () => {
       try { await sendMessage(id, text); }

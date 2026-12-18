@@ -3,7 +3,7 @@ import { waitFor } from "@testing-library/react";
 import { SessionListRowSchema, sessionEvent } from "@realm/contracts";
 import { emptyTranscript } from "../panes/session/transcript-model";
 import { isUnread } from "./attention";
-import { createAppStore } from "./store";
+import { createAppStore, sessionCounts } from "./store";
 import { fakeApi, item, session, space, type FakeData } from "./store.test-fakes";
 
 const boot = async (overrides: FakeData = {}) => {
@@ -73,6 +73,21 @@ describe("allSessions — a row for every session, in every profile", () => {
     expect(isUnread(store.getState().allSessions["se2"]!)).toBe(true);
   });
 
+  it("an event that leaves a row reading the same leaves the rows the sidebar derives from untouched", async () => {
+    /* THE MUTANT: write every event's seq into the rows. The sidebar derives from those maps, so each
+       event of each working agent re-derived every row of every space (perf review, renderer #2). */
+    const { store } = await boot(elsewhere());
+    await store.getState().selectSpace("s2");
+    const at = (seq: number) => store.getState().applySessionEvent({ seq, sessionId: "se2", ephemeral: false, event: sessionEvent("assistant_text", { messageId: "m", text: "done" }, 1) });
+    at(5); // read to 4, written to 5: unread now, and the rows say so
+    expect(isUnread(store.getState().allSessions["se2"]!)).toBe(true);
+    const { sessions, allSessions } = store.getState();
+    for (let seq = 6; seq < 50; seq++) at(seq);
+    expect(store.getState().sessions).toBe(sessions);
+    expect(store.getState().allSessions).toBe(allSessions);
+    expect(sessionCounts(store.getState(), "se2")).toEqual({ last: 49, seen: 4 });
+  });
+
   it("an ephemeral delta is not the log growing, and an old seq does not move it back", async () => {
     const { store } = await boot(elsewhere());
     store.getState().applySessionEvent({ seq: -1, sessionId: "se2", ephemeral: true, event: sessionEvent("assistant_delta", { messageId: "m", delta: "do" }, 1) });
@@ -112,8 +127,9 @@ describe("allSessions — a row for every session, in every profile", () => {
     store.getState().applySessionStatus("se2", "waiting_permission");
     store.setState({ sessions: { ...store.getState().sessions, se2: { ...store.getState().sessions["se2"]!, status: "running" } } });
     await store.getState().markSessionSeen("se2");
-    expect(store.getState().allSessions["se2"]!.seenSeq).toBe(9);
-    expect(store.getState().sessions["se2"]!.seenSeq).toBe(9);
+    // The exact mark is in `sessionSeq`; the rows move only when what they show does (read, here, already).
+    expect(sessionCounts(store.getState(), "se2").seen).toBe(9);
+    expect(isUnread(store.getState().allSessions["se2"]!)).toBe(false);
     expect(store.getState().sessionStatus["se2"]).toBe("waiting_permission");
   });
 
