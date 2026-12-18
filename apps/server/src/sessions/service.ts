@@ -37,6 +37,7 @@ import type { ExecutionSandboxService } from "../sandbox/service";
 import { sandboxWrapFor, type SpawnWrap } from "../sandbox/spawn-wrap";
 import type { AlwaysScope, AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
+import { DeltaBatcher } from "./delta-batcher";
 import { MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, type MadeFile } from "./turn-media";
 import { turnDeliverables } from "./turn-deliverables";
 import type { SettledTurn } from "../goals/service";
@@ -259,6 +260,10 @@ export class SessionService {
   /** The reply each session is streaming, as far as its deltas have got (`sessions.streaming`).
    *  Gone once its `assistant_text` is stored, or the turn settles. */
   private streamed = new Map<string, StreamedMessage>();
+  /** The deltas each session has streamed and not yet sent, a few tokens to a frame. Flushed before
+   *  anything else of that session is persisted or sent, so the order a client sees is the order the
+   *  engine said it in. */
+  private deltas = new DeltaBatcher((sessionId, event) => this.d.rpc.broadcast("session.event", { seq: -1, sessionId, event, ephemeral: true }));
   /** Called on the next settle of each session — see `interruptAndSettle`. */
   private settleWaiters = new Map<string, Set<() => void>>();
   /**
@@ -2174,6 +2179,7 @@ export class SessionService {
     this.turnOn.delete(id);
     this.putBack.delete(id);
     this.streamed.delete(id);
+    this.deltas.discard(id);
     this.pendingMoves.delete(id);
     this.moveAborts.get(id)?.abort();
     this.movesUnderWay.delete(id);
@@ -2397,6 +2403,7 @@ export class SessionService {
   /** Shutdown: dispose live handles; rows/items stay so sessions resume next boot. */
   async closeAll(): Promise<void> {
     this.closing = true;
+    this.deltas.clear();
     for (const { timer } of this.queueHolds.values()) clearTimeout(timer);
     this.queueHolds.clear();
     if (this.reapTimer) { clearInterval(this.reapTimer); this.reapTimer = null; }
@@ -2496,6 +2503,8 @@ export class SessionService {
    *  those are the conversation moving, where an init, a status or a summary is Realm keeping its
    *  books and must not move the session's row. */
   private persist(id: string, ev: SessionEvent, update?: () => void): StoredSessionEvent {
+    // Every persisted event comes through here, whoever raised it: what the session streamed before it goes out first.
+    this.deltas.flush(id);
     if (ev.type === "status" && ev.payload.status === "running") {
       ev = { ...ev, payload: { ...ev.payload, runLabelPool: RUN_LABEL_POOL_VERSION } };
     }
@@ -3188,6 +3197,7 @@ export class SessionService {
 
   private onEvent(id: string, raw: SessionEvent): void {
     if (this.closing) return; // shutdown: the row keeps its last real status; markStaleOnBoot resets it
+    if (raw.type !== "assistant_delta") this.deltas.flush(id);
     const before = this.d.sessions.get(id);
     if (!before) return; // deleted underneath a still-draining pump
     // First, before anything reads it: a masked answer quoted back by the agent never reaches the log,
@@ -3366,7 +3376,7 @@ export class SessionService {
       if (m?.messageId !== ev.payload.messageId) this.streamed.set(id, (m = { messageId: ev.payload.messageId, text: "", ts: ev.ts }));
       const at = m.text.length;
       m.text += ev.payload.delta;
-      this.d.rpc.broadcast("session.event", { seq: -1, sessionId: id, event: { ...ev, payload: { ...ev.payload, at } }, ephemeral: true });
+      this.deltas.push(id, ev.payload.messageId, ev.payload.delta, at, ev.ts);
     } else {
       this.d.rpc.broadcast("session.event", { seq: -1, sessionId: id, event: ev, ephemeral: true });
     }

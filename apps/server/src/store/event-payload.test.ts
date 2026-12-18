@@ -86,7 +86,7 @@ describe("SessionEventsStore over compressed payloads", () => {
     const longAsk = `Look at this:\n${page(60, "ask")}`;
     const longReply = `Done.\n${page(60, "reply")}`;
     const ask = writePlain(db, session.id, sessionEvent("user_message", { text: longAsk, attachments: [] }, 10));
-    events.append(session.id, sessionEvent("permission_request", { requestId: "r1", toolName: "Bash", input: { command: page(40) }, title: "Run", suggestions: [] }, 11));
+    events.append(session.id, sessionEvent("permission_request", { requestId: "r1", toolName: "Bash", input: { command: page(60) }, title: "Run", suggestions: [] }, 11));
     writePlain(db, session.id, sessionEvent("permission_request", { requestId: "r2", toolName: "Bash", input: {}, title: "Run", suggestions: [] }, 12));
     events.append(session.id, sessionEvent("assistant_text", { messageId: "m", text: longReply }, 13));
     expect(blobCount(db)).toBe(2);
@@ -132,8 +132,8 @@ describe("PayloadCompactor", () => {
     const f = fresh();
     const texts = new Map<number, string>();
     for (let i = 0; i < n; i++) {
-      const seq = writePlain(f.db, f.session.id, sessionEvent("tool_result", { toolUseId: `t${i}`, content: page(40 + i, `r${i}`), isError: false }, i));
-      texts.set(seq, JSON.stringify({ toolUseId: `t${i}`, content: page(40 + i, `r${i}`), isError: false }));
+      const seq = writePlain(f.db, f.session.id, sessionEvent("tool_result", { toolUseId: `t${i}`, content: page(60 + i, `r${i}`), isError: false }, i));
+      texts.set(seq, JSON.stringify({ toolUseId: `t${i}`, content: page(60 + i, `r${i}`), isError: false }));
       const s = writePlain(f.db, f.session.id, sessionEvent("status", { status: "idle" }, i));
       texts.set(s, JSON.stringify({ status: "idle" }));
     }
@@ -182,7 +182,7 @@ describe("PayloadCompactor", () => {
   it("is idempotent even when its cursor is lost: a rerun from zero skips rows already compressed", () => {
     const { db, texts, session } = oldLog(6);
     // One row whose compressed form is itself past the threshold, so only its storage class says "done".
-    const noise = sessionEvent("tool_result", { toolUseId: "n", content: randomBytes(1500).toString("hex"), isError: false }, 99);
+    const noise = sessionEvent("tool_result", { toolUseId: "n", content: randomBytes(3000).toString("hex"), isError: false }, 99);
     const n = writePlain(db, session.id, noise);
     texts.set(n, JSON.stringify(noise.payload));
     new PayloadCompactor({ db }).step();

@@ -183,7 +183,7 @@ describe("the teammates store", () => {
     };
     session("opened", "idle"); session("merged", "ended"); session("broke", "error"); session("quiet", "idle");
     // Long enough to be stored compressed, which a plain LIKE over the column would never match.
-    bash("opened", "u1", "gh pr create --fill", "https://github.com/a/b/pull/269", "x".repeat(900));
+    bash("opened", "u1", "gh pr create --fill", "https://github.com/a/b/pull/269", "x".repeat(2400));
     bash("merged", "u2", "gh pr merge 264 --squash", "");
     bash("broke", "u3", "gh pr create --fill", "https://github.com/a/b/pull/12");
     event("broke", "error", { message: "Notarization keychain item missing\nmore" });

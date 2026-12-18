@@ -1,5 +1,5 @@
 import { sessionEvent, type SessionEvent } from "@realm/contracts";
-import { EVENTS_MAX, arr, clipTool, clipToolInput, fallbackTitle, rec, readJsonl, str, toMs, type ParsedTranscript } from "./transcript";
+import { EVENTS_MAX, arr, clipTool, clipToolInput, fallbackTitle, rec, str, toMs, type ParsedTranscript } from "./transcript";
 
 /**
  * `~/.claude/projects/<encoded-cwd>/<sessionId>.jsonl` — the Claude CLI's own transcript, one JSON
@@ -15,8 +15,7 @@ import { EVENTS_MAX, arr, clipTool, clipToolInput, fallbackTitle, rec, readJsonl
  * The two title lines ARE read, because they are the CLI's own answer to "what is this conversation",
  * and a hand-set title beats anything derived from the first message.
  */
-export function parseClaudeTranscript(text: string, now: number): ParsedTranscript | null {
-  const { rows } = readJsonl(text);
+export function parseClaudeTranscript(rows: Iterable<Record<string, unknown>>, now: number): ParsedTranscript | null {
   const events: SessionEvent[] = [];
   let sessionId = "", cwd = "", model: string | null = null;
   let aiTitle = "", customTitle = "";

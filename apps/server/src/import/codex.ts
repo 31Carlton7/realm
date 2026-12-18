@@ -1,5 +1,5 @@
 import { sessionEvent, type SessionEvent } from "@realm/contracts";
-import { EVENTS_MAX, arr, clipTool, clipToolInput, fallbackTitle, rec, readJsonl, str, toMs, type ParsedTranscript } from "./transcript";
+import { EVENTS_MAX, arr, clipTool, clipToolInput, fallbackTitle, rec, str, toMs, type ParsedTranscript } from "./transcript";
 
 /**
  * `~/.codex/sessions/YYYY/MM/DD/rollout-<ts>-<id>.jsonl` — Codex's rollout log, one JSON object per
@@ -18,8 +18,7 @@ import { EVENTS_MAX, arr, clipTool, clipToolInput, fallbackTitle, rec, readJsonl
  * register that has them). Reading speech from `response_item` instead would import a "user message"
  * that is four kilobytes of plugin advertisements the user never wrote.
  */
-export function parseCodexRollout(text: string, now: number): ParsedTranscript | null {
-  const { rows } = readJsonl(text);
+export function parseCodexRollout(rows: Iterable<Record<string, unknown>>, now: number): ParsedTranscript | null {
   const events: SessionEvent[] = [];
   let sessionId = "", cwd = "", originator = "", model: string | null = null;
   let startedAt = 0, updatedAt = 0, messages = 0;

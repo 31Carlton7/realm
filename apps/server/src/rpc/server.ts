@@ -130,6 +130,11 @@ export class RpcServer {
   private wss: WebSocketServer | null = null;
   private methods = new Map<string, { schema: ZodTypeAny; handler: Handler<ZodTypeAny> }>();
   private clients = new Set<WebSocket>();
+  /** The methods called since `takeActivity` last asked: how many times, the slowest, and how many
+   *  are still running. What the memory watch names when the heap jumps. */
+  private activity = new Map<string, { calls: number; running: number; slowestMs: number }>();
+  /** The broadcast events a client said it never reads (`ignore`). */
+  private ignored = new WeakMap<WebSocket, ReadonlySet<string>>();
   private listeners = new Set<BroadcastListener>();
   private remotes = new Set<RemoteListener>();
   private owner: ServerOwner = "app";
@@ -253,12 +258,18 @@ export class RpcServer {
 
   broadcast<E extends EventName>(event: E, payload: EventPayload<E>): void {
     const msg = JSON.stringify({ event, payload });
-    for (const c of this.clients) if (c.readyState === WebSocket.OPEN) c.send(msg);
+    for (const c of this.clients) if (c.readyState === WebSocket.OPEN && !this.ignored.get(c)?.has(event)) c.send(msg);
     // A listener runs inside whichever service broadcast, so its failure is caught here: the phone's
     // gateway tripping over one event must not throw into the session pump that raised it.
     for (const l of this.listeners) {
       try { l(event, payload); } catch (e) { process.stderr.write(`[realm-server] broadcast listener failed on ${event}: ${e instanceof Error ? e.message : String(e)}\n`); }
     }
+  }
+
+  /** Stop broadcasting `events` to this client. Each call replaces the last; in-process listeners
+   *  still hear everything. */
+  ignore(client: WebSocket, events: readonly string[]): void {
+    this.ignored.set(client, new Set(events));
   }
 
   /** Every broadcast, in process, as the sockets get it. The listener decides what reaches anyone
@@ -323,7 +334,28 @@ export class RpcServer {
     if (!m) throw new RpcError("METHOD_NOT_FOUND", method);
     const parsed = m.schema.safeParse(params);
     if (!parsed.success) throw new RpcError("INVALID_PARAMS", parsed.error.message);
-    return m.handler(parsed.data, ctx);
+    const seen = this.activity.get(method) ?? { calls: 0, running: 0, slowestMs: 0 };
+    this.activity.set(method, seen);
+    seen.calls++; seen.running++;
+    const started = performance.now();
+    try {
+      return await m.handler(parsed.data, ctx);
+    } finally {
+      seen.running--;
+      seen.slowestMs = Math.max(seen.slowestMs, performance.now() - started);
+    }
+  }
+
+  /** The `limit` slowest methods called since the last time this was asked, and any still running, as
+   *  words ("sessions.events ×12, slowest 380 ms"); then forgets all but the running ones. */
+  takeActivity(limit = 5): string[] {
+    const out = [...this.activity].sort((a, b) => b[1].slowestMs - a[1].slowestMs).slice(0, limit)
+      .map(([method, a]) => [method, ...(a.calls > 0 ? [`×${a.calls}`, `slowest ${Math.round(a.slowestMs)} ms`] : []), ...(a.running > 0 ? [`${a.running} running`] : [])].join(", "));
+    for (const [method, a] of this.activity) {
+      if (a.running === 0) this.activity.delete(method);
+      else { a.calls = 0; a.slowestMs = 0; }
+    }
+    return out;
   }
 }
 

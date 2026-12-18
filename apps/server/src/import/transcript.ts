@@ -1,3 +1,4 @@
+import { readSync } from "node:fs";
 import type { SessionEvent } from "@realm/contracts";
 
 /**
@@ -125,21 +126,57 @@ export function fallbackTitle(events: SessionEvent[]): string {
   return real && "text" in real.payload ? real.payload.text : "";
 }
 
-/** Read JSONL defensively: blank lines skipped, unparseable lines skipped, and the count of the
- *  latter returned — a truncated last line (the CLI was killed mid-write) is normal, and it must
- *  cost that line only, never the transcript. */
-export function readJsonl(text: string): { rows: Record<string, unknown>[]; bad: number } {
-  const rows: Record<string, unknown>[] = [];
-  let bad = 0;
-  for (const line of text.split("\n")) {
-    if (line.trim() === "") continue;
-    try {
-      const v: unknown = JSON.parse(line);
-      if (v !== null && typeof v === "object" && !Array.isArray(v)) rows.push(v as Record<string, unknown>);
-      else bad++;
-    } catch { bad++; }
+/** A JSONL line as a row, or null for a blank line, one that does not parse, or one that is not an
+ *  object: a truncated last line (the CLI was killed mid-write) is normal, and it must cost that line
+ *  only, never the transcript. */
+function jsonlRow(line: string): Record<string, unknown> | null {
+  if (line.trim() === "") return null;
+  try {
+    const v: unknown = JSON.parse(line);
+    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch { return null; }
+}
+
+/** The rows of JSONL text, one at a time. */
+export function* jsonlRows(text: string): Generator<Record<string, unknown>> {
+  for (let start = 0; start < text.length;) {
+    const end = text.indexOf("\n", start);
+    const row = jsonlRow(text.slice(start, end === -1 ? text.length : end));
+    if (row) yield row;
+    start = end === -1 ? text.length : end + 1;
   }
-  return { rows, bad };
+}
+
+const READ_CHUNK = 1024 * 1024;
+
+/**
+ * The rows of a JSONL file, read a megabyte at a time, so a transcript is never in memory whole: a
+ * Claude or Codex transcript can run to hundreds of megabytes, and read as one string, split, and
+ * parsed into one array, a single file held several times its size in heap at once. Lines are cut on
+ * the newline byte, which never occurs inside a multi-byte UTF-8 character.
+ */
+export function* jsonlFileRows(fd: number): Generator<Record<string, unknown>> {
+  const chunk = Buffer.allocUnsafe(READ_CHUNK);
+  // The start of a line that has not ended yet, in pieces: joined once when its newline arrives, so
+  // a line longer than a read costs one copy, not one per read.
+  let parts: Buffer[] = [];
+  const line = (tail: Buffer): string => (parts.length > 0 ? Buffer.concat([...parts, tail]) : tail).toString("utf8");
+  for (;;) {
+    const n = readSync(fd, chunk, 0, READ_CHUNK, null);
+    if (n === 0) break;
+    const buf = chunk.subarray(0, n);
+    let start = 0;
+    for (let nl = buf.indexOf(10, start); nl !== -1; nl = buf.indexOf(10, start)) {
+      const row = jsonlRow(line(buf.subarray(start, nl)));
+      parts = [];
+      if (row) yield row;
+      start = nl + 1;
+    }
+    // Copied: `chunk` is overwritten by the next read.
+    if (start < n) parts.push(Buffer.from(buf.subarray(start)));
+  }
+  const last = jsonlRow(line(Buffer.alloc(0)));
+  if (last) yield last;
 }
 
 export const str = (v: unknown): string => (typeof v === "string" ? v : "");
