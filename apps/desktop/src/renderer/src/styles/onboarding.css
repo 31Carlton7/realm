@@ -573,6 +573,8 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 }
 .onboarding-ready > img { display: block; margin: 0 auto var(--sp-4); }
 .onboarding-ready .install-card { padding: 10px; margin-block-start: var(--sp-1); }
+.onboarding-ready .onboarding-signin { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); margin-block-start: var(--sp-4); }
+.onboarding-ready .onboarding-signin .account-signin { align-self: stretch; text-align: start; }
 .session-pane[data-onboarding-ready] .composer-understrip {
   align-self: flex-start;
   gap: var(--sp-0-5);

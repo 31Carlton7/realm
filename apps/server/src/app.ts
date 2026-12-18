@@ -177,7 +177,7 @@ import { createScheduleAgentProvider } from "./schedules/agent-tools";
 import { createProjectTools } from "./workspace/projects";
 import { openProject } from "./workspace/open-project";
 import { SchedulesStore } from "./store/schedules";
-import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, endProbes, fakeStandIn, type AdapterRegistry } from "@realm/adapters";
+import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, endProbes, fakeStandIn, runsCarriedClaude, type AdapterRegistry } from "@realm/adapters";
 import { FAKE_BLOCK_SCRIPT } from "./ui/fake-blocks";
 import { FAKE_FILE_SCRIPT } from "./ui/fake-files";
 import { GitInfoService } from "./workspace/git-info";
@@ -1993,6 +1993,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     resend: (id, msg) => sessions.resendTurn(id, msg),
     stop: (id) => sessions.stopAgent(id),
     probe: (opts) => sessions.probe(opts),
+    carriedClaude: () => runsCarriedClaude(),
     accounts: { accountFor: (kind, id) => accounts.accountFor(kind, id), others: (kind, id) => accounts.others(kind, id) },
   });
   // Importing the agent CLIs' own history (transcripts, memory folders, skills). Reads ~/.claude,

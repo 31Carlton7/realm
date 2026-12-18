@@ -195,9 +195,13 @@ function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }
   const [checking, setChecking] = useState(false);
   const { install, login } = AGENT_CLI_COMMANDS[kind];
   const facts = [version, p?.loggedIn === true ? "Signed in" : null, !offered && kind !== "fake" ? "Not offered for new sessions" : null].filter((f): f is string => f !== null);
-  // Signing in is never Realm's to run: it is a browser flow or an API key, and a command that would
-  // sit waiting on a prompt Realm has closed. So repair is the commands to copy, and a fresh check.
-  const repairCommand = a.state === "logged_out" && login ? login : !offer && a.state === "missing" && install ? install : null;
+  // Claude and Codex sign in under Accounts, above, so their login command comes second and only
+  // where a shell can run it: the copy of Claude that comes with Realm is on no PATH, and `claude
+  // auth login` there is "command not found". Every other engine signs in outside Realm, so its
+  // repair is the command to copy and a fresh check.
+  const signsInHere = hasAccounts(kind) && !!p?.available;
+  const loginCommand = a.state === "logged_out" && login && !cli?.bundled ? login : null;
+  const repairCommand = loginCommand ?? (!offer && a.state === "missing" && install ? install : null);
   const reason = p && !p.available && p.reason ? probeReasonSentence(p.reason) : null;
   return (
     <Sheet title={meta.label} onClose={onClose} width={480}>
@@ -253,13 +257,14 @@ function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }
           </div>
         </div>
 
-        {(repairCommand || blocked) && <>
+        {(repairCommand || (blocked && !(signsInHere && a.state === "logged_out"))) && <>
           <div className="sp-sub">Repair</div>
           <div className="sp-card sp-pad sp-engine-card">
+            {signsInHere && loginCommand && <p className="settings-hint">Sign in under Accounts, or run this in a terminal.</p>}
             {repairCommand && <CommandCopy command={repairCommand} />}
-            {/* The login hint on any blocked engine: Gemini has no login command (an API key, Vertex
-                credentials or a gateway), so this sentence is the whole of what it can be told. */}
-            {blocked && <p className="settings-hint">{withCode(AGENT_LOGIN_HINTS[kind])}</p>}
+            {/* The login hint on any other blocked engine: Gemini has no login command (an API key,
+                Vertex credentials or a gateway), so this sentence is the whole of what it can be told. */}
+            {blocked && !signsInHere && <p className="settings-hint">{withCode(AGENT_LOGIN_HINTS[kind])}</p>}
           </div>
         </>}
       </div>

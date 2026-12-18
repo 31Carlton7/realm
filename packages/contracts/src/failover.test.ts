@@ -210,8 +210,17 @@ describe("the auth ladder", () => {
 
 describe("what the user is told to do about an auth failure", () => {
   it("names the agent's own login command", () => {
-    expect(authFix("claude", "signed_out")).toMatchObject({ title: "Claude is not signed in", command: "claude auth login" });
-    expect(authFix("codex", "signed_out")).toMatchObject({ title: "Codex is not signed in", command: "codex login" });
+    expect(authFix("claude", "signed_out")).toMatchObject({ title: "Claude isn’t signed in", command: "claude auth login" });
+    expect(authFix("codex", "signed_out")).toMatchObject({ title: "Codex isn’t signed in", command: "codex login" });
+  });
+
+  it("names no command for the Claude Realm carries, in any of the three shapes", () => {
+    for (const why of ["signed_out", "unverified", "unchecked"] as const) {
+      const fix = authFix("claude", why, true);
+      expect(fix.command).toBeNull();
+      expect(fix.hint).not.toContain("claude auth login");
+    }
+    expect(authFix("claude", "signed_out", true).hint).toContain("Settings › Engines › Claude");
   });
 
   it("tells a signed-in user something other than to sign in", () => {

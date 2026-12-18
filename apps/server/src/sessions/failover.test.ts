@@ -22,6 +22,8 @@ function harness(opts: {
    *  signed out and the next one signed in, which is the only way to tell a carried verdict from a
    *  fresh one. */
   loggedIn?: boolean | null | ((k: AgentKind) => boolean | null);
+  /** The `claude` Realm runs is the copy it carries, which no typed command reaches. */
+  carried?: boolean;
 } = {}) {
   const settings = new Map<string, unknown>([["failover.policy:sp1", opts.policy]]);
   let session: Session = {
@@ -60,6 +62,7 @@ function harness(opts: {
       const answer = typeof opts.loggedIn === "function" ? opts.loggedIn(session.agentKind) : opts.loggedIn ?? null;
       return [{ kind: session.agentKind, available: opts.available ?? true, version: "1", loggedIn: answer, reason: null }];
     },
+    ...(opts.carried !== undefined ? { carriedClaude: async () => opts.carried! } : {}),
     setTimer: (fn) => { pending = fn; return 0 as never; },
     clearTimer: () => { pending = null; },
     ...(opts.accounts ? { accounts: { accountFor: () => ({ label: "Personal" }), others: () => opts.accounts! } } : {}),
@@ -311,7 +314,29 @@ describe("an auth failure", () => {
     expect(h.resent).toEqual([]);
     const err = h.emitted.find((e) => e.type === "error");
     expect(err?.payload).toMatchObject({ failure: "auth", fix: { command: "claude auth login" } });
-    expect((err?.payload as { fix: { title: string } }).fix.title).toBe("Claude is not signed in");
+    expect((err?.payload as { fix: { title: string } }).fix.title).toBe("Claude isn’t signed in");
+  });
+
+  it("offers no command for the Claude Realm carries, which no shell can reach, and points at Settings instead", async () => {
+    // THE mutant: `claude auth login` offered where `claude` is "command not found".
+    const h = harness({ policy: { retry: true, chain: [] }, loggedIn: false, carried: true });
+    h.svc.turnStarted("se1", msg);
+    h.svc.onError(h.session(), AUTH_ERROR);
+    await h.settled();
+    const fix = (h.emitted.find((e) => e.type === "error")?.payload as { fix: { command: string | null; hint: string } }).fix;
+    expect(fix.command).toBeNull();
+    expect(fix.hint).toContain("Settings › Engines › Claude");
+    expect(fix.hint).not.toContain("auth login");
+  });
+
+  it("keeps the command for a Claude on PATH, after Settings", async () => {
+    const h = harness({ policy: { retry: true, chain: [] }, loggedIn: false, carried: false });
+    h.svc.turnStarted("se1", msg);
+    h.svc.onError(h.session(), AUTH_ERROR);
+    await h.settled();
+    const fix = (h.emitted.find((e) => e.type === "error")?.payload as { fix: { command: string | null; hint: string } }).fix;
+    expect(fix.command).toBe("claude auth login");
+    expect(fix.hint.indexOf("Settings")).toBeLessThan(fix.hint.indexOf("claude auth login"));
   });
 
   it("gives up after its own ladder, and says the credentials are the problem rather than the login", async () => {
@@ -381,6 +406,36 @@ describe("an auth failure", () => {
     expect(fix.title).toBe("Claude could not authenticate");
     expect(fix.hint).toContain("did not check");
     expect(fix.hint).not.toContain("reports that it is signed in");
+  });
+
+  it("offers no command for the Claude Realm carries with retries off too, and still runs no probe", async () => {
+    const h = harness({ policy: { retry: false, chain: [] }, loggedIn: false, carried: true });
+    h.svc.turnStarted("se1", msg);
+    expect(h.svc.onError(h.session(), AUTH_ERROR)).toBe("stop");
+    await h.settled();
+    const fix = (h.emitted.find((e) => e.type === "error")?.payload as { fix: { title: string; hint: string; command: string | null } }).fix;
+    expect(fix.command).toBeNull();
+    expect(fix.hint).toContain("did not check");
+    expect(fix.hint).not.toContain("auth login");
+    expect(h.probes).toEqual([]);
+  });
+
+  it("keeps the command with retries off for a Claude on PATH", async () => {
+    const h = harness({ policy: { retry: false, chain: [] }, loggedIn: false, carried: false });
+    h.svc.turnStarted("se1", msg);
+    h.svc.onError(h.session(), AUTH_ERROR);
+    await h.settled();
+    const fix = (h.emitted.find((e) => e.type === "error")?.payload as { fix: { command: string | null } }).fix;
+    expect(fix.command).toBe("claude auth login");
+  });
+
+  it("says nothing about a turn the user cancelled while Realm read which Claude it runs", async () => {
+    const h = harness({ policy: { retry: false, chain: [] }, loggedIn: false, carried: true });
+    h.svc.turnStarted("se1", msg);
+    h.svc.onError(h.session(), AUTH_ERROR);
+    h.svc.cancel("se1");
+    await h.settled();
+    expect(h.emitted.filter((e) => e.type === "error")).toEqual([]);
   });
 
   it("drops a re-auth the user cancelled while the probe was running", async () => {

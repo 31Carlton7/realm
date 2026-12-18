@@ -3,7 +3,7 @@ export { AsyncQueue } from "./event-queue";
 export { FakeAdapter, fakeStandIn, type FakeScript, type FakeStep } from "./fake/fake-adapter";
 export { createSdkMapper } from "./claude/map-sdk-message";
 export { ClaudeAdapter, runsInFullAccess } from "./claude/claude-adapter";
-export { bundledClaude, claudeExecutable, probeClaude, probeClaudeBinary } from "./claude/probe";
+export { bundledClaude, claudeExecutable, probeClaude, probeClaudeBinary, runsCarriedClaude } from "./claude/probe";
 export { generateSvgIcon } from "./claude/generate-svg-icon";
 export { generateSessionTitle } from "./claude/generate-session-title";
 export { ClaudeLiveAnswers, LIVE_ANSWER_WARM_MS, liveAnswerPrompt, type LiveAnswerModel, type LiveAnswerRequest } from "./claude/live-answer";
