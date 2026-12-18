@@ -118,18 +118,20 @@ try {
 
   /* Where the Apple stands against "This Mac": the mark's bottom against the label's baseline, read
      off a 0x0 inline-block probe at the end of the label (its top IS the baseline). */
-  const geometry = () => ev(`(() => { const chip = [...document.querySelectorAll('.strip-machine')].find((e) => e.checkVisibility());
+  // Warm panes stay mounted, so every query is scoped to the pane on show.
+  const geometry = () => ev(`(() => { const chip = [...document.querySelectorAll('.session-pane[data-visible] .strip-machine')].find((e) => e.checkVisibility());
     if (!chip) return null; const svg = chip.querySelector('svg[data-brand]'), label = chip.querySelector('.chip-label');
     const probe = document.createElement('span'); probe.style.cssText = 'display:inline-block;width:0;height:0'; label.appendChild(probe);
     const s = svg.getBoundingClientRect(), p = probe.getBoundingClientRect(), c = chip.getBoundingClientRect(); probe.remove();
-    const pane = chip.closest('.session-pane').getBoundingClientRect();
+    const paneEl = chip.closest('.session-pane'), pane = paneEl.getBoundingClientRect();
     return { w: s.width, h: s.height, chipH: c.height, top: +(s.top - c.top).toFixed(2), footBelow: getComputedStyle(label).display === 'none' ? null : +(s.bottom - p.top).toFixed(2),
-      translate: getComputedStyle(svg).translate, label: getComputedStyle(label).display, pane: Math.round(pane.width) }; })()`);
+      translate: getComputedStyle(svg).translate, label: getComputedStyle(label).display, pane: Math.round(pane.width),
+      composer: paneEl.dataset.composer, picture: !!paneEl.querySelector(':scope > .hero-backdrop') }; })()`);
   const crops = async (name) => {
     await ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b";
       const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/^[^\\n]*?[\\u2019']s (.*?Mac)/, "$1"); return true; })()`);
-    const r = await ev(`(() => { const c = [...document.querySelectorAll('.strip-machine')].find((e) => e.checkVisibility()).getBoundingClientRect(); const s = c.closest ? null : null;
-      const u = [...document.querySelectorAll('.composer-understrip')].find((e) => e.checkVisibility()).getBoundingClientRect();
+    const r = await ev(`(() => { const c = [...document.querySelectorAll('.session-pane[data-visible] .strip-machine')].find((e) => e.checkVisibility()).getBoundingClientRect();
+      const u = [...document.querySelectorAll('.session-pane[data-visible] .composer-understrip')].find((e) => e.checkVisibility()).getBoundingClientRect();
       return { chip: { x: c.x, y: c.y, width: c.width, height: c.height }, strip: { x: u.x, y: u.y, width: u.width, height: u.height } }; })()`);
     await app.screenshot(path.join(shots, `7f-${name}-${TAG}.png`), { x: r.strip.x - 16, y: r.strip.y - 16, width: r.strip.width + 32, height: r.strip.height + 32, scale: 2 });
     await app.screenshot(path.join(shots, `7f-${name}-zoom-${TAG}.png`), { x: r.chip.x - 4, y: r.chip.y - 4, width: r.chip.width + 8, height: r.chip.height + 8, scale: 6 });
@@ -161,22 +163,18 @@ try {
       await sleep(800);
       for (const [where, id] of [["docked", docked], ["hero", hero.id]]) {
         await ev(`document.querySelector('[data-session="${id}"]').click()`);
-        await until(() => ev(`[...document.querySelectorAll('.strip-machine')].some((e) => e.checkVisibility())`), 15_000, `${where} chip`);
+        await until(() => ev(`[...document.querySelectorAll('.session-pane[data-visible] .strip-machine')].some((e) => e.checkVisibility())`), 15_000, `${where} chip`);
+        if (where === "hero") await until(() => ev(`(() => { const p = document.querySelector('.session-pane[data-visible]'); return p?.dataset.composer === "hero" && !!p.querySelector(':scope > .hero-backdrop'); })()`), 15_000, "the hero pane");
         await sleep(where === "hero" ? 1500 : 600);
         const g = await geometry();
         // The lift leaves the foot exactly on the 0.5 px boundary, so the bound is inclusive.
-        const ok = g.w === 12 && g.h === 12 && g.chipH === 24 && g.footBelow <= 0.5 + 1 / 64 && g.top === 5;
+        const ok = g.w === 12 && g.h === 12 && g.chipH === 24 && g.footBelow <= 0.5 + 1 / 64 && g.top === 5 && /-1px/.test(g.translate)
+          && g.composer === (where === "hero" ? "hero" : "docked") && (where !== "hero" || g.picture);
         if (TAG !== "before" && !ok) process.exitCode = 1;
         console.log(`${ok ? "PASS" : "FAIL"} 7f ${label} ${where} ${js(g)}`);
         await crops(`${label}-${where}`);
         if (where === "docked") {
-          const c = await ev(`(() => { const r = document.querySelector('.strip-machine').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-          await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: c.x, y: c.y });
-          await sleep(300);
-          console.log(`7f ${label} hover ${js(await geometry())}`);
-          await crops(`${label}-hover`);
-          await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
-          await ev(`document.querySelector('.strip-machine').click()`);
+          await ev(`document.querySelector('.session-pane[data-visible] .strip-machine').click()`);
           await until(() => ev(`!!document.querySelector('.machine-menu')`), 5_000, "menu");
           await sleep(300);
           const m = await ev(`(() => { const s = document.querySelector('.machine-menu svg[data-brand="apple"]'); if (!s) return null; const r = s.getBoundingClientRect();

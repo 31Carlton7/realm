@@ -311,6 +311,7 @@ try {
       await look(l);
       await openSession(hero.id);
       await until(() => ev(`!!document.querySelector(".install-card")`), 15_000, "the card");
+      const heroCard = await box(".install-card");
       // starting: held by applying the state, as the server's first broadcast does.
       await ev(`${s}.applyAgentSignIn({ id: "live-starting", kind: "claude", state: "starting", url: null, detail: null }), true`);
       row(`${l.label} starting`, (await cardText())?.includes("Opening the sign-in page"), { text: await cardText() });
@@ -398,15 +399,15 @@ try {
         await press("Sign in with Claude");
         await until(async () => (await signInState()) === "code", 20_000, "code");
         await sleep(1200);
-        await ev(`(() => { const i = document.querySelector(".account-signin-code"); i.focus(); return true; })()`);
         for (let i = 1; i <= CODE.length; i++) {
-          await ev(`(() => { const el = document.querySelector(".account-signin-code"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${JSON.stringify(CODE)}.slice(0, ${i}));
+          await ev(`(() => { const el = document.querySelector(".account-signin-code"); el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${JSON.stringify(CODE)}.slice(0, ${i}));
             el.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
           await sleep(45);
         }
         await sleep(400);
+        console.log("FILM typed", await ev(`document.querySelector(".account-signin-code")?.value ?? null`), await signInState());
         fs.writeFileSync(SLOW, "");
-        await press("Continue");
+        if (!(await press("Continue"))) await typeCode(CODE);
         await until(() => ev(`!document.querySelector(".install-card") && !!document.querySelector(".composer")`), 20_000, "the prompter back");
         fs.rmSync(SLOW, { force: true });
       });

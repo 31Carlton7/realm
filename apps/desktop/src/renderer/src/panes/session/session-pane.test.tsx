@@ -2160,6 +2160,7 @@ describe("the CLI-missing install card (W4)", () => {
     step(store, "failed", "Invalid code");
     const why = screen.getByText("The sign-in didn’t finish.");
     expect(why).toHaveAttribute("title", "Invalid code");
+    expect(document.querySelector(".install-glyph")).toBeNull(); // the status row carries the one glyph
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
     expect(api.calls).toContain("agentSignInStart:claude");
     step(store, "failed", "Invalid code");

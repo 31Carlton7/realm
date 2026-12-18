@@ -95,7 +95,7 @@ export function InstallCard({ kind, availability, placement = "dock", onOpenInTe
           <p className="install-reason install-failed" title={failed.detail ?? undefined}>
             <Icon name="alert" size={14} />The sign-in didn’t finish.
           </p>
-        ) : placement === "dock" && <p className="install-reason">{reason}</p>}
+        ) : placement === "dock" && !done && <p className="install-reason">{reason}</p>}
         <div className="install-actions">
           {done ? (
             <button type="button" className="btn-quiet" disabled><Spinner size={12} />Checking…</button>
@@ -117,7 +117,8 @@ export function InstallCard({ kind, availability, placement = "dock", onOpenInTe
       <div className="composer-dock" data-layout="lifted">
         <div className="install-card" role="group" aria-label={title} data-state={state}>
           <div className="install-head">
-            {!busy && <Icon name="alert" size={16} className="install-glyph" />}
+            {/* A failed sign-in's status row carries the glyph; two would say it twice. */}
+            {!busy && !failed && <Icon name="alert" size={16} className="install-glyph" />}
             <h3>{busy ? `Signing in to ${AGENT_META[kind].label}` : title}</h3>
           </div>
           {body}

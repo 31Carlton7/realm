@@ -373,6 +373,11 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .install-card { width: 100%; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--canvas);
   box-shadow: var(--shadow-float); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; position: relative; z-index: var(--z-local-overlay);
   animation: rl-fade-in var(--dur-swap) var(--ease-out-strong); }
+/* The prompter's card sits over its under-strip, so the card keeps that room under it and stands
+   where the prompter's card will: nothing moves when the prompter comes back. In an empty session the
+   hero transform already counts the strip, and the greeting it centres with sits above. */
+.session-pane[data-composer="docked"] .composer-dock[data-layout="lifted"] > .install-card { margin-block-end: calc(var(--composer-foot-height) + var(--composer-gap)); }
+.session-pane[data-composer="hero"] .composer-dock[data-layout="lifted"] > .install-card { margin-block-end: var(--composer-gap); }
 .install-head { display: flex; align-items: center; gap: 8px; }
 .install-head h3 { margin: 0; font-size: var(--t-body); font-weight: var(--t-weight-semibold); color: var(--ink); }
 /* Colour = state (§2.4): amber for a signed-out CLI that is present, neutral for one that is simply absent. */
@@ -383,7 +388,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 /* The command itself: a frame-fill well (§5 tool-well treatment), selectable, with a copy button. */
 .install-cmd { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--page); }
 .install-cmd code { display: block; flex: 1; min-width: 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink); overflow-x: auto; white-space: pre; user-select: text; }
-.install-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.install-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .install-failed { display: flex; align-items: center; gap: var(--sp-1-5); color: var(--ink); }
 .install-failed > svg { flex: none; color: var(--red); }
 /* ── 53 Connections: the list, the add sheet and the detail ──
