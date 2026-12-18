@@ -214,6 +214,21 @@ try {
    * mark's figure. Alpha is flattened: the capture is opaque.
    */
   async function measure(which, name) {
+    // A hidden window paints late: capture until the line's core is the colour the mark was given,
+    // which is when it has finished fading in.
+    let got = null;
+    for (let attempt = 1; attempt <= 12; attempt++) {
+      got = await measureOnce(which, name);
+      if (!got) { await sleep(250); continue; }
+      const want = hex(await toAccentRgb(got.colour));
+      got.attempts = attempt;
+      if (Object.values(got.sides).every((side) => Math.max(...[1, 3, 5].map((i) => Math.abs(parseInt(side.line.slice(i, i + 2), 16) - parseInt(want.slice(i, i + 2), 16)))) <= 1)) return got;
+      await sleep(250);
+    }
+    if (got) got.settled = false;
+    return got;
+  }
+  async function measureOnce(which, name) {
     const m = await markOf(which);
     if (!m || !m.width) return null;
     const pad = 12;
@@ -264,6 +279,8 @@ try {
     await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + 2, y: y + 2 });
     await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
   };
+  /** Point at the card until the picker's outline is on: the first move after arming can land before its listeners. */
+  const hoverBox = (pt) => until(async () => { await move(pt.x, pt.y); await sleep(150); return browser.eval(`!!${MARKS.box}?.hasAttribute("data-on")`); }, 10_000, "the picker's outline");
   const press = async (x, y) => { for (const type of ["mousePressed", "mouseReleased"]) await browser.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
   const designButton = `document.querySelector('button[aria-label="Design mode"]')`;
   const setDesign = async (on) => {
@@ -302,7 +319,7 @@ try {
       const pt = await cardPoint(), far = await away();
 
       await setDesign(true);
-      await move(pt.x, pt.y);
+      await hoverBox(pt);
       await sleep(350);
       await judge(label("design hover"), path, accentRgb, await measure("box", `${base}-design-hover`));
       await press(pt.x, pt.y);
@@ -317,7 +334,7 @@ try {
 
       await page.eval(`void window.realm.browser.pickElement(${JSON.stringify(browserId)}, ${JSON.stringify(accent)})`);
       await until(() => browser.eval("!!window.__realmPicker"), 10_000, "armed picker");
-      await move(pt.x, pt.y);
+      await hoverBox(pt);
       await sleep(350);
       await judge(label("picker hover"), path, accentRgb, await measure("box", `${base}-picker-hover`));
       await page.eval(`window.realm.browser.cancelPick(${JSON.stringify(browserId)})`);
@@ -332,6 +349,7 @@ try {
       await until(() => browser.eval(`!!${MARKS.pin}`), 10_000, "a pin");
       const bar = await toolbar();
       await move(bar.x, bar.y);
+      await until(() => browser.eval(`${MARKS.hover}?.style.opacity === "0"`), 5_000, "annotate's hover gone");
       await sleep(350);
       await judge(label("annotate pin"), path, accentRgb, await measure("pin", `${base}-annotate-pin`));
       await page.eval(`window.realm.browser.cancelAnnotate(${JSON.stringify(browserId)})`);
