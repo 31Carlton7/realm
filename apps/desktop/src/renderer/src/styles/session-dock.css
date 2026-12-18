@@ -195,3 +195,12 @@
 /* The mark sits in the `@` row's 16px box at 14px, the size a glyph takes beside the row's text. */
 .slash-row .mention-row-mark { color: var(--ink-3); }
 .slash-row[data-active] .mention-row-mark { color: var(--ink-2); }
+/* Skills under the commands (SlashPicker.tsx): a head per kind, each head opening its own group, so
+   the gap the `@` list puts before a later head goes before a later group here. A skill's mark is
+   the spark the `@` list and the draft's chip give a skill. One off in this space says so in a word
+   at its end, in the secondary ink because a pick changes the space's setting; the row's accessible
+   name says it whole. */
+.slash-picker .mention-list > [role="group"] + [role="group"] { margin-top: var(--sp-1); }
+.slash-skill-off { flex: none; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+/* Past the cap the list stops and says why, on the heads' left edge, in ink a person reads. */
+.slash-skill-more { margin: 0; padding: var(--sp-1-5) 10px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
