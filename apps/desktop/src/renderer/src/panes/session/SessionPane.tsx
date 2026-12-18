@@ -8,7 +8,7 @@ const EMPTY_COMMANDS: readonly UserCommand[] = Object.freeze([]);
 
 /** Stable empty array for `useSyncExternalStore`: a fresh `[]` per render reads as a change forever. */
 const NO_LINKS: LinkChip[] = [];
-import { sessionCounts, spaceCheckoutPath, useApp, useAppStore, type DraftTab, type PickedAttachment } from "../../state/store";
+import { sessionCounts, spaceCheckoutPath, useApp, useAppStore, type AppState, type DraftTab, type PickedAttachment, type TranscriptEntry } from "../../state/store";
 import { desktopDictation } from "../../voice/use-dictation";
 import { agentAvailability, isBlocked } from "../../state/agent-availability";
 import type { PaneProps } from "../registry";
@@ -253,7 +253,16 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
      a pill with no mark reads as a broken image. */
   const sessionAgent = (refId: string): string => sessions[refId]?.agentKind ?? session?.agentKind ?? "claude";
   const status = useApp((s) => s.sessionStatus[id] ?? s.sessions[id]?.status ?? "idle");
-  const entry = useApp((s) => s.transcripts[id]);
+  /* A warm pane that is not on screen keeps the transcript it last drew rather than following the
+     store: a streaming answer would otherwise re-render and re-parse in up to three hidden panes per
+     pane, every frame, for nobody. The selector changes with `visible`, so the render that shows the
+     pane reads the transcript as it is then, before it paints. */
+  const held = useRef<{ id: string; entry: TranscriptEntry | undefined } | null>(null);
+  const entry = useApp(useCallback((s: AppState): TranscriptEntry | undefined => {
+    if (!visible && held.current?.id === id && held.current.entry) return held.current.entry;
+    return s.transcripts[id];
+  }, [visible, id]));
+  held.current = { id, entry };
   const spaces = useApp((s) => s.spaces);
   const moveSessionToSpace = useApp((s) => s.moveSessionToSpace);
   const cancelSessionMove = useApp((s) => s.cancelSessionMove);
