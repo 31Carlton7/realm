@@ -129,6 +129,7 @@ describe("sending from the session pane", () => {
     let progress = 0;
     let rowTop = 3850;
     const timed = vi.fn();
+    const lifted = vi.fn();
     const style = document.createElement("style");
     style.textContent = ".transcript { padding-bottom: 72px; --dur-land: 360ms; --ease-land: cubic-bezier(0.22, 1, 0.36, 1); } .transcript[data-landing] { --fade-top-h: 20px; }";
     document.head.append(style);
@@ -141,11 +142,11 @@ describe("sending from the session pane", () => {
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { frames.set(++frameId, cb); return frameId; });
     vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
     vi.stubGlobal("KeyframeEffect", class {
-      constructor(_target: unknown, _frames: unknown, options: KeyframeEffectOptions) { timed(options); }
+      constructor(target: Element | null, frames: Keyframe[], options: KeyframeEffectOptions) { timed(options); lifted(target, frames); }
       getComputedTiming() { return { progress }; }
     });
     vi.stubGlobal("Animation", class { play() {} cancel() {} });
-    return { scroller, timed, style, moveRowBy(delta: number) { rowTop += delta; }, frame(at: number) {
+    return { scroller, timed, lifted, style, moveRowBy(delta: number) { rowTop += delta; }, frame(at: number) {
       progress = at;
       const callbacks = [...frames.values()];
       frames.clear();
@@ -154,7 +155,7 @@ describe("sending from the session pane", () => {
   }
 
   it("shows the prompt before the echo, then holds it while the response grows", async () => {
-    const { scroller, timed, style, frame } = stageLanding();
+    const { scroller, timed, lifted, style, frame } = stageLanding();
     try {
       const { api, store } = await mountPane();
       let finish!: () => void;
@@ -168,6 +169,8 @@ describe("sending from the session pane", () => {
       expect(row).toHaveAttribute("data-land");
       expect(scroller.top).toBe(3372);
       expect(timed).toHaveBeenCalledWith(expect.objectContaining({ duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }));
+      // The scroll already starts the row just above the prompter, so nothing is lifted.
+      expect(lifted).toHaveBeenCalledWith(null, []);
       scroller.contentGrowsTo(4430);
       frame(0.5);
       expect(scroller.top).toBe(3593);
@@ -238,6 +241,46 @@ describe("sending from the session pane", () => {
       act(() => store.setState({ sessionStatus: { se1: "running" } }));
       expect(scroller.top).toBe(3794);
     } finally { review.remove(); style.remove(); }
+  });
+
+  it("carries a prompt the scroll cannot move up from the prompter, on the landing clock", async () => {
+    const { scroller, timed, lifted, style, moveRowBy } = stageLanding();
+    try {
+      const { api, store } = await mountPane();
+      api.sendMessage = vi.fn(() => new Promise<void>(() => {}));
+      scroller.readerScrollsTo(3400);
+      moveRowBy(-300);
+      fireEvent.change(box(), { target: { value: prompt } });
+      fireEvent.keyDown(box(), { key: "Enter" });
+
+      const row = screen.getByText(prompt).closest(".msg-user-row");
+      // Its bottom sits 200 below the top and the prompter's line is 600 - 72: it starts 328 lower.
+      expect(lifted).toHaveBeenCalledWith(row, [{ translate: "0 328px" }, { translate: "0 0" }]);
+      expect(timed).toHaveBeenCalledWith(expect.objectContaining({ duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }));
+
+      // Mid-lift, the room is still measured from where the row is laid out.
+      const tail = screen.getByRole("log").lastElementChild as HTMLElement;
+      const room = tail.style.height;
+      (row as HTMLElement).style.translate = "0 164px";
+      moveRowBy(164);
+      act(() => store.setState({ sessionStatus: { se1: "running" } }));
+      expect(tail.style.height).toBe(room);
+    } finally { style.remove(); }
+  });
+
+  it("puts a prompt straight where it lands with reduced motion, with nothing lifted", async () => {
+    const { scroller, timed, style, moveRowBy } = stageLanding(true);
+    try {
+      const { api } = await mountPane();
+      api.sendMessage = vi.fn(() => new Promise<void>(() => {}));
+      scroller.readerScrollsTo(3400);
+      moveRowBy(-300);
+      fireEvent.change(box(), { target: { value: prompt } });
+      fireEvent.keyDown(box(), { key: "Enter" });
+
+      expect(timed).not.toHaveBeenCalled();
+      expect(scroller.top).toBe(3400);
+    } finally { style.remove(); }
   });
 });
 
