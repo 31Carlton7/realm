@@ -7,9 +7,15 @@ import { durationWords, gb } from "./words";
 /**
  * realm-server's own memory over time. The server once reached 1.6 GB and restarted before anyone
  * could say what grew, and `server.log` had nothing to look back on. So every few minutes it reads
- * `process.memoryUsage()` — a few microseconds — writes one line to the log, keeps the last day of
- * readings for `machine_status`, and says so once when rss climbs a step. Past `SNAPSHOT_RSS_BYTES`
- * it writes a heap snapshot to `~/Realm/logs`, at most once a day, so the leak itself can be found.
+ * `process.memoryUsage()` — a few microseconds — and, on macOS, the process's physical footprint,
+ * writes one line to the log, keeps the last day of readings for `machine_status`, and says so once
+ * when its size climbs a step.
+ *
+ * The size is the footprint where there is one, not rss. On macOS rss leaves out compressed and
+ * swapped pages: a server whose footprint was 1.6 GB (1.5 GB of it in swap) reported rss 104 MB, and
+ * most samples read rss below the heap.
+ *
+ * Past `SNAPSHOT_RSS_BYTES` it writes a heap snapshot to `~/Realm/logs`, at most once a day, so the leak itself can be found.
  * Writing one blocks the server for seconds and takes about the heap's size on disk, so it waits for
  * a moment no session has a turn running and the disk has Laya's auto-install floor free; a sample
  * that has to wait spends nothing of the day's one, and the next idle sample takes it.
@@ -24,31 +30,38 @@ export const SNAPSHOT_RSS_BYTES = 1024 ** 3;
 export const SNAPSHOT_EVERY_MS = 24 * 3_600_000;
 const SNAPSHOT_SUFFIX = ".heapsnapshot";
 
-export type MemorySample = { at: number } & Pick<NodeJS.MemoryUsage, "rss" | "heapUsed" | "heapTotal" | "external" | "arrayBuffers">;
+/** `footprint` is the physical footprint (`phys_footprint`: resident, compressed and swapped), null
+ *  where it could not be read. */
+export type MemorySample = { at: number; footprint: number | null } & Pick<NodeJS.MemoryUsage, "rss" | "heapUsed" | "heapTotal" | "external" | "arrayBuffers">;
+
+/** What a sample says the process takes: its footprint when known, else rss. */
+export const sizeOf = (s: MemorySample): number => s.footprint ?? s.rss;
 export interface MemoryGrowth { fromBytes: number; toBytes: number; changeBytes: number; peakBytes: number; overMs: number }
 export interface ServerMemoryStatus { now: MemorySample; growth: MemoryGrowth | null }
 
-/** rss from the oldest sample kept to `now`, and the highest it reached between. */
+/** The size (`sizeOf`) from the oldest sample kept to `now`, and the highest it reached between. */
 export function growth(samples: readonly MemorySample[], now: MemorySample): MemoryGrowth | null {
   const first = samples[0];
   if (!first) return null;
   return {
-    fromBytes: first.rss, toBytes: now.rss, changeBytes: now.rss - first.rss,
-    peakBytes: Math.max(now.rss, ...samples.map((s) => s.rss)),
+    fromBytes: sizeOf(first), toBytes: sizeOf(now), changeBytes: sizeOf(now) - sizeOf(first),
+    peakBytes: Math.max(sizeOf(now), ...samples.map(sizeOf)),
     overMs: now.at - first.at,
   };
 }
 
 export const describeSample = (s: MemorySample): string =>
-  `rss ${gb(s.rss)} · heap ${gb(s.heapUsed)} of ${gb(s.heapTotal)} · external ${gb(s.external)} · array buffers ${gb(s.arrayBuffers)}`;
+  `${s.footprint === null ? "" : `footprint ${gb(s.footprint)} · `}rss ${gb(s.rss)} · heap ${gb(s.heapUsed)} of ${gb(s.heapTotal)} · external ${gb(s.external)} · array buffers ${gb(s.arrayBuffers)}`;
 
 export class ServerMemory {
   private ring: MemorySample[] = [];
-  /** The lowest rss since the log last spoke of a rise, which the next rise is measured from. */
+  /** The lowest size since the log last spoke of a rise, which the next rise is measured from. */
   private low: MemorySample | null = null;
   private timer: NodeJS.Timeout | null = null;
-  /** Whether the log has said a snapshot is waiting since rss last crossed `SNAPSHOT_RSS_BYTES`. */
+  /** Whether the log has said a snapshot is waiting since the size last crossed `SNAPSHOT_RSS_BYTES`. */
   private skipLogged = false;
+  /** The newest footprint read, which `status` reports between samples. */
+  private footprint: number | null = null;
 
   constructor(private readonly d: {
     log: (line: string) => void;
@@ -59,6 +72,8 @@ export class ServerMemory {
     /** Free bytes on the disk the snapshot goes to; null when it cannot be read. */
     freeBytes?: () => number | null;
     usage?: () => NodeJS.MemoryUsage;
+    /** This process's physical footprint in bytes, or null where there is no cheap way to read it. */
+    footprint?: () => Promise<number | null>;
     now?: () => number;
     writeSnapshot?: (path: string) => void;
     /** Around the write, which blocks the event loop: tells a launcher not to read the silence as a
@@ -68,8 +83,11 @@ export class ServerMemory {
 
   start(): void {
     if (this.timer) return;
-    this.sample();
-    this.timer = setInterval(() => this.sample(), SAMPLE_EVERY_MS);
+    const tick = (): void => {
+      void (this.d.footprint?.() ?? Promise.resolve(null)).catch(() => null).then((f) => { if (this.timer) this.sample(f); });
+    };
+    this.timer = setInterval(tick, SAMPLE_EVERY_MS);
+    tick();
     this.timer.unref?.();
   }
 
@@ -88,17 +106,20 @@ export class ServerMemory {
     return { now, growth: growth(this.ring, now) };
   }
 
-  sample(): MemorySample {
+  /** One reading, with the footprint the caller just read (null when it has none). */
+  sample(footprint: number | null = null): MemorySample {
+    this.footprint = footprint;
     const s = this.read();
     this.ring.push(s);
     if (this.ring.length > SAMPLES_KEPT) this.ring.shift();
     this.d.log(`[server-memory] ${describeSample(s)}`);
-    if (!this.low || s.rss < this.low.rss) this.low = s;
-    else if (s.rss - this.low.rss >= RISE_LOG_BYTES) {
-      this.d.log(`[server-memory] realm-server rss rose ${gb(s.rss - this.low.rss)} to ${gb(s.rss)} in ${durationWords(s.at - this.low.at)}`);
+    const size = sizeOf(s), what = s.footprint === null ? "rss" : "footprint";
+    if (!this.low || size < sizeOf(this.low)) this.low = s;
+    else if (size - sizeOf(this.low) >= RISE_LOG_BYTES) {
+      this.d.log(`[server-memory] realm-server ${what} rose ${gb(size - sizeOf(this.low))} to ${gb(size)} in ${durationWords(s.at - this.low.at)}`);
       this.low = s;
     }
-    if (s.rss >= SNAPSHOT_RSS_BYTES) this.snapshot(s.at);
+    if (size >= SNAPSHOT_RSS_BYTES) this.snapshot(s.at);
     else this.skipLogged = false;
     return s;
   }
@@ -138,6 +159,6 @@ export class ServerMemory {
 
   private read(): MemorySample {
     const u = this.d.usage?.() ?? process.memoryUsage();
-    return { at: this.d.now?.() ?? Date.now(), rss: u.rss, heapUsed: u.heapUsed, heapTotal: u.heapTotal, external: u.external, arrayBuffers: u.arrayBuffers };
+    return { at: this.d.now?.() ?? Date.now(), footprint: this.footprint, rss: u.rss, heapUsed: u.heapUsed, heapTotal: u.heapTotal, external: u.external, arrayBuffers: u.arrayBuffers };
   }
 }

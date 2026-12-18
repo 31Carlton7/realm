@@ -98,7 +98,7 @@ import { ServerMemory } from "./resources/server-memory";
 import { ResourcePolicies } from "./resources/policies";
 import { ResourceControls } from "./resources/controls";
 import { createMachineStatusTools } from "./resources/agent-tools";
-import { quietMachineProbe, type MachineProbe } from "./resources/machine";
+import { ownFootprint, quietMachineProbe, type MachineProbe } from "./resources/machine";
 import type { AppProcess } from "./resources/attribute";
 import { durationWords, engineDetail } from "./resources/words";
 import { createTerminalAgentProvider } from "./terminals/agent-tools";
@@ -1101,6 +1101,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const agentsWorking = (): boolean => sessions.statusCounts().working > 0;
   const homeFreeBytes = (): number | null => { try { const fs = statfsSync(opts.home); return Number(fs.bavail) * Number(fs.bsize); } catch { return null; } };
   const serverMemory = new ServerMemory({ log: (line) => console.error(line), snapshotDir: join(opts.home, "logs"), busy: agentsWorking, freeBytes: homeFreeBytes,
+    footprint: () => ownFootprint(),
     maintenance: maintenanceWindow(opts.home, "heap-snapshot"),
   });
   /* The resource service, built further down once every service it asks exists; the idle windows read
