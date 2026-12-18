@@ -5553,6 +5553,21 @@ describe("the model picker's light and its fast-mode moment", () => {
     }
     for (const sel of [".model-chip", ".mp-run"]) expect(bodiesFor(sel).join(" "), sel).toContain("--mp-moment: calc(var(--dur-move) * 1.5)");
   });
+
+  it("turns a new model's name over in the chip with icon-swap's own values", () => {
+    // THE MUTANTS: a rung or a curve of its own, or a hidden state the glyph swap does not use.
+    expect(bodiesFor(".model-chip[data-swap] .chip-label").join(" ")).toContain(`animation: rl-chip-swap ${dur("--dur-swap")} var(--ease-out-strong)`);
+    expect(bodiesFor(".icon-swap > *").join(" ")).toContain(`opacity ${dur("--dur-swap")} var(--ease-out-strong)`);
+    const hidden = bodiesFor(".icon-swap:not([data-on]) .swap-on").join(" ");
+    const from = blockAfter("@keyframes rl-chip-swap");
+    for (const decl of ["opacity: 0", "filter: blur(4px)"]) {
+      expect(hidden, decl).toContain(decl);
+      expect(from, decl).toContain(decl);
+    }
+    expect(from).not.toMatch(/transform|translate|scale/);
+    // The agent switch's question arrives rather than cuts in.
+    expect(bodiesFor(".mp-switch").join(" ")).toContain(`animation: rl-fade-in ${dur("--dur-pop")} var(--ease-out-strong)`);
+  });
 });
 
 describe("the agent-controlled frame", () => {

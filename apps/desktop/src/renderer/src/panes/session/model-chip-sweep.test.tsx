@@ -78,3 +78,41 @@ describe("the chip answers when the session commits to more", () => {
     expect(chip()).not.toHaveAttribute("data-sweep");
   });
 });
+
+describe("the chip turns the model's name over when the model changes", () => {
+  const on = (model: string, effort: string | null = "high", fastOn = false) => (
+    <ModelPicker kind="claude" model={model} agentProbe={[]} effort={{ levels: LEVELS, value: effort, defaultId: "high", onChange: () => {} }}
+      rows={modelRows({ kind: "claude", model, canSwitchAgent: false, agentProbe: [] })} info={{}}
+      onToggleFavorite={() => {}} onPick={() => {}} fast={fast(fastOn)} />
+  );
+
+  it("marks the chip when the name it shows changes, and unmarks it on the swap's own end", () => {
+    const { rerender } = render(on("claude-opus-5-5"));
+    const before = chip().querySelector(".chip-label")!.textContent;
+    rerender(on("claude-sonnet-5-5"));
+    expect(chip().querySelector(".chip-label")!.textContent).not.toBe(before);
+    expect(chip()).toHaveAttribute("data-swap");
+    ended("rl-chip-sweep");
+    expect(chip()).toHaveAttribute("data-swap");
+    ended("rl-chip-swap");
+    expect(chip()).not.toHaveAttribute("data-swap");
+  });
+
+  it("plays nothing on mount, on a level change or on a fast-mode change under the same model", () => {
+    const { rerender } = render(on("claude-opus-5-5"));
+    expect(chip()).not.toHaveAttribute("data-swap");
+    rerender(on("claude-opus-5-5", "max"));
+    expect(chip()).not.toHaveAttribute("data-swap");
+    rerender(on("claude-opus-5-5", "max", true));
+    expect(chip()).not.toHaveAttribute("data-swap");
+    rerender(on("claude-opus-5-5", "max", false));
+    expect(chip()).not.toHaveAttribute("data-swap");
+  });
+
+  it("plays nothing with motion held still", () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduce"), addEventListener() {}, removeEventListener() {} }));
+    const { rerender } = render(on("claude-opus-5-5"));
+    rerender(on("claude-sonnet-5-5"));
+    expect(chip()).not.toHaveAttribute("data-swap");
+  });
+});
