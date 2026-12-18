@@ -7,6 +7,7 @@ import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from
 import type { Node as ProseNode, Schema } from "@tiptap/pm/model";
 import { fenceClosed } from "@realm/contracts";
 import { propertiesSpec, readProperties } from "./front-matter";
+import { splitFrontMatter } from "./split-front-matter";
 
 /**
  * Markdown ⇄ ProseMirror for the docs editor (Plan 17 W2).
@@ -109,19 +110,6 @@ const HANDLED = new Set([
   "table_open", "table_close", "thead_open", "thead_close", "tbody_open", "tbody_close",
   "tr_open", "tr_close", "th_open", "th_close", "td_open", "td_close",
 ]);
-
-/**
- * YAML front-matter, split off before tokenizing.
- *
- * markdown-it does not know front-matter: it reads the opening `---` as a thematic break and, worse,
- * can read `marp: true\n---` as a setext heading. Round-tripping that would corrupt exactly the block
- * `refineDocumentKind` uses to tell a slide deck from a document (see contracts/documents.ts).
- */
-export function splitFrontMatter(src: string): { frontMatter: string; body: string } {
-  const m = /^(---\r?\n[\s\S]*?\r?\n---)(\r?\n|$)/.exec(src);
-  if (!m) return { frontMatter: "", body: src };
-  return { frontMatter: m[1] ?? "", body: src.slice(m[0].length) };
-}
 
 /** The source lines a block token came from, used to preserve it verbatim. */
 function sliceOf(lines: string[], token: Token): string {

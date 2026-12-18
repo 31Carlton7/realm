@@ -91,10 +91,11 @@ describe("switching back to a session the pane showed", () => {
 
     act(() => store.getState().applySessionEvent({ seq: 3, sessionId: "a", event: sessionEvent("assistant_text", { messageId: "m-a2", text: "Streamed while hidden" }), ephemeral: false }));
     expect(alpha?.closest(".pane-slot")?.hasAttribute("hidden")).toBe(true);
-    expect(alpha?.textContent).toContain("Streamed while hidden");
+    expect(alpha?.textContent).not.toContain("Streamed while hidden");
 
     act(() => { void store.getState().revealSession("a", "s1"); });
     expect(shownPane()).toBe(alpha);
+    expect(alpha?.textContent).toContain("Streamed while hidden");
   });
 
   it("mounts no more than WARM_SESSIONS session panes in a leaf", async () => {

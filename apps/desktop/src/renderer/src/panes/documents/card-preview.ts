@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { documentKindFor, type ArtifactType } from "@realm/contracts";
 import { renderMarkdown } from "../session/Markdown";
-import { firstPagePicture } from "./pdf-source";
 
 /**
  * What a card on the documents home shows above its name, for the files the home draws itself: the
@@ -86,6 +85,9 @@ async function draw(path: string, source: "markdown" | "text" | "pdf", size: num
   const readRange = window.realm?.files?.readRange;
   if (!readRange) return null;
   if (source === "pdf") {
+    // pdf.js is loaded with the first PDF card a window draws, not at boot: it is half a megabyte the
+    // first paint never needs.
+    const { firstPagePicture } = await import("./pdf-source");
     const url = await firstPagePicture(size, (start, length) => readRange(path, start, length), PAGE_WIDTH);
     return url ? { kind: "picture", url } : null;
   }
