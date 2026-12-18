@@ -302,6 +302,37 @@ describe("BrowserPane", () => {
     expect(last.id).toBe("b1");
   });
 
+  it("follows the side panel's column every frame while it slides, in whole pixels, and stops when it lands", async () => {
+    /* Held at its width on the column's moving edge, the pane moves without resizing, so no observer
+       hears it. THE mutants: no per-frame sync (the page stands where the panel was), and a loop that
+       outlives the move. */
+    const f = fakeBridges({ url: "https://example.com" });
+    setBrowserBridgesForTests(f.bridges);
+    const panehost = document.body.appendChild(document.createElement("div"));
+    panehost.className = "panehost";
+    const column = panehost.appendChild(document.createElement("div"));
+    column.className = "view-panel";
+    let running: { transitionProperty: string }[] = [];
+    Object.defineProperty(column, "getAnimations", { value: () => running });
+    render(<BrowserPane item={browserItem()} visible />, { container: column.appendChild(document.createElement("div")) });
+    await settle();
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+      { x: 210.4, y: 40, width: 600.6, height: 400, top: 40, left: 210.4, right: 811, bottom: 440, toJSON: () => ({}) } as DOMRect);
+    panehost.setAttribute("data-panel-move", "close");
+    running = [{ transitionProperty: "width" }];
+    const n = f.bounds.length;
+    act(() => { column.dispatchEvent(Object.assign(new Event("transitionrun", { bubbles: true }), { propertyName: "width" })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(f.bounds.length - n).toBeGreaterThanOrEqual(5);
+    expect(f.bounds.at(-1)!.rect).toMatchObject({ x: 210, width: 601 });
+    running = [];
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    const landed = f.bounds.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(f.bounds.length).toBe(landed);
+    panehost.remove();
+  });
+
   it("the view stays hidden while the pane has no page (empty state is DOM, not about:blank)", async () => {
     const f = fakeBridges({ url: "" });
     setBrowserBridgesForTests(f.bridges);
