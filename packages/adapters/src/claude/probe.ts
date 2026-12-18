@@ -176,3 +176,9 @@ export async function claudeExecutable(o: ClaudeLookup = {}): Promise<string | n
   const found = await locate(undefined, o);
   return found.ok ? found.bin : null;
 }
+
+/** Whether the `claude` Realm runs is the copy it carries, which no command typed in a shell reaches. */
+export async function runsCarriedClaude(o: ClaudeLookup = {}): Promise<boolean> {
+  const found = await locate(undefined, o).catch(() => null);
+  return !!found?.ok && found.bundled;
+}

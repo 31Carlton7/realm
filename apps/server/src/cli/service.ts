@@ -127,7 +127,7 @@ export class CliService {
        when the SDK floor does — and the self-updater below would spawn a `claude` that is not there.
        An override is looked up as itself, so a REALM_CLAUDE_BIN stub still reads as a CLI on PATH. */
     if (kind === "claude" && tools && !tools.has(agentBin("claude", this.d.env ?? process.env))) {
-      return { ...base, binPath: null, latest: null, updateAvailable: false, action: "none", command: null, refusal: CARRIED_CLAUDE };
+      return { ...base, binPath: null, bundled: true, latest: null, updateAvailable: false, action: "none", command: null, refusal: CARRIED_CLAUDE };
     }
     const plan = updatePlan(route, provenance, kind);
     if (!isNewerVersion(version, latest) || !latest) {

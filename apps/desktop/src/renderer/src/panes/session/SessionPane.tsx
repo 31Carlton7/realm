@@ -833,6 +833,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         mentionIds={liveMentionIds} appIcons={appIcons}
         onDecide={(requestId, d, answers) => run(() => respondPermission(id, requestId, d, answers))}
         onRetry={() => { setSends((n) => n + 1); run(() => retryLastTurn(id)); }}
+        signInShown={blocked}
         onContinueOn={(accountId) => { setSends((n) => n + 1); run(async () => { await setSessionAccount(id, accountId); await retryLastTurn(id); }); }}
         onRate={(messageId, rating) => run(() => rateMessage(id, messageId, rating))}
         agentLabel={AGENT_META[session.agentKind].label} asker={sessionAsker(session, spaceTeammates)}
