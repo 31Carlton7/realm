@@ -684,7 +684,8 @@ Rules:
   blurred, and mixed into `--canvas`, so it reads as the page's own tint and the text stays easy to
   read. A page is never a blank ground (the owner, 12-01). The wallpaper is a sibling under the
   content with a filter of its own, so no ancestor of the content takes a filter, a mask or an
-  opacity, and glass on the page still has something to blur.
+  opacity, and glass on the page still has something to blur. Like a session's, it runs to the pane's
+  bottom edge with no fade (the owner, 12-17).
 
 The light theme is an equal mode, not an inverted dark screenshot. Use its authored token values.
 

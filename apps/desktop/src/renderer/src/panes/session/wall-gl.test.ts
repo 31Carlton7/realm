@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { THREAD_LOOK, wallLevels, wallTones } from "./wall-gl";
+import { FRAG, THREAD_LOOK, wallLevels, wallTones } from "./wall-gl";
 import type { Rgb } from "./hero-backdrop";
 
 const hex = (h: string): Rgb => [0, 2, 4].map((i) => parseInt(h.slice(1 + i, 3 + i), 16) / 255) as Rgb;
@@ -33,8 +33,12 @@ describe("wallLevels", () => {
 });
 
 describe("THREAD_LOOK", () => {
-  it("is 13-session-wallpaper's THREAD: lift 0.24 dark, 0.14 light, contrast 1.8, fade 0 to 0.55, 1 px cells", () => {
-    expect(THREAD_LOOK.dark).toEqual({ lift: 0.24, contrast: 1.8, fade: [0, 0.55], cell: 1 });
-    expect(THREAD_LOOK.light).toEqual({ lift: 0.14, contrast: 1.8, fade: [0, 0.55], cell: 1 });
+  it("is 13-session-wallpaper's THREAD, with no fade, to the bottom edge (the owner, 12-17): lift 0.24 dark, 0.14 light, contrast 1.8, 1 px cells", () => {
+    expect(THREAD_LOOK.dark).toEqual({ lift: 0.24, contrast: 1.8, cell: 1 });
+    expect(THREAD_LOOK.light).toEqual({ lift: 0.14, contrast: 1.8, cell: 1 });
+  });
+  it("draws every row at full strength: the shader has no vertical fade (the owner, 12-17)", () => {
+    // THE MUTANT: the fade put back, so the dots thin out and are gone halfway down the pane.
+    expect(FRAG).not.toMatch(/u_fade|smoothstep|t0 \* t0/);
   });
 });

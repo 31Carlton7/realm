@@ -102,7 +102,6 @@ export function SessionBackdrop({ sessionId, hero, shown = true }: { sessionId: 
     {(hero || under) && <HeroBackdrop key="hero" backdrop={backdrop} held={!hero} underLoop={looping.hero} shown={shown} />}
     {loops && (hero || under) && <LoopBackdrop key="hero-loop" backdrop={backdrop} phase="hero" held={!hero} shown={shown}
       onShowing={(on) => setLooping((l) => ({ ...l, hero: on }))} />}
-    {(hero || under) && <div className="hero-wallpaper-gradient" data-settle={!hero || undefined} aria-hidden="true" />}
     {!hero && (wall
       ? <WallBackdrop key="wall" backdrop={backdrop} settle={under} onSettled={settlePicture} shown={shown} />
       : keepPicture

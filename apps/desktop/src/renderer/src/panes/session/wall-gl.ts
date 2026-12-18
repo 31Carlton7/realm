@@ -1,9 +1,9 @@
 /**
  * The wallpaper treatment of Realm 3.0 (redesigns/wallpaper/effect.js, `treatWallpaper` with
- * `tone: "canvas"`), as one WebGL2 fragment pass: greyscale, levels, a vertical fade, a Bayer 4×4
- * dither on a grid of CSS-px cells, and a single tone between the theme's canvas and its ink, with the
- * canvas's own hue. The constants and the maths are effect.js's, step for step; the tone and the levels
- * are worked out once on the CPU (they depend on the theme and the picture, not on the pixel).
+ * `tone: "canvas"`), as one WebGL2 fragment pass: greyscale, levels, a Bayer 4×4 dither on a grid of
+ * CSS-px cells, and a single tone between the theme's canvas and its ink, with the canvas's own hue.
+ * The constants and the maths are effect.js's, step for step; the tone and the levels are worked out
+ * once on the CPU (they depend on the theme and the picture, not on the pixel).
  *
  * The picture is sampled at the centre of each cell and the cell is flat, as effect.js draws a w×h
  * buffer and scales it up with nearest-neighbour. It draws on demand; only a drift redraws on a clock.
@@ -15,22 +15,21 @@ export type WallLook = {
   /** How far the tone moves from the canvas toward the ink. */
   lift: number;
   contrast: number;
-  /** Full strength above `fade[0]`, gone at `fade[1]`, as fractions of the height. */
-  fade: [number, number];
   /** CSS px per dither cell. */
   cell: number;
 };
 
-/** The wallpaper behind a session that has begun (13-session-wallpaper.html, THREAD). */
+/** The wallpaper behind a session that has begun (13-session-wallpaper.html, THREAD), even to the pane's
+ *  bottom edge with no fade (the owner, 12-17). */
 export const THREAD_LOOK = {
-  dark: { lift: 0.24, contrast: 1.8, fade: [0, 0.55], cell: 1 },
-  light: { lift: 0.14, contrast: 1.8, fade: [0, 0.55], cell: 1 },
+  dark: { lift: 0.24, contrast: 1.8, cell: 1 },
+  light: { lift: 0.14, contrast: 1.8, cell: 1 },
 } satisfies Record<"dark" | "light", WallLook>;
 
-/** The wallpaper behind a full page (shell.js, paintPageWall): quieter than a session's, and fading down the whole page. */
+/** The wallpaper behind a full page (shell.js, paintPageWall): quieter than a session's, and even to its bottom edge. */
 export const PAGE_LOOK = {
-  dark: { lift: 0.2, contrast: 1.8, fade: [0.1, 1.25], cell: 1 },
-  light: { lift: 0.12, contrast: 1.8, fade: [0.1, 1.25], cell: 1 },
+  dark: { lift: 0.2, contrast: 1.8, cell: 1 },
+  light: { lift: 0.12, contrast: 1.8, cell: 1 },
 } satisfies Record<"dark" | "light", WallLook>;
 
 /** The dither's density cap: a highlight is still a field of dots with holes, never a flat slab. */
@@ -96,12 +95,11 @@ const VERT = `#version 300 es
 in vec2 a_pos;
 void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
 
-const FRAG = `#version 300 es
+export const FRAG = `#version 300 es
 precision highp float;
 uniform sampler2D u_img;
 uniform vec2 u_res, u_grid, u_imgSize;
 uniform float u_time, u_lo, u_hi, u_contrast, u_invert, u_density, u_period;
-uniform vec2 u_fade;
 uniform vec3 u_bg, u_far;
 out vec4 o;
 const float BAYER4[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
@@ -120,9 +118,6 @@ void main() {
   float v = clamp((L * 255.0 - u_lo) / (u_hi - u_lo), 0.0, 1.0);
   v = v < 0.5 ? 0.5 * pow(2.0 * v, u_contrast) : 1.0 - 0.5 * pow(2.0 * (1.0 - v), u_contrast);
   if (u_invert > 0.5) v = 1.0 - v;
-  float y = (cell.y + 0.5) / u_grid.y;
-  float t0 = clamp((y - u_fade.x) / (u_fade.y - u_fade.x), 0.0, 1.0);
-  v *= 1.0 - t0 * t0 * (3.0 - 2.0 * t0);
   int k = int(mod(cell.y, 4.0)) * 4 + int(mod(cell.x, 4.0));
   float on = min(v, u_density) > (BAYER4[k] + 0.5) / 16.0 ? 1.0 : 0.0;
   o = vec4((u_bg + (u_far - u_bg) * on) / 255.0, 1.0);
@@ -212,7 +207,6 @@ export class WallRenderer {
     gl.uniform1f(this.u("u_contrast"), look.contrast);
     gl.uniform1f(this.u("u_invert"), tones.invert ? 1 : 0);
     gl.uniform1f(this.u("u_density"), DENSITY_CAP);
-    gl.uniform2f(this.u("u_fade"), look.fade[0], look.fade[1]);
     gl.uniform3fv(this.u("u_bg"), tones.bg);
     gl.uniform3fv(this.u("u_far"), tones.far);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

@@ -24,7 +24,7 @@ function decode(url: string): Promise<HTMLImageElement> {
 
 /**
  * The picture behind a session that has begun, treated as the Realm 3.0 wallpaper (wall-gl.ts): black
- * and white in the theme canvas's own hue, a dither at one CSS px a cell, thinning toward the prompter.
+ * and white in the theme canvas's own hue, a dither at one CSS px a cell, to the pane's bottom edge.
  * It draws once, and again only when the pane's size, the theme or the picture changes; with Motion on
  * it drifts slowly, and stops, still on its last frame, under Reduce motion, in a window not in front,
  * and while the document is hidden. The renderer, and the WebGL context with it, lives only while the
