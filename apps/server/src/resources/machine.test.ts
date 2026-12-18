@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyPressure, classifyPsi, parseBundleId, parseFootprint, parseFrontAsn, parseMeminfo, parsePs, parseSysctl, parseTop, parseVmStat, realMachineProbe, run, SWAP_OUT_WARN_BYTES_PER_SECOND } from "./machine";
+import { classifyPressure, classifyPsi, parseBundleId, parseFootprint, parseFrontAsn, parsePhysFootprint, parseMeminfo, parsePs, parseSysctl, parseTop, parseVmStat, realMachineProbe, run, SWAP_OUT_WARN_BYTES_PER_SECOND } from "./machine";
 
 const GB = 1024 ** 3;
 
@@ -36,6 +36,20 @@ describe("reading footprints", () => {
       "Summary Footprint: 3575021832 B",
     ].join("\n"));
     expect([...map]).toEqual([[64135, 2553021832], [57816, 1022000000]]);
+  });
+
+  it("takes the server's own phys_footprint, not its peak, from footprint(1) run on one pid", () => {
+    const out = [
+      "======================================================================",
+      "node [983]: 64-bit    Footprint: 1622000000 B (16384 bytes per page)",
+      "======================================================================",
+      "",
+      "Auxiliary data:",
+      "    phys_footprint: 1638400000 B",
+      "    phys_footprint_peak: 5368709120 B",
+    ].join("\n");
+    expect(parsePhysFootprint(out)).toBe(1638400000);
+    expect(parsePhysFootprint("footprint: no process")).toBeNull();
   });
 
   it("takes every process's from one top sample, in top's own units", () => {

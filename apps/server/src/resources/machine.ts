@@ -62,6 +62,20 @@ export function parseFootprint(stdout: string): Map<number, number> {
   return out;
 }
 
+/** `footprint -p <pid>`'s `phys_footprint` line, in bytes (`-f bytes`): what the process holds in
+ *  memory, compressed and in swap. Null when the line is missing. */
+export function parsePhysFootprint(stdout: string): number | null {
+  const m = /^\s*phys_footprint:\s*(\d+)\s*B\s*$/m.exec(stdout);
+  return m ? Number(m[1]) : null;
+}
+
+/** This process's physical footprint on macOS, or null anywhere else and whenever it cannot be read:
+ *  one `footprint` run of a few milliseconds, off the event loop. */
+export async function ownFootprint(o: { platform?: string; run?: Run; pid?: number } = {}): Promise<number | null> {
+  if ((o.platform ?? process.platform) !== "darwin") return null;
+  return parsePhysFootprint(await (o.run ?? run)("/usr/bin/footprint", ["-f", "bytes", "-p", String(o.pid ?? process.pid)], 10_000));
+}
+
 const UNIT: Record<string, number> = { B: 1, K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
 
 /** `top -l 1 -stats pid,mem`: the MEM column is the footprint, in top's own short units (`101M`, `4592K`). */
