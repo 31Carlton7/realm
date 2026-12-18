@@ -6,7 +6,7 @@ import { draftRun, draftSession as draftAsSession } from "../../panes/session/dr
 import { Transcript } from "../../panes/session/Transcript";
 import { useMediaFiles } from "../../panes/session/media/use-media";
 import { FALLBACK_AGENT, useApp, useAppStore, type PickedAttachment } from "../../state/store";
-import { useTranscriptHold } from "../../state/use-transcript-hold";
+import { useOpenTranscript } from "../../state/use-transcript-hold";
 import { teammateOfHome } from "../../state/teammates-slice";
 import { VIEWER_SLOT, exchangeResults, exchangeStart, ownerOf, type ViewerFile, type ViewerState } from "../../state/viewer";
 import { ListRow } from "../ListRow";
@@ -46,7 +46,7 @@ export function ViewerChat({ viewer, file, onSettled }: {
   const owner = ownerId ? sessions[ownerId] : undefined;
   const status: SessionStatus = useApp((s) => (ownerId ? s.sessionStatus[ownerId] ?? s.sessions[ownerId]?.status ?? "idle" : "idle"));
   const entry = useApp((s) => (ownerId ? s.transcripts[ownerId] : undefined));
-  useTranscriptHold(ownerId);
+  useOpenTranscript(ownerId);
   const spaceName = useApp((s) => {
     const home = file.from?.spaceId ?? viewer.spaceId ?? s.activeSpaceId;
     return s.spaces.find((sp) => sp.id === home)?.name ?? "this space";

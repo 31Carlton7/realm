@@ -6,7 +6,7 @@ import { Composer } from "../panes/session/Composer";
 import { emptyTranscript } from "../panes/session/transcript-model";
 import { Transcript } from "../panes/session/Transcript";
 import { useApp, useAppStore, useBrowserRects, type AppState } from "../state/store";
-import { useTranscriptHold } from "../state/use-transcript-hold";
+import { useOpenTranscript } from "../state/use-transcript-hold";
 import { Menu } from "./Menu";
 import { orderSpaces } from "./sidebar/model";
 import { SpaceIcon } from "./SpaceIcon";
@@ -64,7 +64,7 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
   const session = useApp((s) => s.sessions[sessionId]);
   const status = useApp((s) => s.sessionStatus[sessionId] ?? s.sessions[sessionId]?.status ?? "idle");
   const entry = useApp((s) => s.transcripts[sessionId]);
-  useTranscriptHold(sessionId);
+  useOpenTranscript(sessionId);
   const draft = useApp((s) => s.drafts[sessionId] ?? "");
   const attachments = useApp((s) => s.pendingAttachments[sessionId] ?? NO_ATTACHMENTS);
   const modelFavorites = useApp((s) => s.modelFavorites);

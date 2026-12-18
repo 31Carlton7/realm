@@ -104,6 +104,8 @@ export function ApprovalStack() {
   // A waiting session no pane has opened has no transcript yet, and its requests live there.
   const asked = useRef(new Set<string>());
   useEffect(() => {
+    // One that stops waiting is let go, and may be dropped before it waits again: it is asked for anew.
+    for (const id of asked.current) if (!enabled || !ids.includes(id)) asked.current.delete(id);
     if (!enabled) return;
     for (const id of ids) {
       if (pending[id] !== undefined || asked.current.has(id)) continue;

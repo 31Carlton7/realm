@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { ScrollFades } from "../../components/ScrollFades";
 import { latestDoing } from "../../state/session-activity";
 import { useApp, type DelegableModels } from "../../state/store";
+import { useOpenTranscript } from "../../state/use-transcript-hold";
 import type { PaneProps } from "../registry";
 import { AnswerHere } from "../session/AnswerHere";
 import { permissionMark } from "../session/Composer";
@@ -52,6 +53,8 @@ export function AgentsTab({ item, visible }: PaneProps) {
   const children = useApp((s) => s.subagents[leadId]) ?? NO_CHILDREN;
   const loaded = useApp((s) => s.subagents[leadId] !== undefined);
   const leadRead = useApp((s) => s.transcripts[leadId] !== undefined);
+  // The lead's own agents are read off its transcript, which its pane may have let go of.
+  useOpenTranscript(leadId);
   const refreshSubagents = useApp((s) => s.refreshSubagents);
   const loadSubagents = useApp((s) => s.loadSubagents);
   const refreshDelegatedRuns = useApp((s) => s.refreshDelegatedRuns);
