@@ -11,6 +11,19 @@ import type { AgentProbe } from "./store";
  *   `loggedIn === false` counts: `null` means the probe couldn't tell (Claude's keychain, both ACP
  *   agents), and telling a signed-in user to log in again is worse than saying nothing.
  */
+/**
+ * The two agents Realm carries end to end — memory into every session, permission modes, a sign-in it
+ * can run and see finish. First run leads with them as cards, and their signed-out card signs in in
+ * place; everything else is one line under them.
+ */
+export const LEAD_AGENTS = ["claude", "codex"] as const satisfies readonly AgentKind[];
+export type LeadAgent = (typeof LEAD_AGENTS)[number];
+export const LEAD_COPY: Record<LeadAgent, { name: string; by: string; signIn: string; account: string }> = {
+  claude: { name: "Claude Code", by: "Anthropic", signIn: "Sign in with Claude", account: "Claude" },
+  codex: { name: "Codex", by: "OpenAI", signIn: "Sign in with ChatGPT", account: "ChatGPT" },
+};
+export const isLead = (k: AgentKind): k is LeadAgent => (LEAD_AGENTS as readonly AgentKind[]).includes(k);
+
 export type AgentAvailability =
   | { state: "ready" | "unknown" }
   | { state: "missing" | "logged_out"; title: string; reason: string; command: string | null };
@@ -32,7 +45,10 @@ export function agentAvailability(kind: AgentKind, probe: AgentProbe[]): AgentAv
     return {
       state: "logged_out",
       title: `${label} isn’t signed in`,
-      reason: p.reason ? probeReasonSentence(p.reason) : AGENT_LOGIN_HINTS[kind],
+      // A lead agent's card signs in in place, so its line says what that click does, not the probe's
+      // advice about a terminal.
+      reason: isLead(kind) ? `Opens the ${LEAD_COPY[kind].account} sign-in page in your browser.`
+        : p.reason ? probeReasonSentence(p.reason) : AGENT_LOGIN_HINTS[kind],
       command: AGENT_CLI_COMMANDS[kind].login,
     };
   }

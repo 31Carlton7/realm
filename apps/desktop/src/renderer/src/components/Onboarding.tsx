@@ -2,7 +2,7 @@ import { AGENT_CLI_COMMANDS, SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_
 import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { FALLBACK_AGENT, folderName, useApp } from "../state/store";
-import { agentAvailability, type AgentAvailability } from "../state/agent-availability";
+import { LEAD_AGENTS, LEAD_COPY, agentAvailability, isLead, type AgentAvailability, type LeadAgent } from "../state/agent-availability";
 import { capabilities } from "../platform";
 import { signInLive } from "./AccountSignIn";
 import { Spinner } from "./Spinner";
@@ -30,19 +30,6 @@ const SPACE_COLORS = ["#387ff2", "#7c5cf5", "#e5488f", "#c75f43", "#e9a23b", "#2
 const COLOR_NAMES = ["Blue", "Violet", "Pink", "Terracotta", "Amber", "Green", "Teal", "Slate"];
 export const DEFAULT_SPACE_COLOR = SPACE_COLORS[0];
 const DEFAULT_SPACE_ICON = "package";
-
-/**
- * The two agents first run leads with, as cards: the ones Realm carries end to end — memory into
- * every session, permission modes, a sign-in it can run and see finish. Everything else is one line
- * under them, and stays one click from being the pick.
- */
-export const LEAD_AGENTS = ["claude", "codex"] as const satisfies readonly AgentKind[];
-type LeadAgent = (typeof LEAD_AGENTS)[number];
-const LEAD_COPY: Record<LeadAgent, { name: string; by: string; signIn: string }> = {
-  claude: { name: "Claude Code", by: "Anthropic", signIn: "Sign in with Claude" },
-  codex: { name: "Codex", by: "OpenAI", signIn: "Sign in with ChatGPT" },
-};
-const isLead = (k: AgentKind): k is LeadAgent => (LEAD_AGENTS as readonly AgentKind[]).includes(k);
 
 /**
  * Where an agent stands. Until a probe reports it, it is checking; once a whole probe has answered

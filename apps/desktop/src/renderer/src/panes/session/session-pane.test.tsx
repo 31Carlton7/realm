@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, createEvent, waitFor, act, within, cleanup } from "@testing-library/react";
-import { AGENT_CLI_COMMANDS, AGENT_NOTES, BACKGROUND_SETTING, DIRECTORY_MIME, MODEL_DEFAULTS_KEY, MODEL_NOTES, canonicalModelKey, sessionEvent, type CliStatus, type DiffFileStatus, type DiffSummary, type Environment } from "@realm/contracts";
+import { AGENT_CLI_COMMANDS, AGENT_NOTES, BACKGROUND_SETTING, DIRECTORY_MIME, MODEL_DEFAULTS_KEY, MODEL_NOTES, canonicalModelKey, sessionEvent, type AgentSignIn, type CliStatus, type DiffFileStatus, type DiffSummary, type Environment } from "@realm/contracts";
 import { StoreContext, createAppStore, type AgentProbe } from "../../state/store";
 import { fakeApi, item, mcpServer, session, skillRow, externalSkillRow, space } from "../../state/store.test-fakes";
 import { PanelBar } from "../../components/PanelBar";
@@ -2092,22 +2092,116 @@ describe("the CLI-missing install card (W4)", () => {
     expect(screen.queryByText(AGENT_CLI_COMMANDS.claude.login)).toBeNull();
   });
 
-  it("a SIGNED-OUT CLI is a different card with the LOGIN command", async () => {
+  it("a SIGNED-OUT lead agent is a different card: one line on what the click does, and no command", async () => {
     await mountAgent([signedOut]);
     await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
     expect(screen.getByRole("group", { name: /isn’t signed in/ })).toBeInTheDocument();
-    expect(screen.getByText(AGENT_CLI_COMMANDS.claude.login, { selector: ".install-cmd code" })).toBeInTheDocument();
-    expect(document.querySelector(".install-reason")!.textContent).not.toContain("`");
+    expect(document.querySelector(".install-reason")).toHaveTextContent("Opens the Claude sign-in page in your browser.");
+    expect(document.querySelector(".install-cmd")).toBeNull();
     expect(screen.queryByText(AGENT_CLI_COMMANDS.claude.install)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open in terminal" })).toBeNull();
+    // It stands where the prompter stands, on the prompter's own dock.
+    expect(document.querySelector(".composer-dock[data-layout='lifted'] > .install-card")).not.toBeNull();
   });
 
-  it("offers Sign in on the signed-out card, and starts the flow for THAT agent, from THIS session", async () => {
+  it("Sign in with Claude starts the terminal-free sign-in for THAT agent", async () => {
     const { api } = await mountAgent([signedOut]);
     await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in" })); });
-    // The session id is what puts the terminal and the consent page in this session's side pane; a
-    // sign-in started without it opens panes the sidebar of sessions never shows.
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in with Claude" })); });
+    expect(api.calls).toContain("agentSignInStart:claude");
+    expect(api.calls.some((c) => c.startsWith("startSignIn:"))).toBe(false);
+  });
+
+  /** A sign-in under way, as the server broadcasts it. */
+  const step = (store: ReturnType<typeof createAppStore>, state: AgentSignIn["state"], detail: string | null = null) =>
+    act(() => { store.getState().applyAgentSignIn({ id: "si-claude", kind: "claude", state, url: state === "starting" ? null : "https://example.com/oauth", detail }); });
+
+  it("starting: the card says it is opening the page, under 'Signing in to Claude', with no glyph", async () => {
+    const { store } = await mountAgent([signedOut]);
+    await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
+    step(store, "starting");
+    expect(screen.getByRole("heading", { name: "Signing in to Claude" })).toBeInTheDocument();
+    expect(screen.getByText("Opening the sign-in page for Claude…")).toBeInTheDocument();
+    expect(document.querySelector(".install-glyph")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign in with Claude" })).toBeNull();
+  });
+
+  it("browser: the card sends you to the browser and offers the page again and Cancel", async () => {
+    const { store } = await mountAgent([signedOut]);
+    await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
+    step(store, "browser");
+    expect(screen.getByText("Finish signing in to Claude in your browser.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open again" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(document.querySelector(".account-signin-code")).toBeNull();
+  });
+
+  it("code: the field takes the page's code and Continue hands it to the CLI", async () => {
+    const { api, store } = await mountAgent([signedOut]);
+    await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
+    step(store, "code");
+    fireEvent.change(screen.getByRole("textbox", { name: "Code from the sign-in page" }), { target: { value: "ABC-123" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Continue" })); });
+    expect(api.calls).toContain("agentSignInCode:si-claude:7");
+  });
+
+  it("cancelled: back to the idle card", async () => {
+    const { store } = await mountAgent([signedOut]);
+    await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
+    step(store, "code");
+    step(store, "cancelled");
+    expect(screen.getByRole("heading", { name: "Claude isn’t signed in" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in with Claude" })).toBeInTheDocument();
+  });
+
+  it("failed: a status row with the CLI's words as its tooltip, Try again, and Use a terminal as the way round", async () => {
+    const { api, store } = await mountAgent([signedOut]);
+    await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
+    step(store, "failed", "Invalid code");
+    const why = screen.getByText("The sign-in didn’t finish.");
+    expect(why).toHaveAttribute("title", "Invalid code");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
+    expect(api.calls).toContain("agentSignInStart:claude");
+    step(store, "failed", "Invalid code");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Use a terminal" })); });
+    // The old route, unchanged: the session id puts the terminal and the consent page in this
+    // session's side pane.
     expect(api.calls).toContain("startSignIn:s1:claude:se1");
+  });
+
+  it("done: Checking… while this agent is probed, then the prompter comes back in the card's place", async () => {
+    const { api, store } = await mountAgent([signedOut]);
+    await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
+    api.delays.probeAgent = 50;
+    api.data.agentProbe = [ready];
+    step(store, "done");
+    expect(screen.getByRole("button", { name: "Checking…" })).toBeDisabled();
+    await waitFor(() => expect(prompter()).toBeInTheDocument());
+    expect(document.querySelector(".install-card")).toBeNull();
+    expect(api.calls).toContain("probeAgent:claude");
+  });
+
+  it("done, but the probe still says signed out: back to the idle card", async () => {
+    const { api, store } = await mountAgent([signedOut]);
+    await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
+    step(store, "done");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sign in with Claude" })).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Checking…" })).toBeNull();
+    expect(api.calls).toContain("probeAgent:claude");
+  });
+
+  it("on first run's Ready screen it is the sign-in alone: no card, no head, no command, no terminal", async () => {
+    const { store } = await mountAgent([signedOut]);
+    act(() => { store.setState({ onboardingSessionId: "se1" }); });
+    await waitFor(() => expect(document.querySelector(".onboarding-signin")).not.toBeNull());
+    expect(document.querySelector(".onboarding-ready .onboarding-signin")).not.toBeNull();
+    expect(document.querySelector(".install-card")).toBeNull();
+    expect(document.querySelectorAll(".composer-dock .composer-dock")).toHaveLength(0);
+    expect(document.querySelector(".onboarding-signin h3, .onboarding-signin .install-cmd")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign in with Claude" })).toBeInTheDocument();
+    step(store, "failed", "Invalid code");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use a terminal" })).toBeNull();
   });
 
   /**
@@ -2118,16 +2212,14 @@ describe("the CLI-missing install card (W4)", () => {
   it("does not offer Sign in when the CLI is not installed", async () => {
     await mountAgent([missing]);
     await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
-    expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Sign in/ })).toBeNull();
   });
 
-  it("says where Realm stops, on the card that offers to start", async () => {
-    // The note is the whole of what the user is told about the consent click before they commit to
-    // the errand; a card that started a sign-in without saying who approves it would be the feature
-    // making a promise the browser tools then refuse.
-    await mountAgent([signedOut]);
+  it("carries no fine print: what a click does is its button's tooltip", async () => {
+    await mountAgent([missing], "idle", offersInstall);
     await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
-    expect(screen.getByText(/never presses Authorize for you/)).toBeInTheDocument();
+    expect(document.querySelector(".install-note")).toBeNull();
+    expect(screen.getByRole("button", { name: "Install" })).toHaveAttribute("title", "Runs the command above and shows what it says.");
   });
 
   it("never takes the prompter away mid-turn — Stop must survive a probe that goes sour", async () => {
@@ -2200,33 +2292,51 @@ describe("the CLI-missing install card (W4)", () => {
     await mountAgent([signedOut], "idle", offersInstall);
     await waitFor(() => expect(screen.getByRole("group", { name: /isn’t signed in/ })).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
-    expect(screen.getByText(AGENT_CLI_COMMANDS.claude.login, { selector: ".install-cmd code" })).toBeInTheDocument();
+    expect(document.querySelector(".install-cmd")).toBeNull();
   });
 
-  it("'Check again' re-probes past the cache and the prompter comes back — no restart", async () => {
+  it("'Check again' re-probes THIS agent past the cache, shows that it is checking, and the prompter comes back", async () => {
     const { api } = await mountAgent([missing]);
     await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
     api.data.agentProbe = [ready]; // the user installed it in another window
+    api.delays.probeAgent = 50;
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    const checking = await screen.findByRole("button", { name: "Checking…" });
+    expect(checking).toBeDisabled();
+    expect(checking.querySelector(".spinner")).not.toBeNull();
     await waitFor(() => expect(prompter()).toBeInTheDocument());
     expect(document.querySelector(".install-card")).toBeNull();
-    expect(api.calls).toContain("probeAgents:true");
+    expect(api.calls).toContain("probeAgent:claude");
+    expect(api.calls).toContain("cliStatus:true");
+    // One agent, not every adapter waiting on the slowest.
+    expect(api.calls).not.toContain("probeAgents:true");
   });
 
-  it("window focus re-probes too — the fix happens in another app", async () => {
+  it("window focus re-checks this agent too, quietly — the fix happens in another app", async () => {
     const { api } = await mountAgent([missing]);
     await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
     api.data.agentProbe = [ready];
     fireEvent.focus(window);
+    expect(screen.queryByRole("button", { name: "Checking…" })).toBeNull();
     await waitFor(() => expect(prompter()).toBeInTheDocument());
-    expect(api.calls).toContain("probeAgents:true");
+    expect(api.calls).toContain("probeAgent:claude");
+  });
+
+  it("window focus leaves the agent alone while its sign-in is under way", async () => {
+    const { api, store } = await mountAgent([signedOut]);
+    await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
+    step(store, "browser");
+    const before = api.calls.filter((c) => c === "probeAgent:claude").length;
+    fireEvent.focus(window);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(api.calls.filter((c) => c === "probeAgent:claude")).toHaveLength(before);
   });
 
   it("the model picker labels unavailable agents but still lets you pick one — the pick leads to the card", async () => {
     // The W3 regression this restores: the picker offered every agent unconditionally, so an
     // uninstalled pick failed at the first message instead of at pick time.
     const { api, store } = await mountAgent([
-      { ...ready, kind: "codex" },
+      { ...missing, kind: "codex" },
       { ...missing, kind: "claude" },
     ]);
     await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());

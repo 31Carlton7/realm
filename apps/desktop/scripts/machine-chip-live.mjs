@@ -7,7 +7,13 @@
  * a hand-made `cloud_hosts` table (the cloud provider work's), and the Add a computer sheet. Measures
  * that every menu row is two lines and that the cloud rows are greyed.
  *
- * Bills nothing; touches only its scratch directory.
+ * CHIP_ONLY=1 measures where the Apple stands against "This Mac" instead (#1143's follow-up) and
+ * stops before the menu's cloud hosts and the Add a computer sheet: under the owner's look, in One
+ * light, Rosé Pine and Catppuccin, in a docked and a hero session and in a pane narrow enough to hide
+ * the label, it logs the mark's foot against the label's baseline (a 0x0 inline-block probe in the
+ * label) and shoots 2x and 6x crops of the chip. LIVE_TAG prefixes those shots.
+ *
+ * Bills nothing; touches only its scratch directory and a scratch HOME.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -41,18 +47,22 @@ function rpc(port, token) {
 }
 
 fs.mkdirSync(shots, { recursive: true });
+const CHIP_ONLY = process.env.CHIP_ONLY === "1";
+const TAG = process.env.LIVE_TAG ?? "run";
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-machine-chip-home-"));
 
 const app = await launchLiveApp({
-  name: "machine-chip",
+  name: "machine-chip", inspect: CHIP_ONLY,
   args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
-  env: { REALM_NO_LAYA_AUTO_INSTALL: "1", ...(process.env.REALM_PORT ? { REALM_PORT: process.env.REALM_PORT } : {}),
+  env: { HOME: fakeHome, REALM_NO_LAYA_AUTO_INSTALL: "1", ...(process.env.REALM_PORT ? { REALM_PORT: process.env.REALM_PORT } : {}),
     ...(process.env.REALM_DEVTOOLS_PORT ? { REALM_DEVTOOLS_PORT: process.env.REALM_DEVTOOLS_PORT } : {}) },
 });
 let api = null;
 try {
   const ev = (expr) => app.page.eval(expr);
   await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await app.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
+  // The Apple's foot is measured where #1143 measured it: 1440x900 at DSF 1.
+  await app.page.send("Emulation.setDeviceMetricsOverride", CHIP_ONLY ? { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false } : { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
   // The space is made over RPC rather than through the setup wizard, which is not what is checked.
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -106,7 +116,99 @@ try {
     }
   };
 
+  /* Where the Apple stands against "This Mac": the mark's bottom against the label's baseline, read
+     off a 0x0 inline-block probe at the end of the label (its top IS the baseline). */
+  const geometry = () => ev(`(() => { const chip = [...document.querySelectorAll('.strip-machine')].find((e) => e.checkVisibility());
+    if (!chip) return null; const svg = chip.querySelector('svg[data-brand]'), label = chip.querySelector('.chip-label');
+    const probe = document.createElement('span'); probe.style.cssText = 'display:inline-block;width:0;height:0'; label.appendChild(probe);
+    const s = svg.getBoundingClientRect(), p = probe.getBoundingClientRect(), c = chip.getBoundingClientRect(); probe.remove();
+    const pane = chip.closest('.session-pane').getBoundingClientRect();
+    return { w: s.width, h: s.height, chipH: c.height, top: +(s.top - c.top).toFixed(2), footBelow: getComputedStyle(label).display === 'none' ? null : +(s.bottom - p.top).toFixed(2),
+      translate: getComputedStyle(svg).translate, label: getComputedStyle(label).display, pane: Math.round(pane.width) }; })()`);
+  const crops = async (name) => {
+    await ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b";
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/^[^\\n]*?[\\u2019']s (.*?Mac)/, "$1"); return true; })()`);
+    const r = await ev(`(() => { const c = [...document.querySelectorAll('.strip-machine')].find((e) => e.checkVisibility()).getBoundingClientRect(); const s = c.closest ? null : null;
+      const u = [...document.querySelectorAll('.composer-understrip')].find((e) => e.checkVisibility()).getBoundingClientRect();
+      return { chip: { x: c.x, y: c.y, width: c.width, height: c.height }, strip: { x: u.x, y: u.y, width: u.width, height: u.height } }; })()`);
+    await app.screenshot(path.join(shots, `7f-${name}-${TAG}.png`), { x: r.strip.x - 16, y: r.strip.y - 16, width: r.strip.width + 32, height: r.strip.height + 32, scale: 2 });
+    await app.screenshot(path.join(shots, `7f-${name}-zoom-${TAG}.png`), { x: r.chip.x - 4, y: r.chip.y - 4, width: r.chip.width + 8, height: r.chip.height + 8, scale: 6 });
+    await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+    console.log(`shot 7f-${name}-${TAG}`);
+  };
+  const emulate = async (width = 1440) => {
+    await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await app.page.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await app.page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+    await ev(`(() => { const r = document.documentElement; r.removeAttribute("data-window-inactive"); if (!window.__liveInactive) {
+      window.__liveInactive = new MutationObserver(() => r.removeAttribute("data-window-inactive")); window.__liveInactive.observe(r, { attributes: true, attributeFilter: ["data-window-inactive"] }); } return true; })()`);
+  };
+  const apple = async (docked) => {
+    const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui.background": "rain-boulevard", "ui.groundAlpha": 55, "ui.paneAlpha": 0,
+      "ui.backgroundOriginal": false, "ui.lowPower": false, "ui.fonts": { ui: "system", uiWeight: "medium", code: "bundled" }, "ui.sidebarWidth": 280 };
+    for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+    await app.main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(1440, 900)`);
+    await app.page.send("Page.reload", {});
+    await sleep(1500);
+    await emulate();
+    const spaceId = (await api.call("spaces.list", {}))[0].id;
+    const { session: hero } = await api.call("sessions.create", { spaceId, agentKind: "fake", title: "Sketch the onboarding flow" });
+    await open();
+    for (const [mode, theme, label] of [["light", "one", "light-one"], ["dark", "rosepine", "dark-rosepine"], ["dark", "catppuccin", "dark-catppuccin"]]) {
+      await api.call("settings.set", { key: `ui.themeName.${mode}`, value: theme });
+      await api.call("settings.set", { key: "ui.theme", value: mode });
+      await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(theme)}`), 10_000, label);
+      await sleep(800);
+      for (const [where, id] of [["docked", docked], ["hero", hero.id]]) {
+        await ev(`document.querySelector('[data-session="${id}"]').click()`);
+        await until(() => ev(`[...document.querySelectorAll('.strip-machine')].some((e) => e.checkVisibility())`), 15_000, `${where} chip`);
+        await sleep(where === "hero" ? 1500 : 600);
+        const g = await geometry();
+        // The lift leaves the foot exactly on the 0.5 px boundary, so the bound is inclusive.
+        const ok = g.w === 12 && g.h === 12 && g.chipH === 24 && g.footBelow <= 0.5 + 1 / 64 && g.top === 5;
+        if (TAG !== "before" && !ok) process.exitCode = 1;
+        console.log(`${ok ? "PASS" : "FAIL"} 7f ${label} ${where} ${js(g)}`);
+        await crops(`${label}-${where}`);
+        if (where === "docked") {
+          const c = await ev(`(() => { const r = document.querySelector('.strip-machine').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+          await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: c.x, y: c.y });
+          await sleep(300);
+          console.log(`7f ${label} hover ${js(await geometry())}`);
+          await crops(`${label}-hover`);
+          await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+          await ev(`document.querySelector('.strip-machine').click()`);
+          await until(() => ev(`!!document.querySelector('.machine-menu')`), 5_000, "menu");
+          await sleep(300);
+          const m = await ev(`(() => { const s = document.querySelector('.machine-menu svg[data-brand="apple"]'); if (!s) return null; const r = s.getBoundingClientRect();
+            return { w: r.width, h: r.height, translate: getComputedStyle(s).translate }; })()`);
+          console.log(`${m && m.w === 20 && m.translate === "none" ? "PASS" : "FAIL"} 7f ${label} the menu's Apple is untouched ${js(m)}`);
+          await app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+          await until(() => ev(`!document.querySelector('.machine-menu')`), 5_000, "menu closed");
+        }
+      }
+      // Narrow: a session pane 421-520 wide, where the label hides and the mark stands alone.
+      await ev(`document.querySelector('[data-session="${docked}"]').click()`);
+      let narrow = null;
+      for (let w = 900; w >= 640 && !narrow; w -= 10) {
+        await emulate(w);
+        await sleep(250);
+        const g = await geometry();
+        if (g && g.label === "none" && g.pane > 420 && g.pane <= 520) narrow = { width: w, ...g };
+      }
+      // The label is hidden here, so only the mark's top in the chip says where it stands: 6 before, 5 after.
+      const narrowOk = !!narrow && narrow.top === 5;
+      if (TAG !== "before" && !narrowOk) process.exitCode = 1;
+      console.log(`${narrowOk ? "PASS" : "FAIL"} 7f ${label} narrow ${js(narrow)}`);
+      if (narrow) await crops(`${label}-narrow`);
+      await emulate();
+      await sleep(400);
+    }
+  };
+
   await open();
+  if (CHIP_ONLY) {
+    await apple(session.id);
+  } else {
   await round("local");
 
   // The cloud provider work's table, written by hand with three hosts, then the session reopened so
@@ -132,7 +234,9 @@ try {
   await until(() => ev(`!!document.querySelector('.add-computer-kinds')`), 5_000, "sheet");
   await sleep(300);
   await shoot("add-computer-dark");
+  }
 } finally {
   api?.close();
   await app.stop();
+  fs.rmSync(fakeHome, { recursive: true, force: true });
 }

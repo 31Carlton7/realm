@@ -32,7 +32,7 @@ const lay = (ground: Rgb, fill: string): Rgb => {
 };
 
 const faces = THEMES.flatMap((t) => themeModes(t.name).map((mode) => ({
-  label: `${t.name} ${mode}`,
+  label: `${t.name} ${mode}`, mode,
   vars: (t.name === "realm" ? deriveVars(REALM_SEED[mode], mode) : themeVars(t.name, mode)) as Record<string, string>,
 })));
 
@@ -41,13 +41,27 @@ describe("the sign-in code field's placeholder", () => {
   const panel = tokenOf(".account-signin", "background");
   const field = tokenOf(".account-signin .account-signin-code", "background");
 
+  /** The canvas at `alpha` over a ground already taken to the face's own pole: the window's material
+   *  in dark, or a picture the backdrop has dimmed toward black (light: toward white). */
+  const thinned = (alpha: number) => (vars: Record<string, string>, mode: "light" | "dark"): Rgb => {
+    const pole = mode === "dark" ? 0 : 1;
+    return lay([pole, pole, pole], vars["--canvas"]!.replace(/\)$/, ` / ${alpha})`));
+  };
+
   it.each([
-    ["the model picker's canvas", [] as string[]],
-    ["a settings card", ["--fill-1"]],
-  ])("clears 3:1 on its field over %s, in every face", (_, under) => {
+    ["the model picker's canvas", [] as string[], null],
+    ["a settings card", ["--fill-1"], null],
+    // The card in the prompter's place: the prompter's fill (its --fill-1 over 96% canvas in dark,
+    // 96% canvas in light) and, over a picture in an empty session, the canvas at 84%.
+    ["the prompter's fill", [], thinned(0.96)],
+    ["the prompter's fill over a picture", [], thinned(0.84)],
+  ] as const)("clears 3:1 on its field over %s, in every face", (_, under, base) => {
     // THE mutant: the placeholder back on --ink-3, 2.33:1 in dark and 2.64:1 in light on the picker.
-    const misses = faces.flatMap(({ label, vars }) => {
-      const ground = [...under, panel, field].reduce<Rgb>((g, token) => lay(g, vars[token]!), srgb(parseOklch(vars["--canvas"]!)));
+    const misses = faces.flatMap(({ label, mode, vars }) => {
+      // The prompter's fill lays a --fill-1 step over its canvas in dark only (colour.css).
+      const steps = base && mode === "dark" ? ["--fill-1", ...under] : [...under];
+      const start = base ? base(vars, mode) : srgb(parseOklch(vars["--canvas"]!));
+      const ground = [...steps, panel, field].reduce<Rgb>((g, token) => lay(g, vars[token]!), start);
       const r = ratio(srgb(parseOklch(vars[ink]!)), ground);
       return r < CONTRAST_FLOOR.ink2 ? [`${label} ${r.toFixed(2)}`] : [];
     });

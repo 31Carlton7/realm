@@ -367,10 +367,12 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .connector-dot[data-tone="warning"] { background: var(--orange); }
 .connector-note { color: var(--ink-3); font-size: var(--t-micro); }
 
-/* ── Install card (§5 floating card) — what stands in for the prompter when the CLI can't run ── */
-/* It rides the prompter's own rails (.composer-dock), so hero vs docked positioning is already right. */
+/* ── Install card — what stands in for the prompter when the session's agent can't run ── */
+/* It stands in the prompter's lifted dock, so it takes the prompter's place, surface and corner
+   (prompter.css), and arrives the way a swap does. */
 .install-card { width: 100%; border-radius: var(--r-squircle); corner-shape: var(--corner-xl); background: var(--canvas);
-  box-shadow: var(--shadow-float); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; position: relative; z-index: var(--z-local-overlay); }
+  box-shadow: var(--shadow-float); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; position: relative; z-index: var(--z-local-overlay);
+  animation: rl-fade-in var(--dur-swap) var(--ease-out-strong); }
 .install-head { display: flex; align-items: center; gap: 8px; }
 .install-head h3 { margin: 0; font-size: var(--t-body); font-weight: var(--t-weight-semibold); color: var(--ink); }
 /* Colour = state (§2.4): amber for a signed-out CLI that is present, neutral for one that is simply absent. */
@@ -382,7 +384,8 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .install-cmd { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--page); }
 .install-cmd code { display: block; flex: 1; min-width: 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink); overflow-x: auto; white-space: pre; user-select: text; }
 .install-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.install-note { margin: 0; font-size: var(--t-micro); color: var(--ink-3); }
+.install-failed { display: flex; align-items: center; gap: var(--sp-1-5); color: var(--ink); }
+.install-failed > svg { flex: none; color: var(--red); }
 /* ── 53 Connections: the list, the add sheet and the detail ──
    Ported from redesigns/53-connections.html (new-features.css, "53 Connections"). The mockup's
    squircle ladder and type shorthands are named once on the page root, so each rule below reads as
