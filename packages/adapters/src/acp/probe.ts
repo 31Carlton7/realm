@@ -1,5 +1,5 @@
 import { acpSessionConfig } from "@realm/contracts";
-import { StdioJsonRpc, withTimeout } from "../jsonrpc/stdio";
+import { JsonRpcCallError, StdioJsonRpc, isRpcTimeout, withTimeout } from "../jsonrpc/stdio";
 import { execProbe } from "../probe-children";
 import { spawnTarget } from "../spawn-target";
 
@@ -58,19 +58,28 @@ const LIST_MODELS_TIMEOUT_MS = 20_000;
 export async function fetchAcpModels(
   opts: { bin: string; args: string[]; cwd: string; env?: Record<string, string>; timeoutMs?: number },
 ): Promise<{ id: string; label: string }[] | null> {
-  return (await fetchAcpCatalog(opts))?.models ?? null;
+  const catalog = await fetchAcpCatalog(opts);
+  return catalog && "models" in catalog ? catalog.models : null;
 }
+
+type AcpCatalog = { models: { id: string; label: string }[] | null; currentModelId: string | null; efforts: { id: string; label: string }[]; defaultEffort: string | null };
 
 /**
  * Everything the throwaway session says about what an agent can be put on: its models (null where it
  * lists none, as `fetchAcpModels` answers) and the one it says it is on, and its reasoning levels off a
- * `thought_level` option, with the one it starts on — one `session/new`, read once. Null on any failure.
+ * `thought_level` option, with the one it starts on — one `session/new`, read once.
+ *
+ * A child that exits before it answers `initialize` answers with its exit code instead: Hermes without
+ * its ACP add-on prints the fix and exits 1. Every other failure — a timeout, an error reply, a
+ * `session/new` that fails — is null, because none of them says the server cannot start.
  */
 export async function fetchAcpCatalog(
   opts: { bin: string; args: string[]; cwd: string; env?: Record<string, string>; timeoutMs?: number },
-): Promise<{ models: { id: string; label: string }[] | null; currentModelId: string | null; efforts: { id: string; label: string }[]; defaultEffort: string | null } | null> {
+): Promise<AcpCatalog | { acpExitCode: number } | null> {
   const ms = opts.timeoutMs ?? LIST_MODELS_TIMEOUT_MS;
   let rpc: StdioJsonRpc | null = null;
+  let initialized = false;
+  let exitCode = null as number | null;
   try {
     const transport = new StdioJsonRpc({
       command: opts.bin,
@@ -86,13 +95,14 @@ export async function fetchAcpCatalog(
       // honour; answering (rather than ignoring) keeps the child from wedging on an unanswered frame.
       onServerRequest: (r) => transport.respondError(r.id, -32601, "not supported by the model probe"),
       onStderr: () => {},
-      onExit: () => {},
+      onExit: ({ code, disposed }) => { if (!disposed) exitCode = code; },
     });
     rpc = transport;
     await withTimeout(rpc.request("initialize", {
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
     }), ms, `${opts.bin} did not answer initialize within ${ms}ms`);
+    initialized = true;
     const session = await withTimeout(rpc.request("session/new", { cwd: opts.cwd, mcpServers: [] }), ms,
       `${opts.bin} did not answer session/new within ${ms}ms`);
     // Whichever shape the agent speaks: `configOptions` first (opencode reports its catalog ONLY
@@ -101,7 +111,8 @@ export async function fetchAcpCatalog(
     // picker offers are exactly the ids a session start will transmit.
     const cfg = acpSessionConfig(session);
     return { models: cfg.models.length > 0 ? [...cfg.models] : null, currentModelId: cfg.currentModelId, efforts: cfg.efforts, defaultEffort: cfg.currentEffort };
-  } catch {
+  } catch (e) {
+    if (!initialized && exitCode !== null && !isRpcTimeout(e) && !(e instanceof JsonRpcCallError)) return { acpExitCode: exitCode };
     return null;
   } finally {
     await rpc?.dispose().catch(() => {});

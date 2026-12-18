@@ -886,12 +886,8 @@ export const AGENT_NOTES = {
   "acp:hermes": {
     good: "Brings its own memory, skills and scheduler — the agent that keeps learning between sessions, on whichever provider you point it at.",
     billing: "Bills through whichever provider you authenticated with `hermes model` — Nous Portal, OpenRouter, OpenAI, or your own endpoint.",
-    // The ACP extra leads because it is the one thing a user will otherwise meet as "installed, and
-    // does nothing": `hermes acp` exists only after `uv pip install -e '.[acp]'` in the install
-    // checkout, and the vendor documents that on its ACP page rather than its install page. The
-    // command itself is AGENT_SETUP_COMMANDS', shown under this line to copy. The rest is the ACP
-    // floor every kind here shares.
-    limits: "Install its ACP add-on first, or there is no `hermes acp` for Realm to run. Realm cannot inject skills or set permission modes over ACP.",
+    // The ACP add-on is AGENT_SETUP's, said only where the probe found it missing.
+    limits: "Realm cannot inject skills or set permission modes over ACP.",
   },
   "acp:antigravity": {
     good: "Google's agent for Gemini models on a personal Google AI plan, signed in with your Google account.",
@@ -905,10 +901,17 @@ export const AGENT_NOTES = {
   },
 } as const satisfies Record<import("./entities").AgentKind, { good: string; billing: string; limits: string | null }>;
 
-/** The command that lifts a harness's `limits`, where one does. The picker shows it under them with
- *  a copy button, so the sentence can stay a sentence. */
-export const AGENT_SETUP_COMMANDS: Partial<Record<import("./entities").AgentKind, string>> = {
-  "acp:hermes": "cd ~/.hermes/hermes-agent && uv pip install -e '.[acp]'",
+/**
+ * The step an installed harness still needs before its ACP server starts, where Realm can tell it is
+ * missing: the probe's `acpExitCode`. The picker says `note` and offers `command` to copy, and says
+ * nothing while the server starts.
+ *
+ * Hermes's ACP mode is an add-on the vendor documents on its ACP page rather than its install page, so
+ * a Hermes without it is otherwise met as "installed, and does nothing". The command is the line
+ * Hermes itself prints for this failure (`hermes pm`, from 0.21.6).
+ */
+export const AGENT_SETUP: Partial<Record<import("./entities").AgentKind, { note: string; command: string }>> = {
+  "acp:hermes": { note: "Install its ACP add-on first, or there is no `hermes acp` for Realm to run.", command: "hermes pm install --extra acp" },
 };
 
 /**
@@ -994,7 +997,7 @@ export const AGENT_LOGIN_HINTS = {
   // Two steps, in the order they bite: the ACP extra (without it there is no `hermes acp` to spawn
   // at all) and then a provider. `hermes setup` is the wizard that covers credentials and model in
   // one pass, which is why it leads over `hermes model`.
-  "acp:hermes": "Run `cd ~/.hermes/hermes-agent && uv pip install -e '.[acp]'` to add its ACP mode, then `hermes setup` (or `hermes model`) to pick a provider and sign in.",
+  "acp:hermes": "Run `hermes pm install --extra acp` to add its ACP mode, then `hermes setup` (or `hermes model`) to pick a provider and sign in.",
   // Measured 2026-12-03 on agy 1.5.23: signed out, `session/new` fails -32000 "Authentication
   // required"; signed in with a Workspace account, every prompt fails "Eligibility check failed".
   "acp:antigravity": "Run `agy` once and sign in with a personal Google account — school and work (Workspace) accounts can't use Antigravity.",

@@ -52,25 +52,24 @@ html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
 .mp-star[aria-pressed="true"] { color: var(--accent); }
 /* Hugeicons ships stroke-only glyphs, so "starred" is the same star with its path filled. */
 .mp-star[aria-pressed="true"] svg * { fill: currentColor; }
+/* The setup command's copy, beside the star and drawn like it: the row under it is already the hover fill. */
+.mp-row .mp-copy { flex: none; width: 22px; height: 22px; margin: 0; color: var(--ink-3); }
+.mp-row .mp-copy:hover { background: var(--fill-3); color: var(--ink); }
 .mp-empty { padding: 14px 10px; text-align: center; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); text-wrap: pretty; }
 .mp-locked { margin: 8px 8px 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); text-wrap: pretty; }
 
-/* The highlighted model's line: two lines of note and one of specs, at a FIXED height. The popover
-   grows upward from the chip, so a strip that took one more line for one model than the next would
-   move every row above it — and the row under the pointer with them. */
+/* A route's setup step: two lines of sentence and its command, at a FIXED height. The popover grows
+   upward from the chip, so a strip that took one more line for one row than the next would move every
+   row above it — and the row under the pointer with them. The sentence is written to fit two lines. */
 .mp-about { flex: none; box-sizing: border-box; height: calc(17px * 3 + 16px); padding: 6px 14px 10px; display: flex; flex-direction: column; }
-.mp-about-note { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2);
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.mp-about-name { margin-right: 6px; color: var(--ink); font-weight: var(--t-weight-medium); }
-.mp-about-note[data-tone="warning"] { color: var(--orange); }
+.mp-about-note { margin: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .mp-about-note svg { display: inline-block; vertical-align: -1px; margin-right: 5px; }
+.mp-about-note[data-tone="warning"] svg { color: var(--orange); }
 .mp-about code { font-family: var(--font-mono); font-size: var(--t-micro); }
-/* A setup command takes the specs' line, at that line's size so the strip keeps its fixed height,
+/* The command takes the strip's last line, at that line's size so the strip keeps its fixed height,
    and stands on the well tint as the account well does, never the solid frame. */
 .mp-about .install-cmd { flex: none; height: 20px; margin: auto -6px -3px; padding: 0 0 0 6px; background: var(--fill-2); }
 .mp-about .install-cmd code { font-size: var(--t-micro); overflow: hidden; text-overflow: ellipsis; }
-.mp-about-specs { margin: auto 0 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); font-variant-numeric: tabular-nums;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* The question a switch of agents asks, in the place of the picked model's card: what happens, then
    the two answers at the trailing edge, where a sheet's decision sits. */

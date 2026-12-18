@@ -286,6 +286,7 @@ export class AcpAdapter implements AgentAdapter {
     const catalog = base.available && this.spec.modelCatalog === true
       ? await fetchAcpCatalog({ bin, args: this.spec.args, cwd: tmpdir(), env: this.spec.env })
       : null;
+    if (catalog && "acpExitCode" in catalog) return { kind: this.kind, ...base, models: null, acpExitCode: catalog.acpExitCode };
     const current = this.spec.catalogNamesDefault ? catalog?.currentModelId : null;
     const models = catalog?.models?.map((m) => (current && m.id === current ? { ...m, isDefault: true } : m)) ?? null;
     return { kind: this.kind, ...base, models,

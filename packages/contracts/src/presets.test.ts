@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SPACE_COLORS, SPACE_ICONS, pickSpaceColor, parseSpaceIcon, acpBuildMode, acpPlanMode, acpSessionConfig, acpWellKnownMode, parseAcpConfigOptions, AGENT_CLI_COMMANDS, AGENT_META, AGENT_MODELS, AGENT_LOGIN_HINTS, AGENT_NOTES, AGENT_SETUP_COMMANDS, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, AGENT_SUPPORTS_PLAN_MODE, ASK_PERMISSION_MODE, ASKS_IN_FULL_ACCESS, fullAccessAllows, fullAccessLogLine, acpAskMode, isReadOnlyMode, sessionModeOf, modeWireValue, DEFAULT_MODEL_LABEL, PERMISSION_MODES, PLAN_PERMISSION_MODE, SELECTABLE_AGENT_KINDS, SESSION_MODES, AGENT_MIDTURN_DELIVERY, AGENT_SESSION_RESUME, MID_TURN_MODES, resolveMidTurnMode, steerNote, type AcpSessionMode } from "./presets";
+import { SPACE_COLORS, SPACE_ICONS, pickSpaceColor, parseSpaceIcon, acpBuildMode, acpPlanMode, acpSessionConfig, acpWellKnownMode, parseAcpConfigOptions, AGENT_CLI_COMMANDS, AGENT_META, AGENT_MODELS, AGENT_LOGIN_HINTS, AGENT_NOTES, AGENT_SETUP, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, AGENT_SUPPORTS_PLAN_MODE, ASK_PERMISSION_MODE, ASKS_IN_FULL_ACCESS, fullAccessAllows, fullAccessLogLine, acpAskMode, isReadOnlyMode, sessionModeOf, modeWireValue, DEFAULT_MODEL_LABEL, PERMISSION_MODES, PLAN_PERMISSION_MODE, SELECTABLE_AGENT_KINDS, SESSION_MODES, AGENT_MIDTURN_DELIVERY, AGENT_SESSION_RESUME, MID_TURN_MODES, resolveMidTurnMode, steerNote, type AcpSessionMode } from "./presets";
 import { AgentKindSchema } from "./entities";
 describe("presets", () => {
   it("has no duplicate icon names", () => { expect(new Set(SPACE_ICONS).size).toBe(SPACE_ICONS.length); });
@@ -48,19 +48,19 @@ describe("AGENT_CLI_COMMANDS", () => {
 });
 
 describe("AGENT_NOTES limits", () => {
-  it("say a harness's limits in plain words, its command kept apart where there is one to copy", () => {
+  it("say a harness's limits in plain words, its setup step kept apart where there is one to copy", () => {
     // The picker printed Hermes's whole setup command inside the sentence, in orange mono.
-    const command = AGENT_SETUP_COMMANDS["acp:hermes"]!;
-    expect(command).toBe("cd ~/.hermes/hermes-agent && uv pip install -e '.[acp]'");
-    expect(AGENT_NOTES["acp:hermes"].limits).not.toContain(command);
-    expect(AGENT_NOTES["acp:hermes"].limits).not.toContain("—");
-    // What it is for stays said: no `hermes acp` without it, and the ACP floor every kind shares.
-    expect(AGENT_NOTES["acp:hermes"].limits).toContain("`hermes acp`");
-    expect(AGENT_NOTES["acp:hermes"].limits).toContain("Realm cannot inject skills or set permission modes over ACP.");
+    const setup = AGENT_SETUP["acp:hermes"]!;
+    expect(setup.command).toBe("hermes pm install --extra acp");
+    expect(setup.note).not.toContain(setup.command);
+    expect(setup.note).toContain("`hermes acp`");
+    expect(AGENT_LOGIN_HINTS["acp:hermes"]).toContain(setup.command);
+    // The standing limit is all a Hermes that is set up is told; the add-on is the setup step's.
+    expect(AGENT_NOTES["acp:hermes"].limits).toBe("Realm cannot inject skills or set permission modes over ACP.");
   });
 
-  it("offers a setup command only for a harness whose limits need one", () => {
-    expect(Object.keys(AGENT_SETUP_COMMANDS)).toEqual(["acp:hermes"]);
+  it("offers a setup step only for a harness whose ACP server needs one", () => {
+    expect(Object.keys(AGENT_SETUP)).toEqual(["acp:hermes"]);
   });
 });
 

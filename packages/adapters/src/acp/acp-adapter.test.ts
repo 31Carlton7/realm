@@ -1236,6 +1236,12 @@ describe("AcpAdapter model catalog and boot-time model", () => {
     expect(unnamed.models?.some((m) => m.isDefault)).toBe(false);
   });
 
+  it("probe() reports the exit code of an ACP server that exits before it answers initialize", async () => {
+    const r = await newAdapter({ modelCatalog: true, args: ["-e", "process.exit(1)"] }).probe();
+    expect(r).toMatchObject({ available: true, models: null, acpExitCode: 1 });
+    expect((await newAdapter({ modelCatalog: true }).probe()).acpExitCode).toBeUndefined();
+  });
+
   it("probe() reports models:null when the binary is missing, catalog claim or not", async () => {
     const r = await newAdapter({ modelCatalog: true, bin: "/nonexistent/acp-bin" }).probe();
     expect(r.available).toBe(false);

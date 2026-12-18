@@ -37,6 +37,12 @@ async function mountKind(agentKind: "codex" | "acp:cursor") {
 
 /** Opens the prompter's combined model picker (agent + model in one popover). */
 const openPicker = () => fireEvent.click(screen.getByRole("button", { name: "Model" }));
+/** A pointer that MOVES over a picker row: the model picker lights a row only on a real move. */
+let px = 0;
+const hoverRow = (el: Element) => {
+  fireEvent.mouseMove(el, { screenX: ++px, screenY: 0 });
+  fireEvent.mouseMove(el, { screenX: ++px, screenY: 0 });
+};
 
 describe("SessionPane", () => {
   it("renders transcript blocks, shows permission card, and sends composer text", async () => {
@@ -1509,8 +1515,10 @@ describe("prompter model picker", () => {
     const row = screen.getByRole("option", { name: /GPT-5\.6/ });
     expect(row).toHaveTextContent("not installed");
     expect(row).not.toHaveAttribute("aria-disabled");
-    fireEvent.mouseEnter(row);
-    expect(document.querySelector(".mp-about-note")).toHaveTextContent(/Codex isn’t installed/);
+    hoverRow(row);
+    expect(row).toHaveAttribute("data-active");
+    // The row's note says it; the strip is kept for a setup step the row cannot show.
+    expect(document.querySelector(".mp-about")).toBeNull();
     fireEvent.click(row);
     // Picking it switches the agent; SessionPane then swaps the prompter for the install card.
     await waitFor(() => expect(screen.getByText(AGENT_CLI_COMMANDS.codex.install!)).toBeInTheDocument());
@@ -1635,7 +1643,7 @@ describe("prompter model picker", () => {
      *  pointer goes there first, as a person's would. */
     const starOn = (label: string | RegExp) => {
       const row = screen.getByRole("option", { name: label });
-      fireEvent.mouseEnter(row);
+      hoverRow(row);
       return within(row).getByRole("button", { name: /Favourite|Unfavourite/ });
     };
     /** Preloads starred keys the way a previous session would have left them in `settings`. */
@@ -1794,7 +1802,7 @@ describe("prompter model picker", () => {
       openPicker();
       const fable = screen.getAllByRole("option", { name: /Claude Fable 5\.1/ });
       expect(fable).toHaveLength(1);
-      fireEvent.mouseEnter(fable[0]!);
+      hoverRow(fable[0]!);
       const ways = within(fable[0]!).getAllByRole("button", { name: /^Run Claude Fable 5\.1 through/ });
       expect(ways.map((b) => b.getAttribute("aria-label"))).toEqual(["Run Claude Fable 5.1 through Claude", "Run Claude Fable 5.1 through Cursor"]);
       expect(ways[0]).toHaveAttribute("aria-pressed", "true"); // the session's own harness wins the tie
@@ -1807,7 +1815,7 @@ describe("prompter model picker", () => {
       await waitFor(() => expect(store.getState().agentProbe).toHaveLength(1));
       openPicker();
       const fable = screen.getByRole("option", { name: /Claude Fable 5\.1/ });
-      fireEvent.mouseEnter(fable);
+      hoverRow(fable);
       fireEvent.click(within(fable).getByRole("button", { name: "Run Claude Fable 5.1 through Cursor" }));
       await waitFor(() => expect(store.getState().sessions.se1?.agentKind).toBe("acp:cursor"));
       expect(store.getState().sessions.se1?.model).toBe("claude-fable-5.1"); // Cursor's id, not Claude's
@@ -1835,9 +1843,9 @@ describe("prompter model picker", () => {
       await waitFor(() => expect(store.getState().agentProbe).toHaveLength(1));
       openPicker();
       const search = screen.getByRole("combobox", { name: "Search models" });
-      fireEvent.mouseEnter(screen.getByRole("option", { name: /Claude Fable 5\.1/ }));
+      hoverRow(screen.getByRole("option", { name: /Claude Fable 5\.1/ }));
       fireEvent.keyDown(search, { key: "ArrowRight" }); // Fable now lit through Cursor
-      fireEvent.mouseEnter(screen.getByRole("option", { name: /Claude Sonnet 5(?!\.)/ }));
+      hoverRow(screen.getByRole("option", { name: /Claude Sonnet 5(?!\.)/ }));
       fireEvent.keyDown(search, { key: "Enter" });
       await waitFor(() => expect(store.getState().sessions.se1?.model).toBe("claude-sonnet-5"));
       expect(api.calls.filter((c) => c.startsWith("setSessionAgent"))).toHaveLength(0);
@@ -1885,7 +1893,7 @@ describe("prompter model picker", () => {
       const { store } = await mountFresh({ model: "claude-fable-5-1", lastEventSeq: 3 }, 3, proxyProbe);
       await waitFor(() => expect(store.getState().agentProbe).toHaveLength(1));
       openPicker();
-      fireEvent.mouseEnter(screen.getByRole("option", { name: /Claude Fable 5\.1/ }));
+      hoverRow(screen.getByRole("option", { name: /Claude Fable 5\.1/ }));
       fireEvent.click(screen.getByRole("button", { name: "Run Claude Fable 5.1 through Cursor" }));
       expect(screen.getByRole("group", { name: "Switch to Cursor" })).toBeInTheDocument();
       expect(store.getState().sessions.se1?.agentKind).toBe("claude");
