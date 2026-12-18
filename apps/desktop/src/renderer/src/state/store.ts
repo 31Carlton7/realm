@@ -52,6 +52,7 @@ import { emptyTranscript, lastUserMessage, prependTranscript, reduceAll, reduceT
 import type { ToolBlock } from "../panes/session/tool-group";
 import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf } from "./transcript-paging";
 import { TailCache } from "./tail-cache";
+import { TranscriptRetention } from "./transcript-retention";
 import { activityOf, type SessionActivity } from "./session-activity";
 import { exportFileName, exportSessionMarkdown } from "../panes/session/export-session";
 import { rankTabs, type SpaceTab } from "../panes/session/mention-sources";
@@ -1066,6 +1067,12 @@ export const EVENTS_PAGE = 1000;
  *  row's two neighbours and the last few rows hovered; at a few hundred KB each, a few MB in all. */
 export const TAIL_CACHE_SIZE = 8;
 export const TAIL_CACHE_EVENTS = 2000;
+/** How long a transcript nothing shows is kept, and how many such are kept at most
+ *  (`transcript-retention.ts`): a pane closed by mistake, or a look at another space and back, comes
+ *  back to the transcript it left rather than a read. A live check sets `realm.transcriptGraceMs`
+ *  (read at launch) to wait less. */
+export const TRANSCRIPT_GRACE_MS = Number(globalThis.localStorage?.getItem("realm.transcriptGraceMs")) || 30_000;
+export const TRANSCRIPTS_LET_GO = 4;
 /** A first open's read of a log's end (`readTail`), or a catch-up's read on from what is held. */
 type TailRead = { events: StoredSessionEvent[]; earlier: Earlier | null; carried: StoredSessionEvent[] };
 /** Activity's page size — matches `mcp.calls.list`'s own default, so "fewer than a page came back"
@@ -1528,7 +1535,8 @@ export type AppState = TeammatesSlice & {
    * row the server answers a write with lands here too (`mergeSession`).
    */
   allSessions: Record<string, SessionListRow>;
-  /** Transcripts by session id, kept across space switches (cheap, and a session pane may be revisited). */
+  /** Transcripts by session id: the ones something on screen holds (`holdTranscripts`), and a few let
+   *  go lately (`TRANSCRIPT_GRACE_MS`). A session not here takes no events; an open reads it again. */
   transcripts: Record<string, TranscriptEntry>;
   /** The fetched slice of the GLOBAL notifications feed (W5), newest first — what a clicked toast is
    *  looked up in. Empty until a click needs it; broadcasts prepend surfaced rows once it is held. */
@@ -2420,6 +2428,9 @@ export type AppState = TeammatesSlice & {
    *  which is when the promise settles. After that, events after the last known seq are fetched and
    *  reduced. */
   openSession(id: string): Promise<void>;
+  /** Say these sessions' transcripts are on screen, so the window keeps them; the function returned
+   *  lets go. One nothing holds is dropped after a grace (`transcript-retention.ts`). */
+  holdTranscripts(ids: readonly string[]): () => void;
   /** Read the end of a session's log ahead of its open (`tail-cache.ts`), so a click on its row paints
    *  without waiting on the server. Nothing for a session already held, already read or running. */
   prefetchSession(id: string): void;
@@ -4278,6 +4289,23 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       set({ ...also, transcripts: { ...get().transcripts, [id]: entry },
         ...(get().onboardingSessionId === id && entry.t.blocks.length > 0 ? { onboardingSessionId: null } : {}) });
     const dropTranscript = (id: string) => { pendingDeltas.delete(id); tails.delete(id); const { [id]: _gone, ...rest } = get().transcripts; set({ transcripts: rest }); };
+    /** What holds each transcript, and the sweep that drops the ones nothing has held for a while. */
+    const retention = new TranscriptRetention(TRANSCRIPT_GRACE_MS, TRANSCRIPTS_LET_GO);
+    let sweepTimer: ReturnType<typeof setTimeout> | null = null;
+    const sweepTranscripts = () => {
+      if (sweepTimer) { clearTimeout(sweepTimer); sweepTimer = null; }
+      // One being read is not dropped under its read: the next sweep comes back for it.
+      const present = Object.keys(get().transcripts).filter((id) => !loading.has(id));
+      const gone = retention.evict(present, Date.now());
+      if (gone.length > 0) {
+        for (const id of gone) { pendingDeltas.delete(id); tails.delete(id); }
+        const rest = { ...get().transcripts };
+        for (const id of gone) delete rest[id];
+        set({ transcripts: rest });
+      }
+      const due = retention.nextDueIn(Date.now());
+      if (due !== null) sweepTimer = setTimeout(sweepTranscripts, due + 50);
+    };
     /**
      * The end of a log as a first open draws it: the last screenful or so, starting on a prompt,
      * reaching back to the reader's mark when it is in reach, and the log's last word on what the
@@ -6996,8 +7024,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           foldRead(id, read, withStreamed(id, loading.get(id) ?? [], streaming), early ? early.earlier : read.earlier);
           if (early || !held) fill = TAIL_EVENTS - (early ?? read).events.length;
         } finally { loading.delete(id); }
+        // Read with nothing holding it (a store action reading a log to act on it), it starts its grace.
+        if (!retention.isHeld(id)) sweepTranscripts();
         // The rest of the tail, read in front of the end already on screen.
         if (fill > 0) fillTail(id, fill);
+      },
+      holdTranscripts(ids) {
+        for (const id of ids) retention.hold(id);
+        let held = true;
+        return () => {
+          if (!held) return;
+          held = false;
+          const now = Date.now();
+          for (const id of ids) retention.release(id, now);
+          sweepTranscripts();
+        };
       },
       prefetchSession(id) {
         if (get().transcripts[id] || loading.has(id) || prefetching.has(id) || tails.has(id)) return;
