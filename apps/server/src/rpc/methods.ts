@@ -494,6 +494,24 @@ export function registerMethods(d: Deps): void {
     rpc.broadcast("mcp.changed", {});
     return server;
   });
+  reg("mcp.import.scan", (p) => {
+    if (!d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
+    return { servers: d.mcp.importPreview(d.imports.findMcpServers(p.spaceId), p.spaceId) };
+  });
+  reg("mcp.import.apply", (p) => {
+    if (!d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
+    // Read again rather than trusting the scan the client saw: the values added are the files' own.
+    const found = d.imports.findMcpServers(p.spaceId);
+    const every = p.addTo === "every";
+    const result = d.mcp.importServers(found, new Set(p.keys), p.spaceId, every);
+    const missing = p.keys.filter((k) => !found.some((f) => f.key === k)).map((key) => ({ key, reason: "No longer in the other tool's config." }));
+    if (result.added.length > 0) {
+      // Promoting moves what every space of the profile sees, as `mcp.promote` does.
+      for (const sp of every ? d.spaces.listAll() : [d.spaces.get(p.spaceId)!]) d.gateway.notifyPolicyChanged(sp.id);
+      rpc.broadcast("mcp.changed", {});
+    }
+    return { added: result.added, skipped: [...result.skipped, ...missing] };
+  });
   reg("mcp.update", (p) => {
     if (p.spaceId !== null && !d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
     // Read BEFORE the update: only the pre-edit values say where this server used to point, and an OAuth

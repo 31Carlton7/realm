@@ -315,6 +315,8 @@ export const liveApi = (): Api => ({
   turnDiff: (id, afterTree, path, oldPath, beforeTree) => rpc().call("checkpoints.turnDiff", { id, beforeTree, afterTree, path, oldPath }),
   listMcpServers: (spaceId) => rpc().call("mcp.list", { spaceId }),
   addMcpServer: (input) => rpc().call("mcp.add", input),
+  scanMcpImport: async (spaceId) => (await rpc().call("mcp.import.scan", { spaceId })).servers,
+  applyMcpImport: (spaceId, keys, addTo) => rpc().call("mcp.import.apply", { spaceId, keys, addTo }),
   updateMcpServer: (input) => rpc().call("mcp.update", input),
   removeMcpServer: async (id) => { await rpc().call("mcp.remove", { id }); },
   setMcpEnabled: async (spaceId, id, enabled) => { await rpc().call("mcp.setEnabled", { spaceId, id, enabled }); },

@@ -108,6 +108,28 @@ export const CONNECTORS: readonly Connector[] = [
 
 export const connectorById = (id: string): Connector | undefined => CONNECTORS.find((c) => c.id === id);
 
+/**
+ * The connector whose server is at `url`, or undefined: same host, and the connector's own path or its
+ * `/sse` sibling (a vendor's older SSE endpoint). A longer path is a different server, and GitHub's
+ * `/mcp/readonly` mapped onto the full `/mcp/` connector would hand an agent write tools that the
+ * other tool's setup withheld.
+ */
+export function connectorForUrl(url: string): Connector | undefined {
+  const at = parseUrl(url);
+  // A query can narrow a server too (`?readonly=1`), so an address with one is not the connector.
+  if (!at || at.search) return undefined;
+  const path = trimSlashes(at.pathname);
+  return CONNECTORS.find((c) => {
+    const own = parseUrl(c.url);
+    if (!own || own.host !== at.host) return false;
+    const base = trimSlashes(own.pathname);
+    return path === base || path === base.replace(/\/mcp$/, "/sse");
+  });
+}
+
+const trimSlashes = (p: string): string => p.replace(/\/+$/, "");
+const parseUrl = (url: string): URL | null => { try { return new URL(url); } catch { return null; } };
+
 /** The MCP server name a connector registers under: `McpServerNameSchema`-safe and stable, so the
  *  page can tell "connected" by name rather than by guessing at URLs someone may have edited. */
 export const connectorServerName = (c: Connector): string => `realm-${c.id}`;

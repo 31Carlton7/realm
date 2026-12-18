@@ -24,6 +24,7 @@ import {
   loadTranscript, readText, type FoundSession,
 } from "./discover";
 import { matchSpace, type MatchWorld } from "./match";
+import { findMcpServers, type FoundMcpServer } from "./mcp-servers";
 import { defaultRoots, isScratchPath, type ImportRoots } from "./sources";
 import type { ParsedTranscript } from "./transcript";
 
@@ -121,6 +122,12 @@ export class ImportService {
     const progress = importProgress(status);
     this.d.rpc.broadcast("import.sessions.progress", progress);
     return progress;
+  }
+
+  /** The MCP servers the other tools are set up with, user-level and in this space's project folders.
+   *  Carries secret values; see `FoundMcpServer`. */
+  findMcpServers(spaceId: string): FoundMcpServer[] {
+    return findMcpServers(this.roots, this.d.projects.list(spaceId).map((p) => p.rootPath));
   }
 
   sessionImportStatus(): SessionImportStatus | null {

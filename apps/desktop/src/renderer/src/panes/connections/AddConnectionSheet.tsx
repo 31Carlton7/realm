@@ -16,12 +16,14 @@ const TAGLINE: Record<string, string> = {
  * address, and "Your own server" for everything else. An app already added shows a tick and opens
  * its detail; the rest start their sign-in from here.
  */
-export function AddConnectionSheet({ spaceName, servers, refused, onClose, onOpen, onConnect, onServer }: {
+export function AddConnectionSheet({ spaceName, servers, refused, onClose, onOpen, onConnect, onServer, onImport }: {
   spaceName: string; servers: readonly McpServer[]; refused: Readonly<Record<string, string | undefined>>;
   onClose: () => void; onOpen: (serverId: string) => void;
   onConnect: (c: Connector, addTo: "every" | "space") => void;
   /** Open the form for a server of one's own; `url` when an address was pasted. */
   onServer: (url: string | undefined, addTo: "every" | "space") => void;
+  /** Open the list of servers the user's other tools are set up with. */
+  onImport: (addTo: "every" | "space") => void;
 }) {
   const [query, setQuery] = useState("");
   const [addTo, setAddTo] = useState<"every" | "space">("space");
@@ -78,6 +80,11 @@ export function AddConnectionSheet({ spaceName, servers, refused, onClose, onOpe
           <span className="tile"><Icon name="plug-01" size={16} /></span>
           <div className="b"><div className="n">Your own server</div><div className="a">A URL or a command. Realm works out how it signs in.</div></div>
           <button type="button" className="cx-btn" onClick={() => onServer(undefined, addTo)}>Add</button>
+        </div>
+        <div className="cx-custom">
+          <span className="tile"><Icon name="download" size={16} /></span>
+          <div className="b"><div className="n">From your other tools</div><div className="a">The servers Claude Code, Codex, Cursor and others are set up with.</div></div>
+          <button type="button" className="cx-btn" onClick={() => onImport(addTo)}>Review</button>
         </div>
         <div className="cx-addto">
           <div className="t">Add it to</div>
