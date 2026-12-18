@@ -192,6 +192,16 @@ describe("a card over a wall stands on a solid ground", () => {
         expect(ground).toBe("var(--canvas)");
         expect(seeThrough(resolve(ground!, new Map(), TOKENS[mode]))).toBe(false);
       });
+      it("lays the canvas under the open files' row on a box its dissolve does not mask", () => {
+        // The row is a sideways dissolve (useDissolve(strip, "x")), and a mask fades the row's own
+        // background along with its tabs, so the solid ground has to come from the box around it.
+        const pane = readFileSync(join(rendererDir, "panes/documents/DocumentsPane.tsx"), "utf8");
+        expect(pane).toMatch(/useDissolve\(strip, "x"\)/);
+        expect(pane).toMatch(/<div className="documents-topbar">\s*\{strip\}/);
+        const ground = declared(RULES, `${SOLID} .page-wall-host:has(> .hero-backdrop) .documents-topbar`).get("background");
+        expect(ground).toBe("var(--canvas)");
+        expect(seeThrough(resolve(ground!, new Map(), TOKENS[mode]))).toBe(false);
+      });
     });
   }
 
