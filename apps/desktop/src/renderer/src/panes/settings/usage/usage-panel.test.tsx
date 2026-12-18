@@ -196,6 +196,19 @@ describe("the Usage panel", () => {
     expect(stepper.getAttribute("aria-valuetext")).toMatch(/\$4\.00/);
   });
 
+  it("keeps the tooltip inside the plot when the chart has a single column", async () => {
+    // One bucket (a week grouped by month) has no room left of its column, and the card used to
+    // land past the plot's right edge, pushing the whole page sideways while it was up.
+    const one = summary({ buckets: [day(1)], series: [{ bucket: day(1), totals: usageTotals({ costUsd: 4 }) }] });
+    one.breakdowns.agent = [{ key: "claude", label: "Claude", colorIndex: 0, totals: usageTotals({ costUsd: 4, sessions: 1 }), buckets: [{ costUsd: 4, tokens: 100 }] }];
+    const { container } = await mount({ usageSummary: one });
+    fireEvent.focus(screen.getByRole("slider", { name: /step through buckets/ }));
+    const tip = await waitFor(() => container.querySelector<HTMLElement>(".plot .tipc")!);
+    const plotWidth = Number(container.querySelector(".plot svg")!.getAttribute("width"));
+    expect(parseFloat(tip.style.left)).toBeGreaterThanOrEqual(0);
+    expect(parseFloat(tip.style.left) + 148).toBeLessThanOrEqual(plotWidth);
+  });
+
   it("lets the reader group by day, week or month whatever the range defaulted to", async () => {
     const { api } = await mount();
     await waitFor(() => expect(api.calls).toContain("usageSummary:day:*"));
