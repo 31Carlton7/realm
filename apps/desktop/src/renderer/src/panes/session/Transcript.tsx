@@ -325,7 +325,7 @@ function AssistantMessage({ text, streaming, enter, cwd, actions, onPath, source
     // direct children only, and the message stopped being one the moment it grew a wrapper.
     <div className="msg-assistant-row" data-enter={enter || undefined}
       data-state={streaming ? "streaming" : "complete"} aria-busy={streaming}>
-      <Markdown className="msg-assistant" text={text} cite={cite} onPath={onPath} arrive files={streaming ? undefined : fileLinks} />
+      <Markdown className="msg-assistant" text={text} cite={cite} onPath={onPath} arrive streaming={streaming} files={streaming ? undefined : fileLinks} />
       <MediaStrip files={files} />
       {actions}
       {!streaming && sources.length > 0 && <MessageSources sources={sources} />}
