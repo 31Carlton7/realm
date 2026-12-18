@@ -1138,7 +1138,10 @@ export const Methods = {
   /** `hasWindow` is re-sent whenever main's window opens or closes, as an ordinary re-register. It is
    *  what lets a refused browser op say something true: "Realm's window is closed — open it from the
    *  menu bar" and "Realm is not running" are different problems with different fixes. */
-  "browserHost.register": { params: z.object({ hasWindow: z.boolean().optional() }), result: z.object({ ok: z.literal(true) }) },
+  /** `ignore` names the broadcast events this socket never reads, so the server does not send them
+   *  to it: main reads none of `session.event`, which while agents stream is nearly every frame. A
+   *  register without it keeps the list the socket gave before. */
+  "browserHost.register": { params: z.object({ hasWindow: z.boolean().optional(), ignore: z.array(z.string()).optional() }), result: z.object({ ok: z.literal(true) }) },
   "browserHost.result": { params: z.object({ callId: z.string(), ok: z.boolean(), result: z.unknown().optional(), error: z.string().optional() }), result: z.object({ ok: z.literal(true) }) },
 
 /**

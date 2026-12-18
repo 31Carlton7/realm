@@ -130,6 +130,8 @@ export class RpcServer {
   private wss: WebSocketServer | null = null;
   private methods = new Map<string, { schema: ZodTypeAny; handler: Handler<ZodTypeAny> }>();
   private clients = new Set<WebSocket>();
+  /** The broadcast events a client said it never reads (`ignore`). */
+  private ignored = new WeakMap<WebSocket, ReadonlySet<string>>();
   private listeners = new Set<BroadcastListener>();
   private remotes = new Set<RemoteListener>();
   private owner: ServerOwner = "app";
@@ -253,12 +255,18 @@ export class RpcServer {
 
   broadcast<E extends EventName>(event: E, payload: EventPayload<E>): void {
     const msg = JSON.stringify({ event, payload });
-    for (const c of this.clients) if (c.readyState === WebSocket.OPEN) c.send(msg);
+    for (const c of this.clients) if (c.readyState === WebSocket.OPEN && !this.ignored.get(c)?.has(event)) c.send(msg);
     // A listener runs inside whichever service broadcast, so its failure is caught here: the phone's
     // gateway tripping over one event must not throw into the session pump that raised it.
     for (const l of this.listeners) {
       try { l(event, payload); } catch (e) { process.stderr.write(`[realm-server] broadcast listener failed on ${event}: ${e instanceof Error ? e.message : String(e)}\n`); }
     }
+  }
+
+  /** Stop broadcasting `events` to this client. Each call replaces the last; in-process listeners
+   *  still hear everything. */
+  ignore(client: WebSocket, events: readonly string[]): void {
+    this.ignored.set(client, new Set(events));
   }
 
   /** Every broadcast, in process, as the sockets get it. The listener decides what reaches anyone
