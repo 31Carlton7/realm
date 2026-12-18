@@ -616,6 +616,134 @@ describe("PaneHost's side panel", () => {
   });
 });
 
+describe("PaneHost's side panel sliding away and back", () => {
+  const withPanel: Layout = { type: "split", id: "root", dir: "row", sizes: [60, 40], children: [
+    { type: "leaf", id: "L1", itemId: "B" },
+    { type: "leaf", id: "S1", itemId: "A", tabs: ["A"], owners: { A: "B" } },
+  ] };
+  const beside = { kind: "beside", width: 480 } as const;
+  const away = { kind: "away" } as const;
+  // jsdom loads no stylesheet and lays nothing out: the column's transition is given here as main.css
+  // gives it, and every box measures 480.
+  let sheet: HTMLStyleElement;
+  beforeEach(() => {
+    sheet = document.head.appendChild(document.createElement("style"));
+    sheet.textContent = ".view-panel { transition-duration: 0.32s; }";
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(480);
+  });
+  afterEach(() => { sheet.remove(); vi.restoreAllMocks(); });
+
+  function slide(over: Partial<PaneHostProps> = {}) {
+    const store = createAppStore(fakeApi({ items: { s1: [...items] } }));
+    const props = (more: Partial<PaneHostProps>): PaneHostProps => ({
+      layout: withPanel, items, focusedLeafId: "L1", panelPlace: beside,
+      onFocus: vi.fn(), onClose: vi.fn(), onSplit: vi.fn(), ...over, ...more,
+    });
+    const r = render(<StoreContext.Provider value={store}><PaneHost {...props({})} /></StoreContext.Provider>);
+    const set = (more: Partial<PaneHostProps>) => r.rerender(<StoreContext.Provider value={store}><PaneHost {...props(more)} /></StoreContext.Provider>);
+    const column = () => r.container.querySelector(".view-panel") as HTMLElement;
+    const moving = () => r.container.querySelector(".panehost")!.getAttribute("data-panel-move");
+    const ended = (propertyName = "width") => act(() => {
+      column().dispatchEvent(Object.assign(new Event("transitionend", { bubbles: true }), { propertyName }));
+    });
+    return { ...r, set, column, moving, ended };
+  }
+
+  it("put away, stays drawn and narrows to nothing, its content held at its width, until its own width transition ends", () => {
+    // THE MUTANT: hide the column in the commit that puts it away — display:none, and nothing slides.
+    const s = slide();
+    s.set({ panelPlace: away });
+    expect(s.moving()).toBe("close");
+    expect(s.column()).not.toHaveAttribute("hidden");
+    expect(s.column().style.width).toBe("0px");
+    expect(s.column().style.getPropertyValue("--panel-w")).toBe("480px");
+    // Its tab is still on screen, and its edge still draws the line between it and the panes.
+    expect(s.container.querySelector(".panel-edge")).not.toBeNull();
+    s.ended("opacity");
+    expect(s.moving()).toBe("close");
+    s.ended();
+    expect(s.moving()).toBeNull();
+    expect(s.column()).toHaveAttribute("hidden");
+    expect(s.container.querySelector(".panel-edge")).toBeNull();
+  });
+
+  it("brought back, is drawn at nothing first and then opens to its width", () => {
+    const s = slide({ panelPlace: away });
+    s.set({ panelPlace: beside });
+    expect(s.moving()).toBe("open");
+    expect(s.column()).not.toHaveAttribute("hidden");
+    expect(s.column().style.width).toBe("480px");
+    expect(s.column().style.getPropertyValue("--panel-w")).toBe("480px");
+    s.ended();
+    expect(s.moving()).toBeNull();
+    expect(s.column().style.getPropertyValue("--panel-w")).toBe("");
+  });
+
+  it("reversed mid-flight, keeps the width its content was held at rather than measuring the moving column", () => {
+    // THE MUTANT: measure again on the reversal. The column is part of the way open, and the content
+    // would shrink to that width in one frame.
+    const s = slide();
+    s.set({ panelPlace: away });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(130);
+    s.set({ panelPlace: beside });
+    expect(s.moving()).toBe("open");
+    expect(s.column().style.getPropertyValue("--panel-w")).toBe("480px");
+    s.set({ panelPlace: away });
+    expect(s.moving()).toBe("close");
+    expect(s.column().style.getPropertyValue("--panel-w")).toBe("480px");
+  });
+
+  it("is a cut with no transition to wait for, for another panel, and on the first render", () => {
+    const s = slide({ panelPlace: away });
+    expect(s.moving()).toBeNull();
+    s.set({ panelPlace: beside });
+    s.ended();
+    // Motion reduced: the column has no duration, and the move ends before it is drawn.
+    sheet.textContent = ".view-panel { transition-duration: 0s; }";
+    s.set({ panelPlace: away });
+    expect(s.moving()).toBeNull();
+    expect(s.column()).toHaveAttribute("hidden");
+    sheet.textContent = ".view-panel { transition-duration: 0.32s; }";
+    // Another panel (a space switched, a leaf changed) is not this one coming back.
+    const other: Layout = { type: "split", id: "root", dir: "row", sizes: [60, 40], children: [
+      { type: "leaf", id: "L1", itemId: "B" },
+      { type: "leaf", id: "S2", itemId: "A", tabs: ["A"], owners: { A: "B" } },
+    ] };
+    s.set({ layout: other, panelPlace: beside });
+    expect(s.moving()).toBeNull();
+    expect(s.column()).not.toHaveAttribute("hidden");
+  });
+
+  it("drops the move in the render the session is put away, so the session's own slide takes the column", () => {
+    // Hide session with the panel put away brings the panel back first, and hides the session a round
+    // trip later. THE MUTANT: keep the open going. Its width beats the session's 100% until it ends,
+    // and the content stays held at the panel's width inside a column filling the host.
+    const s = slide({ panelPlace: away });
+    s.set({ panelPlace: beside });
+    expect(s.moving()).toBe("open");
+    s.set({ panelPlace: beside, sessionHidden: true });
+    expect(s.moving()).toBeNull();
+    expect(s.container.querySelector(".panehost")).toHaveAttribute("data-session-away");
+    expect(s.column().style.width).toBe("");
+  });
+
+  it("takes no press while it closes, and both bars hold the top right until it has gone", () => {
+    // THE MUTANTS: a press in the closing panel focuses its leaf again, undoing the keyboard's way
+    // back; and the main panes' bar making room only at the end, a jump of the toggle's width.
+    const s = slide({ focusedLeafId: "S1" });
+    s.set({ panelPlace: away });
+    expect(s.column()).toHaveAttribute("inert");
+    expect([...s.container.querySelectorAll("[data-top-right]")].map((n) => n.getAttribute("data-leaf-id"))).toEqual(["L1", "S1"]);
+    s.ended();
+    expect(s.column()).not.toHaveAttribute("inert");
+    expect([...s.container.querySelectorAll("[data-top-right]")].map((n) => n.getAttribute("data-leaf-id"))).toEqual(["L1"]);
+    // Opening, the panel's bar has it from the first frame.
+    s.set({ panelPlace: beside });
+    expect(s.moving()).toBe("open");
+    expect([...s.container.querySelectorAll("[data-top-right]")].map((n) => n.getAttribute("data-leaf-id"))).toEqual(["S1"]);
+  });
+});
+
 describe("PaneHost dividers under the frame's strip", () => {
   /* The window's top row is one strip of chrome, and a divider between panes side by side there
      starts at its rim (`.resize-handle[data-top]`, styles.css). Only those: a divider lower down, or

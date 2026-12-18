@@ -1748,12 +1748,33 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The main panes' width when the session is put away (PaneHost), so its content holds the width
       // it had while the column slides out.
       "--session-w",
+      // The side panel's width at rest (PaneHost), which its content holds while the column slides
+      // away or back; set only while `data-panel-move` is, which is the only time the rule reads it.
+      "--panel-w",
       // A browser pane's DevTools size along its split (BrowserPane, DevToolsSplit), set on the stage
       // whenever DevTools are docked, which is the only time the rule reading it applies.
       "--devtools-size",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);
+  });
+
+  it("the side panel slides away and back on the session toggle's box and curve, its content riding the edge", () => {
+    /* PaneHost's `data-panel-move`. THE mutants: the content left in the flow (it reflows as the column
+       narrows), `--panel-w` swapped for the column's own width, the clip dropped or made a scroller, a
+       close on the opening's duration, and the main panes' top-right bar jumping at the end. */
+    expect(bodiesFor(".panehost > .view-panel").join(" ")).toContain("transition: width var(--dur-move) var(--ease-drawer)");
+    expect(bodiesFor(".panehost[data-panel-move] > .view-panel")).toEqual(["overflow: clip;"]);
+    expect(bodiesFor(".panehost[data-panel-move=\"close\"] > .view-panel")).toEqual(["transition-duration: var(--dur-enter);"]);
+    // The session's held content, mirrored onto the panel's left edge.
+    expect(bodiesFor(".panehost[data-session-away] > .view-main > *")).toEqual(["position: absolute; top: 0; bottom: 0; right: 0; width: var(--session-w, 100%); flex: none;"]);
+    expect(bodiesFor(".panehost[data-panel-move] > .view-panel > .panel")).toEqual(["position: absolute; top: 0; bottom: 0; left: 0; width: var(--panel-w); flex: none;"]);
+    expect(bodiesFor(".panehost[data-panel-move] > .panel-edge")).toEqual(["pointer-events: none;"]);
+    // The bar keeps the sidebar's padding-left motion beside its own, and the sidebar's cut over it.
+    expect(bodiesFor(".panehost[data-panel-move] > .view-main .panel > .panel-bar")).toEqual([
+      "transition: padding-right var(--dur-move) var(--ease-drawer), padding-left var(--dur-move) var(--ease-in-out-strong);"]);
+    expect(bodiesFor(".panehost[data-panel-move=\"close\"] > .view-main .panel > .panel-bar")).toEqual(["transition-duration: var(--dur-enter), var(--dur-move);"]);
+    expect(bodiesFor(".app[data-sidebar-cut] .panehost[data-panel-move] > .view-main .panel > .panel-bar")).toEqual(["transition-property: padding-right;"]);
   });
 
   it("a page's bar moves the window, as the pane bars it covers do, and anything put in it still clicks", () => {

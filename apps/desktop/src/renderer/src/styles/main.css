@@ -30,6 +30,20 @@
 .panehost[data-session-away] > .view-panel { width: 100%; transition-duration: var(--dur-enter); }
 .panehost[data-session-away] > .view-main { opacity: 0; transition-duration: var(--dur-exit); }
 .panehost[data-session-away] > .view-main > *, .panehost[data-session-back] > .view-main > * { position: absolute; top: 0; bottom: 0; right: 0; width: var(--session-w, 100%); flex: none; }
+/* The panel put away or brought back (`data-panel-move`, PaneHost) on the same box, curve and
+   durations, sliding without the fade: a browser's page in it is a native view, which cannot fade.
+   The column clips what it holds, and its content rides the moving left edge at the width it has at
+   rest (`--panel-w`). `clip`, not `hidden`: a focus inside it cannot scroll the column sideways. Its
+   edge stays drawn, out of reach until the move ends, and the main panes' top-right bar takes or gives
+   up the toggle's room on the column's timing, so its title moves with the edge. */
+.panehost[data-panel-move] > .view-panel { overflow: clip; }
+.panehost[data-panel-move="close"] > .view-panel { transition-duration: var(--dur-enter); }
+.panehost[data-panel-move] > .view-panel > .panel { position: absolute; top: 0; bottom: 0; left: 0; width: var(--panel-w); flex: none; }
+.panehost[data-panel-move] > .panel-edge { pointer-events: none; }
+.panehost[data-panel-move] > .view-main .panel > .panel-bar { transition: padding-right var(--dur-move) var(--ease-drawer), padding-left var(--dur-move) var(--ease-in-out-strong); }
+.panehost[data-panel-move="close"] > .view-main .panel > .panel-bar { transition-duration: var(--dur-enter), var(--dur-move); }
+/* Beside the sidebar's cut (sidebar.css), the lights' room still lands at once. */
+.app[data-sidebar-cut] .panehost[data-panel-move] > .view-main .panel > .panel-bar { transition-property: padding-right; }
 .sess-pill { position: absolute; left: 16px; bottom: 16px; z-index: var(--z-local-floating); display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; background: var(--canvas); box-shadow: var(--shadow-raised); border-radius: var(--r-pill);
   animation: sess-pill-in var(--dur-enter) var(--spring-smooth) var(--dur-press) both; }
