@@ -344,7 +344,7 @@ const PLAN_SEQ_SQL = `max(
   COALESCE((SELECT call.seq FROM session_events call LEFT JOIN event_tool_names tn ON tn.seq = call.seq
     WHERE call.session_id = sessions.id AND call.type = 'tool_call'
       AND COALESCE(tn.tool, json_extract(${payloadSql("call.payload_json")}, '$.name')) = 'TodoWrite'
-      AND json_extract(${payloadSql("call.payload_json")}, '$.parentToolUseId') IS NULL
+      AND COALESCE(json_extract(${payloadSql("call.payload_json")}, '$.parentToolUseId'), '') = ''
     ORDER BY call.seq DESC LIMIT 1), 0))`;
 
 export class SessionEventsStore {

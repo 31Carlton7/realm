@@ -60,7 +60,7 @@ const sessionPlanSeqBackfill = `
     COALESCE((SELECT call.seq FROM session_events call LEFT JOIN event_tool_names tn ON tn.seq = call.seq
       WHERE call.session_id = sessions.id AND call.type = 'tool_call'
         AND COALESCE(tn.tool, json_extract(CASE WHEN typeof(call.payload_json) = 'blob' THEN realm_event_payload(call.payload_json) ELSE call.payload_json END, '$.name')) = 'TodoWrite'
-        AND json_extract(CASE WHEN typeof(call.payload_json) = 'blob' THEN realm_event_payload(call.payload_json) ELSE call.payload_json END, '$.parentToolUseId') IS NULL
+        AND COALESCE(json_extract(CASE WHEN typeof(call.payload_json) = 'blob' THEN realm_event_payload(call.payload_json) ELSE call.payload_json END, '$.parentToolUseId'), '') = ''
       ORDER BY call.seq DESC LIMIT 1), 0));
 `;
 
