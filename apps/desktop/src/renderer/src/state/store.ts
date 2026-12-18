@@ -51,7 +51,6 @@ import type { ThemePref } from "../theme/useTheme";
 import { emptyTranscript, lastUserMessage, prependTranscript, reduceAll, reduceTranscript, type Earlier, type Rating, type Transcript } from "../panes/session/transcript-model";
 import type { ToolBlock } from "../panes/session/tool-group";
 import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf } from "./transcript-paging";
-import { isUnread } from "./attention";
 import { TailCache } from "./tail-cache";
 import { TranscriptRetention } from "./transcript-retention";
 import { activityOf, type SessionActivity } from "./session-activity";
@@ -1533,7 +1532,7 @@ export type AppState = TeammatesSlice & {
    * Kept out of `sessions` and `allSessions` because those are what the sidebar derives its rows from,
    * and a counter that moves per event in them made every event re-derive every row of every space
    * (perf review, renderer finding 2). Those rows' own `lastEventSeq` and `seenSeq` are moved only
-   * when what is read off them changes: whether the session is unread (`isUnread`) and whether it has
+   * when what is read off them changes: whether it is unread (`isUnread`, `runUnread`) and whether it has
    * run at all. Read the exact counts with `sessionCounts`.
    */
   sessionSeq: Record<string, { last: number; seen: number }>;
@@ -4178,7 +4177,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      *  sidebar reads off it changes (`sessionSeq`): the rows' maps keep their identity otherwise. */
     const countsMoved = (id: string, next: { last: number; seen: number }): Partial<AppState> => {
       const patch: Partial<AppState> = { sessionSeq: { ...get().sessionSeq, [id]: next } };
-      const shows = (r: { lastEventSeq: number; seenSeq: number }) => `${isUnread(r)}:${r.lastEventSeq > 0}`;
+      // What every reader of a row reads off the two counts: the sidebar's ring (`isUnread`), a
+      // scheduled run's mark (`runUnread`, which counts a session never opened as unread) and "has run".
+      const shows = (r: { lastEventSeq: number; seenSeq: number }) => `${r.lastEventSeq > r.seenSeq}:${r.seenSeq > 0}:${r.lastEventSeq > 0}`;
       const row = { lastEventSeq: next.last, seenSeq: next.seen };
       const all = get().allSessions[id], own = get().sessions[id];
       if (all && shows(all) !== shows(row)) patch.allSessions = { ...get().allSessions, [id]: { ...all, ...row } };
