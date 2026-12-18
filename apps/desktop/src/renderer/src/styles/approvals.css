@@ -61,12 +61,13 @@
 .ap-a.fanned .ap-card.mini .ap-what > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Allow always's scope line (the mockup's `.ap-scope`, with its `.seg` from tokens.css). */
-.ap-scope { margin-top: var(--sp-3); }
+.ap-scope { margin-top: var(--sp-3); container-type: inline-size; }
 .ap-scope .lbl { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); margin-bottom: var(--sp-1-5); }
 /* One row, its inset the gap between its pills (the controls' `.seg`). "This command" and "Any
    command" keep their words; the prefix takes what is left, its rule cut short from its left with the
    whole of it under the pointer. Without a prefix the track is as wide as its two pills, as every
-   other segmented track is. A card too narrow for even that puts the prefix on a row of its own. */
+   other segmented track is. In the stack's narrowest card (280px, beside a browser view) the prefix
+   would keep a letter or two, so there it takes a row of its own under the other two. */
 .ap-seg {
   display: flex; flex-wrap: wrap; gap: var(--sp-0-5); padding: var(--seg-pad); min-height: var(--h-md); width: fit-content; max-width: 100%;
   background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
@@ -79,6 +80,10 @@
 }
 .ap-seg > button[data-scope="prefix"] { flex: 1 1 0; min-width: 4em; justify-content: flex-start; }
 .ap-seg > button > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+@container (width < 320px) {
+  .ap-seg[data-prefix] > button { flex: 1 1 0; }
+  .ap-seg[data-prefix] > button[data-scope="prefix"] { order: 1; flex-basis: 100%; }
+}
 .ap-seg > button.on { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); }
 .ap-seg > button:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 .ap-scope code { font-family: var(--font-mono); font-size: var(--t-meta); }

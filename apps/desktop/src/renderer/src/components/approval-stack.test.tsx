@@ -164,7 +164,7 @@ describe("Approval popups", () => {
   it("lays the prefix on one line beside the other two, its whole rule shown when it is cut short", async () => {
     // THE MUTANTS: the prefix's words straight in its button, so the hover has nothing to show and the
     // rule wraps; or the prefix not marked as the segment that takes what is left.
-    const long = "cd /Users/ada/Realm/work/a-rather-long-project-folder-name/packages/server && pnpm db:migrate";
+    const long = "/Users/ada/Realm/work/a-rather-long-project-folder-name/node_modules/.bin/vitest run --project server";
     await mount({ events: { build: [permit("build", "r1", long)], schema: [] } });
     const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Run a command/ });
     fireEvent.click(within(front).getByRole("button", { name: "Allow always" }));
@@ -173,7 +173,7 @@ describe("Approval popups", () => {
     const [command, prefix, tool] = within(track).getAllByRole("radio");
     expect([command, prefix, tool].map((b) => b!.getAttribute("data-scope"))).toEqual(["command", "prefix", "tool"]);
     expect(prefix).toHaveAttribute("data-tip", "clipped");
-    expect(prefix!.querySelector("code[data-tip-text]")).toHaveTextContent("cd /Users/ada/Realm/work/a-rather-long-project-folder-name/packages/server:*");
+    expect(prefix!.querySelector("code[data-tip-text]")).toHaveTextContent("/Users/ada/Realm/work/a-rather-long-project-folder-name/node_modules/.bin/vitest run:*");
     expect(command).not.toHaveAttribute("data-tip");
   });
 

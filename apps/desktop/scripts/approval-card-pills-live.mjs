@@ -146,17 +146,20 @@ const measure = () => ev(`(() => {
     const t = track.getBoundingClientRect();
     const bs = [...track.children];
     const br = bs.map((b) => b.getBoundingClientRect());
-    out.track = { ...rr(t), padding: getComputedStyle(track).padding, gap: getComputedStyle(track).columnGap,
-      insetTop: px(Math.min(...br.map((r) => r.top)) - t.top), insetBottom: px(t.bottom - Math.max(...br.map((r) => r.bottom))),
-      insetLeft: px(br[0].left - t.left), insetRight: px(t.right - br.at(-1).right),
-      between: br.slice(1).map((r, i) => px(r.left - br[i].right)) };
+    // Pills grouped into the rows they are laid on (a narrow card gives the prefix a row of its own).
+    const rows = [...new Set(br.map((r) => Math.round(r.top)))].sort((a, b) => a - b).map((top) => br.filter((r) => Math.round(r.top) === top).sort((a, b) => a.left - b.left));
+    out.track = { ...rr(t), padding: getComputedStyle(track).padding, gap: getComputedStyle(track).columnGap, rows: rows.length,
+      insetTop: px(rows[0][0].top - t.top), insetBottom: px(t.bottom - rows.at(-1)[0].bottom),
+      insetLeft: px(Math.max(...rows.map((r) => r[0].left - t.left))), insetRight: px(Math.max(...rows.map((r) => t.right - r.at(-1).right))),
+      between: [...rows.flatMap((r) => r.slice(1).map((x, i) => px(x.left - r[i].right))), ...rows.slice(1).map((r, i) => px(r[0].top - rows[i][0].bottom))] };
     out.pills = bs.map((b, i) => {
       const code = b.querySelector("code");
       const text = code ?? b;
       const cs = getComputedStyle(text);
       return { text: b.textContent, on: b.getAttribute("aria-checked") === "true", width: px(br[i].width), height: px(br[i].height),
         lines: lines(text), overflows: text.scrollWidth > text.clientWidth || b.scrollWidth > b.clientWidth,
-        runsPastPill: reach(text) > br[i].right + 0.5,
+        // A rule cut short is clipped by its own box, so the box is what has to stay in the pill.
+        runsPastPill: (code ? code.getBoundingClientRect().right : reach(text)) > br[i].right + 0.5,
         textAlign: cs.textAlign, justify: getComputedStyle(b).justifyContent, font: cs.fontFamily.split(",")[0], whiteSpace: cs.whiteSpace, textOverflow: cs.textOverflow,
         codeLeft: code ? px(code.getBoundingClientRect().left - br[i].left) : null,
         tip: b.getAttribute("data-tip"), title: b.getAttribute("title"), tipText: b.querySelector("[data-tip-text]")?.textContent ?? null };

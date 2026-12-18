@@ -6883,6 +6883,9 @@ describe("the approval card", () => {
     expect(prefix).toContain("justify-content: flex-start");
     const code = bodiesFor(".ap-seg > button > code").join(" ");
     for (const d of ["min-width: 0", "overflow: hidden", "text-overflow: ellipsis", "text-align: left"]) expect(code, d).toContain(d);
+    // In the 280px card the prefix would keep a letter or two: it takes a row of its own instead.
+    expect(bodiesFor(".ap-scope").join(" ")).toContain("container-type: inline-size");
+    expect(blockAfter("@container (width < 320px)")).toMatch(/\.ap-seg\[data-prefix\] > button\[data-scope="prefix"\] \{[^}]*order: 1; flex-basis: 100%/);
   });
 
   it("draws the head's space tile as a file card's space label does, and a picture with no colour under it", () => {
