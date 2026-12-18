@@ -6,7 +6,7 @@ import { defineConfig } from "electron-vite";
 import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { hasHugeiconsPro, hugeiconsAlias } from "../../packages/ui/src/hugeicons-pack";
+import { HUGEICONS_PRO_SOLID, HUGEICONS_PRO_SOLID_V4, hasHugeiconsPro, hugeiconsAlias } from "../../packages/ui/src/hugeicons-pack";
 import { scaleTextSizes } from "./src/renderer/src/theme/text-scale";
 import { allReleaseNotes, releaseNotes } from "./src/main/whats-new-notes";
 
@@ -76,6 +76,11 @@ const whatsNew = { version: appVersion, notes: releaseNotes(changelog, appVersio
  *  pack's, under the same names, everywhere else (packages/ui/src/hugeicons.ts). The build says which,
  *  because a token that has lapsed fails nothing: pnpm skips a pack it can no longer fetch. */
 if (!hasHugeiconsPro()) console.warn("[hugeicons] the Pro pack is not installed; drawing the free pack (docs/dev/hugeicons.md)");
+/** A space's tile holds a Solid Rounded glyph, and only the Pro packs draw one. Without them the tiles
+ *  draw their outline (packages/ui/src/hugeicons-solid.ts), which a release must not ship unannounced. */
+if (!hasHugeiconsPro(HUGEICONS_PRO_SOLID) || !hasHugeiconsPro(HUGEICONS_PRO_SOLID_V4)) {
+  console.warn("[hugeicons] the Pro solid pack is not installed; space tiles draw their outline glyph (docs/dev/hugeicons.md)");
+}
 export default defineConfig({
   // __REALM_SIGNED_BUILD__ feeds the updater gate (src/main/updater.ts): true only when the build
   // env carries signing credentials — the same CSC_* vars electron-builder signs from — so a signed

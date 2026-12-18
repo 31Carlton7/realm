@@ -83,7 +83,7 @@ export function IconPicker({ icon, profileId, onPick, variant = "button", tint, 
       {variant === "tile" ? (
         <button {...trigger} className={tile ? "tile-button sq-md" : "space-tile"} aria-label="Change icon" title={drop.dropping ? "Drop to use as icon" : "Change icon"}
           style={tint ? { color: tint } : undefined}>
-          {tile ?? face ?? <SpaceIcon icon={icon} size={20} />}
+          {tile ?? face ?? <SpaceIcon icon={icon} size={20} solid />}
         </button>
       ) : (
         <button {...trigger} className={buttonClass ? `icon-picker-trigger ${buttonClass}` : "icon-picker-trigger"}>

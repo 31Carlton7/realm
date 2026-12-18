@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { TurnDeliverables } from "@realm/contracts";
-import { DeliverableCard } from "./DeliverableCard";
+import { DeliverableCard, SpaceLabel } from "./DeliverableCard";
 import { MadeInTurn } from "./MadeInTurn";
 import { cardKindOf, kindLabel, sizeLabel } from "./file-card-model";
 import { fileCardFence } from "../../panes/session/rich/file-card-md";
@@ -55,6 +55,15 @@ describe("DeliverableCard", () => {
   it("takes the open tint while its file is open", () => {
     const { container } = render(<DeliverableCard path="/w/t.mp4" open onOpen={() => {}} />);
     expect(container.querySelector(".fc.open .open-label")?.textContent).toBe("Open");
+  });
+});
+
+describe("SpaceLabel", () => {
+  it("holds its solid cube at 9 in the 14px tile, the size every 14px space tile uses", () => {
+    const { container } = render(<SpaceLabel space={{ name: "Atlas", icon: "rocket", color: "#4cc9f0" }} />);
+    const glyph = container.querySelector(".space-tile svg")!;
+    expect(glyph.getAttribute("width")).toBe("9");
+    expect(glyph.getAttribute("height")).toBe("9");
   });
 });
 

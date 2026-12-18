@@ -65,7 +65,7 @@ describe("NewSpaceSheet", () => {
     fireEvent.click(tile());
     fireEvent.click(await screen.findByRole("radio", { name: "Icon rocket" }));
     // The tile draws what the sidebar's SpaceIcon will draw for the space.
-    const { container } = render(<StoreContext.Provider value={store}><SpaceIcon icon="rocket" size={20} /></StoreContext.Provider>);
+    const { container } = render(<StoreContext.Provider value={store}><SpaceIcon icon="rocket" size={20} solid /></StoreContext.Provider>);
     await waitFor(() => expect(drawn(tile())).toEqual(drawn(container)));
     expect(drawn(tile())).not.toEqual(markDrawn);
     expect(tile().querySelector("img.space-mark")).toBeNull();

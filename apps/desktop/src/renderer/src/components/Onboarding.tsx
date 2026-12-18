@@ -69,7 +69,7 @@ type SpaceIdentity = { name: string; icon: string; color: string };
 
 function SpaceTile({ space, size, glyph }: { space: SpaceIdentity; size: number; glyph: number }) {
   return <span className="onboarding-space-tile" style={{ width: size, height: size, background: space.color }}>
-    {space.icon === DEFAULT_SPACE_ICON ? <Glyph name="Cube" size={glyph} /> : <SpaceIcon icon={space.icon} size={glyph} />}
+    {space.icon === DEFAULT_SPACE_ICON ? <Glyph name="Cube" size={glyph} /> : <SpaceIcon icon={space.icon} size={glyph} solid />}
   </span>;
 }
 
