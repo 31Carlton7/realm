@@ -406,7 +406,7 @@ export function defaultAdapters(): AdapterRegistry {
       args: ["acp"],
       label: "Hermes",
       modelCatalog: true,
-      loginHint: "Run `cd ~/.hermes/hermes-agent && uv pip install -e '.[acp]'` to add its ACP mode, then `hermes setup` (or `hermes model`) to pick a provider and sign in.",
+      loginHint: "Run `hermes pm install --extra acp` to add its ACP mode, then `hermes setup` (or `hermes model`) to pick a provider and sign in.",
     }),
   };
   // The offline-dev script: enough to reach the surfaces that only exist for one event type. A plan

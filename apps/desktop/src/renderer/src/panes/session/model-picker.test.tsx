@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
-import { AGENT_META, AGENT_NOTES, AGENT_SETUP_COMMANDS, MODEL_NOTES, canonicalModelKey, type AgentKind, type ModelInfo } from "@realm/contracts";
+import { AGENT_META, AGENT_NOTES, AGENT_SETUP, MODEL_NOTES, canonicalModelKey, type AgentKind, type ModelInfo } from "@realm/contracts";
 import { exited } from "../../components/popover-exit.test-fakes";
 import { liveFx } from "./effort-charge";
 import { ModelPicker, type AccountControl, type OverflowGroup, type SwitchAgent } from "./ModelPicker";
@@ -18,6 +18,9 @@ const cursorCatalog = [{ id: "default[]", label: "Auto" }, { id: CURSOR_FABLE, l
 
 const rowsFor = (over: Partial<Parameters<typeof modelRows>[0]> = {}) =>
   modelRows({ kind: "claude", model: "claude-opus-5", canSwitchAgent: true, agentProbe: [probe("acp:cursor", cursorCatalog)], ...over });
+
+/** Hermes installed, its ACP server exiting before it answers: the one route that needs setup. */
+const hermesExited: AgentProbe = { ...probe("acp:hermes", null), loggedIn: null, acpExitCode: 1 };
 
 let scrolled: string[];
 beforeEach(() => {
@@ -42,6 +45,12 @@ const dialog = () => screen.queryByRole("dialog", { name: "Model picker" });
 const search = () => screen.getByRole("combobox", { name: "Search models" });
 const option = (name: string | RegExp) => screen.getByRole("option", { name });
 const active = () => document.querySelector(".mp-row[data-active]");
+/** A pointer that MOVES over the row: the first move a picker sees only says where the pointer rests. */
+let px = 0;
+const hover = (el: Element) => {
+  fireEvent.mouseMove(el, { screenX: ++px, screenY: 0 });
+  fireEvent.mouseMove(el, { screenX: ++px, screenY: 0 });
+};
 
 describe("the current choice", () => {
   it("opens on it: ticked, highlighted, and described in its tooltip", () => {
@@ -340,7 +349,7 @@ describe("picking", () => {
 describe("the harness, only where there is a choice", () => {
   it("shows a model's other harness on its row, and one click there runs it through that one", () => {
     const { picked } = mount();
-    fireEvent.mouseEnter(option("Claude Fable 5.1"));
+    hover(option("Claude Fable 5.1"));
     const ways = within(option("Claude Fable 5.1")).getByRole("group", { name: "Run Claude Fable 5.1 through" });
     const buttons = within(ways).getAllByRole("button");
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Run Claude Fable 5.1 through Claude", "Run Claude Fable 5.1 through Cursor"]);
@@ -352,7 +361,7 @@ describe("the harness, only where there is a choice", () => {
 
   it("draws nothing about routes on a model with one way to run, or on a row not under the pointer", () => {
     mount();
-    fireEvent.mouseEnter(option("Claude Sonnet 5"));
+    hover(option("Claude Sonnet 5"));
     expect(document.querySelector(".mp-ways")).toBeNull();
   });
 
@@ -393,7 +402,7 @@ describe("the harness, only where there is a choice", () => {
     );
     const { rerender } = render(ui("claude", "claude-opus-5"));
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
-    fireEvent.mouseEnter(option("Claude Fable 5.1"));
+    hover(option("Claude Fable 5.1"));
     fireEvent.click(within(option("Claude Fable 5.1")).getByRole("button", { name: /through Cursor/ }));
     expect(picked).toEqual([["acp:cursor", CURSOR_FABLE]]);
     rerender(ui("acp:cursor", CURSOR_FABLE));
@@ -405,7 +414,7 @@ describe("the harness, only where there is a choice", () => {
 
   it("re-routes the model it was changed on, not the next one looked at", () => {
     mount();
-    fireEvent.mouseEnter(option("Claude Fable 5.1"));
+    hover(option("Claude Fable 5.1"));
     fireEvent.keyDown(search(), { key: "ArrowRight" });
     fireEvent.keyDown(search(), { key: "ArrowDown" });
     fireEvent.keyDown(search(), { key: "ArrowUp" });
@@ -435,7 +444,7 @@ describe("the long list", () => {
   it("puts a star on the row under the pointer, not a column of them down the list", () => {
     const { starred } = mount();
     expect(document.querySelectorAll(".mp-star")).toHaveLength(1); // the highlighted current row's
-    fireEvent.mouseEnter(option("Claude Sonnet 5"));
+    hover(option("Claude Sonnet 5"));
     expect(document.querySelectorAll(".mp-star")).toHaveLength(1);
     fireEvent.click(within(option("Claude Sonnet 5")).getByRole("button", { name: "Favourite Claude Sonnet 5" }));
     // Starring a model is not choosing it.
@@ -510,6 +519,32 @@ describe("a session that has run and can hand over", () => {
     expect(picked).toEqual([["claude", "claude-sonnet-5"]]);
     expect(switched).toEqual([]);
     expect(screen.queryByRole("group", { name: /^Switch to/ })).toBeNull();
+  });
+
+  it("puts the question away on a pick on its own agent, so Return no longer switches", async () => {
+    const { switched, switchAgent } = switching();
+    const { picked } = mount({ rows: handing(), switchAgent });
+    fireEvent.click(option(/^GPT-5\.5/));
+    expect(screen.getByRole("group", { name: "Switch to Cursor" })).toBeInTheDocument();
+    fireEvent.click(option("Claude Sonnet 5"));
+    expect(screen.queryByRole("group", { name: "Switch to Cursor" })).toBeNull();
+    await act(async () => { fireEvent.keyDown(search(), { key: "Enter" }); });
+    expect(switched).toEqual([]);
+    expect(picked[0]).toEqual(["claude", "claude-sonnet-5"]);
+  });
+
+  it("puts a failed switch's answer away with the question on a pick on its own agent", async () => {
+    let asked = 0;
+    const switchAgent: SwitchAgent = { busy: false, onSwitch: async () => { asked++; throw new Error("Codex is not signed in"); } };
+    mount({ rows: handing(), switchAgent });
+    fireEvent.click(option(/^GPT-5\.5/));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Switch" })); });
+    expect(screen.getByRole("group", { name: "Switch to Cursor" })).toHaveTextContent("Codex is not signed in");
+    fireEvent.click(option("Claude Sonnet 5"));
+    expect(screen.queryByRole("group", { name: "Switch to Cursor" })).toBeNull();
+    expect(dialog()).not.toHaveTextContent("Codex is not signed in");
+    await act(async () => { fireEvent.keyDown(search(), { key: "Enter" }); });
+    expect(asked).toBe(1);
   });
 
   it("is Return twice from the keyboard, and Cancel puts the model's card back", async () => {
@@ -700,41 +735,131 @@ describe("the tooltip on a row", () => {
   });
 });
 
-describe("a harness's setup command", () => {
-  const hermes = () => mount({ rows: modelRows({ kind: "acp:hermes", model: null, canSwitchAgent: true, agentProbe: [] }), kind: "acp:hermes", model: null });
+describe("a harness's setup step", () => {
+  const needing = () => rowsFor({ agentProbe: [probe("acp:cursor", cursorCatalog), hermesExited] });
+  const hermes = () => mount({ rows: modelRows({ kind: "acp:hermes", model: null, canSwitchAgent: true, agentProbe: [hermesExited] }), kind: "acp:hermes", model: null });
+  const setup = AGENT_SETUP["acp:hermes"]!;
 
-  it("says the limit in words and puts the command under it to copy, in the specs' line", () => {
+  it("says the step in words and puts the command under it to copy", () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     hermes();
-    const about = document.querySelector(".mp-about")!;
+    const about = document.querySelector<HTMLElement>(".mp-about")!;
     const note = about.querySelector(".mp-about-note")!;
-    expect(note).toHaveTextContent(AGENT_NOTES["acp:hermes"].limits.replace(/`/g, ""));
-    expect(note.textContent).not.toContain("uv pip");
-    const command = AGENT_SETUP_COMMANDS["acp:hermes"]!;
-    expect(within(about as HTMLElement).getByText(command).tagName).toBe("CODE");
-    expect(about.querySelector(".mp-about-specs")).toBeNull();
-    fireEvent.click(within(about as HTMLElement).getByRole("button", { name: "Copy command" }));
-    expect(writeText).toHaveBeenCalledWith(command);
+    expect(note).toHaveTextContent(setup.note.replace(/`/g, ""));
+    expect(note).not.toHaveTextContent(AGENT_NOTES["acp:hermes"].limits);
+    expect(within(about).getByText(setup.command).tagName).toBe("CODE");
+    fireEvent.click(within(about).getByRole("button", { name: "Copy command" }));
+    expect(writeText).toHaveBeenCalledWith(setup.command);
+    // The row's tooltip says the step and the standing limit both.
+    const row = option(/^Default/);
+    expect(row.getAttribute("title")).toContain(setup.note.replace(/`/g, ""));
+    expect(row.getAttribute("title")).toContain(AGENT_NOTES["acp:hermes"].limits);
+  });
+
+  it("puts the command's copy on the highlighted row, and a click there picks nothing", () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { picked } = mount({ rows: needing() });
+    expect(document.querySelector(".mp-copy")).toBeNull();
+    hover(option(/^Hermes/));
+    const copy = within(option(/^Hermes/)).getByRole("button", { name: "Copy setup command" });
+    expect(copy).toHaveAttribute("title", `Copy ${setup.command}`);
+    fireEvent.click(copy);
+    expect(writeText).toHaveBeenCalledWith(setup.command);
+    expect(picked).toEqual([]);
+    expect(search()).toHaveFocus();
+    hover(option("Claude Opus 5"));
+    expect(document.querySelector(".mp-copy")).toBeNull();
   });
 
   it("keeps one strip, empty, for every highlight while a listed row needs setup", () => {
-    mount();
-    // Opened on the current model, which needs none, with agents listed that aren't installed.
+    mount({ rows: needing() });
+    // Opened on the current model, which needs none, with a Hermes listed that does.
     const strip = document.querySelector(".mp-about")!;
     expect(strip).toBeEmptyDOMElement();
-    fireEvent.mouseEnter(option(/^Hermes/));
+    hover(option(/^Hermes/));
     expect(document.querySelector(".mp-about")).toBe(strip);
     expect(strip.querySelector(".mp-about-note")).not.toBeNull();
-    fireEvent.mouseEnter(option("Claude Opus 5"));
+    hover(option("Claude Opus 5"));
     expect(document.querySelector(".mp-about")).toBe(strip);
     expect(strip).toBeEmptyDOMElement();
   });
 
   it("draws no strip where no listed row needs setup", () => {
-    mount();
+    mount({ rows: needing() });
+    expect(document.querySelector(".mp-about")).not.toBeNull();
     fireEvent.change(search(), { target: { value: "Opus 5" } });
     expect(document.querySelector(".mp-about")).toBeNull();
+  });
+
+  it("reserves nothing for a Hermes that is unprobed, set up, timed out or not installed", () => {
+    const probes: AgentProbe[][] = [
+      [],
+      [probe("acp:hermes", [{ id: "auto:x", label: "Hermes X" }])],
+      [{ ...probe("acp:hermes", null), loggedIn: null }],
+      [{ ...probe("acp:hermes", null), available: false, loggedIn: null, reason: "not on PATH" }],
+    ];
+    for (const p of probes) {
+      mount({ rows: rowsFor({ agentProbe: [probe("acp:cursor", cursorCatalog), ...p] }) });
+      expect(document.querySelector(".mp-about")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("decides the strip's room once per visit, so a probe that lands while it is open moves nothing", async () => {
+    const ui = (rows: ModelRow[]) => <ModelPicker kind="claude" model="claude-opus-5" agentProbe={[]} rows={rows} info={{}} onToggleFavorite={() => {}} onPick={() => {}} />;
+    const { rerender } = render(ui(rowsFor()));
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    rerender(ui(needing()));
+    expect(document.querySelector(".mp-about")).toBeNull();
+    hover(option(/^Hermes/));
+    expect(document.querySelector(".mp-about")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    await exited();
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(document.querySelector(".mp-about")).not.toBeNull();
+  });
+
+  it("gives the keyboard back to the search when the strip's Copy it was on goes", () => {
+    mount({ rows: needing() });
+    hover(option(/^Hermes/));
+    within(document.querySelector<HTMLElement>(".mp-about")!).getByRole("button", { name: "Copy command" }).focus();
+    hover(option("Claude Opus 5"));
+    expect(search()).toHaveFocus();
+  });
+});
+
+describe("the pointer", () => {
+  it("takes the highlight only once it moves, and never scrolls a row it lit", () => {
+    mount();
+    const sonnet = option("Claude Sonnet 5");
+    fireEvent.mouseMove(sonnet, { screenX: 10, screenY: 10 });
+    expect(active()).toBe(option("Claude Opus 5"));
+    fireEvent.mouseMove(sonnet, { screenX: 12, screenY: 10 });
+    expect(active()).toBe(sonnet);
+    expect(scrolled).not.toContain(sonnet.id);
+  });
+
+  it("ignores a pointer that only rests, however many events it sends", () => {
+    mount();
+    const sonnet = option("Claude Sonnet 5");
+    fireEvent.mouseMove(sonnet, { screenX: 10, screenY: 10 });
+    fireEvent.mouseMove(sonnet, { screenX: 10, screenY: 10 });
+    expect(active()).toBe(option("Claude Opus 5"));
+  });
+
+  it("hands the highlight back to the keyboard, which scrolls it into view", () => {
+    mount();
+    const sonnet = option("Claude Sonnet 5");
+    hover(sonnet);
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    const next = active()!;
+    expect(next).not.toBe(sonnet);
+    expect(scrolled.at(-1)).toBe(next.id);
+    fireEvent.keyDown(search(), { key: "ArrowUp" });
+    expect(active()).toBe(sonnet);
+    expect(scrolled.at(-1)).toBe(sonnet.id);
   });
 });
 

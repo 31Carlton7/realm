@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_NOTES, AGENT_SETUP_COMMANDS, DEFAULT_MODEL_LABEL, MODEL_NOTES, acpSessionConfig, canonicalModelKey, type ModelInfo } from "@realm/contracts";
+import { AGENT_NOTES, AGENT_SETUP, DEFAULT_MODEL_LABEL, MODEL_NOTES, acpSessionConfig, canonicalModelKey, type ModelInfo } from "@realm/contracts";
 import {
-  agentRowHint, billingLead, chipLabel, effortCurrent, effortInForce, effortOptions, fastModeAvailability, fastModeHint, fastModeShown, fastModeTip, fastModeTitle, filterRows, flatten, groupRows, holdRows,
+  NEEDS_SETUP, agentRowHint, chipLabel, effortCurrent, effortInForce, effortOptions, fastModeAvailability, fastModeHint, fastModeShown, fastModeTip, fastModeTitle, filterRows, flatten, groupRows, holdRows,
   modelAbout, modelLabel, modelRows, usableModel, type FastMode, type ModelRow,
 } from "./model-catalog";
 import type { AgentProbe } from "../../state/store";
@@ -668,7 +668,7 @@ describe("modelAbout", () => {
 
   it("says what the model is for in Realm's words, then its context and API price", () => {
     expect(modelAbout(fableRow, "claude", info())).toEqual({
-      note: MODEL_NOTES.get(fableRow.key), warning: null, specs: "1M context · $10 in · $50 out per Mtok", billing: AGENT_NOTES.claude.billing, command: null,
+      note: MODEL_NOTES.get(fableRow.key), setup: null, warning: null, specs: "1M context · $10 in · $50 out per Mtok", billing: AGENT_NOTES.claude.billing,
     });
   });
 
@@ -686,21 +686,24 @@ describe("modelAbout", () => {
     expect(modelAbout(deepseek, "acp:deepseek", {}).warning).toBe(AGENT_NOTES["acp:deepseek"].limits);
   });
 
-  it("brings the command that clears a harness's limits with them, and only with them", () => {
-    const hermes = modelRows({ kind: "acp:hermes", model: null, agentProbe: [], canSwitchAgent: true }).find((r) => r.kind === "acp:hermes")!;
-    expect(modelAbout(hermes, "acp:hermes", {})).toMatchObject({
-      warning: AGENT_NOTES["acp:hermes"].limits, command: AGENT_SETUP_COMMANDS["acp:hermes"],
-    });
-    // Not installed, the install card has the command that matters first.
-    expect(modelAbout({ ...hermes, notes: { "acp:hermes": "not installed" } }, "acp:hermes", {}).command).toBeNull();
-    const deepseek = rows.find((r) => r.kind === "acp:deepseek")!;
-    expect(modelAbout(deepseek, "acp:deepseek", {}).command).toBeNull();
-  });
-});
-
-describe("billingLead", () => {
-  it("keeps the statement of who bills and leaves the aside to the hover", () => {
-    expect(billingLead(AGENT_NOTES.codex.billing)).toBe("Bills through your ChatGPT plan or OpenAI API key.");
-    expect(billingLead(AGENT_NOTES["acp:cursor"].billing)).toBe(AGENT_NOTES["acp:cursor"].billing);
+  it("brings the setup step only where the probe found an ACP server that cannot start", () => {
+    const hermesRow = (agentProbe: AgentProbe[]) =>
+      modelRows({ kind: "claude", model: null, agentProbe, canSwitchAgent: true }).find((r) => r.kind === "acp:hermes")!;
+    const exited: AgentProbe = { ...probe("acp:hermes", null), loggedIn: null, acpExitCode: 1 };
+    const hermes = hermesRow([exited]);
+    expect(hermes.notes["acp:hermes"]).toBe(NEEDS_SETUP);
+    // The row's own note stays the availability it prints; the setup step is the strip's and the tooltip's.
+    expect(hermes.note).toBeNull();
+    expect(modelAbout(hermes, "acp:hermes", {})).toMatchObject({ setup: AGENT_SETUP["acp:hermes"], warning: AGENT_NOTES["acp:hermes"].limits });
+    // Unprobed, set up, timed out (no catalog and no exit) or not installed: no setup step.
+    for (const p of [[], [probe("acp:hermes", [{ id: "auto:x", label: "X" }])], [{ ...probe("acp:hermes", null), loggedIn: null }], [missing("acp:hermes")]] as AgentProbe[][]) {
+      const row = hermesRow(p);
+      expect(row.notes["acp:hermes"]).not.toBe(NEEDS_SETUP);
+      expect(modelAbout(row, "acp:hermes", {}).setup).toBeNull();
+    }
+    // A kind with no setup step never needs one, whatever its probe says.
+    const deepseek = modelRows({ kind: "claude", model: null, agentProbe: [{ ...probe("acp:deepseek", null), acpExitCode: 1 }], canSwitchAgent: true })
+      .find((r) => r.kind === "acp:deepseek")!;
+    expect(modelAbout(deepseek, "acp:deepseek", {}).setup).toBeNull();
   });
 });
