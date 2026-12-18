@@ -23,6 +23,25 @@
  * the JS heap, and the long-animation-frame time spent meanwhile. Run it on a build of main and on a
  * build of the fix and compare the RESULT lines; `results.json` in LIVE_OUT holds the same numbers.
  *
+ * PERF_MODE=memory measures what the window HOLDS instead: the renderer's JS heap (after a forced GC,
+ * read over CDP with `Runtime.getHeapUsage`) as it opens and leaves many long sessions.
+ *
+ *   PERF_MODE=memory node apps/desktop/scripts/long-session-perf-live.mjs
+ *
+ * It seeds PERF_SESSIONS sessions (12) of PERF_EVENTS events (2,000 in this mode) in one space, and
+ * reads the heap:
+ *
+ *   boot       the space drawn, nothing opened
+ *   opened     every session opened in turn from its sidebar row, so all but the warm few are closed
+ *   streamed   a PERF_RUN_TOOLS-call run (300 here) streamed into every one of them
+ *   away       the window switched to another space, after PERF_AWAY_MS (the eviction grace and more)
+ *   awayRun    the same run streamed into every one of them again, the window still away
+ *
+ * Then it goes back and reopens the first session, which nothing has shown since it was left, and
+ * checks its whole transcript is there: the run's last word at the end, and the seeded first prompt
+ * reached by scrolling to the top. A build that drops transcripts it no longer shows must still draw
+ * every event of one it brings back.
+ *
  * Nothing is billed: every session runs the fake agent. Writes only under the OS temp dir.
  */
 import { execFileSync } from "node:child_process";
@@ -33,9 +52,14 @@ import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
-const EVENTS = Number(process.env.PERF_EVENTS ?? 3500);
+const MEMORY = process.env.PERF_MODE === "memory";
+const EVENTS = Number(process.env.PERF_EVENTS ?? (MEMORY ? 2000 : 3500));
 const KEYS = Number(process.env.PERF_KEYS ?? 40);
-const RUN_TOOLS = Number(process.env.PERF_RUN_TOOLS ?? 1500);
+const RUN_TOOLS = Number(process.env.PERF_RUN_TOOLS ?? (MEMORY ? 300 : 1500));
+const SESSIONS = Number(process.env.PERF_SESSIONS ?? 12);
+/** How long the memory run waits away from the space: past the grace a left transcript is kept for. */
+const AWAY_MS = Number(process.env.PERF_AWAY_MS ?? 8000);
+const FIRST_PROMPT = "Audit every module and fix what you find.";
 const RUN_HOLD_MS = Number(process.env.PERF_RUN_HOLD_MS ?? 15);
 const OUT = process.env.LIVE_OUT ?? fs.mkdtempSync(path.join(os.tmpdir(), "realm-long-session-perf-"));
 fs.mkdirSync(OUT, { recursive: true });
@@ -46,7 +70,7 @@ const results = {};
 const report = (phase, numbers) => {
   results[phase] = numbers;
   console.log(`RESULT ${phase} ${JSON.stringify(numbers)}`);
-  fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify({ events: EVENTS, keys: KEYS, runTools: RUN_TOOLS, results }, null, 2));
+  fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify({ mode: MEMORY ? "memory" : "latency", events: EVENTS, keys: KEYS, runTools: RUN_TOOLS, sessions: MEMORY ? SESSIONS : 1, results }, null, 2));
 };
 
 function rpc(port, token) {
@@ -70,7 +94,7 @@ function rpc(port, token) {
 
 /** The seeded log: one prompt, then call/result pairs with an answer every fifty calls. */
 function seedEvents(count, at) {
-  const out = [[at, "user_message", { text: "Audit every module and fix what you find.", attachments: [] }], [at + 1, "status", { status: "running" }]];
+  const out = [[at, "user_message", { text: FIRST_PROMPT, attachments: [] }], [at + 1, "status", { status: "running" }]];
   let ts = at + 2;
   for (let i = 0; out.length < count - 2; i++) {
     if (i % 50 === 0) out.push([ts++, "assistant_text", { messageId: `m${i}`, text: `Checked **${i}** modules so far; \`src/mod${i}.ts\` is next.` }]);
@@ -177,7 +201,79 @@ async function phase(name) {
   await clearDraft();
 }
 
-try {
+/** The renderer's JS heap in MB once a full collection has run: what the window holds, not what it
+ *  has yet to sweep. Two passes, because the first can leave weakly held objects for the second. */
+async function heapMB() {
+  for (let i = 0; i < 2; i++) await page.send("HeapProfiler.collectGarbage");
+  const { usedSize } = await page.send("Runtime.getHeapUsage");
+  return Math.round(usedSize / 1048576);
+}
+
+const seedSql = (sessionIds, at) => {
+  const q = (s) => `'${String(s).replaceAll("'", "''")}'`;
+  const lines = [];
+  for (const id of sessionIds) for (const [ts, type, payload] of seedEvents(EVENTS, at)) {
+    lines.push(`INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (${q(id)}, ${ts}, ${q(type)}, ${q(JSON.stringify(payload))});`);
+  }
+  const sql = path.join(OUT, "seed.sql");
+  fs.writeFileSync(sql, `BEGIN;\n${lines.join("\n")}\nCOMMIT;\n`);
+  execFileSync("sqlite3", ["-cmd", ".timeout 5000", path.join(app.home, "realm.db"), `.read ${sql}`]);
+  console.log(`INFO seeded ${lines.length} events over ${sessionIds.length} session(s), ${Math.round(fs.statSync(sql).size / 1024)} KB of SQL`);
+};
+
+async function latency() {
+    await setupLiveSpace(page, "Perf");
+    await page.eval("location.reload()").catch(() => {});
+    await until(() => ev(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20_000, "the ordinary sidebar");
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    const api = rpc(app.ports.server, await daemonToken(app.home));
+    await api.ready;
+    const [space] = await api.call("spaces.list", {});
+    for (const s of await api.call("sessions.listAllFull", {})) await api.call("sessions.setAgent", { id: s.id, agentKind: "fake" }).catch(() => {});
+    const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: TITLE, permissionMode: "default" });
+    const q = (s) => `'${String(s).replaceAll("'", "''")}'`;
+    const events = seedEvents(EVENTS, Date.now() - 3_600_000);
+    const sql = path.join(OUT, "seed.sql");
+    fs.writeFileSync(sql, `BEGIN;\n${events.map(([ts, type, payload]) => `INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (${q(session.id)}, ${ts}, ${q(type)}, ${q(JSON.stringify(payload))});`).join("\n")}\nCOMMIT;\n`);
+    execFileSync("sqlite3", ["-cmd", ".timeout 5000", path.join(app.home, "realm.db"), `.read ${sql}`]);
+    console.log(`INFO seeded ${events.length} events, ${Math.round(fs.statSync(sql).size / 1024)} KB of SQL`);
+    // A relaunch-like reload, so the session is read cold from the server rather than from a warm store.
+    await page.eval("location.reload()").catch(() => {});
+    await until(() => ev(`[...document.querySelectorAll(".item-row")].some((r) => r.textContent.includes(${JSON.stringify(TITLE)}))`), 20_000, "the session's row");
+    await ev(PROBES);
+
+    report("open", { ...(await ev(`__perf.open(${JSON.stringify(TITLE)})`)), ...(await ev("__perf.shape()")) });
+    await sleep(1500);
+    await phase("idle");
+
+    // Sent from the prompter, as a person sends it: the prompt lands at the top and holds the window.
+    await ev(`(() => { const b = ${BOX}; b.focus(); return true; })()`);
+    await page.send("Input.insertText", { text: RUN_PROMPT });
+    await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    const runMs = RUN_TOOLS * (RUN_HOLD_MS + 5);
+    await sleep(Math.min(runMs / 2, 20_000));
+    console.log(`INFO halfway through the run ${JSON.stringify(await ev("__perf.shape()"))}`);
+    await wheelToEnd();
+    await phase("streaming");
+    await until(() => api.call("sessions.get", { id: session.id }).then((s) => s.status === "idle"), runMs * 4 + 60_000, "the run to settle");
+    await sleep(1000);
+    console.log(`INFO run settled, before the reader scrolls ${JSON.stringify(await ev("__perf.shape()"))}`);
+    await wheelToEnd();
+    await sleep(500);
+    await phase("after");
+    api.close();
+}
+
+const railTo = (name) => until(() => ev(`(() => {
+  const b = [...document.querySelectorAll('.app-rail .rail-space')].find((x) => (x.getAttribute('aria-label') ?? '').startsWith(${JSON.stringify(name)}));
+  b?.click(); return !!b; })()`), 15_000, `the rail tile for ${name}`);
+
+/** The sidebar lists a space's newest five; "Show all" brings up the rest. */
+const showAll = () => ev(`(() => { for (const b of document.querySelectorAll('.sb-more[aria-expanded="false"]')) b.click(); return true; })()`);
+
+async function memory() {
   await setupLiveSpace(page, "Perf");
   await page.eval("location.reload()").catch(() => {});
   await until(() => ev(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20_000, "the ordinary sidebar");
@@ -186,40 +282,66 @@ try {
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   const [space] = await api.call("spaces.list", {});
+  await api.call("spaces.create", { profileId: space.profileId, name: "Elsewhere", icon: "folder" });
   for (const s of await api.call("sessions.listAllFull", {})) await api.call("sessions.setAgent", { id: s.id, agentKind: "fake" }).catch(() => {});
-  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: TITLE, permissionMode: "default" });
-  const q = (s) => `'${String(s).replaceAll("'", "''")}'`;
-  const events = seedEvents(EVENTS, Date.now() - 3_600_000);
-  const sql = path.join(OUT, "seed.sql");
-  fs.writeFileSync(sql, `BEGIN;\n${events.map(([ts, type, payload]) => `INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (${q(session.id)}, ${ts}, ${q(type)}, ${q(JSON.stringify(payload))});`).join("\n")}\nCOMMIT;\n`);
-  execFileSync("sqlite3", ["-cmd", ".timeout 5000", path.join(app.home, "realm.db"), `.read ${sql}`]);
-  console.log(`INFO seeded ${events.length} events, ${Math.round(fs.statSync(sql).size / 1024)} KB of SQL`);
-  // A relaunch-like reload, so the session is read cold from the server rather than from a warm store.
+  const made = [];
+  for (let i = 0; i < SESSIONS; i++) {
+    const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: `${TITLE} ${String(i + 1).padStart(2, "0")}`, permissionMode: "default" });
+    made.push(session);
+  }
+  seedSql(made.map((s) => s.id), Date.now() - 3_600_000);
+  // A build that keeps a left transcript for a grace period reads it from here at launch; a
+  // shorter one keeps the run short. A build without the setting ignores it.
+  await ev(`localStorage.setItem("realm.transcriptGraceMs", "2000"), true`);
   await page.eval("location.reload()").catch(() => {});
-  await until(() => ev(`[...document.querySelectorAll(".item-row")].some((r) => r.textContent.includes(${JSON.stringify(TITLE)}))`), 20_000, "the session's row");
+  await until(async () => { await showAll().catch(() => {}); return ev(`[...document.querySelectorAll(".item-row")].filter((r) => r.textContent.includes(${JSON.stringify(TITLE)})).length === ${SESSIONS}`); }, 30_000, "every session's row");
   await ev(PROBES);
-
-  report("open", { ...(await ev(`__perf.open(${JSON.stringify(TITLE)})`)), ...(await ev("__perf.shape()")) });
   await sleep(1500);
-  await phase("idle");
+  report("boot", { heapMB: await heapMB() });
 
-  // Sent from the prompter, as a person sends it: the prompt lands at the top and holds the window.
-  await ev(`(() => { const b = ${BOX}; b.focus(); return true; })()`);
-  await page.send("Input.insertText", { text: RUN_PROMPT });
-  await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-  await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-  const runMs = RUN_TOOLS * (RUN_HOLD_MS + 5);
-  await sleep(Math.min(runMs / 2, 20_000));
-  console.log(`INFO halfway through the run ${JSON.stringify(await ev("__perf.shape()"))}`);
-  await wheelToEnd();
-  await phase("streaming");
-  await until(() => api.call("sessions.get", { id: session.id }).then((s) => s.status === "idle"), runMs * 4 + 60_000, "the run to settle");
+  for (const s of made) { await showAll(); await ev(`__perf.open(${JSON.stringify(s.title)})`); }
   await sleep(1000);
-  console.log(`INFO run settled, before the reader scrolls ${JSON.stringify(await ev("__perf.shape()"))}`);
-  await wheelToEnd();
-  await sleep(500);
-  await phase("after");
+  report("opened", { heapMB: await heapMB(), ...(await ev("__perf.shape()")) });
+
+  const runAll = async (label) => {
+    for (const s of made) await api.call("sessions.send", { id: s.id, text: RUN_PROMPT, attachments: [], mentions: [] });
+    const runMs = RUN_TOOLS * (RUN_HOLD_MS + 5);
+    await until(async () => (await Promise.all(made.map((s) => api.call("sessions.get", { id: s.id })))).every((s) => s.status === "idle"),
+      runMs * 6 + 60_000, `${label}: every run to settle`);
+    await sleep(1500);
+  };
+  await runAll("streamed");
+  report("streamed", { heapMB: await heapMB() });
+
+  await railTo("Elsewhere");
+  await sleep(AWAY_MS);
+  report("away", { heapMB: await heapMB() });
+  await runAll("awayRun");
+  await sleep(AWAY_MS);
+  report("awayRun", { heapMB: await heapMB() });
+
+  // Back, and the first session again: left first, so the one longest out of sight.
+  await railTo("Perf");
+  await until(async () => { await showAll().catch(() => {}); return ev(`[...document.querySelectorAll(".item-row")].some((r) => r.textContent.includes(${JSON.stringify(made[0].title)}))`); }, 15_000, "the first session's row");
+  await ev(`__perf.open(${JSON.stringify(made[0].title)})`);
+  const said = (text) => ev(`(__perf.col()?.textContent ?? "").includes(${JSON.stringify(text)})`);
+  await until(() => said("Run finished."), 20_000, "the reopened session's last reply");
+  // Up to the top, a page at a time, until the seeded first prompt is drawn.
+  let tops = 0;
+  for (; tops < 80 && !(await said(FIRST_PROMPT)); tops++) {
+    await ev(`(() => { const s = __perf.pane()?.querySelector(".transcript"); if (s) { s.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -1 })); s.scrollTop = 0; } return true; })()`);
+    await sleep(400);
+  }
+  const reopened = { lastReply: await said("Run finished."), firstPrompt: await said(FIRST_PROMPT), scrollsToTop: tops, heapMB: await heapMB() };
+  report("reopened", reopened);
+  const pass = reopened.firstPrompt;
+  console.log(`${pass ? "PASS" : "FAIL"} a session reopened after it was left shows its whole transcript, first prompt to last reply ${JSON.stringify(reopened)}`);
+  if (!pass) process.exitCode = 1;
   api.close();
+}
+
+try {
+  if (MEMORY) await memory(); else await latency();
 } catch (err) {
   console.log(`FAIL the measurement ran to the end ${String(err?.stack ?? err)}`);
   process.exitCode = 1;
