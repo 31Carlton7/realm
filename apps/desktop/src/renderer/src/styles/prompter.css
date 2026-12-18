@@ -803,14 +803,16 @@
   clip-path: none;
 }
 :root:root .session-pane .composer-dock[data-layout="lifted"] .composer,
+:root:root .session-pane .composer-dock[data-layout="lifted"] .install-card,
 .composer-dock[data-layout="lifted"] .composer,
 :root[data-squircle] .composer-dock[data-layout="lifted"] .composer::before {
   border-radius: var(--composer-radius);
   corner-shape: var(--composer-corner);
 }
 
-/* Canvas and the default wallpaper treatment share the approved card and status surfaces. */
-:root:root .session-pane .composer-dock[data-layout="lifted"] :is(.composer, .composer-status) {
+/* Canvas and the default wallpaper treatment share the approved card and status surfaces, and so
+   does the card that stands in for the prompter while its agent cannot run. */
+:root:root .session-pane .composer-dock[data-layout="lifted"] :is(.composer, .composer-status, .install-card) {
   background: var(--composer-surface);
   backdrop-filter: var(--composer-picture-blur, var(--composer-blur));
   box-shadow: var(--shadow-raised), var(--composer-listening-glow);
@@ -819,6 +821,10 @@
   content: none;
 }
 :root[data-squircle]:root .session-pane .composer-dock[data-layout="lifted"] .composer[data-mode="build"]::after {
+  content: none;
+}
+:root[data-squircle]:root .session-pane .composer-dock[data-layout="lifted"] .install-card::before,
+:root[data-squircle]:root .session-pane .composer-dock[data-layout="lifted"] .install-card::after {
   content: none;
 }
 
@@ -961,6 +967,8 @@
   color: var(--ink-2);
 }
 .composer-understrip .ghost-chip > svg { color: var(--ink-3); }
+/* The chip centres the Apple's 12px box, but the mark stands on its foot: lift it onto This Mac's baseline. */
+.composer-understrip .strip-machine svg[data-brand="apple"] { translate: 0 -1px; }
 .composer-understrip .understrip-end { min-width: 0; flex-shrink: 1; }
 .composer-understrip .composer-space-mark > svg { color: inherit; }
 .composer-space-mark {

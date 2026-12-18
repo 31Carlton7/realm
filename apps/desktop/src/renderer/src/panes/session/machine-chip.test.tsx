@@ -36,8 +36,17 @@ describe("machine chip", () => {
   it("names the computer the session runs on and opens onto every computer it could", async () => {
     const { chip } = await mount([here, gpu]);
     expect(chip.textContent).toContain("This Mac");
+    // What the Apple's lift onto the label's baseline is written against (prompter.css): a 12px mark
+    // in the chip's brand slot, in the under-strip.
+    const mark = chip.querySelector('.chip-brand > svg[data-brand="apple"]');
+    expect(mark?.getAttribute("height")).toBe("12");
+    expect(chip.closest(".composer-understrip")).not.toBeNull();
     fireEvent.click(chip);
     const menu = await waitFor(() => document.querySelector<HTMLElement>(".machine-menu")!);
+    // The menu's rows keep their 20px Apple, outside the chip, so the lift never reaches them.
+    const row = menu.querySelector('svg[data-brand="apple"]');
+    expect(row?.getAttribute("height")).toBe("20");
+    expect(row?.closest(".strip-machine")).toBeNull();
     const mac = within(menu).getByRole("menuitemcheckbox", { name: "This Mac" });
     expect(mac.getAttribute("aria-checked")).toBe("true");
     expect(mac.textContent).toContain("Studio · M4 Max");

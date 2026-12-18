@@ -488,8 +488,6 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const shareSession = useApp((s) => s.shareSession);
   const submitKey = useApp((s) => s.submitKey);
   const easterEggs = useApp((s) => s.easterEggs);
-  // Stable across renders: InstallCard registers it as a window "focus" listener.
-  const reprobe = useCallback(() => { run(() => probeAgents(true)); }, [probeAgents, run]);
   const [sends, setSends] = useState(0);
   const [pendingPrompt, setPendingPrompt] = useState<{ block: UserBlock; after: number } | null>(null);
   const base = transcript.base ?? 0;
@@ -680,9 +678,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   // mid-stream (its 5s timeout losing a race under load) would otherwise take away the one control that
   // can end the turn — and an agent that is streaming has self-evidently started.
   const availability = agentAvailability(session.agentKind, agentProbe);
-  // Only an INSTALL is offered here, and only on the card that is about a missing CLI. A signed-out
-  // agent's fix is a login — a browser flow or an API key, not a command that finishes on its own —
-  // so this card never grows a button for it even if the two answers disagreed for a moment.
+  // Only an INSTALL is offered as a command Realm runs, and only on the card about a missing CLI: a
+  // signed-out agent's fix is its sign-in, which the card starts itself.
   const cliOffer = availability.state === "missing" && cliRow?.action === "install" ? cliRow.command : null;
   // The prompter's suggested prompt, derived from THIS session (prompt-hint.ts): the last turn, the
   // working tree, the mode. Computed here rather than in Composer because everything it reads is
@@ -800,11 +797,11 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   /* Terminal view draws its own prompter, docked under the transcript even in an empty session. */
   const terminal = view === "terminal" && !peek;
   const install = blocked && isBlocked(availability) ? (
-    <InstallCard availability={availability} onRetry={reprobe}
+    <InstallCard kind={session.agentKind} availability={availability} placement={ready ? "ready" : "dock"}
       onOpenInTerminal={(command) => run(() => prefillTerminal(id, command))}
       offer={cliOffer} job={cliJob ?? null}
       onInstall={() => run(() => runCliAction(session.agentKind, "install"))}
-      onSignIn={() => run(() => startSignIn(session.agentKind, session.spaceId, session.id))}
+      onSignInInTerminal={() => run(() => startSignIn(session.agentKind, session.spaceId, session.id))}
       onDismissJob={() => dismissCliJob(session.agentKind)} />
   ) : null;
   const body = (
