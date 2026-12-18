@@ -26,6 +26,7 @@ import { showLaunchWait } from "./launch-wait";
 import { BROWSER_KEEP_HIDDEN_DEFAULT, WINDOW_UNLOAD_IDLE_DEFAULT, WINDOW_UNLOAD_IDLE_KEY, WINDOWS_OPENED_AT_LAUNCH, DOUBLE_TAP_MODIFIER_DEFAULT, isDoubleTapModifier, isHoldKey, isLinksOpenIn, KEYS_ASSISTANT_DEFAULT, KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, LINKS_OPEN_IN_DEFAULT, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, MEETING_CONSENT_KEY, MEETINGS_OPEN_KEY, meetingConsentAccepted, NOTIFICATIONS_DESKTOP_KEY, POWER_PREVENT_SLEEP_KEY, type LinksOpenIn } from "@realm/contracts";
 import type { BridgeClient } from "./browser-agent-bridge";
 import { loginShellPath, mergePath } from "./login-shell-path";
+import { startupLoginPath } from "./login-path-cache";
 import { startScrollPhaseStream } from "./scroll-phase";
 import { startBackdropState, windowFrames, windowNumber } from "./backdrop-state";
 import { MeetingWatch, meetingWatchPath, startMeetingWatchHelper } from "./meeting-watch";
@@ -2961,11 +2962,20 @@ app.whenReady().then(async () => {
     if (savedIcon) dock?.setIcon(savedIcon);
     // Launched from Finder, the app inherits launchd's minimal PATH — no Homebrew, no agent CLIs, no
     // mac-cli. Adopt the login shell's PATH BEFORE the first spawn: the server child inherits this
-    // env, and every probe/terminal/agent it spawns inherits the server's. Failure (exotic shell,
-    // timeout) degrades to current PATH + /opt/homebrew/bin:/usr/local/bin — see login-shell-path.ts.
-    const login = await loginShellPath();
-    process.env.PATH = mergePath(process.env.PATH, login);
+    // env, and every probe/terminal/agent it spawns inherits the server's. The answer saved at an
+    // earlier launch is used at once and the shell asked again behind it (login-path-cache.ts says
+    // why that is safe); only a launch with nothing saved waits. Failure (exotic shell, timeout)
+    // degrades to current PATH + /opt/homebrew/bin:/usr/local/bin — see login-shell-path.ts.
+    const launchPath = process.env.PATH;
+    const shell = process.env.SHELL || "/bin/zsh";
+    const { login, fresh } = await startupLoginPath({
+      file: join(app.getPath("userData"), "login-shell-path.json"),
+      shell,
+      lookup: () => loginShellPath(shell),
+    });
+    process.env.PATH = mergePath(launchPath, login);
     if (!login && process.platform !== "win32") console.warn("[env] login-shell PATH resolution failed; using fallback:", process.env.PATH);
+    void fresh.then((answer) => { if (answer && answer !== login) process.env.PATH = mergePath(launchPath, answer); });
     const info = await startRealmServer();
     serverInfo = info;
     realmHome = info.home;
