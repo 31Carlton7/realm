@@ -98,7 +98,7 @@ describe("Approval popups", () => {
         <PendingRequest permission={r1} onDecide={() => {}} />
       </StoreContext.Provider>,
     );
-    const front = await within(stack()).findByRole("group", { name: /Which database\?/ });
+    const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Which database\?/ });
     expect(within(stack()).queryByRole("group", { name: /Run a command/ })).toBeNull();
     // A question is opened, not answered from a button.
     expect(within(front).getAllByRole("button").map((b) => b.textContent)).toEqual(["Open"]);
@@ -119,7 +119,7 @@ describe("Approval popups", () => {
   it("opens a sub-agent's question in its lead's Agents tab", async () => {
     // THE MUTANT: Open revealing the sub-agent itself, which has no pane of its own to land on.
     const { store } = await mount({ kid: true, events: { polish: [asks("polish", "q2")], build: [], schema: [] } });
-    const front = await within(stack()).findByRole("group", { name: /Which database\?/ });
+    const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Which database\?/ });
     fireEvent.click(within(front).getByRole("button", { name: "Open" }));
     await waitFor(() => expect(store.getState().agentsShown.lead).toBe("polish"));
   });
