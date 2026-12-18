@@ -8,7 +8,7 @@ import { sessionModelLabel } from "../agents-tab/subagent-state";
 import { mentionQueryAt } from "./MentionPicker";
 import { labelCandidatesFor, mentionOptions, mentionRows, refFor, useMentionAnswers, type MentionRow, type MentionSources } from "./mention-sources";
 import { indexSlashSkills, slashSkillGroups } from "./slash-skills";
-import { filterSlashCommands, slashCallIn, slashQueryAt, type SlashCommand } from "./slash-commands";
+import { filterSlashCommands, slashCallIn, slashLitRow, slashQueryAt, type SlashCommand } from "./slash-commands";
 import { modelIdOn, modelRows } from "./model-catalog";
 import { useDictation, type DictationPort } from "../../voice/use-dictation";
 import { placeDictation } from "../../voice/dictation-draft";
@@ -123,11 +123,11 @@ export function TerminalPrompter({
   const at = Math.min(caret, draft.length);
   const slashToken = useMemo(() => (slashCommands.length > 0 || allSkills.length > 0 ? slashQueryAt(draft, at) : null), [slashCommands.length, allSkills.length, draft, at]);
   const slashMatches = useMemo(() => (slashToken ? filterSlashCommands(slashCommands, slashToken.query) : []), [slashCommands, slashToken]);
-  // The same skills, in the same order, as the Composer's `/` list, after the commands.
+  // The same skills, in the same order, as the Composer's `/` list, ahead of the commands.
   const slashSkillIndex = useMemo(() => indexSlashSkills(allSkills), [allSkills]);
   const slashSkillAnswer = useMemo(() => (slashToken ? slashSkillGroups(slashSkillIndex, slashToken.query) : null), [slashSkillIndex, slashToken]);
   const slashSkills = slashSkillAnswer?.shown ?? NO_SKILLS;
-  // As in the Composer: a `/` list that matched nothing by name opens unlit, so Enter still sends.
+  // As in the Composer: a `/` list that matched nothing by name opens unlit, so Enter still sends (`slashLitRow`).
   const [slashChosen, setSlashChosen] = useState(false);
   const mentionToken = useMemo(() => (mentions || mentionSkills.length > 0 ? mentionQueryAt(draft, at) : null), [mentions, mentionSkills.length, draft, at]);
   const answers = useMentionAnswers(mentions, mentionToken ? mentionToken.query : null);
@@ -150,14 +150,15 @@ export function TerminalPrompter({
     ? { kind: "model", token: "model", lines: models.map((r) => ({ key: r.id, name: r.label, detail: r.selected ? "in use" : canSwitchAgent ? r.agentLabel : "" })), pick: (i) => pickModel(i) }
     : slashToken && slashMatches.length + slashSkills.length > 0 && dismissed !== `slash:${slashToken.start}`
       ? { kind: "slash", token: `slash:${slashToken.start}`, lines: [
-          ...slashMatches.map((c) => ({ key: c.id, name: `/${c.id}`, detail: c.hint })),
           ...slashSkills.map((k) => ({ key: `skill:${k.id}`, name: `@${k.id}`, detail: k.enabled ? k.description : `off in this space, picking turns it on · ${k.description}` })),
-        ], pick: (i) => (i < slashMatches.length ? pickSlash(slashMatches[i]!) : pickSlashSkill(slashSkills[i - slashMatches.length]!)) }
+          ...slashMatches.map((c) => ({ key: c.id, name: `/${c.id}`, detail: c.hint })),
+        ], pick: (i) => (i < slashSkills.length ? pickSlashSkill(slashSkills[i]!) : pickSlash(slashMatches[i - slashSkills.length]!)) }
       : mentionToken && mentionMatches.length > 0 && dismissed !== `mention:${mentionToken.start}`
         ? { kind: "mention", token: `mention:${mentionToken.start}`, lines: mentionMatches.map((r) => ({ key: r.key, name: `@${r.name}`, detail: r.detail })), pick: (i) => pickMention(mentionMatches[i]!) }
         : null;
-  const lit = !list || list.kind !== "slash" || slashMatches.length > 0 || slashSkillAnswer?.named === true || slashChosen;
-  const cur = !list ? 0 : lit ? Math.min(active, list.lines.length - 1) : -1;
+  const cur = !list ? 0 : list.kind === "slash" && slashToken && !slashChosen
+    ? slashLitRow(slashMatches, slashToken.query, slashSkills.length, slashSkillAnswer?.named === true)
+    : Math.min(active, list.lines.length - 1);
   const listToken = list?.token ?? null;
   // A list that opens or changes what it lists starts on its first row.
   useEffect(() => { setActive(0); setSlashChosen(false); }, [listToken, list?.lines.length, draft]);
@@ -313,7 +314,7 @@ export function TerminalPrompter({
       </label>
       {list && (
         <ul id={listId} className="tp-list" role="listbox" data-kind={list.kind}
-          aria-label={list.kind === "slash" ? (slashSkills.length > 0 ? "Commands and skills" : "Commands") : list.kind === "mention" ? "Mentions" : "Models"}>
+          aria-label={list.kind === "slash" ? (slashSkills.length > 0 ? "Skills and commands" : "Commands") : list.kind === "mention" ? "Mentions" : "Models"}>
           {list.lines.slice(first, first + LIST_ROWS).map((line, j) => {
             const i = first + j;
             return (

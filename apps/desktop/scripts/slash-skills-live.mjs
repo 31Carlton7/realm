@@ -1,5 +1,5 @@
 /**
- * Live check: typing `/` in the prompter lists the skills this space can see, under the commands (#1123).
+ * Live check: typing `/` in the prompter lists the skills this space can see, over the commands (#1123).
  *
  *   pnpm build && node apps/desktop/scripts/slash-skills-live.mjs
  *
@@ -8,11 +8,11 @@
  * the scripted agent standing in for Claude (a session Realm hands skills to, and nothing reaches a
  * real engine). Every skill is made up. It checks, in the real window:
  *
- *   1. A bare `/` shows the commands, then the skills on in this space, then the rest by source.
+ *   1. A bare `/` shows the skills on in this space, then the rest by source, then the commands.
  *   2. Typing narrows the skills by name, by description, and by a name with letters skipped.
  *   3. Enter on a skill that is off puts `@<id> ` in the draft and turns it on for the space, as the
  *      server reports it; the draft's token is drawn as a skill chip.
- *   4. The arrows reach a skill past the commands, and Escape closes the list.
+ *   4. The arrows reach a command past the skills, and Escape closes the list.
  *
  *   5. A word that matches a skill only by its description opens the list unlit, so Enter sends it.
  *
@@ -148,9 +148,10 @@ try {
   await type("/");
   const bare = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "the / list with skills");
   log("bare", bare);
-  check("the list is named for both kinds", bare.label === "Commands and skills", bare.label);
-  check("commands lead, then the skills on here, then the rest by source",
-    bare.heads.join("|") === "Commands|On in this space|Claude skills|Codex skills|Project skills", bare.heads);
+  check("the list is named for both kinds", bare.label === "Skills and commands", bare.label);
+  check("the skills on here lead, then the rest by source, then the commands",
+    bare.heads.join("|") === "On in this space|Claude skills|Codex skills|Project skills|Commands", bare.heads);
+  check("a bare / lights the first skill", bare.active === `slash-skill-${bare.skills[0].id}`, bare.active);
   check("the built-in commands are still there", bare.commands.includes("/export") && bare.commands.includes("/plan"), bare.commands);
   check("skills on in this space come first", bare.skills.slice(0, 2).map((s) => s.id).join(",") === "kite-diagrams,ledger-tidy" && !bare.skills[0].off, bare.skills.slice(0, 2));
   check("skills off in this space are listed, and say so", bare.skills.filter((s) => s.off).length === 5
@@ -159,13 +160,6 @@ try {
     await page.eval(`(() => { document.documentElement.dataset.mode = ${JSON.stringify(mode)}; return true; })()`);
     await sleep(300);
     await shot(`${mode}-bare.png`);
-  }
-  // The skills sit past the commands: scroll the list to them for the second pair of pictures.
-  await page.eval(`(() => { document.querySelector('#slash-list .slash-skill-group')?.scrollIntoView({ block: "start" }); return true; })()`);
-  for (const mode of ["dark", "light"]) {
-    await page.eval(`(() => { document.documentElement.dataset.mode = ${JSON.stringify(mode)}; return true; })()`);
-    await sleep(300);
-    await shot(`${mode}-skills.png`);
   }
 
   // ── 2. Filtering ──────────────────────────────────────────────────────────────────────────
@@ -206,12 +200,12 @@ try {
   const chip = await until(() => page.eval(`[...document.querySelectorAll('.ch-mention')].map((n) => n.textContent).join("|") || null`), 10_000, "the skill chip").catch(() => null);
   check("the draft draws it as a skill chip", chip?.includes("claude.harbor-plans"), chip);
 
-  // ── 4. Arrows past the commands, and Escape ───────────────────────────────────────────────
+  // ── 4. Arrows past the skills, and Escape ─────────────────────────────────────────────────
   await type("/");
   const before = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "the / list again");
-  for (let i = 0; i < before.commands.length; i++) await key("ArrowDown", "ArrowDown", 40);
+  for (let i = 0; i < before.skills.length; i++) await key("ArrowDown", "ArrowDown", 40);
   const arrowed = await list();
-  check("the arrows walk from the commands into the skills", arrowed.active === `slash-skill-${arrowed.skills[0].id}`, arrowed.active);
+  check("the arrows walk from the skills into the commands", arrowed.active === `slash-${arrowed.commands[0].slice(1)}`, arrowed.active);
   await key("Escape", "Escape", 27);
   await sleep(200);
   check("Escape closes the list and leaves the draft", (await list()) === null && (await page.eval(`__live.input().value`)) === "/");

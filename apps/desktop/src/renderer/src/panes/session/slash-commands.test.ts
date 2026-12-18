@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterSlashCommands, slashCallIn, slashQueryAt, type SlashCommand } from "./slash-commands";
+import { filterSlashCommands, slashCallIn, slashLitRow, slashQueryAt, type SlashCommand } from "./slash-commands";
 import { exportFileName, exportSessionMarkdown } from "./export-session";
 import { emptyTranscript, type Block, type Transcript } from "./transcript-model";
 
@@ -167,5 +167,19 @@ describe("exportFileName", () => {
   });
   it("clips a runaway title instead of writing a 400-character filename", () => {
     expect(exportFileName("a".repeat(300), NOW).length).toBeLessThan(80);
+  });
+});
+
+describe("slashLitRow", () => {
+  const commands = [cmd("plan", "Plan"), cmd("export", "Export")];
+  it("lights a command named in full over the skills drawn above it", () => {
+    expect(slashLitRow(commands, "export", 3, true)).toBe(4);
+    expect(slashLitRow(commands, "EXPORT", 3, false)).toBe(4);
+  });
+  it("lights the first skill when one matched by name, else the first command, else nothing", () => {
+    expect(slashLitRow(commands, "", 3, true)).toBe(0);
+    expect(slashLitRow(commands, "e", 3, false)).toBe(3);
+    expect(slashLitRow([], "compact", 2, false)).toBe(-1);
+    expect(slashLitRow(commands, "", 0, true)).toBe(0);
   });
 });
