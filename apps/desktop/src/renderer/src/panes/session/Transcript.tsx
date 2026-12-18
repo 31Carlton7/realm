@@ -1,5 +1,5 @@
 import { Icon, TeammateIcon } from "@realm/ui";
-import { Fragment, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LINK_SERVICE_META, MAC_SKILL_ID, chipRuns, type ChipRun, moveFailedSentence, movedSentence, mediaCandidatesIn, teammateWords, type MentionRef, type SessionMode, type Teammate, type SessionStatus, type AskAnswers, type Asker, type Checkpoint, type TurnChanges, type DelegationGroup } from "@realm/contracts";
 import { AccessLine } from "./AccessLine";
 import { DesignEditLines } from "./DesignEditLines";
@@ -303,7 +303,7 @@ function UserAttachments({ attachments }: { attachments: readonly { path: string
  * strip that appeared, changed and disappeared as the sentence completed would be worse than one
  * that waits for the full stop.
  */
-function AssistantMessage({ text, streaming, enter, cwd, actions, onPath, sources = NO_SOURCES, fileLinks }: {
+const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter, cwd, actions, onPath, sources = NO_SOURCES, fileLinks }: {
   text: string; streaming: boolean; enter: boolean; cwd: string | null;
   /** The checkout, for the files this message names — handed over only once it has finished, for
    *  the media strip's reason: half a path is a different path. */
@@ -331,6 +331,14 @@ function AssistantMessage({ text, streaming, enter, cwd, actions, onPath, source
       {!streaming && sources.length > 0 && <MessageSources sources={sources} />}
     </div>
   );
+}, (a, b) => a.text === b.text && a.streaming === b.streaming && a.enter === b.enter && a.cwd === b.cwd
+  && a.actions === b.actions && a.onPath === b.onPath && a.fileLinks === b.fileLinks
+  // A settled message's sources are found again on every frame of the transcript, as a new array of
+  // the same pages: the memo would never hold if it compared them by identity.
+  && sameSources(a.sources ?? NO_SOURCES, b.sources ?? NO_SOURCES));
+
+function sameSources(a: readonly Source[], b: readonly Source[]): boolean {
+  return a === b || (a.length === b.length && a.every((s, i) => s.url === b[i]!.url));
 }
 
 const NO_TEAMMATES: readonly Teammate[] = [];
@@ -595,6 +603,12 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const settled = !busy && !landing;
   // Per message, not per transcript: a turn's fetches belong to the answer they were made for, and
   // one list at the bottom would credit the newest message with everything ever read.
+  /* The caller's path handler is usually an inline arrow, new each render; a settled message holds a
+     stable one that reads the newest, so its memo is not broken by every frame of another message. */
+  const onPathRef = useRef(onPath);
+  onPathRef.current = onPath;
+  const stablePath = useCallback((path: string, at: HTMLElement) => onPathRef.current?.(path, at), []);
+  const messagePath = onPath ? stablePath : undefined;
   const sourcesByKey = useMemo(() => {
     const out = new Map<string, Source[]>();
     for (let i = start; i < transcript.blocks.length; i++) {
@@ -1040,7 +1054,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             case "assistant": {
               if (settled && key === lastAssistantKey && collectedReport && b.text.trim() === collectedReport.trim()) return null;
               const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} enter={enter} cwd={cwd}
-                actions={key === lastAssistantKey && !footerKey ? answerActions() : null} onPath={onPath} fileLinks={fileLinks}
+                actions={key === lastAssistantKey && !footerKey ? answerActions() : null} onPath={messagePath} fileLinks={fileLinks}
                 sources={sourcesByKey.get(key)} />;
               return report && settled && key === lastAssistantKey
                 ? <ReportFold key={key} id={report.id} text={b.text} failed={report.failed} className="msg-report">{message}</ReportFold>
