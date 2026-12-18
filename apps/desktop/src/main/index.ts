@@ -26,7 +26,7 @@ import { showLaunchWait } from "./launch-wait";
 import { BROWSER_KEEP_HIDDEN_DEFAULT, RESOURCES_ADAPTIVE_DEFAULT, RESOURCES_ADAPTIVE_KEY, WINDOW_UNLOAD_IDLE_DEFAULT, WINDOW_UNLOAD_IDLE_KEY, WINDOWS_OPENED_AT_LAUNCH, DOUBLE_TAP_MODIFIER_DEFAULT, isDoubleTapModifier, isHoldKey, isLinksOpenIn, KEYS_ASSISTANT_DEFAULT, KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, LINKS_OPEN_IN_DEFAULT, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, MEETING_CONSENT_KEY, MEETINGS_OPEN_KEY, meetingConsentAccepted, NOTIFICATIONS_DESKTOP_KEY, POWER_PREVENT_SLEEP_KEY, type LinksOpenIn } from "@realm/contracts";
 import type { BridgeClient } from "./browser-agent-bridge";
 import { loginShellPath, mergePath } from "./login-shell-path";
-import { startupLoginPath } from "./login-path-cache";
+import { refreshedPath, startupLoginPath } from "./login-path-cache";
 import { readSwapLevel, swapBrowserSweep, swapWindowIdleMs, type SwapLevel } from "./swap-pressure";
 import { startScrollPhaseStream } from "./scroll-phase";
 import { startBackdropState, windowFrames, windowNumber } from "./backdrop-state";
@@ -2991,7 +2991,9 @@ app.whenReady().then(async () => {
     });
     process.env.PATH = mergePath(launchPath, login);
     if (!login && process.platform !== "win32") console.warn("[env] login-shell PATH resolution failed; using fallback:", process.env.PATH);
-    void fresh.then((answer) => { if (answer && answer !== login) process.env.PATH = mergePath(launchPath, answer); });
+    void fresh.then((answer) => {
+      if (answer && answer !== login) process.env.PATH = refreshedPath({ current: process.env.PATH, launch: launchPath, saved: login, fresh: answer });
+    });
     const info = await startRealmServer();
     serverInfo = info;
     realmHome = info.home;

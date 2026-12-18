@@ -1,5 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { pathDelimiter } from "@realm/contracts";
+import { mergePath } from "./login-shell-path";
 
 /**
  * The login shell's PATH, kept from one launch to the next, so a launch does not wait on the shell.
@@ -57,4 +59,17 @@ export async function startupLoginPath(o: {
   const saved = readSavedLoginPath(o.file, o.shell);
   if (saved) return { login: saved, source: "saved", fresh: asked };
   return { login: await asked, source: "shell", fresh: asked };
+}
+
+/**
+ * The PATH once the shell's fresh answer is in: built on the PATH main has NOW, so a dir added since
+ * launch stays. The saved answer's dirs that the fresh one dropped go, unless the launch PATH had them.
+ */
+export function refreshedPath(o: { current: string | undefined; launch: string | undefined; saved: string | null; fresh: string; platform?: string }): string {
+  const sep = pathDelimiter(o.platform ?? process.platform);
+  const split = (p: string | null | undefined) => new Set((p ?? "").split(sep).filter(Boolean));
+  const [launch, fresh] = [split(o.launch), split(o.fresh)];
+  const stale = [...split(o.saved)].filter((d) => !fresh.has(d) && !launch.has(d));
+  const kept = (o.current ?? "").split(sep).filter((d) => d && !stale.includes(d)).join(sep);
+  return mergePath(kept, o.fresh, o.platform);
 }
