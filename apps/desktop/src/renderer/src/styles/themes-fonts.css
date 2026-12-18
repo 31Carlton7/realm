@@ -129,20 +129,18 @@
 .usage-card-head .seg { margin-left: auto; }
 
 /* ── The activity calendar (ActivityCalendar.tsx) ────────────────────────
-   A year of days, weeks across and weekdays down. 12px cells on a 14px pitch: small enough that 53
-   weeks fit a settings pane at its usual width, large enough to stay a pointer target. It scrolls
-   horizontally rather than shrinking, because a cell below ~10px stops being distinguishable from
-   its neighbour and the graph turns into a texture.
+   A year of days, weeks across and weekdays down. 12px cells on a 14px pitch, large enough to stay
+   a pointer target. A card narrower than the year shows the newest weeks that fit rather than
+   shrinking the cells or scrolling, because a cell below ~10px stops being distinguishable from its
+   neighbour and the graph turns into a texture.
 
    The four levels step the ACCENT's opacity rather than walking a hue. This is a sequential scale of
    one quantity, and a rainbow across it would read as four categories; it also keeps the whole graph
    inside the accent's role as a condiment for state and progress. Level 0 is a well, not a tint, so
    an unused day reads as absence rather than as a very small amount. */
-/* No bar, like the app's other horizontal strips: at 12px per cell a scrollbar under this would be
-   as tall as a row of the graph itself and would read as an eighth weekday. Two-finger scroll reaches
-   the whole year, and the year is also summarised in words in the card's own subtitle, so nothing
-   here is only reachable by dragging. */
-.cal-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: none; }
+/* Never scrolls: ActivityCalendar measures this box and draws only the weeks that fit. The clip
+   covers a frame drawn before that measurement lands. The whole year stays in the card's subtitle. */
+.cal-scroll { overflow: hidden; padding-bottom: 2px; }
 .cal { display: inline-flex; flex-direction: column; gap: 4px; min-width: min-content; }
 /* Reserves the label row's height and gives the absolutely-placed names something to sit in. The
    left inset matches the weekday gutter below it, so a month name lines up with its own first week. */
@@ -151,7 +149,7 @@
 .cal-body { display: flex; gap: 6px; }
 .cal-weekdays { display: flex; flex-direction: column; gap: 2px; width: 24px; flex: none; }
 .cal-weekday { height: 12px; font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--ink-3); }
-/* `flex: none` and `table-layout: fixed` together are what make the graph SCROLL instead of squash.
+/* `flex: none` and `table-layout: fixed` together are what keep a cell at 12px instead of squashed.
    A table is a shrinkable flex item and its auto layout will happily divide 53 columns across
    whatever width it is given: measured at 10–11px per cell in a settings pane, against a rule that
    still said 12. That is the failure a stylesheet read cannot see, and the reason
