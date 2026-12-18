@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import type { ReactElement } from "react";
@@ -6,7 +9,6 @@ import { SpaceIcon } from "./SpaceIcon";
 import { ShellGlyph } from "./ShellGlyph";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, iconAsset } from "../state/store.test-fakes";
-import { HUGEICONS_PRO_SOLID, hasHugeiconsPro } from "../../../../../../packages/ui/src/hugeicons-pack";
 
 const picture = iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,iVBORw0KGgo=" });
 const store = createAppStore(fakeApi());
@@ -17,7 +19,7 @@ const draw = (el: ReactElement) => render(<StoreContext.Provider value={store}>{
 const drawn = (el: ReactElement) => [...draw(el).querySelectorAll("path, circle")]
   .map((p) => [p.getAttribute("d"), p.getAttribute("fill"), p.getAttribute("stroke")]);
 /** Without the Pro token the solid map holds the outline glyphs, so "solid differs" is only checkable with it. */
-const solidInstalled = hasHugeiconsPro(HUGEICONS_PRO_SOLID);
+const solidInstalled = existsSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../../packages/ui/node_modules/@hugeicons-pro/core-solid-rounded/package.json"));
 
 describe("SpaceIcon", () => {
   it("draws a tile's glyph from the solid map", () => {
