@@ -513,19 +513,12 @@ export class SessionEventsStore {
     }
     return out;
   }
+  /** Each session's newest plan as progress, read off its `plan_seq`: one indexed row per session. */
   latestPlanProgress(sessionIds: readonly string[]): Map<string, DelegatedProgress> {
     const progress = new Map<string, DelegatedProgress>();
     if (sessionIds.length === 0) return progress;
-    const payload = payloadSql("call.payload_json");
-    const rows = this.db.prepare(`WITH ids(id) AS (SELECT value FROM json_each(?))
-      SELECT ev.* FROM ids JOIN session_events ev ON ev.seq = max(
-        COALESCE((SELECT seq FROM session_events WHERE session_id = ids.id AND type = 'plan' ORDER BY seq DESC LIMIT 1), 0),
-        COALESCE((SELECT call.seq FROM session_events call LEFT JOIN event_tool_names tn ON tn.seq = call.seq
-          WHERE call.session_id = ids.id AND call.type = 'tool_call'
-            AND COALESCE(tn.tool, json_extract(${payload}, '$.name')) = 'TodoWrite'
-            AND json_extract(${payload}, '$.parentToolUseId') IS NULL
-          ORDER BY call.seq DESC LIMIT 1), 0)
-      )`).all(JSON.stringify(sessionIds)) as EventRow[];
+    const rows = this.db.prepare(`SELECT ev.* FROM sessions s JOIN session_events ev ON ev.seq = s.plan_seq
+      WHERE s.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(sessionIds)) as EventRow[];
     for (const row of rows) {
       const event = SessionEventSchema.safeParse({ type: row.type, ts: row.ts, payload: parsePayload(row.payload_json) });
       const plan = event.success ? planProgressOf(event.data, row.seq) : undefined;
