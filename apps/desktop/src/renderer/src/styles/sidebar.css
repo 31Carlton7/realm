@@ -466,9 +466,10 @@ input.sb-space-name { flex: 1; }
    row's content rather than the row's own background, so selection stays a cut both ways: a row
    turning active loses the layer with no fade and no second fill on its own, and one that stops being
    active gets the layer fresh, at rest. Session switching adds nothing to wait for. */
-.item:not([data-active])::before { content: ""; position: absolute; inset: 0; z-index: var(--z-local-background); pointer-events: none;
-  border-radius: inherit; corner-shape: inherit; background: var(--fill-2); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.item:not([data-active]):hover::before { opacity: 1; }
+.item:not([data-active])::before, .sb-subagent-row:not([aria-current="true"])::before { content: ""; position: absolute; inset: 0;
+  z-index: var(--z-local-background); pointer-events: none; border-radius: inherit; corner-shape: inherit; background: var(--fill-2);
+  opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+.item:not([data-active]):hover::before, .sb-subagent-row:not([aria-current="true"]):hover::before { opacity: 1; }
 /* Active (Plan 9 W3 — BUI SidebarNav): a fill one step past hover and ink text, nothing else —
    the 2px accent tick and the 550 weight bump are gone (BUI actives never outline or embolden).
    The fills stay translucent (--rl-hover/--rl-active), the W1 vibrancy carve-out: BUI's opaque
@@ -582,10 +583,6 @@ input.sb-space-name { flex: 1; }
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); text-align: left;
   position: relative; isolation: isolate;
 }
-/* A sub-agent row lights as every sidebar row does, and its current one is the selected row's fill. */
-.sb-subagent-row:not([aria-current="true"])::before { content: ""; position: absolute; inset: 0; z-index: var(--z-local-background); pointer-events: none;
-  border-radius: inherit; corner-shape: inherit; background: var(--fill-2); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.sb-subagent-row:not([aria-current="true"]):hover::before { opacity: 1; }
 .sb-subagent-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
 .sb-subagent-status { color: var(--ink-3);
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
