@@ -282,6 +282,7 @@ async function main() {
   ok("every click actually reached the page", (await pageWc.executeJavaScript("window.__hits || 0")) === TARGETS.length);
 
   /* ---- the ring and the frame, on one more act ---- */
+  const tPrevAct = Date.now(); // the dwell runs from the act before the switch, so it is timed from here
   const again = await clickRef(await refFor(TARGETS[0].id));
   const point = { y: Number(/at \(-?\d+(?:\.\d+)?,\s*(-?\d+(?:\.\d+)?)\)/.exec(String(again.detail))[1]) };
   await sleep(600);
@@ -302,10 +303,9 @@ async function main() {
      still up, and the next act reuses them. They take the new accent on that act, inside the
      watchdog's window, rather than keeping the old one until they idle out. */
   host.setAccent(SWITCHED);
-  const t0 = Date.now();
   await clickRef(await refFor(TARGETS[0].id));
+  const elapsed = Date.now() - tPrevAct; // from just before the previous act to the end of this one: an upper bound on the gap
   await sleep(300);
-  const elapsed = Date.now() - t0;
   const old = await accentMask(pageWc);
   const switched = await accentMask(pageWc, isSwitched);
   const frameOld = old.box(300, 0, 600, 3).n + old.box(300, VIEW.height - 3, 600, VIEW.height).n;

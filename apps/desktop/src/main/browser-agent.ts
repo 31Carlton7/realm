@@ -2149,16 +2149,20 @@ function markScript(o: { accent: string; who: CursorIdentity; ring: string; poin
       /* Removed and re-added around a reflow so a second click in the same burst replays the press
          rather than sitting on a finished animation. */
       var glyph = mark.querySelector("svg");
-      /* The colours are set on every act, not only when the mark is made: a cursor that outlives a
-         theme switch takes the new accent on its next act. Only the colours, so its position and
-         fade carry on. */
-      glyph.setAttribute("stroke", ${j(o.who.colour)});
-      var namePill = mark.querySelector("[" + A + "=\\"${MARK_CURSOR}-label\\"]");
-      if (namePill) namePill.style.background = ${j(o.who.colour)};
       mark.removeAttribute("data-press");
       void mark.offsetWidth;
       glyph.style.animationIterationCount = String(${o.press?.kind === "click" ? Math.max(1, o.press.count) : 1});
       mark.setAttribute("data-press", ${j(o.press?.kind ?? "click")});
+    }
+    /* The cursor's colours are set on every act, with or without a point: type and key acts have
+       none but keep the cursor alive, and a cursor that outlives a theme switch takes the new accent
+       on its next act. Only the colours, so its position carries on. */
+    var live = cursorOf(KEY);
+    if (live) {
+      var liveGlyph = live.querySelector("svg");
+      if (liveGlyph) liveGlyph.setAttribute("stroke", ${j(o.who.colour)});
+      var livePill = live.querySelector("[" + A + "=\\"${MARK_CURSOR}-label\\"]");
+      if (livePill) livePill.style.background = ${j(o.who.colour)};
     }
     var frame = sel(${j(MARK_FRAME)});
     if (!frame) {
@@ -2167,8 +2171,9 @@ function markScript(o: { accent: string; who: CursorIdentity; ring: string; poin
       frame.appendChild(make(${j(MARK_FRAME)} + "-label", ${j(labelCss)}));
       R.appendChild(frame);
     }
-    /* Recoloured on every act for the same reason as the cursor, and the same way: whole cssText
-       would also put the frame's opacity back to 1 mid-fade. */
+    /* Recoloured on every act for the same reason as the cursor, and the same way: single
+       properties, because the frame's other inline styles (its geometry, from the act that made it)
+       are not this act's to rewrite. */
     frame.style.boxShadow = ${j(frameShadow)};
     var glow = frame.querySelector("u"), frameLabel = frame.querySelector("[" + A + "=\\"${MARK_FRAME}-label\\"]");
     if (glow) glow.style.boxShadow = ${j(glowShadow)};

@@ -1682,9 +1682,9 @@ describe("two sessions' cursors on one page, run as the page runs them", () => {
   const claude2 = cursorIdentity({ sessionId: "s-claude-2", agentKind: "claude" }, { slot: 2, nth: 2 }, DEFAULT_AGENT_ACCENT);
 
   /** Mark one act for `who` and run the script it sends in this jsdom page. */
-  async function actAs(who: ReturnType<typeof cursorIdentity>, accent = DEFAULT_AGENT_ACCENT): Promise<void> {
+  async function actAs(who: ReturnType<typeof cursorIdentity>, accent = DEFAULT_AGENT_ACCENT, action: BrowserAction = click): Promise<void> {
     const { send, calls } = fakeSend({ quads: QUAD });
-    await markAct(send, click, accent, who);
+    await markAct(send, action, accent, who);
     const evals = calls.filter((c) => c.method === "Runtime.evaluate");
     window.eval(String(evals[evals.length - 1]!.params.expression));
   }
@@ -1764,16 +1764,18 @@ describe("two sessions' cursors on one page, run as the page runs them", () => {
     expect(isOne(mark(`${MARK_FRAME}-label`).style.background)).toBe(true);
   });
 
-  /* Only the colours change: re-assigning whole cssText would put the frame back to opacity 1,
-     cancelling a fade under way. */
-  it("leaves a running fade alone while it recolours", async () => {
-    await actAs(claude);
-    const frame = document.querySelector<HTMLElement>(`[${HIGHLIGHT_ATTR}="${MARK_FRAME}"]`)!;
-    frame.style.transition = "opacity 160ms linear";
-    frame.style.opacity = "0.4";
-    await actAs(cursorIdentity({ sessionId: "c0", agentKind: "claude" }, { slot: 0, nth: 1 }, "#4078f2"), "#4078f2");
-    expect(frame.style.opacity).toBe("0.4");
-    expect(frame.style.transition).toBe("opacity 160ms linear");
+  /* type and key acts carry no point but keep the cursor alive: the recolour must not live inside
+     the point-only block. */
+  it("recolours the cursor on an act with no point, such as typing", async () => {
+    const rose = "#c4a7e7", one = "#4078f2";
+    await actAs(cursorIdentity({ sessionId: "c0", agentKind: "claude" }, { slot: 0, nth: 1 }, one), one);
+    const id = cursorIdentity({ sessionId: "c0", agentKind: "claude" }, { slot: 0, nth: 1 }, rose);
+    await actAs(id, rose, { kind: "type", ref: 42, text: "ok", method: "keys", submit: false });
+    expect(cursors()).toEqual(["c0"]);
+    expect(document.querySelector(`[data-actor="c0"] svg`)!.getAttribute("stroke")).toBe(rose);
+    const pill = document.querySelector<HTMLElement>(`[${HIGHLIGHT_ATTR}="${MARK_CURSOR}-label"]`)!;
+    const asRgb = (hex: string) => { const n = document.createElement("i"); n.style.color = hex; return n.style.color; };
+    expect(pill.style.background).toContain(asRgb(rose));
   });
 
   it("the picker's sweep forgets who was driving, so the next act's frame names only its own session", async () => {

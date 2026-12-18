@@ -1507,11 +1507,14 @@ ipcMain.handle("browser:cancel-annotate", (_e, id: string) => { agentHost.cancel
 
 /** The renderer's theme accent, for the marks main draws INSIDE a driven page (Plan 25 W1) and on
  *  Realm's own window. Not per browser id: it is one value for the app — one theme — and one agent
- *  host serves every window. Only a window with panes may set it: the hidden quick-chat panel pushes
- *  its unbooted default after the windows do (`page-accent.ts`). */
+ *  host serves every window. Only a window with panes may set it: the quick-chat panel's store does not
+ *  follow settings or theme changes, so its theme is only as fresh as its last show, and `pinDark`
+ *  flips its face to dark whenever the meeting assistant shows (`page-accent.ts`). */
 registerPageAccent({
   on: (channel, fn) => ipcMain.on(channel, fn),
   fromWindow: (sender) => senderPane(sender as WebContents) !== null,
+  // The same accent for Realm's own marks: one theme, one colour for "an agent is doing this",
+  // whether the thing being driven is a page or the app around it.
   hosts: [agentHost, appDriveHost],
 });
 

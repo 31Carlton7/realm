@@ -3,9 +3,10 @@
  * cursor and frame, and the annotated screenshot's ref boxes) and on Realm's own window.
  *
  * One value for the app, because the theme is app-wide, and taken only from a window that holds
- * panes. The hidden quick-chat panel runs the same preload and its own `ThemeBridge`, but its store
- * does not boot until it is shown, so it pushes the default theme's accent at launch and again on
- * every light/dark flip, after the windows have pushed theirs, and main drew in default blue.
+ * panes. The hidden quick-chat panel has no panes, yet it runs the same preload and its own
+ * `ThemeBridge`, and a booted panel still pushes. Its store does not follow `settings.changed` or
+ * `themes.changed`, so its theme is only as fresh as its last show, and `pinDark` flips its face to
+ * dark whenever the meeting assistant shows. Only `fromWindow` keeps those pushes out.
  */
 export interface AccentHost { setAccent(accent: string): void }
 

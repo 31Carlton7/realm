@@ -26,7 +26,6 @@ import { join } from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
-import { openSideTool } from "./lib/side-tools.mjs";
 
 const out = process.env.LIVE_OUT_DIR;
 if (!out) throw new Error("Set LIVE_OUT_DIR to a directory for the captures.");
@@ -37,7 +36,7 @@ const html = `<!doctype html>
 <title>Fieldnote</title>
 <style>body{margin:0;font:16px/1.5 system-ui;color:#18181b;background:#fbfaf8}nav{display:flex;gap:28px;align-items:center;padding:20px 32px;font-size:14px}nav b{margin-right:auto;font-size:16px}main{padding:40px 32px}h1{font:700 44px/1.08 system-ui;letter-spacing:-.03em;margin:0 0 16px;max-width:560px}p{color:#52525b;max-width:520px;margin:0 0 24px}button{background:#2f6bdf;color:white;border:0;border-radius:6px;padding:12px 20px;font:600 15px/20px system-ui}</style>
 <nav><b>Fieldnote</b><span>Product</span><span>Pricing</span><span>Docs</span></nav>
-<main><h1 id="head">Notes that keep up with the field.</h1><p>Capture interviews, photos and sketches anywhere. Fieldnote sorts them while you work.</p><button id="trial">Start trial</button></main>
+<main><h1 id="head">Notes that keep up with the field.</h1><p>Capture interviews, photos and sketches anywhere. Fieldnote sorts them while you work.</p><button id="trial">Start trial</button><p><input id="note" aria-label="Note" placeholder="Jot something" style="font:16px system-ui;padding:8px 10px;width:260px"></p></main>
 `;
 const server = createServer((request, response) => {
   if (request.url !== "/") { response.writeHead(404).end(); return; }
@@ -61,7 +60,7 @@ const LOOK = {
 };
 
 /** The scripted agent's verbs: each message names a Realm tool and ends with its arguments. */
-const FAKE_SCRIPT = Object.entries({ Open: "realm-browser__browser_open", Show: "realm-workspace__pane_show", Act: "realm-browser__browser_act", Shot: "realm-browser__browser_screenshot" })
+const FAKE_SCRIPT = Object.entries({ Open: "realm-browser__browser_open", Show: "realm-workspace__pane_show", Act: "realm-browser__browser_act", Shot: "realm-browser__browser_screenshot", Snap: "realm-browser__browser_snapshot" })
   .map(([verb, tool]) => ({ on: `${verb} {`, emit: [{ kind: "call", tool, input: {}, argsFromMessage: true }, { kind: "text", text: "Done." }] }));
 
 /** `until` waits on each try, and an eval into a page mid-navigation can stay unanswered; give up on it after 5 s. */
@@ -193,7 +192,6 @@ try {
   const RGB_JS = `(v) => { if (!v) return null; const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     c.fillStyle = "#000"; c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)]; }`;
   const hex = (rgb) => rgb ? "#" + rgb.map((n) => n.toString(16).padStart(2, "0")).join("") : null;
-  const near = (a, b) => !!a && !!b && a.every((n, i) => Math.abs(n - b[i]) <= 2);
   const windowAccent = async () => hex(await page.eval(`(${RGB_JS})(getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())`));
   const COLOUR = /(?:rgba?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/i;
   const marks = async () => {
@@ -215,7 +213,6 @@ try {
   const allAre = (m, accent) => ["stroke", "frame", "glow", "label"].every((k) => m[k] === accent) && (m.pill === null || m.pill === accent);
   const scroll = { kind: "scroll", deltaY: 120 };
   const idle = () => sleep(2200); // past AGENT_CURSOR.idleMs and the fade, so the next act draws fresh marks
-  const shootGuest = (name) => shoot(name);
   const checks = {};
 
   // 1. Launch: the first act after launch and the look's reload, before any theme change.
@@ -224,7 +221,7 @@ try {
     const accent = await windowAccent(), m = await marks();
     checks.launch = { window: accent, drawn: m.stroke };
     row("launch: the first act draws in the window's accent (One light), not a default blue", allAre(m, accent), { window: accent, marks: m, held: await liveLog() });
-    await shootGuest("light-one-agent-launch");
+    await shoot("light-one-agent-launch");
   }
 
   // 2. A light-to-dark switch mid-run, with no reload and no space switch between the flip and the act.
@@ -248,15 +245,37 @@ try {
     const rose = await windowAccent(), log = await liveLog();
     checks.switchLight = light.stroke;
     checks.switchReused = { window: rose, drawn: switched.stroke, frame: switched.frame, reused: switched.cursorProbe === "light", ms: sinceFirst };
-    row("mid-run switch: the cursor and frame still up from the light act take Rosé Pine on the next act", allAre(switched, rose),
+    row("mid-run switch: the cursor and frame still up from the light act take Rosé Pine on the next act", allAre(switched, rose) && switched.cursorProbe === "light",
       { light, switched, window: rose, reusedCursor: switched.cursorProbe === "light", msFromFirstAct: sinceFirst, pushesAfterFlip: log.acc.slice(sendersBefore) });
-    await shootGuest("dark-rosepine-agent-switch");
+    await shoot("dark-rosepine-agent-switch");
     await idle();
     await agent("Act", { browserId, action: scroll });
     const fresh = await marks();
     checks.switchFresh = { window: rose, drawn: fresh.stroke };
     row("mid-run switch: a fresh act after the marks idle out is in Rosé Pine (the accent main holds)", allAre(fresh, rose), { window: rose, marks: fresh });
-    await shootGuest("dark-rosepine-agent-after-switch");
+    await shoot("dark-rosepine-agent-after-switch");
+  }
+
+  // 2b. Typing keeps the cursor alive without a point: click a field in light, flip to dark, then type
+  // into it, and read the I-beam. Only the recolour outside the point block gets it to the new accent.
+  await idle();
+  await call("settings.set", { key: "ui.theme", value: "light" });
+  await until(() => page.eval(`document.documentElement.dataset.mode === "light"`), 10_000, "light again");
+  await sleep(300);
+  {
+    const fieldRef = /\[ref=(\d+)\] textbox/.exec((await agent("Snap", { browserId })).content)?.[1];
+    await agent("Act", { browserId, action: { kind: "click", ref: Number(fieldRef) } });
+    const clicked = await marks(), lightAccent = await windowAccent();
+    await browser.eval(`document.querySelector("[data-realm-agent-highlight=cursor]")?.setAttribute("data-live-probe", "light"), true`);
+    await call("settings.set", { key: "ui.theme", value: "dark" });
+    await until(() => page.eval(`document.documentElement.dataset.mode === "dark" && document.documentElement.dataset.theme === "rosepine"`), 10_000, "dark rosepine again");
+    const rose = await windowAccent();
+    await agent("Act", { browserId, action: { kind: "type", ref: Number(fieldRef), text: "ok" } });
+    const typed = await marks();
+    checks.typing = { light: clicked.stroke, window: rose, stroke: typed.stroke, pill: typed.pill };
+    row("typing after a switch: the I-beam still up from the click takes Rosé Pine on a type act, which has no point",
+      !!fieldRef && clicked.stroke === lightAccent && typed.cursorProbe === "light" && typed.stroke === rose && typed.pill === rose,
+      { fieldRef, lightAccent, clicked, typed, window: rose });
   }
   const film = join(out, `${tag}-frames`);
   mkdirSync(film, { recursive: true });
@@ -298,7 +317,7 @@ try {
     const cat = await windowAccent(), m = await marks();
     checks.catppuccin = { window: cat, drawn: m.stroke };
     row("Catppuccin: the next act is in Catppuccin's accent", allAre(m, cat), { window: cat, marks: m });
-    await shootGuest("dark-catppuccin-agent");
+    await shoot("dark-catppuccin-agent");
   }
 
   // 5. Reload: act as soon as the reloaded window has its preload, before it has booted.
@@ -314,7 +333,7 @@ try {
     const pushes = (await liveLog()).acc.slice(before);
     checks.reload = { window: cat, drawn: early.stroke };
     row("reload: an act while the window reloads stays in Catppuccin; the window pushes only once booted", allAre(early, cat), { window: cat, marks: early, pushes });
-    await shootGuest("dark-catppuccin-agent-reload");
+    await shoot("dark-catppuccin-agent-reload");
   }
 
   // 6. A second window: a second space first, so one is open in no window.
