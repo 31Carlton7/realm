@@ -116,6 +116,8 @@ const STORE = `(() => { const el = document.querySelector('.app'); const k = Obj
 const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (.*?Mac(?:Book)?(?: Pro| Air)?)/, "MacBook Pro")
     .replace(/\\/Users\\/[^/\\s]+/g, "/Users/ada").replace(/\\/home\\/[^/\\s]+/g, "/Users/ada").replace(/\\/var\\/folders\\/[^\\s"]+/g, "/Users/ada/.local/bin/claude");
+  // The hero greeting can name the person (the Mac account's first name).
+  for (const em of document.querySelectorAll(".hero-greeting em")) em.textContent = "Ada";
   return true; })()`);
 
 const paintGround = () => ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
@@ -184,6 +186,16 @@ async function openSession(id) {
   await sleep(1200);
 }
 
+/**
+ * The transcript's sign-in error, as the server writes it: `{ message, failure, fix }`. The default is
+ * what `authFix("claude", "signed_out")` returned before the login command followed the CLI Realm runs; LIVE_AUTH_ERROR gives the
+ * build's own, so an after shot shows what its server writes.
+ */
+const AUTH_ERROR = process.env.LIVE_AUTH_ERROR ? JSON.parse(process.env.LIVE_AUTH_ERROR) : {
+  message: "Claude is not signed in. Uses your `claude` login — run `claude auth login` if sessions fail to authenticate.", failure: "auth",
+  fix: { title: "Claude is not signed in", hint: "Uses your `claude` login — run `claude auth login` if sessions fail to authenticate.", command: "claude auth login" },
+};
+
 /** A short exchange, applied as the server would send it, so the session is docked without a turn. */
 async function seedTranscript(id, withAuthError) {
   const now = Date.now();
@@ -192,8 +204,7 @@ async function seedTranscript(id, withAuthError) {
     { type: "assistant_text", ts: now - 55_000, payload: { messageId: "m1", text: "Realm is a local-first Mac workspace for running coding agents. Spaces hold sessions, files and connections side by side." } },
     ...(withAuthError ? [
       { type: "user_message", ts: now - 20_000, payload: { text: "Now list the open issues.", attachments: [] } },
-      { type: "error", ts: now - 18_000, payload: { message: "Claude is not signed in. Uses your `claude` login — run `claude auth login` if sessions fail to authenticate.", failure: "auth",
-        fix: { title: "Claude is not signed in", hint: "Uses your `claude` login — run `claude auth login` if sessions fail to authenticate.", command: "claude auth login" } } },
+      { type: "error", ts: now - 18_000, payload: AUTH_ERROR },
     ] : []),
   ];
   await ev(`(() => { const s = ${STORE}.getState(); ${JSON.stringify(events)}.forEach((event, i) => s.applySessionEvent({ sessionId: ${JSON.stringify(id)}, seq: i + 1, event })); return true; })()`);
