@@ -9,7 +9,13 @@ export const hasColumn = (db: Db, table: string, column: string): boolean =>
 
 export function openDatabase(path: string): Db {
   const db = new DatabaseSync(path);
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+  // WAL with `synchronous = NORMAL` stays consistent through a crash; only the last commits before a
+  // power loss can go, and a commit stops waiting on an fsync (FULL made every streamed event pay
+  // one). `journal_size_limit` gives the WAL back to the disk after a checkpoint instead of keeping
+  // its high-water mark (36 MB on a real home). `busy_timeout` makes a second connection, the CLI's
+  // or a script's, wait for a write lock rather than fail at once.
+  db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = ${64 * 1024 * 1024};
+    PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA foreign_keys = ON;`);
   registerPayloadFunction(db);
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   const row = db.prepare("SELECT COALESCE(MAX(version), 0) AS v FROM schema_version").get() as { v: number };
