@@ -1025,7 +1025,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 :is(.subagent-view, .transcript-col) .tool-group-row { width: 100%; max-width: none; margin-left: 0; }
 :is(.subagent-view, .transcript-col) .tool-group-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 :is(.subagent-view, .transcript-col) .tool-group-steps { margin-top: 2px; }
-:is(.subagent-view, .transcript-col) .tool-group-steps > :is(.tool-card, .tool-step > .tool-card) { margin-left: 0; }
+:is(.subagent-view, .transcript-col) :is(.tool-group-steps > .tool-card, .tool-group-steps > .tool-step > .tool-card) { margin-left: 0; }
 :is(.subagent-view, .transcript-col) :is(.tool-status, .tool-ledger-mark) { width: 16px; height: 16px; flex: none; color: var(--ink-3); }
 :is(.subagent-view, .transcript-col) .tool-row-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; flex: none; padding-left: 12px; }
 :is(.subagent-view, .transcript-col) :is(.tool-time, .tool-result-count) {
