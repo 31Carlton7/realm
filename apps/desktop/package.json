@@ -19,6 +19,7 @@
     "dist:win": "node scripts/stage-pack.mjs && node scripts/pack.mjs --win nsis --publish never"
   },
   "dependencies": {
+    "@tanstack/react-virtual": "3.14.10",
     "emojilib": "4.0.3"
   },
   "devDependencies": {
