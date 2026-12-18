@@ -28,6 +28,11 @@ export const SAMPLES_KEPT = 288;
 export const RISE_LOG_BYTES = 256 * 1024 ** 2;
 export const SNAPSHOT_RSS_BYTES = 1024 ** 3;
 export const SNAPSHOT_EVERY_MS = 24 * 3_600_000;
+/** How often the heap is glanced at between samples: a spike of a gigabyte once came and went inside
+ *  one five-minute window, and nothing said what was running when it did. */
+export const HEAP_WATCH_MS = 10_000;
+/** A heap that grows this much between two glances is logged with what was running. */
+export const HEAP_JUMP_BYTES = 200 * 1024 ** 2;
 const SNAPSHOT_SUFFIX = ".heapsnapshot";
 
 /** `footprint` is the physical footprint (`phys_footprint`: resident, compressed and swapped), null
@@ -62,6 +67,9 @@ export class ServerMemory {
   private skipLogged = false;
   /** The newest footprint read, which `status` reports between samples. */
   private footprint: number | null = null;
+  private heapTimer: NodeJS.Timeout | null = null;
+  /** The heap at the last glance (`watchHeap`). */
+  private lastHeap: number | null = null;
 
   constructor(private readonly d: {
     log: (line: string) => void;
@@ -74,6 +82,9 @@ export class ServerMemory {
     usage?: () => NodeJS.MemoryUsage;
     /** This process's physical footprint in bytes, or null where there is no cheap way to read it. */
     footprint?: () => Promise<number | null>;
+    /** What the server has been doing since this was last asked, in words: the RPC methods called and
+     *  any still running, the sessions working. Logged when the heap jumps. */
+    activity?: () => string[];
     now?: () => number;
     writeSnapshot?: (path: string) => void;
     /** Around the write, which blocks the event loop: tells a launcher not to read the silence as a
@@ -89,11 +100,25 @@ export class ServerMemory {
     this.timer = setInterval(tick, SAMPLE_EVERY_MS);
     tick();
     this.timer.unref?.();
+    this.heapTimer = setInterval(() => this.watchHeap(), HEAP_WATCH_MS);
+    this.heapTimer.unref?.();
   }
 
   close(): void {
     if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+    if (this.heapTimer) clearInterval(this.heapTimer);
+    this.timer = this.heapTimer = null;
+  }
+
+  /** One glance at the heap: when it grew `HEAP_JUMP_BYTES` since the last, say so and what was
+   *  running. The activity is asked every glance, so what it names is what ran since the last one. */
+  watchHeap(): void {
+    const heap = (this.d.usage?.() ?? process.memoryUsage()).heapUsed;
+    const doing = this.d.activity?.() ?? [];
+    const before = this.lastHeap;
+    this.lastHeap = heap;
+    if (before === null || heap - before < HEAP_JUMP_BYTES) return;
+    this.d.log(`[server-memory] heap jumped ${gb(heap - before)} to ${gb(heap)} in ${HEAP_WATCH_MS / 1000} s; since the last look: ${doing.length > 0 ? doing.join("; ") : "nothing recorded"}`);
   }
 
   samples(): readonly MemorySample[] {

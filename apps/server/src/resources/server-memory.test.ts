@@ -6,7 +6,7 @@ import { MAINTENANCE_FILE, MaintenanceMarkerSchema, type MaintenanceMarker } fro
 import { BOOT_ID, maintenanceWindow } from "../daemon/state";
 import { LAYA_AUTO_INSTALL_MIN_FREE } from "../laya/service";
 import { gb } from "./words";
-import { RISE_LOG_BYTES, SAMPLES_KEPT, SAMPLE_EVERY_MS, SNAPSHOT_EVERY_MS, SNAPSHOT_RSS_BYTES, ServerMemory, growth, type MemorySample } from "./server-memory";
+import { HEAP_JUMP_BYTES, RISE_LOG_BYTES, SAMPLES_KEPT, SAMPLE_EVERY_MS, SNAPSHOT_EVERY_MS, SNAPSHOT_RSS_BYTES, ServerMemory, growth, type MemorySample } from "./server-memory";
 
 const MB = 1024 ** 2, GB = 1024 ** 3;
 const usage = (rss: number, heapUsed = 50 * MB): NodeJS.MemoryUsage => ({ rss, heapUsed, heapTotal: 80 * MB, external: 4 * MB, arrayBuffers: 2 * MB });
@@ -79,6 +79,22 @@ describe("ServerMemory sampling", () => {
     m.sample(footprint);
     expect(lines.filter((l) => l.includes("rose"))).toEqual([`[server-memory] realm-server footprint rose ${RISE_LOG_BYTES / MB} MB to ${gb(footprint)} in under a minute`]);
     expect(m.status().now.footprint).toBe(footprint);
+  });
+});
+
+describe("the heap watch", () => {
+  it("names what ran since the last glance when the heap jumps, and stays quiet otherwise", () => {
+    let heap = 80 * MB;
+    const lines: string[] = [];
+    let calls = 0;
+    const m = new ServerMemory({ usage: () => usage(100 * MB, heap), log: (l) => lines.push(l), activity: () => [`sessions.events ×${++calls}, slowest 900 ms`] });
+    m.watchHeap();
+    heap += HEAP_JUMP_BYTES - 1;
+    m.watchHeap();
+    expect(lines).toEqual([]);
+    heap += 1.2 * GB;
+    m.watchHeap();
+    expect(lines).toEqual(["[server-memory] heap jumped 1.2 GB to 1.5 GB in 10 s; since the last look: sessions.events ×3, slowest 900 ms"]);
   });
 });
 
