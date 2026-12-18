@@ -19,6 +19,7 @@ import { NO_ARRIVALS, arrivalLength, markArrivals, noteArrival, type Arrivals } 
 import { blockFenceAttrs, parkUiBlock, useUiBlockPortals } from "./rich/ui-block-md";
 import { fileCardFence, useFileCardPortals } from "./rich/file-card-md";
 import { TABLE_TOOLS_HTML, keepTableWords, useTableTools } from "../../components/table-tools";
+import { renderStreaming, type StreamCheckpoint } from "./stream-blocks";
 
 marked.setOptions({ gfm: true, breaks: false });
 /* Fenced code is tokenised here rather than left as plain text (Plan 24 W1). It happens BEFORE
@@ -244,8 +245,11 @@ export function renderMarkdownWithPaths(text: string, cite: readonly string[] = 
  *
  *  §6's entrance is NOT this component's to carry: the rule reaches `.transcript-col`'s direct
  *  children, and the prose has a wrapper above it that owns the mark instead. */
-export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, arrive = false, files }: {
+export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, arrive = false, streaming = false, files }: {
   text: string; className?: string; cite?: readonly string[];
+  /** The text is still arriving: each frame re-renders only its open last block (`stream-blocks.ts`).
+   *  The frame after it stops is a full render, so what stays on screen never depends on the split. */
+  streaming?: boolean;
   /** The session's checkout, for drawing a file the prose names as a link that opens it. Absent — a
    *  read-only mount, a message still streaming — leaves every such name as the agent wrote it. */
   files?: FileLinkContext;
@@ -263,7 +267,14 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
   const withPaths = onPath !== undefined;
   // KaTeX and highlight.js load after boot; when they land, prose rendered without them renders again.
   const libs = useRichLibs();
-  const html = useMemo(() => (withPaths ? renderMarkdownWithPaths(text, cite) : renderMarkdown(text, cite)), [text, cite, withPaths, libs]);
+  const checkpoint = useRef<StreamCheckpoint | null>(null);
+  const html = useMemo(() => {
+    const render = (source: string) => (withPaths ? renderMarkdownWithPaths(source, cite) : renderMarkdown(source, cite));
+    if (!streaming) { checkpoint.current = null; return render(text); }
+    const out = renderStreaming(text, render, `${withPaths}|${libs}|${cite.join(" ")}`, checkpoint.current);
+    checkpoint.current = out.checkpoint;
+    return out.html;
+  }, [text, cite, withPaths, libs, streaming]);
   const body = useRef<HTMLDivElement>(null);
   const media = useMediaPortals(body, html);
   const blocks = useUiBlockPortals(body, html);

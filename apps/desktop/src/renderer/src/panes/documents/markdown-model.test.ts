@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { docSchema, parseMarkdown, serializeMarkdown, splitFrontMatter } from "./markdown-model";
+import { docSchema, parseMarkdown, serializeMarkdown } from "./markdown-model";
+import { splitFrontMatter } from "./split-front-matter";
 
 const canonicalize = (md: string) => serializeMarkdown(parseMarkdown(md));
 const rt = canonicalize;
