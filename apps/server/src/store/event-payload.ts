@@ -22,10 +22,12 @@ const CODEC_DEFLATE_RAW = 1;
 
 export type StoredPayload = string | Uint8Array;
 
-/** The value to write to `payload_json` for this JSON text. */
-export function encodePayload(json: string): StoredPayload {
+/** The value to write to `payload_json` for this JSON text. `minBytes` is lower for a row that is
+ *  cold and rarely read again (`EventRetention`'s trimmed payloads), where size matters more than
+ *  decode time. */
+export function encodePayload(json: string, minBytes = COMPRESS_MIN_BYTES): StoredPayload {
   const raw = Buffer.from(json, "utf8");
-  if (raw.length < COMPRESS_MIN_BYTES) return json;
+  if (raw.length < minBytes) return json;
   const packed = deflateRawSync(raw);
   const out = Buffer.allocUnsafe(packed.length + 1);
   out[0] = CODEC_DEFLATE_RAW;

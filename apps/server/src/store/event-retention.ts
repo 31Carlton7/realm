@@ -4,8 +4,8 @@ import type { Db } from "../db/database";
 import { decodePayload, encodePayload } from "./event-payload";
 
 /** A string longer than `TRIM_OVER` characters keeps its first `TRIM_HEAD` and last `TRIM_TAIL`.
- *  What is kept, plus the note, stays above `COMPRESS_MIN_BYTES`, so a trimmed payload is still a
- *  BLOB and its `event_tool_names` row still matches. */
+ *  What is kept, plus the note, stays above `TRIMMED_COMPRESS_MIN_BYTES`, so a trimmed payload is
+ *  still a BLOB and its `event_tool_names` row still matches. */
 export const TRIM_OVER = 2048;
 export const TRIM_HEAD = 1024;
 export const TRIM_TAIL = 512;
@@ -16,6 +16,11 @@ export const RECLAIM_MIN_BYTES = DB_COMPACT_MIN_MB * 1024 * 1024;
 const RECLAIM_DISK_FACTOR = 2;
 
 const RETENTION_BATCH_EVENTS = 200;
+
+/** A trimmed payload is compressed from this size, below the live `COMPRESS_MIN_BYTES`: it is in a
+ *  session nobody has touched for weeks, so it is seldom decoded, and stored as text a trimmed row
+ *  would take more room than the compressed row it replaced. */
+export const TRIMMED_COMPRESS_MIN_BYTES = 512;
 
 /** The ExitPlanMode card shows the plan in full, so its input is never cut. */
 const UNTRIMMED_TOOLS = new Set(["ExitPlanMode"]);
@@ -163,7 +168,7 @@ export class EventRetention {
         try { payload = JSON.parse(decodePayload(r.payload_json)); } catch { continue; }
         const cut = trimPayload(r.type, payload);
         if (cut === null) continue;
-        const stored = encodePayload(JSON.stringify(cut));
+        const stored = encodePayload(JSON.stringify(cut), TRIMMED_COMPRESS_MIN_BYTES);
         if (Number(put.run(stored, r.seq, r.payload_json).changes) === 0) continue;
         if (r.type === "tool_call" && typeof stored !== "string") name.run(r.seq, String((cut as { name: unknown }).name));
         out.trimmed++;
