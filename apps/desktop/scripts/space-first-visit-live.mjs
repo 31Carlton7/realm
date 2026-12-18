@@ -95,7 +95,7 @@ const seen = () => ev(`(() => { const s = ${STORE}.getState();
   const vis = (sel) => [...document.querySelectorAll(sel)].some((e) => e.checkVisibility() && e.getBoundingClientRect().width > 0);
   return { activeSpaceId: s.activeSpaceId, pageOverlay: s.pageOverlay, shown,
     sidebarHead: document.querySelector("#app-sidebar .sb-space-head")?.getAttribute("aria-label") ?? null,
-    spacePageVisible: vis(".space-page-pane"), emptyPaneVisible: vis(".pane-placeholder") }; })()`);
+    spacePageVisible: vis(".space-page-pane"), emptyPaneVisible: vis(".view-main .panel .empty-state, .pane-placeholder") }; })()`);
 
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
