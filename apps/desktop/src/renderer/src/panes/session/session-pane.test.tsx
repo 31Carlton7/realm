@@ -852,6 +852,58 @@ describe("the prompter's / commands", () => {
     type("/");
     expect(rows()).not.toContain("/diff");
   });
+
+  async function mountSkills(skills: ReturnType<typeof skillRow>[]) {
+    const api = fakeApi({ sessions: [session("se1", "s1", { status: "idle", agentKind: "claude" })], skills: { s1: skills } });
+    const store = createAppStore(api); await store.getState().boot();
+    store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } } });
+    render(<StoreContext.Provider value={store}><SessionPane item={item("i9", "s1", { kind: "session", refId: "se1", title: "s" })} visible /></StoreContext.Provider>);
+    await waitFor(() => expect(api.calls).toContain("listSkills:s1"));
+    return { api, store };
+  }
+  const lit = () => box().getAttribute("aria-activedescendant");
+
+  it("leads with the skills on a bare /, lights the first, and steps on into the commands under them", async () => {
+    // The list is capped at about 290px. With the ten commands first, a bare `/` showed no skill at
+    // all, while the placeholder says "/ for skills".
+    await mountSkills([skillRow("deploy"), skillRow("notes")]);
+    type("/");
+    expect(screen.getByRole("listbox", { name: "Skills and commands" })).toBeInTheDocument();
+    expect(rows().slice(0, 3)).toEqual(["deploy", "notes", "/build"]);
+    expect(lit()).toBe("slash-skill-deploy");
+    fireEvent.keyDown(box(), { key: "ArrowDown" });
+    fireEvent.keyDown(box(), { key: "ArrowDown" });
+    expect(lit()).toBe("slash-build");
+    expect(screen.getByRole("option", { selected: true })).toHaveAttribute("id", "slash-build");
+    fireEvent.keyDown(box(), { key: "ArrowUp" });
+    expect(lit()).toBe("slash-skill-notes");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(box()).toHaveValue("@notes ");
+  });
+
+  it("still runs a command its name is typed in full, past a skill that matches it too", async () => {
+    const { api } = await mountSkills([skillRow("export-notes")]);
+    const saveText = vi.fn().mockResolvedValue("/tmp/out.md");
+    vi.stubGlobal("window", Object.assign(window, { realm: { ...(window as never as { realm?: object }).realm, saveText } }));
+    try {
+      type("/export");
+      expect(rows()).toEqual(["export-notes", "/export"]);
+      expect(lit()).toBe("slash-export");
+      fireEvent.keyDown(box(), { key: "Enter" });
+      await waitFor(() => expect(saveText).toHaveBeenCalledTimes(1));
+      expect(api.sent).toEqual([]);
+      expect(box()).toHaveValue("");
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("ends the skills with the line about the rest, ahead of the commands", async () => {
+    await mountSkills(Array.from({ length: 42 }, (_, i) => skillRow(`skill-${String(i).padStart(2, "0")}`)));
+    type("/");
+    expect(screen.getByRole("listbox", { name: /^Skills and commands, 2 more skills not shown/ })).toBeInTheDocument();
+    const more = document.querySelector(".slash-skill-more")!;
+    expect(more.previousElementSibling).toHaveClass("slash-skill-group");
+    expect(more.nextElementSibling).toHaveAttribute("aria-label", "Commands");
+  });
 });
 
 describe("what changed (the pill over the prompter)", () => {
