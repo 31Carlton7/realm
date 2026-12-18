@@ -18,12 +18,7 @@ const COPIED_MS = 1600;
  * block has no terminal of its own to type into.
  */
 export function CommandCopy({ command, action }: { command: string; action?: ReactNode }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), COPIED_MS);
-    return () => clearTimeout(t);
-  }, [copied]);
+  const [copied, copy] = useCopied();
   return (
     <div className="install-cmd">
       <code>{command}</code>
@@ -31,11 +26,22 @@ export function CommandCopy({ command, action }: { command: string; action?: Rea
           changes — a tick is a change of state, not a change of control. */}
       <button className="tool-copy" aria-label="Copy command" title={copied ? "Copied" : "Copy"}
         data-copied={copied || undefined}
-        onClick={() => { void navigator.clipboard?.writeText(command); setCopied(true); }}>
+        onClick={() => copy(command)}>
         <Icon name="copy" size={12} className="copy-icon" />
         <Icon name="check" size={12} className="copied-icon" />
       </button>
       {action}
     </div>
   );
+}
+
+/** Copies text and holds `copied` true for the copy beat. */
+export function useCopied(): [boolean, (text: string) => void] {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return [copied, (text) => { void navigator.clipboard?.writeText(text); setCopied(true); }];
 }

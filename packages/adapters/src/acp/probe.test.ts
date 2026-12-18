@@ -69,6 +69,22 @@ describe("fetchAcpModels", () => {
   });
 });
 
+describe("fetchAcpCatalog on a server that cannot start", () => {
+  const FAKE = fileURLToPath(new URL("./fixtures/fake-acp-agent.mjs", import.meta.url));
+  const opts = (env: Record<string, string> = {}) => ({ bin: process.execPath, args: [FAKE], cwd: process.cwd(), env });
+
+  it("answers with the exit code of a child that exits before it answers initialize", async () => {
+    expect(await fetchAcpCatalog({ bin: process.execPath, args: ["-e", "process.exit(1)"], cwd: process.cwd() })).toEqual({ acpExitCode: 1 });
+    expect(await fetchAcpModels({ bin: process.execPath, args: ["-e", "process.exit(1)"], cwd: process.cwd() })).toBeNull();
+  });
+
+  it("answers null, with no exit code, for a timeout, a failed session/new or a missing binary", async () => {
+    expect(await fetchAcpCatalog({ ...opts({ FAKE_ACP_MUTE_SESSION_NEW: "1" }), timeoutMs: 500 })).toBeNull();
+    expect(await fetchAcpCatalog(opts({ FAKE_ACP_STARTFAIL: "1" }))).toBeNull();
+    expect(await fetchAcpCatalog({ bin: "/definitely/not/a/binary", args: [], cwd: process.cwd() })).toBeNull();
+  });
+});
+
 describe("what a probe leaves running once it has answered", () => {
   const FAKE = fileURLToPath(new URL("./fixtures/fake-acp-agent.mjs", import.meta.url));
   const dirs: string[] = [];

@@ -1,4 +1,4 @@
-import { AGENT_FAST_MODE, AGENT_META, AGENT_MODELS, AGENT_NOTES, AGENT_SETUP_COMMANDS, DEFAULT_MODEL_LABEL, MODEL_NOTES, SELECTABLE_AGENT_KINDS, canonicalModelKey, fastSupportKey, formatContext, formatPrice, type AgentKind, type ModelInfo } from "@realm/contracts";
+import { AGENT_FAST_MODE, AGENT_META, AGENT_MODELS, AGENT_NOTES, AGENT_SETUP, DEFAULT_MODEL_LABEL, MODEL_NOTES, SELECTABLE_AGENT_KINDS, canonicalModelKey, fastSupportKey, formatContext, formatPrice, type AgentKind, type ModelInfo } from "@realm/contracts";
 import { sessionModelId, sessionModelLabel, type EffortChoice, type EffortOptions } from "@realm/view";
 import { agentAvailability, availabilityNote } from "../../state/agent-availability";
 import type { AgentProbe } from "../../state/store";
@@ -39,7 +39,8 @@ export type ModelRow = {
   agentLabel: string;
   /** "not installed" / "signed out", or null when the CLI is fine (or unprobed). */
   note: string | null;
-  /** The same answer for every harness that offers the model. */
+  /** The same answer for every harness that offers the model, or `NEEDS_SETUP` where it is installed
+   *  but its ACP server cannot start yet. */
   notes: Partial<Record<AgentKind, string | null>>;
   /** Harnesses other than `kind` this session could actually be moved onto to run the model — every
    *  other route while the agent may still switch, none once it may not. These are the row's other
@@ -125,6 +126,9 @@ export function modelRows({ kind, model, agentProbe, canSwitchAgent, handoff = f
   const offered: AgentKind[] = [...SELECTABLE_AGENT_KINDS, ...also.filter((k) => !(SELECTABLE_AGENT_KINDS as readonly AgentKind[]).includes(k))];
   const kinds: AgentKind[] = [kind, ...offered.filter((k) => k !== kind)];
   const noteOf = new Map<AgentKind, string | null>(kinds.map((k) => [k, availabilityNote(agentAvailability(k, agentProbe))]));
+  // Kept off `note`, which the row prints: the strip and the tooltip say it, on the row a person is on.
+  const routeNote = (k: AgentKind): string | null => noteOf.get(k)
+    ?? (AGENT_SETUP[k] && agentProbe.find((p) => p.kind === k)?.acpExitCode !== undefined ? NEEDS_SETUP : null);
   const favorite = new Set(favorites);
 
   // Which id counts as "what this session is running" on its own harness. Null marks the explicit
@@ -167,14 +171,14 @@ export function modelRows({ kind, model, agentProbe, canSwitchAgent, handoff = f
         // name for the very same model.
         existing.harnesses.push(k);
         existing.ids[k] = e.id;
-        existing.notes[k] = noteOf.get(k) ?? null;
+        existing.notes[k] = routeNote(k);
         if (looksLikeId(existing.label) && !looksLikeId(e.label)) existing.label = e.label;
         continue;
       }
       const row: ModelRow = {
         key: e.key, id: e.key, kind: k, harnesses: [k], ids: { [k]: e.id }, modelId: e.id, label: e.label,
         agentLabel: AGENT_META[k].label, note: noteOf.get(k) ?? null,
-        notes: { [k]: noteOf.get(k) ?? null }, alternates: [],
+        notes: { [k]: routeNote(k) }, alternates: [],
         blockedReason: null, selected: false, favorite: favorite.has(e.key),
       };
       byKey.set(e.key, row);
@@ -212,7 +216,7 @@ export function modelRows({ kind, model, agentProbe, canSwitchAgent, handoff = f
       const note = noteOf.get(kind) ?? null;
       rows.unshift({
         key, id: key, kind, harnesses: [kind], ids: { [kind]: null }, modelId: null, label: "Default",
-        agentLabel: AGENT_META[kind].label, note, notes: { [kind]: note }, alternates: [],
+        agentLabel: AGENT_META[kind].label, note, notes: { [kind]: routeNote(kind) }, alternates: [],
         blockedReason: null, selected: true, favorite: favorite.has(key),
       });
     }
@@ -616,21 +620,24 @@ export function fastModeShown(f: FastMode): boolean {
   return !(f.state === "off" && !fastModeUntried(f));
 }
 
+/** A route's note where its CLI is installed but its ACP server exits before it answers, and Realm
+ *  knows the step that fixes it (`AGENT_SETUP`). */
+export const NEEDS_SETUP = "needs setup";
+
 /**
- * What the picker says about the highlighted model, in a fixed two-line strip under the list.
+ * What the picker says about a model on a route, in its row's tooltip and, for a setup step, the strip.
  *
  * - `note` — Realm's own line where it has one (`MODEL_NOTES`), the catalog's first sentence where
  *   it does not, and otherwise what the harness that would run it is for.
+ * - `setup` — the step the route still needs before its ACP server starts, and its command to copy:
+ *   only where the probe found that server exiting (`NEEDS_SETUP`).
  * - `warning` — anything about the route that would surprise someone who picked it: not installed,
- *   signed out, or a structural limit of the harness. It takes the note's place, because it is the
- *   one thing on the line a person must not miss.
- * - `command` — what lifts the route's limits, to copy, where there is one. Only with the limits: a
- *   route that is not installed or signed out has its own card for that.
+ *   signed out, or a structural limit of the harness.
  * - `specs` — context and per-token price where the public catalog quotes them. API LIST prices, so
  *   `billing` (who actually charges for a session on this harness) rides with them.
  */
 export function modelAbout(row: ModelRow, route: AgentKind, info: Record<string, ModelInfo>): {
-  note: string; warning: string | null; specs: string | null; billing: string; command: string | null;
+  note: string; setup: { note: string; command: string } | null; warning: string | null; specs: string | null; billing: string;
 } {
   const catalog = info[row.key] ?? null;
   const harness = AGENT_META[route].label;
@@ -638,15 +645,11 @@ export function modelAbout(row: ModelRow, route: AgentKind, info: Record<string,
   const warning = availability === "not installed" ? `${harness} isn’t installed — picking it shows how to install it.`
     : availability === "signed out" ? `${harness} is signed out — picking it shows how to sign in.`
     : AGENT_NOTES[route].limits;
-  const command = warning === AGENT_NOTES[route].limits ? AGENT_SETUP_COMMANDS[route] ?? null : null;
+  const setup = availability === NEEDS_SETUP ? AGENT_SETUP[route] ?? null : null;
   const note = MODEL_NOTES.get(row.key) ?? catalog?.blurb ?? AGENT_NOTES[route].good;
   const specs = [
     catalog?.context != null ? `${formatContext(catalog.context)} context` : null,
     catalog?.priceIn != null && catalog.priceOut != null ? `${formatPrice(catalog.priceIn)} in · ${formatPrice(catalog.priceOut)} out per Mtok` : null,
   ].filter((s): s is string => s !== null).join(" · ");
-  return { note, warning, specs: specs || null, billing: AGENT_NOTES[route].billing, command };
+  return { note, setup, warning, specs: specs || null, billing: AGENT_NOTES[route].billing };
 }
-
-/** A harness's billing sentence to the end of its first clause — "Bills through your ChatGPT plan or
- *  OpenAI API key." — for a line with room for one statement; the rest belongs to the line's hover. */
-export const billingLead = (billing: string): string => `${billing.split(" — ")[0]!.replace(/\.$/, "")}.`;

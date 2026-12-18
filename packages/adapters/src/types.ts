@@ -180,6 +180,9 @@ export class RestartRequiredError extends Error {
 export type ProbeResult = { kind: AgentKind; available: boolean; version: string | null; loggedIn: boolean | null; reason: string | null; models?: AgentModel[] | null;
   /** The CLI was there but died or hung on the probe (`probeCrashed`), so whether it works is unknown. */
   crashed?: boolean;
+  /** The exit code of an ACP child that exited before it answered `initialize`: the CLI is installed,
+   *  but its ACP server cannot start (Hermes without its ACP add-on). */
+  acpExitCode?: number;
   /** An agent's reasoning levels where they are a session setting (an ACP `thought_level` option), with
    *  the one it starts on. Absent where the agent offers none, or was not asked. */
   efforts?: { id: string; label: string }[]; defaultEffort?: string | null };

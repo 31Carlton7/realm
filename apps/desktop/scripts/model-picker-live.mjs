@@ -77,7 +77,7 @@ async function until(fn, ms, tag) {
 
 /** The stub CLIs. `acp` decides whether the ACP agents are installed (the fake ACP agent) or not;
  *  `claudeCli` makes Claude the fake CLI that speaks the SDK's own protocol, so a session can run. */
-function stubs(dir, { acp, claudeCli = false }) {
+function stubs(dir, { acp, claudeCli = false, hermesExits = false }) {
   fs.mkdirSync(dir, { recursive: true });
   const node = process.execPath;
   const write = (name, body) => { const p = path.join(dir, name); fs.writeFileSync(p, body); fs.chmodSync(p, 0o755); return p; };
@@ -96,10 +96,15 @@ function stubs(dir, { acp, claudeCli = false }) {
   const opencode = acp
     ? write("acp-opencode", `#!/bin/bash\nif [ "$1" = "--version" ]; then echo "1.0.0"; exit 0; fi\nexport FAKE_ACP_CONFIGOPTIONS=1\nexec "${node}" "${fakeAcp}" "$@"\n`)
     : agent;
+  // Hermes without its ACP add-on: installed, and its ACP server exits before it answers — the one
+  // route the picker's setup strip is for.
+  const hermes = hermesExits
+    ? write("hermes", `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "Hermes Agent v0.23.1"; exit 0; fi\necho "The ACP server can't start." >&2\nexit 1\n`)
+    : agent;
   return {
     REALM_CLAUDE_BIN: claude, REALM_CODEX_BIN: codex,
     ...Object.fromEntries(["CURSOR", "GEMINI", "OPENCODE", "COPILOT", "GOOSE", "QWEN", "GROK", "FX", "DEEPSEEK", "OPENHANDS", "HERMES"]
-      .map((k) => [`REALM_${k}_BIN`, k === "OPENCODE" ? opencode : agent])),
+      .map((k) => [`REALM_${k}_BIN`, k === "OPENCODE" ? opencode : k === "HERMES" ? hermes : agent])),
   };
 }
 
@@ -197,12 +202,14 @@ const closePicker = async (c) => {
   await until(() => evalIn(c, `!document.querySelector('.model-picker')`), 3000, "picker closed").catch(() => null);
   await sleep(200);
 };
-/** A real pointer over a row, so the hover is the browser's and not a synthesized React event. */
+/** A real pointer over a row, so the hover is the browser's and not a synthesized React event. It
+ *  moves twice along the row, because the picker lights a row only once the pointer MOVES. */
 const hover = async (c, label) => {
   const b = await evalIn(c, `(() => { const o = [...document.querySelectorAll('.mp-row')].find((r) => r.getAttribute('aria-label') === ${JSON.stringify(label)});
     if (!o) return null; o.scrollIntoView({ block: 'nearest' }); const r = o.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   if (!b) return false;
   await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: b.x, y: b.y });
+  await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: b.x + 4, y: b.y });
   await sleep(120);
   return true;
 };
@@ -301,9 +308,10 @@ const layout = (c) => evalIn(c, `(() => {
   };
 })()`);
 
+/** The setup strip's box and words: a null height where the picker draws no strip. */
 const aboutBox = (c) => evalIn(c, `(() => { const a = document.querySelector('.mp-about'), l = document.querySelector('.mp-list');
-  return { h: Math.round(a.getBoundingClientRect().height), listTop: Math.round(l.getBoundingClientRect().top),
-    note: document.querySelector('.mp-about-note')?.textContent ?? '', specs: document.querySelector('.mp-about-specs')?.textContent ?? '' }; })()`);
+  return { h: a ? Math.round(a.getBoundingClientRect().height) : null, listTop: Math.round(l.getBoundingClientRect().top),
+    note: a?.querySelector('.mp-about-note')?.textContent ?? '', command: a?.querySelector('.install-cmd code')?.textContent ?? '' }; })()`);
 
 /** The foot's card, as drawn: the bolt, the level by name over the model, the reset, and the track. */
 const runCard = (c) => evalIn(c, `(() => {
@@ -393,7 +401,7 @@ const shootBoltTip = async (c, name) => {
 
 /** The owner's Mac: Claude signed in, Codex installed, no ACP agents. A brand-new Claude session. */
 async function owner() {
-  const { c, api, home, sessionId } = await boot(stubs(path.join(scratch, "bin-owner"), { acp: false }), "owner");
+  const { c, api, home, sessionId } = await boot(stubs(path.join(scratch, "bin-owner"), { acp: false, hermesExits: true }), "owner");
   const mine = async () => (await api.call("sessions.listAllFull", { profileId: null })).find((s) => s.id === sessionId);
   const effortIs = (want) => until(async () => ((await mine())?.effort ?? null) === want, 5000, `effort ${want}`).then(() => true, () => false);
   try {
@@ -423,13 +431,15 @@ async function owner() {
 
       // One height, whatever the line says: the rows above it must not move as the highlight does.
       const samples = [];
-      for (const label of ["Claude Fable 5.1", "Claude Haiku 4.5", "GPT-5.6-Terra", "Cursor, Composer, not installed"]) {
+      for (const label of ["Claude Fable 5.1", "Claude Haiku 4.5", "GPT-5.6-Terra", "Cursor, Composer, not installed", "Hermes"]) {
         if (await hover(c, label)) samples.push({ label, ...(await aboutBox(c)) });
       }
       check(`${mode}: the strip keeps one height and the list does not move as the highlight walks`,
-        samples.length >= 3 && new Set(samples.map((s) => s.h)).size === 1 && new Set(samples.map((s) => s.listTop)).size === 1, samples.map(({ label, h, listTop }) => ({ label, h, listTop })));
+        samples.length >= 4 && samples[0].h !== null && new Set(samples.map((s) => s.h)).size === 1 && new Set(samples.map((s) => s.listTop)).size === 1, samples.map(({ label, h, listTop }) => ({ label, h, listTop })));
       if (mode === "dark") {
-        check("the strip names a missing CLI rather than a price", /isn’t installed/.test(samples.find((s) => s.label.startsWith("Cursor"))?.note ?? ""), samples.at(-1));
+        const said = samples.find((s) => s.label === "Hermes");
+        check("the strip says Hermes's setup step and its command, and nothing for a CLI that is not installed",
+          /Install its ACP add-on first/.test(said?.note ?? "") && said?.command === "hermes pm install --extra acp" && samples.filter((s) => s.label !== "Hermes").every((s) => s.note === ""), samples);
         await hover(c, "Claude Fable 5.1");
         await shootPicker(c, "after-dark-hover-fable");
         const tip = await shootBoltTip(c, "after-dark-claude-bolt-tip");

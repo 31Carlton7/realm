@@ -1,17 +1,17 @@
 import { OnboardingAgentMark } from "../../components/OnboardingGlyph";
-import { AGENT_META, accountName, formatContext, type Account, type AgentKind, type AgentSignIn, type ModelInfo } from "@realm/contracts";
+import { AGENT_META, AGENT_SETUP, accountName, formatContext, type Account, type AgentKind, type AgentSignIn, type ModelInfo } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { ScrollFades } from "../../components/ScrollFades";
 import { AccountSignInSteps, signInLive } from "../../components/AccountSignIn";
 import { ListRow } from "../../components/ListRow";
 import { Popover, usePopover } from "../../components/Popover";
 import { useAutoHideScrollbar } from "../../components/use-auto-hide-scrollbar";
-import { CommandCopy } from "../../components/CommandCopy";
+import { CommandCopy, useCopied } from "../../components/CommandCopy";
 import { plainCode, withCode } from "../../components/with-code";
 import {
-  agentRowHint, billingLead, chipLabel, chipTitle, effortCurrent, fastModeHint, fastModeShown, fastModeTitle, fastModeUntried, filterRows, flatten,
-  formatEffort, groupRows, holdRows, isHarnessDefault, modelAbout, modelIdOn, modelLabel, type EffortControl, type FastMode, type ModelRow,
+  NEEDS_SETUP, agentRowHint, chipLabel, chipTitle, effortCurrent, fastModeHint, fastModeShown, fastModeTitle, fastModeUntried, filterRows, flatten,
+  formatEffort, groupRows, holdRows, modelAbout, modelIdOn, modelLabel, type EffortControl, type FastMode, type ModelRow,
 } from "./model-catalog";
 import { prefersReducedMotion } from "../../reduced-motion";
 import { attachFx, levelFx } from "./effort-charge";
@@ -252,6 +252,9 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
      that moves the session to another harness must not re-sort the list under the pointer. */
   const [opened] = useState(() => ({ rows, kind }));
   const held = useMemo(() => holdRows(rows, opened.rows), [rows, opened]);
+  /* The routes whose ACP server needed setup when the picker opened. A probe answers about 30 s after
+     launch, and one landing while the picker is open would otherwise mount the strip under the pointer. */
+  const setupRoutes = useMemo(() => new Set(opened.rows.flatMap((r) => r.harnesses.filter((h) => r.notes[h] === NEEDS_SETUP))), [opened]);
   /** The least height the box keeps from the first pick on. The new model's card can be another size —
    *  more levels, none, no bolt — and the popover hangs from its chip, so a card that changed height
    *  moved everything above it, the row just pressed included. Held, the list takes up the difference:
@@ -308,13 +311,28 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
   const routeOf = (r: ModelRow): AgentKind => (routes[r.id] && r.harnesses.includes(routes[r.id]!) ? routes[r.id]! : r.kind);
   const waysOf = (r: ModelRow): AgentKind[] => (r.alternates.length > 0 ? [r.kind, ...r.alternates] : []);
 
+  /* The pointer takes the highlight only once it MOVES (MentionPicker's rule): Chromium sends a resting
+     pointer mouse events whenever rows move under it, and a row the pointer lit is never scrolled, or a
+     pointer resting in a faded band would walk the highlight down the list a row at a time. */
+  const pointerAt = useRef<{ x: number; y: number } | null>(null);
+  const pointed = useRef<string | null>(null);
+  const pointAt = (r: ModelRow) => (e: ReactMouseEvent) => {
+    const at = pointerAt.current;
+    pointerAt.current = { x: e.screenX, y: e.screenY };
+    if (at === null || (at.x === e.screenX && at.y === e.screenY)) return;
+    pointed.current = r.id;
+    setActiveKey(r.id);
+  };
+
   // The current model in view the moment the list can be measured: centred on the first placement,
-  // then only nudged as the highlight walks past an edge.
+  // then only nudged as the keyboard walks the highlight past an edge.
   const placed = useRef(false);
+  const activeId = activeRow?.id;
   useLayoutEffect(() => {
-    const row = activeRow && document.getElementById(`mp-${activeRow.id}`);
+    const row = activeId && document.getElementById(`mp-${activeId}`);
     const box = list.current;
     if (!row || !box || !pos) return;
+    if (activeId === pointed.current) { placed.current = true; return; }
     if (!placed.current) {
       placed.current = true;
       const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
@@ -322,7 +340,7 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
       return;
     }
     row.scrollIntoView?.({ block: "nearest" });
-  }, [activeRow, pos]);
+  }, [activeId, pos]);
 
   /* The box holds its height from here on (`height`), and the list gets room under its last row for
      the part of the box below it that is about to be replaced — at most the whole of it. */
@@ -352,7 +370,8 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
       setAsking({ row, harness: target });
       return;
     }
-    hold(".mp-foot");
+    hold(asking ? ".mp-switch" : ".mp-foot");
+    if (!switching) { setAsking(null); setSwitchError(null); }
     setRoutes((rs) => ({ ...rs, [row.id]: target }));
     setActiveKey(row.id);
     setTuning(true);
@@ -382,6 +401,7 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
     }
   };
   const move = (by: number) => {
+    pointed.current = null;
     if (!switching) setAsking(null);
     setTuning(false);
     setActiveKey(shown[Math.min(shown.length - 1, Math.max(0, cur + by))]?.id ?? null);
@@ -414,12 +434,13 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
     else if (e.metaKey && e.key >= "1" && e.key <= "9") { e.preventDefault(); pick(shortcuts[Number(e.key) - 1]); }
   };
 
-  const needsSetup = (row: ModelRow, route: AgentKind) => {
-    const availability = row.notes[route];
-    return availability === "not installed" || availability === "signed out" || modelAbout(row, route, info).command !== null;
-  };
   /** Some listed row needs setup, so the strip's room stays for every highlight. */
-  const setupShown = shown.some((r) => needsSetup(r, routeOf(r)));
+  const setupShown = shown.some((r) => setupRoutes.has(routeOf(r)));
+  /* Tab can put the keyboard on the strip's Copy, and a pointer that then lights another row unmounts
+     it: the keys go back to the search rather than to nothing. */
+  useLayoutEffect(() => {
+    if (focusedIn.current && document.activeElement === document.body) search.current?.focus();
+  }, [activeId]);
   const harness = AGENT_META[kind].label;
   const runs = (effort?.levels.length ?? 0) > 0 || !!fast;
   const hasFoot = runs || (overflow?.length ?? 0) > 0 || !!account;
@@ -432,7 +453,7 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
         {/* Focused on open because the picker opens for typing — the command palette's bargain. */}
         <input ref={search} type="text" value={query} placeholder="Search models" aria-label="Search models"
           role="combobox" aria-expanded aria-controls="mp-list" aria-activedescendant={activeRow ? `mp-${activeRow.id}` : undefined}
-          onChange={(e) => { setQuery(e.target.value); setActiveKey(null); setTuning(false); setHeight(null); if (!switching) setAsking(null); }} onKeyDown={onKeyDown} />
+          onChange={(e) => { setQuery(e.target.value); setActiveKey(null); setTuning(false); setHeight(null); pointed.current = null; if (!switching) setAsking(null); }} onKeyDown={onKeyDown} />
         <span className="kbd" aria-hidden="true"><b>⌘M</b></span>
       </div>
       <div ref={wrap} className="mp-list-wrap">
@@ -449,13 +470,14 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
                 const n = shortcuts.indexOf(r);
                 const context = info[r.key]?.context;
                 const about = modelAbout(r, routeOf(r), info);
+                const setup = active && setupRoutes.has(routeOf(r)) ? AGENT_SETUP[routeOf(r)] : undefined;
                 return (
                   <ListRow key={r.id} id={`mp-${r.id}`} role="option" tabIndex={-1} className="mp-row"
                     aria-selected={r.selected}
-                    title={plainCode([about.note, about.warning, about.specs, about.billing].filter(Boolean).join("\n"))}
+                    title={plainCode([about.note, about.setup?.note, about.warning, about.specs, about.billing].filter(Boolean).join("\n"))}
                     aria-label={[g.byHarness ? AGENT_META[r.kind].label : r.label, hint, r.note].filter(Boolean).join(", ")}
                     active={active}
-                    onMouseEnter={() => setActiveKey(r.id)}
+                    onMouseMove={pointAt(r)}
                     // A press keeps the keyboard in the search field, star and routes included: the
                     // picker outlives the click, and the keys it answers next are the field's.
                     onMouseDown={(e) => e.preventDefault()}
@@ -478,6 +500,7 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
                           ))}
                         </span>
                       )}
+                      {setup && <RowCopy command={setup.command} />}
                       {n >= 0 && <kbd className="mp-kbd">⌘{n + 1}</kbd>}
                       {/* On the row under the pointer, and on a starred one — never a column of
                           hollow stars down the whole list. Starring a model is not choosing it. */}
@@ -512,13 +535,13 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
           onCancel={() => { setAsking(null); setSwitchError(null); search.current?.focus(); }}
           onSwitch={() => void confirmSwitch()} />
       ) : <>
-        {/* Price and description ride each row's tooltip; the strip stays only where a pick needs a setup
-                step the person must act on. While any listed row has one, the strip's box stays, empty
-                for the others: hover moves the highlight, and a box that came and went with it would
-                move the rows under the pointer. */}
+        {/* Price and description ride each row's tooltip; the strip is drawn only where a listed route's
+            ACP server cannot start yet. While one is listed, the strip's box stays, empty for the other
+            rows: hover moves the highlight, and a box that came and went with it would move the rows
+            under the pointer. A press keeps the keyboard in the search, as the rows do. */}
         {setupShown && (
-          <div className="mp-about">
-            {activeRow && needsSetup(activeRow, routeOf(activeRow)) && <About row={activeRow} route={routeOf(activeRow)} info={info} />}
+          <div className="mp-about" onMouseDown={(e) => e.preventDefault()}>
+            {activeRow && setupRoutes.has(routeOf(activeRow)) && <SetupStrip route={routeOf(activeRow)} />}
           </div>
         )}
         {hasFoot && (
@@ -537,31 +560,32 @@ function ModelPopover({ kind, name, rows, info, anchorRef, closeRef, onClose, on
 }
 
 /**
- * The highlighted model, in two lines that never change height: what it is for (or the one thing
- * about its route that would surprise someone), then its context and price — the public catalog's
- * API list price, with who actually bills for this harness one hover away. A route whose limits a
- * command lifts shows that command in the price's line instead, to copy.
- *
- * Fixed because the popover grows UPWARD from the chip: a strip that took a line more for one model
- * than the next, or that was there for one and gone for the next, would move every row above it, and
- * the row under the pointer with them. So the picker draws the box, and this fills it.
+ * The step the highlighted route still needs before its ACP server starts, in two lines, and its
+ * command to copy. Fixed in height, because the popover grows UPWARD from the chip: a strip that took
+ * a line more for one row than the next would move every row above it, and the row under the pointer
+ * with them. So the picker draws the box, and this fills it.
  */
-function About({ row, route, info }: { row: ModelRow; route: AgentKind; info: Record<string, ModelInfo> }) {
-  const { note, warning, specs, billing, command } = modelAbout(row, route, info);
-  // Led by the model's name: the strip sits under whichever row the list happens to end on, and it
-  // is about the highlighted one, which may be a screen away.
-  const name = isHarnessDefault(row) ? AGENT_META[route].label : modelLabel({ ...row, kind: route });
+function SetupStrip({ route }: { route: AgentKind }) {
+  const { note, command } = AGENT_SETUP[route]!;
   return (
     <>
-      <p className="mp-about-note" data-tone={warning ? "warning" : undefined} title={plainCode(warning ?? note)}>
-        {warning
-          ? <><Icon name="alert" size={12} />{withCode(warning)}</>
-          : <><span className="mp-about-name">{name}</span>{withCode(note)}</>}
-      </p>
-      {command
-        ? <CommandCopy command={command} />
-        : <p className="mp-about-specs" title={plainCode(billing)}>{withCode(specs ?? billingLead(billing))}</p>}
+      <p className="mp-about-note" data-tone="warning"><Icon name="alert" size={12} />{withCode(note)}</p>
+      <CommandCopy command={command} />
     </>
+  );
+}
+
+/** The setup command's copy on the highlighted row, beside its star: the pointer's way to it. The
+ *  keyboard's is the strip's own Copy, which Tab reaches. */
+function RowCopy({ command }: { command: string }) {
+  const [copied, copy] = useCopied();
+  return (
+    <button type="button" className="tool-copy mp-copy" tabIndex={-1} aria-label="Copy setup command"
+      title={copied ? "Copied" : `Copy ${command}`} data-copied={copied || undefined}
+      onClick={(e) => { e.stopPropagation(); copy(command); }}>
+      <Icon name="copy" size={12} className="copy-icon" />
+      <Icon name="check" size={12} className="copied-icon" />
+    </button>
   );
 }
 

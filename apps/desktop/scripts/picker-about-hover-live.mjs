@@ -4,13 +4,15 @@
  *
  *   pnpm build && node apps/desktop/scripts/picker-about-hover-live.mjs
  *
- * Boots the built app quietly on a scratch home with the scripted agent standing in for Codex and
- * Claude, so nothing is billed. It opens the picker and picks nothing, so no height is held, then
- * brings into view the last row that needs no setup and the first under "Other agents", which on a
- * machine without that agent does. A real pointer goes plain, setup, plain, setup, and after each move
- * the box's top and height, both rows' tops, the highlight and the setup strip are read every frame for
- * 500ms. Then the pointer leaves and ↓ ↑ walk across the same edge, where only the box has to hold.
- * Rows go to results.json and crops of the picker beside it, in LIVE_OUT_DIR / LIVE_OUT.
+ * Boots the built app quietly on a scratch home and HOME with the scripted agent standing in for Codex
+ * and Claude, so nothing is billed. Hermes is pinned to a stub whose ACP server exits before it
+ * answers, the one state that needs setup; Cursor is pinned to a path that does not exist. It opens
+ * the picker and picks nothing, so no height is held, then brings into view the Hermes row and the row
+ * above it. A real pointer goes plain, setup, plain, and after each move the box's top and height,
+ * both rows' tops, the highlight and the setup strip are read every frame for 500ms: the strip is
+ * empty at rest and on the plain row, and says the setup step and its command on Hermes. Then the
+ * pointer leaves and ↓ ↑ walk across the same edge, where only the box has to hold. Rows go to
+ * results.json and crops of the picker beside it, in LIVE_OUT_DIR / LIVE_OUT.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -54,9 +56,22 @@ function rpc(port, token) {
   };
 }
 
+/* A Hermes whose ACP add-on is missing: `--version` answers, `acp` says why on stderr and exits 1, as
+   Hermes 0.23.1 does. Pinned by path, so whichever Hermes the machine has is never run. */
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-picker-about-hover-home-"));
+const hermes = path.join(fakeHome, "hermes");
+fs.writeFileSync(hermes, `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "Hermes Agent v0.23.1"; exit 0; fi
+echo "The ACP server can't start: its protocol packages are missing from this install." >&2
+exit 1
+`, { mode: 0o755 });
+const SETUP_NOTE = "Install its ACP add-on first";
+const SETUP_COMMAND = "hermes pm install --extra acp";
+
 const app = await launchLiveApp({
   name: "picker-about-hover", inspect: true, timeoutMs: 60_000,
-  env: { REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1" },
+  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1", REALM_HERMES_BIN: hermes,
+    REALM_CURSOR_BIN: path.join(fakeHome, "no-cursor-agent") },
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
 });
 const { page, main } = app;
@@ -91,10 +106,10 @@ const emulate = async () => {
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
 };
 
-/** The two rows under test, the first under "Other agents" and the one above it, scrolled into view. */
+/** The two rows under test, Hermes and the one above it, scrolled into view. */
 const choose = () => ev(`(() => {
   const all = [...document.querySelectorAll('.model-picker [role="option"]')];
-  const setup = document.querySelector('.model-picker [role="group"][aria-label="Other agents"] [role="option"]');
+  const setup = all.find((o) => o.getAttribute("aria-label") === "Hermes");
   const plain = all[all.indexOf(setup) - 1];
   if (!setup || !plain) return null;
   const list = document.querySelector(".model-picker .mp-list");
@@ -117,10 +132,11 @@ const frames = (pair) => ev(`new Promise((done) => { const seen = [], start = pe
   requestAnimationFrame(frame); })`);
 
 const mouse = (x, y) => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-/** Onto a row where it is now, clear of the star and the routes at its end. */
-const pointAt = async (id) => {
+/** Onto a row where it is now, clear of the star and the routes at its end. `nudge` moves it along
+ *  the same row, since the picker lights a row only once the pointer MOVES over it. */
+const pointAt = async (id, nudge = 0) => {
   const p = await ev(`(() => { const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect(); return { x: r.x + 60, y: r.y + r.height / 2 }; })()`);
-  await mouse(p.x, p.y);
+  await mouse(p.x + nudge, p.y);
 };
 
 const near = (a, b) => Math.abs(a - b) <= 1;
@@ -167,12 +183,14 @@ try {
       if (!pair) throw new Error("no row under Other agents with one above it");
       await sleep(200);
       await pointAt(pair.plain.id);
+      await pointAt(pair.plain.id, 4);
       await sleep(600);
       const rest = await ev(READ(pair));
       const fit = await ev(`(() => { const card = document.querySelector(".model-picker"), l = card.querySelector(".mp-list").getBoundingClientRect();
         const clear = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.top >= l.top + 20 && r.bottom <= l.bottom - 20; };
         return { cap: parseFloat(card.style.maxHeight), held: card.hasAttribute("data-held"), clear: clear(${JSON.stringify(pair.plain.id)}) && clear(${JSON.stringify(pair.setup.id)}) }; })()`);
-      row(`${mode} rest: both rows in view, room to grow, no height held`, fit.clear && !fit.held && fit.cap >= rest.height + (rest.strip === null ? STRIP : 0) && rest.active === pair.plain.id,
+      row(`${mode} rest: both rows in view, room to grow, no height held, the strip's room kept and empty`,
+        fit.clear && !fit.held && fit.cap >= rest.height && rest.active === pair.plain.id && rest.strip === "",
         { pair, rest, ...fit }, `${pair.plain.label} / ${pair.setup.label}`);
 
       // The same crop for rest and hover, with room above for a box that grows.
@@ -184,7 +202,9 @@ try {
         await pointAt(pair[to].id);
         const d = drift(await frames(pair), rest);
         const holds = near(d.top, 0) && near(d.height, 0) && near(d.plain, 0) && near(d.setup, 0);
-        row(`${mode} hover ${i + 1} (${to}): box, rows and highlight hold`, holds && d.active.length === 1 && d.active[0] === pair[to].id, d, moved(d));
+        const says = d.strip.length === 1 && (to === "plain" ? d.strip[0] === "empty" : d.strip[0].includes(SETUP_NOTE) && d.strip[0].includes(SETUP_COMMAND));
+        row(`${mode} hover ${i + 1} (${to}): box, rows and highlight hold, and the strip says ${to === "plain" ? "nothing" : "the setup step"}`,
+          holds && says && d.active.length === 1 && d.active[0] === pair[to].id, d, moved(d));
         if (i === 0) await shot(`${mode}-hover.png`, clip);
       }
 
@@ -211,4 +231,5 @@ try {
   await shot("failure.png").catch(() => {});
 } finally {
   await app.stop();
+  fs.rmSync(fakeHome, { recursive: true, force: true });
 }
