@@ -1,7 +1,7 @@
 import { activityLevel, dayKey, dayRange, USAGE_CALENDAR_DAYS, type UsageDay } from "@realm/contracts";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useApp } from "../../../state/store";
-import { useDissolve } from "../../../components/ScrollFades";
+import { useMeasuredWidth } from "./Charts";
 
 const DAY_MS = 86_400_000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -129,10 +129,8 @@ const CAPTION: Record<CalendarMode, string> = {
 export function ActivityCalendar() {
   const usageActiveDays = useApp((s) => s.usageActiveDays);
   const run = useApp((s) => s.run);
-  const scroller = useRef<HTMLDivElement>(null);
-  /* The graph opens on this week, so it is the OLDER end that has more past it — the start dissolves,
-     the way the strip of a pane's tabs does where they run on. */
-  useDissolve(scroller, "x");
+  /* Unmeasured (jsdom, or the frame before the first reading) the whole year is drawn. */
+  const [width, scroller] = useMeasuredWidth(Number.POSITIVE_INFINITY, 0);
   const [days, setDays] = useState<UsageDay[] | null>(null);
   // Frozen at mount: the grid's last column is "today", and a clock read on every render would
   // re-lay the whole calendar at midnight under a reader who is looking at it.
@@ -151,28 +149,11 @@ export function ActivityCalendar() {
   }, [usageActiveDays, run, now]);
 
   const weeks = useMemo(() => calendarWeeks(days ?? [], now, mode), [days, now, mode]);
-  /* Opened at the RIGHT end, on this week. A year is wider than the pane, and a graph that started at
-     last September would put the days a reader actually came for — the recent ones — off the far
-     edge behind a scrollbar that is deliberately not drawn. Runs once the rows land, because before
-     that the grid is a year of empty columns whose width is already final but whose content is not. */
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (el && days !== null) el.scrollLeft = el.scrollWidth;
-  }, [days, weeks]);
-  /* …and kept there when the window narrows under it. Opening at the present end was only true of
-     the width it opened at: a year that fitted, narrowed, kept scrollLeft 0 and showed last autumn.
-     Held only while the reader is AT the end — one who scrolled back to March is reading March. */
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    let atEnd = true;
-    const onScroll = () => { atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1; };
-    const ro = new ResizeObserver(() => { if (atEnd) el.scrollLeft = el.scrollWidth; });
-    el.addEventListener("scroll", onScroll, { passive: true });
-    ro.observe(el);
-    return () => { ro.disconnect(); el.removeEventListener("scroll", onScroll); };
-  }, []);
-  const months = useMemo(() => monthLabels(weeks), [weeks]);
+  /* The newest weeks that fit, at full-size cells: a 14px pitch after the 24px weekday gutter and its
+     6px gap, less the grid's 2px edge. The present end is what a reader came for, so the oldest weeks
+     are the ones left out. Levels and cumulative counts still come from the whole year. */
+  const shown = useMemo(() => weeks.slice(-Math.max(1, Math.floor((width - 28) / 14))), [weeks, width]);
+  const months = useMemo(() => monthLabels(shown), [shown]);
   const activeDays = (days ?? []).filter((d) => d.messages > 0).length;
   const messages = (days ?? []).reduce((n, d) => n + d.messages, 0);
   const today = dayKey(now);
@@ -214,7 +195,7 @@ export function ActivityCalendar() {
               <tbody>
                 {[0, 1, 2, 3, 4, 5, 6].map((weekday) => (
                   <tr key={weekday}>
-                    {weeks.map((week, i) => {
+                    {shown.map((week, i) => {
                       const cell = week[weekday];
                       if (!cell) return <td key={i} className="cal-cell" data-empty="" />;
                       const label = cellLabel(cell, mode, week, weeks[0]![0]!.day);

@@ -6568,16 +6568,22 @@ describe("the Connections column in the sidebar", () => {
 describe("the Usage page at a narrow pane", () => {
   /* At a 430px pane the range pills hid "All spaces", the month's figure ran off its card, the chart's
      legend and Where it went's tabs and dollars ran past the card's edge. jsdom has no layout, so the
-     reflow is held here: under the page's 640px container the heads wrap, the figures go two by two
-     and the card pair stacks. The chart's own width is measured (SpendChart). */
+     reflow is held here: whenever the page's own column is short of its 720px measure, the heads
+     wrap, the figures go two by two and the card pair stacks. Keyed to the pane instead, a pane
+     between 640px and the column's full measure kept the wide grid and pushed the page sideways. The
+     chart's own width is measured (SpendChart). */
+  const NARROW = "@container usage (width < 720px)";
+  it("answers to the page's column, a named container on the panel itself", () => {
+    expect(bodiesFor(".sp-usage").join(" ")).toContain("container: usage / inline-size");
+  });
   it("wraps its filter row always, and its card heads only when narrow", () => {
     expect(bodiesFor(".sp-usage .filters").join(" ")).toContain("flex-wrap: wrap");
-    expect(blockAfter("@container (max-width: 640px)")).toMatch(/\.sp-usage \.sp-chead \{[^}]*flex-wrap: wrap/);
+    expect(blockAfter(NARROW)).toMatch(/\.sp-usage \.sp-chead \{[^}]*flex-wrap: wrap/);
     // Wide, a head that may wrap lets Where it went's card shrink to half and wrap its tabs.
     expect(bodiesFor(".sp-usage .sp-chead")[0]).not.toContain("flex-wrap");
   });
-  it("stacks the figures two by two and the card pair into one column under 640px", () => {
-    const narrow = blockAfter("@container (max-width: 640px)");
+  it("stacks the figures two by two and the card pair into one column short of the full column", () => {
+    const narrow = blockAfter(NARROW);
     expect(narrow).toMatch(/\.sp-usage \.sp-stats \{[^}]*grid-template-columns: repeat\(2, 1fr\)/);
     expect(narrow).toMatch(/\.sp-usage \.two \{[^}]*grid-template-columns: 1fr;/);
     // The wide layout is the base rule's, untouched: four figures and two cards side by side.

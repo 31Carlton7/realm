@@ -149,6 +149,26 @@ describe("the Usage panel", () => {
     expect(cursorCell.querySelector(".usage-swatch")?.getAttribute("style")).toContain("--series-3");
   });
 
+  it("still rounds a column's top when Codex is a sliver on it", async () => {
+    // A cent of Codex over ten dollars of Claude is under a pixel, so the Codex segment folds into
+    // Claude's and Claude's becomes the column's top. Picking the top before dropping the sliver
+    // left this column square beside its round neighbours.
+    const sliver = summary();
+    sliver.breakdowns.agent = [
+      { key: "claude", label: "Claude", colorIndex: 0, totals: usageTotals({ costUsd: 10, sessions: 1 }),
+        buckets: [{ costUsd: 0, tokens: 0 }, { costUsd: 0, tokens: 0 }, { costUsd: 10, tokens: 100 }] },
+      { key: "codex", label: "Codex", colorIndex: 1, totals: usageTotals({ costUsd: 0.05, sessions: 1 }),
+        buckets: [{ costUsd: 0, tokens: 0 }, { costUsd: 0, tokens: 0 }, { costUsd: 0.05, tokens: 1 }] },
+    ];
+    await mount({ usageSummary: sliver });
+    const chart = screen.getByRole("img", { name: /Spend by engine over time/ });
+    const bars = [...chart.querySelectorAll(".chart-bar")];
+    expect(bars.map((b) => b.getAttribute("fill"))).toEqual(["var(--claude)"]);
+    const radii = [...bars[0]!.getAttribute("d")!.matchAll(/A([\d.]+),/g)].map((m) => Number(m[1]));
+    expect(radii).toHaveLength(2);
+    expect(radii.every((r) => r > 0)).toBe(true);
+  });
+
   it("switches the single axis between spend and tokens rather than growing a second one", async () => {
     await mount();
     expect(screen.getByRole("heading", { name: "Spend over time" })).toBeInTheDocument();
@@ -174,6 +194,19 @@ describe("the Usage panel", () => {
     expect(stepper).toHaveAttribute("aria-valuenow", "1");
     fireEvent.keyDown(stepper, { key: "Home" });
     expect(stepper.getAttribute("aria-valuetext")).toMatch(/\$4\.00/);
+  });
+
+  it("keeps the tooltip inside the plot when the chart has a single column", async () => {
+    // One bucket (a week grouped by month) has no room left of its column, and the card used to
+    // land past the plot's right edge, pushing the whole page sideways while it was up.
+    const one = summary({ buckets: [day(1)], series: [{ bucket: day(1), totals: usageTotals({ costUsd: 4 }) }] });
+    one.breakdowns.agent = [{ key: "claude", label: "Claude", colorIndex: 0, totals: usageTotals({ costUsd: 4, sessions: 1 }), buckets: [{ costUsd: 4, tokens: 100 }] }];
+    const { container } = await mount({ usageSummary: one });
+    fireEvent.focus(screen.getByRole("slider", { name: /step through buckets/ }));
+    const tip = await waitFor(() => container.querySelector<HTMLElement>(".plot .tipc")!);
+    const plotWidth = Number(container.querySelector(".plot svg")!.getAttribute("width"));
+    expect(parseFloat(tip.style.left)).toBeGreaterThanOrEqual(0);
+    expect(parseFloat(tip.style.left) + 148).toBeLessThanOrEqual(plotWidth);
   });
 
   it("lets the reader group by day, week or month whatever the range defaulted to", async () => {

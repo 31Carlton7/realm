@@ -24,7 +24,7 @@
    under its tab (the owner, 12-05). No seam: the strip above and the head below are both chrome, and
    a hairline between chrome and more chrome is the one design.md refuses. The tabs' own pills say
    where they end. No ground of its own, so it is the session's ground at every slider value; over a
-   wallpaper it takes the panel strip's (main.css, the page wall's rules). */
+   wallpaper it takes the canvas, as the page under it does (main.css, the page wall's rules). */
 .documents-tabs {
   display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 10px; overflow-x: auto;
   flex: 0 0 auto; overflow-y: hidden; scrollbar-width: none;
@@ -56,7 +56,7 @@
 /* The document's own bar: name, saved state, view toggle — one row, replacing a toolbar that said
    "doc" and a status strip that repeated the path and the kind again underneath the editor. Like the
    row of open files it paints nothing, so the two read as one band on the session's ground above the canvas;
-   over a wallpaper both take the panel strip's ground (main.css). */
+   over a wallpaper both take the canvas with the page (main.css). */
 .documents-head {
   display: flex; align-items: center; gap: 8px; flex: 0 0 auto; height: 48px; padding: 0 10px 0 16px;
 }

@@ -339,9 +339,12 @@ Rules:
   sheet's own see-through ground on top of it either: two layers of it composite denser than the one
   under the session, 60% over 60% is 84%. What floats over other content (the terminal dock unpinned
   over the transcript) keeps the canvas, since a clear one would show the words under it.
-  Over a wallpaper the Documents pane's two strips stand on its panel strip's ground instead, so the
-  title row, the open files and the document's bar are one colour and no dot of the wall shows in
-  them (the owner, 12-17).
+  Over a wallpaper the Documents pane's two strips take the canvas the document stands on, which is
+  the session pane's ground, so the open files, the document's bar and the page are one colour and no
+  dot of the wall shows in them (the owner, 12-17). This corrects a first reading that stood them on
+  the panel strip's colour, the title row's: they belong to the page, not the strip above. The active
+  file's pill there is the fill step dark mode uses, since in light mode the canvas it otherwise paints
+  is the row's own colour.
   The viewer's prompter stays solid on that ground, as the quick chat's does: nothing of the window
   shows through a field.
   `session-ground.test.ts` and `session-ground-live.mjs` hold them to it. Where the rest of this section describes
