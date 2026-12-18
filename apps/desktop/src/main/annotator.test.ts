@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { srgbLuminance } from "@realm/contracts";
 import { ANNOTATE_ATTR, ANNOTATE_BINDING, annotatorScript } from "./browser-agent";
 
 /**
@@ -151,5 +152,55 @@ describe("the annotator, in the page", () => {
     arm();
     arm();
     expect(document.querySelectorAll('[role="toolbar"][aria-label="Annotate"]')).toHaveLength(1);
+  });
+});
+
+/* The hover's and the pins' lines hold 3:1 against both sides of them (mark-contrast.ts): the element
+   they are drawn on and the page around it. The badges and Send are text on the accent, and keep it. */
+describe("the annotator's lines against the page", () => {
+  const ROSE = "#c4a7e7";
+  const lum = (hex: string) => srgbLuminance([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
+  const hex = (rgb: string) => "#" + rgb.match(/\d+/g)!.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
+  const ratio = (a: string, b: string) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const RECT = { x: 100, y: 100, left: 100, top: 100, width: 80, height: 30, right: 180, bottom: 130, toJSON: () => ({}) } as DOMRect;
+  /** The element and the page around it, each its own colour; a point inside the element's rect is over both. */
+  function paint(element: string, around: string) {
+    const el = item("a");
+    el.style.backgroundColor = element;
+    page.style.backgroundColor = around;
+    el.getBoundingClientRect = () => RECT;
+    document.elementsFromPoint = (x: number, y: number) =>
+      x >= RECT.left && x < RECT.right && y >= RECT.top && y < RECT.bottom ? [el, page, document.body] : [page, document.body];
+    return el;
+  }
+  const marks = () => {
+    const boxes = [...document.querySelectorAll<HTMLElement>("div")].filter((n) => n.style.borderRadius === "8px");
+    return { hover: boxes[0]!, pin: boxes[1]! };
+  };
+  afterEach(() => { delete (document as { elementsFromPoint?: unknown }).elementsFromPoint; });
+
+  for (const [inside, outside] of [["#ffffff", "#121212"], ["#121212", "#ffffff"]]) {
+    it(`floors the hover and a pin when either side is light: ${inside} inside, ${outside} outside`, () => {
+      new Function(annotatorScript(ROSE, 8))();
+      clickOn(paint(inside!, outside!));
+      const { hover, pin } = marks();
+      for (const line of [hover, pin].map((n) => hex(n.style.borderColor))) {
+        expect(line).not.toBe(ROSE);
+        expect(ratio(line, "#ffffff")).toBeGreaterThanOrEqual(3);
+      }
+    });
+  }
+
+  it("keeps the accent on a dark page, and the badge and Send on the accent everywhere", () => {
+    new Function(annotatorScript(ROSE, 8))();
+    clickOn(paint("#121212", "#181818"));
+    const { hover, pin } = marks();
+    expect([hex(hover.style.borderColor), hex(pin.style.borderColor)]).toEqual([ROSE, ROSE]);
+    new Function("window.__realmAnnotator.stop()")();
+    new Function(annotatorScript(ROSE, 8))();
+    clickOn(paint("#ffffff", "#ffffff"));
+    const badge = marks().pin.firstElementChild as HTMLElement;
+    expect(hex(badge.style.backgroundColor)).toBe(ROSE);
+    expect(hex(button("Send").style.backgroundColor)).toBe(ROSE);
   });
 });
