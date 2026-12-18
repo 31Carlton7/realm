@@ -1,5 +1,6 @@
 import { Icon } from "@realm/ui";
-import { createContext, memo, useContext, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { Fragment, createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
+import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import type { SessionStatus } from "@realm/contracts";
 import { Spinner } from "../../components/Spinner";
 import { useDissolve } from "../../components/ScrollFades";
@@ -12,6 +13,7 @@ import { ChildSessions, delegatedChildIds } from "./DelegatedRuns";
 import { AgentLaunchLine, DelegationLine, DelegationWait, isDelegationLine, isDelegationWait } from "./DelegationLine";
 import { TeammateCallLine } from "./TeammateCallLine";
 import { useElapsed } from "./use-elapsed";
+import { STEP_ESTIMATE, STEP_GAP, STEP_OVERSCAN, STEPS_WINDOW_MIN, offsetIn, scrollParent, useFinding } from "./tool-steps-window";
 import { AppView } from "../app-view/AppView";
 
 type ToolState = "running" | "waiting" | "ok" | "error" | "none";
@@ -37,6 +39,18 @@ const COPIED_MS = 1400;
  *  by the transcript; absent — a card drawn somewhere with no session — the path is said whole. */
 export const ToolCwd = createContext<string | null>(null);
 export const SubagentToolLedger = createContext(false);
+/** Which cards of a long run the reader opened, kept by the run rather than by each card. A drawn
+ *  window of a long run (ToolSteps) unmounts the rows scrolled out of it, and a card's own state would
+ *  forget it was open; this outlives the card. `ids` is every call in the run, so ⌥-click can open or
+ *  close the rows that are not drawn as well as the ones that are. */
+export type ToolOpenMemory = { open: Map<string, boolean>; ids: () => readonly string[] };
+export const ToolOpenMemoryContext = createContext<ToolOpenMemory | null>(null);
+
+/** The tool rows a transcript has drawn, by step key. A row mounts again whenever it scrolls back into
+ *  a long run's window, find draws the whole run, a run folds and opens, or a sub-agent's card comes
+ *  back: each is a return, not an arrival, and plays no entrance. One set for the transcript, so it
+ *  outlives every one of those remounts; a group rendered outside a transcript keeps its own. */
+export const DrawnToolSteps = createContext<Set<string> | null>(null);
 
 /**
  * The file a call read or changed, named the way the turn's edit card and the prose name it: the
@@ -142,8 +156,10 @@ function RawWells({ block }: { block: ToolBlock }) {
  *
  * Returns `next` so the caller's own state moves whether or not the modifier was held.
  */
-function expand(e: ReactMouseEvent<HTMLButtonElement>, next: boolean): boolean {
+function expand(e: ReactMouseEvent<HTMLButtonElement>, next: boolean, memory: ToolOpenMemory | null): boolean {
   if (!e.altKey) return next;
+  // The rows of a long run that are not drawn take the choice too, when they are drawn again.
+  if (memory) for (const id of memory.ids()) memory.open.set(id, next);
   const self = e.currentTarget;
   for (const row of self.closest(".transcript-col")?.querySelectorAll<HTMLButtonElement>(".tool-row") ?? [])
     if (row !== self && (row.getAttribute("aria-expanded") === "true") !== next) row.click();
@@ -216,7 +232,9 @@ function ToolObject({ block, summary, title }: { block: ToolBlock; summary: stri
 }
 
 const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = false, nested, waiting }: ToolCardProps & { waiting: boolean }) {
-  const [open, setOpen] = useState(false);
+  const memory = useContext(ToolOpenMemoryContext);
+  const [open, setOpenState] = useState(() => memory?.open.get(block.toolUseId) ?? false);
+  const setOpen = (next: boolean) => { memory?.open.set(block.toolUseId, next); setOpenState(next); };
   const everOpened = useRef(false);
   everOpened.current ||= open;
   const live = sessionStatus === "running" || sessionStatus === "waiting_permission";
@@ -254,7 +272,7 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
     <div className="tool-card" data-tool-use-id={block.toolUseId}
       data-state={state} data-open={open || undefined} data-enter={enter || undefined}>
       <button className="tool-row" aria-expanded={open} aria-label={`${block.name} tool call`} title={block.name}
-        onClick={(e) => setOpen(expand(e, !open))}>
+        onClick={(e) => setOpen(expand(e, !open, memory))}>
         {/* The lead slot: what KIND of act this was, in the ink of a quiet line; red once it failed. A
             settled call wears no tick: thirty identical ticks carry nothing. Running is the Orbit at
             the row's end, and only a call waiting on the person trades its glyph for the question. */}
@@ -399,11 +417,112 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
           <Icon name="chevronRight" size={14} className="tool-chevron" />
         </span>
       </button>
-      {open && (
-        <div className="tool-group-steps">
-          {steps.map((s) => <ToolCard key={s.key} block={s.block} sessionStatus={sessionStatus} enter={s.enter} nested={s.nested} />)}
-        </div>
-      )}
+      {open && <ToolSteps steps={steps} sessionStatus={sessionStatus} />}
+    </div>
+  );
+}
+
+/** One call of a run. It plays its entrance only when this run has never drawn it before: a long run
+ *  mounts a row again each time it scrolls back into the window, or when find draws the whole run, and
+ *  that is a return. Decided once per mount, so `enter` never changes under the memoized card while it
+ *  animates. */
+function StepCard({ step, sessionStatus, drawn, quiet = false }: { step: ToolStep; sessionStatus: SessionStatus; drawn: Set<string>; quiet?: boolean }) {
+  // `quiet`: find drew the whole run at once to search it, so a row it brings is a return too.
+  const [enter] = useState(() => step.enter && !quiet && !drawn.has(step.key));
+  useEffect(() => { drawn.add(step.key); }, [drawn, step.key]);
+  return <ToolCard block={step.block} sessionStatus={sessionStatus} enter={enter} nested={step.nested} />;
+}
+
+/** A run's calls, under its summary line. A long run (STEPS_WINDOW_MIN) draws only the rows near the
+ *  view; the rest stand as padding of their measured or estimated height, so the scrollbar, the
+ *  follow-the-bottom and the scroll position all see the whole run. */
+function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessionStatus: SessionStatus }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const stepsRef = useRef(steps);
+  stepsRef.current = steps;
+  const memory = useRef<ToolOpenMemory | null>(null);
+  memory.current ??= { open: new Map(), ids: () => stepsRef.current.map((s) => s.block.toolUseId) };
+  const shared = useContext(DrawnToolSteps);
+  const own = useRef<Set<string> | null>(null);
+  const drawn = useRef<Set<string> | null>(null);
+  drawn.current = shared ?? (own.current ??= new Set());
+  const long = steps.length >= STEPS_WINDOW_MIN;
+  const finding = useFinding(listRef, long);
+  return (
+    <ToolOpenMemoryContext.Provider value={memory.current}>
+      {long && !finding
+        ? <StepWindow steps={steps} sessionStatus={sessionStatus} listRef={listRef} drawn={drawn.current} />
+        : (
+          <div className="tool-group-steps" ref={listRef}>
+            {steps.map((s) => <StepCard key={s.key} step={s} sessionStatus={sessionStatus} drawn={drawn.current!} quiet={finding} />)}
+          </div>
+        )}
+    </ToolOpenMemoryContext.Provider>
+  );
+}
+
+/** The drawn window of a long run. Each row is wrapped so it can be measured (a card grows when it
+ *  opens) and so it can say where it stands in the run, since a reader of the list hears only the
+ *  rows that are drawn. */
+function StepWindow({ steps, sessionStatus, listRef, drawn: arrived }: { steps: readonly ToolStep[]; sessionStatus: SessionStatus; listRef: RefObject<HTMLDivElement | null>; drawn: Set<string> }) {
+  /* `undefined` until looked for; `null` when nothing above scrolls, and then every row is drawn. */
+  const [scroller, setScroller] = useState<HTMLElement | null | undefined>(undefined);
+  const [margin, setMargin] = useState(0);
+  const measureMargin = useCallback(() => {
+    const list = listRef.current;
+    if (!list || !scroller) return;
+    const next = offsetIn(list, scroller);
+    setMargin((was) => (Math.abs(was - next) < 1 ? was : next));
+  }, [listRef, scroller]);
+  useLayoutEffect(() => { if (listRef.current) setScroller(scrollParent(listRef.current)); }, [listRef]);
+  // What is above the run moves it: every render here, and any resize of what the scroller holds.
+  useLayoutEffect(measureMargin);
+  useEffect(() => {
+    const content = scroller?.firstElementChild;
+    if (!content) return;
+    const observer = new ResizeObserver(measureMargin);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [scroller, measureMargin]);
+  /* The focused row stays drawn wherever the reader scrolls, so focus is never dropped to the page. */
+  const focused = useRef<number | null>(null);
+  const rangeExtractor = useCallback((range: Range) => {
+    const drawn = defaultRangeExtractor(range);
+    const f = focused.current;
+    if (f === null || f >= range.count || drawn.includes(f)) return drawn;
+    return [...drawn, f].sort((a, b) => a - b);
+  }, []);
+  const getItemKey = useCallback((index: number) => steps[index]?.key ?? index, [steps]);
+  const virtual = useVirtualizer({
+    count: steps.length, getScrollElement: () => scroller ?? null, estimateSize: () => STEP_ESTIMATE,
+    overscan: STEP_OVERSCAN, gap: STEP_GAP, scrollMargin: margin, getItemKey, rangeExtractor,
+  });
+  const rows = scroller === null ? null : virtual.getVirtualItems();
+  const first = rows?.[0], last = rows?.[rows.length - 1];
+  const padTop = first ? first.start - margin : 0;
+  const padBottom = last ? Math.max(0, virtual.getTotalSize() - (last.end - margin)) : 0;
+  const drawn = rows ?? steps.map((_, index) => ({ index }));
+  return (
+    <div className="tool-group-steps" ref={listRef} role="list" style={{ paddingTop: padTop, paddingBottom: padBottom }}
+      onFocus={(e) => { const at = (e.target as HTMLElement).closest<HTMLElement>("[data-index]"); focused.current = at ? Number(at.dataset.index) : null; }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) focused.current = null; }}>
+      {drawn.map((row, k) => {
+        const s = steps[row.index]!;
+        const index = row.index;
+        /* The focused row held far from the window: the rows between stand as a spacer, less the two
+           gaps the column puts around it. */
+        const prev = rows && k > 0 ? rows[k - 1]! : null;
+        const skipped = prev && rows ? rows[k]!.start - prev.end - 2 * STEP_GAP : 0;
+        return (
+          <Fragment key={s.key}>
+          {skipped > 0 && <div className="tool-step-gap" aria-hidden style={{ height: skipped }} />}
+          <div className="tool-step" role="listitem" aria-setsize={steps.length} aria-posinset={index + 1}
+            data-index={index} ref={rows ? virtual.measureElement : undefined}>
+            <StepCard step={s} sessionStatus={sessionStatus} drawn={arrived} />
+          </div>
+          </Fragment>
+        );
+      })}
     </div>
   );
 }
