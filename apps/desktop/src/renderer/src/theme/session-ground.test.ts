@@ -35,7 +35,7 @@ const SURFACES = [
   ".session-tui",
 ];
 
-/** Over a wallpaper the Documents strips take their panel strip's ground instead (12-17, below). */
+/** Over a wallpaper the Documents strips take the canvas instead (12-17, below). */
 const OVER_A_WALL = ".page-wall-host:has(> .hero-backdrop)";
 
 describe("the surfaces beside a session stand on the session's ground (12-06)", () => {
@@ -68,12 +68,21 @@ describe("the surfaces beside a session stand on the session's ground (12-06)", 
   });
 });
 
-describe("over a wallpaper the Documents strips stand on their panel strip's ground (12-17)", () => {
-  // The owner, 12-17: the read-only bar showed the wall's brighter canvas and its dots under the
-  // Documents tab strip. THE MUTANT: the rule deleted, so both strips show the wall again.
+describe("over a wallpaper the Documents strips take the canvas, the session pane's ground (12-17)", () => {
+  // The owner, 12-17: the strips are the session pane's colour and the page's, with no dot of the wall.
+  // THE MUTANTS: the rule deleted, so both strips show the wall again; either strip on the panel
+  // strip's `--tabs-ground`, the first reading of the ask.
   for (const surface of [".documents-head", ".documents-tabs"]) {
-    it(`${surface} takes --tabs-ground over a wall`, () => {
-      expect(grounds(`:root:root ${OVER_A_WALL} ${surface}`)).toEqual(["var(--tabs-ground)"]);
+    it(`${surface} takes the canvas over a wall, as the page under it does`, () => {
+      expect(grounds(`:root:root ${OVER_A_WALL} ${surface}`)).toEqual(["var(--canvas)"]);
+      expect(grounds(`:root:root ${OVER_A_WALL} ${surface}`)).toEqual(grounds(`:root:root ${OVER_A_WALL} .documents-body`));
     });
   }
+
+  it("the open files' active pill is the fill step dark mode uses, not the canvas the row now stands on", () => {
+    // THE MUTANTS: the rule deleted, so light mode's `--tab-on` (the canvas) vanishes into the row;
+    // the value set to `var(--canvas)`.
+    const values = rulesFor(`:root:root ${OVER_A_WALL} .documents-tabs`).flatMap((r) => declared(r.body, "--tab-on"));
+    expect(values).toEqual(["var(--fill-3)"]);
+  });
 });

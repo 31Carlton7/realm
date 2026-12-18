@@ -265,15 +265,17 @@ button.panel-title:hover { background: var(--fill-2); }
    dither through, and the dots read as lying on the words. Over a wall each fill is the same step laid
    on the canvas as one solid colour, which is what the wall's own ground is, so a card looks as it
    does without one. The transcript over a session's wall is held to the same; the prompter keeps its
-   own rules over a picture. The documents pane's page is writing and takes the canvas whole. */
+   own rules over a picture. The documents pane's page is writing and takes the canvas whole, and the
+   open files' row and the document's bar take it with the page: the session pane's colour, with no dot
+   of the wall in them (the owner, 12-17). */
 :root:root .page-wall-host:has(> .hero-backdrop),
 :root:root .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript {
   --fill-1: var(--fill-1-solid); --fill-2: var(--fill-2-solid); --fill-3: var(--fill-3-solid); }
 :root:root .session-pane:has(> canvas.hero-backdrop[data-phase="chat"]) .transcript { --tx-face: var(--tx-face-solid); }
-:root:root .page-wall-host:has(> .hero-backdrop) .documents-body { background: var(--canvas); }
-/* Over a wall the Documents strips stand on their panel strip's ground, as the title row above them does: no dots and no canvas step (the owner, 12-17). */
+:root:root .page-wall-host:has(> .hero-backdrop) .documents-body,
 :root:root .page-wall-host:has(> .hero-backdrop) .documents-tabs,
-:root:root .page-wall-host:has(> .hero-backdrop) .documents-head { background: var(--tabs-ground); }
+:root:root .page-wall-host:has(> .hero-backdrop) .documents-head { background: var(--canvas); }
+:root:root .page-wall-host:has(> .hero-backdrop) .documents-tabs { --tab-on: var(--fill-3); }
 .pane-placeholder { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; gap: 6px; color: var(--ink-2); }
 /* An empty page or pane (`EmptyState`): a 44 tile holding the glyph, a title of five words or fewer,
    a caption of two lines at most and one action, centred in whatever it fills. The tile is a card's
