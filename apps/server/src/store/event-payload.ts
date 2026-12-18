@@ -14,18 +14,26 @@ import type { Db } from "../db/database";
  * it, UTF-8 JSON always deflates smaller. Measured on a copy of a real home (2026-10-12): raw deflate
  * at level 6 takes the event log from 496 MB to 218 MB at this threshold, and inflates at ~240 MB/s.
  * Brotli 6 was 5 % smaller and slower to write; zstd is still experimental in Node 22.
+ *
+ * Raised from 512 to 2 KB (2026-12-17): inflating a small payload is mostly the fixed cost of a zlib
+ * handle (9.7 µs for 1.4 KB, against 1.5 µs to parse it), and on a real home 65 % of the compressed
+ * rows were under 2 KB. Keeping those as text roughly halves the decode time of a transcript page,
+ * for about 10 % more file. Rows already compressed under the old threshold stay BLOBs and decode
+ * as they always did.
  */
-export const COMPRESS_MIN_BYTES = 512;
+export const COMPRESS_MIN_BYTES = 2048;
 
 /** The codec byte. Only one exists; the byte is there so another can be added without guessing. */
 const CODEC_DEFLATE_RAW = 1;
 
 export type StoredPayload = string | Uint8Array;
 
-/** The value to write to `payload_json` for this JSON text. */
-export function encodePayload(json: string): StoredPayload {
+/** The value to write to `payload_json` for this JSON text. `minBytes` is lower for a row that is
+ *  cold and rarely read again (`EventRetention`'s trimmed payloads), where size matters more than
+ *  decode time. */
+export function encodePayload(json: string, minBytes = COMPRESS_MIN_BYTES): StoredPayload {
   const raw = Buffer.from(json, "utf8");
-  if (raw.length < COMPRESS_MIN_BYTES) return json;
+  if (raw.length < minBytes) return json;
   const packed = deflateRawSync(raw);
   const out = Buffer.allocUnsafe(packed.length + 1);
   out[0] = CODEC_DEFLATE_RAW;

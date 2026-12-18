@@ -48,6 +48,22 @@ const nativeTerminalViewMigration = `
     AND EXISTS (SELECT 1 FROM json_each(settings.value_json) WHERE value = 'terminal');
 `;
 
+/** The seq of a session's newest plan: its last `plan` event or top-level `TodoWrite` call
+ *  (`sessions.plan_seq`, 0 for none). `SessionEventsStore.append` keeps it current, so a sub-agent
+ *  row's progress is one indexed read instead of a scan of every tool call in the log: on a
+ *  20,000-event lead with no TodoWrite that scan inflated every compressed call and took 280 ms.
+ *  The backfill does that scan once per session, here. */
+const sessionPlanSeqMigration = "ALTER TABLE sessions ADD COLUMN plan_seq INTEGER NOT NULL DEFAULT 0;";
+const sessionPlanSeqBackfill = `
+  UPDATE sessions SET plan_seq = max(
+    COALESCE((SELECT seq FROM session_events WHERE session_id = sessions.id AND type = 'plan' ORDER BY seq DESC LIMIT 1), 0),
+    COALESCE((SELECT call.seq FROM session_events call LEFT JOIN event_tool_names tn ON tn.seq = call.seq
+      WHERE call.session_id = sessions.id AND call.type = 'tool_call'
+        AND COALESCE(tn.tool, json_extract(CASE WHEN typeof(call.payload_json) = 'blob' THEN realm_event_payload(call.payload_json) ELSE call.payload_json END, '$.name')) = 'TodoWrite'
+        AND COALESCE(json_extract(CASE WHEN typeof(call.payload_json) = 'blob' THEN realm_event_payload(call.payload_json) ELSE call.payload_json END, '$.parentToolUseId'), '') = ''
+      ORDER BY call.seq DESC LIMIT 1), 0));
+`;
+
 export const migrations: string[] = [
   // v1
   `
@@ -1498,6 +1514,8 @@ export const migrations: string[] = [
   `,
   cloudHostAccountMigration,
   cloudHostAccountIdMigration,
+  sessionPlanSeqMigration,
+  sessionPlanSeqBackfill,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1506,6 +1524,7 @@ export const migrationAdds = new Map<string, [string, string]>([
   [sessionHostMigration, ["sessions", "host"]],
   [cloudHostAccountMigration, ["cloud_hosts", "account"]],
   [cloudHostAccountIdMigration, ["cloud_hosts", "account_id"]],
+  [sessionPlanSeqMigration, ["sessions", "plan_seq"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1518,4 +1537,6 @@ export const migrationReads = new Map<string, [string, string][]>([
   [nativeTerminalViewMigration, [["settings", "value_json"]]],
   [cloudHostAccountMigration, [["cloud_hosts", "id"]]],
   [cloudHostAccountIdMigration, [["cloud_hosts", "id"]]],
+  [sessionPlanSeqMigration, [["sessions", "id"]]],
+  [sessionPlanSeqBackfill, [["sessions", "plan_seq"], ["session_events", "payload_json"], ["event_tool_names", "tool"]]],
 ]);

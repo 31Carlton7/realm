@@ -1,9 +1,10 @@
-import type { Db } from "../db/database";
+import { statements, type Db } from "../db/database";
 
 export class SettingsStore {
-  constructor(private db: Db) {}
+  private stmt;
+  constructor(private db: Db) { this.stmt = statements(db); }
   get(key: string): unknown {
-    const r = this.db.prepare("SELECT value_json FROM settings WHERE key = ?").get(key) as { value_json: string } | undefined;
+    const r = this.stmt("SELECT value_json FROM settings WHERE key = ?").get(key) as { value_json: string } | undefined;
     if (!r) return null;
     try { return JSON.parse(r.value_json) as unknown; } catch { return null; }
   }

@@ -1116,6 +1116,8 @@ export function registerMethods(d: Deps): void {
     // has none to adopt, and a phone is never the Mac's own Electron.
     if (!ctx.client || ctx.principal !== "local") throw new RpcError("FORBIDDEN", "only Realm's own app can register as the browser host");
     d.browserBridge.register(ctx.client, { hasWindow: p.hasWindow });
+    // A re-register that names no list (main's window opening or closing) keeps the one it had.
+    if (p.ignore) rpc.ignore(ctx.client, p.ignore);
     // Adopt the `oauth` domain key from main's Keychain-anchored keyring, so `oauthJson` stops being
     // plaintext in realm.db. Fire-and-forget on purpose: registration must not block on it, and a
     // failure is the pre-existing plaintext posture rather than a broken bridge. Re-fetched on every

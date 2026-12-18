@@ -1,9 +1,13 @@
 import { describe, it, expect } from "vitest";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tempDir } from "@realm/test-utils";
+import { loadTranscript } from "./discover";
 import type { SessionEvent } from "@realm/contracts";
-import { parseClaudeTranscript } from "./claude";
-import { parseCodexRollout } from "./codex";
+import { parseClaudeTranscript as parseClaudeRows } from "./claude";
+import { parseCodexRollout as parseCodexRows } from "./codex";
 import { chainIds, parseCursorChain, parseCursorMeta } from "./cursor";
-import { TOOL_PAYLOAD_MAX, isHarnessPreamble } from "./transcript";
+import { TOOL_PAYLOAD_MAX, isHarnessPreamble, jsonlRows } from "./transcript";
 
 describe("isHarnessPreamble", () => {
   it("catches the envelopes these CLIs actually emit on the user channel", () => {
@@ -22,6 +26,8 @@ describe("isHarnessPreamble", () => {
 });
 
 const NOW = 1_800_000_000_000;
+const parseClaudeTranscript = (text: string, now: number) => parseClaudeRows(jsonlRows(text), now);
+const parseCodexRollout = (text: string, now: number) => parseCodexRows(jsonlRows(text), now);
 const jsonl = (rows: unknown[]): string => rows.map((r) => JSON.stringify(r)).join("\n");
 const texts = (events: SessionEvent[], type: SessionEvent["type"]): string[] =>
   events.filter((e) => e.type === type).map((e) => ("text" in e.payload ? e.payload.text ?? "" : ""));
@@ -45,6 +51,21 @@ describe("parseClaudeTranscript", () => {
     expect(t.events.map((e) => e.type)).toEqual(["user_message", "thinking", "assistant_text", "tool_call", "tool_result"]);
     expect(texts(t.events, "user_message")).toEqual(["hello"]);
     expect(texts(t.events, "assistant_text")).toEqual(["hi back"]);
+  });
+
+  /* A file is read a megabyte at a time, so a line can be cut anywhere, the middle of a multi-byte
+     character included. Read from disk, it must parse exactly as the same text does in one piece. */
+  it("reads a transcript file past the read size the same as its text, across a cut character", () => {
+    const pad = (n: number) => ({ ...base, type: "user", timestamp: "2027-01-01T00:00:04.000Z", message: { role: "user", content: [{ type: "text", text: `héllo ${"é".repeat(n)} 😀` }] } });
+    const rows = [...Array.from({ length: 6 }, (_, i) => pad(200_000 + i * 7)), pad(1_600_000), pad(5)]; // one line spans four reads
+    const text = `${transcript}\n${jsonl(rows)}\n{"type":"user","messa`; // a truncated last line, as a killed CLI leaves
+    expect(Buffer.byteLength(text)).toBeGreaterThan(2 * 1024 * 1024);
+    const path = join(tempDir("realm-import-read-"), "s-1.jsonl");
+    writeFileSync(path, text);
+    const fromFile = loadTranscript({ key: path, source: "claude", agentKind: "claude", path }, NOW)!;
+    expect(fromFile).toEqual(parseClaudeTranscript(text, NOW));
+    expect(texts(fromFile.events, "user_message")).toHaveLength(9);
+    expect(loadTranscript({ key: "x", source: "claude", agentKind: "claude", path: join(path, "missing") }, NOW)).toBeNull();
   });
 
   it("keeps real timestamps rather than stamping everything with the import time", () => {

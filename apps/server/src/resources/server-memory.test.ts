@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MAINTENANCE_FILE, MaintenanceMarkerSchema, type MaintenanceMarker } from "@realm/contracts";
 import { BOOT_ID, maintenanceWindow } from "../daemon/state";
 import { LAYA_AUTO_INSTALL_MIN_FREE } from "../laya/service";
-import { RISE_LOG_BYTES, SAMPLES_KEPT, SAMPLE_EVERY_MS, SNAPSHOT_EVERY_MS, SNAPSHOT_RSS_BYTES, ServerMemory, growth, type MemorySample } from "./server-memory";
+import { gb } from "./words";
+import { HEAP_JUMP_BYTES, RISE_LOG_BYTES, SAMPLES_KEPT, SAMPLE_EVERY_MS, SNAPSHOT_EVERY_MS, SNAPSHOT_RSS_BYTES, ServerMemory, growth, type MemorySample } from "./server-memory";
 
 const MB = 1024 ** 2, GB = 1024 ** 3;
 const usage = (rss: number, heapUsed = 50 * MB): NodeJS.MemoryUsage => ({ rss, heapUsed, heapTotal: 80 * MB, external: 4 * MB, arrayBuffers: 2 * MB });
@@ -40,7 +41,7 @@ describe("ServerMemory sampling", () => {
   it("records every field of memoryUsage at the injected clock, and logs one compact line per sample", () => {
     const r = rig();
     const s = r.tick(300 * MB);
-    expect(s).toEqual({ at: 1_000_000 + SAMPLE_EVERY_MS, rss: 300 * MB, heapUsed: 50 * MB, heapTotal: 80 * MB, external: 4 * MB, arrayBuffers: 2 * MB });
+    expect(s).toEqual({ at: 1_000_000 + SAMPLE_EVERY_MS, footprint: null, rss: 300 * MB, heapUsed: 50 * MB, heapTotal: 80 * MB, external: 4 * MB, arrayBuffers: 2 * MB });
     expect(r.m.samples()).toEqual([s]);
     expect(r.lines).toEqual(["[server-memory] rss 300 MB · heap 50 MB of 80 MB · external 4 MB · array buffers 2 MB"]);
   });
@@ -54,17 +55,55 @@ describe("ServerMemory sampling", () => {
     expect(kept.at(-1)!.rss).toBe(200 * MB + SAMPLES_KEPT + 4);
   });
 
-  it("samples once on start, and a second start adds no second timer", () => {
+  it("samples once on start, and a second start adds no second timer", async () => {
     const r = rig();
     r.m.start();
     r.m.start();
+    await new Promise((res) => setImmediate(res));
     expect(r.m.samples()).toHaveLength(1);
     r.m.close();
+  });
+
+  /* rss on macOS leaves out swapped and compressed pages: a 1.6 GB server read 104 MB. The footprint
+     is what the log, the rise and the snapshot go by when there is one. */
+  it("reports and measures by the footprint when it is read, rss only where it is not", async () => {
+    let footprint = 1.5 * GB;
+    const lines: string[] = [];
+    const m = new ServerMemory({ now: () => 0, usage: () => usage(100 * MB), log: (l) => lines.push(l), footprint: async () => footprint });
+    m.start();
+    await new Promise((res) => setImmediate(res));
+    m.close();
+    expect(m.samples()[0]).toMatchObject({ footprint: 1.5 * GB, rss: 100 * MB });
+    expect(lines[0]).toBe("[server-memory] footprint 1.5 GB · rss 100 MB · heap 50 MB of 80 MB · external 4 MB · array buffers 2 MB");
+    footprint = 1.5 * GB + RISE_LOG_BYTES;
+    m.sample(footprint);
+    expect(lines.filter((l) => l.includes("rose"))).toEqual([`[server-memory] realm-server footprint rose ${RISE_LOG_BYTES / MB} MB to ${gb(footprint)} in under a minute`]);
+    expect(m.status().now.footprint).toBe(footprint);
+    // A read that fails keeps the last footprint: the series never drops to rss and climbs back.
+    expect(m.sample(null).footprint).toBe(footprint);
+    m.sample(footprint);
+    expect(lines.filter((l) => l.includes("rose"))).toHaveLength(1);
+  });
+});
+
+describe("the heap watch", () => {
+  it("names what ran since the last glance when the heap jumps, and stays quiet otherwise", () => {
+    let heap = 80 * MB;
+    const lines: string[] = [];
+    let calls = 0;
+    const m = new ServerMemory({ usage: () => usage(100 * MB, heap), log: (l) => lines.push(l), activity: () => [`sessions.events ×${++calls}, slowest 900 ms`] });
+    m.watchHeap();
+    heap += HEAP_JUMP_BYTES - 1;
+    m.watchHeap();
+    expect(lines).toEqual([]);
+    heap += 1.2 * GB;
+    m.watchHeap();
+    expect(lines).toEqual(["[server-memory] heap jumped 1.2 GB to 1.5 GB in 10 s; since the last look: sessions.events ×3, slowest 900 ms"]);
   });
 });
 
 describe("growth", () => {
-  const s = (at: number, rss: number): MemorySample => ({ at, rss, heapUsed: 0, heapTotal: 0, external: 0, arrayBuffers: 0 });
+  const s = (at: number, rss: number): MemorySample => ({ at, footprint: null, rss, heapUsed: 0, heapTotal: 0, external: 0, arrayBuffers: 0 });
 
   it("is the oldest sample kept against the reading now, with the peak between", () => {
     expect(growth([s(0, 100 * MB), s(10, 400 * MB), s(20, 250 * MB)], s(30, 300 * MB)))
