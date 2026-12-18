@@ -180,6 +180,23 @@ describe("SessionService over rpc", () => {
     c.close();
   });
 
+  /* A token per frame to every client made the socket the bottleneck while agents streamed. Deltas
+     now go out a batch per session per window, and still before the event that followed them. */
+  it("batches a reply's deltas into a few frames that spell it out, all before its assistant_text", async () => {
+    const reply = "x".repeat(400);
+    const { c, sp } = await boot(new FakeAdapter({ script: [{ on: "go", emit: [{ kind: "text", text: reply }] }] }));
+    const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    await c.call("sessions.send", { id: session.id, text: "go" });
+    await waitFor(() => c.eventTypes(session.id).includes("assistant_text"));
+    const types = c.eventTypes(session.id);
+    const deltas = c.events.filter((e) => e.event === "session.event" && e.payload.sessionId === session.id && e.payload.event.type === "assistant_delta").map((e) => e.payload.event.payload);
+    expect(deltas.length).toBeGreaterThan(0);
+    expect(deltas.length).toBeLessThan(reply.length / 10); // the fake sends one character per delta
+    expect(deltas.map((d) => d.delta).join("")).toBe(reply);
+    expect(types.lastIndexOf("assistant_delta")).toBeLessThan(types.indexOf("assistant_text"));
+    c.close();
+  });
+
   it("the first message titles the session and its item (clipped); later messages and custom titles are left alone", async () => {
     const { c, sp } = await boot();
     const long = "Please refactor the   authentication module\nand add tests for everything";
