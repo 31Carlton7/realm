@@ -27,7 +27,8 @@ const CONTINUES = /^(?:[ \t]|\n| {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)| {0,3}(?:
 /** Where the finished blocks at the start of `source` end: after the last blank line that is
  *  followed by a block nothing later can join back to it. 0 when no block has finished. */
 export function finishedEnd(source: string): number {
-  const tokens = marked.lexer(source);
+  // marked-footnote puts a token of its own first, whose raw is not in the source.
+  const tokens = marked.lexer(source).filter((t) => t.type !== "footnotes");
   let at = 0;
   let cut = 0;
   for (let i = 0; i < tokens.length; i++) {

@@ -5,7 +5,7 @@ import { streamCorpus } from "./stream-corpus";
 
 /** Streams `text` in `step`-character frames and checks every frame against a full render of the
  *  same text: the split may only change what a frame costs, never what it draws. */
-function streamAndCompare(text: string, step: number, render: (s: string) => string): number {
+function streamAndCompare(text: string, step: number, render: (s: string) => string): { frames: number; cached: number } {
   let checkpoint: StreamCheckpoint | null = null;
   let checked = 0;
   for (let end = step; end < text.length + step; end += step) {
@@ -15,12 +15,15 @@ function streamAndCompare(text: string, step: number, render: (s: string) => str
     expect(out.html, `frame ending at ${shown.length}`).toBe(render(shown));
     checked++;
   }
-  return checked;
+  return { frames: checked, cached: checkpoint?.prefix.length ?? 0 };
 }
 
 describe("streaming Markdown by block", () => {
   it("draws every frame of a long answer exactly as a full render would", () => {
-    expect(streamAndCompare(streamCorpus(6_000), 37, (s) => renderMarkdown(s))).toBeGreaterThan(100);
+    const run = streamAndCompare(streamCorpus(6_000), 37, (s) => renderMarkdown(s));
+    expect(run.frames).toBeGreaterThan(100);
+    // Most of it was finished blocks by the end, rendered once: the split did happen.
+    expect(run.cached).toBeGreaterThan(5_000);
   });
 
   it("does the same with file paths marked", () => {
