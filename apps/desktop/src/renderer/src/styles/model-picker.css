@@ -73,7 +73,8 @@ html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
 
 /* The question a switch of agents asks, in the place of the picked model's card: what happens, then
    the two answers at the trailing edge, where a sheet's decision sits. */
-.mp-switch { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px 14px 12px; border-top: var(--hairline-w) solid var(--line); }
+.mp-switch { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px 14px 12px; border-top: var(--hairline-w) solid var(--line);
+  animation: rl-fade-in var(--dur-pop) var(--ease-out-strong); }
 .mp-switch-title { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); font-weight: var(--t-weight-medium); color: var(--ink); }
 .mp-switch-note { margin: 0; min-height: 34px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); text-wrap: pretty; }
 .mp-switch-note[data-tone="warning"] { color: var(--orange); }
@@ -335,6 +336,9 @@ html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
 .model-chip[data-sweep="fast"] .chip-effort { animation-duration: var(--mp-moment); }
 .model-chip[data-sweep="fast"] .chip-fast { animation: rl-bolt-spark var(--mp-moment) var(--ease-out); }
 @keyframes rl-chip-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* A new model's name turns over in the chip with icon-swap's own values: no travel, no bounce. */
+.model-chip[data-swap] .chip-label { animation: rl-chip-swap var(--dur-swap) var(--ease-out-strong); }
+@keyframes rl-chip-swap { from { opacity: 0; filter: blur(4px); } }
 
 /* Held still — the reader's Reduce motion, or the app's — the light stays and stops: the global kill
    below stops every layer on its first frame, which is a still picture of the same light, because

@@ -110,6 +110,20 @@ function useChipSweep(ref: RefObject<HTMLButtonElement | null>, effort: string |
 }
 
 /**
+ * The model's name turns over in the chip when the model changes, the way a glyph that carries a
+ * state turns over in its box. Keyed on the name the chip shows, so a level or fast mode changing
+ * under the same model, or the chip first drawing, plays nothing.
+ */
+function useChipSwap(ref: RefObject<HTMLButtonElement | null>, label: string) {
+  const previous = useRef(label);
+  useEffect(() => {
+    if (label === previous.current) return;
+    previous.current = label;
+    return replay(ref.current, "data-swap", "", "rl-chip-swap");
+  }, [ref, label]);
+}
+
+/**
  * The prompter's model selector: one chip, and one compact list behind it.
  *
  * The chip says who is answering — the harness's mark, the model, its effort, a bolt when fast mode
@@ -169,6 +183,7 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
   const levelId = effort && effort.levels.length > 0 ? effortCurrent(effort).choice?.id ?? null : null;
   const fx = levelFx(levelId).lv;
   useChipSweep(btn, effort?.value ?? null, fast?.on ?? false);
+  useChipSwap(btn, label);
 
   return (
     <>
