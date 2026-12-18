@@ -9884,7 +9884,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           tails.delete(rewound);
           const { [rewound]: _dropped, ...rest } = get().transcripts;
           const { [rewound]: _mark, ...marks } = get().newSinceSeq;
-          set({ transcripts: rest, newSinceSeq: marks });
+          // The counts heard before the cut are ahead of the log now, as `lastSeq` was: the next list
+          // of the session is what says where it stands.
+          const { [rewound]: _counts, ...counts } = get().sessionSeq;
+          set({ transcripts: rest, newSinceSeq: marks, sessionSeq: counts });
           await get().openSession(rewound);
         }
       },
