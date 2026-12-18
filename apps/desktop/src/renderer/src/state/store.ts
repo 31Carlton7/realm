@@ -52,6 +52,7 @@ import { emptyTranscript, lastUserMessage, prependTranscript, reduceAll, reduceT
 import type { ToolBlock } from "../panes/session/tool-group";
 import { CARRIED_LIMIT, CARRIED_TYPES, EARLIER_EVENTS, FIRST_EVENTS, FIRST_PAGE, TAIL_EVENTS, readBack, stretchOf } from "./transcript-paging";
 import { TailCache } from "./tail-cache";
+import { TranscriptRetention } from "./transcript-retention";
 import { activityOf, type SessionActivity } from "./session-activity";
 import { exportFileName, exportSessionMarkdown } from "../panes/session/export-session";
 import { rankTabs, type SpaceTab } from "../panes/session/mention-sources";
@@ -1058,6 +1059,12 @@ export const EVENTS_PAGE = 1000;
  *  row's two neighbours and the last few rows hovered; at a few hundred KB each, a few MB in all. */
 export const TAIL_CACHE_SIZE = 8;
 export const TAIL_CACHE_EVENTS = 2000;
+/** How long a transcript nothing shows is kept, and how many such are kept at most
+ *  (`transcript-retention.ts`): a pane closed by mistake, or a look at another space and back, comes
+ *  back to the transcript it left rather than a read. A live check sets `realm.transcriptGraceMs`
+ *  (read at launch) to wait less. */
+export const TRANSCRIPT_GRACE_MS = Number(globalThis.localStorage?.getItem("realm.transcriptGraceMs")) || 30_000;
+export const TRANSCRIPTS_LET_GO = 4;
 /** A first open's read of a log's end (`readTail`), or a catch-up's read on from what is held. */
 type TailRead = { events: StoredSessionEvent[]; earlier: Earlier | null; carried: StoredSessionEvent[] };
 /** Activity's page size — matches `mcp.calls.list`'s own default, so "fewer than a page came back"
@@ -1511,6 +1518,17 @@ export type AppState = TeammatesSlice & {
    */
   sessionActivityAt: Record<string, number>;
   /**
+   * How far each session's log has been written (`last`) and read (`seen`), exactly, as this window has
+   * heard: every persisted event moves `last`, every read mark moves `seen`.
+   *
+   * Kept out of `sessions` and `allSessions` because those are what the sidebar derives its rows from,
+   * and a counter that moves per event in them made every event re-derive every row of every space
+   * (perf review, renderer finding 2). Those rows' own `lastEventSeq` and `seenSeq` are moved only
+   * when what is read off them changes: whether it is unread (`isUnread`, `runUnread`) and whether it has
+   * run at all. Read the exact counts with `sessionCounts`.
+   */
+  sessionSeq: Record<string, { last: number; seen: number }>;
+  /**
    * Every session in the home, as a row — what the sidebar draws a session of ANOTHER profile from.
    *
    * `sessions` holds only the window's profile's rows, and the maps above hold one fact apiece; a row
@@ -1520,7 +1538,8 @@ export type AppState = TeammatesSlice & {
    * row the server answers a write with lands here too (`mergeSession`).
    */
   allSessions: Record<string, SessionListRow>;
-  /** Transcripts by session id, kept across space switches (cheap, and a session pane may be revisited). */
+  /** Transcripts by session id: the ones something on screen holds (`holdTranscripts`), and a few let
+   *  go lately (`TRANSCRIPT_GRACE_MS`). A session not here takes no events; an open reads it again. */
   transcripts: Record<string, TranscriptEntry>;
   /** The fetched slice of the GLOBAL notifications feed (W5), newest first — what a clicked toast is
    *  looked up in. Empty until a click needs it; broadcasts prepend surfaced rows once it is held. */
@@ -2412,6 +2431,9 @@ export type AppState = TeammatesSlice & {
    *  which is when the promise settles. After that, events after the last known seq are fetched and
    *  reduced. */
   openSession(id: string): Promise<void>;
+  /** Say these sessions' transcripts are on screen, so the window keeps them; the function returned
+   *  lets go. One nothing holds is dropped after a grace (`transcript-retention.ts`). */
+  holdTranscripts(ids: readonly string[]): () => void;
   /** Read the end of a session's log ahead of its open (`tail-cache.ts`), so a click on its row paints
    *  without waiting on the server. Nothing for a session already held, already read or running. */
   prefetchSession(id: string): void;
@@ -3631,6 +3653,14 @@ export function spaceBadge(
  * about status. A session with a timestamp and no status entry is ordinary here (nothing has
  * broadcast about it yet), and iterating statuses would score its space at zero.
  */
+/** How far a session's log has been written and read, as this window knows it: the larger of what its
+ *  row was last listed with and what it has heard since (`sessionSeq`). */
+export function sessionCounts(s: Pick<AppState, "sessions" | "allSessions" | "sessionSeq">, id: string): { last: number; seen: number } {
+  const row = s.sessions[id] ?? s.allSessions[id];
+  const heard = s.sessionSeq[id];
+  return { last: Math.max(row?.lastEventSeq ?? 0, heard?.last ?? 0), seen: Math.max(row?.seenSeq ?? 0, heard?.seen ?? 0) };
+}
+
 export function spaceActivity(
   sessionStatus: Record<string, SessionStatus>,
   sessionSpace: Record<string, string>,
@@ -4111,21 +4141,28 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      * going to make (`applySessionEvent`); a `set` of its own would be a second store notification per
      * event, the cost that function exists to keep down.
      */
-    const logGrew = (id: string, seq: number): Partial<AppState> | undefined => {
-      const all = get().allSessions[id], own = get().sessions[id];
-      const patch: Partial<AppState> = {};
-      if (all && all.lastEventSeq < seq) patch.allSessions = { ...get().allSessions, [id]: { ...all, lastEventSeq: seq } };
-      if (own && own.lastEventSeq < seq) patch.sessions = { ...get().sessions, [id]: { ...own, lastEventSeq: seq } };
-      return patch.allSessions || patch.sessions ? patch : undefined;
+    const logGrew = (id: string, seq: number, read = false): Partial<AppState> | undefined => {
+      const now = sessionCounts(get(), id);
+      return seq > now.last ? countsMoved(id, { last: seq, seen: read ? Math.max(seq, now.seen) : now.seen }) : undefined;
     };
     /** The write a read mark at `seq` owes the rows that describe its session: their `seenSeq`, the
      *  other half of what the unread ring reads (`logGrew`'s twin). Undefined when neither is behind. */
     const readTo = (id: string, seq: number): Partial<AppState> | undefined => {
+      const now = sessionCounts(get(), id);
+      return seq > now.seen ? countsMoved(id, { last: now.last, seen: seq }) : undefined;
+    };
+    /** The exact counts into `sessionSeq`, and into a row that describes the session only when what the
+     *  sidebar reads off it changes (`sessionSeq`): the rows' maps keep their identity otherwise. */
+    const countsMoved = (id: string, next: { last: number; seen: number }): Partial<AppState> => {
+      const patch: Partial<AppState> = { sessionSeq: { ...get().sessionSeq, [id]: next } };
+      // What every reader of a row reads off the two counts: the sidebar's ring (`isUnread`), a
+      // scheduled run's mark (`runUnread`, which counts a session never opened as unread) and "has run".
+      const shows = (r: { lastEventSeq: number; seenSeq: number }) => `${r.lastEventSeq > r.seenSeq}:${r.seenSeq > 0}:${r.lastEventSeq > 0}`;
+      const row = { lastEventSeq: next.last, seenSeq: next.seen };
       const all = get().allSessions[id], own = get().sessions[id];
-      const patch: Partial<AppState> = {};
-      if (all && all.seenSeq < seq) patch.allSessions = { ...get().allSessions, [id]: { ...all, seenSeq: seq } };
-      if (own && own.seenSeq < seq) patch.sessions = { ...get().sessions, [id]: { ...own, seenSeq: seq } };
-      return patch.allSessions || patch.sessions ? patch : undefined;
+      if (all && shows(all) !== shows(row)) patch.allSessions = { ...get().allSessions, [id]: { ...all, ...row } };
+      if (own && shows(own) !== shows(row)) patch.sessions = { ...get().sessions, [id]: { ...own, ...row } };
+      return patch;
     };
     /** Re-read one run's attempt log. Every run write opens or closes an attempt, so a panel left
      *  holding the old log would misreport the history it exists to show. */
@@ -4256,6 +4293,26 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       set({ ...also, transcripts: { ...get().transcripts, [id]: entry },
         ...(get().onboardingSessionId === id && entry.t.blocks.length > 0 ? { onboardingSessionId: null } : {}) });
     const dropTranscript = (id: string) => { pendingDeltas.delete(id); tails.delete(id); const { [id]: _gone, ...rest } = get().transcripts; set({ transcripts: rest }); };
+    /** What holds each transcript, and the sweep that drops the ones nothing has held for a while. */
+    const retention = new TranscriptRetention(TRANSCRIPT_GRACE_MS, TRANSCRIPTS_LET_GO);
+    let sweepTimer: ReturnType<typeof setTimeout> | null = null;
+    const sweepTranscripts = () => {
+      if (sweepTimer) { clearTimeout(sweepTimer); sweepTimer = null; }
+      // One being read is not dropped under its read: the next sweep comes back for it.
+      const present = Object.keys(get().transcripts).filter((id) => !loading.has(id));
+      const gone = retention.evict(present, Date.now());
+      if (gone.length > 0) {
+        for (const id of gone) { pendingDeltas.delete(id); tails.delete(id); }
+        const rest = { ...get().transcripts };
+        // The "new since you were here" rule goes with the transcript it was drawn in: the next open
+        // places it again from the read mark as it is then, as a first open does.
+        const marks = { ...get().newSinceSeq };
+        for (const id of gone) { delete rest[id]; delete marks[id]; }
+        set({ transcripts: rest, newSinceSeq: marks });
+      }
+      const due = retention.nextDueIn(Date.now());
+      if (due !== null) sweepTimer = setTimeout(sweepTranscripts, due + 50);
+    };
     /**
      * The end of a log as a first open draws it: the last screenful or so, starting on a prompt,
      * reaching back to the reader's mark when it is in reach, and the log's last word on what the
@@ -4274,7 +4331,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     };
     /** How far back an open reads to reach the reader's mark (`readBack`'s `reach`). */
     const markOf = (id: string) => {
-      const markAt = (get().sessions[id] ?? get().allSessions[id])?.seenSeq ?? 0;
+      const markAt = sessionCounts(get(), id).seen;
       return markAt > 0 ? markAt : null;
     };
     /** A log end read ahead of the click: the first page an open reads, and only that. One that does
@@ -4293,8 +4350,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       // is something on both sides of it: a session opened for the first time (`seenSeq` 0) has
       // missed nothing, and one already caught up has nothing to divide.
       const row = get().sessions[id];
+      const seen = sessionCounts(get(), id).seen;
       // A mark before the stretch read is out of reach: the rule would land on its first event.
-      const seenSeq = row && row.seenSeq > 0 && (markFrom === null || row.seenSeq >= markFrom.from) ? row.seenSeq : null;
+      const seenSeq = row && seen > 0 && (markFrom === null || seen >= markFrom.from) ? seen : null;
       let { lastSeq, t } = get().transcripts[id] ?? { lastSeq: 0, t: emptyTranscript() };
       const { earlier } = read;
       if (earlier !== null && !get().transcripts[id]) {
@@ -5304,7 +5362,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       cloud: null,
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
-      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
+      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
@@ -6951,7 +7009,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
              it stops, as a catch-up does. */
           const row0 = get().sessions[id] ?? get().allSessions[id];
           const cached = get().transcripts[id] ? undefined : tails.take(id);
-          const early = cached && (!row0 || (cached.events.at(-1)?.seq ?? 0) <= row0.lastEventSeq) ? cached : undefined;
+          const early = cached && (!row0 || (cached.events.at(-1)?.seq ?? 0) <= sessionCounts(get(), id).last) ? cached : undefined;
           if (early) foldRead(id, early, [], early.earlier);
           const held = get().transcripts[id];
           const prev = held ?? { lastSeq: 0, t: emptyTranscript() };
@@ -6989,8 +7047,24 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           foldRead(id, read, withStreamed(id, loading.get(id) ?? [], streaming), early ? early.earlier : read.earlier);
           if (early || !held) fill = TAIL_EVENTS - (early ?? read).events.length;
         } finally { loading.delete(id); }
+        // Read with nothing holding it (a store action reading a log to act on it), it starts its grace.
+        if (!retention.isHeld(id)) sweepTranscripts();
         // The rest of the tail, read in front of the end already on screen.
         if (fill > 0) fillTail(id, fill);
+      },
+      holdTranscripts(ids) {
+        for (const id of ids) retention.hold(id);
+        let held = true;
+        return () => {
+          if (!held) return;
+          held = false;
+          const now = Date.now();
+          for (const id of ids) retention.release(id, now);
+          /* Not swept here: a component whose ids change lets go of the old set and holds the new one in
+             the same commit, and a sweep between the two would drop past the cap the ones it holds again. */
+          if (sweepTimer) clearTimeout(sweepTimer);
+          sweepTimer = setTimeout(sweepTranscripts, 0);
+        };
       },
       prefetchSession(id) {
         if (get().transcripts[id] || loading.has(id) || prefetching.has(id) || tails.has(id)) return;
@@ -7050,7 +7124,13 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           : undefined;
         /* …and the log's new length, for the rows that describe this session — another profile's as
            much as this one's (`logGrew`). Carried the same way, for the same reason. */
-        const grew = !ev.ephemeral && ev.seq > 0 ? logGrew(ev.sessionId, ev.seq) : undefined;
+        /* Watching a transcript move IS reading it: the focused pane's read mark moves with its log in
+           this same write, as `markSessionSeen` would move it a moment later. As two writes, the
+           session being watched went unread and read again on every event, and the rows the sidebar
+           derives from were rewritten twice per event of the very session on screen. */
+        const held = get().transcripts[ev.sessionId];
+        const reads = !ev.ephemeral && ev.seq > 0 && !loading.has(ev.sessionId) && held !== undefined && ev.seq > held.lastSeq && isFocusedSession(ev.sessionId);
+        const grew = !ev.ephemeral && ev.seq > 0 ? logGrew(ev.sessionId, ev.seq, reads) : undefined;
         /* …and, for a prompt or a reply, the session's activity: the conversation moved, so its row
            comes up — the server's `persist` keeps the same rule. */
         const spoke = !ev.ephemeral && (ev.event.type === "user_message" || ev.event.type === "assistant_text")
@@ -7100,7 +7180,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // this session is the focused pane — because "which pane has the keyboard" is the only thing
         // the renderer actually knows about attention. A pane in the background, or restored behind
         // another one at launch, keeps its dot.
-        if (isFocusedSession(ev.sessionId)) void get().run(() => get().markSessionSeen(ev.sessionId));
+        if (reads && (get().sessions[ev.sessionId] ?? get().allSessions[ev.sessionId])) void get().run(() => api.markSessionSeen(ev.sessionId, ev.seq));
       },
       flushSessionDeltas() {
         if (pendingDeltas.size === 0) return;
@@ -9278,7 +9358,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async markSessionSeen(sessionId) {
         const t = get().transcripts[sessionId];
         const row = get().sessions[sessionId] ?? get().allSessions[sessionId];
-        if (!t || !row || t.lastSeq <= row.seenSeq) return;
+        if (!t || !row || t.lastSeq <= sessionCounts(get(), sessionId).seen) return;
         // Optimistic, because the dot is on screen and waiting a round trip to clear it is a flicker
         // the user reads as the app not noticing them. Only the read mark moves: writing the whole row
         // back would write its status over the live one too, and the row is only as fresh as the last
@@ -9786,7 +9866,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           tails.delete(rewound);
           const { [rewound]: _dropped, ...rest } = get().transcripts;
           const { [rewound]: _mark, ...marks } = get().newSinceSeq;
-          set({ transcripts: rest, newSinceSeq: marks });
+          // The counts heard before the cut are ahead of the log now, as `lastSeq` was: the next list
+          // of the session is what says where it stands.
+          const { [rewound]: _counts, ...counts } = get().sessionSeq;
+          set({ transcripts: rest, newSinceSeq: marks, sessionSeq: counts });
           await get().openSession(rewound);
         }
       },

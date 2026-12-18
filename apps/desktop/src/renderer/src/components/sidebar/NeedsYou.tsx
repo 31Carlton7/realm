@@ -2,8 +2,8 @@ import { Icon } from "@realm/ui";
 import { useMemo, useRef, useState } from "react";
 import { useApp } from "../../state/store";
 import { AnswerHere } from "../../panes/session/AnswerHere";
-import { NEEDS_YOU_LABEL, needsYou, type NeedsYouRow } from "./model";
-import { useSidebarState } from "./use-sidebar-model";
+import { NEEDS_YOU_LABEL, type NeedsYouRow } from "./model";
+import { needsYouOf, useSidebarState } from "./use-sidebar-model";
 import { SessionGlyph } from "./SidebarGlyphs";
 
 /**
@@ -22,7 +22,7 @@ import { SessionGlyph } from "./SidebarGlyphs";
  */
 export function NeedsYou() {
   const state = useSidebarState();
-  const rows = useMemo(() => needsYou(state), [state]);
+  const rows = useMemo(() => needsYouOf(state), [state]);
   if (rows.length === 0) return null;
   return (
     <section className="sb-needs" aria-label="Needs you">

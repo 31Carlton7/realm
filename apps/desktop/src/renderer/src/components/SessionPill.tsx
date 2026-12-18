@@ -1,4 +1,5 @@
 import { useApp } from "../state/store";
+import { useTranscriptHold } from "../state/use-transcript-hold";
 import { Spinner } from "./Spinner";
 import { useElapsed } from "../panes/session/use-elapsed";
 import { formatDuration } from "../panes/session/tool-group";
@@ -13,6 +14,8 @@ export function SessionPill() {
   const item = useApp((s) => s.items.find((i) => i.id === owner) ?? null);
   const status = useApp((s) => (item ? s.sessionStatus[item.refId] : undefined));
   const since = useApp((s) => (item ? s.transcripts[item.refId]?.t.run?.startedAt ?? null : null));
+  // Its pane is put away while the pill stands for it; the run's clock is read off its transcript.
+  useTranscriptHold(item?.refId);
   const toggleSessionPane = useApp((s) => s.toggleSessionPane);
   const run = useApp((s) => s.run);
   const working = status === "running";

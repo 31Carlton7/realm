@@ -3810,6 +3810,27 @@ describe("what changed while you were away", () => {
     expect(caught.getState().transcripts.sx!.t.blocks.some((b) => b.kind === "unseen-mark")).toBe(false);
   });
 
+  it("moves the read mark with the log of the session on screen, in one write that leaves its rows alone", async () => {
+    /* THE MUTANT: the read mark as a write of its own after the event's. The session on screen then
+       went unread and read again on every event, and the rows the sidebar derives from were rewritten
+       twice per event of the very session being watched. */
+    const api = seeded(3, 3);
+    const store = createAppStore(api);
+    await store.getState().boot();
+    await store.getState().openItem("ix");
+    await store.getState().openSession("sx");
+    const { sessions, allSessions } = store.getState();
+    api.calls.length = 0;
+    for (let seq = 4; seq <= 20; seq++) {
+      store.getState().applySessionEvent({ seq, sessionId: "sx", ephemeral: false,
+        event: { type: "assistant_text", ts: 1000 + seq, payload: { messageId: `n${seq}`, text: "more" } } } as never);
+      expect(store.getState().sessions).toBe(sessions);
+      expect(store.getState().allSessions).toBe(allSessions);
+    }
+    // The server still hears every mark, the last of them at the end of the log.
+    await vi.waitFor(() => expect(api.calls).toContain("markSessionSeen:sx@20"));
+  });
+
   it("stamps the mark only for the session with the keyboard", async () => {
     const api = seeded(3, 1);
     const store = createAppStore(api);

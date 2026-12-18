@@ -1,6 +1,7 @@
 import { useEffect, type KeyboardEvent } from "react";
 import type { SessionListRow } from "@realm/contracts";
 import { useApp } from "../../state/store";
+import { useTranscriptHold } from "../../state/use-transcript-hold";
 import { PendingRequest, sessionAsker } from "./PendingRequest";
 import { emptyTranscript } from "./transcript-model";
 
@@ -29,6 +30,7 @@ export function AnswerHere({ id, session, asker, onLeave }: {
   const run = useApp((s) => s.run);
   const teammates = useApp((s) => s.teammates[session.spaceId]);
   useEffect(() => { if (!loaded) run(() => openSession(session.id)); }, [loaded, session.id, openSession, run]);
+  useTranscriptHold(session.id);
   const onKeyDownCapture = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Escape" || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     e.preventDefault(); e.stopPropagation();

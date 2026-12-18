@@ -4,6 +4,7 @@ import { Card } from "../../components/Card";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isOnce, type Item, type Run, type Schedule } from "@realm/contracts";
 import { FALLBACK_AGENT, useApp, useProfileSpaces } from "../../state/store";
+import { useTranscriptHold } from "../../state/use-transcript-hold";
 import type { PaneProps } from "../registry";
 import { mcpServerMark } from "../../components/mcp-mark";
 import { EmptyState } from "../../components/EmptyState";
@@ -312,6 +313,7 @@ function TaskCard({ schedule, run, onEdit, onRunNow, onGone }: {
   const space = useApp((s) => s.spaces.find((x) => x.id === schedule.spaceId));
   const connectors = useApp((s) => s.connectors[schedule.spaceId]);
   const blocks = useApp((s) => (run?.sessionId ? s.transcripts[run.sessionId]?.t.blocks : undefined));
+  useTranscriptHold(run?.sessionId);
   const refreshConnectors = useApp((s) => s.refreshConnectors);
   const openSpacePage = useApp((s) => s.openSpacePage);
   const updateSchedule = useApp((s) => s.updateSchedule);

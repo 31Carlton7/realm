@@ -1,29 +1,51 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chordsForCommand, displayKeyChord, type Item } from "@realm/contracts";
 import { spaceColor } from "@realm/ui";
-import { useApp, useAppStore, useProfileSpaces, type SpacePageTab } from "../../state/store";
+import { useApp, useAppStore, useProfileSpaces, type AppState, type SpacePageTab } from "../../state/store";
 import { useResolvedMode } from "../../theme/useTheme";
-import { listedSessions, orderSpaces, type SessionRow, type SidebarState } from "./model";
+import { listedSessions, needsYou, orderSpaces, type NeedsYouRow, type SessionRow, type SidebarState } from "./model";
 
-/** The store slices `model.ts` reads, memoised so a derivation re-runs only when one of them moves. */
-export function useSidebarState(): SidebarState {
-  const spaces = useApp((s) => s.spaces);
-  const profiles = useApp((s) => s.profiles);
-  const activeProfileId = useApp((s) => s.activeProfileId);
-  const activeSpaceId = useApp((s) => s.activeSpaceId);
-  const items = useApp((s) => s.items);
-  const heldSpaces = useApp((s) => s.heldSpaces);
-  const allItems = useApp((s) => s.allItems);
-  const sessions = useApp((s) => s.sessions);
-  const allSessions = useApp((s) => s.allSessions);
-  const sessionStatus = useApp((s) => s.sessionStatus);
-  const sessionSpace = useApp((s) => s.sessionSpace);
-  const sessionUpdatedAt = useApp((s) => s.sessionUpdatedAt);
-  const sessionActivityAt = useApp((s) => s.sessionActivityAt);
-  const quickChatId = useApp((s) => (s.quickChat && !s.quickChat.keptIn ? s.quickChat.sessionId : null));
-  return useMemo(() => ({ spaces, profiles, activeProfileId, activeSpaceId, items, heldSpaces, allItems, sessions, allSessions, sessionStatus, sessionSpace, sessionUpdatedAt, sessionActivityAt, quickChatId }),
-    [spaces, profiles, activeProfileId, activeSpaceId, items, heldSpaces, allItems, sessions, allSessions, sessionStatus, sessionSpace, sessionUpdatedAt, sessionActivityAt, quickChatId]);
+/** The store slices `model.ts` reads. */
+const SIDEBAR_KEYS = ["spaces", "profiles", "activeProfileId", "activeSpaceId", "items", "heldSpaces", "allItems", "sessions", "allSessions",
+  "sessionStatus", "sessionSpace", "sessionUpdatedAt", "sessionActivityAt"] as const satisfies readonly (keyof AppState & keyof SidebarState)[];
+let lastSidebar: { inputs: unknown[]; state: SidebarState } | null = null;
+
+/**
+ * The store's sidebar slices as one object, the same object until one of them moves. Shared by every
+ * caller rather than memoised per component: the sidebar, Needs you, the rail, the approval stack and
+ * a space's Sessions page all read it, and each deriving its own copy of every row from it is the
+ * same work five times over (`needsYouOf` and `listedSessionsOf` are memoised on this object).
+ */
+export function selectSidebarState(s: AppState): SidebarState {
+  const quickChatId = s.quickChat && !s.quickChat.keptIn ? s.quickChat.sessionId : null;
+  const inputs = [...SIDEBAR_KEYS.map((k) => s[k]), quickChatId];
+  if (lastSidebar && inputs.every((v, i) => v === lastSidebar!.inputs[i])) return lastSidebar.state;
+  const state = { ...Object.fromEntries(SIDEBAR_KEYS.map((k) => [k, s[k]])), quickChatId } as SidebarState;
+  lastSidebar = { inputs, state };
+  return state;
 }
+
+export function useSidebarState(): SidebarState {
+  return useApp(selectSidebarState);
+}
+
+/** One derivation per sidebar state, whoever asks for it. */
+function perState<T>(derive: (s: SidebarState) => T): (s: SidebarState) => T {
+  const memo = new WeakMap<SidebarState, T>();
+  return (s) => {
+    if (memo.has(s)) return memo.get(s)!;
+    const out = derive(s);
+    memo.set(s, out);
+    return out;
+  };
+}
+const needsYouFolded = perState((s) => needsYou(s));
+const needsYouUnfolded = perState((s) => needsYou(s, { foldAgents: false }));
+/** `needsYou` of a sidebar state, worked out once for it. */
+export const needsYouOf = (s: SidebarState, { foldAgents = true }: { foldAgents?: boolean } = {}): NeedsYouRow[] =>
+  (foldAgents ? needsYouFolded : needsYouUnfolded)(s);
+/** `listedSessions` of a sidebar state, worked out once for it. */
+export const listedSessionsOf = perState(listedSessions);
 
 /** The active profile's spaces, in rail order. */
 export function useOrderedSpaces() {
@@ -41,7 +63,7 @@ export function useProfileRows(state: SidebarState): SessionRow[] {
   const spaces = useProfileSpaces();
   return useMemo(() => {
     const mine = new Set(spaces.map((sp) => sp.id));
-    return listedSessions(state).filter((r) => mine.has(r.spaceId));
+    return listedSessionsOf(state).filter((r) => mine.has(r.spaceId));
   }, [state, spaces]);
 }
 
