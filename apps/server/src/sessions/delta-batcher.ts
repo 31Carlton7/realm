@@ -39,6 +39,15 @@ export class DeltaBatcher {
     this.send(sessionId, sessionEvent("assistant_delta", { messageId: held.messageId, delta: held.delta, at: held.at }, held.ts));
   }
 
+  /** Drop what this session holds without sending it: the session is gone, and a delta for it would
+   *  reach clients after `sessions.deleted` had. */
+  discard(sessionId: string): void {
+    const held = this.pending.get(sessionId);
+    if (!held) return;
+    clearTimeout(held.timer);
+    this.pending.delete(sessionId);
+  }
+
   /** Shutdown: drop what is held. Nobody is listening for the rest of a reply the engine will not finish. */
   clear(): void {
     for (const { timer } of this.pending.values()) clearTimeout(timer);

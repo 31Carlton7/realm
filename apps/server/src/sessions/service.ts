@@ -2172,6 +2172,7 @@ export class SessionService {
     this.turnOn.delete(id);
     this.putBack.delete(id);
     this.streamed.delete(id);
+    this.deltas.discard(id);
     this.pendingMoves.delete(id);
     this.moveAborts.get(id)?.abort();
     this.movesUnderWay.delete(id);
