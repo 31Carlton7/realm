@@ -36,7 +36,10 @@
   position: absolute;
   left: 50%;
   bottom: var(--composer-dock-inset);
-  transform: translateX(-50%);
+  /* Centred by `translate`, not `transform`: the dock transitions `transform`, so on the first send
+     a -50% there grew out of the hero's lift and the card started half its width right of centre.
+     `translate` changes on the frame `left` does, and `transform` is left with the lift alone. */
+  translate: -50% 0;
   z-index: var(--z-local-floating);
   margin: 0;
 }

@@ -232,6 +232,27 @@ describe("the prompter's squircle edge", () => {
   });
 });
 
+/* On an empty session's first send the prompter jumped right by half its width and glided back: the
+   docked dock was centred by `transform: translateX(-50%)`, and the dock transitions `transform`, so
+   the -50% grew out of the hero's lift while `left: 50%` had already landed. */
+describe("the prompter stays centred while it docks", () => {
+  const DOCKED = '.session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) > .composer-position > .composer-dock[data-layout="lifted"]';
+
+  it("centres the docked card with translate, leaving transform to the lift", () => {
+    const body = bodiesFor(DOCKED).join(" ");
+    expect(body).toContain("left: 50%;");
+    expect(body).toContain("translate: -50% 0;");
+    // Mutant: `transform: translateX(-50%)` back, which interpolates from the hero's translateY.
+    expect(body).not.toMatch(/(?:^|;)\s*transform:/);
+  });
+
+  it("never transitions the dock's translate", () => {
+    const dock = RULES.filter((r) => r.selectors.some((s) => /\.composer-dock(\[[^\]]*\])*$/.test(s)));
+    const moving = dock.filter((r) => /(?:^|;)\s*transition(?:-property)?:[^;]*\b(?:all|translate)\b/.test(r.body));
+    expect(moving.map((r) => r.selectors.join(", "))).toEqual([]);
+  });
+});
+
 /* Chromium cannot scope the invalidation of a `:not(:has())` that sits before a combinator: every
    element added or removed anywhere restyles the whole document, ~12 ms beside a long transcript.
    A `:not(:has())` on the selector's subject is scoped, so it is allowed. */
