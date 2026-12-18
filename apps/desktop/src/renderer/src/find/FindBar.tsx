@@ -162,16 +162,19 @@ export function FindBar({ itemId, sessionId, spaceId, paneRef }: {
   useEffect(() => {
     if (!open) return;
     if (scope === "all") { clearMatches(highlightOwner); ranges.current = []; setFound(NONE); return; }
-    search(query, true);
     const wrap = paneRef.current?.querySelector(".transcript-wrap");
-    if (!wrap || query.trim() === "") return;
+    if (!wrap || query.trim() === "") { search(query, true); return; }
+    /* A long run draws only the rows near the view (ToolSteps); marked, it draws them all while the
+       bar looks, and the observer below finds again once they are drawn. */
+    wrap.setAttribute("data-finding", "");
+    search(query, true);
     let timer = 0;
     const observer = new MutationObserver(() => {
       clearTimeout(timer);
       timer = window.setTimeout(() => search(queryRef.current, false), 120);
     });
     observer.observe(wrap, { childList: true, subtree: true, characterData: true });
-    return () => { observer.disconnect(); clearTimeout(timer); };
+    return () => { observer.disconnect(); clearTimeout(timer); wrap.removeAttribute("data-finding"); };
   }, [open, query, scope, paneRef, search, highlightOwner]);
 
   useEffect(() => () => clearMatches(highlightOwner), [highlightOwner]);
