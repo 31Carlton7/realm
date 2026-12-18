@@ -124,6 +124,39 @@ export function columnGeometry(width: number, n: number, maxBar = 24, gap = 2): 
   return { slot, bar };
 }
 
+/**
+ * A bar's outline with a circular corner on its two top corners and a square foot.
+ *
+ * The radius gives way to half the width and to the bar's own height, so a thin bar ends in a
+ * semicircle and a short one never carries a corner taller than itself.
+ */
+export function topRoundedBar(x: number, top: number, width: number, bottom: number, radius: number): string {
+  const r = Math.max(0, Math.min(radius, width / 2, bottom - top));
+  return `M${x},${bottom} V${top + r} A${r},${r} 0 0 1 ${x + r},${top} H${x + width - r} A${r},${r} 0 0 1 ${x + width},${top + r} V${bottom} Z`;
+}
+
+/**
+ * The segments one stacked column draws, bottom-up, as `{ index, upper, base }` in plot pixels.
+ *
+ * What is drawn is decided before anything is rounded. A segment above the first that would be
+ * `sliver` px or thinner cannot survive its `gap`, so the drawn segment below it takes its height
+ * instead: the column keeps its true total, the last segment returned is the column's real top,
+ * and the join above stays exactly `gap`. `y` maps a running total to its pixel row.
+ */
+export function drawnSegments(values: readonly number[], y: (total: number) => number, gap = 2, sliver = 3): { index: number; upper: number; base: number }[] {
+  const out: { index: number; upper: number; base: number }[] = [];
+  let acc = 0;
+  values.forEach((value, index) => {
+    if (!(value > 0)) return;
+    const lower = y(acc), upper = y(acc + value);
+    acc += value;
+    const below = out.at(-1);
+    if (below && lower - upper <= sliver) below.upper = upper;
+    else out.push({ index, upper, base: below ? lower - gap : lower });
+  });
+  return out;
+}
+
 /** The x of a slot's centre. */
 export const slotCenter = (i: number, slot: number, padLeft: number): number => padLeft + slot * (i + 0.5);
 
