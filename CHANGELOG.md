@@ -1,5 +1,33 @@
 # Changelog
 
+## v3.0.7 - 2026-12-18
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### New
+
+- Type `/` in the prompter to see your skills and pick one.
+- Add connection can import the MCP servers you already set up in Claude Code, Codex, Cursor and other tools.
+- Import groups sessions by the project they ran in, and each group can become its own space. Sessions an earlier import left in Imported can now be sorted into their project spaces.
+
+### Faster
+
+- Typing stays quick while a long answer streams: answers render block by block, hidden panes stop redrawing, and the app starts with a smaller first chunk.
+- Long runs with many tool calls draw only the rows near the view, so typing keeps up while they stream.
+- Realm uses much less memory with many long sessions open: transcripts no window shows are let go and read back when you open them, and the sidebar stops recomputing on every event.
+- Sub-agents no longer freeze a session, streamed answers arrive in smoother batches, and the database is faster.
+- Realm launches faster on a remembered login PATH, treats heavy swap as memory pressure, and throttles browser panes left idle in the background.
+
+### Fixed
+
+- Light or Dark stays on the window after launch, instead of going back to the Mac's appearance.
+- Design mode's outlines, and the picker's and annotate's, stay at 3:1 contrast against the page under them.
+
+The first launch after updating can pause for a few seconds, once, while the database updates.
+
+Thanks to Yaw (@yawbtng) for the performance work, slash-menu skills, MCP import and import sorting.
+
 ## v3.0.6 - 2026-12-17
 
 <!-- tour: https://realm.computer/tour/3-0-3 -->
