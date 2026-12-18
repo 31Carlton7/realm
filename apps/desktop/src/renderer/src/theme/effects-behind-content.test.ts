@@ -48,7 +48,6 @@ const TOKENS = { dark: ROOT.dark, light: new Map([...ROOT.dark, ...declared(TOKE
 /** Effects: drawn behind the content of the box that isolates them. */
 const EFFECT_LAYERS = [
   ".hero-backdrop",
-  ".hero-wallpaper-gradient",
   ".onboarding-shell .onboarding-art",
   ".onboarding-ready-art",
   ".wn-stage::before",
