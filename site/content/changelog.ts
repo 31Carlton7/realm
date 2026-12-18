@@ -21,6 +21,48 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v3-0-6",
+    title: "Realm v3.0.6",
+    date: "2026-12-18",
+    version: "v3.0.6",
+    area: "Release",
+    summary:
+      "A dense PDF no longer freezes the window, a long one scrolls smoothly, and pinch-zooming a big picture no longer freezes Realm. A round of smaller fixes and polish comes with it.",
+    short: "PDFs and big pictures stop freezing, plus fixes and polish",
+    body: [
+      { kind: "p", text: "A dense PDF no longer freezes the window, a long one scrolls smoothly, and pinch-zooming a big picture no longer freezes Realm. A round of smaller fixes and polish comes with it. Nothing else changed." },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "A dense PDF, like a LaTeX math sheet, froze the whole window when it opened. It opens normally now.",
+        "Scrolling a long PDF stays smooth.",
+        "A PDF's page buttons and its page-number field didn't take clicks. They do again.",
+        "Pinch-zooming a big picture froze Realm. It stays smooth now.",
+        "Archiving the session in a pane opened a new session in its place. The pane is left empty now, with a New session button.",
+        "Back from a page took you to the previous place instead of Home. It goes Home now.",
+        "Picking Default in the model picker left the tick on the old model. It now unpins the session's model and the tick moves with it.",
+        "The model picker's setup strip showed as an empty band when nothing needed setting up. It only shows now for a Hermes whose ACP server can't start, with the command to fix it.",
+        "The Google Cloud logo was cropped. It shows the whole cloud now.",
+        "Force Quit and other small macOS lists showed Realm's icon on a white plate. The icon fills its square now.",
+        "The Usage page could scroll sideways. It never does now: the calendar fits its card and the narrow layout follows the column. The calendar shows only the newest weeks that fit, while its caption, colours and counts still cover the whole year.",
+      ] },
+      { kind: "h", text: "Improved" },
+      { kind: "ul", items: [
+        "A signed-out Claude or Codex card signs in from the card itself, with Sign in with Claude or Sign in with ChatGPT and a loading state. A login command only shows where it works for the CLI Realm runs, and Realm's own Sign in always comes first.",
+        "Every row in the model picker shows its agent's real logo and colour. Agents without a brand colour draw at full strength instead of looking disabled.",
+        "Setting up Hermes with `hermes pm install --extra acp` needs Hermes 0.21.6 or later.",
+        "Design mode, the agent's cursor, its screen frame and its screenshot marks follow the theme's accent instead of blue, and change colour when you change theme.",
+        "Motion is more consistent. A prompt you send rides up from the prompter to its place, and the prompter stays centred while it docks after your first message. The side panel slides open and closed the way the session does. The model chip turns the model's name over when the model changes, and \"Switch to …?\" fades in. The Fast mode switch slides like every other switch. Hovers ease in, and sidebar rows light up with a brighter, see-through fill under the pointer. Presses are still instant.",
+        "Over a wallpaper, the Documents strips (your open files and the document's bar) sit on the page's colour with no dither dots, and the wallpaper's dither runs to the bottom of the pane instead of fading halfway.",
+        "Usage charts round the top of each column and keep a square foot.",
+        "A prompt you send lands clear of the transcript's top fade, so the blur no longer touches it.",
+        "Each space's glyph is drawn solid on its colour tile.",
+        "The white glisten across the loading mark is softer.",
+        "The Apple beside This Mac sits on the label's baseline and is drawn at the label's height.",
+        "session_read names each tool call's skill, file, command or address, so a teammate or lead reading a session can see what it did.",
+      ] },
+    ],
+  },
+  {
     slug: "v3-0-5",
     title: "Realm v3.0.5",
     date: "2026-12-17",
