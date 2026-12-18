@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, openSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,7 +9,7 @@ import { parseClaudeTranscript } from "./claude";
 import { parseCodexRollout } from "./codex";
 import { chainIds, parseCursorChain, parseCursorMeta } from "./cursor";
 import { decodeClaudeProjectSlug, type ImportRoots } from "./sources";
-import type { ParsedTranscript } from "./transcript";
+import { jsonlFileRows, type ParsedTranscript } from "./transcript";
 
 /**
  * Finding what is on disk, and reading one of it.
@@ -85,9 +85,13 @@ export function findCursorSessions(roots: ImportRoots): FoundSession[] {
 /** One transcript, whichever source it came from. Null when it cannot be read or holds no
  *  conversation at all (an empty session the CLI created and the user abandoned). */
 export function loadTranscript(found: FoundSession, now: number): ParsedTranscript | null {
-  if (found.source === "claude") { const t = readText(found.path); return t === null ? null : parseClaudeTranscript(t, now); }
-  if (found.source === "codex") { const t = readText(found.path); return t === null ? null : parseCodexRollout(t, now); }
-  return loadCursor(found.path, now);
+  if (found.source === "cursor") return loadCursor(found.path, now);
+  const parse = found.source === "claude" ? parseClaudeTranscript : parseCodexRollout;
+  let fd: number;
+  try { fd = openSync(found.path, "r"); } catch { return null; }
+  // Read a line at a time (`jsonlFileRows`); a file that fails part-way is unreadable like one that
+  // never opened.
+  try { return parse(jsonlFileRows(fd), now); } catch { return null; } finally { closeSync(fd); }
 }
 
 function cursorFileVersion(path: string): string | null {
