@@ -2422,8 +2422,9 @@ export const Methods = {
   "sessions.respondPermission": { params: z.object({ id: IdSchema, requestId: z.string(), decision: z.enum(["allow", "allow_always", "deny"]), answers: AskAnswersSchema.optional(), scope: z.enum(ALWAYS_SCOPES).optional() }), result: z.object({ ok: z.literal(true) }) },
   /** `fastMode` is a REQUEST — see `Session.fastMode`. The server records it and hands it to the
    *  adapter; whether the harness honours it comes back on the `usage` event. `effort: null` is "the
-   *  model's own default", and reaches a running session as much as a level does. */
-  "sessions.setOptions": { params: z.object({ id: IdSchema, model: z.string().optional(), effort: z.string().nullable().optional(), permissionMode: z.string().optional(), fastMode: z.boolean().optional() }), result: SessionSchema },
+   *  model's own default", and reaches a running session as much as a level does; `model: null` is the
+   *  agent's own default model, which the picker's Default row asks for. */
+  "sessions.setOptions": { params: z.object({ id: IdSchema, model: z.string().nullable().optional(), effort: z.string().nullable().optional(), permissionMode: z.string().optional(), fastMode: z.boolean().optional() }), result: SessionSchema },
   /** Re-point an untouched session at another agent. Server-guarded: rejected (SESSION_STARTED) once the
    *  session has any event — a transcript belongs to the agent that produced it. Clears `model`, since a
    *  model id from the old kind means nothing to the new one. */
