@@ -88,6 +88,8 @@ import {
 import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
 import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
 import { HighlighterIcon, ArrowMoveUpRightIcon, SquareIcon, TextIcon } from "@hugeicons/core-free-icons-v4";
+import * as solidRounded from "#hugeicons-solid";
+import * as solidRoundedV4 from "#hugeicons-solid-v4";
 import type { IconSvgElement } from "@hugeicons/react";
 import { brandMarks, isBrandName, type BrandName } from "./brand-icons";
 
@@ -294,6 +296,29 @@ export const icons = {
   settingsImport: Download01Icon, fingerprint: FingerPrintIcon, settingsArchived: ArchiveIcon,
   arrowUpDown: ArrowUpDownIcon, chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
 } as const;
+/* The Solid Rounded glyph a space's tile holds (design.md, Icons): one entry per SPACE_ICONS name and
+   the defaults, under the same names as `icons`. The names `icons` takes from 4.4.0 take their solid
+   from 4.4.0 too, so the filled shape is the outline's. */
+export const solidIcons = {
+  cube: solidRounded.CubeIcon, package: solidRounded.PackageIcon,
+  "home-09": solidRoundedV4.Home09Icon, user: solidRoundedV4.UserIcon, folder: solidRoundedV4.Folder01Icon,
+  terminal: solidRoundedV4.ComputerTerminal01Icon, star: solidRoundedV4.StarIcon, mic: solidRoundedV4.Mic01Icon,
+  briefcase: solidRounded.Briefcase01Icon, cap: solidRounded.MortarboardIcon, home: solidRounded.Home01Icon,
+  browser: solidRounded.GlobeIcon, session: solidRounded.ChatIcon, artifact: solidRounded.File01Icon,
+  context: solidRounded.BrainIcon, layout: solidRounded.LayoutGridIcon,
+  rocket: solidRounded.Rocket01Icon, book: solidRounded.Book01Icon, camera: solidRounded.Camera01Icon, musicNote: solidRounded.MusicNote01Icon,
+  shield: solidRounded.Shield01Icon, flag: solidRounded.Flag01Icon, coffee: solidRounded.Coffee01Icon, target: solidRounded.Target01Icon, compass: solidRounded.Compass01Icon,
+  crown: solidRounded.CrownIcon, calendar: solidRounded.Calendar01Icon, clock: solidRounded.Clock01Icon, gameController: solidRounded.GameController01Icon, paintBrush: solidRounded.PaintBrush01Icon,
+  magicWand: solidRounded.MagicWand01Icon, tree: solidRounded.Tree01Icon, building: solidRounded.Building01Icon, zap: solidRounded.ZapIcon, diamond: solidRounded.DiamondIcon,
+  fire: solidRounded.FireIcon, leaf: solidRounded.Leaf01Icon, mountain: solidRounded.MountainIcon, flower: solidRounded.FlowerIcon, rainbow: solidRounded.RainbowIcon,
+  umbrella: solidRounded.UmbrellaIcon, cloud: solidRounded.CloudIcon, anchor: solidRounded.AnchorIcon, puzzle: solidRounded.PuzzleIcon, gift: solidRounded.GiftIcon,
+  trophy: solidRounded.Award01Icon, lightbulb: solidRounded.BulbIcon, key: solidRounded.Key01Icon, lock: solidRounded.LockIcon, bell: solidRounded.Notification01Icon,
+  headphones: solidRounded.HeadphonesIcon, video: solidRounded.Video01Icon, dice: solidRounded.DiceIcon, store: solidRounded.Store01Icon,
+  house: solidRounded.House01Icon, plane: solidRounded.PlaneIcon, train: solidRounded.Train01Icon, bike: solidRounded.BicycleIcon, globe2: solidRounded.Globe02Icon,
+  paintBucket: solidRounded.PaintBucketIcon, pen: solidRounded.Pen01Icon, ruler: solidRounded.RulerIcon, penTool: solidRounded.PenTool01Icon, startUp: solidRounded.StartUp01Icon,
+  bookmark: solidRounded.Bookmark01Icon, bookOpen2: solidRounded.BookOpen02Icon, heart: solidRounded.FavouriteIcon, heartbreak: solidRounded.HeartbreakIcon, cameraAi: solidRounded.CameraAiIcon,
+  fireworks: solidRounded.FireworksIcon, diceFaces: solidRounded.DiceFaces01Icon, gameboy: solidRounded.GameboyIcon, pentagon: solidRounded.PentagonIcon, microscope: solidRounded.MicroscopeIcon,
+} satisfies Partial<Record<keyof typeof icons, IconSvgElement>>;
 /** Hugeicons names plus the vendored provider marks — one namespace, so callers (and `AGENT_META`)
  *  never have to know which pack a glyph came from. */
 export type IconName = keyof typeof icons | BrandName;
@@ -316,10 +341,12 @@ export function isIconName(x: string): x is IconName {
  * Role, not local font size: the overview's filter field sets 15px text and the sidebar's search
  * 13px, and both take the 14 rung, because in both the glyph is the affordance and not the content.
  */
-export function Icon({ name, size = 16, className, colored = false }: { name: IconName | (string & {}); size?: number; className?: string;
+export function Icon({ name, size = 16, className, colored = false, solid = false }: { name: IconName | (string & {}); size?: number; className?: string;
   /** Render a brand mark in its vendor's declared colour instead of `currentColor`. Only marks that
    *  declare one change (Claude, Gemini); the rest — and every non-brand glyph — ignore the flag. */
-  colored?: boolean }) {
+  colored?: boolean;
+  /** Draw the Solid Rounded glyph where the name has one (`solidIcons`), as a space's tile does. */
+  solid?: boolean }) {
   // Brand marks are filled paths, not strokes, so they cannot ride HugeiconsIcon's stroke
   // rendering — but they stay inside this one component and this one name map (§7 allows the agent
   // glyph; everything else is still the Hugeicons stroke-standard set).
@@ -348,7 +375,8 @@ export function Icon({ name, size = 16, className, colored = false }: { name: Ic
       </svg>
     );
   }
-  const icon = Object.prototype.hasOwnProperty.call(icons, name) ? icons[name as keyof typeof icons] : icons.folder;
+  const icon = solid && Object.prototype.hasOwnProperty.call(solidIcons, name) ? solidIcons[name as keyof typeof solidIcons]
+    : Object.prototype.hasOwnProperty.call(icons, name) ? icons[name as keyof typeof icons] : icons.folder;
   return <HugeiconsIcon icon={icon} size={size} className={className} aria-hidden="true" />;
 }
 

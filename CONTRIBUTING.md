@@ -27,8 +27,9 @@ REALM_HOME=~/realm-dev REALM_ENABLE_FAKE_AGENT=1 pnpm dev
 - `REALM_HOME` keeps your dev data out of `~/Realm`, where your own Realm keeps its spaces and sessions.
 - `REALM_ENABLE_FAKE_AGENT=1` adds a Fake agent to the model picker. A session set to it echoes what you
   send, so you can work on sessions without signing in to Claude or Codex, and without spending anything.
-- Without a Hugeicons Pro token, `pnpm install` skips the Pro pack and the app draws the free one, which
-  has the same glyphs ([docs/dev/hugeicons.md](docs/dev/hugeicons.md)).
+- Without a Hugeicons Pro token, `pnpm install` skips the Pro packs and the app draws the free one, which
+  has the same outline glyphs. There is no free solid set, so space tiles draw their outline glyph instead
+  of the solid one ([docs/dev/hugeicons.md](docs/dev/hugeicons.md)).
 
 [docs/architecture](docs/architecture/README.md) is the map: every process, every package, and each
 feature followed through them.

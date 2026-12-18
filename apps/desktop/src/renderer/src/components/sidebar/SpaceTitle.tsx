@@ -36,7 +36,7 @@ export function SpaceTitle() {
   // off-ladder: The approved sidebar header uses a 15px glyph inside its 24px tile.
   const icon = picture
     ? <span className="sb-space-icon" aria-hidden="true"><SpacePicture src={picture} /></span>
-    : <span className="sb-space-icon" style={{ backgroundColor: space.color }} aria-hidden="true"><SpaceIcon icon={space.icon} size={15} shell /></span>;
+    : <span className="sb-space-icon" style={{ backgroundColor: space.color }} aria-hidden="true"><SpaceIcon icon={space.icon} size={15} shell solid /></span>;
   return (
     <div className="sb-space-title" onContextMenu={onContextMenu}>
       {renaming ? (

@@ -25,7 +25,7 @@ export function LibrarySpaceTile({ space, thumb = false }: { space: Pick<Space, 
   return (
     <span className={thumb ? "space-tile sp" : "space-tile"} style={{ backgroundColor: space.color }}
       title={thumb ? space.name : undefined} aria-hidden="true">
-      <SpaceIcon icon={space.icon} size={thumb ? 12 : 10} />
+      <SpaceIcon icon={space.icon} size={thumb ? 12 : 10} solid />
     </span>
   );
 }

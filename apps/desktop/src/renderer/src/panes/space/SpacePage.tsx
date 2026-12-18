@@ -160,7 +160,7 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
         {/* off-ladder: the mockup's hero glyph is 24 in its 48 tile, a rung above the ladder's 20 */}
         {picture
           ? <span className="sf-tile"><SpacePicture src={picture} /></span>
-          : <span className="sf-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={24} /></span>}
+          : <span className="sf-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={24} solid /></span>}
         <div className="txt">
           <h1>{space.name}</h1>
           <div className="sf-lede"><span className="mono">{space.folderPath}</span>
@@ -733,7 +733,7 @@ export function SpacePage({ item }: PaneProps) {
             <header className="page-head space-page-head">
               {picture
                 ? <span className="space-page-icon" data-picture="" aria-hidden="true"><SpacePicture src={picture} /></span>
-                : <span className="space-page-icon" style={tint ? { color: tint, "--space-tint": tint } as CSSProperties : undefined} aria-hidden="true"><SpaceIcon icon={space.icon} size={20} /></span>}
+                : <span className="space-page-icon" style={tint ? { color: tint, "--space-tint": tint } as CSSProperties : undefined} aria-hidden="true"><SpaceIcon icon={space.icon} size={20} solid /></span>}
               <div className="page-title">
                 <h1>{space.name}</h1>
                 <h2 className="space-page-section">{page.label}</h2>

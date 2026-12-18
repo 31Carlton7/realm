@@ -245,7 +245,7 @@ function Head({ approval, space, now, count = 1 }: { approval: Approval; space: 
       {space && <>
         <span className="sep">·</span>
         {/* off-ladder: the space's glyph is sized by its 14px tile, as the mockup's cube is. */}
-        <span className="space-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={9} /></span>{space.name}
+        <span className="space-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={9} solid /></span>{space.name}
       </>}
       {count > 1 ? <span className="ap-count">{count} waiting</span> : <span className="when">{relTime(approval.since, now)}</span>}
     </div>

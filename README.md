@@ -36,9 +36,10 @@ system as a poster you can pan and zoom.
 ### Building without the Pro icons
 
 The icons come from Hugeicons Pro where there is a token for Hugeicons' registry. Without one there is
-nothing to set up: `pnpm install` skips the Pro pack, which is optional, and the app draws the free
+nothing to set up: `pnpm install` skips the Pro packs, which are optional, and the app draws the free
 `@hugeicons/core-free-icons` pack (MIT) under the same names. At the pinned version those are the
-same glyphs.
+same outline glyphs. Hugeicons publishes no free solid set, so a space's tile, which holds a Solid
+Rounded glyph with the token, holds its outline glyph without it.
 
 ```sh
 git clone https://github.com/31Carlton7/realm.git && cd realm
@@ -47,7 +48,7 @@ pnpm build
 ```
 
 The build prints `[hugeicons] the Pro pack is not installed; drawing the free pack` when it is drawing
-the free pack. [docs/dev/hugeicons.md](docs/dev/hugeicons.md) has the rest.
+the free pack, and `[hugeicons] the Pro solid pack is not installed` when space tiles draw outlines. [docs/dev/hugeicons.md](docs/dev/hugeicons.md) has the rest.
 
 ## Website
 

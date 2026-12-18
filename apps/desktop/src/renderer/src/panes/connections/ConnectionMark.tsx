@@ -20,7 +20,7 @@ export function SpaceTileMark({ glyph, color }: { glyph: number; color: string }
   return (
     <span className="space-tile" style={{ background: color, color: "#fff" }}>
       {/* off-ladder: the cube is sized by its 14 or 16px tile, a rung below the smallest glyph. */}
-      <Icon name="cube" size={glyph} />
+      <Icon name="cube" size={glyph} solid />
     </span>
   );
 }

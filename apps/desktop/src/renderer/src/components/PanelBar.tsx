@@ -142,7 +142,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
                 onClick={() => openSpacePage(space.id)}>
                 {picture
                   ? <span className="panel-crumb-icon" data-picture=""><SpacePicture src={picture} /></span>
-                  : <span className="panel-crumb-icon" style={{ color: tint, backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell /></span>}
+                  : <span className="panel-crumb-icon" style={{ color: tint, backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell solid /></span>}
                 <span className="panel-crumb-name">{space.name}</span>
               </button>
               <span className="panel-crumb-sep">
