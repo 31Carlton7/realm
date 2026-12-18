@@ -2301,16 +2301,18 @@ describe("the CLI-missing install card (W4)", () => {
     await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
     api.data.agentProbe = [ready]; // the user installed it in another window
     api.delays.probeAgent = 50;
+    const before = api.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     const checking = await screen.findByRole("button", { name: "Checking…" });
     expect(checking).toBeDisabled();
     expect(checking.querySelector(".spinner")).not.toBeNull();
     await waitFor(() => expect(prompter()).toBeInTheDocument());
     expect(document.querySelector(".install-card")).toBeNull();
-    expect(api.calls).toContain("probeAgent:claude");
-    expect(api.calls).toContain("cliStatus:true");
+    const clicked = api.calls.slice(before);
+    expect(clicked).toContain("probeAgent:claude");
+    expect(clicked).toContain("cliStatus:true");
     // One agent, not every adapter waiting on the slowest.
-    expect(api.calls).not.toContain("probeAgents:true");
+    expect(clicked).not.toContain("probeAgents:true");
   });
 
   it("window focus re-checks this agent too, quietly — the fix happens in another app", async () => {
