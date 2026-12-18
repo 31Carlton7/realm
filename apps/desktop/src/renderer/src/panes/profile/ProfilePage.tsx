@@ -151,7 +151,7 @@ function ProfileGeneralTab({ profile }: { profile: Profile }) {
     <>
       <header className="page-head sf-head sf-hero">
         {/* off-ladder: the mockup's hero glyph is 24 in its 48 tile, a rung above the ladder's 20 */}
-        <span className="sf-tile" style={{ background: profile.color }}><SpaceIcon icon={profile.icon} size={24} /></span>
+        <span className="sf-tile" style={{ background: profile.color }}><SpaceIcon icon={profile.icon} size={24} solid /></span>
         <div className="txt"><h1>{profile.name}</h1><div className="sf-lede">Profile · {mine.length === 1 ? "1 space" : `${mine.length} spaces`}</div></div>
       </header>
       <div className="sf-page">
@@ -208,7 +208,7 @@ function SpaceRowTile({ space }: { space: Space }) {
   const picture = useSpacePicture(space.icon);
   return picture
     ? <span className="sf-tile"><SpacePicture src={picture} /></span>
-    : <span className="sf-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={16} /></span>;
+    : <span className="sf-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={16} solid /></span>;
 }
 
 export function usageWords(u: ProfileUsage): string {

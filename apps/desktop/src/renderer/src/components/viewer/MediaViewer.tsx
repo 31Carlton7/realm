@@ -165,7 +165,7 @@ function ViewerCrumb({ viewer, name }: { viewer: ViewerState; name: string }) {
   const session = useApp((s) => (viewer.sessionId ? s.sessions[viewer.sessionId] : undefined));
   return (
     <div className="media-viewer-crumb">
-      {space && <span className="media-viewer-crumb-tile" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell /></span>}
+      {space && <span className="media-viewer-crumb-tile" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell solid /></span>}
       {space?.name}
       {session && (
         <>

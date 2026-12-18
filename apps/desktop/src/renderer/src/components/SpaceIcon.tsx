@@ -15,7 +15,12 @@ import { ShellGlyph } from "./ShellGlyph";
  * that is the actual XSS boundary: a stored SVG is untrusted on the way back out just as much as it
  * was on the way in (see `validateGeneratedSvg` on the server, which is a sanity filter, not this).
  */
-export function SpaceIcon({ icon, size = 16, className, shell = false }: { icon: string; size?: number; className?: string; shell?: boolean }) {
+export function SpaceIcon({ icon, size = 16, className, shell = false, solid = false }: {
+  icon: string; size?: number; className?: string; shell?: boolean;
+  /** The glyph is a space's tile: its Solid Rounded drawing, the folder a missing picture stands in
+   *  with included. An emoji or a picture draws the same either way. */
+  solid?: boolean;
+}) {
   const ref = parseSpaceIcon(icon);
   // Looked up by id across every profile's fetched library, not just the active space's profile —
   // callers here (sidebar rows, the command palette) render spaces from any profile, and asset ids
@@ -24,15 +29,15 @@ export function SpaceIcon({ icon, size = 16, className, shell = false }: { icon:
   // deleted asset — `refreshIconAssets` is what actually populates a profile's entry.
   const asset = useIconAsset(ref);
 
-  if (shell && ref.kind === "hugeicon" && ref.name === "home-09") {
+  if (shell && !solid && ref.kind === "hugeicon" && ref.name === "home-09") {
     return <ShellGlyph name={ref.name} size={size} className={className} />;
   }
-  if (ref.kind === "hugeicon") return <Icon name={ref.name} size={size} className={className} />;
+  if (ref.kind === "hugeicon") return <Icon name={ref.name} size={size} className={className} solid={solid} />;
   if (ref.kind === "emoji") return <span className={className} style={{ fontSize: size, lineHeight: 1 }} role="img" aria-label="icon">{ref.char}</span>;
 
   // ref.kind === "asset": missing/deleted (or not yet loaded for this space's profile) degrades to
   // the folder glyph, the same graceful-fallback posture `Icon` already has for an unknown name.
-  if (!asset) return <Icon name="folder" size={size} className={className} />;
+  if (!asset) return <Icon name="folder" size={size} className={className} solid={solid} />;
   if (asset.mime === "image/svg+xml") return <SanitizedSvg svg={asset.dataText} size={size} className={className} />;
   // eslint-disable-next-line jsx-a11y/alt-text -- decorative glyph, same posture as Icon's own svgs
   return <img src={asset.dataText} width={size} height={size} className={className} />;

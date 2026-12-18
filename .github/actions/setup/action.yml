@@ -91,12 +91,15 @@ runs:
       shell: bash
       run: pnpm install --frozen-lockfile
 
-    # The Pro pack is an optional dependency, and pnpm skips one it cannot fetch without failing, so a
-    # token that has lapsed would otherwise build with the free pack and say nothing.
+    # The Pro packs are optional dependencies, and pnpm skips one it cannot fetch without failing, so a
+    # token that has lapsed would otherwise build with the free pack and outline space tiles and say nothing.
     - name: Hugeicons Pro installed
       if: ${{ !github.event.pull_request.head.repo.fork }}
       shell: bash
-      run: test -e packages/ui/node_modules/@hugeicons-pro/core-stroke-rounded/package.json || { echo "::error::@hugeicons-pro did not install; check the HUGEICONS_TOKEN repo secret"; exit 1; }
+      run: |
+        for pack in core-stroke-rounded core-solid-rounded core-solid-rounded-v4; do
+          test -e "packages/ui/node_modules/@hugeicons-pro/$pack/package.json" || { echo "::error::@hugeicons-pro/$pack did not install; check the HUGEICONS_TOKEN repo secret"; exit 1; }
+        done
 
     - name: Save node_modules
       if: inputs.save-cache == 'true' && steps.modules.outputs.cache-hit != 'true' && runner.os != 'Windows'

@@ -51,5 +51,8 @@ export function DeliverableCard({ path, size, state = "ready", open = false, inR
 }
 
 export function SpaceLabel({ space }: { space: CardSpace }) {
-  return <span className="spc"><span className="space-tile" style={{ backgroundColor: space.color }} aria-hidden="true"><Icon name="cube" size={12} /></span>{space.name}</span>;
+  return <span className="spc"><span className="space-tile" style={{ backgroundColor: space.color }} aria-hidden="true">
+    {/* off-ladder: the cube is sized by its 14px tile, as the approval card's and the composer's are. */}
+    <Icon name="cube" size={9} solid />
+  </span>{space.name}</span>;
 }

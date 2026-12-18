@@ -196,7 +196,7 @@ function RailSpace({ space, waiting, draggable, over, onDragStart, onDragEnd, on
         onPointerEnter={() => void readSpace(space.id).catch(() => {})}>
         {picture
           ? <span className="rail-space-tile"><SpacePicture src={picture} /></span>
-          : <span className="rail-space-tile" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={16} shell /></span>}
+          : <span className="rail-space-tile" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={16} shell solid /></span>}
         {waiting > 0 && <span className="sb-badge" aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span>}
       </button>
       {menuAt && <Menu at={menuAt} label={space.name} onClose={() => setMenuAt(null)} items={menu} />}

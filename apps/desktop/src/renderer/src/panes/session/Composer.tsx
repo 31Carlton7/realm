@@ -1114,7 +1114,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // named by its branch, and wears the branch.
   // off-ladder: Direction D fits a 9px glyph inside the workspace strip's 14px tile.
   const spaceMark = spaceIcon
-    ? <span className="composer-space-mark" style={{ backgroundColor: spaceColor }}><SpaceIcon icon={spaceIcon} size={9} /></span>
+    ? <span className="composer-space-mark" style={{ backgroundColor: spaceColor }}><SpaceIcon icon={spaceIcon} size={9} solid /></span>
     : "folder";
   const envIcon = currentEnv?.kind === "worktree" ? "branch" : spaceMark;
   // Before the first event a pick switches the checkout outright; ChipMenu with no items degrades to a

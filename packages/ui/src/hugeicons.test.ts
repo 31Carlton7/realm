@@ -2,8 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as freePack from "./hugeicons";
 import * as approvedPack from "@hugeicons/core-free-icons-v4";
-import { HUGEICONS_PRO, hasHugeiconsPro } from "./hugeicons-pack";
-import { icons } from "./Icon";
+import * as solidFallback from "./hugeicons-solid";
+import { SPACE_ICONS } from "@realm/contracts";
+import { HUGEICONS_PRO, HUGEICONS_PRO_SOLID, HUGEICONS_PRO_SOLID_V4, hasHugeiconsPro } from "./hugeicons-pack";
+import { icons, solidIcons } from "./Icon";
 
 const source = readFileSync(new URL("./Icon.tsx", import.meta.url), "utf8");
 function importedNames(pack: string): string[] {
@@ -19,6 +21,10 @@ const isGlyph = (value: unknown): boolean =>
    The Pro pack is only here where the registry token installed it. */
 const free: Record<string, unknown> = freePack;
 const pro: Record<string, unknown> | null = hasHugeiconsPro() ? await import(HUGEICONS_PRO) : null;
+const solidPro: Record<string, unknown> | null = hasHugeiconsPro(HUGEICONS_PRO_SOLID) ? await import(HUGEICONS_PRO_SOLID) : null;
+const solidProV4: Record<string, unknown> | null = hasHugeiconsPro(HUGEICONS_PRO_SOLID_V4) ? await import(HUGEICONS_PRO_SOLID_V4) : null;
+/** The export names Icon.tsx reads off a solid namespace (`solidRounded.CubeIcon`). */
+const solidNames = (namespace: string) => [...new Set([...source.matchAll(new RegExp(`\\b${namespace}\\.(\\w+Icon)\\b`, "g"))].map((m) => m[1]!))];
 
 describe("the glyphs, with the Pro pack and without it", () => {
   const names = importedNames("#hugeicons");
@@ -60,3 +66,46 @@ describe("the glyphs, with the Pro pack and without it", () => {
     expect(shieldAlert[0]).toBe(outline);
   });
 });
+
+describe("a space tile's solid glyphs", () => {
+  it("has one for every space icon and every default a space or profile starts with", () => {
+    const wanted = [...SPACE_ICONS, "cube", "package", "home-09", "folder", "user"];
+    expect(wanted.filter((name) => !isGlyph(solidIcons[name as keyof typeof solidIcons]))).toEqual([]);
+  });
+
+  it("reads Icon.tsx's solid names", () => {
+    expect(solidNames("solidRounded")).toContain("CubeIcon");
+    expect(solidNames("solidRoundedV4")).toEqual(expect.arrayContaining(["Home09Icon", "Folder01Icon", "UserIcon"]));
+  });
+
+  /* A namespace import does not fail the build on a name the pack lacks: rollup warns and the glyph is
+     undefined until HugeiconsIcon throws on it at render. This is the check that it never ships one. */
+  it.skipIf(!solidPro || !solidProV4)("finds every solid name in the Pro solid packs", () => {
+    expect(solidNames("solidRounded").filter((name) => !isGlyph(solidPro![name]))).toEqual([]);
+    expect(solidNames("solidRoundedV4").filter((name) => !isGlyph(solidProV4![name]))).toEqual([]);
+  });
+
+  it.skipIf(!solidPro || !solidProV4)("draws the Pro packs' filled glyphs, not the outline", () => {
+    const own = new Set([...Object.values(solidPro!), ...Object.values(solidProV4!)]);
+    expect(Object.entries(solidIcons).filter(([, glyph]) => !own.has(glyph)).map(([name]) => name)).toEqual([]);
+    const same = (name: string, glyph: unknown) => JSON.stringify(glyph) === JSON.stringify(icons[name as keyof typeof icons]);
+    expect(Object.entries(solidIcons).filter(([name, glyph]) => same(name, glyph)).map(([name]) => name)).toEqual([]);
+  });
+
+  /* `./hugeicons-solid` answers both solid imports in an install without the Pro token: each key's
+     export there must be the glyph the tile draws today, so that build looks as it always has. */
+  it("falls back to the outline each name draws today where the Pro solid packs are not installed", () => {
+    const fallback: Record<string, unknown> = solidFallback;
+    for (const name of Object.keys(solidIcons)) {
+      expect(fallback[solidExportName(name)], name).toEqual(icons[name as keyof typeof icons]);
+    }
+  });
+});
+
+/** The export name Icon.tsx's `solidIcons` entry for `key` reads (`rocket: solidRounded.Rocket01Icon`). */
+function solidExportName(key: string): string {
+  const entry = new RegExp(`[\\s,{]"?${key}"?: solidRounded(?:V4)?\\.(\\w+Icon)\\b`);
+  const match = source.match(entry);
+  if (!match) throw new Error(`Icon.tsx has no solid entry for ${key}`);
+  return match[1]!;
+}
