@@ -21,6 +21,40 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v3-0-7",
+    title: "Realm v3.0.7",
+    date: "2026-12-18",
+    version: "v3.0.7",
+    area: "Release",
+    summary:
+      "Type / in the prompter to pick a skill, import the MCP servers you already set up in other tools, and type quickly in long sessions that use far less memory. In a test run, a keypress while a long answer streamed took 40 ms at the median, down from 128 ms.",
+    short: "Skills from /, MCP import, and much faster long sessions",
+    body: [
+      { kind: "p", text: "Type / in the prompter to pick a skill, import the MCP servers you already set up in other tools, and type quickly in long sessions that use far less memory. Two fixes come with it." },
+      { kind: "h", text: "New" },
+      { kind: "ul", items: [
+        "Type `/` in the prompter to see your skills and pick one. Thanks to Yaw (@yawbtng).",
+        "Add connection can import the MCP servers you already set up in Claude Code, Codex, Cursor and other tools. Thanks to Yaw (@yawbtng).",
+        "Import groups sessions by the project they ran in, and each group can become its own space. Sessions an earlier import left in Imported can now be sorted into their project spaces. Thanks to Yaw (@yawbtng).",
+      ] },
+      { kind: "h", text: "Improved" },
+      { kind: "ul", items: [
+        "Typing stays quick while a long answer streams: answers render block by block, hidden panes stop redrawing, and the app starts with a smaller first chunk. Thanks to Yaw (@yawbtng).",
+        "Long runs with many tool calls draw only the rows near the view, so typing keeps up while they stream. Thanks to Yaw (@yawbtng).",
+        "Realm uses much less memory with many long sessions open: transcripts no window shows are let go and read back when you open them, and the sidebar stops recomputing on every event. Thanks to Yaw (@yawbtng).",
+        "Sub-agents no longer freeze a session, streamed answers arrive in smoother batches, and the database is faster. Thanks to Yaw (@yawbtng).",
+        "Realm launches faster on a remembered login PATH, treats heavy swap as memory pressure, and throttles browser panes left idle in the background. Thanks to Yaw (@yawbtng).",
+      ] },
+      { kind: "note", text: "Measured on the built app with a scripted agent, 3.0.6 with the two fixes below against the same plus these changes. Typing while a long run streams: keypress to paint, median 128 to 40 ms, and 95th percentile 176 to 48 ms. Opening a long session: median 216 to 117 ms. Peak renderer memory during the typing run: 1,402 to 516 MB." },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "Light or Dark stays on the window after launch, instead of going back to the Mac's appearance.",
+        "Design mode's outlines, and the picker's and annotate's, stay at 3:1 contrast against the page under them.",
+      ] },
+      { kind: "note", text: "The first launch after updating can pause for a few seconds, once, while the database updates." },
+    ],
+  },
+  {
     slug: "v3-0-6",
     title: "Realm v3.0.6",
     date: "2026-12-18",
