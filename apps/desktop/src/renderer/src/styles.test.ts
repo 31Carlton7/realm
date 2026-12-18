@@ -2944,6 +2944,17 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     }
   });
 
+  it("the model picker's Fast mode switch is that switch: its track fades and its knob slides the same way", () => {
+    // THE MUTANT: the knob moved by `left` again, which snaps; or a timing, shadow or corner of its own.
+    const decls = (sel: string) => bodiesFor(sel).join(";").split(";").map((d) => d.trim().replace(/\s+/g, " "))
+      .filter((d) => /^(transition|translate|left|box-shadow|corner-shape|background|width|height|top|border-radius):/.test(d)).sort();
+    for (const [mine, theirs] of [[".mp-switch-pill::after", ".switch::after"], [".mp-switch-pill.on::after", ".switch:checked::after"]] as const)
+      expect(decls(mine), mine).toEqual(decls(theirs));
+    const track = (sel: string) => decls(sel).filter((d) => /^(transition|corner-shape|border-radius|width|height|background):/.test(d));
+    expect(track(".mp-switch-pill"), ".mp-switch-pill").toEqual(track(".switch"));
+    expect(track(".mp-switch-pill.on")).toEqual(track(".switch:checked"));
+  });
+
   it("there is one radio: an 18 ring with an 8 dot centred by layout", () => {
     const radio = bodiesFor(".radio").join(" ");
     expect(radio).toContain("display: inline-grid");
