@@ -13,13 +13,14 @@
  * - `agent`: an agent's op reached it within `AGENT_GRACE_MS`, the same grace that spares it from a
  *   discard. Set the moment the op arrives, before the op runs.
  * - `media`: it is playing sound.
- * - `devtools`, `popup`, `session`: its guard keeps it from a discard for these, and each needs the
- *   page running (an inspector, an opener waiting on its popup, a live sign-in).
+ * - `devtools`, `popup`, `session`, `loading`: its guard keeps it from a discard for these, and each
+ *   needs the page running (an inspector, an opener waiting on its popup, a live sign-in, a load a
+ *   throttled page would stall).
  * - `user`: Settings ▸ RAM says hidden panes are never discarded; that choice keeps them running too.
  *
  * Electron-free: the host passes in what flips the switch.
  */
-export type ThrottleHold = "shown" | "recent" | "agent" | "media" | "devtools" | "popup" | "session" | "user";
+export type ThrottleHold = "shown" | "recent" | "agent" | "media" | "devtools" | "popup" | "session" | "loading" | "user";
 
 /** How long a hidden pane runs at full rate before it may be throttled, with nothing else holding it. */
 export const THROTTLE_AFTER_MS = 5 * 60_000;

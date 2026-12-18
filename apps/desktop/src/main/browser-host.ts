@@ -1510,7 +1510,7 @@ export class BrowserPaneHost {
       t.hold("recent", o.now - v.hiddenSince < o.throttleAfterMs);
       t.hold("agent", o.now - v.agentAt < o.agentGraceMs);
       t.hold("media", v.handle.isAudible() || reason === "media");
-      for (const r of ["devtools", "popup", "session"] as const) t.hold(r, reason === r);
+      for (const r of ["devtools", "popup", "session", "loading"] as const) t.hold(r, reason === r);
       t.hold("user", o.user);
       out.push({ id, throttled: t.isThrottled(), holds: t.reasons() });
     }
