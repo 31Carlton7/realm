@@ -679,15 +679,16 @@ describe("PaneHost's side panel sliding away and back", () => {
     expect(s.column().style.getPropertyValue("--panel-w")).toBe("");
   });
 
-  it("reversed mid-flight, keeps the width its content was held at rather than measuring the moving column", () => {
-    // THE MUTANT: measure again on the reversal. The column is part of the way open, and the content
-    // would shrink to that width in one frame.
+  it("reversed mid-flight, keeps the width its content was held at rather than measuring again", () => {
+    // THE MUTANTS: measure again on the reversal — the moving column is part of the way, or the room
+    // has changed under it — and the content reflows to that width in one frame.
     const s = slide();
     s.set({ panelPlace: away });
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(130);
-    s.set({ panelPlace: beside });
+    s.set({ panelPlace: { kind: "beside", width: 600 } });
     expect(s.moving()).toBe("open");
     expect(s.column().style.getPropertyValue("--panel-w")).toBe("480px");
+    expect(s.column().style.width).toBe("600px");
     s.set({ panelPlace: away });
     expect(s.moving()).toBe("close");
     expect(s.column().style.getPropertyValue("--panel-w")).toBe("480px");
@@ -712,6 +713,15 @@ describe("PaneHost's side panel sliding away and back", () => {
     s.set({ layout: other, panelPlace: beside });
     expect(s.moving()).toBeNull();
     expect(s.column()).not.toHaveAttribute("hidden");
+  });
+
+  it("put away while the session is hidden, is a cut: the session's toggle owns that column", () => {
+    // THE MUTANT: a slide from the host's full width, held at the panel's.
+    const s = slide({ sessionHidden: true });
+    expect(s.container.querySelector(".panehost")).toHaveAttribute("data-session-away");
+    s.set({ panelPlace: away, sessionHidden: false });
+    expect(s.moving()).toBeNull();
+    expect(s.column()).toHaveAttribute("hidden");
   });
 
   it("drops the move in the render the session is put away, so the session's own slide takes the column", () => {
