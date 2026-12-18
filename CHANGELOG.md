@@ -1,5 +1,37 @@
 # Changelog
 
+## v3.0.6 - 2026-12-17
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- A dense PDF, such as a LaTeX math sheet, no longer freezes the window when it opens, and a long PDF scrolls smoothly.
+- A PDF's ‹ › page buttons and page-number field take a click again.
+- Pinch-zooming a big picture stays smooth instead of freezing Realm.
+- Archiving the session in a pane leaves the pane empty, with a New session button, instead of opening a new session.
+- Back from a page goes Home instead of the previous place.
+- Picking a model's Default row in the model picker unpins the session's model; the tick no longer stays on the old one.
+- The model picker's setup strip shows only for a Hermes whose ACP server can't start, with the command `hermes pm install --extra acp` (Hermes 0.21.6 or later). No more empty band at rest.
+- A signed-out Claude or Codex signs in from its card, with Sign in with Claude or Sign in with ChatGPT, and shows a login command only where that command actually works.
+- The Usage page never scrolls sideways. The Days you used Realm calendar shows the newest weeks that fit its card.
+- Force Quit shows Realm's icon filling its square, with no white plate.
+- Design mode, and the agent's cursor and screenshot marks, use the theme's accent and recolour when the theme changes.
+- The prompter stays centred while it docks after the first send.
+- session_read names each tool call's skill, file, command or address.
+
+### Look and feel
+
+- Every model picker row shows its agent's real logo and colour.
+- Each space's glyph is drawn solid on its colour tile.
+- Every sent prompt rides up from the prompter, and lands clear of the transcript's top fade.
+- The side panel slides open and closed the way the session does.
+- The model chip turns the name over when the model changes, and the Fast mode switch's knob slides like every other switch.
+- Hovers ease in, and sidebar rows light on a see-through fill under the pointer.
+- Over a wallpaper, the dither runs to the bottom of the pane and the Documents strips stand on the page's colour.
+- Usage charts round each column's top. The Google Cloud logo shows the whole cloud, the Apple beside This Mac matches its label, and the loading mark's glisten is softer.
+
 ## v3.0.5 - 2026-12-17
 
 <!-- tour: https://realm.computer/tour/3-0-3 -->
