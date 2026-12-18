@@ -1,5 +1,5 @@
 import { planProgressOf } from "@realm/view";
-import type { Db } from "../db/database";
+import { statements, type Db } from "../db/database";
 import { HARNESS_AGENT_TOOLS, LOCAL_HOST, newId, SessionEventSchema, type AgentKind, type DelegatedProgress, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
 import { NotFoundError, RpcError, now } from "./rows";
 import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./event-payload";
@@ -37,7 +37,8 @@ const CHILD_KINDS: ReadonlySet<DispatchKind> = new Set<DispatchKind>(["agent_run
 export const READ_MARKS_CAUGHT_UP = "sessions.readMarksCaughtUp";
 
 export class SessionsStore {
-  constructor(private db: Db) {}
+  private stmt;
+  constructor(private db: Db) { this.stmt = statements(db); }
   /** Move the read mark forward. Never backwards — a stale client holding an old seq must not
    *  resurrect an unseen dot on a session somebody has already caught up on. True when it moved. */
   markSeen(id: string, seq: number): boolean {
@@ -80,7 +81,7 @@ export class SessionsStore {
     return (rows as Row[]).map(toSession);
   }
   get(id: string): Session | null {
-    const r = this.db.prepare(`${SELECT} WHERE s.id = ?`).get(id) as Row | undefined; return r ? toSession(r) : null;
+    const r = this.stmt(`${SELECT} WHERE s.id = ?`).get(id) as Row | undefined; return r ? toSession(r) : null;
   }
   /** The sessions `id` dispatched — its delegated children and anything else that names it as the
    *  dispatching session — oldest first, in whichever space they ended up. */
@@ -215,13 +216,13 @@ export class SessionsStore {
   }
   /** Hot path (every persisted event): touch only the seq column. */
   setLastEventSeq(id: string, seq: number): void {
-    this.db.prepare("UPDATE sessions SET last_event_seq = ?, updated_at = ? WHERE id = ?").run(seq, now(), id);
+    this.stmt("UPDATE sessions SET last_event_seq = ?, updated_at = ? WHERE id = ?").run(seq, now(), id);
   }
   /** The conversation moved at `at` — a prompt went out, or the agent answered or finished a turn
    *  (`SessionService`). The only writer of `activity_at` after `create`, and never backwards: an
    *  event dated earlier than one already counted does not move the session down. */
   touchActivity(id: string, at: number): void {
-    this.db.prepare("UPDATE sessions SET activity_at = MAX(activity_at, ?) WHERE id = ?").run(at, id);
+    this.stmt("UPDATE sessions SET activity_at = MAX(activity_at, ?) WHERE id = ?").run(at, id);
   }
   /** The log grew by an event about the past (the turn-media catch-up's): its length moves, but the
    *  session is not touched now, so it keeps its place in an activity sort — and a session read to
@@ -350,23 +351,24 @@ export class SessionEventsStore {
   /** `artifacts` is optional so every existing construction site (and every store test) keeps
    *  working: an events store with no index simply does not maintain one, which is the right
    *  behaviour for a fixture and never a silent half-write in the app, where it is always passed. */
-  constructor(private db: Db, private artifacts?: { index(sessionId: string, seq: number, ts: number, type: string, payload: unknown): void }) {}
+  private stmt;
+  constructor(private db: Db, private artifacts?: { index(sessionId: string, seq: number, ts: number, type: string, payload: unknown): void }) { this.stmt = statements(db); }
   append(sessionId: string, event: SessionEvent): StoredSessionEvent {
     const payload = encodePayload(JSON.stringify(event.payload));
-    const r = this.db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)")
+    const r = this.stmt("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)")
       .run(sessionId, event.ts, event.type, payload);
     const seq = Number(r.lastInsertRowid);
     if (event.type === "tool_call" && typeof payload !== "string") {
-      this.db.prepare("INSERT INTO event_tool_names (seq, tool) VALUES (?, ?)").run(seq, event.payload.name);
+      this.stmt("INSERT INTO event_tool_names (seq, tool) VALUES (?, ?)").run(seq, event.payload.name);
     }
     // The session's newest plan, kept on its row so `latestPlanProgress` never searches the log.
-    if (isPlanEvent(event)) this.db.prepare("UPDATE sessions SET plan_seq = ? WHERE id = ?").run(seq, sessionId);
+    if (isPlanEvent(event)) this.stmt("UPDATE sessions SET plan_seq = ? WHERE id = ?").run(seq, sessionId);
     // The search index's session source (Plan 16 W1), written HERE — the one choke point every
     // persisted event passes through — so no producer (pump, emitExternal, boot's synthetic denies)
     // can skip it, and so the FTS row commits in the same transaction as the event when the caller
     // (SessionService.persist) holds one. Only the two spoken-text types are search material.
     if ((event.type === "user_message" || event.type === "assistant_text") && event.payload.text.trim() !== "") {
-      this.db.prepare("INSERT INTO search_index (text, kind, ref, seq) VALUES (?, 'session', ?, ?)")
+      this.stmt("INSERT INTO search_index (text, kind, ref, seq) VALUES (?, 'session', ?, ?)")
         .run(event.payload.text, sessionId, seq);
     }
     // The Library's file index, written at the same choke point and for the same reason. It decides
@@ -579,7 +581,7 @@ export class SessionEventsStore {
 
   /** Events with seq > afterSeq, ascending. Rows that fail schema validation (e.g. from an older build) are skipped. */
   listAfter(sessionId: string, afterSeq: number, limit: number): StoredSessionEvent[] {
-    const rows = this.db.prepare("SELECT * FROM session_events WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?").all(sessionId, afterSeq, limit) as EventRow[];
+    const rows = this.stmt("SELECT * FROM session_events WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?").all(sessionId, afterSeq, limit) as EventRow[];
     const out: StoredSessionEvent[] = [];
     for (const r of rows) {
       const payload = parsePayload(r.payload_json); if (payload === undefined) continue;

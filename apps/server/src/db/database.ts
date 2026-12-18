@@ -7,6 +7,22 @@ export type Db = DatabaseSync;
 export const hasColumn = (db: Db, table: string, column: string): boolean =>
   db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?").get(table, column) !== undefined;
 
+export type Statement = ReturnType<Db["prepare"]>;
+
+/**
+ * Prepared statements kept by their SQL, for a store's hot paths: preparing costs about three times
+ * running a point read (0.032 ms against 0.010 ms for `sessions.get`), and these run on every event
+ * and nearly every call. Only for fixed SQL text, so the map stays as small as the code that calls it.
+ */
+export function statements(db: Db): (sql: string) => Statement {
+  const cache = new Map<string, Statement>();
+  return (sql) => {
+    let stmt = cache.get(sql);
+    if (!stmt) cache.set(sql, (stmt = db.prepare(sql)));
+    return stmt;
+  };
+}
+
 export function openDatabase(path: string): Db {
   const db = new DatabaseSync(path);
   // WAL with `synchronous = NORMAL` stays consistent through a crash; only the last commits before a
