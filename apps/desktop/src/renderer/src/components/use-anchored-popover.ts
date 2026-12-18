@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { placeAnchored, roomAround } from "../state/no-overlay";
 import { useBrowserRects } from "../state/store";
 import { prefersReducedMotion } from "../reduced-motion";
@@ -145,7 +146,12 @@ export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placeme
     // mount, and the flip/clamp decision goes stale: the icon picker's tabs swing it between ~150px
     // (Generated) and ~470px (Emoji), which off a low anchor hangs it off the bottom of the window.
     // Re-place on its own resize — menus, whose contents never move, observe a size that never fires.
-    const ro = new ResizeObserver(place);
+    // The browser calls the observer after layout and paints as soon as it returns, and a state update
+    // made there renders in a later task, a frame late: the `/` list was painted once below the
+    // prompter as it opened (placed at its uncapped height, before `room` capped it) and once at a
+    // taller list's top as it narrowed. So the new place, and the side `onPlace` reports, are
+    // committed before the observer returns.
+    const ro = new ResizeObserver(() => flushSync(place));
     ro.observe(el);
     return () => ro.disconnect();
   }, [ref, at, anchorRef, align, placement, browserRects, withinPane]);
