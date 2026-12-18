@@ -65,12 +65,13 @@ function turnEvents(i: number): SessionEvent[] {
   return out;
 }
 
-const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
+/** The median of `reps` timed runs after a warm-up: on a loaded machine a mean is mostly the runs
+ *  the scheduler interrupted. */
 const time = (reps: number, fn: () => void): number => {
   fn(); // warm
   const xs: number[] = [];
   for (let i = 0; i < reps; i++) { const t = performance.now(); fn(); xs.push(performance.now() - t); }
-  return mean(xs);
+  return xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 };
 
 function storeBench(dir: string): Record<string, string> {
@@ -91,7 +92,7 @@ function storeBench(dir: string): Record<string, string> {
   while (n < LOG_EVENTS) for (const e of turnEvents(turn++)) { if (n++ < LOG_EVENTS) events.append(lead.id, e); }
   db.exec("COMMIT");
 
-  const planMs = time(10, () => { events.latestPlanProgress([lead.id]); });
+  const planMs = time(21, () => { events.latestPlanProgress([lead.id]); });
   const plan = events.latestPlanProgress([lead.id]).get(lead.id);
 
   // Insert throughput, one transaction per event as `persist` does.
@@ -108,16 +109,16 @@ function storeBench(dir: string): Record<string, string> {
   const insertMs = performance.now() - t0;
 
   const mid = Math.floor(LOG_EVENTS / 2);
-  const pageMs = time(20, () => { events.listAfter(lead.id, mid, PAGE); });
+  const pageMs = time(51, () => { events.listAfter(lead.id, mid, PAGE); });
   const getMs = time(2000, () => { sessions.get(lead.id); });
   const pragmas = ["synchronous", "busy_timeout", "journal_size_limit"].map((p) => `${p}=${Object.values(db.prepare(`PRAGMA ${p}`).get() as object)[0]}`).join(", ");
   const blobs = db.prepare("SELECT SUM(typeof(payload_json) = 'blob') AS b, COUNT(*) AS n FROM session_events").get() as { b: number; n: number };
   db.close();
   return {
-    "latestPlanProgress, 20k-event lead (mean of 10)": `${planMs.toFixed(2)} ms (found ${plan ? `seq ${plan.seq}, ${plan.done}/${plan.total}` : "nothing"})`,
+    "latestPlanProgress, 20k-event lead (median of 21)": `${planMs.toFixed(2)} ms (found ${plan ? `seq ${plan.seq}, ${plan.done}/${plan.total}` : "nothing"})`,
     "insert 2,000 events, one transaction each": `${insertMs.toFixed(0)} ms (${Math.round(INSERTS / (insertMs / 1000)).toLocaleString("en-US")} events/s)`,
-    "listAfter, 1,000-event page (mean of 20)": `${pageMs.toFixed(2)} ms`,
-    "sessions.get (mean of 2,000)": `${(getMs * 1000).toFixed(1)} µs`,
+    "listAfter, 1,000-event page (median of 51)": `${pageMs.toFixed(2)} ms`,
+    "sessions.get (median of 2,000)": `${(getMs * 1000).toFixed(1)} µs`,
     "compressed payloads": `${blobs.b.toLocaleString("en-US")} of ${blobs.n.toLocaleString("en-US")} rows`,
     "database file": `${(statSync(path).size / 1024 / 1024).toFixed(1)} MB`,
     "pragmas": pragmas,
