@@ -8,7 +8,8 @@ import { entries } from "@/content/changelog"
  * A closed set rather than Markdown: the entries are written in this repository, by hand, and a
  * union the compiler checks is worth more here than a parser nobody can test — the site sits
  * outside the workspace's vitest projects, so a hand-rolled Markdown reader would ship unverified.
- * Inline `code` and **bold** are the two spans that survive, handled in `Prose`.
+ * Inline `code`, **bold** and [links](https://…) are the spans that survive, handled in `Prose`. A
+ * summary carries no link: the list draws it inside the link to its entry.
  *
  * A figure is a capture of the app, imported rather than named by path: the import carries the
  * picture's own size, and a picture that is not there fails the build instead of shipping a hole in

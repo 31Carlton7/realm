@@ -17,7 +17,7 @@
  * `<!-- layout: film -->` work the same way.
  */
 
-/** A run of text, bold or code or neither — the only two spans the changelog uses. */
+/** A run of text, bold or code or neither. A link is kept as its words. */
 export type NoteSpan = { text: string; strong?: true; code?: true };
 export type NoteGroup = { title: string | null; items: NoteSpan[][] };
 export type ReleaseNotes = {
@@ -96,7 +96,8 @@ function itemsOf(block: string[]): NoteSpan[][] {
   return [lead ? spans(lead[1]!) : spans(text)];
 }
 
-/** `**bold**`, `` `code` `` and backslash escapes; everything else is text. */
+/** `**bold**`, `` `code` `` and backslash escapes; a `[#768](https://…)` link reads as its words. Everything
+ *  else is text. */
 export function spans(text: string): NoteSpan[] {
   const out: NoteSpan[] = [];
   let run = "";
@@ -110,6 +111,8 @@ export function spans(text: string): NoteSpan[] {
     const ch = text[i]!;
     if (ch === "\\" && i + 1 < text.length) { run += text[++i]; continue; }
     if (ch === "*" && text[i + 1] === "*") { push(); strong = !strong; i++; continue; }
+    const link = ch === "[" ? /^\[([^\]]+)\]\([^)\s]+\)/.exec(text.slice(i)) : null;
+    if (link) { run += link[1]; i += link[0].length - 1; continue; }
     if (ch === "`") {
       const close = text.indexOf("`", i + 1);
       if (close > i) { push(text.slice(i + 1, close)); i = close; continue; }
