@@ -35,12 +35,18 @@ const SURFACES = [
   ".session-tui",
 ];
 
+/** Over a wallpaper the Documents strips take their panel strip's ground instead (12-17, below). */
+const OVER_A_WALL = ".page-wall-host:has(> .hero-backdrop)";
+
 describe("the surfaces beside a session stand on the session's ground (12-06)", () => {
   for (const surface of SURFACES) {
     it(`${surface} paints no ground of its own`, () => {
       // THE MUTANTS: `.subagent-view` back on `--fill-1-solid`, the Documents strips on
       // `--tabs-ground`, the machine's well on `--fill-1`, or any of them on `var(--pane-ground)`.
-      for (const value of grounds(surface)) expect(value, `${surface} background`).toMatch(/^(none|transparent)$/);
+      const values = rulesFor(surface)
+        .filter((r) => !r.selectors.every((s) => s.includes(OVER_A_WALL)))
+        .flatMap((r) => [...declared(r.body, "background"), ...declared(r.body, "background-color")]);
+      for (const value of values) expect(value, `${surface} background`).toMatch(/^(none|transparent)$/);
       for (const r of rulesFor(surface)) expect(r.body, `${surface}: ${r.selectors.join(", ")}`).not.toMatch(/backdrop-filter:\s*(?!none)/);
     });
   }
@@ -60,4 +66,14 @@ describe("the surfaces beside a session stand on the session's ground (12-06)", 
     // desktop at pane translucency 0.
     expect(grounds(".documents-body")).toEqual(["var(--canvas)", "var(--canvas)"]);
   });
+});
+
+describe("over a wallpaper the Documents strips stand on their panel strip's ground (12-17)", () => {
+  // The owner, 12-17: the read-only bar showed the wall's brighter canvas and its dots under the
+  // Documents tab strip. THE MUTANT: the rule deleted, so both strips show the wall again.
+  for (const surface of [".documents-head", ".documents-tabs"]) {
+    it(`${surface} takes --tabs-ground over a wall`, () => {
+      expect(grounds(`:root:root ${OVER_A_WALL} ${surface}`)).toEqual(["var(--tabs-ground)"]);
+    });
+  }
 });
