@@ -197,6 +197,19 @@ describe("SessionService over rpc", () => {
     c.close();
   });
 
+  it("does not send transcript events to Electron main's bridge, which said it never reads them", async () => {
+    const { c, sp } = await boot();
+    const main = await client(app.port);
+    await main.call("browserHost.register", { hasWindow: true, ignore: ["session.event"] });
+    await main.call("browserHost.register", { hasWindow: false }); // a window closing keeps the list
+    const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    await c.call("sessions.send", { id: session.id, text: "go" });
+    await waitFor(() => c.eventTypes(session.id).includes("permission_request")
+      && main.events.some((e) => e.event === "session.status" && e.payload.sessionId === session.id && e.payload.status === "waiting_permission"));
+    expect(main.events.filter((e) => e.event === "session.event")).toEqual([]);
+    main.close(); c.close();
+  });
+
   it("the first message titles the session and its item (clipped); later messages and custom titles are left alone", async () => {
     const { c, sp } = await boot();
     const long = "Please refactor the   authentication module\nand add tests for everything";

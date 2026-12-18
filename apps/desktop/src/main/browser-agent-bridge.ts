@@ -29,7 +29,8 @@ export function createBridgeCore(handleOp: HandleOp, sendRaw: (json: string) => 
       // The window state goes with the FIRST register, not just the re-registers: a bridge that
       // reconnected while the app was resident would otherwise tell the server a window is open and
       // make every browser op fail with a message naming the wrong problem.
-      notify("browserHost.register", { hasWindow: hasWindow?.() ?? true });
+      // Main reads no transcript events, and while agents stream they are nearly every frame.
+      notify("browserHost.register", { hasWindow: hasWindow?.() ?? true, ignore: ["session.event"] });
     },
     /** Ask realm-server something. Rejects when the socket drops, exactly as the renderer's client
      *  does — the caller retries on the next connect rather than waiting on a dead socket. */
