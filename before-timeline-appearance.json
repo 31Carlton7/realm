@@ -1,0 +1,440 @@
+{
+  "tag": "before",
+  "launches": {},
+  "timeline": {
+    "light": {
+      "reload": {
+        "pushes": [
+          [
+            1,
+            "window",
+            "system",
+            2806
+          ],
+          [
+            1,
+            "window",
+            "light",
+            2854
+          ]
+        ],
+        "themeSource": [
+          [
+            "light",
+            2870
+          ]
+        ],
+        "native": {
+          "themeSource": "light",
+          "darkColors": false,
+          "file": "{\"pref\":\"light\"}"
+        }
+      },
+      "newWindow": {
+        "made": true,
+        "pushes": [
+          [
+            3,
+            "window",
+            "system",
+            5258
+          ],
+          [
+            3,
+            "window",
+            "light",
+            5312
+          ]
+        ],
+        "themeSource": [
+          [
+            "system",
+            5277
+          ],
+          [
+            "light",
+            5329
+          ]
+        ],
+        "native": {
+          "themeSource": "light",
+          "darkColors": false,
+          "file": "{\"pref\":\"light\"}"
+        },
+        "windows": [
+          {
+            "id": 3,
+            "resizable": true,
+            "visible": true,
+            "loading": false,
+            "url": "index.html"
+          },
+          {
+            "id": 2,
+            "resizable": false,
+            "visible": false,
+            "loading": false,
+            "url": "index.html"
+          },
+          {
+            "id": 1,
+            "resizable": true,
+            "visible": true,
+            "loading": false,
+            "url": "index.html"
+          }
+        ]
+      }
+    },
+    "dark": {
+      "reload": {
+        "pushes": [
+          [
+            1,
+            "window",
+            "system",
+            13616
+          ],
+          [
+            1,
+            "window",
+            "dark",
+            13659
+          ]
+        ],
+        "themeSource": [
+          [
+            "system",
+            13633
+          ],
+          [
+            "dark",
+            13659
+          ]
+        ],
+        "native": {
+          "themeSource": "dark",
+          "darkColors": true,
+          "file": "{\"pref\":\"dark\"}"
+        }
+      },
+      "newWindow": {
+        "made": true,
+        "pushes": [
+          [
+            4,
+            "window",
+            "system",
+            16092
+          ],
+          [
+            4,
+            "window",
+            "dark",
+            16133
+          ]
+        ],
+        "themeSource": [
+          [
+            "system",
+            16096
+          ],
+          [
+            "dark",
+            16138
+          ]
+        ],
+        "native": {
+          "themeSource": "dark",
+          "darkColors": true,
+          "file": "{\"pref\":\"dark\"}"
+        },
+        "windows": [
+          {
+            "id": 4,
+            "resizable": true,
+            "visible": true,
+            "loading": false,
+            "url": "index.html"
+          },
+          {
+            "id": 2,
+            "resizable": false,
+            "visible": false,
+            "loading": false,
+            "url": "index.html"
+          },
+          {
+            "id": 1,
+            "resizable": true,
+            "visible": true,
+            "loading": false,
+            "url": "index.html"
+          }
+        ]
+      }
+    }
+  },
+  "switches": [
+    {
+      "pref": "light",
+      "themeSource": "light",
+      "darkColors": false,
+      "file": "{\"pref\":\"light\"}"
+    },
+    {
+      "pref": "dark",
+      "themeSource": "dark",
+      "darkColors": true,
+      "file": "{\"pref\":\"dark\"}"
+    },
+    {
+      "pref": "system",
+      "themeSource": "system",
+      "darkColors": true,
+      "file": "{\"pref\":\"system\"}"
+    },
+    {
+      "pref": "light",
+      "themeSource": "light",
+      "darkColors": false,
+      "file": "{\"pref\":\"light\"}"
+    }
+  ],
+  "setup": [
+    {
+      "pref": "light",
+      "windows": [
+        {
+          "id": 2,
+          "resizable": false,
+          "visible": false,
+          "loading": false,
+          "url": "index.html"
+        },
+        {
+          "id": 1,
+          "resizable": true,
+          "visible": true,
+          "loading": false,
+          "url": "index.html"
+        }
+      ],
+      "native": {
+        "themeSource": "light",
+        "darkColors": false,
+        "file": "{\"pref\":\"light\"}"
+      },
+      "log": {
+        "app": [
+          [
+            1,
+            "window",
+            "system",
+            138
+          ],
+          [
+            2,
+            "panel",
+            "system",
+            687
+          ],
+          [
+            1,
+            "window",
+            "system",
+            779
+          ],
+          [
+            1,
+            "window",
+            "light",
+            2428
+          ]
+        ],
+        "source": [
+          [
+            "system",
+            0
+          ],
+          [
+            "light",
+            2436
+          ]
+        ]
+      },
+      "quiet": [
+        "[quiet-windows] global shortcut \"Control+Alt+Space\""
+      ]
+    }
+  ],
+  "timelineLog": {
+    "app": [
+      [
+        1,
+        "window",
+        "system",
+        133
+      ],
+      [
+        1,
+        "window",
+        "light",
+        177
+      ],
+      [
+        2,
+        "panel",
+        "system",
+        657
+      ],
+      [
+        1,
+        "window",
+        "system",
+        2806
+      ],
+      [
+        1,
+        "window",
+        "light",
+        2854
+      ],
+      [
+        3,
+        "window",
+        "system",
+        5258
+      ],
+      [
+        3,
+        "window",
+        "light",
+        5312
+      ],
+      [
+        1,
+        "window",
+        "dark",
+        11509
+      ],
+      [
+        1,
+        "window",
+        "system",
+        13616
+      ],
+      [
+        1,
+        "window",
+        "dark",
+        13659
+      ],
+      [
+        4,
+        "window",
+        "system",
+        16092
+      ],
+      [
+        4,
+        "window",
+        "dark",
+        16133
+      ],
+      [
+        1,
+        "window",
+        "light",
+        22283
+      ],
+      [
+        1,
+        "window",
+        "dark",
+        23373
+      ],
+      [
+        1,
+        "window",
+        "system",
+        24458
+      ],
+      [
+        1,
+        "window",
+        "light",
+        25500
+      ]
+    ],
+    "source": [
+      [
+        "light",
+        0
+      ],
+      [
+        "system",
+        151
+      ],
+      [
+        "light",
+        195
+      ],
+      [
+        "system",
+        658
+      ],
+      [
+        "light",
+        2870
+      ],
+      [
+        "system",
+        5277
+      ],
+      [
+        "light",
+        5329
+      ],
+      [
+        "dark",
+        11511
+      ],
+      [
+        "system",
+        13633
+      ],
+      [
+        "dark",
+        13659
+      ],
+      [
+        "system",
+        16096
+      ],
+      [
+        "dark",
+        16138
+      ],
+      [
+        "light",
+        22286
+      ],
+      [
+        "dark",
+        23376
+      ],
+      [
+        "system",
+        24468
+      ],
+      [
+        "light",
+        25515
+      ]
+    ]
+  },
+  "timelineQuiet": [
+    "[quiet-windows] global shortcut \"Control+Alt+Space\""
+  ]
+}
