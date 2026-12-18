@@ -373,10 +373,13 @@ function renderTranscriptItems(
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
-export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, workingLine = true, collectedReport, teammates = NO_TEAMMATES, onContinueOn, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space, face = "chat", terminalHead = null }: {
+export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, workingLine = true, collectedReport, teammates = NO_TEAMMATES, onContinueOn, signInShown = false, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space, face = "chat", terminalHead = null }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
+  /** The sign-in card stands in for the prompter, so an error's login command would be a second way
+   *  to do what the card already does. */
+  signInShown?: boolean;
   /** The session's agent by name, for the move's progress row ("Starting Claude"). */
   agentLabel?: string;
   /** Who a permission card says is asking (`sessionAsker`). */
@@ -1048,14 +1051,13 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             case "question": return b.decision ? <AnsweredQuestion key={key} card={b.card} decision={b.decision} answers={b.answers} enter={enter} /> : null;
             // A failure Realm knows the answer to says the answer here, under the message, because
             // this is where the reader is already looking. The command is offered to copy and
-            // nothing more: the transcript is content, and the controls that act on this session —
-            // "Check again", "Open in terminal" — live on the prompter, which takes over entirely
-            // when the agent's own probe confirms it is signed out.
+            // nothing more, and not at all while the sign-in card holds the prompter's place: the
+            // card is where this session signs in, and one way is the way to show.
             case "error": return <div key={key} className="msg-error" role="alert" data-enter={enter || undefined}>
               <Icon name="alert" size={14} />
               <div className="msg-error-body">
                 <ErrorText text={b.message} />
-                {b.fix?.command && <CommandCopy command={b.fix.command} />}
+                {b.fix?.command && !signInShown && <CommandCopy command={b.fix.command} />}
                 {/* The agent's other accounts, each one click from finishing the turn there. Only on
                     the error the last turn ended on: an older one's turn has been moved on from. */}
                 {b.accounts && onContinueOn && b === openError && (

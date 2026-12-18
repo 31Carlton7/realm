@@ -62,6 +62,9 @@ type Attempt = {
    *  the whole of what the user is told: which of the three sentences in `authFix` Realm has earned
    *  the right to say. */
   authSignedOut: boolean;
+  /** Read beside that probe for Claude: the copy Realm runs is the one it carries, which no typed
+   *  `claude` command reaches, so the fix offers none. */
+  carried?: boolean;
   /** Agent kinds this turn has already run on, oldest first. Keeps a chain from looping back. */
   tried: AgentKind[];
   /** The pending backoff, so an interrupt or a new message can cancel it. */
@@ -86,6 +89,8 @@ export type FailoverDeps = {
    * the thirty seconds in which the credential changed.
    */
   probe: (opts: { force: boolean }) => Promise<ProbeResult[]>;
+  /** Whether the `claude` Realm runs is the copy it carries (`runsCarriedClaude`). Absent, it is not. */
+  carriedClaude?: () => Promise<boolean>;
   /** The agent's accounts (`accounts/service.ts`), so a usage limit names the one that hit it and offers
    *  the others. Absent, a limit reads as the agent's. */
   accounts?: {
@@ -241,7 +246,7 @@ export class FailoverService {
         // The fix, not the post-mortem. `exhaustedNote` would say "is not signed in" here, which is
         // a claim about the user's credentials that Realm has either checked and found false, or —
         // with retries off — never checked at all.
-        const fix = authFix(session.agentKind, why);
+        const fix = authFix(session.agentKind, why, turn.carried === true);
         this.d.emit(session.id, sessionEvent("error", { message: `${fix.title}. ${fix.hint}`, failure: "auth", fix }));
       } else if (policy.chain.length === 0) {
         // An agent with another account says which one ran out and offers the rest, for the person to
@@ -288,7 +293,11 @@ export class FailoverService {
   private async reauth(session: Session, turn: Attempt): Promise<void> {
     const attempt = turn.reauths + 1;
     turn.reauths = attempt;
-    const signedIn = await this.signedIn(session.agentKind);
+    const [signedIn, carried] = await Promise.all([
+      this.signedIn(session.agentKind),
+      session.agentKind === "claude" && this.d.carriedClaude ? this.d.carriedClaude().catch(() => false) : false,
+    ]);
+    turn.carried = carried;
     // The await let the world move: the user may have pressed stop, sent something else, or closed
     // the app while a child process ran.
     if (this.closing || this.turns.get(session.id) !== turn || !turn.msg) return;
