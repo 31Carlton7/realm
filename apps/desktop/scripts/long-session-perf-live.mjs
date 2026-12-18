@@ -28,19 +28,20 @@
  *
  *   PERF_MODE=memory node apps/desktop/scripts/long-session-perf-live.mjs
  *
- * It seeds PERF_SESSIONS sessions (12) of PERF_EVENTS events (2,000 in this mode) in one space, and
- * reads the heap:
+ * It seeds PERF_SESSIONS sessions (12) of PERF_EVENTS events (2,000 in this mode, each tool result
+ * PERF_RESULT_KB long, 4 KB) in one space, and reads the heap:
  *
  *   boot       the space drawn, nothing opened
  *   opened     every session opened in turn from its sidebar row, so all but the warm few are closed
  *   streamed   a PERF_RUN_TOOLS-call run (300 here) streamed into every one of them
  *   away       the window switched to another space, after PERF_AWAY_MS (the eviction grace and more)
- *   awayRun    the same run streamed into every one of them again, the window still away
+ *   awayRun    a second run streamed into every one of them, the window still away
  *
- * Then it goes back and reopens the first session, which nothing has shown since it was left, and
- * checks its whole transcript is there: the run's last word at the end, and the seeded first prompt
- * reached by scrolling to the top. A build that drops transcripts it no longer shows must still draw
- * every event of one it brings back.
+ * Then it goes back and reopens the first session, which nothing has shown since it was left. It
+ * must show the second run, which arrived while nothing showed it, whole: its prompt, every call in
+ * its ledger and its last reply. Then it pages back with "Show earlier messages" until the drawn rows
+ * stop changing, and writes those rows (times taken out) to `reopened-rows.json`: a build that drops
+ * transcripts it no longer shows must draw the same rows there as one that kept it.
  *
  * Nothing is billed: every session runs the fake agent. Writes only under the OS temp dir.
  */
@@ -57,6 +58,10 @@ const EVENTS = Number(process.env.PERF_EVENTS ?? (MEMORY ? 2000 : 3500));
 const KEYS = Number(process.env.PERF_KEYS ?? 40);
 const RUN_TOOLS = Number(process.env.PERF_RUN_TOOLS ?? (MEMORY ? 300 : 1500));
 const SESSIONS = Number(process.env.PERF_SESSIONS ?? 12);
+/** How long each tool result is, in KB: a file read, a command's output. The latency run keeps the
+ *  short ones it was measured with; the memory run's are the size an agent's usually are. */
+const RESULT_KB = Number(process.env.PERF_RESULT_KB ?? (MEMORY ? 4 : 0));
+const body = (i, line, lines) => `${i}: ${RESULT_KB > 0 ? line.repeat(Math.ceil((RESULT_KB * 1024) / line.length)) : line.repeat(lines)}`;
 /** How long the memory run waits away from the space: past the grace a left transcript is kept for. */
 const AWAY_MS = Number(process.env.PERF_AWAY_MS ?? 8000);
 const FIRST_PROMPT = "Audit every module and fix what you find.";
@@ -65,6 +70,9 @@ const OUT = process.env.LIVE_OUT ?? fs.mkdtempSync(path.join(os.tmpdir(), "realm
 fs.mkdirSync(OUT, { recursive: true });
 const TITLE = "Long tool run";
 const RUN_PROMPT = "PERF_RUN keep going through the repo";
+/** The memory run's second run, sent while the window is in another space: its own words, so the
+ *  reopened transcript can be seen to hold what arrived while nothing showed it. */
+const AWAY_PROMPT = "PERF_AWAY and the rest of it";
 
 const results = {};
 const report = (phase, numbers) => {
@@ -100,7 +108,7 @@ function seedEvents(count, at) {
     if (i % 50 === 0) out.push([ts++, "assistant_text", { messageId: `m${i}`, text: `Checked **${i}** modules so far; \`src/mod${i}.ts\` is next.` }]);
     const read = i % 3 !== 0;
     out.push([ts++, "tool_call", { toolUseId: `seed${i}`, name: read ? "Read" : "Grep", input: read ? { file_path: `src/mod${i}.ts` } : { pattern: `export function f${i}`, path: "src" }, parentToolUseId: null }]);
-    out.push([ts++, "tool_result", { toolUseId: `seed${i}`, content: `${i}: ${"const value = compute(input);\n".repeat(16)}`, isError: false }]);
+    out.push([ts++, "tool_result", { toolUseId: `seed${i}`, content: body(i, "const value = compute(input);\n", 16), isError: false }]);
   }
   out.push([ts++, "assistant_text", { messageId: "done", text: "That is every module." }], [ts, "status", { status: "idle" }]);
   return out;
@@ -108,8 +116,11 @@ function seedEvents(count, at) {
 
 const scriptFile = path.join(OUT, "fake-script.json");
 fs.writeFileSync(scriptFile, JSON.stringify([{ on: "PERF_RUN", emit: [
-  ...Array.from({ length: RUN_TOOLS }, (_, i) => ({ kind: "tool", name: "Read", input: { file_path: `src/run${i}.ts` }, result: `${i}: ${"line of the file\n".repeat(12)}`, holdMs: RUN_HOLD_MS })),
+  ...Array.from({ length: RUN_TOOLS }, (_, i) => ({ kind: "tool", name: "Read", input: { file_path: `src/run${i}.ts` }, result: body(i, "line of the file\n", 12), holdMs: RUN_HOLD_MS })),
   { kind: "text", text: "Run finished." },
+] }, { on: "PERF_AWAY", emit: [
+  ...Array.from({ length: RUN_TOOLS }, (_, i) => ({ kind: "tool", name: "Read", input: { file_path: `src/away${i}.ts` }, result: body(i, "line of the file\n", 12), holdMs: RUN_HOLD_MS })),
+  { kind: "text", text: "Away run finished." },
 ] }]));
 
 // REALM_PORT and REALM_DEVTOOLS_PORT, when set, pin the app's ports; otherwise free ones are picked.
@@ -296,6 +307,9 @@ async function memory() {
   await page.eval("location.reload()").catch(() => {});
   await until(async () => { await showAll().catch(() => {}); return ev(`[...document.querySelectorAll(".item-row")].filter((r) => r.textContent.includes(${JSON.stringify(TITLE)})).length === ${SESSIONS}`); }, 30_000, "every session's row");
   await ev(PROBES);
+  // Gone if the page loads again (an idle window unloaded and woken), which would empty the heap.
+  await ev(`globalThis.__perfPage = Math.random(), true`);
+  const samePage = () => ev(`globalThis.__perfPage !== undefined`);
   await sleep(1500);
   report("boot", { heapMB: await heapMB() });
 
@@ -303,8 +317,8 @@ async function memory() {
   await sleep(1000);
   report("opened", { heapMB: await heapMB(), ...(await ev("__perf.shape()")) });
 
-  const runAll = async (label) => {
-    for (const s of made) await api.call("sessions.send", { id: s.id, text: RUN_PROMPT, attachments: [], mentions: [] });
+  const runAll = async (label, text = RUN_PROMPT) => {
+    for (const s of made) await api.call("sessions.send", { id: s.id, text, attachments: [], mentions: [] });
     const runMs = RUN_TOOLS * (RUN_HOLD_MS + 5);
     await until(async () => (await Promise.all(made.map((s) => api.call("sessions.get", { id: s.id })))).every((s) => s.status === "idle"),
       runMs * 6 + 60_000, `${label}: every run to settle`);
@@ -315,27 +329,42 @@ async function memory() {
 
   await railTo("Elsewhere");
   await sleep(AWAY_MS);
-  report("away", { heapMB: await heapMB() });
-  await runAll("awayRun");
+  report("away", { heapMB: await heapMB(), samePage: await samePage() });
+  await runAll("awayRun", AWAY_PROMPT);
   await sleep(AWAY_MS);
-  report("awayRun", { heapMB: await heapMB() });
+  report("awayRun", { heapMB: await heapMB(), samePage: await samePage() });
 
   // Back, and the first session again: left first, so the one longest out of sight.
   await railTo("Perf");
   await until(async () => { await showAll().catch(() => {}); return ev(`[...document.querySelectorAll(".item-row")].some((r) => r.textContent.includes(${JSON.stringify(made[0].title)}))`); }, 15_000, "the first session's row");
   await ev(`__perf.open(${JSON.stringify(made[0].title)})`);
   const said = (text) => ev(`(__perf.col()?.textContent ?? "").includes(${JSON.stringify(text)})`);
-  await until(() => said("Run finished."), 20_000, "the reopened session's last reply");
-  // Up to the top, a page at a time, until the seeded first prompt is drawn.
-  let tops = 0;
-  for (; tops < 80 && !(await said(FIRST_PROMPT)); tops++) {
-    await ev(`(() => { const s = __perf.pane()?.querySelector(".transcript"); if (s) { s.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -1 })); s.scrollTop = 0; } return true; })()`);
-    await sleep(400);
+  await until(() => said("Away run finished."), 20_000, "the reopened session's last reply");
+  // Each drawn row, its kind and its words, without the clock times, durations and the run line's
+  // verb ("Cooked for 2s", picked at random) that a second run differs in.
+  const rows = () => ev(`[...(__perf.col()?.children ?? [])].map((k) => k.className.split(" ")[0] + " | " + (/^msg-(run|actions)/.test(k.className) ? "" : k.textContent).replace(/\\d{1,2}:\\d{2}\\s?[AP]M/g, "").replace(/(<\\s?)?\\d+(\\.\\d+)?\\s?(ms|s|m)\\b/g, "").replace(/\\s+/g, " ").trim().slice(0, 120))`);
+  const end = await rows();
+  const lastTurn = end.slice(end.findLastIndex((r) => r.includes("PERF_AWAY")));
+  // Back through the log a page at a time, until nothing more is drawn.
+  let drawn = end, still = 0, pages = 0;
+  while (still < 3 && pages < 40) {
+    await ev(`(() => { __perf.pane()?.querySelector(".transcript-earlier")?.click(); return true; })()`);
+    await sleep(700);
+    const next = await rows();
+    still = JSON.stringify(next) === JSON.stringify(drawn) ? still + 1 : 0;
+    drawn = next; pages++;
   }
-  const reopened = { lastReply: await said("Run finished."), firstPrompt: await said(FIRST_PROMPT), scrollsToTop: tops, heapMB: await heapMB() };
+  fs.writeFileSync(path.join(OUT, "reopened-rows.json"), JSON.stringify({ end, paged: drawn }, null, 2));
+  const reopened = {
+    samePage: await samePage(),
+    awayTurn: lastTurn,
+    awayTurnWhole: lastTurn.some((r) => r.startsWith("msg-user-row") && r.includes(AWAY_PROMPT))
+      && lastTurn.some((r) => r.includes(`Read ${RUN_TOOLS} files`)) && lastTurn.some((r) => r.includes("Away run finished.")),
+    rowsAtEnd: end.length, rowsPaged: drawn.length, heapMB: await heapMB(),
+  };
   report("reopened", reopened);
-  const pass = reopened.firstPrompt;
-  console.log(`${pass ? "PASS" : "FAIL"} a session reopened after it was left shows its whole transcript, first prompt to last reply ${JSON.stringify(reopened)}`);
+  const pass = reopened.samePage && reopened.awayTurnWhole;
+  console.log(`${pass ? "PASS" : "FAIL"} a session reopened after it was left shows the turn that ran while nothing showed it, whole ${JSON.stringify(reopened)}`);
   if (!pass) process.exitCode = 1;
   api.close();
 }
