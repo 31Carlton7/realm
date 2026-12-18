@@ -86,3 +86,18 @@ export function filterSlashCommands(commands: readonly SlashCommand[], query: st
   if (!q) return [...commands];
   return commands.filter((c) => commandKey(c.id).startsWith(q) || c.label.toLowerCase().startsWith(q));
 }
+
+/**
+ * The row the `/` list lights by itself, in the order it is drawn: the skills first, then the
+ * commands. -1 leaves it unlit, so Enter and Tab keep their ordinary meaning.
+ *
+ * A command named exactly wins, so `/diff` and Enter opens the diff even when a skill's name holds
+ * "diff". Otherwise the first skill when one matched by name (and on a bare `/`), then the first
+ * command. A list of skills that only matched on their descriptions stays unlit.
+ */
+export function slashLitRow(commands: readonly SlashCommand[], query: string, skillRows: number, skillNamed: boolean): number {
+  const exact = commands.findIndex((c) => commandKey(c.id) === commandKey(query.trim()));
+  if (exact >= 0) return skillRows + exact;
+  if (skillNamed && skillRows > 0) return 0;
+  return commands.length > 0 ? skillRows : -1;
+}

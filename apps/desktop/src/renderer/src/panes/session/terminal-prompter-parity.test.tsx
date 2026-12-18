@@ -56,6 +56,19 @@ it("sends an attachment alone, as Chat view does", async () => {
   expect(onSend).toHaveBeenCalledWith("");
 });
 
+it("lists skills ahead of the / commands, as Chat view does, and an exact command still takes Enter", async () => {
+  const plan = vi.fn();
+  const commands: SlashCommand[] = [{ id: "plan", label: "Plan", hint: "Plan before changing anything", icon: "plan", run: plan }];
+  const { field, type } = await mount({ slashCommands: commands, allSkills: [skillRow("planner")] });
+  type("/");
+  const list = screen.getByRole("listbox", { name: "Skills and commands" });
+  expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["❯@plannerdoes planner", "/planPlan before changing anything"]);
+  type("/plan");
+  expect(within(screen.getByRole("listbox")).getByRole("option", { selected: true }).textContent).toContain("/plan");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(plan).toHaveBeenCalledWith("");
+});
+
 it("lists / commands under the prompt, steps them with the arrows, runs the pick and closes on Escape", async () => {
   const plan = vi.fn(), exp = vi.fn();
   const commands: SlashCommand[] = [

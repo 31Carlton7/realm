@@ -15,14 +15,16 @@ export const slashSkillOptionId = (id: string): string => `slash-skill-${id}`;
  * The prompter's `/` popover — the same surface, keys and anchoring as the `@`-mention picker,
  * because to the person typing they are one gesture with two sigils.
  *
- * It holds two sections. Commands run here and are never sent; skills, under them, go to the agent:
- * picking one puts `@<skill>` in the draft, exactly as the `@` list does, and turns it on for the space
- * first when it was off. A skill row is told apart from a command by its spark and by the head over
- * it, and an off one says so at its end, so nothing about a pick is a surprise.
+ * It holds two sections. Skills lead, because a bare `/` is the way to see them and the list is only
+ * so tall: they go to the agent, and picking one puts `@<skill>` in the draft, exactly as the `@` list
+ * does, and turns it on for the space first when it was off. The commands follow under their own head;
+ * they run here and are never sent. The order is the same on a bare `/` and while typing, so rows
+ * never swap places between keystrokes. A skill row is told apart from a command by its spark and by
+ * the head over it, and an off one says so at its end, so nothing about a pick is a surprise.
  *
  * Focus never moves in here for the same reason it never moves into the mention picker: the user is
  * mid-word in the textarea, so ↑↓/Enter/Tab/Esc arrive through the Composer's own keydown handler
- * and this surface only draws the state. ONE index runs across both sections, commands first, the
+ * and this surface only draws the state. ONE index runs across both sections, skills first, the
  * order they are drawn in. A mouse pick goes through `onMouseDown` preventDefault so the textarea
  * keeps focus and the caret does not jump.
  */
@@ -30,7 +32,7 @@ export function SlashPicker({ commands, skillGroups = [], moreSkills = 0, active
   /** Already filtered by the current query, in the order shown. */
   commands: readonly SlashCommand[];
   /** Already ranked, grouped and capped (`slashSkillGroups`); empty for an agent that cannot be
-   *  handed skills, which leaves the section out. */
+   *  handed skills, which leaves the section out and the commands alone. */
   skillGroups?: readonly SlashSkillGroup[];
   /** How many more skills matched than are drawn. */
   moreSkills?: number;
@@ -47,32 +49,16 @@ export function SlashPicker({ commands, skillGroups = [], moreSkills = 0, active
   // and a ghost of it trailing the caret while the sentence carries on is noise rather than motion.
   const popover = usePopover({ anchorRef, placement: "up", onClose, onPlace, withinPane: true });
   const skillCount = skillGroups.reduce((n, g) => n + g.skills.length, 0);
-  const active = Math.min(activeIndex, commands.length + skillCount - 1);
+  const active = Math.min(activeIndex, skillCount + commands.length - 1);
   const { list, hoverRow } = usePickerScroller(active, onHover);
   // Heads only once there are two kinds of row to tell apart: a list of commands alone reads as it did.
   const headed = skillCount > 0;
-  let flat = commands.length - 1;
+  let flat = -1;
   return (
     <Popover state={popover} enter={false} id="slash-list" className="mention-picker slash-picker" role="listbox"
-      aria-label={!headed ? "Commands" : moreSkills > 0 ? `Commands and skills, ${moreSkills} more skills not shown; keep typing to narrow` : "Commands and skills"}
+      aria-label={!headed ? "Commands" : moreSkills > 0 ? `Skills and commands, ${moreSkills} more skills not shown; keep typing to narrow` : "Skills and commands"}
       style={{ maxHeight: pickerMaxHeight(popover.room) }}>
       <div ref={list} className="mention-list" role="presentation">
-        {commands.length > 0 && (
-          <div role={headed ? "group" : "presentation"} aria-label={headed ? "Commands" : undefined}>
-            {headed && <div className="list-head mention-head" aria-hidden="true">Commands</div>}
-            {commands.map((c, i) => (
-              <ListRow key={c.id} id={`slash-${c.id}`} role="option" tabIndex={-1}
-                className="mention-row slash-row" aria-selected={i === active} active={i === active}
-                onMouseMove={hoverRow(i)}
-                onMouseDown={(e) => e.preventDefault() /* the textarea keeps focus; the caret must not move */}
-                onClick={() => onPick(c)}>
-                <span className="mention-row-mark"><Icon name={c.icon} size={14} /></span>
-                <span className="mention-row-id">/{c.id}</span>
-                <span className="mention-row-desc">{c.hint}</span>
-              </ListRow>
-            ))}
-          </div>
-        )}
         {skillGroups.map((g) => (
           <div key={g.key} role="group" aria-label={g.label} className="slash-skill-group">
             <div className="list-head mention-head" aria-hidden="true">{g.label}</div>
@@ -99,8 +85,25 @@ export function SlashPicker({ commands, skillGroups = [], moreSkills = 0, active
           </div>
         ))}
         {moreSkills > 0 && (
-          // Not an option, so kept out of the listbox's tree; it only tells a sighted reader why the list stops.
+          // Not an option, so kept out of the listbox's tree; it tells a sighted reader why the skills stop.
+          // It closes the skills rather than the list, so the commands below are never pushed past it.
           <p className="slash-skill-more" aria-hidden="true">{moreSkills === 1 ? "1 more skill." : `${moreSkills} more skills.`} Keep typing to narrow the list.</p>
+        )}
+        {commands.length > 0 && (
+          <div role={headed ? "group" : "presentation"} aria-label={headed ? "Commands" : undefined}>
+            {headed && <div className="list-head mention-head" aria-hidden="true">Commands</div>}
+            {commands.map((c, i) => (
+              <ListRow key={c.id} id={`slash-${c.id}`} role="option" tabIndex={-1}
+                className="mention-row slash-row" aria-selected={skillCount + i === active} active={skillCount + i === active}
+                onMouseMove={hoverRow(skillCount + i)}
+                onMouseDown={(e) => e.preventDefault() /* the textarea keeps focus; the caret must not move */}
+                onClick={() => onPick(c)}>
+                <span className="mention-row-mark"><Icon name={c.icon} size={14} /></span>
+                <span className="mention-row-id">/{c.id}</span>
+                <span className="mention-row-desc">{c.hint}</span>
+              </ListRow>
+            ))}
+          </div>
         )}
       </div>
     </Popover>
