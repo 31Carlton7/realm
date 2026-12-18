@@ -4163,9 +4163,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      * going to make (`applySessionEvent`); a `set` of its own would be a second store notification per
      * event, the cost that function exists to keep down.
      */
-    const logGrew = (id: string, seq: number): Partial<AppState> | undefined => {
+    const logGrew = (id: string, seq: number, read = false): Partial<AppState> | undefined => {
       const now = sessionCounts(get(), id);
-      return seq > now.last ? countsMoved(id, { last: seq, seen: now.seen }) : undefined;
+      return seq > now.last ? countsMoved(id, { last: seq, seen: read ? Math.max(seq, now.seen) : now.seen }) : undefined;
     };
     /** The write a read mark at `seq` owes the rows that describe its session: their `seenSeq`, the
      *  other half of what the unread ring reads (`logGrew`'s twin). Undefined when neither is behind. */
@@ -7131,7 +7131,13 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           : undefined;
         /* …and the log's new length, for the rows that describe this session — another profile's as
            much as this one's (`logGrew`). Carried the same way, for the same reason. */
-        const grew = !ev.ephemeral && ev.seq > 0 ? logGrew(ev.sessionId, ev.seq) : undefined;
+        /* Watching a transcript move IS reading it: the focused pane's read mark moves with its log in
+           this same write, as `markSessionSeen` would move it a moment later. As two writes, the
+           session being watched went unread and read again on every event, and the rows the sidebar
+           derives from were rewritten twice per event of the very session on screen. */
+        const held = get().transcripts[ev.sessionId];
+        const reads = !ev.ephemeral && ev.seq > 0 && !loading.has(ev.sessionId) && held !== undefined && ev.seq > held.lastSeq && isFocusedSession(ev.sessionId);
+        const grew = !ev.ephemeral && ev.seq > 0 ? logGrew(ev.sessionId, ev.seq, reads) : undefined;
         /* …and, for a prompt or a reply, the session's activity: the conversation moved, so its row
            comes up — the server's `persist` keeps the same rule. */
         const spoke = !ev.ephemeral && (ev.event.type === "user_message" || ev.event.type === "assistant_text")
@@ -7181,7 +7187,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // this session is the focused pane — because "which pane has the keyboard" is the only thing
         // the renderer actually knows about attention. A pane in the background, or restored behind
         // another one at launch, keeps its dot.
-        if (isFocusedSession(ev.sessionId)) void get().run(() => get().markSessionSeen(ev.sessionId));
+        if (reads && (get().sessions[ev.sessionId] ?? get().allSessions[ev.sessionId])) void get().run(() => api.markSessionSeen(ev.sessionId, ev.seq));
       },
       flushSessionDeltas() {
         if (pendingDeltas.size === 0) return;
