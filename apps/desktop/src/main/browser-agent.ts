@@ -14,6 +14,7 @@ import {
   type BrowserSnapshotElement, type BrowserSnapshotResult, type BrowserSnapshotScope, type BrowserUploadFile, type BrowserUploadMethod, type BrowserUploadResult,
 } from "@realm/contracts";
 import { posix } from "node:path";
+import { markLineScript } from "./mark-contrast";
 import { credentialSiteMatch } from "./password-match";
 import { AGENT_CURSOR, AGENT_CURSOR_FORMS, AGENT_CURSOR_PILL, AGENT_MOTION, CURSOR_FORM_FOR_CSS, FRAME_LABEL_JS, cursorIdentity, pillOffset, type CursorForm, type CursorFormName, type CursorIdentity } from "./agent-cursor";
 
@@ -2320,9 +2321,16 @@ const PICKER_SCRIPT = `(() => {
   label.append(nameEl, sizeEl);
   root.append(style, box, label);
   document.documentElement.appendChild(host);
+  /* The line holds 3:1 against what is under it (mark-contrast.ts); the wash stays the accent's. */
+  const MARK = MARK_LINE((n) => n === host);
+  const WASH = DESIGN ? 0.06 : 0.12;
 
   let current = null;
   let shown = false;
+  let placed = null;
+  const tint = () => { if (placed) box.style.borderColor = MARK.line(MARK.stroke(placed[0], placed[1], placed[2], placed[3], 1.5), WASH); };
+  let queued = 0;
+  const tintSoon = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; tint(); }); };
   /* The tag, then its id or its first class: enough to tell two neighbours apart, short enough to
      read at a glance. The selector the agent is handed is worked out properly, after the pick. */
   const name = (el) => {
@@ -2335,7 +2343,7 @@ const PICKER_SCRIPT = `(() => {
     return !isFinite(n) ? 0 : /%$/.test(v) ? (n * basis) / 100 : n;
   };
   const CORNERS = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"];
-  const place = (el, instant) => {
+  const place = (el, instant, lazy) => {
     const r = el.getBoundingClientRect();
     const vw = document.documentElement.clientWidth || window.innerWidth;
     const vh = document.documentElement.clientHeight || window.innerHeight;
@@ -2354,6 +2362,8 @@ const PICKER_SCRIPT = `(() => {
     box.style.width = w + "px";
     box.style.height = h + "px";
     box.style.borderRadius = radii.join(" ");
+    placed = [left, top, w, h];
+    if (lazy) tintSoon(); else tint();
     nameEl.textContent = name(el);
     sizeEl.textContent = Math.round(r.width) + " \\u00d7 " + Math.round(r.height);
     /* Above the outline; below it when there is no room above; inside its top edge when there is
@@ -2369,7 +2379,7 @@ const PICKER_SCRIPT = `(() => {
   };
   /* The first element after the outline was hidden is placed where it is, not slid to from wherever
      the last one was. */
-  const show = (el) => { current = el; place(el, !shown); shown = true; };
+  const show = (el) => { current = el; place(el, !shown); shown = true; seen.soon(); };
   const hide = () => { current = null; shown = false; box.removeAttribute("data-on"); label.removeAttribute("data-on"); };
   const onMove = (e) => {
     if (passes(e)) { hide(); return; }
@@ -2379,6 +2389,8 @@ const PICKER_SCRIPT = `(() => {
   };
   const onLeave = (e) => { if (!e.relatedTarget) hide(); };
   const follow = () => { if (current) place(current, true); };
+  const scrolled = () => { if (current) place(current, true, true); };
+  const seen = MARK.watch(follow);
   /* Design mode leaves the page usable: a press inside its own Ask box, or one made holding Option,
      reaches the page (or the box) untouched and picks nothing. */
   const passes = (e) => DESIGN && (e.altKey || e.composedPath().some((n) => n.localName === DESIGN_HOST_NAME));
@@ -2416,9 +2428,10 @@ const PICKER_SCRIPT = `(() => {
     window.removeEventListener("click", onClick, true);
     for (const t of PRESSES) window.removeEventListener(t, swallow, true);
     window.removeEventListener("keydown", onKey, true);
-    window.removeEventListener("scroll", follow, true);
+    window.removeEventListener("scroll", scrolled, true);
     window.removeEventListener("resize", follow);
     window.removeEventListener("pagehide", onPageHide);
+    seen.stop();
     window.__realmPicker = null;
     if (!picked) { host.remove(); return; }
     host.setAttribute("data-leaving", "");
@@ -2431,7 +2444,7 @@ const PICKER_SCRIPT = `(() => {
   window.addEventListener("click", onClick, true);
   for (const t of PRESSES) window.addEventListener(t, swallow, true);
   window.addEventListener("keydown", onKey, true);
-  window.addEventListener("scroll", follow, true);
+  window.addEventListener("scroll", scrolled, true);
   window.addEventListener("resize", follow);
   window.addEventListener("pagehide", onPageHide);
   window.__realmPicker = { stop: () => stop(false) };
@@ -2449,7 +2462,8 @@ export function pickerScript(accent: string, design?: Pick<DesignTheme, "accent"
     .replace(/DESIGN_HOST_NAME/g, JSON.stringify(DESIGN_SELECTION_HOST))
     .replace(/HOST_NAME/g, JSON.stringify(PICKER_HOST))
     .replace(/PICK_ATTR_NAME/g, JSON.stringify(PICK_ATTR))
-    .replace(/BINDING_NAME/g, JSON.stringify(PICK_BINDING));
+    .replace(/BINDING_NAME/g, JSON.stringify(PICK_BINDING))
+    .replace("MARK_LINE", () => markLineScript(accent));
 }
 
 /**
@@ -2540,7 +2554,8 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   sel.setAttribute("aria-hidden", "true");
   const sweep = make("span", "sweep");
   sel.append(sweep);
-  for (const k of ["tl", "tr", "bl", "br"]) sel.append(make("span", "h " + k));
+  const handles = ["tl", "tr", "bl", "br"].map((k) => make("span", "h " + k));
+  sel.append(...handles);
   const tag = make("span", "tag");
   const d = make("span", "d");
   tag.append(spec.name, d);
@@ -2617,7 +2632,14 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
 
   root.append(style, sel, bar, ask);
   document.documentElement.appendChild(host);
-  const place = () => {
+  /* The outline and its handles hold 3:1 against what is under them (mark-contrast.ts). */
+  const mark = ${markLineScript(spec.accent)}((n) => n === host);
+  let queued = 0;
+  const tint = (r) => {
+    const line = mark.line(mark.stroke(r.left - 4, r.top - 4, r.width + 8, r.height + 8, 1.5), 0);
+    for (const n of [sel, ...handles]) n.style.borderColor = line;
+  };
+  const place = (lazy) => {
     if (!el.isConnected) { try { el = document.querySelector(spec.selector) || el; } catch (e) {} }
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
@@ -2627,6 +2649,8 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     sel.style.height = r.height + 8 + "px";
     sel.style.borderRadius = Math.max(4, rad) + "px";
     sweep.style.borderRadius = Math.max(0, rad - 4) + "px";
+    if (lazy !== true) tint(r);
+    else if (!queued) queued = requestAnimationFrame(() => { queued = 0; tint(el.getBoundingClientRect()); });
     d.textContent = Math.round(r.width) + " × " + Math.round(r.height);
     /* Under the element, its left edge on the outline's; above the tag when the foot has no room. */
     const vw = document.documentElement.clientWidth || window.innerWidth;
@@ -2638,9 +2662,11 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     ask.style.transform = "translate(" + x + "px," + y + "px)";
   };
   place();
-  window.addEventListener("scroll", place, true);
+  window.addEventListener("scroll", () => place(true), true);
   window.addEventListener("resize", place);
   window.addEventListener("pagehide", () => host.remove());
+  const seen = mark.watch(() => { if (host.isConnected) place(); else seen.stop(); });
+  seen.soon();
   if (typeof ResizeObserver === "function") new ResizeObserver(place).observe(el);
   host.__realmPending = (state) => {
     sel.toggleAttribute("data-pending", !!state);
@@ -2989,11 +3015,15 @@ const ANNOTATOR_SCRIPT = `(() => {
   bar.append(count, toggle, clear, send, close);
   host.append(hover, layer, bar);
   document.documentElement.appendChild(host);
+  /* The hover's and each pin's line hold 3:1 against both sides of it (mark-contrast.ts). The badges
+     and Send are text on the accent, and keep it. */
+  const MARK = MARK_LINE((n) => host.contains(n));
 
   const pins = [];
   let hidden = false;
   let current = null;
   let full = false;
+  let queued = 0;
   const say = () => {
     count.textContent = full ? "That is as many as one message carries"
       : pins.length === 0 ? "Annotating \\u00b7 click to pin" : "Annotating \\u00b7 " + pins.length;
@@ -3001,12 +3031,17 @@ const ANNOTATOR_SCRIPT = `(() => {
     send.disabled = none; clear.disabled = none; toggle.disabled = none;
     send.style.opacity = none ? "0.45" : "1"; clear.style.opacity = none ? "0.45" : "1"; toggle.style.opacity = none ? "0.45" : "1";
   };
-  const place = (box, el) => {
+  const place = (box, el, lazy) => {
     const r = el.getBoundingClientRect();
     box.style.left = r.left + "px"; box.style.top = r.top + "px";
     box.style.width = r.width + "px"; box.style.height = r.height + "px";
+    if (!lazy) box.style.borderColor = MARK.line(MARK.aside(r), 0);
   };
-  const layout = () => { for (const p of pins) place(p.box, p.el); };
+  const layout = (lazy) => {
+    for (const p of pins) place(p.box, p.el, lazy === true);
+    if (lazy === true && !queued) queued = requestAnimationFrame(() => { queued = 0; layout(); });
+  };
+  const tintHover = () => { if (current && !hidden) hover.style.borderColor = MARK.line(MARK.aside(current.getBoundingClientRect()), 0.12); };
   const pin = (el) => {
     const n = pins.length + 1;
     const box = document.createElement("div");
@@ -3027,12 +3062,14 @@ const ANNOTATOR_SCRIPT = `(() => {
     host.style.display = "none";
     const el = document.elementFromPoint(e.clientX, e.clientY);
     host.style.display = "";
+    const moved = el !== current;
     current = el;
     if (!el || hidden) { hover.style.opacity = "0"; return; }
     const r = el.getBoundingClientRect();
     hover.style.opacity = "1";
     hover.style.left = r.left + "px"; hover.style.top = r.top + "px";
     hover.style.width = r.width + "px"; hover.style.height = r.height + "px";
+    if (moved) { tintHover(); seen.soon(); }
   };
   const swallow = (e) => { if (inBar(e.target)) return; e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
   const onClick = (e) => {
@@ -3072,15 +3109,18 @@ const ANNOTATOR_SCRIPT = `(() => {
   window.addEventListener("click", onClick, true);
   for (const t of PRESSES) window.addEventListener(t, swallow, true);
   window.addEventListener("keydown", onKey, true);
-  window.addEventListener("scroll", layout, true);
+  const scrolled = () => layout(true);
+  window.addEventListener("scroll", scrolled, true);
   window.addEventListener("resize", layout);
+  const seen = MARK.watch(() => { layout(); tintHover(); });
   function stop() {
     window.removeEventListener("mousemove", aim, true);
     window.removeEventListener("click", onClick, true);
     for (const t of PRESSES) window.removeEventListener(t, swallow, true);
     window.removeEventListener("keydown", onKey, true);
-    window.removeEventListener("scroll", layout, true);
+    window.removeEventListener("scroll", scrolled, true);
     window.removeEventListener("resize", layout);
+    seen.stop();
     for (const p of pins) p.el.removeAttribute(ATTR_NAME);
     host.remove();
     window.__realmAnnotator = null;
@@ -3102,7 +3142,8 @@ export function annotatorScript(accent: string, maxPins: number): string {
     .replace("ACCENT_RGB", JSON.stringify(accent))
     .replace("MAX_PINS", String(Math.max(1, Math.floor(maxPins))))
     .replace(/ATTR_NAME/g, JSON.stringify(ANNOTATE_ATTR))
-    .replace(/BINDING_NAME/g, JSON.stringify(ANNOTATE_BINDING));
+    .replace(/BINDING_NAME/g, JSON.stringify(ANNOTATE_BINDING))
+    .replace("MARK_LINE", () => markLineScript(accent));
 }
 
 /** Arm annotate mode. The caller listens for `Runtime.bindingCalled` on `ANNOTATE_BINDING`. */
