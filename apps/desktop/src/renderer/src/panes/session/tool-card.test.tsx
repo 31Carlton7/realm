@@ -974,3 +974,26 @@ describe("a call's own time", () => {
     expect([20, 440, 3_200, 9_960, 14_200, 372_000].map(formatCallDuration)).toEqual(["0.1s", "0.4s", "3.2s", "10s", "14s", "6m 12s"]);
   });
 });
+
+describe("a long run's rows and their entrance", () => {
+  /* A long run's rows mount again when they come back into the window, and when find draws the whole
+     run and then hands back to the window. Only the first draw is an arrival. MUTANT: decide `enter`
+     from the step alone (as before), or keep the drawn set inside the window, which find unmounts:
+     every row that arrived live slides in again on each round trip. */
+  it("plays each row's entrance once, not again when find opens and closes", async () => {
+    const calls = Array.from({ length: 45 }, (_, i) => tool(`r${i}`, "Read", { file_path: `/f${i}.ts` }, i * 10));
+    const live = calls.map((b) => ({ key: b.toolUseId, block: b, enter: true, nested: [] }));
+    const { container } = render(<div className="transcript-wrap"><ToolGroup steps={live} sessionStatus="running" /></div>);
+    const wrap = container.querySelector(".transcript-wrap")!;
+    const opener = container.querySelector<HTMLElement>(".tool-group-row, [aria-expanded]");
+    if (opener && opener.getAttribute("aria-expanded") === "false") fireEvent.click(opener);
+    const entering = () => container.querySelectorAll(".tool-group-steps [data-enter]").length;
+    expect(container.querySelectorAll(".tool-group-steps [data-tool-use-id]").length).toBeGreaterThan(0);
+    expect(entering()).toBeGreaterThan(0);
+    await act(async () => { wrap.setAttribute("data-finding", ""); await Promise.resolve(); });
+    expect(entering()).toBe(0);
+    await act(async () => { wrap.removeAttribute("data-finding"); await Promise.resolve(); });
+    expect(entering()).toBe(0);
+  });
+});
+

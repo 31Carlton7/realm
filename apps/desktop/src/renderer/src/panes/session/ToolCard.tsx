@@ -416,6 +416,16 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
   );
 }
 
+/** One call of a run. It plays its entrance only when this run has never drawn it before: a long run
+ *  mounts a row again each time it scrolls back into the window, or when find draws the whole run, and
+ *  that is a return. Decided once per mount, so `enter` never changes under the memoized card while it
+ *  animates. */
+function StepCard({ step, sessionStatus, drawn }: { step: ToolStep; sessionStatus: SessionStatus; drawn: Set<string> }) {
+  const [enter] = useState(() => step.enter && !drawn.has(step.key));
+  useEffect(() => { drawn.add(step.key); }, [drawn, step.key]);
+  return <ToolCard block={step.block} sessionStatus={sessionStatus} enter={enter} nested={step.nested} />;
+}
+
 /** A run's calls, under its summary line. A long run (STEPS_WINDOW_MIN) draws only the rows near the
  *  view; the rest stand as padding of their measured or estimated height, so the scrollbar, the
  *  follow-the-bottom and the scroll position all see the whole run. */
@@ -425,15 +435,19 @@ function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessi
   stepsRef.current = steps;
   const memory = useRef<ToolOpenMemory | null>(null);
   memory.current ??= { open: new Map(), ids: () => stepsRef.current.map((s) => s.block.toolUseId) };
+  /* The rows this run has drawn, kept here because ToolSteps stays mounted while the window and find's
+     full list take turns below it: a row mounted again by either is a return, not an arrival. */
+  const drawn = useRef<Set<string> | null>(null);
+  drawn.current ??= new Set();
   const long = steps.length >= STEPS_WINDOW_MIN;
   const finding = useFinding(listRef, long);
   return (
     <ToolOpenMemoryContext.Provider value={memory.current}>
       {long && !finding
-        ? <StepWindow steps={steps} sessionStatus={sessionStatus} listRef={listRef} />
+        ? <StepWindow steps={steps} sessionStatus={sessionStatus} listRef={listRef} drawn={drawn.current} />
         : (
           <div className="tool-group-steps" ref={listRef}>
-            {steps.map((s) => <ToolCard key={s.key} block={s.block} sessionStatus={sessionStatus} enter={s.enter} nested={s.nested} />)}
+            {steps.map((s) => <StepCard key={s.key} step={s} sessionStatus={sessionStatus} drawn={drawn.current!} />)}
           </div>
         )}
     </ToolOpenMemoryContext.Provider>
@@ -443,7 +457,7 @@ function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessi
 /** The drawn window of a long run. Each row is wrapped so it can be measured (a card grows when it
  *  opens) and so it can say where it stands in the run, since a reader of the list hears only the
  *  rows that are drawn. */
-function StepWindow({ steps, sessionStatus, listRef }: { steps: readonly ToolStep[]; sessionStatus: SessionStatus; listRef: RefObject<HTMLDivElement | null> }) {
+function StepWindow({ steps, sessionStatus, listRef, drawn: arrived }: { steps: readonly ToolStep[]; sessionStatus: SessionStatus; listRef: RefObject<HTMLDivElement | null>; drawn: Set<string> }) {
   /* `undefined` until looked for; `null` when nothing above scrolls, and then every row is drawn. */
   const [scroller, setScroller] = useState<HTMLElement | null | undefined>(undefined);
   const [margin, setMargin] = useState(0);
@@ -497,7 +511,7 @@ function StepWindow({ steps, sessionStatus, listRef }: { steps: readonly ToolSte
           {skipped > 0 && <div className="tool-step-gap" aria-hidden style={{ height: skipped }} />}
           <div className="tool-step" role="listitem" aria-setsize={steps.length} aria-posinset={index + 1}
             data-index={index} ref={rows ? virtual.measureElement : undefined}>
-            <ToolCard block={s.block} sessionStatus={sessionStatus} enter={s.enter} nested={s.nested} />
+            <StepCard step={s} sessionStatus={sessionStatus} drawn={arrived} />
           </div>
           </Fragment>
         );
