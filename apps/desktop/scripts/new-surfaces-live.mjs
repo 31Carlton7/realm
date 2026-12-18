@@ -9,9 +9,10 @@
  *      sits beside, which is exactly the failure a docked panel has — so the assertion is that the
  *      two boxes do not overlap, at a wide window and at a narrow one.
  *   2. **The activity calendar.** 53 columns at a 14px pitch do not fit a settings column, so the
- *      graph scrolls. The thing worth proving is that it scrolls rather than SQUASHING: a cell that
- *      compressed below its nominal size would turn the graph into a texture, and a stylesheet read
- *      cannot see it because the squashing would come from the flex parent, not from the rule.
+ *      graph shows the newest weeks that fit and never scrolls. The thing worth proving is that it
+ *      drops weeks rather than SQUASHING: a cell that compressed below its nominal size would turn
+ *      the graph into a texture, and a stylesheet read cannot see it because the squashing would
+ *      come from the flex parent, not from the rule.
  *   3. **The session summary popover.** It is portalled to `document.body` and placed by measurement,
  *      so whether it lands inside the window is a fact about layout and nothing else.
  *
@@ -290,22 +291,22 @@ async function main() {
     const rows = grid.querySelectorAll('tr').length;
     const cols = grid.querySelectorAll('tr:first-child td').length;
     const sizes = cells.map((n) => Math.round(n.getBoundingClientRect().width));
+    const today = grid.querySelector('.cal-cell[data-today]');
     return { scroll: __live.box(scroll), grid: __live.box(grid), rows, cols, cells: cells.length,
+             fits: Math.floor((scroll.clientWidth - 28) / 14),
              minW: Math.min(...sizes), maxW: Math.max(...sizes),
-             overflows: grid.getBoundingClientRect().width > scroll.clientWidth + 1,
-             // Opened on THIS week, not on last September: the days a reader came for are the
-             // recent ones, and the scrollbar that would take them there is deliberately not drawn.
-             atEnd: scroll.scrollLeft >= scroll.scrollWidth - scroll.clientWidth - 2,
+             sideways: scroll.scrollWidth - scroll.clientWidth,
+             todayCol: today ? today.cellIndex : -1,
              legend: !!document.querySelector('.cal-legend'), months: document.querySelectorAll('.cal-month').length };
   })()`);
-  check("the calendar is seven weekday rows of whole weeks", cal.rows === 7 && cal.cols >= 52, { rows: cal.rows, cols: cal.cols });
-  check("a year of days is drawn", cal.cells >= 365, { cells: cal.cells });
-  // The named failure: a cell squashed by the flex parent instead of the graph scrolling. A
-  // stylesheet read cannot see it, because the rule still says 12px.
-  check("cells keep their nominal size — the graph scrolls rather than squashing",
-    cal.minW === 12 && cal.maxW === 12, { minW: cal.minW, maxW: cal.maxW, overflows: cal.overflows });
-  check("the graph opens on this week, not on the far end of last year", cal.atEnd, { atEnd: cal.atEnd });
-  check("the months are labelled once each, not once per week", cal.months >= 12 && cal.months <= 13, { months: cal.months });
+  check("the calendar is seven weekday rows of the newest weeks that fit its card", cal.rows === 7 && cal.cols === cal.fits, { rows: cal.rows, cols: cal.cols, fits: cal.fits });
+  // The named failure: a cell squashed by the flex parent. A stylesheet read cannot see it, because
+  // the rule still says 12px.
+  check("cells keep their nominal size: the card drops old weeks rather than squashing",
+    cal.minW === 12 && cal.maxW === 12, { minW: cal.minW, maxW: cal.maxW });
+  check("the calendar never scrolls sideways", cal.sideways <= 0, { sideways: cal.sideways });
+  check("this week is the last column", cal.todayCol === cal.cols - 1, { todayCol: cal.todayCol, cols: cal.cols });
+  check("the months are labelled once each, not once per week", cal.months >= 10 && cal.months <= 13, { months: cal.months });
   check("the intensity scale is spelled out beside the graph", cal.legend, undefined);
   await shot(c, "calendar", { x: cal.scroll.l - 20, y: cal.scroll.t - 60, width: 760, height: 220 });
 

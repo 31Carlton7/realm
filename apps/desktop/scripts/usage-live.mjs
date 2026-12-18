@@ -9,7 +9,8 @@
  *      states the percent and the reset in words, never colour alone.
  *   2. The hero figures, the chart, the breakdown and the heaviest sessions all draw from the summary,
  *      and a heaviest-session row opens its session.
- *   3. Nothing in the page is wider than the page, at a normal width and at a narrow one.
+ *   3. Nothing in the page is wider than its column, and the column never scrolls sideways, at a
+ *      wide window, a narrow one and the mid widths where the column is short of its full measure.
  *   4. Both faces at both widths, captured to `LIVE_OUT` for a person to look at.
  *
  * Ports: LIVE_SERVER_PORT (8837), LIVE_CDP_PORT (9277). Touches only a scratch dir. Nothing is billed:
@@ -124,13 +125,16 @@ globalThis.__live = {
     return !!document.querySelector(".usage-panel [data-usage-ready], .usage-panel .usage-tiles");
   },
   overflow() {
-    const page = document.querySelector(".settings-page-pane .page-body") ?? document.querySelector(".usage-panel");
-    const limit = page.getBoundingClientRect().right + 1;
-    return [...document.querySelectorAll(".usage-panel *")]
-      // A visually-hidden label is clipped to nothing; the calendar and the breakdown's table scroll sideways.
-      .filter((el) => !el.closest(".visually-hidden, .cal-scroll, .usage-table-scroll"))
+    const column = document.querySelector(".settings-page-pane .page-content");
+    const limit = column.getBoundingClientRect().right + 1;
+    const past = [...document.querySelectorAll(".usage-panel *")]
+      // A visually-hidden label is clipped to nothing; the breakdown's table, a closed twin of the
+      // chart, keeps its own sideways scroll.
+      .filter((el) => !el.closest(".visually-hidden, .usage-table-scroll"))
       .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > limit; })
       .slice(0, 5).map((el) => el.className && String(el.className).slice(0, 60));
+    const sideways = column.scrollWidth - column.clientWidth;
+    return sideways > 0 ? [...past, "page-content scrolls sideways by " + sideways] : past;
   },
   scroller() {
     let el = document.querySelector(".usage-panel");
@@ -231,6 +235,11 @@ async function main() {
     await sleep(500);
     check(`${face}: nothing wider than the page at 1400`, (await evalIn(c, `__live.overflow()`)).length === 0, await evalIn(c, `__live.overflow()`));
     await shootPage(c, `${face}-wide`, 1400);
+    for (const width of [1100, 1000, 900]) {
+      await c.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+      await sleep(500);
+      check(`${face}: nothing wider than the page at ${width}`, (await evalIn(c, `__live.overflow()`)).length === 0, await evalIn(c, `__live.overflow()`));
+    }
     await c.send("Emulation.setDeviceMetricsOverride", { width: 760, height: 1000, deviceScaleFactor: 1, mobile: false });
     await sleep(500);
     check(`${face}: nothing wider than the page at 760`, (await evalIn(c, `__live.overflow()`)).length === 0, await evalIn(c, `__live.overflow()`));
@@ -241,7 +250,7 @@ async function main() {
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false });
   await sleep(300);
   const opened = await evalIn(c, `(async () => {
-    const row = document.querySelector('.usage-sessions [data-session-id]');
+    const row = document.querySelector('[data-setting="usage-sessions"] [data-session-id]');
     if (!row) return { none: true };
     const id = row.getAttribute('data-session-id');
     row.click();
