@@ -44,6 +44,9 @@ How quiet mode works, and what it records instead of showing (`quietWindowsLog`)
 - Secrets are sealed with the mock Keychain, because the real one asks for the login password
   when a binary it has not seen reads an item. A check of the Keychain itself sets
   `REALM_QUIET_KEYCHAIN=real` and names its own item (`profiles-live.mjs`).
+- Hidden pages' timers are never throttled. A check of background throttling itself sets
+  `REALM_QUIET_TIMERS=real`, so a throttled page ticks at about 1 Hz as it would in the real app
+  (`pane-throttling-live.mjs`).
 - The calendar is never read. The launcher points `REALM_MEETINGWATCH_BIN` at a stand-in that
   says access was never asked for, on the seen paths too. A check of the helper itself passes its
   own (`meeting-watch-live.mjs`).

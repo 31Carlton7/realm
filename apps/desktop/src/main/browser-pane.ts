@@ -120,8 +120,8 @@ export function electronViewFactory(
       // undoes that: measured on Electron 37, a `setVisible(false)` WebContentsView drops a 50ms
       // interval to ~1Hz and reports `document.visibilityState === "hidden"`, which pages take as
       // their own cue to stop polling, stall SSE and pause media. With this off, the hidden view
-      // ticks at full rate and still reads as visible to the page. The cost is CPU for pages
-      // nobody is looking at, which is what RETAINED_VIEW_LIMIT exists to bound.
+      // ticks at full rate and still reads as visible to the page. Off only to start: a pane hidden
+      // past its grace with nothing holding it awake is throttled (throttling-holds.ts).
       backgroundThrottling: false,
     };
     // A new tab's page is the one Chromium made for it (`hostedTab`), with these same preferences,
@@ -401,6 +401,7 @@ export function electronViewFactory(
       isAudioMuted: () => !wc.isDestroyed() && wc.isAudioMuted(),
       setAudioMuted: (muted) => { if (!wc.isDestroyed()) wc.setAudioMuted(muted); },
       isAudible: () => !wc.isDestroyed() && wc.isCurrentlyAudible(),
+      setBackgroundThrottling: (throttled) => { if (!wc.isDestroyed()) wc.setBackgroundThrottling(throttled); },
       getOSProcessId: () => (wc.isDestroyed() ? null : wc.getOSProcessId()),
       destroy: () => {
         for (const popup of popups) if (!popup.isDestroyed()) popup.destroy();
