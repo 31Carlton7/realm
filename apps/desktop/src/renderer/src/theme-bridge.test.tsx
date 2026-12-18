@@ -66,6 +66,22 @@ it("pushes no accent until the store has booted, then the live one", async () =>
   expect(setAccent).toHaveBeenLastCalledWith(document.documentElement.style.getPropertyValue("--accent"));
 });
 
+/* Before boot the store's preference is the default, "system", and main puts the window's material
+   on the Mac's appearance for as long as that stands (main/appearance.ts). THE mutants are the push
+   without the booted gate, and the gate kept but the preference dropped from the effect's inputs. */
+it("tells main the appearance only once the store has booted, then on every change", async () => {
+  const setAppearance = vi.fn();
+  vi.stubGlobal("realm", { setAppearance });
+  const store = createAppStore(fakeApi({ settings: { "ui.theme": "light" } }));
+  render(<StoreContext.Provider value={store}><ThemeBridge /></StoreContext.Provider>);
+  expect(setAppearance).not.toHaveBeenCalled();
+  await act(async () => { await store.getState().boot(); });
+  expect(setAppearance.mock.calls).toEqual([["light"]]);
+  act(() => store.setState({ themePref: "dark" }));
+  expect(setAppearance).toHaveBeenLastCalledWith("dark");
+  expect(setAppearance).toHaveBeenCalledTimes(2);
+});
+
 it("follows the Mac's own switch under System, where the preference never changes", async () => {
   let flip: () => void = () => {};
   const query = { matches: true, addEventListener: (_: string, fn: () => void) => { flip = fn; }, removeEventListener: () => {} };

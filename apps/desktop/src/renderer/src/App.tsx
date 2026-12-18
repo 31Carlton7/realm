@@ -380,7 +380,7 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
      every px when you press ⌘−; what this buys is the surfaces that should give up MORE than their
      share when you do — the prompter's column, today. */
   useZoom();
-  const mode = useApplyTheme({ color, pref, themes, overrides, contrast, fonts, groundAlpha, paneAlpha, pinDark });
+  const mode = useApplyTheme({ color, pref, themes, overrides, contrast, fonts, groundAlpha, paneAlpha, pinDark, booted });
   useEffect(() => {
     const root = document.documentElement;
     root.toggleAttribute("data-theme-bubble", themeBubble);
