@@ -469,7 +469,7 @@ async function sweepBrowsers(params: unknown): Promise<{ discarded: string[]; ke
   const hiddenMs = typeof p.hiddenMs === "number" && p.hiddenMs >= 0 ? p.hiddenMs : Number.POSITIVE_INFINITY;
   const keepHidden = typeof p.keepHidden === "number" && p.keepHidden >= 0 ? Math.floor(p.keepHidden) : Number.POSITIVE_INFINITY;
   // The clock's own sweep carries the policy; the Memory page's button (everything, now) does not.
-  if (p.policy !== true) return hiddenViews.sweep({ hiddenMs, keepHidden });
+  if (p.policy !== true) return hiddenViews.sweep({ hiddenMs, keepHidden, keepRunning: browserPolicy.never });
   // The clock's sweep follows the kernel's pressure; swap tightens it further (swap-pressure.ts).
   const swapped = swapBrowserSweep({ hiddenMs, keepHidden }, await adaptiveSwapLevel());
   browserPolicy = { keepHidden: Number.isFinite(swapped.keepHidden) ? swapped.keepHidden : BROWSER_KEEP_HIDDEN_DEFAULT, never: p.hiddenMs === null };
