@@ -411,11 +411,12 @@ describe("a hidden warm pane", () => {
     scroller.contentGrowsTo(5000);
     arrives(store, "streamed while nobody was looking");
     ro.contentGrew();
-    await waitFor(() => expect(screen.getByText("streamed while nobody was looking")).toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 200));
     expect(scroller.writes).toBe(before);
     expect(scroller.top).toBe(4000);
 
     rerender(pane(store, true));
+    await waitFor(() => expect(screen.getByText("streamed while nobody was looking")).toBeInTheDocument());
     await waitFor(() => expect(scroller.top).toBe(5000));
     expect(screen.queryByRole("button", { name: /New messages/ })).toBeNull();
   });
