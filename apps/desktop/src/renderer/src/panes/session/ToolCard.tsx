@@ -1,5 +1,6 @@
 import { Icon } from "@realm/ui";
-import { createContext, memo, useContext, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
+import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import type { SessionStatus } from "@realm/contracts";
 import { Spinner } from "../../components/Spinner";
 import { useDissolve } from "../../components/ScrollFades";
@@ -12,6 +13,7 @@ import { ChildSessions, delegatedChildIds } from "./DelegatedRuns";
 import { AgentLaunchLine, DelegationLine, DelegationWait, isDelegationLine, isDelegationWait } from "./DelegationLine";
 import { TeammateCallLine } from "./TeammateCallLine";
 import { useElapsed } from "./use-elapsed";
+import { STEP_ESTIMATE, STEP_GAP, STEP_OVERSCAN, STEPS_WINDOW_MIN, offsetIn, scrollParent, useFinding } from "./tool-steps-window";
 import { AppView } from "../app-view/AppView";
 
 type ToolState = "running" | "waiting" | "ok" | "error" | "none";
@@ -409,11 +411,89 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
           <Icon name="chevronRight" size={14} className="tool-chevron" />
         </span>
       </button>
-      {open && (
-        <div className="tool-group-steps">
-          {steps.map((s) => <ToolCard key={s.key} block={s.block} sessionStatus={sessionStatus} enter={s.enter} nested={s.nested} />)}
-        </div>
-      )}
+      {open && <ToolSteps steps={steps} sessionStatus={sessionStatus} />}
+    </div>
+  );
+}
+
+/** A run's calls, under its summary line. A long run (STEPS_WINDOW_MIN) draws only the rows near the
+ *  view; the rest stand as padding of their measured or estimated height, so the scrollbar, the
+ *  follow-the-bottom and the scroll position all see the whole run. */
+function ToolSteps({ steps, sessionStatus }: { steps: readonly ToolStep[]; sessionStatus: SessionStatus }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const stepsRef = useRef(steps);
+  stepsRef.current = steps;
+  const memory = useRef<ToolOpenMemory | null>(null);
+  memory.current ??= { open: new Map(), ids: () => stepsRef.current.map((s) => s.block.toolUseId) };
+  const long = steps.length >= STEPS_WINDOW_MIN;
+  const finding = useFinding(listRef, long);
+  return (
+    <ToolOpenMemoryContext.Provider value={memory.current}>
+      {long && !finding
+        ? <StepWindow steps={steps} sessionStatus={sessionStatus} listRef={listRef} />
+        : (
+          <div className="tool-group-steps" ref={listRef}>
+            {steps.map((s) => <ToolCard key={s.key} block={s.block} sessionStatus={sessionStatus} enter={s.enter} nested={s.nested} />)}
+          </div>
+        )}
+    </ToolOpenMemoryContext.Provider>
+  );
+}
+
+/** The drawn window of a long run. Each row is wrapped so it can be measured (a card grows when it
+ *  opens) and so it can say where it stands in the run, since a reader of the list hears only the
+ *  rows that are drawn. */
+function StepWindow({ steps, sessionStatus, listRef }: { steps: readonly ToolStep[]; sessionStatus: SessionStatus; listRef: RefObject<HTMLDivElement | null> }) {
+  /* `undefined` until looked for; `null` when nothing above scrolls, and then every row is drawn. */
+  const [scroller, setScroller] = useState<HTMLElement | null | undefined>(undefined);
+  const [margin, setMargin] = useState(0);
+  const measureMargin = useCallback(() => {
+    const list = listRef.current;
+    if (!list || !scroller) return;
+    const next = offsetIn(list, scroller);
+    setMargin((was) => (Math.abs(was - next) < 1 ? was : next));
+  }, [listRef, scroller]);
+  useLayoutEffect(() => { if (listRef.current) setScroller(scrollParent(listRef.current)); }, [listRef]);
+  // What is above the run moves it: every render here, and any resize of what the scroller holds.
+  useLayoutEffect(measureMargin);
+  useEffect(() => {
+    const content = scroller?.firstElementChild;
+    if (!content) return;
+    const observer = new ResizeObserver(measureMargin);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [scroller, measureMargin]);
+  /* The focused row stays drawn wherever the reader scrolls, so focus is never dropped to the page. */
+  const focused = useRef<number | null>(null);
+  const rangeExtractor = useCallback((range: Range) => {
+    const drawn = defaultRangeExtractor(range);
+    const f = focused.current;
+    if (f === null || f >= range.count || drawn.includes(f)) return drawn;
+    return [...drawn, f].sort((a, b) => a - b);
+  }, []);
+  const getItemKey = useCallback((index: number) => steps[index]?.key ?? index, [steps]);
+  const virtual = useVirtualizer({
+    count: steps.length, getScrollElement: () => scroller ?? null, estimateSize: () => STEP_ESTIMATE,
+    overscan: STEP_OVERSCAN, gap: STEP_GAP, scrollMargin: margin, getItemKey, rangeExtractor,
+  });
+  const rows = scroller === null ? null : virtual.getVirtualItems();
+  const first = rows?.[0], last = rows?.[rows.length - 1];
+  const padTop = first ? first.start - margin : 0;
+  const padBottom = last ? Math.max(0, virtual.getTotalSize() - (last.end - margin)) : 0;
+  const drawn = rows ?? steps.map((_, index) => ({ index }));
+  return (
+    <div className="tool-group-steps" ref={listRef} role="list" style={{ paddingTop: padTop, paddingBottom: padBottom }}
+      onFocus={(e) => { const at = (e.target as HTMLElement).closest<HTMLElement>("[data-index]"); focused.current = at ? Number(at.dataset.index) : null; }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) focused.current = null; }}>
+      {drawn.map(({ index }) => {
+        const s = steps[index]!;
+        return (
+          <div key={s.key} className="tool-step" role="listitem" aria-setsize={steps.length} aria-posinset={index + 1}
+            data-index={index} ref={rows ? virtual.measureElement : undefined}>
+            <ToolCard block={s.block} sessionStatus={sessionStatus} enter={s.enter} nested={s.nested} />
+          </div>
+        );
+      })}
     </div>
   );
 }
