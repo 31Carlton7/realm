@@ -33,6 +33,7 @@ import { useEarlierAgents, useSessionSubagents } from "./session-subagents";
 import { orchestratorOrder } from "../agents-tab/subagent-state";
 import { useAsSubagent } from "../agents-tab/SubagentViewer";
 import { useSelectInRealm } from "../../app-pick/start";
+import { useTranscriptHold } from "../../state/use-transcript-hold";
 import { PathMenu, asRef } from "./PathMenu";
 import { SessionTui } from "./SessionTui";
 import { TerminalPrompter } from "./TerminalPrompter";
@@ -543,6 +544,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
 
   // A layout effect, so the log's end is asked for ahead of what the prompter and its strips read in
   // their own effects (the sub-agents, the queue, the checkpoints), which run after every layout one.
+  // Held while this pane is mounted, its warm slot included; closed, it is let go (`holdTranscripts`).
+  useTranscriptHold(id);
   useLayoutEffect(() => { run(() => openSession(id)); }, [id, openSession, run]);
   // Cheap by construction: the store dedups concurrent calls and the server holds a TTL cache, so a
   // four-pane split (or a tab-back) costs one round trip, not a process spawn per agent.
