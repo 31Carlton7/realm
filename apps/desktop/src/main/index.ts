@@ -450,10 +450,12 @@ const paneFor = (browserId: string, sender?: WebContents): BrowserPane | null =>
  */
 let browserPolicy = { keepHidden: BROWSER_KEEP_HIDDEN_DEFAULT, never: false };
 const liveHiddenKeepMs = liveScratch({ packaged: app.isPackaged, env: process.env })?.hiddenKeepMs ?? null;
+const liveThrottleAfterMs = liveScratch({ packaged: app.isPackaged, env: process.env })?.throttleAfterMs ?? null;
 /** Every window's hidden browser panes, ranked and budgeted as one. */
 const hiddenViews = new HiddenViews({
   limit: () => retainedBudget(browserPolicy),
   ...(liveHiddenKeepMs !== null ? { maxAgeMs: liveHiddenKeepMs } : {}),
+  ...(liveThrottleAfterMs !== null ? { throttleAfterMs: liveThrottleAfterMs } : {}),
 });
 
 /**
@@ -471,7 +473,8 @@ async function sweepBrowsers(params: unknown): Promise<{ discarded: string[]; ke
   // The clock's sweep follows the kernel's pressure; swap tightens it further (swap-pressure.ts).
   const swapped = swapBrowserSweep({ hiddenMs, keepHidden }, await adaptiveSwapLevel());
   browserPolicy = { keepHidden: Number.isFinite(swapped.keepHidden) ? swapped.keepHidden : BROWSER_KEEP_HIDDEN_DEFAULT, never: p.hiddenMs === null };
-  return hiddenViews.sweep(swapped);
+  // "Never discard" is the person keeping hidden pages; it keeps them running too.
+  return hiddenViews.sweep({ ...swapped, keepRunning: browserPolicy.never });
 }
 
 /** The swap level the clock's sweeps are tightened by, "normal" when Settings ▸ RAM's Adapt to memory
