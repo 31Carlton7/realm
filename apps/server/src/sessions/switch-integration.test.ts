@@ -150,6 +150,21 @@ describe("sessions.switchAgent", () => {
   });
 });
 
+describe("sessions.setOptions", () => {
+  it("unpins the model when a session that has run picks its agent's own default (#1170)", async () => {
+    const { c, session } = await setup();
+    await c.call("sessions.setOptions", { id: session.id, model: "fake-2" });
+    await c.call("sessions.send", { id: session.id, text: "go" });
+    await idle(c, session.id);
+
+    const reply = await c.call("sessions.setOptions", { id: session.id, model: null });
+    expect(reply.error).toBeUndefined();
+    expect(reply.result).toMatchObject({ model: null });
+    expect((await c.call("sessions.get", { id: session.id })).result.model).toBeNull();
+    c.close();
+  });
+});
+
 describe("a model, level or mode picked on a teammate's chat", () => {
   it("is saved to the teammate", async () => {
     const { c, sp } = await setup();

@@ -422,7 +422,7 @@ function ChatWindow({ sessionId, assistant, onNewChat }: { sessionId: string; as
           // Same order as the pane's, and for the same reason: setAgent clears `model`, so the model
           // has to land after it or the pick would drop the one thing the user actually chose.
           if (pickKind !== kind) await setSessionAgent(sessionId, pickKind);
-          if (modelId !== null) await setSessionOptions(sessionId, { model: modelId });
+          if (modelId !== null || pickKind === kind) await setSessionOptions(sessionId, { model: modelId });
         })}
         onMode={NOOP} planReturn={null}
         canSwitchAgent={transcript.blocks.length === 0}

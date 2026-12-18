@@ -182,7 +182,7 @@ export function AskPrompter({ pr, detail, place, places, onPlace }: {
         }}
         onPickModel={(kind, modelId) => {
           if (!continuing) { setPick((p) => ({ ...p, agentKind: kind, model: modelId })); return; }
-          if (modelId !== null) run(() => setSessionOptions(continuing.id, { model: modelId }));
+          run(() => setSessionOptions(continuing.id, { model: modelId }));
         }}
         onMode={NOOP} planReturn={null}
         canSwitchAgent={!continuing}

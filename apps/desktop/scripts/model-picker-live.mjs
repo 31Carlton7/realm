@@ -25,6 +25,8 @@
  *    task runs on the model, level, fast mode and permission it was given (`schedule`);
  *  - Code review's reviewer is the same picker and card from its review menu, the profile keeps the
  *    model, level and fast mode, and a review runs at them (`reviewer`).
+ *  - in a session that has already run, picking its agent's own Default row unpins the model, the next
+ *    turn asks the agent for its default, and the tick moves to the model that runs (`tick`, #1170).
  *
  * No real agent is ever asked anything. Every CLI is a stub: Claude answers `--version` and
  * `auth status`, Codex is the adapter's own fake app-server fixture, and the ACP agents are either
@@ -1494,6 +1496,59 @@ async function schedulePhase() {
   }
 }
 
+/**
+ * A pick of the agent's own Default row, in a session that has already run on a pinned model (#1170).
+ * Cursor's catalog marks no default, so its list carries a "Composer" row with no id beside its models.
+ * The session runs on Fake 2, then Composer is picked: the pick unpins the model, the fake agent's
+ * journal shows it was asked for its own default (Fake 1), and the tick leaves Fake 2 for the model
+ * that default runs — with nothing pinned, the row ticked is the one the agent says it is on.
+ */
+async function tickPhase() {
+  const { c, api, home, sessionId } = await boot(stubs(path.join(scratch, "bin-tick"), { acp: true }), "tick");
+  const mine = async () => (await api.call("sessions.listAllFull", { profileId: null })).find((s) => s.id === sessionId);
+  const replies = async () => (await api.call("sessions.events", { id: sessionId, afterSeq: 0 })).map((e) => e.event)
+    .filter((e) => e.type === "assistant_text").map((e) => e.payload.text);
+  const send = async (text) => {
+    const before = (await replies()).length;
+    await evalIn(c, `(() => { const t = document.querySelector('.composer textarea'); t.focus();
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(text)});
+      t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    await sleep(200);
+    await key(c, "Enter");
+    return until(async () => { const r = await replies(); return r.length > before ? r.at(-1) : null; }, 20000, `reply to ${text}`).catch(() => null);
+  };
+  const ticked = () => evalIn(c, `[...document.querySelectorAll('.mp-row[aria-selected="true"]')].map((r) => r.getAttribute('aria-label'))`);
+  try {
+    await setTheme(c, api, "dark");
+    await pickRow(c, "Fake 2");
+    await closePicker(c);
+    await send("hello");
+    const ran = await mine();
+    check("tick: the first turn runs on Cursor, pinned to Fake 2", ran?.agentKind === "acp:cursor" && ran.model === "fake-model-2", ran && { kind: ran.agentKind, model: ran.model });
+    await openPicker(c);
+    await shootPicker(c, "tick-1-ran-on-fake-2");
+    await pickRow(c, "Composer");
+    await closePicker(c);
+    await openPicker(c);
+    const after = await ticked();
+    check("tick: the reopened picker ticks the agent's default, Fake 1, alone", after.length === 1 && after[0] === "Fake 1", after);
+    await shootPicker(c, "tick-2-reopened-after-picking-composer");
+    await closePicker(c);
+    check("tick: the pick unpins the session's model", (await mine())?.model === null, (await mine())?.model);
+    const journal = JSON.parse((await send("REVEAL")) ?? "{}");
+    const asked = (journal.calls ?? []).filter((x) => x.method === "session/set_model").map((x) => x.params.modelId);
+    check("tick: the agent was asked for its own default before the next turn", asked.at(-1) === "fake-model-1", asked);
+    await openPicker(c);
+    const afterTurn = await ticked();
+    check("tick: …and the tick stays there after that turn", afterTurn.length === 1 && afterTurn[0] === "Fake 1", afterTurn);
+    await shootPicker(c, "tick-3-after-next-turn");
+    await closePicker(c);
+    c.close(); api.close();
+  } finally {
+    await stop(home);
+  }
+}
+
 process.on("SIGINT", () => { void stop(null).then(() => process.exit(130)); });
 const only = (process.env.LIVE_ONLY ?? "").split(",").filter(Boolean);
 const wanted = (name) => only.length === 0 || only.includes(name);
@@ -1506,6 +1561,7 @@ try {
   if (wanted("light")) await lightPhase();
   if (wanted("stay")) await stayOpen();
   if (wanted("schedule")) await schedulePhase();
+  if (wanted("tick")) await tickPhase();
 } catch (e) {
   console.error("ERROR", e.message);
   process.exitCode = 1;
@@ -1520,4 +1576,5 @@ try {
   fs.rmSync(path.join(scratch, "light-home"), { recursive: true, force: true });
   fs.rmSync(path.join(scratch, "stay-home"), { recursive: true, force: true });
   fs.rmSync(path.join(scratch, "sched-home"), { recursive: true, force: true });
+  fs.rmSync(path.join(scratch, "tick-home"), { recursive: true, force: true });
 }

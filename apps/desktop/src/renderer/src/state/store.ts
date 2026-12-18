@@ -106,7 +106,7 @@ export function folderName(path: string): string {
   return path.replace(/\/+$/, "").split("/").pop() || path;
 }
 
-export type SessionOptions = { model?: string; effort?: string | null; permissionMode?: string; fastMode?: boolean };
+export type SessionOptions = { model?: string | null; effort?: string | null; permissionMode?: string; fastMode?: boolean };
 /** A pending attachment as the prompter holds it. `path`/`mime` are the wire fields; `name` labels the
  *  chip and `size` is what the MAX_ATTACHMENT_BYTES check reads — neither is transmitted. */
 export type PickedAttachment = Attachment & { name: string; size: number };
