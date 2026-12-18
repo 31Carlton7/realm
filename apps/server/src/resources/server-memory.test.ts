@@ -79,6 +79,10 @@ describe("ServerMemory sampling", () => {
     m.sample(footprint);
     expect(lines.filter((l) => l.includes("rose"))).toEqual([`[server-memory] realm-server footprint rose ${RISE_LOG_BYTES / MB} MB to ${gb(footprint)} in under a minute`]);
     expect(m.status().now.footprint).toBe(footprint);
+    // A read that fails keeps the last footprint: the series never drops to rss and climbs back.
+    expect(m.sample(null).footprint).toBe(footprint);
+    m.sample(footprint);
+    expect(lines.filter((l) => l.includes("rose"))).toHaveLength(1);
   });
 });
 

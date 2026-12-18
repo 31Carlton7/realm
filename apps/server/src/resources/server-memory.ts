@@ -131,9 +131,12 @@ export class ServerMemory {
     return { now, growth: growth(this.ring, now) };
   }
 
-  /** One reading, with the footprint the caller just read (null when it has none). */
+  /** One reading, with the footprint the caller just read (null when it has none). A failed read
+   *  (a `footprint` run that timed out under load) keeps the last one read rather than fall back to
+   *  rss for that sample: rss can be a fifteenth of the footprint, and a series mixing the two would
+   *  report rises and peaks that never happened. */
   sample(footprint: number | null = null): MemorySample {
-    this.footprint = footprint;
+    if (footprint !== null) this.footprint = footprint;
     const s = this.read();
     this.ring.push(s);
     if (this.ring.length > SAMPLES_KEPT) this.ring.shift();
