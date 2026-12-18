@@ -51,9 +51,20 @@ describe("the surfaces beside a session stand on the session's ground (12-06)", 
     });
   }
 
-  it("the Agents tab paints nothing under a sub-agent it has open", () => {
+  it("the Agents tab paints nothing under a sub-agent it has open, unless the session stands on a wallpaper", () => {
     // THE MUTANT: the viewer cleared over the tab's canvas, which is still opaque at pane 0.
-    expect(grounds(".subagents:has(> .subagent-view)")).toEqual(["none"]);
+    expect(grounds(".subagents:not([data-over-wall]):has(> .subagent-view)")).toEqual(["none"]);
+  });
+
+  it("over a wallpaper the Agents tab keeps the canvas under a sub-agent it has open, the session pane's ground (12-18)", () => {
+    // The owner, 12-18: one sub-agent open beside a session on a wallpaper showed the desktop through
+    // it at pane 0, while the session's wall is laid on the canvas. THE MUTANTS: the clearing rule
+    // back on every tab (`.subagents:has(> .subagent-view)`), or the tab's own ground off the canvas.
+    const own = RULES.filter((r) => r.selectors.includes(".subagents"));
+    expect(own.flatMap((r) => [...declared(r.body, "background"), ...declared(r.body, "background-color")])).toEqual(["var(--canvas)"]);
+    const clearing = RULES.filter((r) => r.selectors.some((s) => s.startsWith(".subagents") && s.includes(":has(> .subagent-view)")));
+    expect(clearing.length).toBeGreaterThan(0);
+    for (const r of clearing) for (const s of r.selectors) expect(s, "a rule that clears the tab under a sub-agent").toContain(":not([data-over-wall])");
   });
 
   it("the pinned terminal dock shows the session's ground, and the floating one keeps the canvas over the transcript", () => {

@@ -5,8 +5,10 @@ import { ScrollFades } from "../../components/ScrollFades";
 import { latestDoing } from "../../state/session-activity";
 import { useApp, type DelegableModels } from "../../state/store";
 import { useOpenTranscript } from "../../state/use-transcript-hold";
+import { useYourBackgrounds } from "../../state/your-backgrounds";
 import type { PaneProps } from "../registry";
 import { AnswerHere } from "../session/AnswerHere";
+import { resolveBackdrop } from "../session/backdrop-gallery";
 import { permissionMark } from "../session/Composer";
 import { harnessSubagents, type HarnessAgent } from "../session/DelegatedRuns";
 import { isPlanDecision } from "../session/PlanCard";
@@ -107,10 +109,16 @@ export function AgentsTab({ item, visible }: PaneProps) {
     return child.known && leadRead ? null : "pending";
   }, [shownId, isHarness, child.found, child.known, leadRead]);
 
+  // The lead's pane lays its background opaque over the panes' sheet, so beside one the tab keeps the canvas (session.css).
+  const backgroundPref = useApp((s) => s.background);
+  const backgroundMotion = useApp((s) => s.backgroundMotion);
+  const mine = useYourBackgrounds();
+  const overWall = useMemo(() => resolveBackdrop(backgroundPref, leadId, backgroundMotion, mine) !== null, [backgroundPref, leadId, backgroundMotion, mine]);
+
   const scroller = useRef<HTMLDivElement>(null);
   if (!lead) return <div className="pane-placeholder muted">This session no longer exists.</div>;
   return (
-    <div className="subagents" data-visible={visible || undefined}>
+    <div className="subagents" data-visible={visible || undefined} data-over-wall={overWall || undefined}>
       {shown === "pending" ? null : shown ? <SubagentViewer key={shownId!} leadId={leadId} shown={shown} /> : (
         <>
           <div className="subagents-scroll" ref={scroller}>
