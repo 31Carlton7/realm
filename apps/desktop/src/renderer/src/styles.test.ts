@@ -4090,7 +4090,6 @@ describe("light mode", () => {
     [".sp-mode .w.d .sp-win", "a picture of the dark window"], [".sp-mode .w.l .pn", "a picture of the light window"],
     [".sp-mode .w.l .pr", "a picture of the light window"], [".sp-mode .w.l .sp-win", "a picture of the light window"],
     [".radio::after", "the dot is white on the accent"],
-    [".ap-head .space-tile", "white glyph on the space's own colour"],
     [".sp-appearance .sp-set .slider-row input[type=\"range\"]::-webkit-slider-thumb", "a white knob"],
     // Drawn on a video frame or a photo the user supplied. The picture is the same picture in both
     // modes, so chrome over it answers to the picture.
@@ -6863,5 +6862,45 @@ describe("selectors Chrome restyles the whole window for", () => {
       return out;
     });
     expect(selectors.filter((s) => s.includes(":has(") && s.includes("::placeholder"))).toEqual([]);
+  });
+});
+
+describe("the approval card", () => {
+  it("keeps Allow always's pills on one line, the prefix cut short from its left, the track's inset its gap", () => {
+    // THE MUTANTS: a pill let wrap (no nowrap), the prefix centred or growing past the card (no
+    // min-width: 0, no ellipsis), "This command" squeezed (flex back on it), or the gap between pills
+    // wider than the track's inset round them (the nested gap, 4px against 2px before).
+    const track = bodiesFor(".ap-seg").join(" ");
+    expect(track).toContain("gap: var(--sp-0-5)");
+    expect(track).toContain("padding: var(--seg-pad)");
+    expect(/--sp-0-5:\s*([^;]+);/.exec(tokensCss)?.[1]).toBe(/--seg-pad:\s*([^;]+);/.exec(tokensCss)?.[1]);
+    expect(track).toContain("max-width: 100%");
+    const pill = bodiesFor(".ap-seg > button").join(" ");
+    expect(pill).toContain("white-space: nowrap");
+    expect(pill).toContain("flex: none");
+    const prefix = bodiesFor('.ap-seg > button[data-scope="prefix"]').join(" ");
+    expect(prefix).toContain("flex: 1 1 0");
+    expect(prefix).toContain("justify-content: flex-start");
+    const code = bodiesFor(".ap-seg > button > code").join(" ");
+    for (const d of ["min-width: 0", "overflow: hidden", "text-overflow: ellipsis", "text-align: left"]) expect(code, d).toContain(d);
+  });
+
+  it("draws the head's space tile as a file card's space label does, and a picture with no colour under it", () => {
+    // THE MUTANTS: the 44px picker tile's corner leaking in (no corner-shape of its own), a raw white
+    // glyph, or a picture's tile keeping a colour that rings it.
+    const tile = bodiesFor(".ap-head .space-tile").join(" ");
+    const label = bodiesFor(".spc .space-tile").join(" ");
+    for (const d of ["width: 14px", "height: 14px", "border-radius: var(--r-xs)", "corner-shape: superellipse(var(--sq-k))", "color: var(--on-media)"]) {
+      expect(label, d).toContain(d);
+      expect(tile, d).toContain(d);
+    }
+    expect(bodiesFor(".ap-head .space-tile[data-picture]").join(" ")).toContain("background: none");
+  });
+
+  it("stands the card on an opaque ground", () => {
+    // THE MUTANT: the card on a see-through mix, so the transcript reads through it.
+    const grounds = [...bodiesFor(".ap-card"), ...bodiesFor(':root[data-mode="dark"] .ap-card')]
+      .flatMap((b) => [...b.matchAll(/(?:^|;)\s*background:\s*([^;]+)/g)].map((m) => m[1]!.trim()));
+    expect(grounds).toEqual(["var(--canvas)", "color-mix(in oklab, var(--canvas), white 4%)"]);
   });
 });

@@ -11,8 +11,8 @@ import { sessionAsker } from "../panes/session/PendingRequest";
 import { askerIcon, askerLine } from "../panes/session/QuestionCard";
 import { approvalsFrom, type Approval } from "./approval-stack";
 import { relTime } from "./CommandPalette";
-import { needsYouOf, useSidebarState } from "./sidebar/use-sidebar-model";
-import { SpaceIcon } from "./SpaceIcon";
+import { needsYouOf, useSidebarState, useSpaceTint } from "./sidebar/use-sidebar-model";
+import { SpaceIcon, SpacePicture, useSpacePicture } from "./SpaceIcon";
 
 /** The mockup's `.ap` width, and the narrowest it goes to stay clear of a browser view. */
 const WIDTH = 380;
@@ -248,12 +248,20 @@ function Head({ approval, space, now, count = 1 }: { approval: Approval; space: 
       <Mark asker={approval.asker} /><span className="who">{askerLine(approval.asker)}</span>
       {space && <>
         <span className="sep">·</span>
-        {/* off-ladder: the space's glyph is sized by its 14px tile, as the mockup's cube is. */}
-        <span className="space-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={9} solid /></span>{space.name}
+        <SpaceTile space={space} />{space.name}
       </>}
       {count > 1 ? <span className="ap-count">{count} waiting</span> : <span className="when">{relTime(approval.since, now)}</span>}
     </div>
   );
+}
+
+/** The space's tile as the sidebar draws it: its picture edge to edge, or its glyph on its colour. */
+function SpaceTile({ space }: { space: NonNullable<SpaceLook> }) {
+  const tint = useSpaceTint(space.color);
+  const picture = useSpacePicture(space.icon);
+  if (picture) return <span className="space-tile" data-picture=""><SpacePicture src={picture} /></span>;
+  // off-ladder: the space's glyph is sized by its 14px tile, as the mockup's cube is.
+  return <span className="space-tile" style={{ backgroundColor: tint }}><SpaceIcon icon={space.icon} size={9} solid /></span>;
 }
 
 const SCOPE_LABELS: Record<AlwaysScope, string> = { command: "This command", prefix: "", tool: "Any command" };
@@ -289,10 +297,11 @@ function FrontCard({ approval, space, now, count, onDecide, onOpen, onSettings }
           {/* "in this session", where the mockup says the space: Claude keeps these rules for the
               session, and the line says what the answer really grants. */}
           <div className="lbl">Allow always in this session</div>
-          <div className="ap-seg" role="radiogroup" aria-label="Allow always for">
+          <div className="ap-seg" role="radiogroup" aria-label="Allow always for" data-prefix={prefix ? "" : undefined}>
             {(["command", "prefix", "tool"] as const).filter((s) => s !== "prefix" || prefix).map((s) => (
-              <button key={s} type="button" role="radio" aria-checked={scope === s} className={scope === s ? "on" : undefined} onClick={() => setScope(s)}>
-                {s === "prefix" ? <code>{prefix}:*</code> : SCOPE_LABELS[s]}
+              <button key={s} type="button" role="radio" aria-checked={scope === s} className={scope === s ? "on" : undefined} onClick={() => setScope(s)}
+                data-scope={s} data-tip={s === "prefix" ? "clipped" : undefined}>
+                {s === "prefix" ? <code data-tip-text>{prefix}:*</code> : SCOPE_LABELS[s]}
               </button>
             ))}
           </div>
