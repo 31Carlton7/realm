@@ -145,7 +145,7 @@ try {
     await ev(`(() => { const r = document.documentElement; r.removeAttribute("data-window-inactive"); if (!window.__liveInactive) {
       window.__liveInactive = new MutationObserver(() => r.removeAttribute("data-window-inactive")); window.__liveInactive.observe(r, { attributes: true, attributeFilter: ["data-window-inactive"] }); } return true; })()`);
   };
-  const apple = async (docked) => {
+  const apple = async () => {
     const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui.background": "rain-boulevard", "ui.groundAlpha": 55, "ui.paneAlpha": 0,
       "ui.backgroundOriginal": false, "ui.lowPower": false, "ui.fonts": { ui: "system", uiWeight: "medium", code: "bundled" }, "ui.sidebarWidth": 280 };
     for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
@@ -161,8 +161,8 @@ try {
       await api.call("settings.set", { key: "ui.theme", value: mode });
       await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(theme)}`), 10_000, label);
       await sleep(800);
-      for (const [where, id] of [["docked", docked], ["hero", hero.id]]) {
-        await ev(`document.querySelector('[data-session="${id}"]').click()`);
+      for (const [where, title] of [["docked", "Train the ranking model on the new set"], ["hero", "Sketch the onboarding flow"]]) {
+        await until(() => ev(`(() => { const r = [...document.querySelectorAll(".item-list .item-row")].find((b) => b.textContent.includes(${js(title)})); if (!r) return false; r.click(); return true; })()`), 15_000, `${where} row`);
         await until(() => ev(`[...document.querySelectorAll('.session-pane[data-visible] .strip-machine')].some((e) => e.checkVisibility())`), 15_000, `${where} chip`);
         if (where === "hero") await until(() => ev(`(() => { const p = document.querySelector('.session-pane[data-visible]'); return p?.dataset.composer === "hero" && !!p.querySelector(':scope > .hero-backdrop'); })()`), 15_000, "the hero pane");
         await sleep(where === "hero" ? 1500 : 600);
@@ -185,7 +185,7 @@ try {
         }
       }
       // Narrow: a session pane 421-520 wide, where the label hides and the mark stands alone.
-      await ev(`document.querySelector('[data-session="${docked}"]').click()`);
+      await ev(`[...document.querySelectorAll(".item-list .item-row")].find((b) => b.textContent.includes("Train the ranking model")).click()`);
       let narrow = null;
       for (let w = 900; w >= 640 && !narrow; w -= 10) {
         await emulate(w);
@@ -205,7 +205,7 @@ try {
 
   await open();
   if (CHIP_ONLY) {
-    await apple(session.id);
+    await apple();
   } else {
   await round("local");
 

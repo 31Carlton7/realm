@@ -31,6 +31,8 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const TAG = process.env.LIVE_TAG ?? "run";
 const BUNDLED = process.env.LIVE_BUNDLED === "1";
+/** Only the recordings (and what they need): for re-shooting them alone. */
+const FILM_ONLY = process.env.LIVE_FILM_ONLY === "1";
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-signin-card-live");
 const FRAMES = path.join(OUT, `frames-${TAG}`);
 fs.mkdirSync(OUT, { recursive: true });
@@ -208,7 +210,7 @@ async function reset() {
 
 async function film(label, act) {
   fs.mkdirSync(FRAMES, { recursive: true });
-  for (const f of fs.readdirSync(FRAMES)) fs.rmSync(path.join(FRAMES, f));
+  fs.rmSync(path.join(FRAMES, label), { recursive: true, force: true });
   const frames = [];
   page.on("Page.screencastFrame", (f) => { frames.push(f); page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
   await paintGround();
@@ -226,7 +228,7 @@ async function film(label, act) {
   console.log(`FILM ${dir} ${frames.length} frames`);
 }
 
-const typeCode = (code) => ev(`(() => { const i = document.querySelector(".account-signin-code"); if (!i) return false; i.focus();
+const typeCode = (code) => ev(`(() => { const i = document.querySelector(".session-pane[data-visible] .account-signin-code"); if (!i) return false; i.focus();
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${JSON.stringify(code)});
   i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
 const signInState = () => ev(`${STORE}.getState().agentSignIns.claude?.state ?? null`);
@@ -249,7 +251,7 @@ try {
   row("claude reads as installed and signed out", probe.available && probe.loggedIn === false, { reason: probe.reason, version: probe.version });
 
   /* ── First run's Ready screen ── */
-  if (!BUNDLED) {
+  if (!BUNDLED && !FILM_ONLY) {
     const onReady = await until(() => ev(`!!document.querySelector("[data-onboarding-ready]")`), 20_000, "the ready screen").catch(() => false);
     row("setup with a signed-out Claude reaches the ready screen", onReady, {});
     if (onReady) {
@@ -280,7 +282,7 @@ try {
   await openSession(docked.id);
   await seedTranscript(docked.id, false);
 
-  for (const l of LOOKS) {
+  for (const l of FILM_ONLY ? [] : LOOKS) {
     await look(l);
     if (BUNDLED) break;
     /* Docked */
@@ -307,7 +309,7 @@ try {
 
   /* ── After only: every state of the in-place sign-in ── */
   if (!BUNDLED && await hasNew()) {
-    for (const l of LOOKS) {
+    for (const l of FILM_ONLY ? [] : LOOKS) {
       await look(l);
       await openSession(hero.id);
       await until(() => ev(`!!document.querySelector(".install-card")`), 15_000, "the card");
@@ -400,14 +402,16 @@ try {
         await until(async () => (await signInState()) === "code", 20_000, "code");
         await sleep(1200);
         for (let i = 1; i <= CODE.length; i++) {
-          await ev(`(() => { const el = document.querySelector(".account-signin-code"); el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${JSON.stringify(CODE)}.slice(0, ${i}));
+          await ev(`(() => { const el = document.querySelector(".session-pane[data-visible] .account-signin-code"); el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${JSON.stringify(CODE)}.slice(0, ${i}));
             el.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
           await sleep(45);
         }
         await sleep(400);
-        console.log("FILM typed", await ev(`document.querySelector(".account-signin-code")?.value ?? null`), await signInState());
-        fs.writeFileSync(SLOW, "");
-        if (!(await press("Continue"))) await typeCode(CODE);
+        console.log("FILM typed", await ev(`document.querySelector(".session-pane[data-visible] .account-signin-code")?.value ?? null`), await signInState());
+        await press("Continue");
+        await until(async () => ["done", "failed"].includes(await signInState()), 10_000, "the CLI's answer")
+          .catch(async () => console.log("FILM stuck", JSON.stringify(await ev(`${STORE}.getState().agentSignIns.claude`))));
+        console.log("FILM after code", JSON.stringify(await ev(`${STORE}.getState().agentSignIns.claude`)));
         await until(() => ev(`!document.querySelector(".install-card") && !!document.querySelector(".composer")`), 20_000, "the prompter back");
         fs.rmSync(SLOW, { force: true });
       });
@@ -416,7 +420,7 @@ try {
   }
 
   /* ── 13b: Settings › Engines › Claude, and the transcript's sign-in error under the card ── */
-  for (const l of LOOKS) {
+  for (const l of FILM_ONLY ? [] : LOOKS) {
     await look(l);
     await openSession(docked.id);
     await seedTranscript(docked.id, true);
