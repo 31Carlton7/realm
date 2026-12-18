@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  axisGutter, bucketLabel, columnGeometry, labelTickPx, lineRuns, nearestSlot, niceRange, niceScale, slotCenter, sparklinePoints,
-  spreadLabels, stackSegments, tickIndices, plotHeight, plotWidth,
+  axisGutter, bucketLabel, columnGeometry, drawnSegments, labelTickPx, lineRuns, nearestSlot, niceRange, niceScale, slotCenter, sparklinePoints,
+  spreadLabels, stackSegments, tickIndices, topRoundedBar, plotHeight, plotWidth,
 } from "./chart-model";
 
 /** jsdom has no layout, so a `<rect>` with a NaN height and one with the right height are
@@ -103,6 +103,57 @@ describe("columnGeometry", () => {
   it("never draws a bar narrower than a pixel, however dense the range", () => {
     expect(columnGeometry(100, 200).bar).toBe(1);
     expect(columnGeometry(0, 0)).toEqual({ slot: 0, bar: 0 });
+  });
+});
+
+describe("topRoundedBar", () => {
+  const arcs = (d: string) => [...d.matchAll(/A([\d.]+),([\d.]+) /g)].map((m) => Number(m[1]));
+
+  it("rounds the two top corners with true arcs and leaves the foot flat", () => {
+    const d = topRoundedBar(10, 20, 24, 120, 6);
+    expect(arcs(d)).toEqual([6, 6]);
+    // Both sides come straight down to the foot, and the foot closes along one row.
+    expect(d.startsWith("M10,120 V26 ")).toBe(true);
+    expect(d.endsWith("V120 Z")).toBe(true);
+  });
+
+  it("gives way to half the width, so a thin bar ends in a semicircle", () => {
+    expect(arcs(topRoundedBar(0, 0, 3, 100, 6))).toEqual([1.5, 1.5]);
+  });
+
+  it("never carries a corner taller than the bar", () => {
+    expect(arcs(topRoundedBar(0, 98, 24, 100, 6))).toEqual([2, 2]);
+  });
+});
+
+describe("drawnSegments", () => {
+  // A 100px plot with the axis at its foot: a running total of v sits v px up.
+  const y = (total: number) => 100 - total;
+
+  it("stacks bottom-up from the axis and takes each join's gap out of the segment above", () => {
+    expect(drawnSegments([50, 30], y)).toEqual([
+      { index: 0, upper: 50, base: 100 },
+      { index: 1, upper: 20, base: 48 },
+    ]);
+  });
+
+  it("folds a top sliver into the segment below, which becomes the column's real top", () => {
+    // The named mutant: choosing the rounded segment before dropping slivers left this column with
+    // no rounded segment at all, a square top beside its round neighbours.
+    const drawn = drawnSegments([40, 1], y);
+    expect(drawn).toEqual([{ index: 0, upper: 59, base: 100 }]);
+  });
+
+  it("keeps the join at 2px when a middle sliver folds", () => {
+    const [low, high] = drawnSegments([40, 2, 30], y);
+    expect(low).toEqual({ index: 0, upper: 58, base: 100 });
+    expect(high!.index).toBe(2);
+    expect(low!.upper - high!.base).toBe(2);
+    expect(high!.upper).toBe(28);
+  });
+
+  it("always draws the first segment, however thin, and skips empty ones", () => {
+    expect(drawnSegments([0, 1, 0], y)).toEqual([{ index: 1, upper: 99, base: 100 }]);
   });
 });
 
