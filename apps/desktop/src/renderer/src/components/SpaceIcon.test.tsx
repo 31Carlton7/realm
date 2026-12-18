@@ -6,6 +6,7 @@ import { SpaceIcon } from "./SpaceIcon";
 import { ShellGlyph } from "./ShellGlyph";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, iconAsset } from "../state/store.test-fakes";
+import { HUGEICONS_PRO_SOLID, hasHugeiconsPro } from "../../../../../../packages/ui/src/hugeicons-pack";
 
 const picture = iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,iVBORw0KGgo=" });
 const store = createAppStore(fakeApi());
@@ -16,7 +17,7 @@ const draw = (el: ReactElement) => render(<StoreContext.Provider value={store}>{
 const drawn = (el: ReactElement) => [...draw(el).querySelectorAll("path, circle")]
   .map((p) => [p.getAttribute("d"), p.getAttribute("fill"), p.getAttribute("stroke")]);
 /** Without the Pro token the solid map holds the outline glyphs, so "solid differs" is only checkable with it. */
-const solidInstalled = JSON.stringify(drawn(<Icon name="rocket" solid />)) !== JSON.stringify(drawn(<Icon name="rocket" />));
+const solidInstalled = hasHugeiconsPro(HUGEICONS_PRO_SOLID);
 
 describe("SpaceIcon", () => {
   it("draws a tile's glyph from the solid map", () => {
@@ -26,7 +27,9 @@ describe("SpaceIcon", () => {
   });
 
   it.skipIf(!solidInstalled)("fills the glyph where the Pro solid pack is installed", () => {
-    expect(drawn(<SpaceIcon icon="rocket" size={16} solid />)).not.toEqual(drawn(<SpaceIcon icon="rocket" size={16} />));
+    const solid = drawn(<SpaceIcon icon="rocket" size={16} solid />);
+    expect(solid).not.toEqual(drawn(<SpaceIcon icon="rocket" size={16} />));
+    expect(solid.every(([, fill, stroke]) => fill === "currentColor" && stroke === null)).toBe(true);
   });
 
   it("draws an emoji and a picture the same with solid or without", () => {
