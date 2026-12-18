@@ -850,6 +850,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             attachments={attachments} onAttachFiles={(files) => run(() => attachFiles(id, files))} onRemoveAttachment={(path) => removeAttachment(id, path)}
             tabs={draftTabs} onRemoveTab={(itemId) => removeDraftTab(id, itemId)}
             slashCommands={slashCommands} mentions={mentionSources} mentionSkills={mentionSkills}
+            allSkills={allSkills} onToggleSkill={(skillId, enabled) => run(() => setSkillEnabled(session.spaceId, skillId, enabled))}
             modes={offeredModes(session.agentKind, acpModes)} mode={goalArmed || holdsGoalMode(goal) ? "goal" : undefined} onMode={(mode) => run(() => setSessionMode(id, mode))}
             canSwitchAgent={canSwitchAgent} ran={transcript.init?.model ?? defaultModel} onPickModel={pickModel} dictation={dictation} />
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
