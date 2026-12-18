@@ -23,9 +23,11 @@ import { trayIconPath } from "./tray-icon";
 import { beforeQuitStep, confirmQuitCopy, decideQuit, lastWindowClosedStep, quitFlagsFor, quitOnSignals } from "./quit-policy";
 import { askAppModal, askInSheet } from "./message-box";
 import { showLaunchWait } from "./launch-wait";
-import { BROWSER_KEEP_HIDDEN_DEFAULT, WINDOW_UNLOAD_IDLE_DEFAULT, WINDOW_UNLOAD_IDLE_KEY, WINDOWS_OPENED_AT_LAUNCH, DOUBLE_TAP_MODIFIER_DEFAULT, isDoubleTapModifier, isHoldKey, isLinksOpenIn, KEYS_ASSISTANT_DEFAULT, KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, LINKS_OPEN_IN_DEFAULT, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, MEETING_CONSENT_KEY, MEETINGS_OPEN_KEY, meetingConsentAccepted, NOTIFICATIONS_DESKTOP_KEY, POWER_PREVENT_SLEEP_KEY, type LinksOpenIn } from "@realm/contracts";
+import { BROWSER_KEEP_HIDDEN_DEFAULT, RESOURCES_ADAPTIVE_DEFAULT, RESOURCES_ADAPTIVE_KEY, WINDOW_UNLOAD_IDLE_DEFAULT, WINDOW_UNLOAD_IDLE_KEY, WINDOWS_OPENED_AT_LAUNCH, DOUBLE_TAP_MODIFIER_DEFAULT, isDoubleTapModifier, isHoldKey, isLinksOpenIn, KEYS_ASSISTANT_DEFAULT, KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, LINKS_OPEN_IN_DEFAULT, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, MEETING_CONSENT_KEY, MEETINGS_OPEN_KEY, meetingConsentAccepted, NOTIFICATIONS_DESKTOP_KEY, POWER_PREVENT_SLEEP_KEY, type LinksOpenIn } from "@realm/contracts";
 import type { BridgeClient } from "./browser-agent-bridge";
 import { loginShellPath, mergePath } from "./login-shell-path";
+import { refreshedPath, startupLoginPath } from "./login-path-cache";
+import { readSwapLevel, swapBrowserSweep, swapWindowIdleMs, type SwapLevel } from "./swap-pressure";
 import { startScrollPhaseStream } from "./scroll-phase";
 import { startBackdropState, windowFrames, windowNumber } from "./backdrop-state";
 import { MeetingWatch, meetingWatchPath, startMeetingWatchHelper } from "./meeting-watch";
@@ -448,10 +450,12 @@ const paneFor = (browserId: string, sender?: WebContents): BrowserPane | null =>
  */
 let browserPolicy = { keepHidden: BROWSER_KEEP_HIDDEN_DEFAULT, never: false };
 const liveHiddenKeepMs = liveScratch({ packaged: app.isPackaged, env: process.env })?.hiddenKeepMs ?? null;
+const liveThrottleAfterMs = liveScratch({ packaged: app.isPackaged, env: process.env })?.throttleAfterMs ?? null;
 /** Every window's hidden browser panes, ranked and budgeted as one. */
 const hiddenViews = new HiddenViews({
   limit: () => retainedBudget(browserPolicy),
   ...(liveHiddenKeepMs !== null ? { maxAgeMs: liveHiddenKeepMs } : {}),
+  ...(liveThrottleAfterMs !== null ? { throttleAfterMs: liveThrottleAfterMs } : {}),
 });
 
 /**
@@ -465,8 +469,20 @@ async function sweepBrowsers(params: unknown): Promise<{ discarded: string[]; ke
   const hiddenMs = typeof p.hiddenMs === "number" && p.hiddenMs >= 0 ? p.hiddenMs : Number.POSITIVE_INFINITY;
   const keepHidden = typeof p.keepHidden === "number" && p.keepHidden >= 0 ? Math.floor(p.keepHidden) : Number.POSITIVE_INFINITY;
   // The clock's own sweep carries the policy; the Memory page's button (everything, now) does not.
-  if (p.policy === true) browserPolicy = { keepHidden: Number.isFinite(keepHidden) ? keepHidden : BROWSER_KEEP_HIDDEN_DEFAULT, never: p.hiddenMs === null };
-  return hiddenViews.sweep({ hiddenMs, keepHidden });
+  if (p.policy !== true) return hiddenViews.sweep({ hiddenMs, keepHidden, keepRunning: browserPolicy.never });
+  // The clock's sweep follows the kernel's pressure; swap tightens it further (swap-pressure.ts).
+  const swapped = swapBrowserSweep({ hiddenMs, keepHidden }, await adaptiveSwapLevel());
+  browserPolicy = { keepHidden: Number.isFinite(swapped.keepHidden) ? swapped.keepHidden : BROWSER_KEEP_HIDDEN_DEFAULT, never: p.hiddenMs === null };
+  // "Never discard" is the person keeping hidden pages; it keeps them running too.
+  return hiddenViews.sweep({ ...swapped, keepRunning: browserPolicy.never });
+}
+
+/** The swap level the clock's sweeps are tightened by, "normal" when Settings ▸ RAM's Adapt to memory
+ *  pressure is off (the server's own adapting follows the same switch). */
+async function adaptiveSwapLevel(): Promise<SwapLevel> {
+  const stored = ((await askServer("settings.get", { key: RESOURCES_ADAPTIVE_KEY }).catch(() => null)) as { value?: unknown } | null)?.value;
+  const adaptive = typeof stored === "boolean" ? stored : RESOURCES_ADAPTIVE_DEFAULT;
+  return adaptive ? readSwapLevel() : "normal";
 }
 
 /**
@@ -569,8 +585,9 @@ async function sweepWindows(params: unknown): Promise<{ unloaded: number[]; kept
   if (Array.isArray(p.busySpaces)) windowPolicy.busySpaces = new Set(p.busySpaces.filter((x): x is string => typeof x === "string"));
   const idleMs = windowPolicy.unloadIdle ? liveWindowIdleMs ?? (typeof p.idleMs === "number" && p.idleMs >= 0 ? p.idleMs : null) : null;
   if (idleMs === null) return windowIdle.sweep(null);
+  const limit = liveWindowIdleMs ?? swapWindowIdleMs(idleMs, await adaptiveSwapLevel());
   sweepFrames = await windowFrames(windows.all().map(windowNumber).filter((n): n is number => n !== null));
-  return windowIdle.sweep(idleMs);
+  return windowIdle.sweep(limit);
 }
 if (liveWindowIdleMs !== null) setInterval(() => { void sweepWindows({}); }, 1_000).unref();
 
@@ -2961,11 +2978,22 @@ app.whenReady().then(async () => {
     if (savedIcon) dock?.setIcon(savedIcon);
     // Launched from Finder, the app inherits launchd's minimal PATH — no Homebrew, no agent CLIs, no
     // mac-cli. Adopt the login shell's PATH BEFORE the first spawn: the server child inherits this
-    // env, and every probe/terminal/agent it spawns inherits the server's. Failure (exotic shell,
-    // timeout) degrades to current PATH + /opt/homebrew/bin:/usr/local/bin — see login-shell-path.ts.
-    const login = await loginShellPath();
-    process.env.PATH = mergePath(process.env.PATH, login);
+    // env, and every probe/terminal/agent it spawns inherits the server's. The answer saved at an
+    // earlier launch is used at once and the shell asked again behind it (login-path-cache.ts says
+    // why that is safe); only a launch with nothing saved waits. Failure (exotic shell, timeout)
+    // degrades to current PATH + /opt/homebrew/bin:/usr/local/bin — see login-shell-path.ts.
+    const launchPath = process.env.PATH;
+    const shell = process.env.SHELL || "/bin/zsh";
+    const { login, fresh } = await startupLoginPath({
+      file: join(app.getPath("userData"), "login-shell-path.json"),
+      shell,
+      lookup: () => loginShellPath(shell),
+    });
+    process.env.PATH = mergePath(launchPath, login);
     if (!login && process.platform !== "win32") console.warn("[env] login-shell PATH resolution failed; using fallback:", process.env.PATH);
+    void fresh.then((answer) => {
+      if (answer && answer !== login) process.env.PATH = refreshedPath({ current: process.env.PATH, launch: launchPath, saved: login, fresh: answer });
+    });
     const info = await startRealmServer();
     serverInfo = info;
     realmHome = info.home;
