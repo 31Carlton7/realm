@@ -408,6 +408,36 @@ describe("an auth failure", () => {
     expect(fix.hint).not.toContain("reports that it is signed in");
   });
 
+  it("offers no command for the Claude Realm carries with retries off too, and still runs no probe", async () => {
+    const h = harness({ policy: { retry: false, chain: [] }, loggedIn: false, carried: true });
+    h.svc.turnStarted("se1", msg);
+    expect(h.svc.onError(h.session(), AUTH_ERROR)).toBe("stop");
+    await h.settled();
+    const fix = (h.emitted.find((e) => e.type === "error")?.payload as { fix: { title: string; hint: string; command: string | null } }).fix;
+    expect(fix.command).toBeNull();
+    expect(fix.hint).toContain("did not check");
+    expect(fix.hint).not.toContain("auth login");
+    expect(h.probes).toEqual([]);
+  });
+
+  it("keeps the command with retries off for a Claude on PATH", async () => {
+    const h = harness({ policy: { retry: false, chain: [] }, loggedIn: false, carried: false });
+    h.svc.turnStarted("se1", msg);
+    h.svc.onError(h.session(), AUTH_ERROR);
+    await h.settled();
+    const fix = (h.emitted.find((e) => e.type === "error")?.payload as { fix: { command: string | null } }).fix;
+    expect(fix.command).toBe("claude auth login");
+  });
+
+  it("says nothing about a turn the user cancelled while Realm read which Claude it runs", async () => {
+    const h = harness({ policy: { retry: false, chain: [] }, loggedIn: false, carried: true });
+    h.svc.turnStarted("se1", msg);
+    h.svc.onError(h.session(), AUTH_ERROR);
+    h.svc.cancel("se1");
+    await h.settled();
+    expect(h.emitted.filter((e) => e.type === "error")).toEqual([]);
+  });
+
   it("drops a re-auth the user cancelled while the probe was running", async () => {
     const h = harness({ policy: { retry: true, chain: [] }, loggedIn: true });
     h.svc.turnStarted("se1", msg);

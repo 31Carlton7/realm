@@ -219,7 +219,25 @@ export class FailoverService {
       return "reauth";
     }
 
+    // Stopping here tells the user how to sign in, and with retries off nothing has read yet whether
+    // the `claude` Realm runs is the copy it carries, which decides whether a command is offered.
+    if (kind === "auth" && turn.carried === undefined && session.agentKind === "claude" && this.d.carriedClaude
+      && !nextInChain(policy, [session.agentKind, ...turn.tried])) {
+      void this.stopForAuth(session, turn, this.d.carriedClaude).catch((e) => {
+        console.error(`[failover] auth stop failed for ${session.id}: ${e instanceof Error ? e.message : String(e)}`);
+      });
+      return "stop";
+    }
+
     return this.escalate(session, kind, turn, policy);
+  }
+
+  /** The auth stop `onError` could not make without first asking which `claude` this is. */
+  private async stopForAuth(session: Session, turn: Attempt, carriedClaude: () => Promise<boolean>): Promise<void> {
+    turn.carried = await carriedClaude().catch(() => false);
+    // The await let the world move, as in `reauth`.
+    if (this.closing || this.turns.get(session.id) !== turn || !turn.msg) return;
+    this.escalate(session, "auth", turn, this.policy(session.spaceId));
   }
 
   /**
