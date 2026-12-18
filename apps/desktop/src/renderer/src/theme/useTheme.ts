@@ -63,10 +63,12 @@ export type AppliedTheme = {
   /** The face is dark whatever the preference says, and the app's native appearance stays the
    *  preference's: the meeting assistant's card is white type over black. */
   pinDark?: boolean;
+  /** Whether the store holds the person's settings yet. Until it does, `pref` is the default. */
+  booted?: boolean;
 };
 
 export function useApplyTheme({ color, pref, themes = DEFAULT_SELECTION, overrides = {},
-  contrast = CONTRAST_RANGE.default, fonts = DEFAULT_FONTS, groundAlpha = DEFAULT_GROUND_ALPHA, paneAlpha = DEFAULT_PANE_ALPHA, pinDark = false }: AppliedTheme): Mode {
+  contrast = CONTRAST_RANGE.default, fonts = DEFAULT_FONTS, groundAlpha = DEFAULT_GROUND_ALPHA, paneAlpha = DEFAULT_PANE_ALPHA, pinDark = false, booted = true }: AppliedTheme): Mode {
   const mode = useResolvedMode(pinDark ? "dark" : pref);
   const theme = paletteFor(themes, mode);
   const override = overrides[overrideKey(theme, mode)];
@@ -75,7 +77,9 @@ export function useApplyTheme({ color, pref, themes = DEFAULT_SELECTION, overrid
   // APP's appearance, which otherwise stays the Mac's — Light on a Dark Mac laid a light ground over a
   // dark material and came out grey (main/appearance.ts). The PREFERENCE, not the resolved mode, so
   // "System" goes on following the Mac rather than being pinned to whatever it was at the time.
-  useEffect(() => { window.realm?.setAppearance?.(pref); }, [pref]);
+  // Nothing before boot: until then `pref` is the store's default, "system", and main would put the
+  // material back on the Mac's appearance and save that for the next launch.
+  useEffect(() => { if (booted) window.realm?.setAppearance?.(pref); }, [booted, pref]);
   useLayoutEffect(() => {
     const done = suppressTransitions(document.documentElement);
     applyTheme({ space: color ?? "#7c6cff", mode, theme, override, contrast, fonts, groundAlpha, paneAlpha });

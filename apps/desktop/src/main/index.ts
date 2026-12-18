@@ -428,6 +428,8 @@ function senderPane(sender: WebContents): BrowserPane | null {
   const win = BrowserWindow.fromWebContents(sender);
   return win ? windowPanes.get(win.id)?.pane ?? null : null;
 }
+/** Whether an IPC came from a window with panes, not the quick-chat panel or anything else. */
+const fromWindow = (sender: unknown): boolean => senderPane(sender as WebContents) !== null;
 /** The window and views holding a live view for this browser — the sender's, if it holds it, so the
  *  window a person is acting in always wins. Null when no window has it. */
 function holderOf(browserId: string, sender?: WebContents): { win: BrowserWindow; pane: BrowserPane } | null {
@@ -1512,7 +1514,7 @@ ipcMain.handle("browser:cancel-annotate", (_e, id: string) => { agentHost.cancel
  *  flips its face to dark whenever the meeting assistant shows (`page-accent.ts`). */
 registerPageAccent({
   on: (channel, fn) => ipcMain.on(channel, fn),
-  fromWindow: (sender) => senderPane(sender as WebContents) !== null,
+  fromWindow,
   // The same accent for Realm's own marks: one theme, one colour for "an agent is doing this",
   // whether the thing being driven is a page or the app around it.
   hosts: [agentHost, appDriveHost],
@@ -2694,7 +2696,7 @@ registerAppIcon({ handle: (channel, fn) => ipcMain.handle(channel, fn), store: a
 /** The window's native appearance follows Realm's theme setting (appearance.ts) — applied from the
  *  last run before any window exists, then kept current by the renderer. */
 nativeTheme.themeSource = savedAppearance(app.getPath("userData"));
-registerAppearance({ on: (channel, fn) => ipcMain.on(channel, fn), theme: nativeTheme, dir: app.getPath("userData") });
+registerAppearance({ on: (channel, fn) => ipcMain.on(channel, fn), fromWindow, theme: nativeTheme, dir: app.getPath("userData") });
 // Off a Mac the system's window controls are drawn over the head row, in the appearance's ink.
 if (!platform.insetTrafficLights) nativeTheme.on("updated", () => {
   for (const w of BrowserWindow.getAllWindows()) w.setTitleBarOverlay(titleBarOverlay(nativeTheme.shouldUseDarkColors));
