@@ -196,6 +196,12 @@ it("reads the latest top-level checklist after later activity, including compres
     toolUseId: "reset", name: "TodoWrite", input: { todos: [] }, parentToolUseId: null,
   }, 5));
   expect(events.latestPlanProgress([session.id]).get(session.id)).toEqual({ seq: 5, done: 0, total: 0 });
+
+  // A restore that cuts the newest plan off with its turn shows the one before it again.
+  events.truncate(session.id, 4);
+  expect(events.latestPlanProgress([session.id]).get(session.id)).toEqual({ seq: 4, done: 0, total: 1 });
+  events.truncate(session.id, 0);
+  expect(events.latestPlanProgress([session.id]).has(session.id)).toBe(false);
 });
 
 describe("a session's harness sub-agents (harnessLaunches)", () => {
