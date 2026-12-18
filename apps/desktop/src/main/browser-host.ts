@@ -831,6 +831,8 @@ export class HiddenViews {
     const hidden = [...hosts].flatMap((host) => host.hiddenViews().map((v) => ({ host, ...v })))
       .sort((a, b) => b.hiddenSince - a.hiddenSince);
     const out: { discarded: string[]; kept: { id: string; reason: KeepReason }[] } = { discarded: [], kept: [] };
+    /** What each guard asked here answered, so the throttling pass below does not ask it again. */
+    const asked = new Map<string, KeepReason | null>();
     for (const [i, { host, id, hiddenSince, agentAt }] of hidden.entries()) {
       const hiddenFor = now - hiddenSince;
       if (i < o.keepHidden && hiddenFor < this.maxAgeMs) { out.kept.push({ id, reason: "recent" }); continue; }
@@ -838,19 +840,20 @@ export class HiddenViews {
       // An agent that drove it within the window may come back for it mid-task.
       if (now - agentAt < Math.max(o.hiddenMs, AGENT_GRACE_MS)) { out.kept.push({ id, reason: "agent" }); continue; }
       const reason = await host.keepReason(id);
+      asked.set(id, reason);
       if (this.spares(reason, hiddenFor)) { out.kept.push({ id, reason: reason! }); continue; }
       if (await host.discard(id, Math.max(o.hiddenMs, AGENT_GRACE_MS))) out.discarded.push(id);
     }
     // What stayed loaded is throttled unless something holds it running.
-    await this.holdThrottling(o.keepRunning === true, [...hosts]);
+    await this.holdThrottling(o.keepRunning === true, [...hosts], asked);
     return out;
   }
 
   /** Throttle or let run every hidden view of `hosts` (`BrowserPaneHost.holdThrottling`). */
-  async holdThrottling(user: boolean, hosts: Iterable<BrowserPaneHost> = this.hosts): Promise<{ id: string; throttled: boolean; holds: ThrottleHold[] }[]> {
+  async holdThrottling(user: boolean, hosts: Iterable<BrowserPaneHost> = this.hosts, asked?: ReadonlyMap<string, KeepReason | null>): Promise<{ id: string; throttled: boolean; holds: ThrottleHold[] }[]> {
     const now = this.now();
     const after = this.o.throttleAfterMs;
-    const o = { now, throttleAfterMs: after ?? THROTTLE_AFTER_MS, agentGraceMs: after ?? AGENT_GRACE_MS, user };
+    const o = { now, throttleAfterMs: after ?? THROTTLE_AFTER_MS, agentGraceMs: after ?? AGENT_GRACE_MS, user, asked };
     const out: { id: string; throttled: boolean; holds: ThrottleHold[] }[] = [];
     for (const host of hosts) out.push(...await host.holdThrottling(o));
     return out;
@@ -1499,11 +1502,12 @@ export class BrowserPaneHost {
    * since it was hidden or since an agent's op, playing sound, kept by its guard for something that
    * needs the page running, or kept running by the person's choice. The hidden-pane sweep asks.
    */
-  async holdThrottling(o: { now: number; throttleAfterMs: number; agentGraceMs: number; user: boolean }): Promise<{ id: string; throttled: boolean; holds: ThrottleHold[] }[]> {
+  async holdThrottling(o: { now: number; throttleAfterMs: number; agentGraceMs: number; user: boolean; asked?: ReadonlyMap<string, KeepReason | null> }): Promise<{ id: string; throttled: boolean; holds: ThrottleHold[] }[]> {
     const out: { id: string; throttled: boolean; holds: ThrottleHold[] }[] = [];
     for (const [id, v] of this.views) {
       if (v.shown || v.hiddenSince === null) continue;
-      const reason = await this.keepReason(id);
+      // A guard the sweep just asked is not asked again: each answer is a round trip into the page.
+      const reason = o.asked?.has(id) ? o.asked.get(id) ?? null : await this.keepReason(id);
       // The views map may have lost it while the guard answered (closed, discarded).
       if (this.views.get(id) !== v) continue;
       const t = v.throttle;
