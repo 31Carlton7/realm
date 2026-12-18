@@ -134,10 +134,36 @@ describe("an engine row with nothing to offer", () => {
     });
     expect(within(await waitFor(() => codexRow())).getByText("Signed out")).toBeInTheDocument();
     const row = await openCodex();
-    // Signing in is a browser flow or an API key, so the command is shown to copy and never run.
+    // Codex signs in under Accounts; its own login works too, so it is offered second, to copy.
+    expect(within(row).getByText("Sign in under Accounts, or run this in a terminal.")).toBeInTheDocument();
     expect(within(row).getByText("codex login", { selector: ".install-cmd code" })).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Install" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Update to v0.153.4" })).toBeNull();
+  });
+});
+
+describe("a signed-out Claude's way back in", () => {
+  const signedOut: AgentProbe[] = [{ kind: "claude", available: true, version: "2.1.333", loggedIn: false, reason: "not signed in" }];
+  async function openClaude() {
+    fireEvent.click(within(await waitFor(() => screen.getByRole("listitem", { name: /^Claude:/ }))).getByRole("button"));
+    return screen.getByRole("dialog", { name: "Claude" });
+  }
+
+  /* THE mutant: `claude auth login` offered for the copy of Claude that comes with Realm, which is on
+     no PATH, so the line a person copies answers "command not found". */
+  it("offers no command for the Claude Realm carries: Accounts is the way in", async () => {
+    await mount({ agentProbe: signedOut, cliStatus: [status({ kind: "claude", bundled: true })] });
+    const sheet = await openClaude();
+    expect(within(sheet).getByText("Accounts")).toBeInTheDocument();
+    expect(sheet.textContent).not.toContain("claude auth login");
+    expect(within(sheet).queryByText("Repair")).toBeNull();
+  });
+
+  it("keeps the command for a Claude on PATH, after Accounts", async () => {
+    await mount({ agentProbe: signedOut, cliStatus: [status({ kind: "claude", binPath: "/usr/local/bin/claude" })] });
+    const sheet = await openClaude();
+    expect(within(sheet).getByText("Sign in under Accounts, or run this in a terminal.")).toBeInTheDocument();
+    expect(within(sheet).getByText("claude auth login", { selector: ".install-cmd code" })).toBeInTheDocument();
   });
 });
 

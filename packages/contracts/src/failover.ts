@@ -192,6 +192,14 @@ export const AUTH_MAX_RECHECKS = AUTH_RECHECK_BACKOFF_MS.length;
 export const authBackoffFor = (attempt: number): number =>
   AUTH_RECHECK_BACKOFF_MS[Math.min(Math.max(attempt, 1), AUTH_MAX_RECHECKS) - 1] ?? 0;
 
+/** Where a signed-out agent signs in. The two that sign in from Realm say so before any command. */
+function signInHint(kind: AgentKind, carried: boolean): string {
+  const command = AGENT_CLI_COMMANDS[kind].login;
+  if (carried) return `Sign in from Settings › Engines › ${agentLabel(kind)}. This is the Claude Code that comes with Realm, so there is no command to run in a terminal.`;
+  if ((kind === "claude" || kind === "codex") && command) return `Sign in from Settings › Engines › ${agentLabel(kind)}, or run \`${command}\` in a terminal.`;
+  return AGENT_LOGIN_HINTS[kind];
+}
+
 /**
  * What to tell the user when an auth failure is real, as the `fix` an `error` event carries.
  *
@@ -210,16 +218,18 @@ export const authBackoffFor = (attempt: number): number =>
  *
  * The command is never run for them. A login is a browser round-trip or an API key, so Realm offers
  * the command to copy or to drop into this session's terminal — the same rule the install card
- * states, and for the same reason.
+ * states, and for the same reason. Claude and Codex sign in from Realm itself, so their sentence
+ * points there first; and `carried` (the copy of Claude Code that comes with Realm, which is on no
+ * PATH) gets no command at all, because a shell answers `claude auth login` with "command not found".
  */
-export function authFix(kind: AgentKind, why: "signed_out" | "unverified" | "unchecked"): { title: string; hint: string; command: string | null } {
+export function authFix(kind: AgentKind, why: "signed_out" | "unverified" | "unchecked", carried = false): { title: string; hint: string; command: string | null } {
   const label = agentLabel(kind);
-  const command = AGENT_CLI_COMMANDS[kind].login;
-  if (why === "signed_out") return { title: `${label} is not signed in`, hint: AGENT_LOGIN_HINTS[kind], command };
+  const command = carried ? null : AGENT_CLI_COMMANDS[kind].login;
+  if (why === "signed_out") return { title: `${label} isn’t signed in`, hint: signInHint(kind, carried), command };
   // The login hint is appended wherever the agent has no login COMMAND — goose, DeepSeek and Gemini
   // all need a sentence rather than a line to run, and a card with an empty command frame and no
   // explanation is worse than the bare error it replaced.
-  const tail = command ? "Signing in again replaces them." : AGENT_LOGIN_HINTS[kind];
+  const tail = command || carried ? "Signing in again replaces them." : AGENT_LOGIN_HINTS[kind];
   return {
     title: `${label} could not authenticate`,
     hint: why === "unverified"

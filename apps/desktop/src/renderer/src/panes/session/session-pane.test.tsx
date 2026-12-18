@@ -3202,3 +3202,40 @@ describe("the '+' menu — Connectors (Plan 12 W1)", () => {
     expect(store.getState().spacePageTab.s1).toBe("connections");
   });
 });
+
+/**
+ * While the sign-in card holds the prompter's place, an auth error above it does not offer the login
+ * command as well: the card is how this session signs in, and the pane shows one way.
+ */
+describe("an auth error under the sign-in card", () => {
+  beforeEach(() => { vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} }); });
+  afterEach(() => { setTerminalHubForTests(null); vi.unstubAllGlobals(); });
+
+  const authError = sessionEvent("error", {
+    message: "Claude isn’t signed in. Sign in from Settings › Engines › Claude, or run `claude auth login` in a terminal.",
+    failure: "auth", fix: { title: "Claude isn’t signed in", hint: "…", command: "claude auth login" },
+  });
+  async function mountWith(loggedIn: boolean) {
+    setTerminalHubForTests(fakeHub());
+    const sessionItem = item("i9", "s1", { kind: "session", refId: "se1", title: "Claude session" });
+    const api = fakeApi({ sessions: [session("se1", "s1", { status: "idle", agentKind: "claude" })],
+      agentProbe: [{ kind: "claude", available: true, version: "2.0.1", loggedIn, reason: null }] });
+    const store = createAppStore(api); await store.getState().boot();
+    store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 1, t: reduceAll([authError]) } } });
+    render(<StoreContext.Provider value={store}><SessionPane item={sessionItem} visible /></StoreContext.Provider>);
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+  }
+
+  it("hides the error's command while the card is up, and keeps the sentence", async () => {
+    await mountWith(false);
+    await waitFor(() => expect(document.querySelector(".install-card")).not.toBeNull());
+    expect(screen.getByRole("alert")).toHaveTextContent("Claude isn’t signed in.");
+    expect(within(screen.getByRole("alert")).queryByLabelText("Copy command")).toBeNull();
+  });
+
+  it("offers it again once the card is gone", async () => {
+    await mountWith(true);
+    expect(document.querySelector(".install-card")).toBeNull();
+    expect(within(screen.getByRole("alert")).getByLabelText("Copy command")).toBeInTheDocument();
+  });
+});

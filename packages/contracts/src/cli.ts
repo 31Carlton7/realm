@@ -351,6 +351,9 @@ export type CliStatus = {
   version: string | null;
   /** The PATH entry the binary was found at, null when it is not installed or was not resolved. */
   binPath: string | null;
+  /** Claude only: the copy Realm runs is the one it carries (the Agent SDK's), which is on no PATH,
+   *  so no `claude` command a person could type reaches it. */
+  bundled?: boolean;
   provenance: InstallProvenance;
   /** Newest published version, null when the CLI is absent, has no channel, or the lookup failed. */
   latest: string | null;

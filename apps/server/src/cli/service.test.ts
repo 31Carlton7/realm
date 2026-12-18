@@ -255,6 +255,8 @@ describe("CliService on a Mac that is missing things", () => {
     const claude = row(await svc.status(), "claude");
     expect(claude).toMatchObject({ installed: true, version: "2.1.281 (Claude Code)", action: "none", command: null, updateAvailable: false });
     expect(claude.refusal).toContain("comes with Realm");
+    // …and says so in a field, so Settings never offers it a `claude` command a shell cannot find.
+    expect(claude.bundled).toBe(true);
   });
 
   it("still offers claude's own updater when there IS a claude on PATH", async () => {
@@ -263,6 +265,7 @@ describe("CliService on a Mac that is missing things", () => {
     const env = machine([{ bin: "claude", under: "unknown" }]);
     const svc = new CliService({ probe: probes([{ kind: "claude", version: "2.1.258 (Claude Code)" }]), fetchImpl: fakeFetch({}).impl, env });
     expect(row(await svc.status(), "claude")).toMatchObject({ action: "update", command: "claude update", refusal: null });
+    expect(row(await svc.status(), "claude").bundled).toBeUndefined();
   });
 });
 

@@ -145,10 +145,9 @@ describe("Engines tab", () => {
     // Codex: installed and explicitly signed out — with the LOGIN command, not the install one.
     const { sheet: codex } = await open(/Codex: Signed out/);
     expect(within(codex).getByText(AGENT_CLI_COMMANDS.codex.login!, { selector: ".install-cmd code" })).toBeInTheDocument();
-    // The help text's command is set as code, never printed between literal backticks.
-    const hint = [...codex.querySelectorAll(".settings-hint")].find((p) => p.textContent?.includes("codex login"))!;
-    expect([...hint.querySelectorAll("code")].map((c) => c.textContent)).toContain("codex login");
-    expect(hint.textContent).not.toContain("`");
+    // Codex signs in under Accounts first; the command is the second way, and no hint repeats it.
+    expect(within(codex).getByText("Sign in under Accounts, or run this in a terminal.")).toBeInTheDocument();
+    expect([...codex.querySelectorAll(".settings-hint")].some((p) => p.textContent?.includes("`"))).toBe(false);
     expect(within(codex).queryByText(AGENT_CLI_COMMANDS.codex.install!)).toBeNull();
     // Cursor: missing — with the exact install command.
     fireEvent.click(within(codex).getByRole("button", { name: "Close" }));
