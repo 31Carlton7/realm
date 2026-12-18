@@ -185,7 +185,7 @@ export function ViewerChat({ viewer, file, onSettled }: {
             run(async () => {
               // setAgent clears `model`, so the model lands after it — the pane's own order.
               if (pick !== owner.agentKind) await setSessionAgent(owner.id, pick);
-              if (modelId !== null) await setSessionOptions(owner.id, { model: modelId });
+              if (modelId !== null || pick === owner.agentKind) await setSessionOptions(owner.id, { model: modelId });
             });
           }}
           onMode={NOOP} planReturn={null}

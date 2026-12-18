@@ -789,8 +789,10 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     // Order matters and both halves are one user action: setAgent clears `model` (a
     // claude-opus-5 on a Codex session is a lie), so the model has to land after it, or the
     // pick would set the agent and drop the model the user actually chose.
+    // A null id is the agent's own Default row: setAgent has already unpinned the model, and on the
+    // same agent the pick has to say so itself.
     if (kind !== session.agentKind) await setSessionAgent(id, kind);
-    if (modelId !== null) await setSessionOptions(id, { model: modelId });
+    if (modelId !== null || kind === session.agentKind) await setSessionOptions(id, { model: modelId });
   });
   const ready = onboardingSession && hero && !peek;
   const terminalHead = { agent: AGENT_META[session.agentKind].label, branch: gitInfo?.branch ?? null };

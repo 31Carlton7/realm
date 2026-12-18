@@ -1455,6 +1455,21 @@ describe("prompter model picker", () => {
     expect(api.calls.filter((c) => c.startsWith("setSessionAgent"))).toHaveLength(0);
   });
 
+  it("picking the agent's own default row, after a turn on a pinned model, unpins it and moves the tick (#1170)", async () => {
+    // A catalog that marks no default earns a row with no id. On the session's own agent that row
+    // means "back to the CLI's default": a pick that sent nothing left the old model pinned and ticked.
+    const probe: AgentProbe[] = [{ kind: "acp:cursor", available: true, version: "2026.09", loggedIn: null, reason: null,
+      models: [{ id: "gpt-5.5", label: "GPT-5.5" }] }];
+    const { api, store } = await mountFresh({ agentKind: "acp:cursor", model: "gpt-5.5" }, 3, probe);
+    await waitFor(() => expect(store.getState().agentProbe).toHaveLength(1));
+    openPicker();
+    fireEvent.click(screen.getByRole("option", { name: /^Composer/ }));
+    await waitFor(() => expect(store.getState().sessions.se1?.model).toBeNull());
+    expect(api.calls.filter((c) => c.startsWith("setSessionAgent"))).toHaveLength(0);
+    expect(screen.getByRole("option", { name: /^Composer/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("option", { name: /GPT-5\.5/ })).toHaveAttribute("aria-selected", "false");
+  });
+
   it("picking an agent with no enumerable models switches the agent and sets no model", async () => {
     const { api, store } = await mountFresh({ model: "claude-opus-5" });
     openPicker();
