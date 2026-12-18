@@ -170,26 +170,23 @@ describe("the calendar card", () => {
     expect(screen.getByRole("radio", { name: "Cumulative" })).toBeChecked();
   });
 
-  it("keeps the present end in view when the window narrows under it — until the reader scrolls back", async () => {
-    // jsdom lays nothing out, so the geometry is staged by hand and the observer is one we can fire.
-    const observers: (() => void)[] = [];
+  it("shows the newest weeks that fit its card, at full-size cells, and never scrolls", async () => {
+    // jsdom lays nothing out, so the card's width is handed to the observer by hand.
+    const observers: ResizeObserverCallback[] = [];
     const Real = globalThis.ResizeObserver;
-    globalThis.ResizeObserver = class { constructor(cb: () => void) { observers.push(cb); } observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+    globalThis.ResizeObserver = class { constructor(cb: ResizeObserverCallback) { observers.push(cb); } observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
     try {
-      await mount([{ day: at(1), messages: 4, sessions: 1 }]);
-      const el = document.querySelector<HTMLElement>(".cal-scroll")!;
-      const stage = (p: Record<string, number>) => { for (const [k, v] of Object.entries(p)) Object.defineProperty(el, k, { value: v, configurable: true, writable: true }); };
-      // It opened wide enough to fit: nothing to scroll. Then the window narrows to half that.
-      stage({ scrollWidth: 760, clientWidth: 760, scrollLeft: 0 });
-      stage({ clientWidth: 380 });
-      act(() => observers.forEach((fire) => fire()));
-      expect(el.scrollLeft).toBe(760);
-      // The reader scrolls back to look at the spring: the next resize leaves them there.
-      stage({ scrollLeft: 120 });
-      fireEvent.scroll(el);
-      stage({ clientWidth: 360 });
-      act(() => observers.forEach((fire) => fire()));
-      expect(el.scrollLeft).toBe(120);
+      await mount([{ day: dayKey(Date.now()), messages: 4, sessions: 1 }]);
+      await waitFor(() => expect(document.querySelector(".cal-cell[data-today]")).not.toBeNull());
+      // Unmeasured, the whole year is drawn.
+      expect(document.querySelectorAll(".cal-grid tr:first-child td").length).toBeGreaterThanOrEqual(53);
+      // 400px: a 30px weekday gutter less the grid's 2px edge, then 14px a week, is 26 weeks.
+      act(() => observers.forEach((fire) => fire([{ contentRect: { width: 400 } }] as unknown as ResizeObserverEntry[], {} as ResizeObserver)));
+      const firstRow = document.querySelectorAll(".cal-grid tr:first-child td");
+      expect(firstRow).toHaveLength(26);
+      // The weeks kept are the newest: today is in the last column.
+      expect((document.querySelector(".cal-cell[data-today]") as HTMLTableCellElement).cellIndex).toBe(25);
+      for (const m of document.querySelectorAll<HTMLElement>(".cal-month")) expect(parseInt(m.style.left, 10)).toBeLessThan(26 * 14);
     } finally {
       globalThis.ResizeObserver = Real;
     }

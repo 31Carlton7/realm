@@ -122,7 +122,7 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-usage .heavy .hb { border: 0; background: none; padding: 0; color: inherit; }
 .sp-twin { margin-top: 12px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .sp-twin summary { padding: 4px 0; }
-.sp-usage { --s1: var(--claude); --s1b: var(--claude-2); --s2: var(--codex); --s2b: var(--codex-2); }
+.sp-usage { container: usage / inline-size; --s1: var(--claude); --s1b: var(--claude-2); --s2: var(--codex); --s2b: var(--codex-2); }
 .sp-usage .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
 .sp-usage .filters .end { margin-left: auto; }
 .sp-usage .pad { padding: 16px; }
@@ -157,7 +157,7 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-usage .keyrow span:last-child { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sp-usage .sp-chead .sp-seg { height: var(--h-sm); margin-left: auto; }
 .sp-usage .sp-chead .sp-seg > label { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); padding: 0 8px; }
-.sp-usage .heavy .hb { display: grid; grid-template-columns: 220px 1fr 56px; align-items: center; gap: 12px; height: 30px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); width: 100%; text-align: left; }
+.sp-usage .heavy .hb { display: grid; grid-template-columns: minmax(0, 220px) 1fr 56px; align-items: center; gap: 12px; height: 30px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); width: 100%; text-align: left; }
 .sp-usage .heavy .hb .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-usage .heavy .hb .v { text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sp-usage .heavy .bar { height: 8px; display: flex; gap: 2px; }
@@ -185,10 +185,13 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-usage .cloud-credit .cloud-amt[data-over] { color: var(--red); }
 .sp-usage .cloud-note { padding: 0 10px 8px; margin-top: -4px; }
 .sp-usage .cloud-provider .cap.cloud-wrap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-/* A narrow pane (the page under ~640px): each card's head wraps, the four figures stand two by two,
-   and Plan limits and Where it went stack, so nothing runs past its card. Wide, the heads stay one
-   line: a head that could wrap no longer holds Where it went's card open, and the pair goes to halves. */
-@container (max-width: 640px) {
+/* A column short of its full 720px measure: each card's head wraps, the four figures stand two by
+   two, and Plan limits and Where it went stack, so nothing runs past its card or pushes the page
+   sideways. Keyed to the page's own column, not the pane: a pane between 640px and the full measure
+   kept the wide grid and overflowed, and with the sidebar closed the section rail takes part of the
+   pane too. Wide, the heads stay one line: a head that could wrap no longer holds Where it went's
+   card open, and the pair goes to halves. */
+@container usage (width < 720px) {
   .sp-usage .sp-chead { flex-wrap: wrap; row-gap: 8px; }
   .sp-usage .sp-stats { grid-template-columns: repeat(2, 1fr); }
   .sp-usage .sp-stat:nth-child(odd)::before { content: none; }

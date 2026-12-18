@@ -51,9 +51,11 @@ export function SpendChart({ buckets, bucketKind, series, format, tickFormat, la
     });
   });
 
+  /* The 148px card sits 8px left of its column, or right of it near the axis, and never leaves the
+     plot: past its edge it pushed the whole page sideways while hovered. */
   const tipLeft = (i: number) => {
     const left = L + i * bw - 156;
-    return left >= 0 ? left : L + (i + 1) * bw + 8;
+    return Math.max(0, Math.min(W - 148, left >= 0 ? left : L + (i + 1) * bw + 8));
   };
   const dateText = (ts: number) => bucketKind === "day"
     ? new Date(ts).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
