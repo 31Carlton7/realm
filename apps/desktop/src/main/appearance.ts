@@ -29,16 +29,22 @@ export function savedAppearance(dir: string, read = (p: string) => readFileSync(
   }
 }
 
-/** `appearance:set` — the renderer's theme preference, every time it changes (and once at start). */
+/**
+ * `appearance:set` — the renderer's theme preference, once its store has booted and on every change.
+ * Taken only from a window with panes: the hidden quick-chat panel boots its store only when shown,
+ * and its push at mount, after the main window's, put the material back on the Mac's appearance.
+ */
 export function registerAppearance(deps: {
-  on: (channel: string, fn: (e: unknown, ...args: unknown[]) => void) => void;
+  on: (channel: string, fn: (e: { sender: unknown }, ...args: unknown[]) => void) => void;
+  /** Whether the sender is a window with panes, rather than the panel or anything else. */
+  fromWindow: (sender: unknown) => boolean;
   theme: NativeTheme;
   dir: string;
   write?: (path: string, data: string) => void;
 }): void {
-  const { on, theme, dir, write = writeFileSync } = deps;
-  on("appearance:set", (_e, pref) => {
-    if (!isAppearancePref(pref) || theme.themeSource === pref) return;
+  const { on, fromWindow, theme, dir, write = writeFileSync } = deps;
+  on("appearance:set", (e, pref) => {
+    if (!isAppearancePref(pref) || !fromWindow(e.sender) || theme.themeSource === pref) return;
     theme.themeSource = pref;
     try { write(join(dir, "appearance.json"), JSON.stringify({ pref })); } catch { /* the launch falls back to system */ }
   });
