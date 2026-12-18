@@ -1,0 +1,66 @@
+before  light one        overlay rest      dissolve=start end tabs-right  22/  4.2%  tabs-left  22/ 60.9%  body-right   0/  0.0%  ground #fafafa
+before  alpha before-light-one-overlay-rest-alpha.png              min alpha tabs-right 255
+before  light one        overlay midscroll dissolve=start end tabs-right  22/  4.9%  tabs-left  22/ 59.9%  body-right   0/  0.0%  ground #fafafa
+before  light one        overlay scrolled  dissolve=start end tabs-right  22/  3.6%  tabs-left  22/ 58.6%  body-right   0/  0.0%  ground #fafafa
+before  light one        overlay tabsmid   dissolve=start end tabs-right  22/  3.6%  tabs-left  22/ 58.3%  body-right   0/  0.0%  ground #fafafa
+before  light one        overlay home      dissolve=end       tabs-right  22/  3.4%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+before  light one        classic rest      dissolve=start end tabs-right  22/  2.6%  tabs-left  22/ 56.0%  body-right   0/  0.0%  ground #fafafa
+before  light one        classic midscroll dissolve=start end tabs-right  22/  2.9%  tabs-left  22/ 56.5%  body-right   0/  0.0%  ground #fafafa
+before  light one        classic scrolled  dissolve=start end tabs-right  19/  1.0%  tabs-left  22/ 59.1%  body-right   0/  0.0%  ground #fafafa
+before  light one        classic tabsmid   dissolve=start end tabs-right  19/  1.3%  tabs-left  22/ 59.1%  body-right   0/  0.0%  ground #fafafa
+before  light one        classic home      dissolve=end       tabs-right  17/  0.5%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+before  dark  rosepine   overlay rest      dissolve=start end tabs-right  39/ 24.0%  tabs-left  39/ 25.8%  body-right   0/  0.0%  ground #1e1c28
+before  alpha before-dark-rosepine-overlay-rest-alpha.png          min alpha tabs-right 255
+before  dark  rosepine   overlay midscroll dissolve=start end tabs-right  39/ 26.0%  tabs-left  39/ 27.1%  body-right   0/  0.0%  ground #1e1c28
+before  dark  rosepine   overlay scrolled  dissolve=start end tabs-right  39/ 28.9%  tabs-left  39/ 26.3%  body-right   0/  0.0%  ground #1e1c28
+before  dark  rosepine   overlay tabsmid   dissolve=start end tabs-right  39/ 28.1%  tabs-left  39/ 26.0%  body-right   0/  0.0%  ground #1e1c28
+before  dark  rosepine   overlay home      dissolve=end       tabs-right  39/ 25.5%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+before  dark  rosepine   classic rest      dissolve=start end tabs-right  39/ 18.2%  tabs-left  39/ 22.4%  body-right   0/  0.0%  ground #1e1c28
+before  dark  rosepine   classic midscroll dissolve=start end tabs-right  39/ 15.1%  tabs-left  39/ 22.4%  body-right   0/  0.0%  ground #1e1c28
+before  dark  rosepine   classic scrolled  dissolve=start end tabs-right  39/  4.7%  tabs-left  39/ 20.8%  body-right   0/  0.0%  ground #1e1c28
+before  dark  rosepine   classic tabsmid   dissolve=start end tabs-right  39/  3.9%  tabs-left  39/ 20.6%  body-right   0/  0.0%  ground #1e1c28
+before  dark  rosepine   classic home      dissolve=end       tabs-right  39/  5.7%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+before  dark  catppuccin overlay rest      dissolve=start end tabs-right  37/  7.6%  tabs-left  37/ 18.2%  body-right   0/  0.0%  ground #232332
+before  alpha before-dark-catppuccin-overlay-rest-alpha.png        min alpha tabs-right 255
+before  dark  catppuccin overlay midscroll dissolve=start end tabs-right  37/  7.8%  tabs-left  37/ 17.4%  body-right   0/  0.0%  ground #232332
+before  dark  catppuccin overlay scrolled  dissolve=start end tabs-right  37/  8.1%  tabs-left  37/ 19.0%  body-right   0/  0.0%  ground #232332
+before  dark  catppuccin overlay tabsmid   dissolve=start end tabs-right  37/  8.6%  tabs-left  37/ 18.8%  body-right   0/  0.0%  ground #232332
+before  dark  catppuccin overlay home      dissolve=end       tabs-right  37/ 10.4%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
+before  dark  catppuccin classic rest      dissolve=start end tabs-right  37/  9.4%  tabs-left  37/ 19.5%  body-right   0/  0.0%  ground #232332
+before  dark  catppuccin classic midscroll dissolve=start end tabs-right  37/  8.6%  tabs-left  37/ 19.0%  body-right   0/  0.0%  ground #232332
+before  dark  catppuccin classic scrolled  dissolve=start end tabs-right  37/  9.1%  tabs-left  37/ 24.2%  body-right   0/  0.0%  ground #232332
+before  dark  catppuccin classic tabsmid   dissolve=start end tabs-right  37/ 10.4%  tabs-left  37/ 24.7%  body-right   0/  0.0%  ground #232332
+before  dark  catppuccin classic home      dissolve=end       tabs-right  37/ 12.8%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
+after   light one        overlay rest      dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+after   alpha after-light-one-overlay-rest-alpha.png               min alpha tabs-right 255
+after   light one        overlay midscroll dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+after   light one        overlay scrolled  dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+after   light one        overlay tabsmid   dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+after   light one        overlay home      dissolve=end       tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+after   light one        classic rest      dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+after   light one        classic midscroll dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+after   light one        classic scrolled  dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+after   light one        classic tabsmid   dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+after   light one        classic home      dissolve=end       tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #fafafa
+after   dark  rosepine   overlay rest      dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+after   alpha after-dark-rosepine-overlay-rest-alpha.png           min alpha tabs-right 255
+after   dark  rosepine   overlay midscroll dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+after   dark  rosepine   overlay scrolled  dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+after   dark  rosepine   overlay tabsmid   dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+after   dark  rosepine   overlay home      dissolve=end       tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+after   dark  rosepine   classic rest      dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+after   dark  rosepine   classic midscroll dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+after   dark  rosepine   classic scrolled  dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+after   dark  rosepine   classic tabsmid   dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+after   dark  rosepine   classic home      dissolve=end       tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #1e1c28
+after   dark  catppuccin overlay rest      dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
+after   alpha after-dark-catppuccin-overlay-rest-alpha.png         min alpha tabs-right 255
+after   dark  catppuccin overlay midscroll dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
+after   dark  catppuccin overlay scrolled  dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
+after   dark  catppuccin overlay tabsmid   dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
+after   dark  catppuccin overlay home      dissolve=end       tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
+after   dark  catppuccin classic rest      dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
+after   dark  catppuccin classic midscroll dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
+after   dark  catppuccin classic scrolled  dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
+after   dark  catppuccin classic tabsmid   dissolve=start end tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
+after   dark  catppuccin classic home      dissolve=end       tabs-right   0/  0.0%  tabs-left   0/  0.0%  body-right   0/  0.0%  ground #232332
