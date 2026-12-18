@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { basenameOf } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
-import { splitFrontMatter } from "../../panes/documents/markdown-model";
+import { splitFrontMatter } from "../../panes/documents/split-front-matter";
 import { useDissolve } from "../ScrollFades";
 
 const RichTextEditor = lazy(() => import("../../panes/documents/RichTextEditor").then((m) => ({ default: m.RichTextEditor })));
