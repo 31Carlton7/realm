@@ -78,6 +78,16 @@ describe("a space tile's solid glyphs", () => {
     expect(solidNames("solidRoundedV4")).toEqual(expect.arrayContaining(["Home09Icon", "Folder01Icon", "UserIcon"]));
   });
 
+  /* The Pro build reads the solid glyphs through hugeicons-solid-pro.js, which names each one, so a name
+     added to Icon.tsx without it would be undefined there. This runs without the Pro packs too. */
+  it("names every solid glyph Icon.tsx reads in hugeicons-solid-pro.js, from its own pack", () => {
+    const shim = readFileSync(new URL("./hugeicons-solid-pro.js", import.meta.url), "utf8");
+    const exported = (pack: string) =>
+      [...shim.matchAll(/export \{ default as (\w+) \} from "([^"]+)\/\w+";/g)].filter(([, , from]) => from === pack).map(([, name]) => name);
+    expect(exported(HUGEICONS_PRO_SOLID).sort()).toEqual(solidNames("solidRounded").sort());
+    expect(exported(HUGEICONS_PRO_SOLID_V4).sort()).toEqual(solidNames("solidRoundedV4").sort());
+  });
+
   /* A namespace import does not fail the build on a name the pack lacks: rollup warns and the glyph is
      undefined until HugeiconsIcon throws on it at render. This is the check that it never ships one. */
   it.skipIf(!solidPro || !solidProV4)("finds every solid name in the Pro solid packs", () => {
