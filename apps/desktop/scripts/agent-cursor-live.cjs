@@ -188,7 +188,8 @@ async function main() {
   });
   pane.onViewDestroyed((id) => host.release(id));
 
-  pane.host.create("b1", "about:blank", null);
+  // An in-memory partition: nothing this page stores outlives the run.
+  pane.host.create("b1", "about:blank", null, "agent-cursor-live");
   pane.host.setBounds("b1", VIEW, 1, true);
   await sleep(500);
   const view = win.contentView.children.find((c) => c.webContents);

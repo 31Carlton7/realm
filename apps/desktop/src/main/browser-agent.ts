@@ -2168,7 +2168,7 @@ function markScript(o: { accent: string; who: CursorIdentity; ring: string; poin
       R.appendChild(frame);
     }
     /* Recoloured on every act for the same reason as the cursor, and the same way: whole cssText
-       would also reset the frame's opacity mid-fade. */
+       would also put the frame's opacity back to 1 mid-fade. */
     frame.style.boxShadow = ${j(frameShadow)};
     var glow = frame.querySelector("u"), frameLabel = frame.querySelector("[" + A + "=\\"${MARK_FRAME}-label\\"]");
     if (glow) glow.style.boxShadow = ${j(glowShadow)};

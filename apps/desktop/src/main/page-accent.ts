@@ -5,7 +5,7 @@
  * One value for the app, because the theme is app-wide, and taken only from a window that holds
  * panes. The hidden quick-chat panel runs the same preload and its own `ThemeBridge`, but its store
  * does not boot until it is shown, so it pushes the default theme's accent at launch and again on
- * every light/dark flip. It always pushed after the windows did, so main drew in default blue.
+ * every light/dark flip, after the windows have pushed theirs, and main drew in default blue.
  */
 export interface AccentHost { setAccent(accent: string): void }
 

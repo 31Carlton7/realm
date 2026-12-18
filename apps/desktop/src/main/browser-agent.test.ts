@@ -1764,8 +1764,8 @@ describe("two sessions' cursors on one page, run as the page runs them", () => {
     expect(isOne(mark(`${MARK_FRAME}-label`).style.background)).toBe(true);
   });
 
-  /* Only the colours change: re-assigning whole cssText would put the frame back to opacity 1 and
-     the label back to its resting place, cancelling whatever the page had under way. */
+  /* Only the colours change: re-assigning whole cssText would put the frame back to opacity 1,
+     cancelling a fade under way. */
   it("leaves a running fade alone while it recolours", async () => {
     await actAs(claude);
     const frame = document.querySelector<HTMLElement>(`[${HIGHLIGHT_ATTR}="${MARK_FRAME}"]`)!;
