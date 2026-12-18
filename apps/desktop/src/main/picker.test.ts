@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { srgbLuminance } from "@realm/contracts";
 import { DESIGN_SELECTION_HOST, PICKER_HOST, PICK_ATTR, PICK_BINDING, STOP_PICKER_JS, pickerScript } from "./browser-agent";
 
 /**
@@ -274,5 +275,47 @@ describe("the picker in design mode", () => {
     expect(press(link, "click").defaultPrevented).toBe(true);
     expect(pageClicks).toBe(0);
     expect(reports).toHaveLength(1);
+  });
+});
+
+/* The outline holds 3:1 against the page under it (mark-contrast.ts), measured where it is drawn:
+   each target's own surroundings, every time it is placed. */
+describe("the picker's line against the page", () => {
+  const ROSE = "#c4a7e7";
+  const lum = (hex: string) => srgbLuminance([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
+  const clears = (line: string, ground: string, wash: number) => {
+    const tint = [1, 3, 5].map((i) => parseInt(ROSE.slice(i, i + 2), 16));
+    const mix = [1, 3, 5].map((i, k) => wash * tint[k]! + (1 - wash) * parseInt(ground.slice(i, i + 2), 16));
+    const y = lum(line), r = (g: number) => (Math.max(y, g) + 0.05) / (Math.min(y, g) + 0.05);
+    return r(lum(ground)) >= 3 && [Math.floor, Math.ceil].every((round) => r(srgbLuminance(mix.map((c) => round(c) / 255))) >= 3);
+  };
+  const hex = (rgb: string) => "#" + rgb.match(/\d+/g)!.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
+  const parent = (background: string) => { const p = document.createElement("div"); p.style.backgroundColor = background; page.appendChild(p); return p; };
+  const inside = (p: HTMLElement, id: string) => { const el = element(id, { x: 100, y: 100, w: 80, h: 30 }); p.appendChild(el); return el; };
+
+  beforeEach(() => { document.elementsFromPoint = () => (under?.parentElement ? [under.parentElement, document.body, document.documentElement] : []); });
+  afterEach(() => { delete (document as { elementsFromPoint?: unknown }).elementsFromPoint; document.documentElement.className = ""; });
+
+  for (const [mode, design, wash] of [["the picker", undefined, 0.12], ["design mode", { accent: "#8c6bb8", onAccent: "#191724" }, 0.06]] as const) {
+    it(`is worked out for each target in ${mode}: floored on a white parent, the accent on #121212`, () => {
+      new Function(pickerScript(ROSE, design))();
+      hover(inside(parent("#ffffff"), "light"));
+      const light = hex(box().style.borderColor);
+      expect(light).not.toBe(ROSE);
+      expect(clears(light, "#ffffff", wash)).toBe(true);
+      hover(inside(parent("#121212"), "dark"));
+      expect(hex(box().style.borderColor)).toBe(ROSE);
+    });
+  }
+
+  it("measures again when the page changes its colours under a still outline", async () => {
+    new Function(pickerScript(ROSE))();
+    const ground = parent("#ffffff");
+    hover(inside(ground, "still"));
+    expect(hex(box().style.borderColor)).not.toBe(ROSE);
+    ground.style.backgroundColor = "#121212";
+    document.documentElement.className = "dark";
+    await Promise.resolve();
+    expect(hex(box().style.borderColor)).toBe(ROSE);
   });
 });

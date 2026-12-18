@@ -1,3 +1,4 @@
+import { srgbLuminance } from "@realm/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, DESIGN_SELECTION_HOST, designEditScript, designPendingScript, designSelectionScript, pickerScript } from "./browser-agent";
 
@@ -73,6 +74,32 @@ describe("design mode's selection, as the page draws it", () => {
     expect(design).not.toContain("3a83f7");
     expect(design).not.toContain("58 131 247");
     expect(pickerScript("rgb(1, 2, 3)")).toContain("const DESIGN = null;");
+  });
+});
+
+describe("the selection's line against the page", () => {
+  const ROSE = "#c4a7e7";
+  const lum = (hex: string) => srgbLuminance([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
+  const hex = (rgb: string) => "#" + rgb.match(/\d+/g)!.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
+  const lines = () => [...host()!.shadowRoot!.querySelectorAll<HTMLElement>(".sel, .h")].map((n) => hex(n.style.borderColor));
+  const draw = (page: string) => {
+    document.body.style.backgroundColor = page;
+    document.elementsFromPoint = () => [document.body, document.documentElement];
+    button();
+    new Function(designSelectionScript({ selector: "#cta", name: "button", parents: [], accent: ROSE, theme: { ...theme, accent: "#8c6bb8", onAccent: "#191724" } }))();
+  };
+  afterEach(() => { delete (document as { elementsFromPoint?: unknown }).elementsFromPoint; document.body.style.backgroundColor = ""; });
+
+  it("floors the outline and all four handles on white, pending too, and keeps the accent on #121212", () => {
+    draw("#ffffff");
+    const [line, ...handles] = lines();
+    expect(line).not.toBe(ROSE);
+    expect((lum("#ffffff") + 0.05) / (lum(line!) + 0.05)).toBeGreaterThanOrEqual(3);
+    expect(handles).toEqual([line, line, line, line]);
+    new Function(designPendingScript({ file: "Hero.tsx", model: "Opus 5.5", elapsed: "6s", said: "Make it a pill" }))();
+    expect(lines()).toEqual([line, line, line, line, line]);
+    draw("#121212");
+    expect(lines()).toEqual([ROSE, ROSE, ROSE, ROSE, ROSE]);
   });
 });
 
