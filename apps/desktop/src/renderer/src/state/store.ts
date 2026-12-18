@@ -19,7 +19,7 @@ import {
   allItems, closeItem as layoutClose, closeLeaf as layoutCloseLeaf, vacateItem, emptyLayout, moveTab as layoutMoveTab, openInSidePane as layoutOpenInSidePane, equalizeSplit as layoutEqualize, findLeaf, findLeafOfItem, findPanel, itemIdOfLeaf, openItem as layoutOpen, sideTabsOf, tabOwner, updateSizes, AgentKindSchema, LayoutSchema, modeWireValue, sessionModeOf, holdsGoalMode,
   lectureWrapUpPrompt, localDateStamp, sessionEvent,
   groupsFromLayout, SpaceGroupsSchema,
-  besidePane, clampPanelShare, columnOf, firstPaneLeaf, normalizeView, openBesideInView, parseStoredView, primaryLeaves, pruneView, rememberSidePane, showInView, splitEmptyInView, viewFromGroups, withoutItem, type BesideEdge, type Room, type StoredView, type WindowView,
+  besidePane, clampPanelShare, columnOf, emptyInView, firstPaneLeaf, normalizeView, openBesideInView, parseStoredView, primaryLeaves, pruneView, rememberSidePane, showInView, splitEmptyInView, viewFromGroups, withoutItem, type BesideEdge, type Room, type StoredView, type WindowView,
   forgetNavItems, navEntry, pushNav, reconcileNav, stepNav,
   SETTING_ACTIVE_SPACE, SETTING_SIDE_PANES_HIDDEN, viewSettingKey, SETTING_THEME, SETTING_SUBMIT_KEY, AGENT_SETTINGS,
   AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, annotationChipLabel, basenameOf, elementChipLabel, elementChipToken, formatAttachmentSize, keepLiveChips, MAX_ELEMENT_CHIPS, MAX_ATTACHMENT_BYTES, mentionIds, mimeForPath, PAGE_REF_IDS,
@@ -5105,6 +5105,22 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       // The sheet that asked closes once the session is made and before it is opened.
       await openFirstSession(space.id, projectId, input, { stopped, beforeOpen: () => { if (get().sheet?.kind === "new-space") get().closeSheet(); } });
     };
+    /**
+     * The space just made current, with nothing of it to bring back: its sessions in the sidebar, if
+     * it has any, beside an empty pane that starts a session in it.
+     *
+     * The current space is DERIVED (`currentSpaceOf`): a page about a space, else the focused pane's
+     * item, else the space last made current. So the pane in focus is emptied — as opening one of its
+     * sessions would replace it — or the other space's session still in it takes the window back the
+     * moment nothing covers it. Its own Space settings page is no landing: Back from it closed the page
+     * and left the window in whichever space that session belonged to.
+     */
+    const showSpaceEmpty = async () => {
+      const view = viewNow();
+      const { layout, leafId } = emptyInView(view.layout, get().focusedLeafId);
+      set(writeView(revealing({ ...view, layout }, leafId), { focusedLeafId: leafId, pageOverlay: null }));
+      await persist();
+    };
     /** A new space's first session, opened with the keyboard: where the New space sheet lands, and
      *  where an agent's `space_create` with `switchTo` lands too. */
     const openFirstSession = async (spaceId: string, projectId: string | null, pick: { agentKind: AgentKind; model?: string | null; firstDraft?: string },
@@ -5319,7 +5335,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       const page = s.pageOverlay?.spaceId === spaceId ? { kind: s.pageOverlay.kind, refId: s.pageOverlay.refId } : null;
       // A page over a space keeps the item that had the keyboard there before it, for when it closes.
       const itemId = shown?.spaceId === spaceId ? shown.id : page ? spaceScreens[spaceId]?.itemId ?? null : null;
-      if (!itemId && !page) return;
+      if (!itemId && !page) {
+        // Nothing of it in front: what was is forgotten, or a page put away here would come back over
+        // the space on the next visit.
+        if (!spaceScreens[spaceId]) return;
+        const { [spaceId]: _forgotten, ...rest } = spaceScreens;
+        spaceScreens = rest;
+        scheduleScreensPersist();
+        return;
+      }
       const screen: SpaceScreen = { itemId, page };
       if (sameScreen(spaceScreens[spaceId], screen)) return;
       spaceScreens = { ...spaceScreens, [spaceId]: screen };
@@ -5486,8 +5510,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const landing = spaces.find((sp) => sp.id === api.landingSpaceId());
         const pid = [landing?.profileId, api.boundProfileId(), savedProfile, savedSpace?.profileId].find(known)
           ?? profiles.find((p) => spaces.some((sp) => sp.profileId === p.id))?.id ?? profiles[0]?.id ?? null;
-        /* A window opened for a space lands on it — where it was left, or its Overview the first time,
-           when the window has no view of its own yet to bring back. */
+        /* A window opened for a space lands on it — where it was left, or its own empty view the first
+           time, when the window has no view of its own yet to bring back. */
         const boundSpace = landing ?? spaces.find((sp) => sp.id === api.boundSpaceId() && sp.profileId === pid);
         if (pid) await enterProfile(pid, boundSpace?.id ?? savedSpace?.id ?? null);
         if (boundSpace && (get().activeSpaceId !== boundSpace.id || allItems(get().layout ?? emptyLayout()).length === 0)) {
@@ -5579,28 +5603,31 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ lastSpaceByProfile: { ...get().lastSpaceByProfile, [space.profileId]: id } });
         /* Where this window left the space, put back as it was: the same pane, with its side pane, and
            the page that was up over it. A session that was deleted or archived since is not guessed
-           at — the space's Overview, which lists what it has — unless a page was up over it. */
+           at — the space's own view, with nothing in front.
+           The panes land BEFORE any page goes back over them: the page closes later, and what is in
+           focus under it decides the space then (`showSpaceEmpty`). */
         const left = spaceScreens[id];
         if (left) {
           const item = get().items.find((i) => i.id === left.itemId && i.spaceId === id && !i.archived);
           if (item) await get().openItem(item.id);
-          if (left.page) { set({ pageOverlay: { ...left.page, spaceId: id } }); return; }
-          if (!item) get().openSpacePage(id);
+          else await showSpaceEmpty();
+          if (left.page) set({ pageOverlay: { ...left.page, spaceId: id } });
           return;
         }
-        // A page about a space follows: its Overview re-pointed is the same question asked of this one.
+        // A page about a space follows: its space page re-pointed is the same question asked of this one.
         const page = get().pageOverlay;
-        if (page?.kind === "space-page") { set({ pageOverlay: { kind: "space-page", refId: id, spaceId: id } }); return; }
-        if (page?.kind === "profile-page") { set({ pageOverlay: { ...page, spaceId: id } }); return; }
+        const follows: AppState["pageOverlay"] = page?.kind === "space-page" ? { kind: "space-page", refId: id, spaceId: id }
+          : page?.kind === "profile-page" ? { ...page, spaceId: id } : null;
         // One of its sessions already on screen: going there makes it current without moving a pane.
         const layout = get().layout ?? emptyLayout();
         const shown = allItems(layout).map((itemId) => get().items.find((i) => i.id === itemId))
           .filter((i): i is Item => !!i && i.kind === "session" && i.spaceId === id && !findLeafOfItem(layout, i.id)?.tabs);
         const newest = shown.sort((a, b) => lastMovedAt(b) - lastMovedAt(a))[0];
-        if (newest) { await get().openItem(newest.id); return; }
-        // Never left anywhere in this window: its Overview, as for a session gone since — not its
-        // newest session, which is whatever last ran on its own.
-        get().openSpacePage(id);
+        if (newest) await get().openItem(newest.id);
+        // Never left anywhere in this window: the space's own view with nothing in front, as for a
+        // session gone since — not its newest session, which is whatever last ran on its own.
+        else await showSpaceEmpty();
+        if (follows) set({ pageOverlay: follows });
       }); },
       async nextSpace() {
         const list = get().profileSpaces(); const i = list.findIndex((s) => s.id === get().activeSpaceId);

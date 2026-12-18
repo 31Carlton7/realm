@@ -122,24 +122,28 @@ describe("going back to a space lands on the screen it was left on", () => {
 });
 
 describe("when the session a space was left on is gone", () => {
-  /* The fallback: the space's Overview, which lists what is there — never a guess at another session
-     standing in for the one that went. THE mutant: falling through to the newest session. */
-  it("archived: the space's Overview, not its newest session", async () => {
+  /* The fallback: the space's own view with nothing in front, its sidebar listing what is there —
+     never a guess at another session standing in for the one that went. THE mutant: falling through
+     to the newest session. */
+  it("archived: the space with nothing in front, not its newest session", async () => {
     const store = await boot(fakeApi(twoSpaces()));
     await leaveReleaseOnCaptain(store);
     await store.getState().archiveItem("cap", true);
     taskRuns(store, 100);
     await store.getState().selectSpace("s2");
-    expect(store.getState().pageOverlay).toEqual({ kind: "space-page", refId: "s2", spaceId: "s2" });
+    expect(store.getState().pageOverlay).toBeNull();
+    expect(focused(store)).toBeNull();
     expect(store.getState().activeSpaceId).toBe("s2");
   });
 
-  it("deleted: the space's Overview too", async () => {
+  it("deleted: the space with nothing in front too", async () => {
     const store = await boot(fakeApi(twoSpaces()));
     await leaveReleaseOnCaptain(store);
     await store.getState().deleteItem("cap");
     await store.getState().selectSpace("s2");
-    expect(store.getState().pageOverlay).toEqual({ kind: "space-page", refId: "s2", spaceId: "s2" });
+    expect(store.getState().pageOverlay).toBeNull();
+    expect(focused(store)).toBeNull();
+    expect(store.getState().activeSpaceId).toBe("s2");
   });
 
   it("a page that was up over it still comes back", async () => {
@@ -151,25 +155,74 @@ describe("when the session a space was left on is gone", () => {
     await store.getState().archiveItem("cap", true);
     await store.getState().selectSpace("s2");
     expect(store.getState().pageOverlay).toMatchObject({ kind: "settings-page", spaceId: "s2" });
-    // Over Versed's session, still in the pane behind it — and it is Release the page is about.
-    expect(focused(store)).toBe("i1");
+    // Over an empty pane, not Versed's session, which would take the window back when it closes.
+    expect(focused(store)).toBeNull();
     expect(store.getState().activeSpaceId).toBe("s2");
   });
 });
 
 describe("a space never left anywhere", () => {
-  /* THE mutant: the old landing, the space's newest session — the task session that ran on its own. */
-  it("opens on its Overview, not its newest session", async () => {
+  /* THE mutants: the old landing, the space's newest session — the task session that ran on its own;
+     and the one before this, its Space settings page, whose Back put the window in whichever space
+     the session still in the focused pane belonged to. */
+  it("opens on an empty pane, not its newest session or its settings", async () => {
     const store = await boot(fakeApi(twoSpaces()));
     await store.getState().selectSpace("s2");
-    expect(store.getState().pageOverlay).toEqual({ kind: "space-page", refId: "s2", spaceId: "s2" });
+    expect(store.getState().pageOverlay).toBeNull();
     expect(store.getState().activeSpaceId).toBe("s2");
+    expect(focused(store)).toBeNull();
+  });
+
+  it("stays the current space when its settings are opened and put away again", async () => {
+    const store = await boot(fakeApi(twoSpaces()));
+    await store.getState().selectSpace("s2");
+    store.getState().openSpacePage("s2");
+    store.getState().closePageOverlay();
+    expect(store.getState().activeSpaceId).toBe("s2");
+    // …and Versed's session, which the emptied pane showed, is still where Versed was left.
+    await store.getState().selectSpace("s1");
     expect(focused(store)).toBe("i1");
   });
 
-  it("a window opened for it lands on its Overview", async () => {
-    const store = await boot({ ...fakeApi(twoSpaces()), boundSpaceId: () => "s2" });
+  /* Whatever page is over it, putting the page away leaves the window in this space. THE mutants: a
+     page laid back over it, or re-pointed at it, before the pane in focus is emptied. */
+  it("stays current when a page brought back over it is put away", async () => {
+    const store = await boot(fakeApi(twoSpaces()));
+    await store.getState().selectSpace("s2");
+    store.getState().openSettingsPage();
+    await store.getState().selectSpace("s1");
+    await store.getState().selectSpace("s2");
+    expect(store.getState().pageOverlay?.kind).toBe("settings-page");
+    store.getState().closePageOverlay();
+    expect(store.getState().activeSpaceId).toBe("s2");
+  });
+
+  it("stays current when another space's page that followed it here is put away", async () => {
+    const store = await boot(fakeApi(twoSpaces()));
+    store.getState().openSpacePage("s1");
+    await store.getState().selectSpace("s2");
     expect(store.getState().pageOverlay).toEqual({ kind: "space-page", refId: "s2", spaceId: "s2" });
+    store.getState().closePageOverlay();
+    expect(store.getState().activeSpaceId).toBe("s2");
+  });
+
+  it("does not bring back a page that was put away there", async () => {
+    // THE mutant: an empty screen never written down, so the page's record outlives the page.
+    const store = await boot(fakeApi(twoSpaces()));
+    await store.getState().selectSpace("s2");
+    store.getState().openSpacePage("s2");
+    await tick();
+    store.getState().closePageOverlay();
+    await tick();
+    await store.getState().selectSpace("s1");
+    await store.getState().selectSpace("s2");
+    expect(store.getState().pageOverlay).toBeNull();
+    expect(store.getState().activeSpaceId).toBe("s2");
+  });
+
+  it("a window opened for it lands on it with nothing in front", async () => {
+    const store = await boot({ ...fakeApi(twoSpaces()), boundSpaceId: () => "s2" });
+    expect(store.getState().pageOverlay).toBeNull();
     expect(store.getState().activeSpaceId).toBe("s2");
   });
 });

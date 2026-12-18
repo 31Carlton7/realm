@@ -272,6 +272,13 @@ export function showInView(l: Layout, leafId: string | null, itemId: string): La
   return { type: "split", id: newId(), dir: "row", sizes: equalSizes(2), children: [{ type: "leaf", id: newId(), itemId }, base] };
 }
 
+/** The main view with the pane `leafId` stands for (the first, without one) emptied, and that pane's
+ *  leaf: what it showed leaves the main view, and its tabs with it once the result is normalized. */
+export function emptyInView(l: Layout, leafId: string | null): { layout: Layout; leafId: string | null } {
+  const target = columnOf(l, leafId) ?? primaryLeaves(l)[0] ?? null;
+  return target ? { layout: fill(l, target.id, null), leafId: target.id } : { layout: l, leafId: null };
+}
+
 /** The main panes after `leafId`'s pane is split along `edge` with `fresh` — the tree a split, a drop
  *  on an edge and an open beside all make. Grows a split that already runs that way (`splitLeaf`). */
 function splitMain(l: Layout, anchorId: string, edge: BesideEdge, itemId: string | null): { layout: Layout; leafId: string } {

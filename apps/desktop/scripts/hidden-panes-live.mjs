@@ -127,8 +127,8 @@ try {
   // Window 2 leaves its space first, so its page is the older hidden one.
   for (const [windowId, name] of [[w2Window, "Fourth"], [w1Window, "Third"]]) {
     const away = await api.call("spaces.create", { profileId: one.profileId, name, icon: "folder" });
-    // A session for the window to open there: an empty space opens on its Overview, a page over the
-    // panes, which leaves them the ones showing.
+    // A space the window has never been in opens with its focused pane emptied, which takes the
+    // session that held the browser's tab off screen.
     await api.call("sessions.create", { spaceId: away.id, agentKind: "claude", permissionMode: "default" });
     check(`window ${windowId} leaves its space for ${name}`, await selectSpace(windowId, away.id) === true);
     await sleep(2_000);

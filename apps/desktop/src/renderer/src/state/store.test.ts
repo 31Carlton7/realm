@@ -108,7 +108,7 @@ describe("app store", () => {
     await b.getState().boot(); expect(b.getState().themePref).toBe("system");
   });
 
-  it("selectSpace opens a space the window has not been in on its Overview, and its session left there after", async () => {
+  it("selectSpace opens a space the window has not been in on an empty pane, and its session left there after", async () => {
     const store = createAppStore(fakeApi({
       spaces: [space("s1", "p1", "Versed", { layout: leaf("L1", "a") }), space("s2", "p1", "Homework")],
       items: { s1: [item("a", "s1", { kind: "session", refId: "sa" })],
@@ -117,9 +117,9 @@ describe("app store", () => {
     }));
     await store.getState().boot();
     await store.getState().selectSpace("s2");
-    // Not "new", the session that moved last: nobody chose it.
-    expect(store.getState().pageOverlay).toEqual({ kind: "space-page", refId: "s2", spaceId: "s2" });
-    expect(allItems(store.getState().layout!)).toEqual(["a"]);
+    // Not "new", the session that moved last: nobody chose it — and no page over it.
+    expect(store.getState().pageOverlay).toBeNull();
+    expect(allItems(store.getState().layout!)).toEqual([]);
     expect(store.getState().activeSpaceId).toBe("s2");
     await store.getState().openItem("old");
     // Going back is the same gesture, and the session left on screen comes back to it.
@@ -130,11 +130,11 @@ describe("app store", () => {
     expect(store.getState().pageOverlay).toBeNull();
   });
 
-  it("selectSpace on a space with no session shows its Overview, which makes it current", async () => {
+  it("selectSpace on a space with no session shows its own empty view, which makes it current", async () => {
     const store = createAppStore(api);
     await store.getState().boot();
     await store.getState().selectSpace("s2");
-    expect(store.getState().pageOverlay).toEqual({ kind: "space-page", refId: "s2", spaceId: "s2" });
+    expect(store.getState().pageOverlay).toBeNull();
     expect(store.getState().activeSpaceId).toBe("s2");
     // …and a new session made from there goes to it.
     await store.getState().newSessionInstant();
