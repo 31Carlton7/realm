@@ -1,5 +1,18 @@
 # Changelog
 
+## v3.0.9 - 2026-12-19
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- The / and @ lists open in the right place on their first frame. ([#1189](https://github.com/31Carlton7/realm/pull/1189))
+- Typing / shows your skills first. ([#1191](https://github.com/31Carlton7/realm/pull/1191))
+- Allow always bases its prefix on the first real program, skipping leading `VAR=` assignments and `cd` steps. ([#1192](https://github.com/31Carlton7/realm/pull/1192))
+- The greeting steps aside at once when a list opens over it. ([#1193](https://github.com/31Carlton7/realm/pull/1193))
+- The approval card's Allow always pills stay on one line, and its space tile looks like the sidebar's. ([#1194](https://github.com/31Carlton7/realm/pull/1194))
+
 ## v3.0.8 - 2026-12-18
 
 <!-- tour: https://realm.computer/tour/3-0-3 -->
