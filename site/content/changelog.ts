@@ -21,6 +21,25 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v3-0-8",
+    title: "Realm v3.0.8",
+    date: "2026-12-19",
+    version: "v3.0.8",
+    area: "Release",
+    summary:
+      "A PDF added to the Library from outside your space folder opens in the PDF reader again. Two wallpaper fixes come with it.",
+    short: "PDFs from outside the space open as PDFs, plus two wallpaper fixes",
+    body: [
+      { kind: "p", text: "A PDF added to the Library from outside your space folder opens in the PDF reader again. Two wallpaper fixes come with it. Nothing else changed." },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "A PDF added to the Library from outside your space folder opened as a still picture of its first page. It opens in the PDF reader now.",
+        "Over a wallpaper, the Documents pane's row of open files showed the dither at its right end while you scrolled. It no longer does.",
+        "Over a wallpaper, the sub-agent viewer showed the desktop through it. It keeps the session pane's background now.",
+      ] },
+    ],
+  },
+  {
     slug: "v3-0-7",
     title: "Realm v3.0.7",
     date: "2026-12-18",
