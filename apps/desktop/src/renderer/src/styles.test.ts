@@ -978,11 +978,13 @@ describe("Ara refresh §3/§4 geometry", () => {
      edges and `overflow-wrap` never gets to break it). */
   /* A picker the card opens upward climbs over the greeting (Composer.tsx marks the line while one
      is up). THE mutants: the mark hides nothing, or the line fades but stays clickable and
-     tabbable, or it comes back instantly rather than on a fade. */
-  it("hides the hero greeting under its yield mark, and fades it back", () => {
+     tabbable, or it fades out under a list that is already drawn (half the sentence beside the
+     list for the fade's length), or it comes back instantly rather than on a fade. */
+  it("hides the hero greeting at once under its yield mark, and fades it back", () => {
     const yielded = bodiesFor(".hero-greeting[data-yield]").join(" ");
     expect(yielded).toContain("opacity: 0");
     expect(yielded, "a faded line still takes the pointer and the Tab key").toContain("visibility: hidden");
+    expect(yielded, "the line must be gone on the frame the list is drawn, not after a fade").not.toMatch(/transition:[^;]*visibility/);
     expect(bodiesFor(".hero-greeting").join(" ")).toContain("transition: opacity var(--dur-swap) var(--ease-fade)");
   });
 
