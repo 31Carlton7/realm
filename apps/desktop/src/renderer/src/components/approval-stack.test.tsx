@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { COMPUTER_ACCESSIBILITY_CARD, COMPUTER_ACCESSIBILITY_TITLE, sessionEvent } from "@realm/contracts";
+import { spaceColor } from "@realm/ui";
 import { ApprovalStack } from "./ApprovalStack";
 import { appCommands } from "../keys/commands";
 import { PendingRequest } from "../panes/session/PendingRequest";
 import { StoreContext, createAppStore } from "../state/store";
-import { fakeApi, item, profile, session, space } from "../state/store.test-fakes";
+import { fakeApi, iconAsset, item, profile, session, space } from "../state/store.test-fakes";
 
 /**
  * The approval popups: what Needs you lists, as a stack in the window's corner, minus every request
@@ -61,6 +62,8 @@ async function mount(over: { popups?: boolean; events?: Record<string, ReturnTyp
   const view = render(<StoreContext.Provider value={store}><ApprovalStack /></StoreContext.Provider>);
   return { api, store, view };
 }
+/** A colour as the DOM writes it back once set on a style. */
+const colourOf = (value: string) => { const el = document.createElement("span"); el.style.backgroundColor = value; return el.style.backgroundColor; };
 const stack = () => screen.getByRole("region", { name: "Waiting on you" });
 
 describe("Approval popups", () => {
@@ -95,7 +98,7 @@ describe("Approval popups", () => {
         <PendingRequest permission={r1} onDecide={() => {}} />
       </StoreContext.Provider>,
     );
-    const front = await within(stack()).findByRole("group", { name: /Which database\?/ });
+    const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Which database\?/ });
     expect(within(stack()).queryByRole("group", { name: /Run a command/ })).toBeNull();
     // A question is opened, not answered from a button.
     expect(within(front).getAllByRole("button").map((b) => b.textContent)).toEqual(["Open"]);
@@ -156,6 +159,43 @@ describe("Approval popups", () => {
     expect(within(front).getAllByRole("button").filter((b) => !b.getAttribute("role")).map((b) => b.textContent)).toEqual(["Cancel", "Allow always"]);
     fireEvent.click(within(front).getByRole("button", { name: "Allow always" }));
     await waitFor(() => expect(api.calls).toContain("respondPermission:build:r1:allow_always:prefix"));
+  });
+
+  it("lays the prefix on one line beside the other two, its whole rule shown when it is cut short", async () => {
+    // THE MUTANTS: the prefix's words straight in its button, so the hover has nothing to show and the
+    // rule wraps; or the prefix not marked as the segment that takes what is left.
+    const long = "/Users/ada/Realm/work/a-rather-long-project-folder-name/node_modules/.bin/vitest run --project server";
+    await mount({ events: { build: [permit("build", "r1", long)], schema: [] } });
+    const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Run a command/ });
+    fireEvent.click(within(front).getByRole("button", { name: "Allow always" }));
+    const track = within(front).getByRole("radiogroup", { name: "Allow always for" });
+    expect(track).toHaveAttribute("data-prefix");
+    const [command, prefix, tool] = within(track).getAllByRole("radio");
+    expect([command, prefix, tool].map((b) => b!.getAttribute("data-scope"))).toEqual(["command", "prefix", "tool"]);
+    expect(prefix).toHaveAttribute("data-tip", "clipped");
+    expect(prefix!.querySelector("code[data-tip-text]")).toHaveTextContent("/Users/ada/Realm/work/a-rather-long-project-folder-name/node_modules/.bin/vitest run:*");
+    expect(command).not.toHaveAttribute("data-tip");
+  });
+
+  it("draws the space's tile in its colour as the face carries it, and a picture edge to edge with no colour", async () => {
+    // THE MUTANTS: the stored colour straight on the tile; or the picture shrunk onto the colour tile,
+    // the colour a ring round it (design.md, a space's icon).
+    const { store } = await mount({ events: { build: [permit("build", "r1", "pnpm test")], schema: [] } });
+    const tileOf = async () => (await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Run a command/ })).querySelector<HTMLElement>(".ap-head .space-tile")!;
+    // A navy too dark for either face: the clamp lifts it in dark and in light.
+    act(() => store.setState({ spaces: store.getState().spaces.map((sp) => ({ ...sp, color: "#102040" })) }));
+    const glyph = await tileOf();
+    await waitFor(() => expect([colourOf(spaceColor("#102040", "dark")), colourOf(spaceColor("#102040", "light"))]).toContain(glyph.style.backgroundColor));
+    expect(glyph.style.backgroundColor).not.toBe(colourOf("#102040"));
+    expect(glyph.querySelector("img")).toBeNull();
+    act(() => store.setState({
+      spaces: store.getState().spaces.map((sp) => ({ ...sp, icon: "asset:pic" })),
+      iconAssets: { p1: [iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,ZmFrZQ==" })] },
+    }));
+    await waitFor(async () => expect((await tileOf()).querySelector("img.space-picture")).toHaveAttribute("src", "data:image/png;base64,ZmFrZQ=="));
+    const picture = await tileOf();
+    expect(picture.style.backgroundColor).toBe("");
+    expect(picture).toHaveAttribute("data-picture");
   });
 
   it("where browser views cover the whole foot, has the one under the corner give it up while a request waits", async () => {
