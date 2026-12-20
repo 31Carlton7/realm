@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import type { ReactElement } from "react";
+import type { IconAsset } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { SpaceTile } from "./SpaceIcon";
 import { StoreContext, createAppStore } from "../state/store";
@@ -13,7 +14,7 @@ const generated = iconAsset("gen", "p1", { kind: "generated", mime: "image/svg+x
 
 afterEach(cleanup);
 
-function draw(el: ReactElement, assets = { p1: [picture, generated] }) {
+function draw(el: ReactElement, assets: Record<string, IconAsset[]> = { p1: [picture, generated] }) {
   const store = createAppStore(fakeApi());
   store.setState({ iconAssets: assets });
   const { container } = render(<StoreContext.Provider value={store}>{el}</StoreContext.Provider>);
