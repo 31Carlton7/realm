@@ -46,4 +46,11 @@ describe("space tiles", () => {
     const own = files.filter(([, src]) => /useSpacePicture\(|<SpacePicture\b|<Icon name="cube"/.test(src)).map(([name]) => name.replace("./", ""));
     expect(own.filter((file) => !OWN.has(file))).toEqual([]);
   });
+
+  it("leave the icon picker's 44px .space-tile class to the picker", () => {
+    // THE MUTANT: a small tile wearing `.space-tile` again, which takes the picker's corner, fill and
+    // transition (space-fields.css).
+    const wearers = files.filter(([, src]) => /["`\s]space-tile(?![\w-])/.test(src)).map(([name]) => name.replace("./", ""));
+    expect(wearers).toEqual(["components/IconPicker.tsx"]);
+  });
 });
