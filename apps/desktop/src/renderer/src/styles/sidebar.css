@@ -345,8 +345,6 @@ input.sb-space-name { flex: 1; }
   width: 100%; margin-block: -3px; padding-block: 3px; overflow-y: auto; scrollbar-width: none; }
 .rail-divider { flex: none; width: 20px; height: 1px; margin: 2px 0; background: var(--line); }
 .rail-btn { flex: none; }
-.rail-space-tile { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
-  color: var(--on-media); }
 .rail-space > .sb-badge { top: -3px; right: -3px; color: var(--on-media); background: var(--orange); box-shadow: none;
   font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-variant-numeric: normal; }
 .rail-space[data-drag-over] { box-shadow: var(--shadow-drop-top); }

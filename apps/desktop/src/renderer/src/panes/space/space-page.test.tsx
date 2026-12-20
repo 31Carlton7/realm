@@ -246,9 +246,9 @@ describe("the page header", () => {
     const { store } = await mount({ sessions: [session("se1", "s1"), session("se2", "s1")] });
     expect(screen.getByRole("heading", { level: 1, name: "Versed" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
-    const hero = document.querySelector(".page-head .sf-tile") as HTMLElement;
+    const hero = document.querySelector(".page-head .space-tile-mark") as HTMLElement;
     expect(hero.querySelector("svg")).not.toBeNull();
-    expect(hero.style.background).not.toBe("");
+    expect(hero.style.backgroundColor).not.toBe("");
     // A settings page no longer carries a session call to action in its head.
     expect(document.querySelector(".page-head .btn")).toBeNull();
     // Another tab keeps the sheet-era head: the space's icon, its name, and the section under it.

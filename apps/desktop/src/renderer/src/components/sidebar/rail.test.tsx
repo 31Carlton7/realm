@@ -342,7 +342,7 @@ describe("the profile's spaces on the rail", () => {
       iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,ZmFrZQ==" }),
       iconAsset("gen", "p1", { kind: "generated", mime: "image/svg+xml", dataText: "<svg viewBox='0 0 1 1'></svg>" }),
     ] } }));
-    const tile = (name: RegExp) => within(spaces()).getByRole("button", { name }).querySelector<HTMLElement>(".rail-space-tile")!;
+    const tile = (name: RegExp) => within(spaces()).getByRole("button", { name }).querySelector<HTMLElement>(".space-tile-mark")!;
     expect(tile(/^Versed/).style.backgroundColor).toBe("");
     expect(tile(/^Versed/).querySelector("img.space-picture")).toHaveAttribute("src", "data:image/png;base64,ZmFrZQ==");
     expect(tile(/^Homework/).style.backgroundColor).not.toBe("");
@@ -500,7 +500,7 @@ describe("the rail's glyphs (SB-05)", () => {
   it("draws every bare glyph at one size", async () => {
     await mount({ spaces: [space("s1", "p1", "Versed"), space("s2", "p1", "Homework")] });
     const sizes = new Set([...document.querySelectorAll(".rail-btn svg")]
-      .filter((svg) => !svg.closest(".avatar, .rail-laya-disc, .rail-update-disc, .rail-space-tile"))
+      .filter((svg) => !svg.closest(".avatar, .rail-laya-disc, .rail-update-disc, .space-tile-mark"))
       .map((svg) => svg.getAttribute("height")));
     expect([...sizes]).toEqual(["20"]);
   });

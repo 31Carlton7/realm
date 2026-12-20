@@ -228,7 +228,7 @@ describe("the Library's file browser", () => {
     const shot = screen.getByText("shot.png").closest(".gi")!;
     const notes = screen.getByText("notes.md").closest(".gi")!;
     await waitFor(() => expect(shot.querySelector<HTMLElement>(".th .pv")?.style.backgroundImage).toContain("data:image/png"));
-    expect(shot.querySelector(".th .space-tile")).not.toBeNull();
+    expect(shot.querySelector(".th .space-tile-mark")).not.toBeNull();
     expect(notes.querySelector(".th .pv-doc")).not.toBeNull();
     expect(notes.querySelector(".tx .nm")!.textContent).toBe("notes.md");
   });

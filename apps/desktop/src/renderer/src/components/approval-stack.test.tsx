@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { COMPUTER_ACCESSIBILITY_CARD, COMPUTER_ACCESSIBILITY_TITLE, sessionEvent } from "@realm/contracts";
-import { spaceColor } from "@realm/ui";
 import { ApprovalStack } from "./ApprovalStack";
 import { appCommands } from "../keys/commands";
 import { PendingRequest } from "../panes/session/PendingRequest";
@@ -177,16 +176,14 @@ describe("Approval popups", () => {
     expect(command).not.toHaveAttribute("data-tip");
   });
 
-  it("draws the space's tile in its colour as the face carries it, and a picture edge to edge with no colour", async () => {
-    // THE MUTANTS: the stored colour straight on the tile; or the picture shrunk onto the colour tile,
-    // the colour a ring round it (design.md, a space's icon).
+  it("draws the space's tile as the sidebar does: its colour, and a picture edge to edge with no colour", async () => {
+    // THE MUTANT: the picture shrunk onto the colour tile, the colour a ring round it (design.md, a
+    // space's icon). The colour is the space's own, as the sidebar's title and rail draw it.
     const { store } = await mount({ events: { build: [permit("build", "r1", "pnpm test")], schema: [] } });
-    const tileOf = async () => (await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Run a command/ })).querySelector<HTMLElement>(".ap-head .space-tile")!;
-    // A navy too dark for either face: the clamp lifts it in dark and in light.
+    const tileOf = async () => (await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Run a command/ })).querySelector<HTMLElement>(".ap-head .space-tile-mark")!;
     act(() => store.setState({ spaces: store.getState().spaces.map((sp) => ({ ...sp, color: "#102040" })) }));
     const glyph = await tileOf();
-    await waitFor(() => expect([colourOf(spaceColor("#102040", "dark")), colourOf(spaceColor("#102040", "light"))]).toContain(glyph.style.backgroundColor));
-    expect(glyph.style.backgroundColor).not.toBe(colourOf("#102040"));
+    await waitFor(() => expect(glyph.style.backgroundColor).toBe(colourOf("#102040")));
     expect(glyph.querySelector("img")).toBeNull();
     act(() => store.setState({
       spaces: store.getState().spaces.map((sp) => ({ ...sp, icon: "asset:pic" })),

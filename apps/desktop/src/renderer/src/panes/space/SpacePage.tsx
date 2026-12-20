@@ -14,7 +14,7 @@ import type { PaneProps } from "../registry";
 import { PageRail } from "../../components/page-nav";
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
 import { FoldedList } from "../../components/settings/FoldedList";
-import { SpaceIcon, SpacePicture, useSpacePicture } from "../../components/SpaceIcon";
+import { SpaceIcon, SpacePicture, SpaceTile, useSpacePicture } from "../../components/SpaceIcon";
 import { useSpaceTint } from "../../components/sidebar/use-sidebar-model";
 import { SessionsList } from "./SessionsList";
 import { SpaceConnections } from "./SpaceConnections";
@@ -148,7 +148,6 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
   const [name, setName] = useState(space?.name ?? "");
   const [hex, setHex] = useState(space?.color ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const picture = useSpacePicture(space?.icon ?? "");
   useEffect(() => { if (space) setHex(space.color); }, [space?.color]);
   if (!space) return null;
 
@@ -158,9 +157,7 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
     <>
       <header className="page-head sf-head sf-hero">
         {/* off-ladder: the mockup's hero glyph is 24 in its 48 tile, a rung above the ladder's 20 */}
-        {picture
-          ? <span className="sf-tile"><SpacePicture src={picture} /></span>
-          : <span className="sf-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={24} solid /></span>}
+        <SpaceTile icon={space.icon} color={space.color} size={48} glyph={24} />
         <div className="txt">
           <h1>{space.name}</h1>
           <div className="sf-lede"><span className="mono">{space.folderPath}</span>

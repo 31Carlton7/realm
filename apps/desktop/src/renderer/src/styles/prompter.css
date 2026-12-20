@@ -16,7 +16,6 @@
   --composer-foot-height: 24px;
   --composer-blur: blur(24px) saturate(1.4);
   --composer-radius: calc(var(--r-xl) * 1.6);
-  --composer-tile-radius: calc(var(--r-sm) * 1.6);
   --composer-corner: superellipse(1.78);
   display: flex;
   flex-direction: column;
@@ -976,18 +975,6 @@
 /* The chip centres the Apple's 12px box, but the mark stands on its foot: lift it onto This Mac's baseline. */
 .composer-understrip .strip-machine svg[data-brand="apple"] { translate: 0 -1px; }
 .composer-understrip .understrip-end { min-width: 0; flex-shrink: 1; }
-.composer-understrip .composer-space-mark > svg { color: inherit; }
-.composer-space-mark {
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  flex: none;
-  border-radius: var(--composer-tile-radius);
-  corner-shape: var(--composer-corner);
-  background: var(--fill-2);
-  color: var(--on-media);
-}
 :root[data-squircle] .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] > .composer-overstrip,
 :root .session-pane:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] > .composer-overstrip {
   backdrop-filter: none;
