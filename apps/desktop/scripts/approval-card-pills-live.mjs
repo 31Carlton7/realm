@@ -117,7 +117,7 @@ const measure = () => ev(`(() => {
   const reach = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); return Math.max(...[...rg.getClientRects()].map((r) => r.right)); };
   const out = { cardWidth: px(card.getBoundingClientRect().width) };
   const head = card.querySelector(".ap-head");
-  const tile = head.querySelector(".space-tile");
+  const tile = head.querySelector(".space-tile-mark");
   const mark = head.querySelector(".mark svg");
   if (tile) {
     const cs = getComputedStyle(tile);
@@ -135,7 +135,7 @@ const measure = () => ev(`(() => {
     out.nameLineCy = px(nr.top + nr.height / 2);
     // A file card's space tile (SpaceLabel), built from the same stylesheet beside the head, for comparison.
     const spc = document.createElement("span"); spc.className = "spc"; spc.style.cssText = "position:fixed;left:0;top:0";
-    const t2 = document.createElement("span"); t2.className = "space-tile"; t2.style.backgroundColor = tile.style.background || cs.backgroundColor;
+    const t2 = document.createElement("span"); t2.className = "space-tile-mark"; t2.style.cssText = tile.style.cssText;
     if (glyph) t2.append(glyph.cloneNode(true)); spc.append(t2, document.createTextNode("Atlas")); document.body.append(spc);
     const c2 = getComputedStyle(t2);
     out.spcTile = { ...rr(t2.getBoundingClientRect()), radius: c2.borderRadius, cornerShape: c2.cornerShape ?? c2.getPropertyValue("corner-shape"), background: c2.backgroundColor, backgroundImage: c2.backgroundImage, color: c2.color };
