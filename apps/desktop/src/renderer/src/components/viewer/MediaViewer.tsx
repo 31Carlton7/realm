@@ -5,7 +5,7 @@ import { basenameOf, formatAttachmentSize, isOpenableArtifact, isOpenablePath } 
 import { useApp } from "../../state/store";
 import { type FileProvenance, type ViewerState } from "../../state/viewer";
 import { Menu, type MenuItem } from "../Menu";
-import { SpaceIcon } from "../SpaceIcon";
+import { SpaceTile } from "../SpaceIcon";
 import { canQuickLook, canShare, quickLook, shareFile } from "../file-actions";
 import { downloadPdfItems, removeFromLibraryItem } from "../file-menu";
 import { ViewerChat } from "./ViewerChat";
@@ -165,7 +165,7 @@ function ViewerCrumb({ viewer, name }: { viewer: ViewerState; name: string }) {
   const session = useApp((s) => (viewer.sessionId ? s.sessions[viewer.sessionId] : undefined));
   return (
     <div className="media-viewer-crumb">
-      {space && <span className="media-viewer-crumb-tile" style={{ backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell solid /></span>}
+      {space && <SpaceTile icon={space.icon} color={space.color} size={18} glyph={12} />}
       {space?.name}
       {session && (
         <>

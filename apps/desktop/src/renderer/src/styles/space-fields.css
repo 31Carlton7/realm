@@ -13,6 +13,14 @@
 .space-picture { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; corner-shape: inherit;
   outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 .space-identity .space-tile:has(> .space-picture) { background: none; }
+/* A space's tile wherever the space is named (SpaceTile): the sidebar's drawing at any size, stated
+   whole so no surface draws its own. The colour is the glyph's ground, set only when there is no
+   picture; a picture is the tile. */
+.space-tile-mark { position: relative; flex: none; display: grid; place-items: center;
+  width: var(--space-tile-size); height: var(--space-tile-size); color: var(--on-media);
+  border-radius: var(--r-xs); corner-shape: superellipse(var(--sq-k)); }
+.space-tile-mark[data-rung="sm"] { border-radius: var(--sq-sm); }
+.space-tile-mark[data-rung="md"] { border-radius: var(--sq-md); }
 .ip-footer { padding: 10px 12px 12px; border-top: var(--hairline-w) solid var(--line); }
 /* The GLYPH wears the space's colour, as the sidebar draws it; the tile under it is the quiet well
    the agent cards' marks sit in. A coloured tile would be decoration (design.md). */

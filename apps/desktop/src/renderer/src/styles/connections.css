@@ -397,7 +397,6 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    the mockup's does. */
 :is(.cx-root, .cx-side, .cx-sheet, .cx-panel) {
   --cx-sq-xl: 44.8px; --cx-sq-sm: 16px; --cx-sq-md: 22.4px; --cx-sq-lg: 32px; --cx-k: superellipse(1.78);
-  --cx-space-radius: 6.4px; --cx-scope-radius: 4px;
 }
 .cx-root {
   position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: row;
@@ -456,7 +455,6 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .st-ic { display: inline-grid; place-items: center; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); }
 .st-ic.o { color: var(--orange); } .st-ic.r { color: var(--red); } .st-ic.g { color: var(--green); }
 .scope { display: inline-flex; align-items: center; gap: 5px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
-.scope .space-tile { width: 14px; height: 14px; border-radius: var(--cx-scope-radius); display: grid; place-items: center; }
 .cx-note { margin: 12px 4px 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .cx-note.err { color: var(--red); }
 .cx-root .empty-state { padding-block: 48px; }
@@ -480,7 +478,6 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
 .cx-side .sb-row .dot.needs { width: 6px; height: 6px; margin-right: 4px; border-radius: var(--r-pill); background: var(--orange); }
 .cx-side .sb-row .dot.needs + .n { margin-left: 0; }
 .cx-side .sb-label { display: flex; align-items: flex-end; height: 28px; padding: 0 10px 6px; flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink-3); }
-.cx-side .space-tile { width: 16px; height: 16px; border-radius: var(--cx-space-radius); display: grid; place-items: center; }
 
 /* In the sidebar's column the column's own inset is the margin (`.sb-page-nav`), and the rows take the
    8px the other pages' rows do, so their icons stand under the column's title. */

@@ -5,6 +5,9 @@ import { DeliverableCard, SpaceLabel } from "./DeliverableCard";
 import { MadeInTurn } from "./MadeInTurn";
 import { cardKindOf, kindLabel, sizeLabel } from "./file-card-model";
 import { fileCardFence } from "../../panes/session/rich/file-card-md";
+import { Icon } from "@realm/ui";
+import { StoreContext, createAppStore } from "../../state/store";
+import { fakeApi, iconAsset } from "../../state/store.test-fakes";
 
 const onDisk = new Set<string>();
 const stat = vi.fn(async (path: string) => (onDisk.has(path) ? { path, size: 7, mtimeMs: 0 } : null));
@@ -59,11 +62,27 @@ describe("DeliverableCard", () => {
 });
 
 describe("SpaceLabel", () => {
-  it("holds its solid cube at 9 in the 14px tile, the size every 14px space tile uses", () => {
-    const { container } = render(<SpaceLabel space={{ name: "Atlas", icon: "rocket", color: "#4cc9f0" }} />);
-    const glyph = container.querySelector(".space-tile svg")!;
+  const picture = iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,iVBORw0KGgo=" });
+  const label = (space: { name: string; icon: string; color: string }) => {
+    const store = createAppStore(fakeApi());
+    store.setState({ iconAssets: { p1: [picture] } });
+    return render(<StoreContext.Provider value={store}><SpaceLabel space={space} /></StoreContext.Provider>).container;
+  };
+
+  it("wears the space's own glyph, solid at 9 in the 14px tile on its colour, not a cube", () => {
+    // THE MUTANT: the cube every space's label drew, whatever its icon (the owner, 12-20).
+    const tile = label({ name: "Atlas", icon: "rocket", color: "#4cc9f0" }).querySelector<HTMLElement>(".spc .space-tile-mark")!;
+    const glyph = tile.querySelector("svg")!;
     expect(glyph.getAttribute("width")).toBe("9");
-    expect(glyph.getAttribute("height")).toBe("9");
+    expect(glyph.innerHTML).toBe(render(<Icon name="rocket" size={9} solid />).container.querySelector("svg")!.innerHTML);
+    expect(glyph.innerHTML).not.toBe(render(<Icon name="cube" size={9} solid />).container.querySelector("svg")!.innerHTML);
+    expect(tile.style.backgroundColor).toBe("rgb(76, 201, 240)");
+  });
+
+  it("wears a picture space's picture, edge to edge with no colour under it", () => {
+    const tile = label({ name: "Orbit", icon: "asset:pic", color: "#ffffff" }).querySelector<HTMLElement>(".spc .space-tile-mark")!;
+    expect(tile.querySelector("img.space-picture")).toHaveAttribute("src", picture.dataText);
+    expect(tile.style.backgroundColor).toBe("");
   });
 });
 

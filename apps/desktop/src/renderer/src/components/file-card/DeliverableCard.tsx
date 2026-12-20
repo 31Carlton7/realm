@@ -1,4 +1,5 @@
 import { Icon } from "@realm/ui";
+import { SpaceTile } from "../SpaceIcon";
 import { Spinner } from "../Spinner";
 import { useThumbnail } from "../use-thumbnail";
 import { cardKindOf, CARD_GLYPH, kindLabel, opensIn, sizeLabel, splitName, type CardKind } from "./file-card-model";
@@ -51,8 +52,6 @@ export function DeliverableCard({ path, size, state = "ready", open = false, inR
 }
 
 export function SpaceLabel({ space }: { space: CardSpace }) {
-  return <span className="spc"><span className="space-tile" style={{ backgroundColor: space.color }} aria-hidden="true">
-    {/* off-ladder: the cube is sized by its 14px tile, as the approval card's and the composer's are. */}
-    <Icon name="cube" size={9} solid />
-  </span>{space.name}</span>;
+  // off-ladder: the glyph is sized by its 14px tile, as the approval card's and the composer's are.
+  return <span className="spc"><SpaceTile icon={space.icon} color={space.color} size={14} glyph={9} />{space.name}</span>;
 }

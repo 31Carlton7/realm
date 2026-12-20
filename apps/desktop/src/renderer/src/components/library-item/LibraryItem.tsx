@@ -6,7 +6,7 @@ import { fileDragProps, quickLookOnSpace } from "../file-actions";
 import { fileMenuItems, isMenuKey, removeOnDelete } from "../file-menu";
 import { useSeen } from "../FileCard";
 import { Menu } from "../Menu";
-import { SpaceIcon } from "../SpaceIcon";
+import { SpaceTile } from "../SpaceIcon";
 import { useThumbnail } from "../use-thumbnail";
 import { useCardPreview } from "../../panes/documents/card-preview";
 
@@ -23,10 +23,8 @@ export const LIBRARY_KINDS: Record<LibraryFileKind, { label: string; singular: s
 
 export function LibrarySpaceTile({ space, thumb = false }: { space: Pick<Space, "name" | "icon" | "color">; thumb?: boolean }) {
   return (
-    <span className={thumb ? "space-tile sp" : "space-tile"} style={{ backgroundColor: space.color }}
-      title={thumb ? space.name : undefined} aria-hidden="true">
-      <SpaceIcon icon={space.icon} size={thumb ? 12 : 10} solid />
-    </span>
+    <SpaceTile icon={space.icon} color={space.color} size={thumb ? 20 : 16} glyph={thumb ? 12 : 10}
+      className={thumb ? "sp" : undefined} title={thumb ? space.name : undefined} />
   );
 }
 

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { EmptyState } from "../../components/EmptyState";
 import { PageRail } from "../../components/page-nav";
 import { PageScroll } from "../../components/ScrollFades";
+import { SpaceTile } from "../../components/SpaceIcon";
 import { Sheet } from "../../components/Sheet";
 import { useApp } from "../../state/store";
 import { McpServerForm, McpServerRow } from "../../components/sidebar/McpSection";
@@ -13,7 +14,7 @@ import { AddConnectionSheet } from "./AddConnectionSheet";
 import { ImportServersSheet } from "./ImportServersSheet";
 import { BuiltInTools } from "./BuiltInTools";
 import { ConnectionDetail } from "./ConnectionDetail";
-import { ConnectionMark, SpaceTileMark } from "./ConnectionMark";
+import { ConnectionMark } from "./ConnectionMark";
 import { actionLabel, connectionEntries, type ConnectionEntry } from "./connection-state";
 
 type Filter = { kind: "all" } | { kind: "needs" } | { kind: "connected" } | { kind: "every" } | { kind: "space" };
@@ -130,7 +131,7 @@ export function ConnectionsPage({ item }: PaneProps) {
       <div className="sb-label">Available in</div>
       <SideRow on={filter.kind === "every"} icon="globe2" label="Every space" n={every.length} onClick={() => pick({ kind: "every" })} />
       <SideRow on={filter.kind === "space"} label={space.name} n={inSpace.length} onClick={() => pick({ kind: "space" })}
-        lead={<SpaceTileMark glyph={10} color={space.color} />} />
+        lead={<SpaceTile icon={space.icon} color={space.color} size={16} glyph={10} />} />
     </div>
   );
 
@@ -238,7 +239,7 @@ function SideRow({ on, icon, label, n, dot, lead, onClick }: { on: boolean; icon
 
 /** One row of the list: the mark with its status dot, the name and a plain line, then the one action
  *  a problem has (or where the connection is available), then a chevron. Opening it is the row. */
-export function ConnectionRow({ e, space, open, compact = false, onOpen, onAct }: { e: ConnectionEntry; space: { name: string; color: string }; open: boolean; compact?: boolean; onOpen: () => void; onAct: (e: ConnectionEntry) => void }) {
+export function ConnectionRow({ e, space, open, compact = false, onOpen, onAct }: { e: ConnectionEntry; space: { name: string; color: string; icon: string }; open: boolean; compact?: boolean; onOpen: () => void; onAct: (e: ConnectionEntry) => void }) {
   const { status } = e;
   const every = reachOf(e.server) === "every";
   return (
@@ -255,7 +256,7 @@ export function ConnectionRow({ e, space, open, compact = false, onOpen, onAct }
           <span className={`st-ic ${status.dot}`}>{status.dot === "o" ? "Sign in" : <Icon name="alertCircle" size={14} />}</span>
         )}
         {!status.action && !compact && (
-          <span className="scope">{every ? "Every space" : <><SpaceTileMark glyph={9} color={space.color} />{space.name}</>}</span>
+          <span className="scope">{every ? "Every space" : <><SpaceTile icon={space.icon} color={space.color} size={14} glyph={9} />{space.name}</>}</span>
         )}
         {!compact && <Icon name="chevronRight" size={16} className="chev" />}
       </div>

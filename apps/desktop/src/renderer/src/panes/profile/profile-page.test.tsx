@@ -462,10 +462,10 @@ describe("ProfilePage · General", () => {
     // THE MUTANT: the picture shrunk onto the colour tile, the colour a ring around it (direction A).
     const { store } = await mount({ spaces: [space("s1", "p1", "Versed", { color: "#7c6cff", icon: "asset:pic" }), space("s3", "p1", "Side project", { color: "#f0883e" })] });
     act(() => store.setState({ iconAssets: { p1: [iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,ZmFrZQ==" })] } }));
-    const tile = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}.*session`) }).querySelector<HTMLElement>(".sf-tile")!;
+    const tile = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}.*session`) }).querySelector<HTMLElement>(".space-tile-mark")!;
     expect(tile("Versed").querySelector("img.space-picture")).toHaveAttribute("src", "data:image/png;base64,ZmFrZQ==");
-    expect(tile("Versed").style.background).toBe("");
-    expect(tile("Side project").style.background).not.toBe("");
+    expect(tile("Versed").style.backgroundColor).toBe("");
+    expect(tile("Side project").style.backgroundColor).not.toBe("");
     expect(tile("Side project").querySelector(".space-picture")).toBeNull();
   });
 

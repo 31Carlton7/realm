@@ -14,13 +14,3 @@ export function ConnectionMark({ icon, size, dot }: { icon: string; size: number
     : <span className="brand brand-plain" style={{ width: size, height: size }}><Icon name="plug-01" size={Math.round(size / 2)} /></span>;
   return dot ? <span className="lw">{tile}<span className={`sdot ${dot}`} data-dot={dot} /></span> : tile;
 }
-
-/** The little cube tile a space wears in the filters and beside a connection's reach. */
-export function SpaceTileMark({ glyph, color }: { glyph: number; color: string }) {
-  return (
-    <span className="space-tile" style={{ background: color, color: "#fff" }}>
-      {/* off-ladder: the cube is sized by its 14 or 16px tile, a rung below the smallest glyph. */}
-      <Icon name="cube" size={glyph} solid />
-    </span>
-  );
-}

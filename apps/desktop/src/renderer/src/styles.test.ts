@@ -1683,6 +1683,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // A space page's head tile (SpacePage.tsx): the space's colour, set inline beside `color`
       // because the painter cannot read `currentcolor`.
       "--space-tint",
+      // A space's tile (SpaceIcon.tsx `SpaceTile`): the size its surface asks for, set inline.
+      "--space-tile-size",
       // The video player's volume track, painted from the value the slider holds (VideoPlayer.tsx).
       "--video-volume",
       // A PDF page's scale (PdfView.tsx), set inline per page: pdf.js's text layer sizes every run of
@@ -6890,22 +6892,35 @@ describe("the approval card", () => {
     expect(blockAfter("@container (width < 320px)")).toMatch(/\.ap-seg\[data-prefix\] > button\[data-scope="prefix"\] \{[^}]*order: 1; flex-basis: 100%/);
   });
 
-  it("draws the head's space tile as a file card's space label does, and a picture with no colour under it", () => {
-    // THE MUTANTS: the 44px picker tile's corner leaking in (no corner-shape of its own), a raw white
-    // glyph, or a picture's tile keeping a colour that rings it.
-    const tile = bodiesFor(".ap-head .space-tile").join(" ");
-    const label = bodiesFor(".spc .space-tile").join(" ");
-    for (const d of ["width: 14px", "height: 14px", "border-radius: var(--r-xs)", "corner-shape: superellipse(var(--sq-k))", "color: var(--on-media)"]) {
-      expect(label, d).toContain(d);
-      expect(tile, d).toContain(d);
-    }
-    expect(bodiesFor(".ap-head .space-tile[data-picture]").join(" ")).toContain("background: none");
-  });
-
   it("stands the card on an opaque ground", () => {
     // THE MUTANT: the card on a see-through mix, so the transcript reads through it.
     const grounds = [...bodiesFor(".ap-card"), ...bodiesFor(':root[data-mode="dark"] .ap-card')]
       .flatMap((b) => [...b.matchAll(/(?:^|;)\s*background:\s*([^;]+)/g)].map((m) => m[1]!.trim()));
     expect(grounds).toEqual(["var(--canvas)", "color-mix(in oklab, var(--canvas), white 4%)"]);
+  });
+});
+
+describe("a space's tile", () => {
+  it("is one rule: the sidebar's tile at the size its surface asks for, with no fill of its own", () => {
+    // THE MUTANTS: a fixed size, the picker's 44px corner, a raw white glyph, or a fill under a picture.
+    const tile = bodiesFor(".space-tile-mark").join(" ");
+    for (const d of ["width: var(--space-tile-size)", "height: var(--space-tile-size)", "color: var(--on-media)",
+      "border-radius: var(--r-xs)", "corner-shape: superellipse(var(--sq-k))"]) expect(tile, d).toContain(d);
+    expect(tile).not.toMatch(/(?:^|;)\s*background/);
+    expect(bodiesFor('.space-tile-mark[data-rung="sm"]').join(" ")).toBe("border-radius: var(--sq-sm);");
+    expect(bodiesFor('.space-tile-mark[data-rung="md"]').join(" ")).toBe("border-radius: var(--sq-md);");
+  });
+
+  it("is drawn by no surface's own rule, and the icon picker's 44px tile reaches no small tile", () => {
+    // THE MUTANTS: a surface sizing, cornering or filling a space tile again (`.spc .space-tile`,
+    // `.ap-head .space-tile`, `.composer-space-mark`, ...), or the picker's `.space-tile` back on one.
+    const own = /^\.space-tile-mark(?:\[data-rung="(?:sm|md)"\])?$/;
+    const picker = /^(?:\.new-space )?(?:\.space-identity )?\.space-tile(?![\w-])/;
+    const strays = RULES.flatMap((r) => r.selectors).filter((sel) =>
+      (/\.space-tile-mark\b/.test(sel) && !own.test(sel)) || (/\.space-tile(?![\w-])/.test(sel) && !picker.test(sel)));
+    expect(strays).toEqual([]);
+    for (const gone of [".spc .space-tile", ".ap-head .space-tile", ".composer-space-mark", ".rail-space-tile", ".media-viewer-crumb-tile"]) {
+      expect(RULES.some((r) => r.selectors.includes(gone)), gone).toBe(false);
+    }
   });
 });

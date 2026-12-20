@@ -5,7 +5,7 @@ import { AGENT_META, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, D
 import { Icon, type IconName } from "@realm/ui";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
-import { SpaceIcon } from "../../components/SpaceIcon";
+import { SpaceIcon, SpaceTile } from "../../components/SpaceIcon";
 import { Spinner } from "../../components/Spinner";
 import { ScrollFades, useEdgeBlur, useScrollEdges } from "../../components/ScrollFades";
 import { useFileDrop } from "../../components/use-file-drop";
@@ -1151,7 +1151,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // named by its branch, and wears the branch.
   // off-ladder: Direction D fits a 9px glyph inside the workspace strip's 14px tile.
   const spaceMark = spaceIcon
-    ? <span className="composer-space-mark" style={{ backgroundColor: spaceColor }}><SpaceIcon icon={spaceIcon} size={9} solid /></span>
+    ? <SpaceTile icon={spaceIcon} color={spaceColor ?? ""} size={14} glyph={9} />
     : "folder";
   const envIcon = currentEnv?.kind === "worktree" ? "branch" : spaceMark;
   // Before the first event a pick switches the checkout outright; ChipMenu with no items degrades to a
