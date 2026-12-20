@@ -6,7 +6,7 @@ import { Menu } from "../../components/Menu";
 import { MoveScopeConfirm } from "../../components/scoped/ScopeGroups";
 import { McpServerForm } from "../../components/sidebar/McpSection";
 import { IconPicker } from "../../components/IconPicker";
-import { SpaceIcon, SpacePicture, useSpacePicture } from "../../components/SpaceIcon";
+import { SpaceIcon, SpaceTile } from "../../components/SpaceIcon";
 import type { PaneProps } from "../registry";
 import { PageRail } from "../../components/page-nav";
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
@@ -205,10 +205,7 @@ function ProfileGeneralTab({ profile }: { profile: Profile }) {
 
 /** "3 spaces and 12 sessions" — what the delete takes, counted, in words. */
 function SpaceRowTile({ space }: { space: Space }) {
-  const picture = useSpacePicture(space.icon);
-  return picture
-    ? <span className="sf-tile"><SpacePicture src={picture} /></span>
-    : <span className="sf-tile" style={{ background: space.color }}><SpaceIcon icon={space.icon} size={16} solid /></span>;
+  return <SpaceTile icon={space.icon} color={space.color} size={28} glyph={16} />;
 }
 
 export function usageWords(u: ProfileUsage): string {

@@ -95,14 +95,14 @@ describe("the list", () => {
     const api = fakeApi({ spaces: [space("s1", "p1", "Versed", { icon: `asset:${asset.id}` })], iconAssets: { p1: [asset] } });
     const { container } = await mount(api);
     expect(api.calls).toContain("listIconAssets:p1");
-    expect(container.querySelector(".sb-space-title .sb-space-icon circle")).not.toBeNull();
+    expect(container.querySelector(".sb-space-title .space-tile-mark circle")).not.toBeNull();
   });
 
   it("fills the title's tile with the space's picture and no colour", async () => {
     // THE MUTANT: the picture shrunk onto the colour tile, the colour a ring around it (direction A).
     const asset = iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,ZmFrZQ==" });
     const { container } = await mount(fakeApi({ spaces: [space("s1", "p1", "Versed", { color: "#7c6cff", icon: "asset:pic" })], iconAssets: { p1: [asset] } }));
-    const tile = await waitFor(() => { const t = container.querySelector<HTMLElement>(".sb-space-title .sb-space-icon:has(> img.space-picture)"); expect(t).not.toBeNull(); return t!; });
+    const tile = await waitFor(() => { const t = container.querySelector<HTMLElement>(".sb-space-title .space-tile-mark:has(> img.space-picture)"); expect(t).not.toBeNull(); return t!; });
     expect(tile.querySelector("img")).toHaveAttribute("src", asset.dataText);
     expect(tile.style.backgroundColor).toBe("");
   });
@@ -122,7 +122,7 @@ describe("the column's title", () => {
     const { container } = await mount(home());
     screen.getByRole("heading", { name: "Versed" });
     const head = container.querySelector(".sb-title")!;
-    expect(head.querySelector(".sb-space-icon")!.getAttribute("style")).toContain(hexToRgb("#7c6cff"));
+    expect(head.querySelector(".space-tile-mark")!.getAttribute("style")).toContain(hexToRgb("#7c6cff"));
     expect([...head.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Open Versed", "More for Versed"]);
     expect(head.querySelector("[data-icon='chevronDown'], .sb-caret")).toBeNull();
     expect(head.querySelector("[aria-haspopup='listbox']")).toBeNull();

@@ -160,7 +160,6 @@ body[data-media-viewer] .window-lead { z-index: var(--z-media-viewer-chrome); }
 .media-viewer-crumb b { font-weight: var(--t-weight-medium); color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
 .media-viewer-crumb-sep { color: var(--ink-3); flex: none; }
 .media-viewer-crumb-session { overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
-.media-viewer-crumb-tile { flex: none; display: grid; place-items: center; width: 18px; height: 18px; color: var(--on-media); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 /* The window's top row, as every page's bar is: it moves the window, past the traffic lights, and its
    controls opt out of the drag. */
 /* Opaque, on the canvas the picture stands on, so the head and the stage read as one sheet and nothing

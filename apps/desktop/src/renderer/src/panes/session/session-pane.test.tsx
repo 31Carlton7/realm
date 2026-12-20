@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, createEvent, waitFor, act, within, cleanup } from "@testing-library/react";
 import { AGENT_CLI_COMMANDS, AGENT_NOTES, BACKGROUND_SETTING, DIRECTORY_MIME, MODEL_DEFAULTS_KEY, MODEL_NOTES, canonicalModelKey, sessionEvent, type AgentSignIn, type CliStatus, type DiffFileStatus, type DiffSummary, type Environment } from "@realm/contracts";
 import { StoreContext, createAppStore, type AgentProbe } from "../../state/store";
-import { fakeApi, item, mcpServer, session, skillRow, externalSkillRow, space } from "../../state/store.test-fakes";
+import { fakeApi, iconAsset, item, mcpServer, session, skillRow, externalSkillRow, space } from "../../state/store.test-fakes";
 import { PanelBar } from "../../components/PanelBar";
 import { TerminalHub, setTerminalHubForTests, type HubTransport, type TerminalLike } from "../terminal-hub";
 import { SessionMeta, SessionPane } from "./SessionPane";
@@ -2794,17 +2794,28 @@ describe("under-strip (Plan 12 W1)", () => {
 
   it("fills the workspace tile with the space's colour", async () => {
     await mountStrip();
-    const tile = screen.getByRole("button", { name: "Workspace" }).querySelector<HTMLElement>(".composer-space-mark")!;
+    const tile = screen.getByRole("button", { name: "Workspace" }).querySelector<HTMLElement>(".space-tile-mark")!;
     expect(tile.style.backgroundColor).toBe("rgb(124, 108, 255)");
     expect(tile.querySelector("svg")).not.toBeNull();
+  });
+
+  it("is a picture space's picture, edge to edge, with no colour under it", async () => {
+    // THE MUTANT: the picture drawn small inside the colour tile, which a white space reads as a ring (the owner, 12-20).
+    const { store } = await mountStrip({ spaces: [space("s1", "p1", "Versed", { color: "#ffffff", icon: "asset:pic" }), space("s2", "p1", "Homework")] });
+    act(() => store.setState({ iconAssets: { p1: [iconAsset("pic", "p1", { kind: "image", mime: "image/png", dataText: "data:image/png;base64,ZmFrZQ==" })] } }));
+    const tile = screen.getByRole("button", { name: "Workspace" }).querySelector<HTMLElement>(".space-tile-mark")!;
+    expect(tile.children).toHaveLength(1);
+    expect(tile.firstElementChild).toHaveClass("space-picture");
+    expect(tile.firstElementChild).toHaveAttribute("src", "data:image/png;base64,ZmFrZQ==");
+    expect(tile.style.backgroundColor).toBe("");
   });
 
   it("uses the space's icon for its workspace and a branch mark for a worktree", async () => {
     const { store } = await mountStrip({ spaces: [space("s1", "p1", "Versed", { icon: "emoji:🧪" }), space("s2", "p1", "Homework")] });
     const chip = screen.getByRole("button", { name: "Workspace" });
-    expect(chip.querySelector(".composer-space-mark")).toHaveTextContent("🧪");
+    expect(chip.querySelector(".space-tile-mark")).toHaveTextContent("🧪");
     act(() => store.setState({ sessions: { se1: { ...store.getState().sessions.se1!, environmentId: "envB", cwd: "/tmp/wt" } } }));
-    expect(chip.querySelector(".composer-space-mark")).toBeNull();
+    expect(chip.querySelector(".space-tile-mark")).toBeNull();
     expect(chip.querySelector("svg.chip-brand")).not.toBeNull();
   });
 

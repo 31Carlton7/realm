@@ -4,8 +4,7 @@ const SOURCES = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default
 
 /** The classes of the colour tiles a space's glyph sits on (design.md, Icons: a filled tile in the
  *  space's colour holding a white solid glyph). */
-const TILES = ["rail-space-tile", "sb-space-icon", "panel-crumb-icon", "media-viewer-crumb-tile", "space-tile",
-  "composer-space-mark", "sf-tile", "space-page-icon", "onboarding-space-tile"];
+const TILES = ["space-tile-mark", "sb-space-icon", "panel-crumb-icon", "space-tile", "sf-tile", "space-page-icon", "onboarding-space-tile"];
 
 /** Glyphs in a tile's class that are not on a tile: the pinned session row borrows the sidebar title's
  *  box for a glyph in the space's colour with no fill behind it, so it stays outline like the row. */
@@ -34,7 +33,24 @@ describe("space tiles", () => {
         if (!/\bsolid\b/.test(m[0])) outline.push(at);
       }
     }
-    expect(onTiles.length, "the scan found too few tiles to mean anything").toBeGreaterThanOrEqual(14);
+    expect(onTiles.length, "the scan found too few tiles to mean anything").toBeGreaterThanOrEqual(6);
     expect(outline).toEqual([]);
+  });
+
+  it("are drawn by SpaceTile, but for the surfaces that are not the sidebar's mark", () => {
+    // THE MUTANT: a surface choosing between the picture and the glyph itself again, which is how the
+    // file card came to draw a cube for every space and the prompter's chip an inset picture.
+    // Left on purpose: the breadcrumb (its tile's rule is in main.css), the space page's own head
+    // (a tinted glyph on a well) and the icon picker's face (a control, not a mark).
+    const OWN = new Set(["components/SpaceIcon.tsx", "components/PanelBar.tsx", "panes/space/SpacePage.tsx", "components/space-fields.tsx"]);
+    const own = files.filter(([, src]) => /useSpacePicture\(|<SpacePicture\b|<Icon name="cube"/.test(src)).map(([name]) => name.replace("./", ""));
+    expect(own.filter((file) => !OWN.has(file))).toEqual([]);
+  });
+
+  it("leave the icon picker's 44px .space-tile class to the picker", () => {
+    // THE MUTANT: a small tile wearing `.space-tile` again, which takes the picker's corner, fill and
+    // transition (space-fields.css).
+    const wearers = files.filter(([, src]) => /["`\s]space-tile(?![\w-])/.test(src)).map(([name]) => name.replace("./", ""));
+    expect(wearers).toEqual(["components/IconPicker.tsx"]);
   });
 });

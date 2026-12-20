@@ -405,7 +405,6 @@
   --library-ring-focus: 0 0 0 var(--focus-width) var(--library-accent);
   --library-outline-focus: var(--focus-width) solid var(--library-accent);
   --library-segment-radius: calc(var(--library-sq-sm) - 3px);
-  --library-space-radius: 6.4px;
   --library-preview-space-radius: 8px;
   --library-preview-dot-radius: 50%;
   --library-preview-line-radius: 2px;
@@ -523,12 +522,7 @@
 .library-file-filters { display: flex; flex-direction: column; gap: 4px; flex: none; }
 .library-sidebar .sb-label { height: 28px; display: flex; align-items: flex-end; gap: 4px; padding: 0 10px 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink-3); flex: none; }
 .library-sidebar .sb-row .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; }
-.library-sidebar .sb-row .space-tile { width: 16px; height: 16px; border-radius: var(--library-space-radius); }
 .library-sidebar .library-sidebar-head .lib-glyph { width: 24px; height: 24px; display: grid; place-items: center; color: var(--library-ink); background: var(--library-fill-2); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); }
-:is(.library-sidebar, .library-items) .space-tile {
-  position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: var(--library-media-ink);
-  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
-}
 
 .library-body { flex: 1; min-height: 0; min-width: 0; display: flex; }
 .library-page-pane :is(.library-body, .page-body) > .library-sidebar { width: 280px; flex: none; border-right: 1px solid var(--library-line); }
@@ -697,7 +691,6 @@
 .library-items .who .mk.person { background: var(--library-fill-3); color: var(--library-ink); }
 .library-items .when { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 .library-items .spc { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-2); white-space: nowrap; }
-.library-items .spc .space-tile { width: 16px; height: 16px; border-radius: var(--library-space-radius); }
 .library-items .spc .t { overflow: hidden; text-overflow: ellipsis; }
 .library-items .li {
   position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) 116px 52px;
