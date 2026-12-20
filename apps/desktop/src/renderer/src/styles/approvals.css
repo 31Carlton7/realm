@@ -12,12 +12,6 @@
 .ap-head { display: flex; align-items: center; gap: var(--sp-1-5); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); min-height: 20px; }
 .ap-head .who { font-weight: var(--t-weight-medium); color: var(--ink); }
 .ap-head .sep { color: var(--ink-3); }
-/* The space's tile as a file card's space label draws it (.spc): the glyph on the space's colour, or
-   its picture edge to edge with no colour under it. Stated whole, so the 44px picker tile's rule
-   (space-fields.css, `.space-tile`) lends it no corner, fill or transition. */
-.ap-head .space-tile { position: relative; width: 14px; height: 14px; flex: none; display: grid; place-items: center; color: var(--on-media);
-  border-radius: var(--r-xs); corner-shape: superellipse(var(--sq-k)); transition: none; }
-.ap-head .space-tile[data-picture] { background: none; }
 .ap-head .when { margin-left: auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .ap .mark { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
 .ap .mark.claude { color: var(--claude); } .ap .mark.codex { color: var(--codex); } .ap .mark.realm { color: var(--accent); }

@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import { parseSpaceIcon } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { useApp } from "../state/store";
 import { ShellGlyph } from "./ShellGlyph";
 
@@ -56,6 +56,26 @@ export function useSpacePicture(icon: string): string | undefined {
 /** A space's picture filling the tile it is laid in, on the tile's own curve. */
 export function SpacePicture({ src }: { src: string }) {
   return <img className="space-picture" src={src} alt="" draggable={false} />;
+}
+
+/**
+ * A space's tile, as the sidebar draws it, wherever a space is named: its picture edge to edge with
+ * no colour under it, or its own glyph, solid, on its colour. One drawing (`.space-tile-mark`) so a
+ * surface cannot draw the space its own way. The corner is the rung the code gives a tile that size:
+ * `--r-xs` up to 16px, `--sq-sm` up to the sidebar's 28px rail tile, `--sq-md` for a page's hero.
+ */
+export function SpaceTile({ icon, color, size, glyph, className, title }: {
+  icon: string; color: string; size: number; glyph: number; className?: string; title?: string;
+}) {
+  const picture = useSpacePicture(icon);
+  const rung = size <= 16 ? "xs" : size <= 28 ? "sm" : "md";
+  const style = { "--space-tile-size": `${size}px`, ...(picture ? {} : { backgroundColor: color }) } as CSSProperties;
+  return (
+    <span className={className ? `space-tile-mark ${className}` : "space-tile-mark"} data-rung={rung}
+      data-picture={picture ? "" : undefined} style={style} title={title} aria-hidden="true">
+      {picture ? <SpacePicture src={picture} /> : <SpaceIcon icon={icon} size={glyph} solid />}
+    </span>
+  );
 }
 
 function useIconAsset(ref: ReturnType<typeof parseSpaceIcon>) {
