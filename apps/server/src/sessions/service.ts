@@ -354,7 +354,7 @@ export class SessionService {
      *  carrying the conversation verbatim, and writes no file. */
     handoffNotes?: {
       write(session: Session, sides: { from: string; to: string }, how?: "switched" | "moved", at?: string): Promise<{ path: string; notes: string }>;
-      nextPath(sessionId: string): Promise<string>;
+      reserve(session: Session): Promise<string>;
     };
     /** The accounts an agent runs on (`accounts/service.ts`): the folder variable a session's engine
      *  starts under, and carrying a conversation between two accounts' folders. Optional — without it
@@ -1268,6 +1268,9 @@ export class SessionService {
    *  the two paths that have already chosen — a caller that came here has passed the queue gate. */
   private async deliver(id: string, msg: SendMessage, opts: { checkpoint?: boolean; deferred?: DeferredDelivery; queued?: QueuedMessage } = {}): Promise<void> {
     await this.measuring.get(id);
+    // Every path that starts an engine waits out a switch (a queued message too), so the new agent
+    // never starts before its hand-off note is in the context.
+    await this.switching.get(id)?.catch(() => {});
     // A message on its way is activity: the sweep must not stop this engine while the awaits below run.
     if (this.live.has(id)) this.lastActive.set(id, Date.now());
     // Claim the environment's port block before the adapter can be spawned — `ensureLive` reads it
@@ -1387,6 +1390,8 @@ export class SessionService {
   async resendTurn(id: string, msg: SendMessage): Promise<void> {
     if (this.closing) return;
     if (!this.d.sessions.get(id)) return; // deleted while a backoff was pending
+    // A retry due while agents switch goes to the new one, once its hand-off note is in the context.
+    await this.switching.get(id)?.catch(() => {});
     await this.ensurePorts(id);
     await this.reaping.get(id);
     if (!msg.designEdit) this.refuseDuringDesign(id);
@@ -1686,6 +1691,9 @@ export class SessionService {
    * change agents under it is what Stop is for, not the picker.
    */
   async switchAgent(id: string, o: { agentKind: AgentKind; model?: string | null; effort?: string | null }): Promise<Session> {
+    // A switch answered with its note still being written is a switch the person sees as done, so a
+    // second one (back, after a wrong pick) waits for that note rather than being refused.
+    await this.switching.get(id)?.catch(() => {});
     const s = this.get(id);
     if (!this.d.adapters[o.agentKind]) throw new RpcError("AGENT_UNAVAILABLE", `${o.agentKind} is not registered`);
     if (s.agentKind === o.agentKind || !this.d.events.hasAny(id)) {
@@ -1763,7 +1771,7 @@ export class SessionService {
   private async switchOver(s: Session, o: { agentKind: AgentKind; model: string | null; effort: string | null; accountId: string | null }, sides: { from: string; to: string }): Promise<{ noted: Promise<void> }> {
     this.refuseDuringDesign(s.id);
     const notes = this.d.handoffNotes;
-    const path = notes ? await notes.nextPath(s.id).catch(() => null) : null;
+    const path = notes ? await notes.reserve(s).catch(() => null) : null;
     // The old engine is idle (`refuseMidTurn`), so the log the note reads is already complete.
     const writing = notes && path ? notes.write(s, sides, "switched", path).catch((e: unknown) => {
       console.error(`[switch] hand-off note for ${s.id} failed: ${e instanceof Error ? e.message : String(e)}`);

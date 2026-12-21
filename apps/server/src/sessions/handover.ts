@@ -155,9 +155,16 @@ export class HandoffNotes {
     return { path, notes };
   }
 
-  /** Where the session's next note goes. A switch names it before the note is written, so the
-   *  transcript's line can point at it while the model is still writing. */
-  async nextPath(sessionId: string): Promise<string> {
+  /** Claim the session's next note before it is written, so the transcript's line can point at it
+   *  while the model is still writing. The file is there from the start, saying so, so the link is
+   *  never dead and the next switch never takes its number, even if the app quits mid-note. */
+  async reserve(session: Session): Promise<string> {
+    const path = await this.nextPath(session.id);
+    await writeFile(path, `# ${session.title}\n\nThe hand-off note for this switch is still being written.\n`, { flag: "wx" });
+    return path;
+  }
+
+  private async nextPath(sessionId: string): Promise<string> {
     const dir = join(handoffsRoot(this.d.home), sessionId);
     await mkdir(dir, { recursive: true });
     const n = (await readdir(dir)).filter((f) => /^handoff-\d+\.md$/.test(f)).length + 1;

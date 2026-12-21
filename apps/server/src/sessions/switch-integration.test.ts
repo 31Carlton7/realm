@@ -130,6 +130,8 @@ describe("sessions.switchAgent", () => {
     const path = join(handoffsRoot(home), session.id, "handoff-1.md");
     const events = (await c.call("sessions.events", { id: session.id, afterSeq: 0, limit: 500 })).result;
     expect(events.find((e: Any) => e.event.type === "handoff").event.payload.summaryPath).toBe(path);
+    // The line's link opens from the start, and says the note is on its way.
+    expect(readFileSync(path, "utf8")).toContain("still being written");
 
     const sent = c.call("sessions.send", { id: session.id, text: "next" });
     await new Promise((r) => setTimeout(r, 100));
