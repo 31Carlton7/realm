@@ -1,11 +1,18 @@
 import { AGENT_META, type AgentKind } from "@realm/contracts";
-import { Icon } from "@realm/ui";
-import glyphs from "../assets/onboarding/glyphs.svg?no-inline";
+import { Icon, type IconName } from "@realm/ui";
 
-export function OnboardingGlyph({ name, size = 16, className = "" }: { name: string; size?: number; className?: string }) {
-  return <svg className={`hi ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <use href={`${glyphs}#${name}`} />
-  </svg>;
+/* The onboarding mockup's glyph names, drawn by `Icon` as every other glyph in the app is. */
+const ICON_NAMES = {
+  Home09: "home-09", Cpu: "cpu", Cube: "cube", Sun03: "sun", SmartPhone01: "simulator", Tick02: "tick2",
+  BubbleChat: "chat", Folder01: "folder", Brain02: "brain02", ArrowDown01: "chevronDown", ArrowLeft01: "chevronLeft",
+  ArrowRight01: "chevronRight", ArrowUpRight01: "external", ArrowUp02: "arrowUp", Add01: "add", Book02: "book-02",
+  Plug01: "plug-01", Clock01: "clock", GitCompare: "diff", Gift: "gift", User: "user", LayoutLeft: "panelLeft",
+  Search01: "search", PencilEdit02: "edit", Download01: "settingsImport", Laptop: "laptop", Copy01: "copy",
+  SecurityCheck: "shieldCheck", Claude: "claudeStroke", ChatGpt: "chatGpt", GoogleGemini: "geminiStroke",
+} satisfies Record<string, IconName>;
+
+export function OnboardingGlyph({ name, size = 16, className = "" }: { name: keyof typeof ICON_NAMES; size?: number; className?: string }) {
+  return <Icon name={ICON_NAMES[name]} size={size} className={`hi ${className}`} />;
 }
 
 export function OnboardingAgentMark({ kind, size = 16 }: { kind: AgentKind; size?: number }) {

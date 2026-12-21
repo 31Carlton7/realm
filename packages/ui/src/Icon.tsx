@@ -73,6 +73,8 @@ import {
   DragDropVerticalIcon,
   // The App pane: a window with a pointer in it, an app Realm runs hidden and you can drive.
   CursorInWindowIcon,
+  // Onboarding: the memory a space keeps, and Gemini's mark on its agent card.
+  Brain02Icon, GoogleGeminiIcon,
 } from "#hugeicons";
 import {
   Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
@@ -302,6 +304,7 @@ export const icons = {
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
   settingsImport: Download01Icon, fingerprint: FingerPrintIcon, settingsArchived: ArchiveIcon,
   arrowUpDown: ArrowUpDownIcon, chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
+  brain02: Brain02Icon, geminiStroke: GoogleGeminiIcon,
 } as const;
 /* The Solid Standard glyph a space's tile holds (design.md, Icons): one entry per SPACE_ICONS name and
    the defaults, under the same names as `icons`. The names `icons` takes from 4.4.0 take their solid
