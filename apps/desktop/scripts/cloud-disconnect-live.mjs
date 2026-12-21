@@ -109,6 +109,13 @@ async function teardown() {
 const page = () => app.page;
 const evalIn = (expr) => page().eval(expr);
 const button = (scope, label) => `[...(${scope}).querySelectorAll('button')].find((b) => b.textContent.trim() === ${js(label)})`;
+/** Opens the ⋯ in `scope` (its first) and returns an expression for its menu's row named `label`. */
+const fromMenu = async (scope, label) => {
+  await evalIn(`(${scope}).querySelector('button[aria-label^="More for"]').click()`);
+  const item = `[...document.querySelectorAll('.menu [role=menuitem]')].find((m) => m.querySelector('.menu-label')?.textContent.trim() === ${js(label)})`;
+  await until(() => evalIn(`!!${item}`), 5_000, `${label} in the menu`);
+  return item;
+};
 const DIALOG = `document.querySelector('.sheet[role="dialog"]')`;
 
 async function setTheme(theme) {
@@ -194,11 +201,11 @@ try {
   await tab("devices");
   const keyRow = (p) => `document.querySelector('[data-setting="cloud-${p}-key"]')`;
   await until(() => evalIn(`!!${keyRow("gcp")} && !!${keyRow("blaxel")}`), 20_000, "both Keychain key rows");
-  check("Devices lists both Keychain keys, each with Disconnect", await evalIn(`!!${button(keyRow("gcp"), "Disconnect")} && !!${button(keyRow("blaxel"), "Disconnect")}`));
+  check("Devices lists both Keychain keys, each provider with Disconnect in its ⋯", await evalIn(`!!${keyRow("gcp")}.closest('ul').querySelector('button[aria-label^="More for"]') && !!${keyRow("blaxel")}.closest('ul').querySelector('button[aria-label^="More for"]')`));
   check("Devices shows no AWS row without REALM_AWS_HOSTS=1", await evalIn(`!document.querySelector('[aria-label="AWS"]')`));
   for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`devices-connected-${theme}`, DEVICES_BOX); }
 
-  await shootConfirm("devices-confirm", () => evalIn(`${button(keyRow("blaxel"), "Disconnect")}.click()`));
+  await shootConfirm("devices-confirm", async () => evalIn(`${await fromMenu(`${keyRow("blaxel")}.closest('ul')`, "Disconnect")}.click()`));
   check("nothing is deleted before the confirm", hasItem("realm-cloud-blaxel"));
   await evalIn(`${button(DIALOG, "Disconnect")}.click()`);
   await until(() => evalIn(`!${keyRow("blaxel")}`), 15_000, "the Blaxel key row gone");

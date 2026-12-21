@@ -284,14 +284,20 @@
 .engine-accounts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .engine-account { position: relative; display: flex; flex-direction: column; }
 .engine-account + .engine-account::before, .engine-accounts-add::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: var(--line); }
-.engine-account-row > .sf-btn, .engine-account-more { flex: none; }
+.engine-account-row > .sf-btn { flex: none; }
 .engine-account-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The email is the one thing of unbounded length here: it gives way first, the status never does. */
-.engine-account-cap { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.engine-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.engine-account-state { flex: none; display: inline-flex; align-items: center; gap: 4px; }
-.engine-account-email + .engine-account-state::before { content: "·"; margin-right: 2px; color: var(--ink-3); }
-.engine-account-state[data-tone="warning"] { color: var(--orange); }
+/* An account's caption, on this card and on Settings ▸ Devices ▸ Cloud machines: what it is, then its
+   state. The detail is the one thing of unbounded length here: it gives way first, the state never
+   does, unless it stands alone. */
+.account-more { flex: none; }
+.account-cap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.account-cap-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-state { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.account-state:only-child { flex: 0 1 auto; min-width: 0; }
+.account-state > svg { flex: none; }
+.account-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-cap-detail + .account-state::before { content: "·"; margin-right: 2px; color: var(--ink-3); }
+.account-state[data-tone="warning"] { color: var(--orange); }
 /* In place of the name, its text on the name's own left edge and exactly its line, so the row does not
    move and the ring clears the line under it. */
 .engine-account-rename { display: block; width: calc(100% + 8px); max-width: 240px; box-sizing: border-box; height: var(--h-xs); margin: 0 0 0 -8px; padding: 0 8px;
@@ -304,9 +310,10 @@
 .engine-account > .account-signin { margin: 0 10px 10px var(--engine-account-indent); }
 .engine-account-confirm, .engine-account > .account-signin { animation: rl-fade-in var(--dur-swap) var(--ease-out-strong); }
 .engine-accounts-add { position: relative; }
-.engine-accounts-add .lbl, .engine-accounts-add .sp-tile32 { color: var(--ink-2); }
 .engine-accounts-add:hover::before { opacity: 0; }
-.engine-accounts-add:disabled .lbl { color: var(--ink-3); }
+/* An add row: a plus tile and its words, quieter than the rows it adds to. */
+.account-add .lbl, .account-add .sp-tile32 { color: var(--ink-2); }
+.account-add:disabled .lbl { color: var(--ink-3); }
 
 /* ── Failover: what happens to a turn the agent could not finish ─────────────────────────────── */
 /* A section heading inside a settings tab. 13px rather than the 11px of a hint: this names a group
@@ -346,6 +353,18 @@
 .device-actions { flex: none; display: flex; gap: 8px; }
 /* The empty card's label is a sentence about nothing yet, so it takes the secondary ink (`.creds-empty`). */
 .device-empty .settings-row-name { color: var(--ink-2); font-weight: var(--t-weight-medium); }
+/* Cloud machines: the engine Accounts card's rows on the page's settings cards. Each row is a tile,
+   its name over one caption, the one button it needs and its ⋯. The CLI sign-in's own settings
+   (billing account, project, Realm's Keychain key) stand on its text column, with their rules. */
+.cloud-row { --cloud-indent: calc(16px + 32px + 12px); }
+.cloud-row > .settings-row-main { row-gap: 2px; }
+.cloud-row .settings-row-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cloud-row .account-cap { flex-basis: 100%; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.cloud-row > .sf-btn { flex: none; }
+.settings-row.cloud-sub-row { padding-left: var(--cloud-indent); }
+.settings-row + .settings-row.cloud-sub-row::before { left: var(--cloud-indent); }
+.settings-list > li.cloud-add-row { padding: 4px 6px; }
+.cloud-add-row > .account-add { min-height: 48px; }
 /* A link inside a page's note: the link ink at the label weight, underlined only under the pointer. */
 .settings-link { padding: 0; border: none; background: none; font: inherit; color: var(--accent-ink);
   font-weight: var(--t-weight-medium); text-underline-offset: 2px; }

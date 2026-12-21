@@ -184,7 +184,7 @@ try {
       if (theme === "dark") { await evalIn(`${button(DIALOG, "Cancel")}.click()`); await until(() => evalIn(`!${DIALOG}`), 5_000, "the sheet to close"); }
     }
     await evalIn(`${button(DIALOG, "Sign in in browser")}.click()`);
-    await until(() => evalIn(`${BLAXEL}.textContent.includes("Stored by Realm, signed in through the browser.")`), 20_000, "the stored Blaxel account");
+    await until(() => evalIn(`${BLAXEL}.textContent.includes("Signed in through the browser")`), 20_000, "the stored Blaxel account");
     const status = await api.call("cloud.accounts.add", { provider: "gcp", method: "browser", project: "stub-project" });
     const blaxelAccount = status.accounts.find((a) => a.provider === "blaxel");
     const gcpAccount = status.accounts.find((a) => a.provider === "gcp");
