@@ -27,7 +27,7 @@ export function EngineAccounts({ kind }: { kind: AccountKind }) {
       <ul className="engine-accounts-list">
         {accounts.map((a) => <AccountRow key={a.id} account={a} added={a.id === added} onSettled={() => setAdded(null)} />)}
       </ul>
-      <button type="button" className="sp-set engine-accounts-add" disabled={adding}
+      <button type="button" className="sp-set engine-accounts-add account-add" disabled={adding}
         onClick={() => run(async () => { setAdding(true); try { setAdded(await addAccount(kind)); } finally { setAdding(false); } })}>
         <span className="sp-tile32"><Icon name="add" size={16} /></span>
         <span className="txt"><span className="lbl">Add account</span></span>
@@ -72,10 +72,10 @@ function AccountRow({ account: a, added, onSettled }: { account: Account; added:
             <div className="lbl"><b className="engine-account-name" title={own ? "The CLI's own folder" : a.configDir ?? undefined}>{a.label}</b></div>
           )}
           {(a.email || state) && (
-            <div className="cap engine-account-cap">
-              {a.email && <span className="engine-account-email" title={a.email}>{a.email}</span>}
+            <div className="cap account-cap">
+              {a.email && <span className="account-cap-detail" title={a.email}>{a.email}</span>}
               {state && (
-                <span className="engine-account-state" data-tone={warn ? "warning" : undefined} title={failed ? signIn?.detail ?? undefined : undefined}>
+                <span className="account-state" data-tone={warn ? "warning" : undefined} title={failed ? signIn?.detail ?? undefined : undefined}>
                   {warn && <Icon name="alert" size={12} />}{state}
                 </span>
               )}
@@ -85,7 +85,7 @@ function AccountRow({ account: a, added, onSettled }: { account: Account; added:
         {(a.signedIn === false || failed) && !live && (
           <button type="button" className="sf-btn secondary sm" onClick={() => run(() => signInAccount(a.id))}>Sign in</button>
         )}
-        <button ref={menuBtn} type="button" className="icon-btn engine-account-more" aria-haspopup="menu" aria-expanded={menuOpen}
+        <button ref={menuBtn} type="button" className="icon-btn account-more" aria-haspopup="menu" aria-expanded={menuOpen}
           aria-label={`More for ${a.label}`} onClick={() => setMenuOpen((v) => !v)}>
           <Icon name="more" size={14} />
         </button>

@@ -76,6 +76,13 @@ async function teardown() {
 const page = () => app.page;
 const evalIn = (expr) => page().eval(expr);
 const button = (scope, label) => `[...(${scope}).querySelectorAll('button')].find((b) => b.textContent.trim() === ${js(label)})`;
+/** Opens the ⋯ in `scope` (its first) and returns an expression for its menu's row named `label`. */
+const fromMenu = async (scope, label) => {
+  await evalIn(`(${scope}).querySelector('button[aria-label^="More for"]').click()`);
+  const item = `[...document.querySelectorAll('.menu [role=menuitem]')].find((m) => m.querySelector('.menu-label')?.textContent.trim() === ${js(label)})`;
+  await until(() => evalIn(`!!${item}`), 5_000, `${label} in the menu`);
+  return item;
+};
 const DIALOG = `document.querySelector('.sheet[role="dialog"]')`;
 const GCP = `document.querySelector('[aria-label="Google Cloud"]')`;
 const MACHINES = `document.querySelector('[aria-label="Cloud machines"]')`;
@@ -154,7 +161,7 @@ try {
   await evalIn(`document.querySelector('input[name="settings-page-tab"][value="devices"]').click()`);
   await until(() => evalIn(`!!${GCP} && ${GCP}.textContent.includes("you@example.com") && ${MACHINES}?.textContent.includes("stub-agent-1")`), 20_000, "the gcloud account and its machine");
 
-  if (!(await evalIn(`!!${button(GCP, "Disconnect")}`))) {
+  if (!(await evalIn(`!!${GCP}.querySelector('button[aria-label="More for Google Cloud"]')`))) {
     console.log("No Disconnect on the gcloud account in this build: capturing it as the before.");
     await shootBoth("devices-main");
   } else {
@@ -163,7 +170,7 @@ try {
 
     for (const theme of ["dark", "light"]) {
       await setTheme(theme);
-      await evalIn(`${button(GCP, "Disconnect")}.click()`);
+      await evalIn(`${await fromMenu(GCP, "Disconnect")}.click()`);
       await until(() => evalIn(`!!${DIALOG}`), 5_000, "the confirm");
       await shoot(`devices-confirm-${theme}`, rect(DIALOG));
       if (theme === "dark") { await evalIn(`${button(DIALOG, "Cancel")}.click()`); await until(() => evalIn(`!${DIALOG}`), 5_000, "the confirm to close"); }
