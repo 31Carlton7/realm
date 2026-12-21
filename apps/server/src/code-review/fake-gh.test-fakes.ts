@@ -20,6 +20,8 @@ export type GhFixture = {
     steps?: Record<string, unknown>[]; required?: string[];
   }>;
   branches?: Record<string, string>;
+  /** Requests a branch has only once `pr create` has opened them. */
+  opens?: Record<string, string>;
   rateLimitReset?: number;
   refuseReview?: Record<string, unknown>;
   reviewId?: number;

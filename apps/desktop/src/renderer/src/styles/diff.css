@@ -22,6 +22,28 @@
 .diff-summary-meta > .diff-counts::before { content: none; }
 .diff-meta-branch { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-family: var(--font-mono); }
 .diff-meta-conflict { color: var(--orange); }
+/* The branch's pull request, one line under the Meta line. The summary takes the head's slack while
+   it holds one, so the row is laid out against the room there is rather than its own content. Its
+   yielding order: the phrase's clause after "·" drops whole first (it shrinks a hundred thousand
+   times faster than the title, and its words wrap onto a line it clips), then the title is cut. */
+.diff-summary[data-pr] { flex: 1 1 auto; }
+.pr-row { display: flex; align-items: center; gap: var(--sp-0-5); min-width: 0; margin-left: calc(-1 * var(--sp-1)); }
+.pr-row-open { flex: 1; display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; height: var(--h-sm); padding: 0 var(--sp-1);
+  font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-align: left; white-space: nowrap;
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); transition: background-color var(--dur-hover) var(--ease-out); }
+.pr-row-open:hover { background: var(--fill-2); }
+/* Merged is the done state, green; open, draft and closed are the quiet ink. Never GitHub's purple. */
+.pr-row-mark { flex: none; display: grid; place-items: center; color: var(--ink-2); }
+.pr-row-mark[data-state="merged"] { color: var(--green); }
+.pr-row-number { flex: none; font-variant-numeric: tabular-nums; }
+.pr-row-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.pr-row-checks { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: var(--sp-1); font-variant-numeric: tabular-nums; }
+.pr-row-tail { flex: 0 100000 auto; min-width: 0; display: flex; flex-wrap: wrap; height: var(--t-small-line); overflow: hidden; font-variant-numeric: tabular-nums; }
+.pr-row-tail::before { content: ""; }
+.pr-row-checks[data-tone="ok"] > :first-child { color: var(--green); }
+.pr-row-checks[data-tone="bad"] > :first-child { color: var(--red); }
+.pr-row-checks[data-tone="quiet"] { color: var(--ink-3); }
+.pr-row-more { flex: none; color: var(--ink-2); }
 /* A card per kind, the transcript's changed-files card (42-transcript-elements): its fill and the card
    rung, nothing round it. Its rows sit one gap in, on the rung that is concentric with it. */
 .diff-card { padding: var(--sp-1-5); background: var(--fill-1); border-radius: var(--r-lg); corner-shape: var(--corner-lg); }
