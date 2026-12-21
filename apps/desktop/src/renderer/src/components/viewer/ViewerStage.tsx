@@ -1,6 +1,6 @@
 import { Icon, type IconName } from "@realm/ui";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { basenameOf, isPlayablePath, mediaUrl } from "@realm/contracts";
+import { basenameOf, isNotebookPath, isPlayablePath, mediaUrl } from "@realm/contracts";
 import { MediaFrame } from "../../panes/session/media/MediaView";
 import { useMediaFile } from "../../panes/session/media/use-media";
 import { useApp, useAppStore } from "../../state/store";
@@ -8,6 +8,7 @@ import { type Mark, type MarkColour, type MarkTool, type Marking, type ViewerFil
 import { HIGHLIGHTER_ALPHA, MARK_COLOURS, MARK_TOOLS, addMark, arrowHead, boxOf, composeMarks, keepable, markWidth, pointsAttr, undoMark } from "./markup";
 import { EmptyState } from "../EmptyState";
 import { ViewerGuide, isGuidePath } from "./ViewerGuide";
+import { ViewerNotebook } from "../notebook/ViewerNotebook";
 import { ViewerText, textViewFor } from "./ViewerText";
 import { MAX_ZOOM, MIN_ZOOM, centred, clampOffset, clampZoom, fitScale, scaleOf, stepZoom, wheelFactor, zoomAt, zoomLabel, type Point, type Size, type Zoom } from "./zoom";
 
@@ -23,7 +24,8 @@ export function typingIn(target: EventTarget | null): boolean {
  *
  * In falling order of how much it says: a picture main confirms is on disk is that picture, which
  * zooms; a video or a sound is the transcript's own player; a page of HTML is rendered, as a study
- * guide in the documents pane is (`ViewerGuide.tsx`); a text file is the documents pane's own
+ * guide in the documents pane is (`ViewerGuide.tsx`); a notebook is read as a page of its cells
+ * (`ViewerNotebook.tsx`); a text file is the documents pane's own
  * view of it (`ViewerText.tsx`); anything else is macOS's render of it —
  * a PDF's first page, a document, a sheet — which zooms as a picture does; and a file macOS cannot
  * draw either is its name, said plainly, rather than an empty frame. `version` is the file's
@@ -67,6 +69,7 @@ export function ViewerStage({ file, gone, version, onBackdrop, onNatural }: {
   }
   const picture = <DocumentPicture path={file.path} name={name} version={version} onBackdrop={onBackdrop} />;
   if (isGuidePath(file.path)) return <ViewerGuide path={file.path} version={version} fallback={picture} />;
+  if (isNotebookPath(file.path)) return <ViewerNotebook path={file.path} version={version} onBackdrop={onBackdrop} fallback={picture} />;
   const text = textViewFor(file.path);
   if (text) return <ViewerText path={file.path} view={text} version={version} spaceId={spaceId} onWarn={warn} onBackdrop={onBackdrop} fallback={picture} />;
   return picture;

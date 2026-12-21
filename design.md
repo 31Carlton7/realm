@@ -2028,6 +2028,9 @@ state change.
   floats over selected text, and the file is written back after a pause through the same lost-update
   guard as the documents pane. The pane's fixed formatting bar is for a page that is written first;
   a reader's page shows no tools until there is a selection to act on.
+- A notebook is read as a page: cells in one column, code in the document's fenced panel with its run
+  count in the quiet ink beside it, outputs as content under it. An error is the status row with its
+  traceback folded; colour in an output comes from the terminal's authored sixteen.
 - In the prompter a file that has no picture is named — its mark, its name, its kind and size — and
   a picture stays the square it was, since there the picture says it is the right file.
 - A browser of files leads with what KIND of thing a file is, as tabs, because that is the first

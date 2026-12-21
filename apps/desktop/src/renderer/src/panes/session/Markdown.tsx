@@ -55,7 +55,7 @@ DOMPurify.addHook("afterSanitizeAttributes", (node) => {
 
 /* DOMPurify's own list of link schemes, and Realm's link to a session (`realm://session/<id>`) — the one
    a teammate writes into its report that is not the web's. Any other `realm:` link is still dropped. */
-const ALLOWED_URI = /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix):|realm:\/\/session\/|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
+export const ALLOWED_URI = /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix):|realm:\/\/session\/|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
 
 const NO_CITATIONS: readonly string[] = [];
 

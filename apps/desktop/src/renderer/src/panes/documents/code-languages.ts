@@ -44,6 +44,8 @@ const BY_EXTENSION: Record<string, CodeLanguage> = {
   ts: "typescript", mts: "typescript", cts: "typescript",
   tsx: "tsx",
   json: "json", jsonc: "json", json5: "json", webmanifest: "json",
+  // A notebook's Source view is its JSON.
+  ipynb: "json",
   // Claimed by the rich editor as `doc`; here so the overlap is visible, and for a future source view.
   md: "markdown", markdown: "markdown", mdx: "markdown",
   css: "css", scss: "css", less: "css", sass: "css",

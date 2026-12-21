@@ -50,6 +50,7 @@ on:
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
+          - notebook-viewer-live.mjs
           - notify-done-live.mjs
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
