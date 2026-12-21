@@ -288,12 +288,16 @@ export class AgentRunService {
     return attempt(await m.refresh());
   }
 
-  /** `place` for a caller that is not delegating: `session_open` names a model the way these tools do,
-   *  and keeps the caller's own harness and model when it names none — not the child rule's fallback,
-   *  which moves a harness that cannot take Realm's skills onto one that can. */
-  async placeModel(caller: Session, model: string | undefined): Promise<ModelResolution> {
-    if (model !== undefined) return this.place({ model }, caller);
-    return { ok: true, choice: { kind: caller.agentKind, model: caller.model, label: this.labelOf(caller.agentKind, caller.model) } };
+  /** `place` for a caller that is not delegating: `session_open` and `session_set_model` name a model
+   *  the way these tools do, and keep the caller's own harness and model when they name none — not the
+   *  child rule's fallback, which moves a harness that cannot take Realm's skills onto one that can.
+   *  `agentKind` holds the answer to that agent: a model name is resolved among its models only, and
+   *  with no model it is that agent's default (or the caller's model, when it is the caller's agent). */
+  async placeModel(caller: Session, model: string | undefined, agentKind?: AgentKind): Promise<ModelResolution> {
+    if (model !== undefined) return this.place({ model, ...(agentKind ? { agentKind } : {}) }, caller);
+    const kind = agentKind ?? caller.agentKind;
+    const id = kind === caller.agentKind ? caller.model : null;
+    return { ok: true, choice: { kind, model: id, label: this.labelOf(kind, id) } };
   }
 
   /** A model id's name, from the catalog when it is in it — the report should say "Claude Opus 5.5",
