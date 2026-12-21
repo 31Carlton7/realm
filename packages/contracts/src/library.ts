@@ -296,7 +296,7 @@ const TYPE_BY_EXT: Record<string, ArtifactType> = {
   csv: "data", tsv: "data", json: "data", yaml: "data", yml: "data", xlsx: "data", parquet: "data", sqlite: "data", db: "data",
   ts: "code", tsx: "code", js: "code", jsx: "code", py: "code", rb: "code", go: "code", rs: "code", java: "code",
   c: "code", h: "code", cpp: "code", hpp: "code", cs: "code", swift: "code", kt: "code", php: "code", sh: "code",
-  css: "code", scss: "code", html: "code", sql: "code", toml: "code", ini: "code", xml: "code",
+  css: "code", scss: "code", html: "code", sql: "code", toml: "code", ini: "code", xml: "code", ipynb: "code",
 };
 
 export const artifactTypeOf = (ext: string): ArtifactType => Object.hasOwn(TYPE_BY_EXT, ext) ? TYPE_BY_EXT[ext]! : "other";

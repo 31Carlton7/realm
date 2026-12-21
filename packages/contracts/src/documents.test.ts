@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, isPictureFile, refineDocumentKind, shouldSurfaceWrite, writtenPathOf } from "./documents";
+import { DOCUMENT_MAX_BYTES, NOTEBOOK_MAX_BYTES, documentExtension, documentKindFor, documentMaxBytes, documentStem, documentTemplate, freeFileName, isPictureFile, refineDocumentKind, shouldSurfaceWrite, writtenPathOf } from "./documents";
 
 describe("documentKindFor", () => {
   it("routes each extension to its editor", () => {
@@ -75,6 +75,24 @@ describe("documentKindFor", () => {
     }
   });
 
+});
+
+describe("notebooks", () => {
+  it("reads .ipynb as a notebook, which was the one extension it changes", () => {
+    expect(documentKindFor("analysis.ipynb")).toBe("notebook");
+    expect(documentKindFor("/w/Runs/A.IPYNB")).toBe("notebook");
+    // Its neighbours keep their answers: JSON is still code, and a near-miss is still unknown.
+    expect(documentKindFor("analysis.json")).toBe("code");
+    expect(documentKindFor("analysis.py")).toBe("code");
+    expect(documentKindFor("analysis.ipynb.bak")).toBe("unsupported");
+    expect(documentKindFor("ipynb")).toBe("unsupported");
+  });
+
+  it("holds a notebook to its own ceiling and every other file to the pane's", () => {
+    expect(documentMaxBytes("/w/a.ipynb")).toBe(NOTEBOOK_MAX_BYTES);
+    expect(documentMaxBytes("/w/a.md")).toBe(DOCUMENT_MAX_BYTES);
+    expect(documentMaxBytes("/w/a.json")).toBe(DOCUMENT_MAX_BYTES);
+  });
 });
 
 describe("refineDocumentKind", () => {

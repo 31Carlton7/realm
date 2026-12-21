@@ -30,6 +30,14 @@ describe("readDocument", () => {
     await expect(readDocument(p("big.md"))).rejects.toThrow(/document pane opens up to/);
   });
 
+  it("opens a notebook past the documents ceiling, and nothing else", async () => {
+    const body = `{"cells": [], "pad": "${"x".repeat(DOCUMENT_MAX_BYTES + 1)}"}`;
+    await writeFile(p("plots.ipynb"), body);
+    await writeFile(p("plots.md"), body);
+    await expect(readDocument(p("plots.ipynb"))).resolves.toEqual({ text: body, hash: hashText(body) });
+    await expect(readDocument(p("plots.md"))).rejects.toThrow(/document pane opens up to/);
+  });
+
   it("accepts a file exactly at the ceiling", async () => {
     await writeFile(p("edge.md"), "x".repeat(DOCUMENT_MAX_BYTES));
     await expect(readDocument(p("edge.md"))).resolves.toBeTruthy();

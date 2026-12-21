@@ -25,6 +25,9 @@ describe("card model", () => {
     expect(cardKindOf("/a/t.mp4")).toBe("vid");
     expect(kindLabel("/a/b.html", "html")).toBe("Web page");
     expect(kindLabel("/a/b.png", "img")).toBe("PNG");
+    expect(cardKindOf("/a/churn.ipynb")).toBe("code");
+    expect(cardKindOf("/a/churn.ipynb", "code")).toBe("code");
+    expect(kindLabel("/a/churn.ipynb", "code")).toBe("Jupyter notebook");
     expect(sizeLabel(538_000)).toBe("538 KB");
     expect(sizeLabel(1_700_000)).toBe("1.7 MB");
   });
