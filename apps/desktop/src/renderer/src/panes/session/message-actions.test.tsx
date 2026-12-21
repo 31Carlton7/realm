@@ -293,6 +293,13 @@ describe("copy and quote on every finished message", () => {
     expect(quoted.mock.calls).toEqual([["second ask"], ["The answer is **here**."], ["All done."]]);
   });
 
+  it("quotes a closing answer from its own row whole too", () => {
+    const quoted = vi.fn();
+    render(<Transcript sessionStatus="idle" onDecide={() => {}} onQuote={quoted} transcript={model(turns)} />);
+    fireEvent.click(document.querySelectorAll(".msg-assistant-row")[1]!.querySelector('[aria-label="Quote message"]')!);
+    expect(quoted.mock.calls).toEqual([["Done with `one`."]]);
+  });
+
   it("copies a message's source: the markdown of an answer, the words of the person's message", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
