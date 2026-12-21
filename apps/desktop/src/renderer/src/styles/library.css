@@ -275,24 +275,38 @@
 /* Narrow: the check buttons drop below the lede rather than squeezing it into a six-word gutter.
    Placed after the `flex: 1` above on purpose — a container query carries no extra specificity. */
 @container (max-width: 640px) { .engines-head .page-lede { flex-basis: 100%; } }
-/* An engine's accounts, one line each: the name, who it is, whether it is signed in,
-   and the row's own actions at its end. Lines rather than cards — they are rows of one card. */
-.engine-accounts { display: flex; flex-direction: column; gap: 2px; }
+/* An engine's accounts, as the settings group cards draw a row: a tile, the name over who it is and
+   whether it is signed in, then the row's one button (only when there is something to do) and its ⋯.
+   Add account is the card's last row, ruled off from the accounts like any other row. What opens
+   under a row (the remove confirm, a sign-in being followed) starts at the text column: the row's
+   padding, its 32px tile and the gap after it. */
+.engine-accounts { --engine-account-indent: calc(10px + 32px + 12px); display: flex; flex-direction: column; }
 .engine-accounts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.engine-account { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
-.engine-account + .engine-account { border-top: var(--hairline-w) solid var(--line); }
-.engine-account-row { display: flex; align-items: center; gap: 10px; min-height: 28px; min-width: 0; }
-.engine-account-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink); }
-.engine-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); color: var(--ink-2); }
-.engine-account-state { flex: none; font-size: var(--t-meta); color: var(--ink-2); }
+.engine-account { position: relative; display: flex; flex-direction: column; }
+.engine-account + .engine-account::before, .engine-accounts-add::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 1px; background: var(--line); }
+.engine-account-row > .sf-btn, .engine-account-more { flex: none; }
+.engine-account-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The email is the one thing of unbounded length here: it gives way first, the status never does. */
+.engine-account-cap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.engine-account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.engine-account-state { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.engine-account-email + .engine-account-state::before { content: "·"; margin-right: 2px; color: var(--ink-3); }
 .engine-account-state[data-tone="warning"] { color: var(--orange); }
-.engine-account-actions { margin-left: auto; flex: none; display: flex; gap: 2px; }
-.engine-account-rename { flex: 0 1 220px; min-width: 0; height: 28px; padding: 0 8px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  background: var(--fill-2); color: var(--ink); font: inherit; font-size: var(--t-body); outline: none; }
+/* In place of the name, its text on the name's own left edge and exactly its line, so the row does not
+   move and the ring clears the line under it. */
+.engine-account-rename { display: block; width: calc(100% + 8px); max-width: 240px; box-sizing: border-box; height: var(--h-xs); margin: 0 0 0 -8px; padding: 0 8px;
+  border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-2); color: var(--ink);
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); outline: none; }
 .engine-account-rename:focus { box-shadow: var(--ring-focus); }
-.engine-account-confirm { display: flex; align-items: center; gap: 10px; }
-.engine-account-confirm p { flex: 1; min-width: 0; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: pretty; }
-.engine-accounts-add { align-self: flex-start; margin-left: -7px; }
+.engine-account-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 10px 10px var(--engine-account-indent); }
+.engine-account-confirm p { flex: 1 1 240px; min-width: 0; margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-wrap: pretty; }
+.engine-account-confirm-actions { flex: none; display: flex; gap: 8px; margin-left: auto; }
+.engine-account > .account-signin { margin: 0 10px 10px var(--engine-account-indent); }
+.engine-account-confirm, .engine-account > .account-signin { animation: rl-fade-in var(--dur-swap) var(--ease-out-strong); }
+.engine-accounts-add { position: relative; }
+.engine-accounts-add .lbl, .engine-accounts-add .sp-tile32 { color: var(--ink-2); }
+.engine-accounts-add:hover::before { opacity: 0; }
+.engine-accounts-add:disabled .lbl { color: var(--ink-3); }
 
 /* ── Failover: what happens to a turn the agent could not finish ─────────────────────────────── */
 /* A section heading inside a settings tab. 13px rather than the 11px of a hint: this names a group

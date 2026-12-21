@@ -239,7 +239,7 @@ function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }
         {/* The logins it can run on, where its CLI keeps one per folder and is here to sign one in. */}
         {hasAccounts(kind) && p?.available && <>
           <div className="sp-sub">Accounts</div>
-          <div className="sp-card sp-pad sp-engine-card"><EngineAccounts kind={kind} /></div>
+          <div className="sp-card group"><EngineAccounts kind={kind} /></div>
         </>}
 
         <div className="sp-sub">Health</div>
