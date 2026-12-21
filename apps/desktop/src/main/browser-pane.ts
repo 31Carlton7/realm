@@ -450,10 +450,12 @@ window.say = (head, tail, max) => {
   const r = b.getBoundingClientRect();
   return [Math.ceil(r.width), Math.ceil(r.height)];
 };
+// The style is flushed before the change rather than waiting a frame: a view just shown again may
+// not be given one for a while, and a fade waiting on it left the bubble on screen at nothing.
 window.fade = (on) => {
   b.style.transition = on ? fadeIn : fadeOut;
-  if (on) requestAnimationFrame(() => requestAnimationFrame(() => b.toggleAttribute("data-open", true)));
-  else b.toggleAttribute("data-open", false);
+  void b.offsetWidth;
+  b.toggleAttribute("data-open", on);
 };
 </script></body></html>`;
 
