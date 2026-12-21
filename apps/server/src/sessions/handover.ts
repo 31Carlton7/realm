@@ -120,7 +120,7 @@ export class HandoffNotes {
 
   /** Write the note for a switch from `from` to `to` (models by name) — or, for a move, from one
    *  working directory to another — and say where it is. */
-  async write(session: Session, sides: { from: string; to: string }, how: "switched" | "moved" = "switched"): Promise<{ path: string; notes: string }> {
+  async write(session: Session, sides: { from: string; to: string }, how: "switched" | "moved" = "switched", at?: string): Promise<{ path: string; notes: string }> {
     const now = this.d.now?.() ?? Date.now();
     const events = this.d.events.listAfter(session.id, 0, 20_000);
     const facts = sessionFacts(events.map((e) => e.event));
@@ -150,12 +150,18 @@ export class HandoffNotes {
       ];
     }
     const notes = [`# ${session.title}`, ...sections].join("\n\n") + "\n";
-    const dir = join(handoffsRoot(this.d.home), session.id);
-    await mkdir(dir, { recursive: true });
-    const n = (await readdir(dir)).filter((f) => /^handoff-\d+\.md$/.test(f)).length + 1;
-    const path = join(dir, `handoff-${n}.md`);
+    const path = at ?? await this.nextPath(session.id);
     await writeFile(path, notes);
     return { path, notes };
+  }
+
+  /** Where the session's next note goes. A switch names it before the note is written, so the
+   *  transcript's line can point at it while the model is still writing. */
+  async nextPath(sessionId: string): Promise<string> {
+    const dir = join(handoffsRoot(this.d.home), sessionId);
+    await mkdir(dir, { recursive: true });
+    const n = (await readdir(dir)).filter((f) => /^handoff-\d+\.md$/.test(f)).length + 1;
+    return join(dir, `handoff-${n}.md`);
   }
 
   /** A deleted session's notes go with it: they describe a conversation nobody can open any more. */

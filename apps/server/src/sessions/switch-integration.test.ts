@@ -102,6 +102,47 @@ describe("sessions.switchAgent", () => {
     c.close();
   });
 
+  it("answers the picker before the hand-off note is written, and holds the next message for it", async () => {
+    // The note is a model call over the whole conversation, which took as long as it took while the
+    // picker said "Switching…". The switch is answered without it, and the new agent still starts on it.
+    const home = tempDir("realm-switch-");
+    if (!resolve(home).startsWith(resolve(tmpdir()))) throw new Error(`refusing to run against ${home}`);
+    const first = new RecordingFake({ script: [{ on: "go", emit: [{ kind: "text", text: "first answer" }] }] });
+    const second = new RecordingFake({ script: [{ on: "next", emit: [{ kind: "text", text: "second answer" }] }] });
+    // The generator runs only where Claude can answer, so the probe says it can.
+    const claude = Object.assign(new FakeAdapter({ script: [] }), {
+      kind: "claude", probe: async () => ({ kind: "claude", available: true, version: "x", loggedIn: true, reason: null }),
+    }) as Any;
+    let release!: (notes: string) => void;
+    const written = new Promise<string>((r) => { release = r; });
+    let asked = 0;
+    app = await createApp({ home, port: 0, adapters: { fake: first, codex: second, claude }, handoffGenerator: async () => { asked++; return written; } });
+    const c = await client(app.port);
+    const p = (await c.call("profiles.create", { name: "W" })).result;
+    const sp = (await c.call("spaces.create", { profileId: p.id, name: "S" })).result;
+    const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    await c.call("sessions.send", { id: session.id, text: "go" });
+    await idle(c, session.id);
+
+    const moved = (await c.call("sessions.switchAgent", { sessionId: session.id, agentKind: "codex", model: "gpt-5.6" })).result;
+    expect(moved).toMatchObject({ agentKind: "codex", model: "gpt-5.6" });
+    expect(asked).toBe(1); // asked, and still writing
+    const path = join(handoffsRoot(home), session.id, "handoff-1.md");
+    const events = (await c.call("sessions.events", { id: session.id, afterSeq: 0, limit: 500 })).result;
+    expect(events.find((e: Any) => e.event.type === "handoff").event.payload.summaryPath).toBe(path);
+
+    const sent = c.call("sessions.send", { id: session.id, text: "next" });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(second.starts).toHaveLength(0);
+    release("## The ask\n\nA WRITTEN NOTE");
+    await sent;
+    await waitFor(() => second.starts.length === 1);
+    expect(second.starts[0]!.systemContext).toContain("A WRITTEN NOTE");
+    expect(second.starts[0]!.systemContext).toContain(`saved at ${path}`);
+    expect(readFileSync(path, "utf8")).toContain("A WRITTEN NOTE");
+    c.close();
+  });
+
   it("refuses while a turn is live, and says why", async () => {
     const { c, session } = await setup("default");
     await c.call("sessions.send", { id: session.id, text: "wait" });

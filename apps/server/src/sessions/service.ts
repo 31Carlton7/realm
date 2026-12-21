@@ -352,7 +352,10 @@ export class SessionService {
     /** What a switch hands the incoming agent (`sessions/handover.ts`): the hand-off note, written on
      *  the frontier model and saved under Realm's home. Optional — without it a switch still happens,
      *  carrying the conversation verbatim, and writes no file. */
-    handoffNotes?: { write(session: Session, sides: { from: string; to: string }, how?: "switched" | "moved"): Promise<{ path: string; notes: string }> };
+    handoffNotes?: {
+      write(session: Session, sides: { from: string; to: string }, how?: "switched" | "moved", at?: string): Promise<{ path: string; notes: string }>;
+      nextPath(sessionId: string): Promise<string>;
+    };
     /** The accounts an agent runs on (`accounts/service.ts`): the folder variable a session's engine
      *  starts under, and carrying a conversation between two accounts' folders. Optional — without it
      *  every session runs on its CLI's own folder. */
@@ -1691,12 +1694,18 @@ export class SessionService {
       return this.get(id);
     }
     this.refuseMidTurn(s, "switch");
-    await this.whileSwitching(id, (async () => {
+    let noted: Promise<void> = Promise.resolve();
+    const moved = (async () => {
       const probes = await this.probe();
       const sides = { from: modelNameOf(s.agentKind, s.model, probes), to: modelNameOf(o.agentKind, o.model ?? null, probes) };
       // Accounts are an agent's own, so the new one starts on its CLI's own folder.
-      await this.switchOver(s, { agentKind: o.agentKind, model: o.model ?? null, effort: o.effort ?? null, accountId: null }, sides);
-    })());
+      ({ noted } = await this.switchOver(s, { agentKind: o.agentKind, model: o.model ?? null, effort: o.effort ?? null, accountId: null }, sides));
+    })();
+    // The picker is answered once the agent has moved, not once the note is written: the note is a
+    // model call over the whole conversation, which held the picker for as long as it took. The hold
+    // stays until the note is in the context, so a message sent meanwhile waits for it (`send`).
+    void this.whileSwitching(id, moved.then(() => noted)).catch(() => {});
+    await moved;
     return this.get(id);
   }
 
@@ -1723,7 +1732,7 @@ export class SessionService {
         return;
       }
       const from = accounts.accountFor(s.agentKind, s.accountId ?? defaultAccountId(s.agentKind as AccountKind))?.label ?? AGENT_META[s.agentKind].label;
-      await this.switchOver(s, { agentKind: s.agentKind, model: s.model, effort: s.effort, accountId }, { from, to: to.label });
+      await (await this.switchOver(s, { agentKind: s.agentKind, model: s.model, effort: s.effort, accountId }, { from, to: to.label })).noted;
     };
     await this.whileSwitching(id, carried());
     return this.get(id);
@@ -1743,20 +1752,40 @@ export class SessionService {
     try { await work; } finally { this.switching.delete(id); }
   }
 
-  private async switchOver(s: Session, o: { agentKind: AgentKind; model: string | null; effort: string | null; accountId: string | null }, sides: { from: string; to: string }): Promise<void> {
+  /**
+   * Move the session to the other agent now, and answer with the hand-off note still being written.
+   *
+   * The note is started beside the old engine's stop rather than ahead of everything, and until it
+   * lands the context holds the conversation verbatim — the same fallback a failed note leaves — so
+   * an engine started in between never starts with nothing. `noted` puts the note in the context
+   * once it is written; whoever awaits it decides what waits on the note.
+   */
+  private async switchOver(s: Session, o: { agentKind: AgentKind; model: string | null; effort: string | null; accountId: string | null }, sides: { from: string; to: string }): Promise<{ noted: Promise<void> }> {
     this.refuseDuringDesign(s.id);
-    const written = (await this.d.handoffNotes?.write(s, sides)) ?? null;
+    const notes = this.d.handoffNotes;
+    const path = notes ? await notes.nextPath(s.id).catch(() => null) : null;
+    // The old engine is idle (`refuseMidTurn`), so the log the note reads is already complete.
+    const writing = notes && path ? notes.write(s, sides, "switched", path).catch((e: unknown) => {
+      console.error(`[switch] hand-off note for ${s.id} failed: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }) : null;
+    let turns: { role: "user" | "assistant"; text: string }[] = [];
     // Torn down the way an idle engine is (`reap`): the session is as idle as it was, and an engine
     // leaving is not news a reader needs beside the line that says why.
-    await handOver({ sessions: this.d.sessions, settings: this.d.settings, stop: (id) => this.reap(id), emit: (id, ev) => this.onEvent(id, ev) }, s, {
+    const moved = await handOver({ sessions: this.d.sessions, settings: this.d.settings, stop: (id) => this.reap(id), emit: (id, ev) => this.onEvent(id, ev) }, s, {
       to: o.agentKind, model: o.model, effort: o.effort, accountId: o.accountId,
       permissionMode: modeAfterSwitch(o.agentKind, s.permissionMode, resolveDefaultPermissionMode(o.agentKind, this.d.settings.get(DEFAULT_PERMISSION_MODE_KEY))),
-      context: () => buildHandoffContext({
-        from: s.agentKind, turns: this.d.events.transcript(s.id, Date.now()),
-        ...(written ? { switched: { notes: written.notes, path: written.path } } : {}),
-      }),
-      event: { from: s.agentKind, to: o.agentKind, reason: "switch", note: switchNote(sides.from, sides.to), attempt: 0, ...(written ? { summaryPath: written.path } : {}) },
+      context: () => buildHandoffContext({ from: s.agentKind, turns: turns = this.d.events.transcript(s.id, Date.now()) }),
+      event: { from: s.agentKind, to: o.agentKind, reason: "switch", note: switchNote(sides.from, sides.to), attempt: 0, ...(path ? { summaryPath: path } : {}) },
     });
+    const noted = (async () => {
+      const written = await writing;
+      // Re-read on every start (`extraSystemContext`), so an engine started on the verbatim one
+      // takes the note at its next.
+      if (!moved || !written) return;
+      this.d.settings.set(handoffContextKey(s.id), buildHandoffContext({ from: s.agentKind, turns, switched: { notes: written.notes, path: written.path } }));
+    })();
+    return { noted };
   }
 
   /**
