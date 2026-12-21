@@ -3438,12 +3438,26 @@ describe("a side pane's tab strip", () => {
     expect(bodiesFor(".pane-tab:not([data-active]) .pane-tab-close").join(" ")).toContain("right: 6px");
   });
 
-  it("sizes tabs by their labels, yielding the title ahead of the glyph and close", () => {
-    const shrink = (sel: string) => Number(/flex: \d+ (\d+) /.exec(bodiesFor(sel).join(" "))?.[1]);
-    expect(shrink(".pane-strip ~ .panel-meta")).toBeGreaterThan(shrink(".pane-tab") * 100);
+  it("keeps every tab at its label's width up to one cap, in both strips, and scrolls rather than squeezing", () => {
+    /* The owner, 12-21: a computer tab squeezed to "C…" and a Documents tab to "Docu…" while a long
+       GitHub title kept its width. THE MUTANTS: the old `flex: 0 1 auto; min-width: 50px` squeeze, a
+       cap of each strip's own, or the scroller left unable to scroll. */
     const tab = bodiesFor(".pane-tab").join(" ");
     expect(tab).not.toMatch(/(?:^|;)\s*width:/);
-    expect(tab).toContain("min-width: 50px; max-width: 220px");
+    expect(tab).not.toMatch(/min-width:/);
+    expect(tab).toMatch(/(?:^|;)\s*flex: none/);
+    expect(tab).toContain("max-width: var(--tab-w-max)");
+    const doc = bodiesFor(".documents-tab").join(" ");
+    expect(doc).toMatch(/(?:^|;)\s*flex: none/);
+    expect(doc).toContain("max-width: var(--tab-w-max)");
+    expect(tokensCss).toMatch(/--tab-w-max: \d+px/);
+    for (const scroller of [".pane-tabs", ".documents-tabs-scroll"]) {
+      const body = bodiesFor(scroller).join(" ");
+      expect(body, scroller).toContain("overflow-x: auto");
+      expect(body, scroller).toContain("min-width: 0");
+    }
+    // The strip's status yields before any tab does.
+    expect(bodiesFor(".pane-strip ~ .panel-meta").join(" ")).toContain("flex: 0 1000 auto");
     expect(bodiesFor(".pane-tab-label").join(" ")).toContain("flex: 1; min-width: 0");
     expect(bodiesFor(".pane-tab-label > svg").join(" ")).toContain("flex: none");
     expect(bodiesFor(".pane-tab .pane-tab-close").join(" ")).toContain("position: relative");

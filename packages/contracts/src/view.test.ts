@@ -179,6 +179,21 @@ describe("normalizeView — tabs merge and part by owner", () => {
     expectCanonical(v);
   });
 
+  it("keeps a pin while its tab is open, off screen with its session included, and drops it when the tab closes", () => {
+    // THE MUTANTS: the pin dropped while its session is off screen (a pin lost to a session switch),
+    // or kept after its tab closed (a tab opened again later arriving pinned).
+    const both = normalizeView(view(split("R", "row", [ab(), panelLeaf([["a1", "A"], ["b1", "B"]], "b1")]), { pinnedTabs: ["a1"] }));
+    expect(both.pinnedTabs).toEqual(["a1"]);
+    const gone = normalizeView({ ...both, layout: showInView(both.layout, "L-A", "C") });
+    expect(gone.pinnedTabs).toEqual(["a1"]);
+    const back = normalizeView({ ...gone, layout: showInView(gone.layout, "L-A", "A") });
+    expect(back.pinnedTabs).toEqual(["a1"]);
+    const closed = normalizeView({ ...back, layout: closeItem(back.layout, "a1") });
+    expect(closed.pinnedTabs).toBeUndefined();
+    expect(pruneView(back, new Set(["A", "B", "b1"])).pinnedTabs).toBeUndefined();
+    expect(parseStoredView({ v: 1, layout: back.layout, zoomedLeafId: null, sidePanes: {}, focusedItemId: null, pinnedTabs: ["a1"] })?.pinnedTabs).toEqual(["a1"]);
+  });
+
   it("a session leaving the screen takes its run with it, and brings it back when it returns", () => {
     // THE MUTANT: drop the run instead of remembering it. Showing another session in A's place would
     // lose the browser A's agent was driving, and A would come back with nothing beside it.

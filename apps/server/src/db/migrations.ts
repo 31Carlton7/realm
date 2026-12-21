@@ -67,6 +67,9 @@ const sessionPlanSeqBackfill = `
 /** An incognito browser tab (3.1, `BrowserSchema.incognito`). */
 const browsersIncognitoMigration = "ALTER TABLE browsers ADD COLUMN incognito INTEGER NOT NULL DEFAULT 0;";
 
+/** The Documents strip's pinned tabs (3.1, `DocumentWorkspaceSchema.pinnedPaths`), beside the tabs. */
+const documentsPinnedMigration = "ALTER TABLE document_workspaces ADD COLUMN pinned_paths_json TEXT NOT NULL DEFAULT '[]';";
+
 export const migrations: string[] = [
   // v1
   `
@@ -1520,6 +1523,7 @@ export const migrations: string[] = [
   sessionPlanSeqMigration,
   sessionPlanSeqBackfill,
   browsersIncognitoMigration,
+  documentsPinnedMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1530,6 +1534,7 @@ export const migrationAdds = new Map<string, [string, string]>([
   [cloudHostAccountIdMigration, ["cloud_hosts", "account_id"]],
   [sessionPlanSeqMigration, ["sessions", "plan_seq"]],
   [browsersIncognitoMigration, ["browsers", "incognito"]],
+  [documentsPinnedMigration, ["document_workspaces", "pinned_paths_json"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1545,4 +1550,5 @@ export const migrationReads = new Map<string, [string, string][]>([
   [sessionPlanSeqMigration, [["sessions", "id"]]],
   [sessionPlanSeqBackfill, [["sessions", "plan_seq"], ["session_events", "payload_json"], ["event_tool_names", "tool"]]],
   [browsersIncognitoMigration, [["browsers", "id"]]],
+  [documentsPinnedMigration, [["document_workspaces", "id"]]],
 ]);

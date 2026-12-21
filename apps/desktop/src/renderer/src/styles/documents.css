@@ -25,17 +25,21 @@
    a hairline between chrome and more chrome is the one design.md refuses. The tabs' own pills say
    where they end. No ground of its own, so it is the session's ground at every slider value; over a
    wallpaper it takes the canvas, as the page under it does (main.css, the page wall's rules). */
-.documents-tabs {
-  display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 10px; overflow-x: auto;
-  flex: 0 0 auto; overflow-y: hidden; scrollbar-width: none;
-}
-.documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; height: var(--btn-h); max-width: 220px; padding: 0 6px 0 10px;
+.documents-tabs { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 10px; flex: 0 0 auto; }
+/* The Library and the pinned files stand before a hairline and stay put; the rest scroll after it,
+   and New stays put at the end. */
+.documents-tabs-anchored { display: flex; align-items: center; gap: 4px; flex: none; }
+.documents-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
+.documents-tabs-scroll { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none; height: var(--btn-h); max-width: var(--tab-w-max); padding: 0 6px 0 10px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   --fill: transparent; background: var(--fill);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .documents-tab { color: var(--ink-2); }
 .documents-tab:hover { --fill: var(--fill-2); }
 .documents-tab[data-active] { --fill: var(--tab-on); box-shadow: var(--shadow-tab); color: var(--ink); }
+.documents-tab[data-pinned] { max-width: var(--tab-w-pinned); }
 .documents-tab-label {
   display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
@@ -157,11 +161,11 @@ span.documents-name:hover { background: none; }
 .documents-picker-list button > .file-mark { color: var(--ink-3); }
 .documents-picker-list button:hover:not(:disabled) { background: var(--fill-2); }
 .documents-picker-list button:disabled { opacity: .4; cursor: default; }
-/* The home's tab: a glyph alone, so its label is padded evenly rather than for a word and a close. */
-.documents-home-tab:not([data-active]) { width: var(--h-sm); padding: 0; justify-content: center; }
-/* Resting, the Library is the approved ghost icon button (tokens.css .btn.icon.sm.ghost): 16px glyph, ink-2. */
-.documents-home-tab:not([data-active]), .documents-home-tab:not([data-active]) .documents-tab-label { gap: 6px; font-weight: var(--t-weight-medium); color: var(--ink-2); }
+/* The home's tab: a glyph alone in every state, padded evenly. Resting, it is the approved ghost icon
+   button (tokens.css .btn.icon.sm.ghost): 16px glyph, ink-2; chosen, the chosen file's flat fill. */
+.documents-home-tab { width: var(--h-sm); padding: 0; justify-content: center; }
 .documents-home-tab:not([data-active]) .documents-tab-label > svg { color: var(--ink-2); }
+.documents-home-tab[data-active] .documents-tab-label > svg { color: var(--ink); }
 
 /* ── The documents pane's library (DocumentsHome.tsx) ───────────────────────
    The Library's own item, in the pane: the bar (name, count, view, New), then the Library's search

@@ -270,7 +270,7 @@ export type Api = TeammatesApi & {
   /** Plan 17 W1. `environmentId` omitted roots the workspace at the space's primary checkout. */
   createDocuments(spaceId: string, environmentId?: string): Promise<{ documentsId: string; itemId: string }>;
   getDocuments(documentsId: string): Promise<DocumentWorkspace>;
-  setDocumentTabs(documentsId: string, openPaths: string[], activePath: string | null): Promise<DocumentWorkspace>;
+  setDocumentTabs(documentsId: string, openPaths: string[], activePath: string | null, pinnedPaths?: string[]): Promise<DocumentWorkspace>;
   detachDocuments(documentsId: string): Promise<void>;
   listDocumentEntries(documentsId: string, dir: string): Promise<DocumentEntry[]>;
   readDocument(documentsId: string, path: string): Promise<{ text: string; hash: string }>;
@@ -2309,6 +2309,8 @@ export type AppState = TeammatesSlice & {
   /** A tab moved within its strip (drag to reorder) — handed to `owner` when it was dropped into
    *  another session's run. */
   moveTab(leafId: string, itemId: string, index: number, owner?: string): Promise<void>;
+  /** A side panel tab pinned (drawn first, kept still while the rest scroll) or unpinned. */
+  pinTab(itemId: string, pinned: boolean): Promise<void>;
   /**
    * A new, blank browser tab in a side pane, with the keyboard: `leafId`'s strip when it names one,
    * else the strip the focused pane is in or serves — made beside the focused session when it has
@@ -3024,7 +3026,7 @@ export type AppState = TeammatesSlice & {
   /** Thin pass-throughs to the document RPCs. Panes never hold `api` themselves (it is the store's
    *  test seam), so every server call a document pane makes arrives here. */
   getDocuments(documentsId: string): Promise<DocumentWorkspace>;
-  setDocumentTabs(documentsId: string, openPaths: string[], activePath: string | null): Promise<DocumentWorkspace>;
+  setDocumentTabs(documentsId: string, openPaths: string[], activePath: string | null, pinnedPaths?: string[]): Promise<DocumentWorkspace>;
   detachDocuments(documentsId: string): Promise<void>;
   listDocumentEntries(documentsId: string, dir: string): Promise<DocumentEntry[]>;
   readDocument(documentsId: string, path: string): Promise<{ text: string; hash: string }>;
@@ -3981,7 +3983,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       const stored: StoredView = { v: 1, layout: kept.layout, zoomedLeafId: kept.zoomedLeafId, sidePanes: kept.sidePanes,
         focusedItemId: peek && focusedItem === peek.item.id ? peek.owner : focusedItem,
         focusedLeafId: focusedLeaf && findLeaf(kept.layout, focusedLeaf) ? focusedLeaf : null,
-        ...(kept.panelShare !== undefined ? { panelShare: kept.panelShare } : {}) };
+        ...(kept.panelShare !== undefined ? { panelShare: kept.panelShare } : {}),
+        ...(kept.pinnedTabs ? { pinnedTabs: kept.pinnedTabs } : {}) };
       await api.setSetting(windowViewKey(pid), stored);
     };
     const schedulePersist = () => {
@@ -4609,7 +4612,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const viewNow = (): WindowView => {
       const v = get().view;
       return { layout: get().layout ?? v?.layout ?? emptyLayout(), zoomedLeafId: v?.zoomedLeafId ?? null, sidePanes: v?.sidePanes ?? {},
-        ...(v?.panelShare !== undefined ? { panelShare: v.panelShare } : {}) };
+        ...(v?.panelShare !== undefined ? { panelShare: v.panelShare } : {}), ...(v?.pinnedTabs ? { pinnedTabs: v.pinnedTabs } : {}) };
     };
     /** A new layout for the view, everything else about it kept. */
     const writeLayout = (layout: Layout, extra: Partial<AppState> = {}): Partial<AppState> => writeView({ ...viewNow(), layout }, extra);
@@ -5166,7 +5169,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       let focusLeaf: string | null = null;
       if (stored) {
         view = { layout: stored.layout, zoomedLeafId: stored.zoomedLeafId, sidePanes: stored.sidePanes,
-          ...(stored.panelShare !== undefined ? { panelShare: stored.panelShare } : {}) };
+          ...(stored.panelShare !== undefined ? { panelShare: stored.panelShare } : {}),
+          ...(stored.pinnedTabs ? { pinnedTabs: stored.pinnedTabs } : {}) };
         focusItem = stored.focusedItemId;
         focusLeaf = stored.focusedLeafId ?? null;
       } else {
@@ -6371,6 +6375,13 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const layout = get().layout; if (!layout) return;
         const next = layoutMoveTab(layout, leafId, itemId, index, owner);
         set(writeLayout(next));
+        await persist();
+      },
+      async pinTab(itemId, pinned) {
+        const view = viewNow();
+        const was = view.pinnedTabs ?? [];
+        if (was.includes(itemId) === pinned) return;
+        set(writeView({ ...view, pinnedTabs: pinned ? [...was, itemId] : was.filter((t) => t !== itemId) }));
         await persist();
       },
       async newTab(leafId = null, opts = {}) {
@@ -8848,7 +8859,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         return r;
       },
       getDocuments: (documentsId) => api.getDocuments(documentsId),
-      setDocumentTabs: (documentsId, openPaths, activePath) => api.setDocumentTabs(documentsId, openPaths, activePath),
+      setDocumentTabs: (documentsId, openPaths, activePath, pinnedPaths) => api.setDocumentTabs(documentsId, openPaths, activePath, pinnedPaths),
       detachDocuments: (documentsId) => api.detachDocuments(documentsId),
       listDocumentEntries: (documentsId, dir) => api.listDocumentEntries(documentsId, dir),
       readDocument: (documentsId, path) => api.readDocument(documentsId, path),

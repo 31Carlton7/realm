@@ -1082,7 +1082,7 @@ export function registerMethods(d: Deps): void {
   // one with its ordinary Write/Edit tools and have the open pane show it.
   reg("documents.create", (p) => d.documents.open(p));
   reg("documents.get", (p) => d.documents.get(p.documentsId));
-  reg("documents.setTabs", (p) => d.documents.setTabs(p.documentsId, p.openPaths, p.activePath));
+  reg("documents.setTabs", (p) => d.documents.setTabs(p.documentsId, p.openPaths, p.activePath, p.pinnedPaths));
   reg("documents.close", (p) => { d.documents.close(p.documentsId); return { ok: true as const }; });
   reg("documents.detach", (p) => { d.documents.detach(p.documentsId); return { ok: true as const }; });
   reg("documents.list", async (p) => ({ entries: await d.documents.list(p.documentsId, p.dir) }));

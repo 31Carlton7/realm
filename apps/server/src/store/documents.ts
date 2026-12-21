@@ -4,7 +4,7 @@ import { now } from "./rows";
 
 type Row = {
   id: string; space_id: string; environment_id: string;
-  open_paths_json: string; active_path: string | null;
+  open_paths_json: string; active_path: string | null; pinned_paths_json: string;
   created_at: number; updated_at: number;
 };
 
@@ -19,7 +19,7 @@ function parsePaths(json: string): string[] {
 
 const toWorkspace = (r: Row): DocumentWorkspace => ({
   id: r.id, spaceId: r.space_id, environmentId: r.environment_id,
-  openPaths: parsePaths(r.open_paths_json), activePath: r.active_path,
+  openPaths: parsePaths(r.open_paths_json), activePath: r.active_path, pinnedPaths: parsePaths(r.pinned_paths_json),
   createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
@@ -30,7 +30,7 @@ export class DocumentsStore {
     const t = now();
     this.db.prepare("INSERT INTO document_workspaces (id, space_id, environment_id, open_paths_json, active_path, created_at, updated_at) VALUES (?, ?, ?, '[]', NULL, ?, ?)")
       .run(input.id, input.spaceId, input.environmentId, t, t);
-    return { ...input, openPaths: [], activePath: null, createdAt: t, updatedAt: t };
+    return { ...input, openPaths: [], activePath: null, pinnedPaths: [], createdAt: t, updatedAt: t };
   }
 
   get(id: string): DocumentWorkspace | null {
@@ -47,14 +47,16 @@ export class DocumentsStore {
   /**
    * Replace the tab strip. `activePath` is CORRECTED to a member of `openPaths` (or null) rather than
    * stored as given — a client racing its own tab close would otherwise strand the pane on a tab that
-   * no longer exists, which renders as an empty editor with no way back.
+   * no longer exists, which renders as an empty editor with no way back. A pin goes with its tab;
+   * `pinnedPaths` absent keeps the pins there are.
    */
-  setTabs(id: string, openPaths: string[], activePath: string | null): DocumentWorkspace | null {
+  setTabs(id: string, openPaths: string[], activePath: string | null, pinnedPaths?: string[]): DocumentWorkspace | null {
     const cur = this.get(id); if (!cur) return null;
     const paths = [...new Set(openPaths)];
     const active = activePath !== null && paths.includes(activePath) ? activePath : (paths[0] ?? null);
-    this.db.prepare("UPDATE document_workspaces SET open_paths_json = ?, active_path = ?, updated_at = ? WHERE id = ?")
-      .run(JSON.stringify(paths), active, now(), id);
+    const pinned = [...new Set(pinnedPaths ?? cur.pinnedPaths ?? [])].filter((p) => paths.includes(p));
+    this.db.prepare("UPDATE document_workspaces SET open_paths_json = ?, active_path = ?, pinned_paths_json = ?, updated_at = ? WHERE id = ?")
+      .run(JSON.stringify(paths), active, JSON.stringify(pinned), now(), id);
     return this.get(id);
   }
 

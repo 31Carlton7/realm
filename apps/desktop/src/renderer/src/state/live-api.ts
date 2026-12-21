@@ -65,7 +65,7 @@ export const liveApi = (): Api => ({
   goalClear: async (sessionId) => { await rpc().call("goals.clear", { sessionId }); },
   createDocuments: (spaceId, environmentId) => rpc().call("documents.create", environmentId ? { spaceId, environmentId } : { spaceId }),
   getDocuments: (documentsId) => rpc().call("documents.get", { documentsId }),
-  setDocumentTabs: (documentsId, openPaths, activePath) => rpc().call("documents.setTabs", { documentsId, openPaths, activePath }),
+  setDocumentTabs: (documentsId, openPaths, activePath, pinnedPaths) => rpc().call("documents.setTabs", { documentsId, openPaths, activePath, ...(pinnedPaths ? { pinnedPaths } : {}) }),
   detachDocuments: async (documentsId) => { await rpc().call("documents.detach", { documentsId }); },
   listDocumentEntries: async (documentsId, dir) => (await rpc().call("documents.list", { documentsId, dir })).entries,
   readDocument: (documentsId, path) => rpc().call("documents.read", { documentsId, path }),

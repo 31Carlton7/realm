@@ -52,6 +52,9 @@ export type WindowView = {
   /** The side panel's width as a share of the main area — the space right of the sidebar. Absent is
    *  the default, half (`PANEL_SHARE`). */
   panelShare?: number;
+  /** The side panel's pinned tabs, in pin order: drawn first and kept still while the rest scroll. A
+   *  pin rides with its tab, off screen with its session and back with it; absent is none. */
+  pinnedTabs?: string[];
 };
 
 /** Where a pane opened beside another goes: an edge of the pane it was dropped on. */
@@ -246,7 +249,11 @@ export function normalizeView(view: WindowView, opts: NormalizeOptions = {}): Wi
     layout = { type: "split", id: had?.id ?? newId(), dir: "row", sizes: [100 - share, share], children: [main, panel] };
   }
   const zoomedLeafId = view.zoomedLeafId && findLeaf(layout, view.zoomedLeafId) ? view.zoomedLeafId : null;
-  const next: WindowView = { layout, zoomedLeafId, sidePanes, ...(view.panelShare !== undefined ? { panelShare: view.panelShare } : {}) };
+  // A pin lasts as long as its tab is open, in the strip or held with its session.
+  const open = new Set([...ids, ...Object.values(sidePanes).flatMap((sp) => sp.tabs)]);
+  const pinnedTabs = view.pinnedTabs?.filter((t) => open.has(t)) ?? [];
+  const next: WindowView = { layout, zoomedLeafId, sidePanes, ...(view.panelShare !== undefined ? { panelShare: view.panelShare } : {}),
+    ...(pinnedTabs.length > 0 ? { pinnedTabs } : {}) };
   return sameJson(next, view) ? view : next;
 }
 
@@ -383,7 +390,9 @@ export function pruneView(view: WindowView, live: ReadonlySet<string>, exists: R
     const tabs = sp.tabs.filter((t) => live.has(t));
     if (tabs.length > 0) sidePanes[owner] = { tabs, itemId: tabs.includes(sp.itemId) ? sp.itemId : tabs[0]! };
   }
-  const next = { ...shaped, sidePanes };
+  const { pinnedTabs: pinned, ...rest } = shaped;
+  const pinnedTabs = pinned?.filter((t) => live.has(t)) ?? [];
+  const next: WindowView = { ...rest, sidePanes, ...(pinnedTabs.length > 0 ? { pinnedTabs } : {}) };
   return sameJson(next, view) ? view : next;
 }
 
@@ -417,6 +426,8 @@ export const StoredViewSchema = z.object({
   focusedLeafId: z.string().nullable().optional(),
   /** Absent in a view stored before the panel had a width of its own. */
   panelShare: z.number().optional(),
+  /** Absent in a view stored before tabs could be pinned, or with none pinned. */
+  pinnedTabs: z.array(z.string()).optional(),
 });
 export type StoredView = z.infer<typeof StoredViewSchema>;
 
