@@ -25,13 +25,18 @@ describe("SpacePage · General", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change icon…" }));
     fireEvent.click(screen.getByRole("radio", { name: "Icon cap" }));
     await waitFor(() => expect(store.getState().activeSpace()?.icon).toBe("cap"));
-    fireEvent.click(screen.getByRole("radio", { name: "Color #3ddc97" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Colour #3ddc97" }));
     await waitFor(() => expect(store.getState().activeSpace()?.color).toBe("#3ddc97"));
-    const hex = screen.getByRole("textbox", { name: "Custom color" });
+    // A typed hex is saved once it is whole and Return is pressed, from the custom colour's picker.
+    fireEvent.click(screen.getByRole("radio", { name: "Custom colour…" }));
+    const hex = screen.getByRole("textbox", { name: "Hex colour" });
     fireEvent.change(hex, { target: { value: "#12" } });
+    fireEvent.keyDown(hex, { key: "Enter" });
     expect(store.getState().activeSpace()?.color).toBe("#3ddc97");
     fireEvent.change(hex, { target: { value: "#123ABC" } });
+    fireEvent.keyDown(hex, { key: "Enter" });
     await waitFor(() => expect(store.getState().activeSpace()?.color).toBe("#123abc"));
+    expect(screen.getByRole("radio", { name: "Custom colour #123abc" })).toHaveAttribute("aria-checked", "true");
     fireEvent.change(screen.getByRole("combobox", { name: "Profile" }), { target: { value: "p2" } });
     await waitFor(() => expect(store.getState().spaces.find((sp) => sp.id === "s1")?.profileId).toBe("p2"));
     // A space moved to another profile leaves this window's list with it.
