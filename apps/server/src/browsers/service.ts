@@ -129,8 +129,7 @@ export class BrowserService {
     this.d.history.setFavicon(profileId, after.url, after.favicon);
   }
 
-  /** Every incognito pane goes, row and item, in one transaction. Main asks once per launch, before a
-   *  window restores its layout; a server restarting under a running app must not close live tabs. */
+  /** Every incognito pane goes, row and item, in one transaction (`browsers.sweepIncognito`). */
   sweepIncognito(): number {
     const rows = this.d.browsers.incognito();
     const spaces = new Set<string>();

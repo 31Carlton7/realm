@@ -64,8 +64,7 @@ const sessionPlanSeqBackfill = `
       ORDER BY call.seq DESC LIMIT 1), 0));
 `;
 
-/** An incognito browser tab (3.1): its page lives in an in-memory jar in main, and its row holds no
- *  url, title or favicon, only its place in the layout until main's next launch sweeps it. */
+/** An incognito browser tab (3.1, `BrowserSchema.incognito`). */
 const browsersIncognitoMigration = "ALTER TABLE browsers ADD COLUMN incognito INTEGER NOT NULL DEFAULT 0;";
 
 export const migrations: string[] = [

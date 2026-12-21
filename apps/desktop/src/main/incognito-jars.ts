@@ -60,7 +60,6 @@ export class IncognitoJars {
     return null;
   }
 
-  /** Every jar a tab is open in now. */
   all(): string[] {
     return [...new Set([...this.tabs.values()].map((t) => t.partition))];
   }
