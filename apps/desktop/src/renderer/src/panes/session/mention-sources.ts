@@ -100,7 +100,7 @@ export function tabDetail(t: Pick<TabEntry, "kind" | "url">): string {
 export function fileMark(path: string): IconName {
   if (isImageMime(mimeForPath(path))) return "image";
   const kind = documentKindFor(path);
-  return kind === "code" ? "code" : kind === "sheet" ? "table" : "artifact";
+  return kind === "code" || kind === "notebook" ? "code" : kind === "sheet" ? "table" : "artifact";
 }
 
 const dirOf = (rel: string): string => { const cut = rel.lastIndexOf("/"); return cut === -1 ? "" : rel.slice(0, cut); };

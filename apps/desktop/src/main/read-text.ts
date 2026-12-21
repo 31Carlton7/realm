@@ -1,11 +1,11 @@
 import { open, stat } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
-import { DOCUMENT_MAX_BYTES } from "@realm/contracts";
+import { documentMaxBytes } from "@realm/contracts";
 
 /** What the media viewer is told about a file it wants to show as text. */
 export type TextRead =
   | { ok: true; text: string }
-  /** `large`: past the documents pane's own ceiling. `binary`: a NUL in its head, so not text. */
+  /** `large`: past the documents pane's own ceiling for the file. `binary`: a NUL in its head, so not text. */
   | { ok: false; reason: "large" | "binary" };
 
 /** How much of the head is sniffed for a NUL — the same window the documents server reads. */
@@ -18,15 +18,16 @@ const SNIFF_BYTES = 8192;
  * Read in MAIN for the reason `files:stat` and `files:preview` are: the file is one a list is already
  * showing (a Library tile, a prompter chip), no session owns the look, and `files:preview` already
  * hands QuickLook's render of the same page to the window. The gate is the same as theirs — an
- * absolute path to a regular file — and the ceiling is the documents pane's, checked by `stat` before
- * anything is read.
+ * absolute path to a regular file — and the ceiling is the documents pane's for that file (a notebook's
+ * is higher), checked by `stat` before anything is read.
  *
  * Nothing here writes, so bytes that are not UTF-8 are decoded with replacements rather than refused:
  * the documents server refuses them because ITS next save would rewrite the file, and this view never
  * saves. Null for a path that is not there.
  */
-export async function readTextFile(path: unknown, max = DOCUMENT_MAX_BYTES): Promise<TextRead | null> {
+export async function readTextFile(path: unknown, max?: number): Promise<TextRead | null> {
   if (typeof path !== "string" || !isAbsolute(path)) return null;
+  max ??= documentMaxBytes(path);
   const abs = resolve(path);
   let size: number;
   try {

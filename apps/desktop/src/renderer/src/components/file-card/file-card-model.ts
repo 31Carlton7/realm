@@ -18,7 +18,7 @@ export function cardKindOf(path: string, kind?: TurnDeliverable["kind"]): CardKi
   if (k === "image") return "img";
   if (k === "pdf") return "pdf";
   if (k === "html") return "html";
-  if (k === "code" || k === "data") return "code";
+  if (k === "code" || k === "notebook" || k === "data") return "code";
   return "doc";
 }
 
@@ -30,7 +30,7 @@ export const CARD_GLYPH: Record<CardKind, IconName> = {
 const LANGUAGES: Record<string, string> = {
   js: "JavaScript", mjs: "JavaScript", cjs: "JavaScript", jsx: "JavaScript", ts: "TypeScript", tsx: "TypeScript",
   py: "Python", json: "JSON", css: "CSS", sh: "Shell", md: "Markdown", txt: "Text", rb: "Ruby", go: "Go", rs: "Rust",
-  yml: "YAML", yaml: "YAML", sql: "SQL", swift: "Swift",
+  yml: "YAML", yaml: "YAML", sql: "SQL", swift: "Swift", ipynb: "Jupyter notebook",
 };
 
 /** "Video", "PDF", "Web page", "JavaScript", "PNG": what a file is, in the words of the meta line. */

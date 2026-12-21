@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
 import {
-  documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, isPictureFile, ownerOfTab, refineDocumentKind,
+  documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, isNotebookPath, isPictureFile, ownerOfTab, refineDocumentKind,
   type DocumentEntry, type DocumentKind, type DocumentWorkspace,
 } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
@@ -54,7 +54,7 @@ export function unshownReason(path: string, error: unknown): { says: string; gon
   const code = (error as { code?: unknown } | null)?.code;
   const message = error instanceof Error ? error.message : String(error);
   if (code === "NOT_FOUND" || /ENOENT|no such file/i.test(message)) return { says: `${name} is no longer on disk.`, gone: true };
-  if (code === "TOO_LARGE") return { says: `${name} is too large to show here. The pane opens files up to 2 MB.`, gone: false };
+  if (code === "TOO_LARGE") return { says: `${name} is too large to show here. The pane opens ${isNotebookPath(path) ? "notebooks up to 64 MB" : "files up to 2 MB"}.`, gone: false };
   if (code === "BINARY") return { says: `${name} is not text, so the pane cannot show it.`, gone: false };
   if (code === "NOT_UTF8") return { says: `${name} is not UTF-8 text, so the pane cannot show it.`, gone: false };
   return { says: `${name} could not be read: ${message}`, gone: false };
@@ -525,7 +525,7 @@ export function DocumentsPane({ item }: PaneProps) {
               <Editor
                 buffer={buf} kind={kind} mode={mode} documentsId={documentsId}
                 reveal={reveal?.path === buf.path ? reveal : null} headSlot={headSlot} filePath={shownPath} onPages={setPdfPages}
-                readOnly={isOutsideTab(buf.path)} root={root}
+                readOnly={readsOnly(buf.path)} root={root}
                 onChange={(text) => setBuffer(buf.path, (b) => edited(b, text))}
                 onSave={() => { void save(buf.path); }}
               />
@@ -585,7 +585,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu
               <FileMark path={path} size={14} />
               {/* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and
                   the extension is what chose the editor — so its tab keeps it. A document's is its name. */}
-              <span>{documentKindFor(path) === "code" ? baseName(path) : documentStem(path)}</span>
+              <span>{documentKindFor(path) === "code" || isNotebookPath(path) ? baseName(path) : documentStem(path)}</span>
               {/* One dot for "not yet on disk", so the tab strip answers "is my work saved?" at a
                   glance. A conflicted tab is marked differently — it needs a decision, not a wait — and
                   so is one whose file was deleted under the reader's typing, which nothing will save. */}
@@ -621,7 +621,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   const structured = structuredViewFor(kind);
   /* Realm never writes a PDF, and outside the space nothing is saved, so "Saved" beside either would
      claim a write nobody did. It still says when the file is gone or needs a decision. */
-  const readOnly = isOutsideTab(buffer.path);
+  const readOnly = readsOnly(buffer.path);
   const state = buffer.missing ? "missing" : readOnly ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
   const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : "Saved", "read-only": "Read-only" }[state];
   return (
@@ -630,7 +630,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
       {readOnly
         ? <span className="documents-name" title={buffer.path}>
             {documentStem(buffer.path)}
-            {kind === "code" && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
+            {(kind === "code" || kind === "notebook") && documentExtension(buffer.path) && <span className="documents-name-ext">.{documentExtension(buffer.path)}</span>}
           </span>
         : renaming
         // Keyed by PATH. The field seeds its value once, on mount, and the active document can change
@@ -724,6 +724,9 @@ function DocumentNameInput({ stem, onCommit, onCancel }: { stem: string; onCommi
       }} />
   );
 }
+
+/** A file outside the space, and a notebook: 3.1 reads notebooks and writes none. */
+const readsOnly = (path: string): boolean => isOutsideTab(path) || isNotebookPath(path);
 
 /** Which kinds have a view other than their source, and what that view is. A PDF is the odd one: it
  *  has no text to show, so it is preview-only and gets no toggle.
@@ -824,7 +827,7 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
                   root={root} path={buffer.path}
                   scrollKey={`doc:${documentsId}:rich:${buffer.path}`} />}
           </Suspense>
-        ) : kind === "code" ? (
+        ) : kind === "code" || kind === "notebook" ? (
           <Suspense fallback={<div className="pane-placeholder muted">Loading editor…</div>}>
             {/* Keyed by path for the same reason the rich editor is: a new file gets a new editor
                 rather than one document's undo history diffed onto another's. */}

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const firstPagePicture = vi.hoisted(() => vi.fn((): Promise<string | null> => new Promise(() => {})));
 vi.mock("./pdf-source", () => ({ firstPagePicture }));
 
-import { JOB_LIMIT_MS, TEXT_HEAD, headLines, loadCardPreview, previewSourceOf, resetCardPreviews } from "./card-preview";
+import { JOB_LIMIT_MS, NOTEBOOK_HEAD, TEXT_HEAD, headLines, loadCardPreview, previewSourceOf, resetCardPreviews } from "./card-preview";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 
@@ -15,6 +15,7 @@ describe("a card's preview", () => {
     expect(previewSourceOf("server.go", "code")).toBe("text");
     expect(previewSourceOf("rows.csv", "data")).toBe("text");
     expect(previewSourceOf("brief.pdf", "document")).toBe("pdf");
+    expect(previewSourceOf("model.ipynb", "code")).toBe("notebook");
     expect(previewSourceOf("hero.png", "image")).toBe("thumbnail");
     expect(previewSourceOf("clip.mov", "video")).toBe("thumbnail");
     // A study guide is a page of its own scripts, and a Word file has no text in its head.
@@ -51,6 +52,19 @@ describe("drawing a card's preview", () => {
     expect(await b).toBeNull();
     await vi.advanceTimersByTimeAsync(50);
     expect(await md).toMatchObject({ kind: "markdown" });
+  });
+
+  it("draws a notebook's first heading from its head, behind metadata a text head would stop in", async () => {
+    const notebook = JSON.stringify({
+      metadata: { kernelspec: { display_name: "Python 3" }, pad: "x".repeat(TEXT_HEAD) },
+      cells: [{ cell_type: "markdown", source: ["Intro\n", "## Churn model\n", "More."] }],
+    });
+    const readRange = vi.fn(async () => bytes(notebook));
+    vi.stubGlobal("realm", { files: { readRange, stat: vi.fn(async (path: string) => ({ path, size: notebook.length, mtimeMs: 1 })) } });
+    const preview = await loadCardPreview("/w/churn.ipynb", "notebook");
+    expect(readRange.mock.calls).toEqual([["/w/churn.ipynb", 0, NOTEBOOK_HEAD]]);
+    expect(preview).toMatchObject({ kind: "markdown" });
+    expect(preview?.kind === "markdown" && preview.html).toContain("Churn model</h2>");
   });
 
   it("reads a file again when it has changed since its preview was drawn, and not when it has not", async () => {

@@ -222,7 +222,7 @@ export function planNewFile(input: string, taken: ReadonlySet<string> = new Set(
   if (taken.has(name.toLowerCase())) return { ok: false, says: `${name} is already in this folder.` };
   const kind = documentKindFor(name);
   if (kind === "unsupported") return { ok: false, says: `Realm has no editor for .${ext} files.` };
-  if (kind === "pdf" || kind === "preview") return { ok: false, says: `A .${ext} file opens here, but is not written here.` };
+  if (kind === "pdf" || kind === "preview" || kind === "notebook") return { ok: false, says: `A .${ext} file opens here, but is not written here.` };
   if (kind === "code") {
     const language = CODE_FILE_LANGUAGES.find((l) => l.ext === extOf(name))?.label;
     return { ok: true, name, kind, says: language ? `Opens in the code editor as ${language}` : "Opens in the code editor" };

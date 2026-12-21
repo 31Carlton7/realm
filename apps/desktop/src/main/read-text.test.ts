@@ -22,6 +22,15 @@ describe("readTextFile", () => {
     expect(await readTextFile(p)).toEqual({ ok: false, reason: "binary" });
   });
 
+  it("reads a notebook past the documents ceiling, and nothing else", async () => {
+    // A notebook carries its plots inline. THE MUTANT: one ceiling for every file, and this answers large.
+    const body = `{"cells": [], "pad": "${"x".repeat(3 * 1024 * 1024)}"}`;
+    await writeFile(join(dir, "plots.ipynb"), body);
+    await writeFile(join(dir, "plots.md"), body);
+    expect(await readTextFile(join(dir, "plots.ipynb"))).toEqual({ ok: true, text: body });
+    expect(await readTextFile(join(dir, "plots.md"))).toEqual({ ok: false, reason: "large" });
+  });
+
   it("refuses past the ceiling without reading it", async () => {
     const p = join(dir, "big.log");
     await writeFile(p, "x".repeat(101));

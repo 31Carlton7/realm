@@ -9,6 +9,13 @@ import type { DocumentKind } from "./entities";
  */
 export const DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
 
+/**
+ * The largest notebook Realm reads (64 MiB). A notebook carries its outputs inline, plots as base64,
+ * so one with a few figures is routinely 5–30 MB while its cells are a few KB of text. The 2 MiB
+ * ceiling above would refuse most real notebooks.
+ */
+export const NOTEBOOK_MAX_BYTES = 64 * 1024 * 1024;
+
 /** Extensions the sheet editor claims. Kept separate so `documents.list` can filter with the same set. */
 const SHEET_EXT = new Set(["csv", "tsv"]);
 
@@ -109,12 +116,19 @@ export function documentKindFor(path: string): DocumentKind {
   if (ext === "md" || ext === "markdown") {
     return /\.(slides|deck)\.(md|markdown)$/.test(name) ? "slides" : "doc";
   }
+  /* Like the code branch below, this ADDS a case: `ipynb` is in no other set, so it was `unsupported`. */
+  if (ext === "ipynb") return "notebook";
   /* Last, immediately before the fallback. Mechanically the position is free — CODE_EXT is disjoint
      from every set above — but last is the only position from which a reader can see at a glance
      that this branch ADDS a case and changes no existing answer. */
   if (CODE_EXT.has(ext)) return "code";
   return "unsupported";
 }
+
+export const isNotebookPath = (path: string): boolean => documentKindFor(path) === "notebook";
+
+/** The ceiling a read of this file is held to: a notebook's, or every other document's. */
+export const documentMaxBytes = (path: string): number => isNotebookPath(path) ? NOTEBOOK_MAX_BYTES : DOCUMENT_MAX_BYTES;
 
 /** The kinds Download as PDF prints: the text the documents pane draws, as prose, a table or code. A
  *  guide (`html`) is left out because it is drawn by its own scripts, and the print window runs none. */

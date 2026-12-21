@@ -25,7 +25,7 @@ type DocIcon = "artifact" | "documents" | "table" | "browser" | "layout" | "code
 
 export function iconForKind(k: DocumentKind): DocIcon {
   return k === "sheet" ? "table" : k === "html" ? "browser" : k === "slides" ? "layout"
-    : k === "code" ? "code"
+    : k === "code" || k === "notebook" ? "code"
     : k === "unsupported" || k === "pdf" ? "artifact" : "documents";
 }
 export const iconFor = (path: string): DocIcon => iconForKind(documentKindFor(path));

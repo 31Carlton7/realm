@@ -371,10 +371,28 @@ describe("the code editor's own cursors follow the caret, not the terminal", () 
   });
 });
 
+describe("a notebook, until the notebook view", () => {
+  it("opens as its JSON in the code editor, read-only", async () => {
+    // THE MUTANT: the kind left to fall through, and a notebook opens in an editable textarea.
+    const nb = '{"cells": [], "nbformat": 4}';
+    const { ui } = renderPane({ "churn.ipynb": nb }, ["churn.ipynb"], "churn.ipynb");
+    expect(await screen.findByRole("tab", { name: /^churn\.ipynb/ })).toHaveAttribute("aria-selected", "true");
+    const content = await waitFor(() => {
+      const el = ui.container.querySelector(".cm-content");
+      if (!el) throw new Error("no code editor yet");
+      return el;
+    });
+    expect(content).toHaveAttribute("contenteditable", "false");
+    expect(screen.getByRole("status")).toHaveTextContent("Read-only");
+    expect(ui.container.querySelector("textarea.documents-source")).toBeNull();
+  });
+});
+
 describe("a file the pane cannot show", () => {
   it("says why in a sentence, from the read's refusal", () => {
     const err = (code: string, message = "x") => Object.assign(new Error(message), { code });
     expect(unshownReason("/a/huge.md", err("TOO_LARGE"))).toEqual({ says: "huge.md is too large to show here. The pane opens files up to 2 MB.", gone: false });
+    expect(unshownReason("/a/plots.ipynb", err("TOO_LARGE"))).toEqual({ says: "plots.ipynb is too large to show here. The pane opens notebooks up to 64 MB.", gone: false });
     expect(unshownReason("/a/blob.json", err("BINARY"))).toEqual({ says: "blob.json is not text, so the pane cannot show it.", gone: false });
     expect(unshownReason("/a/latin.ts", err("NOT_UTF8"))).toEqual({ says: "latin.ts is not UTF-8 text, so the pane cannot show it.", gone: false });
     expect(unshownReason("/a/gone.md", err("INTERNAL", "ENOENT: no such file or directory, stat '/a/gone.md'"))).toEqual({ says: "gone.md is no longer on disk.", gone: true });
