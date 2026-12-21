@@ -1,17 +1,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as freePack from "./hugeicons";
-import * as approvedPack from "@hugeicons/core-free-icons-v4";
+import * as approvedPack from "#hugeicons-v4";
 import * as solidFallback from "./hugeicons-solid";
+import * as freeV4 from "@hugeicons/core-free-icons-v4";
 import { SPACE_ICONS } from "@realm/contracts";
-import { HUGEICONS_PRO, HUGEICONS_PRO_SOLID, HUGEICONS_PRO_SOLID_V4, hasHugeiconsPro } from "./hugeicons-pack";
+import { HUGEICONS_PRO, HUGEICONS_PRO_V4, HUGEICONS_PRO_SOLID, HUGEICONS_PRO_SOLID_V4, hasHugeiconsPro } from "./hugeicons-pack";
 import { icons, solidIcons } from "./Icon";
 
 const source = readFileSync(new URL("./Icon.tsx", import.meta.url), "utf8");
 function importedNames(pack: string): string[] {
-  const list = [...source.matchAll(/import \{([^}]*)\} from "([^"]+)";/g)]
-    .find(([, , specifier]) => specifier === pack)?.[1] ?? "";
-  return list.replace(/\/\/.*$/gm, "").split(",").map((name) => name.trim()).filter(Boolean);
+  return [...source.matchAll(/import \{([^}]*)\} from "([^"]+)";/g)]
+    .filter(([, , specifier]) => specifier === pack)
+    .flatMap(([, list]) => list!.replace(/\/\/.*$/gm, "").split(",").map((name) => name.trim()).filter(Boolean));
 }
 
 const isGlyph = (value: unknown): boolean =>
@@ -21,6 +22,7 @@ const isGlyph = (value: unknown): boolean =>
    The Pro pack is only here where the registry token installed it. */
 const free: Record<string, unknown> = freePack;
 const pro: Record<string, unknown> | null = hasHugeiconsPro() ? await import(HUGEICONS_PRO) : null;
+const proV4: Record<string, unknown> | null = hasHugeiconsPro(HUGEICONS_PRO_V4) ? await import(HUGEICONS_PRO_V4) : null;
 const solidPro: Record<string, unknown> | null = hasHugeiconsPro(HUGEICONS_PRO_SOLID) ? await import(HUGEICONS_PRO_SOLID) : null;
 const solidProV4: Record<string, unknown> | null = hasHugeiconsPro(HUGEICONS_PRO_SOLID_V4) ? await import(HUGEICONS_PRO_SOLID_V4) : null;
 /** The export names Icon.tsx reads off a solid namespace (`solidRounded.CubeIcon`). */
@@ -28,7 +30,7 @@ const solidNames = (namespace: string) => [...new Set([...source.matchAll(new Re
 
 describe("the glyphs, with the Pro pack and without it", () => {
   const names = importedNames("#hugeicons");
-  const approvedNames = importedNames("@hugeicons/core-free-icons-v4");
+  const approvedNames = importedNames("#hugeicons-v4");
 
   it("reads Icon.tsx's whole import", () => {
     expect(names.length + approvedNames.length).toBeGreaterThan(150);
@@ -53,6 +55,20 @@ describe("the glyphs, with the Pro pack and without it", () => {
     expect(icons.splitRight).toBe(approvedPack.LayoutTwoColumnIcon);
     expect(icons.targetOutline).toBe(approvedPack.Target02Icon);
     expect(icons.delegationSecurity).toBe(approvedPack.ShieldCheckIcon);
+  });
+
+  /* The Pro build reads the 4.4.0 names through hugeicons-v4-pro.js, which names each one, so a name
+     added to Icon.tsx without it would be undefined there. This runs without the Pro pack too. */
+  it("names every 4.4.0 glyph Icon.tsx imports in hugeicons-v4-pro.js", () => {
+    const shim = readFileSync(new URL("./hugeicons-v4-pro.js", import.meta.url), "utf8");
+    const exported = [...shim.matchAll(/export \{ default as (\w+) \} from "([^"]+)\/\w+";/g)]
+      .filter(([, , from]) => from === HUGEICONS_PRO_V4).map(([, name]) => name);
+    expect(exported.sort()).toEqual([...approvedNames].sort());
+  });
+
+  it.skipIf(!proV4)("finds every 4.4.0 name in the Pro 4.4.0 pack, as the same glyph the build draws", () => {
+    const approved: Record<string, unknown> = approvedPack;
+    expect(approvedNames.filter((name) => !isGlyph(proV4![name]) || approved[name] !== proV4![name])).toEqual([]);
   });
 
   it(`draws the ${pro ? "Pro" : "free"} and approved packs' own glyphs`, () => {
@@ -103,11 +119,14 @@ describe("a space tile's solid glyphs", () => {
   });
 
   /* `./hugeicons-solid` answers both solid imports in an install without the Pro token: each key's
-     export there must be the glyph the tile draws today, so that build looks as it always has. */
-  it("falls back to the outline each name draws today where the Pro solid packs are not installed", () => {
+     export there must be the free pack's outline of that name, the one a free build draws. */
+  it("falls back to the free outline of each name where the Pro solid packs are not installed", () => {
     const fallback: Record<string, unknown> = solidFallback;
+    const v4: Record<string, unknown> = freeV4;
     for (const name of Object.keys(solidIcons)) {
-      expect(fallback[solidExportName(name)], name).toEqual(icons[name as keyof typeof icons]);
+      const exported = solidExportName(name);
+      const fromV4 = new RegExp(`[\\s,{]"?${name}"?: solidRoundedV4\\.`).test(source);
+      expect(fallback[exported], name).toEqual((fromV4 ? v4 : free)[exported]);
     }
   });
 });

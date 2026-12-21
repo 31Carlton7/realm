@@ -382,15 +382,18 @@ importers:
         specifier: ^19.0.0
         version: 19.2.8
     optionalDependencies:
-      '@hugeicons-pro/core-solid-rounded':
+      '@hugeicons-pro/core-solid-standard':
         specifier: ^1.2.1
         version: 1.2.1
-      '@hugeicons-pro/core-solid-rounded-v4':
-        specifier: npm:@hugeicons-pro/core-solid-rounded@4.4.0
-        version: '@hugeicons-pro/core-solid-rounded@4.4.0'
-      '@hugeicons-pro/core-stroke-rounded':
+      '@hugeicons-pro/core-solid-standard-v4':
+        specifier: npm:@hugeicons-pro/core-solid-standard@4.4.0
+        version: '@hugeicons-pro/core-solid-standard@4.4.0'
+      '@hugeicons-pro/core-stroke-standard':
         specifier: ^1.2.1
         version: 1.2.1
+      '@hugeicons-pro/core-stroke-standard-v4':
+        specifier: npm:@hugeicons-pro/core-stroke-standard@4.4.0
+        version: '@hugeicons-pro/core-stroke-standard@4.4.0'
 
   packages/view:
     dependencies:
@@ -1621,14 +1624,17 @@ packages:
     peerDependencies:
       hono: ^4
 
-  '@hugeicons-pro/core-solid-rounded@1.2.1':
-    resolution: {integrity: sha512-95G7Hi7p9U89buXnCPufkqJMg2meeclC1kypKgSjsX6Vnzuroa7cRxCPinCI8Qlh2BsPkydco9rXVRkPwDxHEQ==}
+  '@hugeicons-pro/core-solid-standard@1.2.1':
+    resolution: {integrity: sha512-28msm1vYnRgeeDn+qziNbk4ZYnGOFIz+TPRuKP/l03Kcaif8oVZIAVm4xFl6YxX9s69orjycT5bEOsegmjddaA==}
 
-  '@hugeicons-pro/core-solid-rounded@4.4.0':
-    resolution: {integrity: sha512-SFDL08EKdWt38Ztj/ur5pffn07LdtNWyUMBHf9K7jPgthmDoI096nQNBBR9YPMfxnyAZVKBHTtbpkgxYUhT44w==}
+  '@hugeicons-pro/core-solid-standard@4.4.0':
+    resolution: {integrity: sha512-NsMQqZJMRNc7ozr4SbmAkQqFMqijRZ414GhQzpMmbPI81JsBWBvUPqRBWo/eJra1G8b3RoDPGwHe/WHaEVImow==}
 
-  '@hugeicons-pro/core-stroke-rounded@1.2.1':
-    resolution: {integrity: sha512-ZPusdsQ9xrIVzQwl37CiFbutVQ7tLOS9B8i+lFtpKak3S6Jwdit7hmVwqbEuzDN2ly1hYD5WGPii0aJ4n+fZtQ==}
+  '@hugeicons-pro/core-stroke-standard@1.2.1':
+    resolution: {integrity: sha512-MAaUmeKiiWH22qtn+QUOzMTbpgr51+lfhVA0bkT1Ajg9D02laGHXGDyK11vELfOfY4ZE6HrwivQsZzcNopSNog==}
+
+  '@hugeicons-pro/core-stroke-standard@4.4.0':
+    resolution: {integrity: sha512-KzGD8saGjwnEjLxKEm06ukyIcxTO0zqhPGFjDsjpcS3HE/vu/HNZp0DjB+xbk83BUrAvOuj4Kmmt0lwYHY1KqA==}
 
   '@hugeicons/core-free-icons@1.2.1':
     resolution: {integrity: sha512-ho0QdGMkgL+kt+QsZocCsKvJou1rfyVQWARrxIhNLi+9tCKayUUtD9jlHgioaRphmskSl84TxrDm9Ae0G4Uu1g==}
@@ -6493,13 +6499,16 @@ snapshots:
     dependencies:
       hono: 4.13.2
 
-  '@hugeicons-pro/core-solid-rounded@1.2.1':
+  '@hugeicons-pro/core-solid-standard@1.2.1':
     optional: true
 
-  '@hugeicons-pro/core-solid-rounded@4.4.0':
+  '@hugeicons-pro/core-solid-standard@4.4.0':
     optional: true
 
-  '@hugeicons-pro/core-stroke-rounded@1.2.1':
+  '@hugeicons-pro/core-stroke-standard@1.2.1':
+    optional: true
+
+  '@hugeicons-pro/core-stroke-standard@4.4.0':
     optional: true
 
   '@hugeicons/core-free-icons@1.2.1': {}

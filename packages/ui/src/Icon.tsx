@@ -86,10 +86,10 @@ import {
   Note02Icon, Folder02Icon,
   // Settings ▸ Passwords' empty passkeys row.
   FingerPrintIcon,
-} from "@hugeicons/core-free-icons-v4";
-import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
-import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
-import { HighlighterIcon, ArrowMoveUpRightIcon, SquareIcon, TextIcon } from "@hugeicons/core-free-icons-v4";
+} from "#hugeicons-v4";
+import { GoBackward10SecIcon, GoForward10SecIcon } from "#hugeicons-v4";
+import { PencilEdit01Icon } from "#hugeicons-v4";
+import { HighlighterIcon, ArrowMoveUpRightIcon, SquareIcon, TextIcon } from "#hugeicons-v4";
 import * as solidRounded from "#hugeicons-solid";
 import * as solidRoundedV4 from "#hugeicons-solid-v4";
 import type { IconSvgElement } from "@hugeicons/react";
@@ -303,7 +303,7 @@ export const icons = {
   settingsImport: Download01Icon, fingerprint: FingerPrintIcon, settingsArchived: ArchiveIcon,
   arrowUpDown: ArrowUpDownIcon, chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
 } as const;
-/* The Solid Rounded glyph a space's tile holds (design.md, Icons): one entry per SPACE_ICONS name and
+/* The Solid Standard glyph a space's tile holds (design.md, Icons): one entry per SPACE_ICONS name and
    the defaults, under the same names as `icons`. The names `icons` takes from 4.4.0 take their solid
    from 4.4.0 too, so the filled shape is the outline's. */
 export const solidIcons = {
@@ -352,7 +352,7 @@ export function Icon({ name, size = 16, className, colored = false, solid = fals
   /** Render a brand mark in its vendor's declared colour instead of `currentColor`. Only marks that
    *  declare one change (Claude, Gemini); the rest — and every non-brand glyph — ignore the flag. */
   colored?: boolean;
-  /** Draw the Solid Rounded glyph where the name has one (`solidIcons`), as a space's tile does. */
+  /** Draw the Solid Standard glyph where the name has one (`solidIcons`), as a space's tile does. */
   solid?: boolean }) {
   // Brand marks are filled paths, not strokes, so they cannot ride HugeiconsIcon's stroke
   // rendering — but they stay inside this one component and this one name map (§7 allows the agent
