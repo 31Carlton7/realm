@@ -58,6 +58,7 @@ on:
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
           - picker-signin-live.mjs
+          - pr-status-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
           - settings-set-live.mjs
