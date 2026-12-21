@@ -15,7 +15,7 @@ describe("browserMenuItems", () => {
   it("lists the browser's controls in the order a browser's menu does — and no cookie import", () => {
     const labels = rows(browserMenuItems(input())).map((r) => r.label ?? "—");
     expect(labels).toEqual([
-      "Find in page…", "Print…", "—", "Zoom out", "Actual size (100%)", "Zoom in", "Device size", "—",
+      "Open in incognito tab", "—", "Find in page…", "Print…", "—", "Zoom out", "Actual size (100%)", "Zoom in", "Device size", "—",
       "Take a screenshot", "Pin elements to send together", "—", "Downloads", "History", "—", "Clear browsing data…", "Browser settings",
     ]);
     // Plan 26 D3: importing another browser's cookies or passwords would hand every agent the user's
@@ -34,7 +34,7 @@ describe("browserMenuItems", () => {
     expect(all.length).toBeGreaterThan(10);
     for (const id of all) expect(parseBrowserMenuChoice(id), id).not.toBeNull();
     expect(all.map((id) => parseBrowserMenuChoice(id)!.kind)).toEqual(expect.arrayContaining([
-      "find", "print", "zoom", "device", "screenshot", "annotate", "save-download", "show-download", "history", "clear-data", "share-signin", "settings",
+      "open-incognito", "find", "print", "zoom", "device", "screenshot", "annotate", "save-download", "show-download", "history", "clear-data", "share-signin", "settings",
     ]));
   });
 
@@ -51,13 +51,23 @@ describe("browserMenuItems", () => {
     expect(byLabel(browserMenuItems(input({ hasPage: false, shareTargets: [{ id: "pWork", name: "Work" }] })), "Share this site's sign-in with").enabled).toBe(false);
   });
 
+  it("in an incognito tab, keeps Open in incognito tab and draws neither the share nor the clear", () => {
+    const items = browserMenuItems(input({ incognito: true, shareTargets: [{ id: "pWork", name: "Work" }] }));
+    const labels = rows(items).map((r) => r.label);
+    expect(labels).toContain("Open in incognito tab");
+    expect(labels).not.toContain("Share this site's sign-in with");
+    expect(labels).not.toContain("Clear browsing data…");
+    expect(ids(items)).not.toContain("clear-data");
+    expect(parseBrowserMenuChoice("open-incognito")).toEqual({ kind: "open-incognito" });
+  });
+
   it("with one profile there is no other to share with, and the row is not drawn at all", () => {
     expect(rows(browserMenuItems(input())).some((r) => r.label === "Share this site's sign-in with")).toBe(false);
   });
 
   it("with no page, only what is not about a page stays live", () => {
     const items = browserMenuItems(input({ hasPage: false }));
-    for (const label of ["Find in page…", "Print…", "Zoom out", "Zoom in", "Device size", "Take a screenshot", "Pin elements to send together", "History"]) {
+    for (const label of ["Open in incognito tab", "Find in page…", "Print…", "Zoom out", "Zoom in", "Device size", "Take a screenshot", "Pin elements to send together", "History"]) {
       expect(byLabel(items, label).enabled, label).toBe(false);
     }
     expect(byLabel(items, "Clear browsing data…").enabled).not.toBe(false);

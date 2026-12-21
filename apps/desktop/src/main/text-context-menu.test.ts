@@ -66,6 +66,15 @@ describe("the text context menu", () => {
     expect(shape(asRealm)).toEqual(["Open Link in Realm Browser", "Open Link in Default Browser", "Copy Link"]);
   });
 
+  it("offers a web link an incognito tab where one can open, after the other ways to open it", () => {
+    const openIncognito = vi.fn();
+    const t = textMenuTemplate({ ...base, linkURL: "https://realm.computer/a" }, { ...act(), openIncognito });
+    expect(shape(t)).toEqual(["Open Link in Default Browser", "Open Link in Incognito Tab", "Copy Link"]);
+    (t![1]!.click as () => void)();
+    expect(openIncognito).toHaveBeenCalledWith("https://realm.computer/a");
+    expect(shape(textMenuTemplate({ ...base, linkURL: "mailto:a@b.co" }, { ...act(), openIncognito }))).not.toContain("Open Link in Incognito Tab");
+  });
+
   it("keeps a mail link to the OS alone, since a browser tab cannot open one", () => {
     const t = textMenuTemplate({ ...base, linkURL: "mailto:a@b.co" }, { ...act(), realmBrowser: { open: vi.fn(), linksOpenIn: "realm" } });
     expect(shape(t)).toEqual(["Open Link in Default Browser", "Copy Link"]);

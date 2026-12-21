@@ -504,6 +504,8 @@ export const KEY_COMMANDS: readonly KeyCommand[] = [
 
   { id: "terminal.new", label: "New terminal", group: "App" },
   { id: "browser.new", label: "New browser", group: "App" },
+  /* Unbound: Chrome's ⌘⇧N is New Window here. */
+  { id: "browser.newIncognito", label: "New incognito tab", group: "App" },
   { id: "machine.connect", label: "Connect a machine", group: "App" },
   { id: "documents.open", label: "Documents", group: "App" },
   /* `diff.open`, not `diff.toggle`: the action opens-or-focuses the diff pane and has no gesture

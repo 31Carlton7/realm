@@ -287,6 +287,7 @@ function PaletteBody() {
       })),
       act("new-terminal", "New terminal", "terminal", () => run(() => newTerminal()), kbd("terminal.new")),
       act("new-browser", "New browser", "browser", () => run(() => newBrowser())),
+      act("new-incognito", "New incognito tab", "incognito", () => run(() => newTab(null, { incognito: true })), kbd("browser.newIncognito")),
       /* "Connect", not "New machine": what this makes is a pane with a connect flow in it, and a
          machine only exists once there is somewhere to reach. It lands where you are looking, like
          the browser above it — the session pane's own button is the one that opens beside. */

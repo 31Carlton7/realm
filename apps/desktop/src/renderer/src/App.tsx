@@ -866,13 +866,13 @@ export function App() {
     // session in view — behind the tab showing for a middle-click.
     const offLink = window.realm?.links?.onOpenInRealm((url, opts) => {
       const st = store.getState();
-      st.run(() => st.openLinkInBrowser(url, opts));
+      st.run(() => (opts.incognito ? st.openInIncognito(url) : st.openLinkInBrowser(url, opts)));
     });
     // A browser pane's page asked for a new tab (main/browser-pane.ts): beside that page, showing the
     // page Chromium made for it.
-    const offTab = window.realm?.links?.onOpenTab?.(({ browserId, url, background, focus, page }) => {
+    const offTab = window.realm?.links?.onOpenTab?.(({ browserId, url, background, focus, incognito, page }) => {
       const st = store.getState();
-      st.run(() => st.openPageTab(browserId, url, { background, focus, onCreated: (id) => window.realm?.links?.claimTab?.(page, id) }));
+      st.run(() => st.openPageTab(browserId, url, { background, focus, incognito, onCreated: (id) => window.realm?.links?.claimTab?.(page, id) }));
     });
     const offCloseTab = subscribeSelfClosedTabs(store, window.realm?.links);
     // A review verdict landed (or was dismissed/cleared) for an environment (Plan 13 W3): apply the
