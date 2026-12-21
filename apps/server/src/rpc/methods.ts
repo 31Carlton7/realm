@@ -1260,8 +1260,8 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.review", (p) => d.codeReview.review(p));
   reg("codeReview.reviewGet", (p) => ({ review: d.codeReview.reviewOf(p.ref) }));
   // A pull request kept live while a tab or pane holds it; the watcher reads, and never writes to GitHub.
-  reg("codeReview.watch", (p) => d.prWatcher.watch(p.ref, p.holder));
-  reg("codeReview.unwatch", (p) => { d.prWatcher.unwatch(p.ref, p.holder); return { ok: true as const }; });
+  reg("codeReview.watch", (p, ctx) => d.prWatcher.watch(p.ref, p.holder, { client: ctx.client }));
+  reg("codeReview.unwatch", (p, ctx) => { d.prWatcher.unwatch(p.ref, p.holder, ctx.client); return { ok: true as const }; });
   reg("codeReview.places", async (p) => ({ places: await d.codeReview.places(p.profileId) }));
   reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null, kept: t?.kept ?? false }; });
   reg("codeReview.ask", (p) => d.codeReview.ask(p));

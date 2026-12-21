@@ -86,10 +86,42 @@ describe("the PR watcher in the app", () => {
     const rpc = await boot(tempDir("realm-watch-home-"), gh.command);
     const live = await rpc.call("codeReview.watch", { ref, holder: "tab:item1" });
     expect(live).toMatchObject({ ref, state: "open", error: null, checks: [{ name: "test", phase: "running", workflow: "CI" }] });
-    expect(app!.prWatcher.holders(ref)).toEqual(["tab:item1"]);
+    // One connection's hold, named for it, so another window's unwatch never takes it.
+    expect(app!.prWatcher.holders(ref)).toEqual([expect.stringMatching(/^tab:item1@c\d+$/)]);
     expect(await rpc.call("codeReview.unwatch", { ref, holder: "tab:item1" })).toEqual({ ok: true });
     expect(app!.prWatcher.holders(ref)).toEqual([]);
     rpc.close();
+  });
+
+  it("keeps a second window's hold when the first closes, and finds a mounted holder's space past its mark", async () => {
+    // Two windows, two sockets, each showing the request in a Changes pane and a tab under the same names.
+    const gh = fakeGh({ prs: { "acme/widgets#7": pr("acme", "widgets", 7) } });
+    const one = await boot(tempDir("realm-watch-home-"), gh.command);
+    const two = await wsClient(app!.port);
+    const profile = await one.call("profiles.create", { name: "Work" });
+    const space = await one.call("spaces.create", { profileId: profile.id, name: "Widgets" });
+    git(space.folderPath, "init", "-b", "main");
+    git(space.folderPath, "commit", "--allow-empty", "-m", "init");
+    const env = await one.call("environments.createWorktree", { spaceId: space.id, title: "ship it" });
+    const tabItem = await one.call("items.create", { spaceId: space.id, kind: "pull-request", title: "acme/widgets#7", refId: "01JPR0000000000000000000PR" });
+    const changes = `changes:${env.id}~2`;
+    const tab = `tab:${tabItem.id}~3`;
+    expect(changes.length).toBeLessThanOrEqual(128);
+    for (const rpc of [one, two]) {
+      await rpc.call("codeReview.watch", { ref, holder: changes });
+      await rpc.call("codeReview.watch", { ref, holder: tab });
+    }
+    expect(app!.prWatcher.holders(ref)).toHaveLength(4);
+    // THE MUTANT: holds keyed by the holder alone, and the first window's going takes the second's.
+    one.close();
+    await waitFor(() => app!.prWatcher.holders(ref).length === 2);
+    expect(app!.prWatcher.holders(ref).every((h) => h.startsWith(changes) || h.startsWith(tab))).toBe(true);
+    // The second window's holds are still read: the merge is seen, and told in the space they belong to.
+    gh.set({ prs: { "acme/widgets#7": pr("acme", "widgets", 7, { state: "MERGED", view: { mergedAt: "2026-12-06T10:00:00Z", mergedBy: { login: "octo" } } }) } });
+    await two.call("codeReview.watch", { ref, holder: "tab:another~1" });
+    const { notifications } = await two.call("notifications.list", {});
+    expect(notifications.filter((n: any) => n.category === "pr_merged").map((n: any) => n.spaceId)).toEqual([space.id]);
+    two.close();
   });
 
   it("refuses to watch without gh, and keeps no holder for it", async () => {

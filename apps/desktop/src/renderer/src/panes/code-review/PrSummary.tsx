@@ -20,7 +20,7 @@ export function StatePill({ detail }: { detail: Pick<PrDetail, "state" | "draft"
   return <span className="pill cr-pill" data-state={detail.draft && detail.state === "open" ? "draft" : detail.state}><Icon name={icon} size={12} />{word}</span>;
 }
 
-const FACT_ICON: Record<Fact["tone"], string> = { ok: "checkCircle", bad: "errorCircle", wait: "pending", quiet: "info" };
+export const FACT_ICON: Record<Fact["tone"], string> = { ok: "checkCircle", bad: "errorCircle", wait: "pending", quiet: "info" };
 const REVIEWER_ICON: Record<ReviewerState, string> = { approved: "checkCircle", changes_requested: "errorCircle", commented: "comment", dismissed: "minus", pending: "pending" };
 
 /**
@@ -79,31 +79,11 @@ export function PrSummary({ detail, review, draft, setDraft, onShow }: {
         </section>
         <section className="cr-fact">
           <h3 className="cr-fact-label">Comments{detail.comments.total > 0 ? ` · ${detail.comments.total}` : ""}</h3>
-          {detail.comments.total === 0 ? <p className="cr-quiet">No comments</p> : (
-            <ul className="cr-comments">
-              {detail.comments.recent.map((c, i) => (
-                <li key={`${c.createdAt}-${i}`} className="cr-comment">
-                  <span className="cr-comment-who"><Monogram name={c.author} />{c.author ?? "ghost"}<span className="cr-quiet">{age(c.createdAt)}</span></span>
-                  <span className="cr-comment-body">{c.body}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <PrComments comments={detail.comments} />
         </section>
         <section className="cr-fact">
           <h3 className="cr-fact-label">Reviews</h3>
-          {detail.reviewers.length === 0 ? <p className="cr-quiet">Nobody yet</p> : (
-            <ul className="cr-reviewers">
-              {detail.reviewers.map((r) => (
-                <li key={`${r.team ? "team" : "user"}:${r.name}`} className="cr-reviewer" data-state={r.state}>
-                  <Icon name={REVIEWER_ICON[r.state]} size={14} />
-                  {r.team ? <Icon name="user" size={14} /> : <Monogram name={r.name} />}
-                  <span className="cr-reviewer-name">{r.team ? `${r.name} (team)` : r.name}</span>
-                  <span className="cr-quiet">{REVIEWER_STATE_LABEL[r.state]}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <PrReviewers reviewers={detail.reviewers} />
         </section>
         <section className="cr-fact">
           {reading.checks.length === 0 ? (
@@ -122,6 +102,38 @@ export function PrSummary({ detail, review, draft, setDraft, onShow }: {
         </section>
       </aside>
     </div>
+  );
+}
+
+/** The conversation's end: the newest comments, oldest first. */
+export function PrComments({ comments }: { comments: PrDetail["comments"] }) {
+  if (comments.total === 0) return <p className="cr-quiet">No comments</p>;
+  return (
+    <ul className="cr-comments">
+      {comments.recent.map((c, i) => (
+        <li key={`${c.createdAt}-${i}`} className="cr-comment">
+          <span className="cr-comment-who"><Monogram name={c.author} />{c.author ?? "ghost"}<span className="cr-quiet">{age(c.createdAt)}</span></span>
+          <span className="cr-comment-body">{c.body}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Who has reviewed, with their latest verdict, and who is still asked to. */
+export function PrReviewers({ reviewers }: { reviewers: PrDetail["reviewers"] }) {
+  if (reviewers.length === 0) return <p className="cr-quiet">Nobody yet</p>;
+  return (
+    <ul className="cr-reviewers">
+      {reviewers.map((r) => (
+        <li key={`${r.team ? "team" : "user"}:${r.name}`} className="cr-reviewer" data-state={r.state}>
+          <Icon name={REVIEWER_ICON[r.state]} size={14} />
+          {r.team ? <Icon name="user" size={14} /> : <Monogram name={r.name} />}
+          <span className="cr-reviewer-name">{r.team ? `${r.name} (team)` : r.name}</span>
+          <span className="cr-quiet">{REVIEWER_STATE_LABEL[r.state]}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -69,6 +69,8 @@
   /* Code review: the page's column, a request's summary, its diffs and its tree, and the line
      comments waiting in Submit review */
   .cr-col-body, .cr-summary, .cr-diffs, .cr-tree-rows, .cr-pending,
+  /* a pull request's own tab beside a session */
+  .prt-body,
   /* the media viewer's zoomed picture, whose bars are where it is in the picture, and its Markdown page */
   .media-viewer-canvas[data-pans], .media-viewer-read,
   /* the Library's memory: its list, and the memory being read */

@@ -35,7 +35,7 @@ export function useBranchPr(cwd: string | null, environmentId: string, result: S
 }
 
 /** Code review, on this request. */
-function openInCodeReview(ref: PrRef, openDestinationPage: (kind: "code-review-page") => void) {
+export function openInCodeReview(ref: PrRef, openDestinationPage: (kind: "code-review-page") => void) {
   pageHeld.selection = ref;
   openDestinationPage("code-review-page");
 }
@@ -64,8 +64,9 @@ function useMinute(on: boolean): number {
  * its "·" drops whole before the title loses a letter. `landed`: the row has just taken the place of
  * the ship's "Opened" line.
  */
-export function PrStatusRow({ live, landed }: { live: PrLive; landed: boolean }) {
+export function PrStatusRow({ live, landed, owner }: { live: PrLive; landed: boolean; owner: string | null }) {
   const openDestinationPage = useApp((s) => s.openDestinationPage);
+  const openPullRequest = useApp((s) => s.openPullRequest);
   const openLinkInBrowser = useApp((s) => s.openLinkInBrowser);
   const toast = useApp((s) => s.toast);
   const run = useApp((s) => s.run);
@@ -86,7 +87,8 @@ export function PrStatusRow({ live, landed }: { live: PrLive; landed: boolean })
   const head = cut < 0 ? phrase.text : phrase.text.slice(0, cut);
   const tail = cut < 0 ? null : phrase.text.slice(cut + 3);
   const url = prUrl(ref);
-  const open = () => openInCodeReview(ref, openDestinationPage);
+  // Its own tab, beside the session that owns this pane; Code review stays a row of the menu.
+  const open = () => run(() => openPullRequest(ref, owner ? { sessionId: owner } : true));
 
   return (
     <div className="pr-row">
@@ -110,7 +112,7 @@ export function PrStatusRow({ live, landed }: { live: PrLive; landed: boolean })
           { label: "Open on GitHub", icon: <Icon name="github" size={14} />, onSelect: () => run(() => openLinkInBrowser(url)) },
           { label: "Copy link", icon: <Icon name="link" size={14} />,
             onSelect: () => { void navigator.clipboard.writeText(url).then(() => toast({ tone: "success", text: `Copied the link to #${ref.number}`, icon: "link" })); } },
-          { label: "Open in Code review", icon: <Icon name="pullRequest" size={14} />, onSelect: open },
+          { label: "Open in Code review", icon: <Icon name="pullRequest" size={14} />, onSelect: () => openInCodeReview(ref, openDestinationPage) },
         ]} />
       )}
     </div>

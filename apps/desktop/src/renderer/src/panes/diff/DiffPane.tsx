@@ -420,7 +420,7 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
         <div className="diff-summary" data-pr={pr ? "" : undefined}>
           <h2 className="diff-summary-title">{changePhrase(files, summary?.totalFiles ?? 0) ?? "No changes"}</h2>
           <Meta summary={summary} ahead={git?.ahead ?? 0} behind={git?.behind ?? 0} />
-          {pr && <PrStatusRow live={pr} landed={result?.pr.state === "created"} />}
+          {pr && <PrStatusRow live={pr} landed={result?.pr.state === "created"} owner={owner} />}
         </div>
         <span className="diff-head-spacer" />
         {stageable.length > 0 && <button type="button" className="btn-quiet" onClick={() => run(() => stagePaths(cwd, stageable))}>Stage all</button>}
