@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FAVICON_MAX_BYTES, isFaviconDataUrl, type BrowserLoadError } from "@realm/contracts";
 import {
   ACTIVATION_MS, AGENT_GRACE_MS, PARKED_OPENERS, TABS_PER_PRESS, BrowserPaneHost, UNCLAIMED_TAB_MS, UserActivation, hostedTab, sendAsAgent, type TabAnswer, DEVICE_PRESETS, PageLoad, FAVICON_TRIES, HIDDEN_KEEP_MAX_MS, HiddenViews, POPUP_LIMIT, RETAINED_VIEW_LIMIT, ZOOM_FACTORS, browserUserAgent, createFaviconResolver, dataUrlBytes, deviceFit, faviconDataUrl, retainedBudget,
-  isCloseShortcut, isFindShortcut, nextZoomFactor, normalizeAddress, originAllowed, popupBounds, popupTitle, rankFavicons, readCapped, shownPage, sniffImage, toViewBounds, windowOpenAction, zoomPercent,
+  isCloseShortcut, isFindShortcut, nextZoomFactor, LINK_BUBBLE_MIN_CAP, LINK_HIDE_MS, LINK_SHOW_MS, LinkStatus, linkBubbleMaxWidth, linkBubbleRect, linkSide, linkSkinFrom, linkText, normalizeAddress, originAllowed, popupBounds, popupTitle, rankFavicons, readCapped, shownPage, sniffImage, toViewBounds, windowOpenAction, zoomPercent,
   type DeviceMetrics,
   type BrowserViewState, type FindResult, type ViewHandle, type KeepReason, type ViewHooks, type WindowKeyboard,
 } from "./browser-host";
@@ -2617,5 +2617,202 @@ describe("createFaviconResolver", () => {
     const many = Array.from({ length: FAVICON_TRIES + 3 }, (_, i) => `https://a.example/icon-${i}.ico`);
     expect(await resolve(many)).toBeNull();
     expect(asked).toHaveLength(FAVICON_TRIES);
+  });
+});
+
+describe("linkText", () => {
+  it("drops the scheme of an http(s) link and puts the site first", () => {
+    expect(linkText("https://example.com/docs/start?x=1#top")).toEqual({ head: "example.com", tail: "/docs/start?x=1#top" });
+    expect(linkText("http://localhost:5173/a")).toEqual({ head: "localhost:5173", tail: "/a" });
+  });
+  it("says a site's own root as the site alone", () => {
+    expect(linkText("https://example.com/")).toEqual({ head: "example.com", tail: "" });
+  });
+  it("leaves out a link's username and password", () => {
+    expect(linkText("https://ada:secret@example.com/x")).toEqual({ head: "example.com", tail: "/x" });
+  });
+  it("shows percent-encoding readably", () => {
+    expect(linkText("https://example.com/caf%C3%A9/a%20b")).toEqual({ head: "example.com", tail: "/café/a b" });
+  });
+  it("keeps the encoding where decoding would show a character that hides or reorders text", () => {
+    expect(linkText("https://example.com/a%E2%80%AEb")!.tail).toBe("/a%E2%80%AEb");
+    expect(linkText("https://example.com/a%0Ab")!.tail).toBe("/a%0Ab");
+  });
+  it("shows a punycode host in its own script, unless it could pass for another site", () => {
+    expect(linkText("https://xn--mnchen-3ya.de/")!.head).toBe("münchen.de");
+    expect(linkText("https://xn--wgv71a119e.jp/")!.head).toBe("日本語.jp");
+    // Cyrillic "аррӏе", and a Latin word with one Cyrillic letter in it.
+    expect(linkText("https://xn--80ak6aa92e.com/")!.head).toBe("xn--80ak6aa92e.com");
+    expect(linkText("https://xn--pypal-4ve.com/")!.head).toBe("xn--pypal-4ve.com");
+  });
+  it("says nothing for a javascript: link, and the address for a mailto: one", () => {
+    expect(linkText("javascript:void(0)")).toBeNull();
+    expect(linkText("mailto:ada@example.com")).toEqual({ head: "mailto:ada@example.com", tail: "" });
+  });
+  it("says a data: link only up to its data, and nothing for no link", () => {
+    expect(linkText(`data:image/png;base64,${"A".repeat(5000)}`)).toEqual({ head: "data:image/png;base64", tail: "" });
+    expect(linkText("")).toBeNull();
+  });
+  it("hands a very long address over capped rather than whole; the bubble elides it at its width", () => {
+    const long = linkText(`https://example.com/${"a".repeat(10_000)}`)!;
+    expect(long.head).toBe("example.com");
+    expect(long.tail.length).toBeLessThanOrEqual(2048);
+  });
+});
+
+describe("the link bubble's place", () => {
+  const page = { x: 100, y: 50, width: 900, height: 600 };
+  const size = { width: 200, height: 24 };
+  it("stands in the page's bottom-left corner, or its bottom-right", () => {
+    expect(linkBubbleRect(page, "left", size, 6)).toEqual({ x: 106, y: 620, width: 200, height: 24 });
+    expect(linkBubbleRect(page, "right", size, 6)).toEqual({ x: 794, y: 620, width: 200, height: 24 });
+  });
+  it("is a third of the page wide at most, but not squeezed below its floor on a narrow pane", () => {
+    expect(linkBubbleMaxWidth(1200, 6)).toBe(400);
+    expect(linkBubbleMaxWidth(600, 6)).toBe(LINK_BUBBLE_MIN_CAP);
+    expect(linkBubbleMaxWidth(200, 6)).toBe(188);
+  });
+  it("moves to the right corner while the pointer is on its spot or beside it, and back once it leaves", () => {
+    expect(linkSide(page, null, size, 6)).toBe("left");
+    expect(linkSide(page, { x: 20, y: 590 }, size, 6)).toBe("right");
+    expect(linkSide(page, { x: 210, y: 585 }, size, 6)).toBe("right");
+    expect(linkSide(page, { x: 20, y: 300 }, size, 6)).toBe("left");
+    expect(linkSide(page, { x: 400, y: 590 }, size, 6)).toBe("left");
+  });
+});
+
+describe("LinkStatus", () => {
+  const box = { x: 0, y: 0, width: 900, height: 600 };
+  const make = () => {
+    const shows: { text: string; side: string; page: string }[] = [];
+    let hides = 0;
+    const status = new LinkStatus<string>({
+      show: ({ page, text, side }) => shows.push({ page, text: text.head + text.tail, side }),
+      hide: () => { hides++; },
+    }, () => 6);
+    return { status, shows, hidden: () => hides };
+  };
+  it("shows a link pointed at after a short beat, not at once", () => {
+    vi.useFakeTimers();
+    try {
+      const { status, shows } = make();
+      status.target("p", "https://example.com/a", box);
+      expect(shows).toEqual([]);
+      vi.advanceTimersByTime(LINK_SHOW_MS);
+      expect(shows).toEqual([{ page: "p", text: "example.com/a", side: "left" }]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("a link passed over faster than the beat never shows", () => {
+    vi.useFakeTimers();
+    try {
+      const { status, shows, hidden } = make();
+      status.target("p", "https://example.com/a", box);
+      vi.advanceTimersByTime(LINK_SHOW_MS / 2);
+      status.target("p", "", box);
+      vi.advanceTimersByTime(LINK_SHOW_MS + LINK_HIDE_MS);
+      expect(shows).toEqual([]);
+      expect(hidden()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+  it("hides after the beat once no link is pointed at, not at once", () => {
+    vi.useFakeTimers();
+    try {
+      const { status, hidden } = make();
+      status.target("p", "https://example.com/a", box);
+      vi.advanceTimersByTime(LINK_SHOW_MS);
+      status.target("p", "", box);
+      vi.advanceTimersByTime(LINK_HIDE_MS - 1);
+      expect(hidden()).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(hidden()).toBe(1);
+    } finally { vi.useRealTimers(); }
+  });
+  it("a quick hop between two links swaps the words without hiding in between", () => {
+    vi.useFakeTimers();
+    try {
+      const { status, shows, hidden } = make();
+      status.target("p", "https://example.com/a", box);
+      vi.advanceTimersByTime(LINK_SHOW_MS);
+      status.target("p", "", box);
+      vi.advanceTimersByTime(LINK_HIDE_MS / 2);
+      status.target("p", "https://example.com/b", box);
+      vi.advanceTimersByTime(LINK_HIDE_MS * 2);
+      expect(hidden()).toBe(0);
+      expect(shows.map((s) => s.text)).toEqual(["example.com/a", "example.com/b"]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("a javascript: link counts as none", () => {
+    vi.useFakeTimers();
+    try {
+      const { status, shows } = make();
+      status.target("p", "javascript:void(0)", box);
+      vi.advanceTimersByTime(LINK_SHOW_MS * 2);
+      expect(shows).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("clears at once when the page's view leaves the screen or its page navigates, and keeps nothing for later", () => {
+    vi.useFakeTimers();
+    try {
+      const { status, shows, hidden } = make();
+      status.target("p", "https://example.com/a", box);
+      vi.advanceTimersByTime(LINK_SHOW_MS);
+      status.clear("p");
+      expect(hidden()).toBe(1);
+      // Its view comes back, moved: no bubble with the old address.
+      status.moved("p", box);
+      vi.advanceTimersByTime(LINK_SHOW_MS + LINK_HIDE_MS);
+      expect(shows).toHaveLength(1);
+      expect(hidden()).toBe(1);
+    } finally { vi.useRealTimers(); }
+  });
+  it("a pending show is dropped when the view hides before it is due", () => {
+    vi.useFakeTimers();
+    try {
+      const { status, shows } = make();
+      status.target("p", "https://example.com/a", box);
+      status.clear("p");
+      vi.advanceTimersByTime(LINK_SHOW_MS * 2);
+      expect(shows).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("another page's view hiding leaves the bubble alone", () => {
+    vi.useFakeTimers();
+    try {
+      const { status, hidden } = make();
+      status.target("p", "https://example.com/a", box);
+      vi.advanceTimersByTime(LINK_SHOW_MS);
+      status.clear("q");
+      expect(hidden()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+  it("gets out of the pointer's way, measured or not, and comes back when it leaves", () => {
+    vi.useFakeTimers();
+    try {
+      const { status, shows } = make();
+      status.pointerAt("p", 12, 590);
+      status.target("p", "https://example.com/corner", box);
+      vi.advanceTimersByTime(LINK_SHOW_MS);
+      expect(shows.at(-1)!.side).toBe("right");
+      status.measured("p", { width: 180, height: 24 });
+      status.pointerAt("p", 450, 300);
+      expect(shows.at(-1)!.side).toBe("left");
+      status.pointerAt("p", 150, 585);
+      expect(shows.at(-1)!.side).toBe("right");
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("linkSkinFrom", () => {
+  const skin = { style: { "background-color": "rgb(28, 29, 31)", "border-radius": "10px" }, inset: 6, fadeIn: "opacity 0.2s ease", fadeOut: "opacity 0.12s ease", fadeOutMs: 120 };
+  it("takes a skin of plain properties and values", () => {
+    expect(linkSkinFrom(skin)).toEqual(skin);
+  });
+  it("refuses one that could fetch, or end a declaration early, or is not a skin at all", () => {
+    expect(linkSkinFrom({ ...skin, style: { "background-image": "url(https://example.com/x.png)" } })).toBeNull();
+    expect(linkSkinFrom({ ...skin, fadeIn: "opacity 1s; color: red" })).toBeNull();
+    expect(linkSkinFrom({ ...skin, style: { "Bad Name": "1px" } })).toBeNull();
+    expect(linkSkinFrom({ ...skin, inset: Number.NaN })).toBeNull();
+    expect(linkSkinFrom("skin")).toBeNull();
+    expect(linkSkinFrom(null)).toBeNull();
   });
 });

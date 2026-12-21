@@ -1,5 +1,6 @@
 import type { BlockedDownload, PasskeyNotice, PasswordPaneEvent, PasswordSaveAnswer, Browser, BrowserAnnotateResult, BrowserDownloadResult, DesignAsk, DesignEdit, DesignPending, DesignTheme, BrowserFindResult, BrowserHistoryPage, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
+import type { LinkSkin } from "./link-skin";
 
 /** The per-space origin allowlist's settings key — stored like MCP enablement (`mcp.enabled:<spaceId>`),
  *  one settings row per space. Absent/null = no list = allow everything (W1's default posture; the
@@ -80,6 +81,9 @@ export type BrowserHostBridge = {
   /** The theme accent main paints the agent's in-page marks in. Fire-and-forget; pushed on every
    *  theme apply, because the page it is drawn into carries none of Realm's CSS. */
   setAccent(accent: string): void;
+  /** The link bubble's look, resolved from browser.css (`link-skin.ts`). Optional: a build without
+   *  it shows no bubble. */
+  setLinkSkin?(skin: LinkSkin): void;
   blockedDownloads(id: string): Promise<BlockedDownload[]>;
   saveDownload(id: string, blockedId: string, dir: string): Promise<BrowserDownloadResult>;
   dismissDownload(id: string, blockedId: string): Promise<void>;

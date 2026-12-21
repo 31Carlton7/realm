@@ -21,6 +21,7 @@ import { formatDuration } from "../session/tool-group";
 import { sessionForPick } from "./pick-target";
 import { SETTLE_MS, isRealmItemDrag, shouldShowView } from "./view-sync";
 import { useDevTools } from "./devtools-dock";
+import { holdLinkSkin } from "./link-skin";
 import { DevToolsSplit } from "./DevToolsSplit";
 import { yieldViewTo } from "../../state/no-overlay";
 import { ListRow } from "../../components/ListRow";
@@ -531,6 +532,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   }, [listOpen]);
   const [menuOpen, setMenuOpen] = useState(false);
   const lastAction = actions.length > 0 ? actions[actions.length - 1]! : null;
+  // The bubble main shows over the page for a hovered link wears this window's theme.
+  useEffect(() => holdLinkSkin(getBrowserBridges().host.setLinkSkin), []);
 
   useEffect(() => {
     const { host, server } = getBrowserBridges();

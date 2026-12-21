@@ -414,6 +414,7 @@ interface Window {
       annotate(id: string, accent?: string, dir?: string | null): Promise<import("@realm/contracts").BrowserAnnotateResult>;
       cancelAnnotate(id: string): Promise<void>;
       setAccent(accent: string): void;
+      setLinkSkin?(skin: import("./panes/browser/link-skin").LinkSkin): void;
       /** Plan 23 W4: downloads the pane blocked, and the user's own consent to fetch one. */
       blockedDownloads(id: string): Promise<import("@realm/contracts").BlockedDownload[]>;
       saveDownload(id: string, blockedId: string, dir: string): Promise<import("@realm/contracts").BrowserDownloadResult>;
