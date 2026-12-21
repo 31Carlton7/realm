@@ -75,7 +75,10 @@ const inlineMath: TokenizerExtension = {
   },
   tokenizer(src: string) {
     const m = matchInlineMath(src);
-    return m && { type: "inlineMath", ...m, text: m.tex };
+    if (m) return { type: "inlineMath", ...m, text: m.tex };
+    // A `$$` that does not close on its line is two dollar signs; its second must not open a `$…$`.
+    if (src.startsWith("$$")) return { type: "text", raw: "$$", text: "$$" };
+    return undefined;
   },
 };
 

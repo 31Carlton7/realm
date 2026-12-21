@@ -74,6 +74,7 @@ describe("math", () => {
     expect(html("it costs $5 and sells for $9")).not.toContain("katex");
     expect(html("echo $HOME and $PATH")).not.toContain("katex");
     expect(html("a $ b $ c")).not.toContain("katex");
+    expect(html("a range of $5-$10")).not.toContain("katex");
   });
 
   it("never reads inside a code span or a fence as math", () => {
@@ -109,6 +110,7 @@ describe("math", () => {
 
   it("leaves a `$$` with no closer on its line, and the shell's `$$`, as text", () => {
     expect(html("costs $$5 to start\nand $$ more")).not.toContain("katex");
+    expect(html("Open with $$a+b\nand close on the next line: c$$ later")).not.toContain("katex");
     expect(html("kill $$ or wait $$ later")).not.toContain("katex");
     expect(html("from $$5 to $$10")).not.toContain("katex");
   });
@@ -119,7 +121,8 @@ describe("math", () => {
       expect(out, env).toContain('class="math-display"');
       expect(out, env).not.toContain("math-raw");
     }
-    expect(html("\\begin{align}\na &= b\n\\end{equation}")).not.toContain("katex");
+    // Closed by another name it is not a formula at all, not one KaTeX fails on.
+    expect(html("\\begin{align}\na &= b\n\\end{equation}")).not.toMatch(/katex|math-/);
   });
 
   it("never reads a bare environment inside a code span or a fence as math", () => {

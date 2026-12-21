@@ -73,6 +73,7 @@ describe("TeX in a Markdown document", () => {
     const doc = parseMarkdown("See \\[1\\] and \\[sic\\].\n\n\\begin{align}\na\n\\end{equation}\n\n```latex\n\\int x\n```\n");
     expect(mathNodes(doc)).toEqual([]);
     expect(doc.firstChild?.textContent).toBe("See [1] and [sic].");
+    expect(mathNodes(parseMarkdown("Open with $$a+b\nand close on the next line: c$$ later\n"))).toEqual([]);
   });
 
   it("leaves an escaped dollar and prices as text", () => {
@@ -101,5 +102,12 @@ describe("TeX in a Markdown document", () => {
     const surface = await screen.findByLabelText("Rich text editor", {}, { timeout: 4000 });
     await waitFor(() => expect(surface.querySelectorAll(".katex")).toHaveLength(2));
     expect(surface.querySelector(".math-display .katex-display")).not.toBeNull();
+  });
+
+  it("sets display math written inside a sentence on a row of its own in the rich view", async () => {
+    await loadRichLibs();
+    render(<RichTextEditor text={"The total is $$x^2+1$$ here.\n"} onChange={() => {}} />);
+    const surface = await screen.findByLabelText("Rich text editor", {}, { timeout: 4000 });
+    await waitFor(() => expect(surface.querySelector("p .math-display .katex-display")).not.toBeNull());
   });
 });

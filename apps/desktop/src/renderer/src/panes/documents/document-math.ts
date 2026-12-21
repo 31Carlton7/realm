@@ -34,8 +34,15 @@ export function mathPlugin(md: MarkdownIt): void {
   md.inline.ruler.before("escape", "math_inline", (state, silent) => {
     const ch = state.src.charCodeAt(state.pos);
     if (ch !== 0x24 && ch !== 0x5c) return false;
-    const m = matchInlineMath(state.src.slice(state.pos));
-    if (!m) return false;
+    const rest = state.src.slice(state.pos);
+    const m = matchInlineMath(rest);
+    if (!m) {
+      // A `$$` that does not close on its line is two dollar signs; its second must not open a `$…$`.
+      if (!rest.startsWith("$$")) return false;
+      if (!silent) state.pending += "$$";
+      state.pos += 2;
+      return true;
+    }
     if (!silent) {
       const token = state.push("math_inline", "", 0);
       token.content = m.tex;
