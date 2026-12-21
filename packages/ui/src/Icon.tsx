@@ -197,6 +197,8 @@ export const icons = {
   /* Code review: the pull-request mark Codex and GitHub both draw — two commits on a line and the
      arrow bringing a third across — in this set's own stroke, so it sits in the rail at its weight. */
   "code-review-page": GitPullRequestIcon,
+  /* A pull request's own tab, beside the session that shipped it: the same mark as the page. */
+  "pull-request": GitPullRequestIcon,
   "settings-page": Settings01Icon,
   "profile-page": UserIcon,
   "schedules-page": Clock01Icon,

@@ -1,6 +1,8 @@
 import { CONNECTORS, connectorServerName, describeLink, expandLinkChips, keepLiveLinks, linkChipLabel, type LinkChip , type StoredTheme, type InstalledFont, type CatalogFont, MAX_SESSION_REFS, type SessionRef, type DelegationOutcome, type DelegatedProgress, type DelegatedChild, type ChildrenCursor, type DelegableModel, type AddTeammate } from "@realm/contracts";
 import { CARET_DEFAULT, CARET_KEY, parseCaretPrefs, type CaretPrefs, type CaretShape, type UnlockPolicy, type UnlockPolicyStatus } from "@realm/contracts";
 import { SETTING_THEME_NAME, newId, mediaKindFor, type EditorTheme } from "@realm/contracts";
+import { prKey, prName, type PrRef } from "@realm/contracts";
+import { prKeyOfItem } from "../panes/pull-request/pr-item";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
 import type { SavedTurn } from "@realm/contracts";
@@ -2233,6 +2235,9 @@ export type AppState = TeammatesSlice & {
   newSimulator(targetLeafId?: string | null, beside?: Beside, spaceId?: string | null): Promise<void>;
   /** An App pane, opened beside. Which hidden app it shows is chosen inside the pane. */
   newViewer(targetLeafId?: string | null, beside?: Beside, spaceId?: string | null): Promise<void>;
+  /** A pull request's own tab, beside `beside`'s session: the space's one tab for that request,
+   *  shown where it is when it is open, else made once. */
+  openPullRequest(ref: PrRef, beside?: Beside): Promise<void>;
   updateItem(input: UpdateItemInput): Promise<void>;
   /** Shelve (or restore) a row. Archiving closes the pane first — a hidden row whose pane is still on
    *  screen is the one state the sidebar could not explain — so this is `updateItem` plus that close,
@@ -4929,6 +4934,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const terminalTabs = new Map<string, string>();
     /** Presses in flight, joined rather than repeated, so a double click cannot start two shells. */
     const showingTerminal = new Map<string, Promise<string | null>>();
+    /** Pull request tabs on their way, by request, so a double click makes one. */
+    const openingPr = new Map<string, Promise<void>>();
     /** The session's terminal, when it has one: a terminal among its side pane's tabs, the one showing
      *  first — whether its button made it, the new-tab page did, or it came back with the layout after
      *  a relaunch — else the one its button made, wherever that is now, while the item still exists. */
@@ -6222,6 +6229,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const sid = spaceFor(spaceId ?? besideSpace(beside)); if (!sid) return;
         const { id } = await api.createItem(sid, "viewer", "App", newId());
         await adoptItem(sid, id, targetLeafId, beside);
+      },
+      async openPullRequest(ref, beside = false) {
+        const sid = spaceFor(besideSpace(beside)); if (!sid) return;
+        const key = prKey(ref);
+        const pending = openingPr.get(key);
+        if (pending) return pending;
+        const p = (async () => {
+          const held = get().items.find((i) => i.kind === "pull-request" && i.spaceId === sid && prKeyOfItem(i) === key);
+          if (held && findLeafOfItem(get().layout ?? emptyLayout(), held.id)) { await get().openItem(held.id); return; }
+          // The item names its request: its refId is an id like every item's, so the request rides in the title.
+          const id = held?.id ?? (await api.createItem(sid, "pull-request", prName(ref), newId())).id;
+          await adoptItem(sid, id, null, beside);
+        })().finally(() => { openingPr.delete(key); });
+        openingPr.set(key, p);
+        return p;
       },
       async updateItem(input) {
         const it = await api.updateItem(input);

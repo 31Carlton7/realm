@@ -86,7 +86,8 @@ describe("the PR watcher in the app", () => {
     const rpc = await boot(tempDir("realm-watch-home-"), gh.command);
     const live = await rpc.call("codeReview.watch", { ref, holder: "tab:item1" });
     expect(live).toMatchObject({ ref, state: "open", error: null, checks: [{ name: "test", phase: "running", workflow: "CI" }] });
-    expect(app!.prWatcher.holders(ref)).toEqual(["tab:item1"]);
+    // One connection's hold, named for it, so another window's unwatch never takes it.
+    expect(app!.prWatcher.holders(ref)).toEqual([expect.stringMatching(/^tab:item1@c\d+$/)]);
     expect(await rpc.call("codeReview.unwatch", { ref, holder: "tab:item1" })).toEqual({ ok: true });
     expect(app!.prWatcher.holders(ref)).toEqual([]);
     rpc.close();

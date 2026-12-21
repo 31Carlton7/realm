@@ -45,6 +45,13 @@ const busy = (live: PrLive): boolean => live.mergeable === "unknown" || live.che
 /** Two readings that say the same thing: when GitHub answered is not news. */
 const sameReading = (a: PrLive, b: PrLive): boolean => isDeepStrictEqual({ ...a, checkedAt: 0 }, { ...b, checkedAt: 0 });
 
+/** A window's connection: its holds go when it closes, whether or not it said unwatch first. */
+export type WatchClient = { once(event: "close", listener: () => void): unknown };
+
+/** A holder as its surface named it: `tab:<itemId>`, without the mount (`~n`) a window adds or the
+ *  connection (`@cN`) added here. */
+export const baseHolder = (holder: string): string => holder.replace(/[~@].*$/s, "");
+
 /**
  * Pull requests kept live while something needs them: a Pull request tab (`tab:<itemId>`), a Changes
  * pane (`changes:<environmentId>`), or a ship (`ship:<shipId>`, for a day). Each request is read on
@@ -58,6 +65,10 @@ export class PrWatcher {
   private readonly watched = new Map<string, Watched>();
   private readonly now: () => number;
   private closed = false;
+  /** Each window's connection and the name its holds carry, so one window letting go of a request
+   *  never takes another's hold of it, and a window that goes takes its holds with it. */
+  private readonly clients = new WeakMap<WatchClient, string>();
+  private clientSeq = 0;
 
   constructor(private readonly d: {
     gh: GhClient | null;
@@ -72,8 +83,9 @@ export class PrWatcher {
   }
 
   /** Hold `ref` live for `holder` and answer its reading. A holder new to it reads it now. */
-  async watch(ref: PrRef, holder: string, opts: { ttlMs?: number } = {}): Promise<PrLive> {
+  async watch(ref: PrRef, holder: string, opts: { ttlMs?: number; client?: WatchClient | null } = {}): Promise<PrLive> {
     if (this.closed) throw new RpcError("CLOSED", "the server is shutting down");
+    holder = this.heldBy(holder, opts.client);
     const key = prKey(ref);
     let w = this.watched.get(key);
     if (!w) {
@@ -88,16 +100,34 @@ export class PrWatcher {
       return await this.read(w);
     } catch (e) {
       // Nothing to show and nothing a later read will change: this holder is not kept waiting on it.
-      if (!w.live && e instanceof RpcError && FINAL_ERRORS.has(e.code)) this.unwatch(ref, holder);
+      if (!w.live && e instanceof RpcError && FINAL_ERRORS.has(e.code)) this.release(w, holder);
       throw e;
     }
   }
 
-  unwatch(ref: PrRef, holder: string): void {
+  unwatch(ref: PrRef, holder: string, client?: WatchClient | null): void {
     const w = this.watched.get(prKey(ref));
-    if (!w) return;
+    if (w) this.release(w, this.heldBy(holder, client));
+  }
+
+  private release(w: Watched, holder: string): void {
     w.holders.delete(holder);
     if (w.holders.size === 0) this.drop(w);
+  }
+
+  /** `holder` as `client`'s own: the first hold a connection takes names it and lets go of all of its
+   *  holds when it closes. */
+  private heldBy(holder: string, client: WatchClient | null | undefined): string {
+    if (!client) return holder;
+    let id = this.clients.get(client);
+    if (!id) {
+      const mine = `@c${++this.clientSeq}`;
+      this.clients.set(client, (id = mine));
+      client.once("close", () => {
+        for (const w of [...this.watched.values()]) for (const h of [...w.holders.keys()]) if (h.endsWith(mine)) this.release(w, h);
+      });
+    }
+    return holder + id;
   }
 
   /** A ship that opened or found a request: watched for a day from when it shipped. */
@@ -200,7 +230,7 @@ export class PrWatcher {
 
   private spaceOf(w: Watched): string | null {
     for (const holder of w.holders.keys()) {
-      const id = this.d.spaceOf(holder);
+      const id = this.d.spaceOf(baseHolder(holder));
       if (id) return id;
     }
     return null;
