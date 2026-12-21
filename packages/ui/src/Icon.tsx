@@ -7,7 +7,7 @@ import {
   Tick01Icon, PencilEdit02Icon, Sun03Icon, Moon02Icon, RefreshIcon,
   SentIcon, StopIcon, SparklesIcon, ArrowDown01Icon, ArrowUp01Icon, ArrowDown02Icon, ArrowUp02Icon, ArrowRight02Icon, CheckmarkCircle02Icon, CancelCircleIcon,
   Alert02Icon, BotIcon, Wrench01Icon, Bug01Icon, CodeIcon, IdeaIcon, Attachment01Icon, Image01Icon,
-  GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, Plug01Icon, QuoteUpIcon,
+  GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, Plug01Icon, ConnectIcon, QuoteUpIcon,
   Book02Icon, Download04Icon, ComputerActivityIcon,
   HtmlFile01Icon, Xls01Icon, Mortarboard01Icon, Sorting05Icon,
   // Space icon picker's "Default" section (SPACE_ICONS, packages/contracts/src/presets.ts) — every
@@ -197,6 +197,8 @@ export const icons = {
   /* A session's Outputs tab is the Library narrowed to that session, so it wears the Library's book. */
   outputs: Book02Icon,
   "connections-page": PlugSocketIcon, "plug-01": Plug01Icon,
+  /* The rail's Connections: two plugs pushed into each other, a wire out of each end. */
+  connect: ConnectIcon,
   /* Code review: the pull-request mark Codex and GitHub both draw — two commits on a line and the
      arrow bringing a third across — in this set's own stroke, so it sits in the rail at its weight. */
   "code-review-page": GitPullRequestIcon,

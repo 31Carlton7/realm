@@ -73,7 +73,7 @@ function RailHome() {
 
 const RAIL_DESTINATION_ICONS: Partial<Record<DestinationPageKind, IconName>> = {
   "library-page": "book-02",
-  "connections-page": "plug-01",
+  "connections-page": "connect",
   "code-review-page": "diff",
 };
 
