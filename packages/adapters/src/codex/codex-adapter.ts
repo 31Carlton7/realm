@@ -574,7 +574,7 @@ export class CodexAdapter implements AgentAdapter {
 
     /** Whether the next turn asks for Codex's Fast tier. Held here rather than only on the session
      *  row because it moves mid-session: `setOptions` flips it and the very next `turn/start` carries
-     *  it, which is more than Codex offers for `model` or the approval policy. */
+     *  it, as the model and the level do, and unlike the approval policy. */
     let fastMode = opts.fastMode === true;
     /** Whether a turn of THIS thread has ever asked for the tier. `serviceTier` is sticky on the
      *  thread once set, so switching off has to say `null` — but only then: a session that never
@@ -602,6 +602,41 @@ export class CodexAdapter implements AgentAdapter {
      *  Settled after `thread/start`; null where the catalog says nothing (a build without `model/list`,
      *  a model it does not carry). */
     let modelEfforts: Promise<{ levels: string[]; fallback: string | null } | null> = Promise.resolve(null);
+    const effortsOf = (rows: CodexModel[] | null, model: string) => {
+      const m = rows?.find((r) => r.id === model);
+      return m && m.efforts.length > 0 ? { levels: m.efforts, fallback: m.defaultEffort } : null;
+    };
+    /** The model catalog, asked once the thread exists (`model/list`); null where the build has none. */
+    let catalog: Promise<CodexModel[] | null> = Promise.resolve(null);
+    /** The thread's `init` as last reported, restated with the new model when a pick moves it. */
+    let threadInit: { providerSessionId: string; model: string; tools: string[]; cwd: string; instructionSources?: string[] } | null = null;
+    /** A model picked mid-session and not yet sent: `turn/start`'s `model` ("Override the model for this
+     *  turn and subsequent turns", `TurnStartParams` in `codex app-server generate-json-schema` 0.177.3)
+     *  moves the running thread, so a pick needs no new process and no resume. `null` is the agent's own
+     *  default, named by the catalog because a null override means "keep the thread's". `undefined`:
+     *  nothing to change. */
+    let pickedModel: string | null | undefined;
+    const modelParam = async (): Promise<{ model?: string }> => {
+      if (pickedModel === undefined) return {};
+      const rows = await catalog;
+      const model = pickedModel ?? rows?.find((r) => r.isDefault)?.id ?? null;
+      if (model === null) {
+        opts.onLog?.("[codex] the catalog names no default model; the turn runs on the thread's own");
+        return {};
+      }
+      if (model === threadInit?.model) { pickedModel = undefined; return {}; }
+      // Before the level is checked: `effortParam` reads what THIS model accepts.
+      modelEfforts = Promise.resolve(effortsOf(rows, model));
+      return { model };
+    };
+    /** The turn started on the picked model: the thread runs it from here, and the session says so. */
+    const modelMoved = (model: string) => {
+      pickedModel = undefined;
+      if (!threadInit) return;
+      threadInit = { ...threadInit, model };
+      events.push(sessionEvent("init", threadInit));
+      void reportFastModeSupport(threadInit, catalog);
+    };
     const effortParam = async (): Promise<{ effort?: string }> => {
       if (effort === null && !effortAsked) return {};
       const known = await modelEfforts;
@@ -820,12 +855,10 @@ export class CodexAdapter implements AgentAdapter {
         c.attach(id, listener);
         // Not awaited: the answer arrives whenever the catalog does, and a first send must not wait on
         // it — except for a level, which the first `turn/start` checks against this same answer.
-        const catalog = this.listModels().catch(() => null);
+        catalog = this.listModels().catch(() => null);
+        threadInit = { providerSessionId: init.providerSessionId, model: init.model, tools: init.tools, cwd: init.cwd, ...(instructionSources ? { instructionSources } : {}) };
         void reportFastModeSupport(init, catalog);
-        modelEfforts = catalog.then((rows) => {
-          const m = rows?.find((r) => r.id === init.model);
-          return m && m.efforts.length > 0 ? { levels: m.efforts, fallback: m.defaultEffort } : null;
-        });
+        modelEfforts = catalog.then((rows) => effortsOf(rows, init.model));
         // After the thread exists, per the protocol's own ordering, and awaited inside boot so that the
         // first send() — which awaits boot — cannot start a turn before Codex knows about the skills.
         if (opts.skills) { ownedRoot = opts.skills.root; await this.addExtraRoot(entry, c, opts.skills.root, opts.onLog); }
@@ -881,9 +914,11 @@ export class CodexAdapter implements AgentAdapter {
           }
         }
         turnFast = fastMode;
+        const moving = await modelParam();
         const started = obj(await conn.request("turn/start", {
           threadId,
           input,
+          ...moving,
           additionalContext: realmAdditionalContext,
           // Fast mode is a per-turn parameter Codex writes back onto the thread (it echoes as
           // `thread/settings/updated.threadSettings.serviceTier`, which is what the mapper reports).
@@ -893,6 +928,7 @@ export class CodexAdapter implements AgentAdapter {
           ...(await effortParam()),
         }));
         activeTurnId = liveTurn(str(obj(started.turn).id) || null);
+        if (moving.model) modelMoved(moving.model);
       } catch (e) {
         events.push(sessionEvent("error", { message: message(e) }));
         // A steer refused mid-turn leaves that turn running, and its own `turn/completed` settles it.
@@ -912,18 +948,17 @@ export class CodexAdapter implements AgentAdapter {
         catch (e) { opts.onLog?.(`[codex] interrupt failed: ${message(e)}`); }
       },
       /**
-       * Known limitation: `model` and `approvalPolicy` are `thread/start` parameters and cannot be applied to a
-       * running Codex thread — there is no protocol call for it. So this only reports the change. SessionService
-       * has already persisted it to the session row, which is what the next `start()` reads, so the change takes
-       * effect the next time this session starts a thread.
+       * The model, the tier and the level ride on the next `turn/start`, so they move the running thread.
+       * Known limitation: `approvalPolicy` is fixed at `thread/start` here, so this only reports it.
+       * SessionService has already persisted it to the session row, which is what the next `start()`
+       * reads, so the change takes effect the next time this session starts a thread.
        */
       setOptions: async (o) => {
-        // Unlike the two below, these take effect on the next turn: the tier and the level ride on `turn/start`.
         if (o.fastMode !== undefined) fastMode = o.fastMode;
         if (o.effort !== undefined) effort = o.effort;
-        const parts = [o.model === undefined ? null : `model=${o.model ?? "default"}`, o.permissionMode === undefined ? null : `permissionMode=${o.permissionMode}`].filter(Boolean);
-        if (parts.length === 0) return;
-        opts.onLog?.(`[codex] ${parts.join(" ")} recorded; codex fixes these at thread start, so it applies the next time this session starts`);
+        if (o.model !== undefined) pickedModel = o.model;
+        if (o.permissionMode === undefined) return;
+        opts.onLog?.(`[codex] permissionMode=${o.permissionMode} recorded; codex fixes it at thread start, so it applies the next time this session starts`);
       },
       dispose: async () => {
         // Waiting for boot keeps a dispose that raced it from leaving a half-attached thread behind — but the
