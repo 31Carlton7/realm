@@ -644,6 +644,19 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     }
     return null;
   }, [settled, sessionId, subagentLedger, transcript.blocks, lastAssistantIndex, base]);
+  /* The answer that closes each turn: its last finished words before the turn's line or the next
+     message. A turn with a line holds that answer's Copy and Quote in the line; one without wears a
+     row of its own. Words between a turn's tool calls get neither, and keep main's rhythm. */
+  const closing = useMemo(() => {
+    const byLine = new Map<string, { key: string; text: string }>(), bare = new Set<string>();
+    let last: { key: string; text: string } | null = null;
+    transcript.blocks.forEach((block, i) => {
+      if (block.kind === "assistant") last = block.streaming ? null : { key: blockKey(block, i + base), text: block.text };
+      else if (block.kind === "run") { if (last) byLine.set(blockKey(block, i + base), last); last = null; }
+      else if (block.kind === "user") { if (last) bare.add(last.key); last = null; }
+    });
+    return { byLine, bare };
+  }, [transcript.blocks, base]);
   const waitingOnDelegation = delegationGroups.some((group) => group.status === "waiting");
   const delegationReview = useMemo(() => transcript.blocks.some((block) =>
     block.kind === "delegation_completed" || (block.kind === "tool" && isDelegationLine(block))), [transcript.blocks]);
@@ -1070,11 +1083,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               </Fragment>);
             case "assistant": {
               if (settled && key === lastAssistantKey && collectedReport && b.text.trim() === collectedReport.trim()) return null;
-              // The newest answer of a settled turn wears the bar; every other finished message, the
-              // newest included while its turn still runs, keeps Copy and Quote for the pointer.
+              // The newest answer of a settled turn wears the bar; an earlier turn's closing answer with
+              // no line to hold its Copy and Quote keeps them in a row shown to the pointer.
               const bar = settled && key === lastAssistantKey;
               const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} enter={enter} cwd={cwd}
-                actions={bar && !footerKey ? answerActions() : null} hover={!bar} quote={quote} onPath={messagePath} fileLinks={fileLinks}
+                actions={bar && !footerKey ? answerActions() : null} hover={!bar && closing.bare.has(key)} quote={quote} onPath={messagePath} fileLinks={fileLinks}
                 sources={sourcesByKey.get(key)} />;
               return report && settled && key === lastAssistantKey
                 ? <ReportFold key={key} id={report.id} text={b.text} failed={report.failed} className="msg-report">{message}</ReportFold>
@@ -1118,6 +1131,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               const edited = edits?.cards.get(key);
               const measured = transcript.changes?.[b.ts];
               const quiet = !!(sessionId && !b.failed && !b.stopped);
+              const closed = closing.byLine.get(key);
+              const answer = closed && !(settled && closed.key === lastAssistantKey) ? closed.text : undefined;
               /* Files the reply already drew as cards are not gathered a second time. */
               const made = transcript.deliverables?.[b.ts];
               const gather = made && !made.files.every((f) => f.named);
@@ -1136,6 +1151,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                   </span>, edited?.checkpointId,
                 ) : (
                   <div className="msg-run muted" data-enter={!quiet && enter ? true : undefined} data-quiet={quiet || undefined}>
+                    {/* The turn's answer keeps its Copy and Quote in the line that closes it, shown
+                        with the line, as the newest turn's bar holds its actions and its time. */}
+                    {answer !== undefined && <MessageActions text={answer} hover={!quiet} onQuote={quote && (() => quote(answer))} />}
                     <span>{runSummary(b, eggs, packLabels)}</span>
                     {/* When it finished. A finished timestamp keeps the date it came from on its tooltip. */}
                     <time className="msg-run-at" tabIndex={quiet ? 0 : undefined}

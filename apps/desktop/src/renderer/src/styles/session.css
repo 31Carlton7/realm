@@ -449,7 +449,9 @@
    menu's rung and leave on the exit rung. */
 .msg-actions[data-hover] { opacity: 0; transition: opacity var(--dur-exit) var(--ease-fade); }
 .msg-assistant-row:is(:hover, :focus-within) > .msg-actions[data-hover],
-.msg-user-row:is(:hover, :focus-within) > .msg-user-meta > .msg-actions[data-hover] {
+.msg-user-row:is(:hover, :focus-within) > .msg-user-meta > .msg-actions[data-hover],
+.msg-run:is(:hover, :focus-within) > .msg-actions[data-hover],
+:is(.msg-assistant-row, .edit-summary):hover + .msg-run > .msg-actions[data-hover] {
   opacity: 1; transition-duration: var(--dur-menu); }
 /* Your message's sent time and its actions share one row under the bubble, at its right edge. */
 .msg-user-meta { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
@@ -2197,6 +2199,9 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .msg-actions[data-hover] { margin: calc(-1 * var(--msg-row-gap, 0px)) 0 0 -6px; }
 .session-pane .msg-assistant-row:has(> .msg-actions[data-hover]) > .msg-assistant > :last-child > :last-child { margin-bottom: 0; }
 .session-pane .msg-user-meta > .msg-actions[data-hover] { margin: 0 -6px 0 0; }
+/* An earlier turn's Copy and Quote ride the line that closes it, at its start with the time at its
+   end. The buttons overhang the line's own padding, so the line keeps main's height. */
+.session-pane .transcript-col .msg-run > .msg-actions { align-self: center; margin: calc(-1 * var(--sp-1-5)) auto calc(-1 * var(--sp-1-5)) -6px; }
 /* Under your bubble the row holds the sent time and the two actions, and it replaces the gap the time
    used to hang in, flush under the bubble. */
 .session-pane .transcript-col .msg-user-meta { min-height: var(--h-sm); margin-top: -6px; }
@@ -2208,7 +2213,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   corner-shape: superellipse(var(--sq-k));
 }
 .session-pane .msg-action > .copied-icon { position: absolute; }
-.session-pane .msg-actions:is([data-turn-footer], [data-hover]) .msg-action { color: var(--ink-2); }
+.session-pane .msg-actions:is([data-turn-footer], [data-hover]) .msg-action, .session-pane .msg-run > .msg-actions .msg-action { color: var(--ink-2); }
 .session-pane .msg-action-divider { width: 1px; height: 14px; background: var(--line-strong); margin: 0 8px 0 6px; }
 .session-pane .msg-footer-timing {
   display: inline-flex; align-items: center; gap: 6px;
