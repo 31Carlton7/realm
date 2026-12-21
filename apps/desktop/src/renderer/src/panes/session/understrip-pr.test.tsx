@@ -102,6 +102,34 @@ describe("the session's pull request, at the end of the under-strip", () => {
     await waitFor(() => expect(gh.calls).toContain("codeReview.unwatch"));
   });
 
+  it("leaves the Tab order while the number has wrapped out of sight, and comes back when it is drawn", async () => {
+    // jsdom lays nothing out: the observer is driven by hand, the number's line set through offsetTop.
+    const observers: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { observers.push(cb); } observe() {} unobserve() {} disconnect() {} });
+    let top = 24;
+    const spy = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("understrip-pr-number") ? top : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 24);
+    try {
+      gh.url = PR;
+      await mount();
+      await waitFor(() => expect(words()).not.toBeNull());
+      const button = () => document.querySelector<HTMLButtonElement>(".understrip-pr")!;
+      act(() => { for (const fire of observers) fire(); });
+      expect(button().tabIndex).toBe(-1);
+      expect(button().getAttribute("aria-hidden")).toBe("true");
+      top = 0;
+      act(() => { for (const fire of observers) fire(); });
+      expect(button().tabIndex).toBe(0);
+      expect(button().hasAttribute("aria-hidden")).toBe(false);
+    } finally {
+      spy.mockRestore();
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows none on the terminal face", async () => {
     gh.url = PR;
     await mount("terminal");

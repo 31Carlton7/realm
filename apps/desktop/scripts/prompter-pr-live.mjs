@@ -7,7 +7,8 @@
  * worktree whose branch already has acme/demo#1072 (`branches` in the fixture). The fixture walks the
  * request through queued, running, failing, passed and merged; the line is read at each step, its box
  * and its neighbours' measured before and after (nothing may move), shot in One light and Rosé Pine,
- * then at a narrow pane, then on a checkout with no request. LIVE_TAG=before runs it on a build
+ * then at a narrow pane (where, at 340 and 300px, a Tab from the checkout chip skips a number with
+ * nothing drawn and lands on the meter), then on a checkout with no request. LIVE_TAG=before runs it on a build
  * without the words.
  */
 import { execFileSync } from "node:child_process";
@@ -208,6 +209,14 @@ async function narrowShots(none) {
   console.log(`narrow ${w}px: words drawn ${wordsDrawn}`, shown ? JSON.stringify(shown) : "");
   row(`narrow ${w}px: the phrase shows one whole word at least, or leaves (${shown ? shown.text ?? "whole" : "not drawn"})`, !wordsDrawn || shown.whole || shown.chars >= shown.first, shown);
   if (w <= 340) {
+    /* Tab from the checkout chip: to the drawn number, or straight past a button with nothing drawn to the meter. */
+    const U = `[...document.querySelectorAll(".composer-understrip")].find((e) => e.getBoundingClientRect().width > 0)`;
+    await ev(`(() => { ${U}.querySelector('[aria-label="Workspace"]').focus(); return true; })()`);
+    for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await sleep(300);
+    const tab = await ev(`(() => { const u = ${U}; const a = document.activeElement;
+      return { inMeter: !!u.querySelector(".understrip-end")?.contains(a), onPr: !!a?.closest(".understrip-pr"), label: a?.getAttribute("aria-label") ?? a?.className ?? null }; })()`);
+    row(`narrow ${w}px: Tab from the checkout chip lands on ${drawn ? "the drawn number" : "the meter"} (${tab.label})`, drawn ? tab.onPr : tab.inMeter && !tab.onPr, tab);
     /* A click on the strip where the button's box was must not open the tab. */
     await ev(`${STORE}.setState({ items: ${STORE}.getState().items.filter((i) => i.kind !== "pull-request") })`);
     const spot = await ev(`(() => { const u = [...document.querySelectorAll(".composer-understrip")].find((e) => e.getBoundingClientRect().width > 0); const b = u.querySelector(".understrip-pr").getBoundingClientRect(); return { x: b.right - 2, y: b.y + 12, w: b.width, h: b.height, atBtn: document.elementFromPoint(b.right - 2, b.y + 12)?.closest(".understrip-pr") !== null }; })()`);
