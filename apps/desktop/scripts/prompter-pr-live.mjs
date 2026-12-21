@@ -176,7 +176,7 @@ async function crop(themes, name) {
   }
 }
 const ALL = ["light", "rosepine"];
-async function narrowShots() {
+async function narrowShots(none) {
   for (const w of [640, 520, 420, 340]) {
   await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:${w}px !important;max-width:${w}px !important}"; document.head.append(s); return true; })()`);
   await sleep(600);
@@ -253,7 +253,7 @@ try {
     row("before: the line carries no request", b !== null && b.text === null, b);
     await crop(ALL, "step0"); await step(1); await crop(ALL, "step1"); await step(2); await crop(ALL, "step2"); await step(3); await crop(ALL, "step3");
     await step(1);
-    await narrowShots();
+    await narrowShots(none);
     throw null;
   }
   await ev(`(() => { ${STORE}.setState({ shipResults: { [${js(env.path)}]: { commit: { state: "skipped", sha: null, subject: null, reason: null }, push: { state: "skipped", remote: null, branch: null, reason: null }, pr: { state: "existing", url: ${js(URL_)}, reason: null } } } }); return true; })()`);
@@ -280,7 +280,7 @@ try {
   /* Narrow: pane width drives the strip's container query. */
   await step(1);
   await theme("rosepine");
-  await narrowShots();
+  await narrowShots(none);
   /* The pane closing lets go of the watch. */
   const before = fs.existsSync(ghLog) ? fs.readFileSync(ghLog, "utf8").split("\n").filter(Boolean).length : 0;
   row("the server watches while the line is open", before > 0, { calls: before });
