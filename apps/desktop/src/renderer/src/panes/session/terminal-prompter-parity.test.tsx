@@ -56,13 +56,34 @@ it("sends an attachment alone, as Chat view does", async () => {
   expect(onSend).toHaveBeenCalledWith("");
 });
 
-it("lists skills ahead of the / commands, as Chat view does, and an exact command still takes Enter", async () => {
-  const plan = vi.fn();
+it("opens a bare / on the same menu as Chat view, and an exact command still takes Enter", async () => {
+  const plan = vi.fn(), onPermission = vi.fn();
   const commands: SlashCommand[] = [{ id: "plan", label: "Plan", hint: "Plan before changing anything", icon: "plan", run: plan }];
-  const { field, type } = await mount({ slashCommands: commands, allSkills: [skillRow("planner")] });
+  const { field, type } = await mount({ slashCommands: commands, allSkills: [skillRow("planner")], onPermission });
   type("/");
-  const list = screen.getByRole("listbox", { name: "Skills and commands" });
-  expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["❯@plannerdoes planner", "/planPlan before changing anything"]);
+  const list = screen.getByRole("listbox", { name: "Skills, settings and commands" });
+  expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["❯@plannerdoes planner", "All skills ›", "Permission modeAsk each time ›", "All commands ›"]);
+  // → opens a level, ← steps back out of it.
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.keyDown(field, { key: "ArrowRight" });
+  expect(within(screen.getByRole("listbox", { name: "Permission mode" })).getByRole("option", { selected: true }).textContent).toContain("Ask each time");
+  fireEvent.keyDown(field, { key: "ArrowLeft" });
+  fireEvent.keyDown(field, { key: "ArrowUp" });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(within(screen.getByRole("listbox", { name: "All commands" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["‹ All commands", "❯/planPlan before changing anything"]);
+  // Full access asks twice here, as the chip does.
+  type("");
+  type("/");
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.keyDown(field, { key: "Enter" });
+  const full = () => within(screen.getByRole("listbox", { name: "Permission mode" })).getAllByRole("option").at(-1)!;
+  fireEvent.click(full());
+  expect(onPermission).not.toHaveBeenCalled();
+  expect(full().textContent).toContain("Choose again to confirm");
+  fireEvent.click(full());
+  expect(onPermission).toHaveBeenCalledWith("bypassPermissions");
   type("/plan");
   expect(within(screen.getByRole("listbox")).getByRole("option", { selected: true }).textContent).toContain("/plan");
   fireEvent.keyDown(field, { key: "Enter" });
