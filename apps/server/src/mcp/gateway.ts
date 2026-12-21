@@ -120,8 +120,8 @@ export type ProviderCatalogEntry = {
 
 /** One registered Realm session: its bearer token, the space it belongs to, and — created lazily on the
  *  first authorized request — the SDK `Server`/`StreamableHTTPServerTransport` pair the agent's own MCP
- *  client actually talks to. `spaceId` is fixed at `register()` time: a session's space never changes
- *  after creation (there is no RPC for it), so there is nothing to keep in sync. */
+ *  client actually talks to. `spaceId` is set at `register()` and changed only by `moveSession`, when
+ *  the session itself moves to another space (`SessionService.moveToSpace`): every tool scopes by it. */
 type SessionEntry = {
   token: string;
   spaceId: string;
@@ -355,6 +355,16 @@ export class McpGateway {
   /** An enablement or allowedTools edit landed for this space: tell every registered session IN that
    *  space to re-list. A session that never connected (no `entry.server` yet) has nothing to notify —
    *  its first connection will read the new policy fresh. */
+  /** The session moved to another space: its tools scope to the new one from the next call, and its
+   *  agent is told to list them again, since the new space may switch providers on or off. Without
+   *  this a live session kept reading and writing the space it had left. */
+  moveSession(sessionId: string, spaceId: string): void {
+    const entry = this.sessions.get(sessionId);
+    if (!entry || entry.spaceId === spaceId) return;
+    entry.spaceId = spaceId;
+    void entry.server?.sendToolListChanged().catch(() => {});
+  }
+
   notifyPolicyChanged(spaceId: string): void {
     for (const entry of this.sessions.values()) {
       if (entry.spaceId === spaceId) void entry.server?.sendToolListChanged().catch(() => {});
