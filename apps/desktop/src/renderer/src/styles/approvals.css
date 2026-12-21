@@ -93,7 +93,10 @@
    the way they came. The front card's height follows its content (set inline), so a scope line
    opening or a taller request coming forward grows it rather than jumping. */
 .ap-front { position: relative; }
-.ap-card:not(.mini, .behind) { overflow: clip; transition: height var(--dur-enter) var(--ease-out); }
+/* Its content sits at the foot while the height catches up, as the stack stands on the foot: growing,
+   the card's top edge rises over it rather than its buttons dropping out of the bottom. */
+.ap-card:not(.mini, .behind) { overflow: clip; display: flex; flex-direction: column; justify-content: flex-end;
+  transition: height var(--dur-enter) var(--ease-out); }
 .ap-card[data-move="arrive"]:not(.behind, [data-leaving]) { animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth); }
 .ap-card[data-move="promote"]:not(.behind, [data-leaving]) { transform-origin: 50% 0; animation: rl-ap-promote var(--dur-move) var(--spring-smooth); }
 @keyframes rl-ap-arrive { from { opacity: 0; translate: 0 calc(16px * var(--travel)); } }

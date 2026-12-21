@@ -306,6 +306,29 @@ describe("Approval popups' motion", () => {
     expect(store.getState().toastReserve).toBeNull();
   });
 
+  it("holds a corner as tall as the card leaving, once the card is out of the stack's flow", async () => {
+    // THE MUTANT: the corner measured from the stack alone, which a leaving card no longer fills, so
+    // the browser view takes back all but a sliver of it mid-exit.
+    const CARD = 180;
+    // A card is CARD tall; the stack is as tall as the cards in its flow, which a leaving one is not.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.matches(".ap-card")) return CARD;
+      if (this.matches(".ap")) return this.querySelector(".ap-card:not(.behind, [data-leaving])") ? CARD : 0;
+      return 0;
+    });
+    try {
+      const { store } = await mount({ events: one });
+      act(() => { store.setState({ browserRects: [{ itemId: "b", x: 76, y: 40, width: window.innerWidth - 76, height: window.innerHeight - 40 }] }); });
+      fireEvent.click(within(await frontCard()).getByRole("button", { name: "Allow" }));
+      expect(leavingCard()).not.toBeNull();
+      // The stack, shorter by the card that left its flow, placed again (its ResizeObserver, or a resize).
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(store.getState().toastReserve!.height).toBeGreaterThan(CARD);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("keeps a card's entrance as the stack moves or fans out", async () => {
     // THE MUTANTS: the front card drawn in a different place when fanned, so it mounts again, replays
     // its entrance and loses its scope line; or how it came read again on a later render.

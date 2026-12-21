@@ -222,7 +222,9 @@ export function ApprovalStack() {
         const extra = l.matches(".composer-dock") ? PROMPTER_GAP - MARGIN : 0;
         return { ...r, y: r.y - extra, height: r.height + extra };
       });
-      const height = el.offsetHeight;
+      // A front card on its way out is laid over the stack, out of its flow: the corner it needs is
+      // as tall as the taller of the two, or the browser view takes it back mid-exit.
+      const height = Math.max(el.offsetHeight, ...[...el.querySelectorAll<HTMLElement>(".ap-front > [data-leaving]")].map((c) => c.offsetHeight));
       const placed = placeToastStack({ win, width, minWidth: Math.min(MIN_WIDTH, width), height, margin: MARGIN, avoid: browserRects, lift });
       const next = placed ?? { left: win.width - MARGIN - width, bottom: MARGIN, width };
       setSpot((cur) => (cur && cur.left === next.left && cur.bottom === next.bottom && cur.width === next.width ? cur : next));
