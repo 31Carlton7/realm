@@ -79,7 +79,7 @@ export function mergeFact(d: Pick<PrDetail, "state" | "draft" | "mergeable" | "m
 }
 
 /** The glyph beside a pull request's one phrase: `work` is the loader, the rest are Icon names. */
-export type ChecksGlyph = "work" | "checkCircle" | "errorCircle" | "merged" | "prClosed" | null;
+export type ChecksGlyph = "work" | "pending" | "checkCircle" | "errorCircle" | "merged" | "prClosed" | null;
 
 /**
  * A pull request's checks in one phrase, for the rows that name a request beside its status: what is
@@ -95,12 +95,16 @@ export function checksPhrase(live: Pick<PrLive, "state" | "checks" | "mergedAt" 
   const total = live.checks.length;
   if (total === 0) return { tone: "quiet", glyph: null, text: "No checks" };
   const failed = live.checks.filter((c) => c.state === "failure").length;
-  const running = live.checks.filter((c) => c.phase !== "done").length;
+  const running = live.checks.filter((c) => c.phase === "running").length;
+  const queued = live.checks.filter((c) => c.phase === "queued").length;
   const passed = live.checks.filter((c) => c.state === "success").length;
+  // What is still to come, running before queued, each said only when there is one.
+  const toCome = [running > 0 && `${running} running`, queued > 0 && `${queued} queued`].filter(Boolean).join(" · ");
   if (failed > 0) {
-    return { tone: "bad", glyph: "errorCircle", text: running > 0 ? `${failed} failed · ${running} running` : `${failed} of ${total} checks failed` };
+    return { tone: "bad", glyph: "errorCircle", text: toCome ? `${failed} failed · ${toCome}` : `${failed} of ${total} checks failed` };
   }
-  if (running > 0) return { tone: "wait", glyph: "work", text: `${passed} of ${total} checks passed · ${running} running` };
+  // The loader only while something runs; checks that have not started wait on the quiet mark.
+  if (toCome) return { tone: "wait", glyph: running > 0 ? "work" : "pending", text: `${passed} of ${total} checks passed · ${toCome}` };
   if (passed === total) return { tone: "ok", glyph: "checkCircle", text: total === 1 ? "The check passed" : `All ${total} checks passed` };
   return { tone: "ok", glyph: "checkCircle", text: `${passed} of ${total} checks passed · ${total - passed} skipped` };
 }

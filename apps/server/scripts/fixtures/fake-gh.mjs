@@ -11,7 +11,8 @@
  *
  * A fixture request may carry `steps` (each laid over its `view`, the first at step 0) and `required`
  * (the check names a branch rule requires). `branches` maps a branch to its request's URL, for the
- * ship flow's `pr view <branch>` and `pr create`.
+ * ship flow's `pr view <branch>` and `pr create`. `opens` does the same for a branch with no request
+ * yet: `pr create` opens it, and `pr view <branch>` finds it only after that (read off FAKE_GH_LOG).
  * It speaks gh's own shapes — GraphQL search nodes, `pr view --json`, the REST files and reviews
  * endpoints — and gh's exit codes: 4 for "authentication required", 1 for everything else.
  */
@@ -34,6 +35,14 @@ const field = (name) => {
 };
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
 const pr = (key) => fixture.prs[key.toLowerCase()] ?? null;
+
+/** Whether an earlier call opened a request for `branch` (`pr create --head <branch>`). */
+function created(branch) {
+  const log = process.env.FAKE_GH_LOG;
+  if (!fixture.opens?.[branch] || !log || !existsSync(log)) return false;
+  return readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).args)
+    .some((a) => a[0] === "pr" && a[1] === "create" && a[a.indexOf("--head") + 1] === branch);
+}
 
 /** The request as it reads at the current step. */
 function viewOf(found) {
@@ -77,11 +86,11 @@ function answer() {
 
   // The ship flow names its branch and no repository: gh reads both from the checkout.
   if (cmd === "pr" && sub === "view" && !/^\d+$/.test(args[2] ?? "")) {
-    const url = fixture.branches?.[args[2]];
+    const url = fixture.branches?.[args[2]] ?? (created(args[2]) ? fixture.opens[args[2]] : null);
     return url ? ok({ url }) : no(1, `no pull requests found for branch "${args[2]}"`);
   }
   if (cmd === "pr" && sub === "create") {
-    const url = fixture.branches?.[flag("--head")];
+    const url = fixture.branches?.[flag("--head")] ?? fixture.opens?.[flag("--head")];
     return url ? ok(`${url}\n`) : no(1, "pull request create failed: no fixture for this branch");
   }
 
