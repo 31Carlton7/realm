@@ -16,6 +16,8 @@ import { ShellGlyph } from "./ShellGlyph";
 import { Spinner } from "./Spinner";
 import { ScrollFadesX } from "./ScrollFades";
 import { OwnerCueContext } from "./owner-cue";
+import { usePrReadings } from "../panes/code-review/pr-live";
+import { prKeyOfItem, prTabTitle } from "../panes/pull-request/pr-item";
 
 /**
  * The side panel's tab strip, in its bar where a single pane's title goes.
@@ -89,6 +91,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
 }) {
   const openItem = useApp((s) => s.openItem);
   const closeFromLayout = useApp((s) => s.closeFromLayout);
+  const prReading = usePrReadings();
   const deleteItem = useApp((s) => s.deleteItem);
   const moveTab = useApp((s) => s.moveTab);
   const confirmDelete = useApp((s) => s.confirmDelete);
@@ -215,8 +218,10 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
           const isIncognito = incognitoName !== undefined;
           const title = t.kind === "terminal" ? terminalTitle(t.title, programOf(t.refId))
             : isIncognito ? incognitoName
-            : t.kind === "agents" && t.title === "Agents" ? "Sub-agents" : t.title;
-          const tip = isIncognito ? incognitoTabTip(title) : title;
+            : t.kind === "agents" && t.title === "Agents" ? "Sub-agents" : t.kind === "pull-request" ? prTabTitle(t) : t.title;
+          // A pull request's tab is its number; its title, as GitHub last said it, is the tooltip.
+          const prTip = t.kind === "pull-request" ? prReading(prKeyOfItem(t) ?? "")?.title ?? t.title : undefined;
+          const tip = isIncognito ? incognitoTabTip(title) : prTip ?? title;
           const owner = owners?.[t.id];
           // The run's first tab after another session's: the hairline between them.
           const runStart = !!owners && i > 0 && owners[tabs[i - 1]!.id] !== owner;
@@ -267,8 +272,8 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
               }}>
               <button type="button" role="tab" className="pane-tab-label" aria-selected={active}
                 aria-label={peek ? `Peek: ${t.title}` : undefined}
-                title={peek ? `${t.title} — a peek, not kept in the view` : whose ? `${tip} — ${whose}` : isIncognito ? tip : undefined}
-                data-tip={peek || whose || isIncognito ? undefined : "clipped"}
+                title={peek ? `${t.title} — a peek, not kept in the view` : whose ? `${tip} — ${whose}` : isIncognito || prTip ? tip : undefined}
+                data-tip={peek || whose || isIncognito || prTip ? undefined : "clipped"}
                 draggable={!peek} onDragStart={peek ? undefined : (e) => { e.dataTransfer.setData(REALM_ITEM_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; beginDrag(t.id); }}
                 onDragEnd={() => setDrag(null)}
                 onPointerDown={() => { caret.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}

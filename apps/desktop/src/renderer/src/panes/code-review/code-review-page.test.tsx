@@ -202,7 +202,7 @@ describe("a request", () => {
   it("keeps the shown request's checks live, and lets go of it when another is shown", async () => {
     await mount();
     await openRequest();
-    await waitFor(() => expect(called("codeReview.watch").map((c) => c.params)).toEqual([{ ref, holder: "review:acme/widgets#42" }]));
+    await waitFor(() => expect(called("codeReview.watch").map((c) => c.params)).toEqual([{ ref, holder: expect.stringMatching(/^review:acme\/widgets#42~\d+$/) }]));
     act(() => events.get("codeReview.prChanged")!({ key: "acme/widgets#42", live: { ...detail, checkedAt: T, error: null, checks: [
       { name: "test", state: "success", url: null, phase: "done", workflow: null, startedAt: T, completedAt: T + 1000, required: false },
       { name: "lint", state: "pending", url: null, phase: "running", workflow: null, startedAt: T, completedAt: null, required: false },
@@ -211,7 +211,7 @@ describe("a request", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Checks/ }));
     expect(screen.getAllByRole("img").map((m) => m.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["Running", "Passed"]));
     fireEvent.click(await screen.findByRole("button", { name: /^Change 41/ }));
-    await waitFor(() => expect(called("codeReview.unwatch").map((c) => c.params)).toEqual([{ ref, holder: "review:acme/widgets#42" }]));
+    await waitFor(() => expect(called("codeReview.unwatch").map((c) => c.params)).toEqual([{ ref, holder: expect.stringMatching(/^review:acme\/widgets#42~\d+$/) }]));
   });
 
   it("opens a check's log in a browser tab, leaving the page, which has no side panel", async () => {

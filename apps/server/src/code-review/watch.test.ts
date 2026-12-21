@@ -163,6 +163,34 @@ describe("holders", () => {
     expect(r.reads()).toBe(3);
   });
 
+  it("keeps one window's hold when another window showing the same request lets go of its own", async () => {
+    // Two windows on one request in Code review, each as `review:<key>`. THE MUTANT: holds keyed by
+    // the holder alone, and the first window's unwatch drops the second's.
+    const win = () => { const on = new Map<string, () => void>(); return { once: (e: string, fn: () => void) => on.set(e, fn), close: () => on.get("close")?.() }; };
+    const [a, b] = [win(), win()];
+    r.answer(reading({ checks: [running] }));
+    await r.watcher.watch(ref, "review:acme/widgets#42", { client: a });
+    await r.watcher.watch(ref, "review:acme/widgets#42", { client: b });
+    expect(r.watcher.holders(ref)).toHaveLength(2);
+    r.watcher.unwatch(ref, "review:acme/widgets#42", a);
+    await tick(10_000);
+    expect(r.reads()).toBe(3);
+    // A window that goes without letting go (a reload, a crash) takes its holds with it.
+    b.close();
+    expect(r.watcher.holders(ref)).toEqual([]);
+    await tick(600_000);
+    expect(r.reads()).toBe(3);
+  });
+
+  it("asks a window's hold for its space by the surface's own name", async () => {
+    const once = () => {};
+    r.answer(reading({ checks: [running] }));
+    await r.watcher.watch(ref, "changes:env1~3", { client: { once } });
+    r.answer(reading({ state: "merged", mergedAt: 5, mergedBy: "octo" }));
+    await tick(10_000);
+    expect(r.prMerged).toHaveBeenCalledWith(expect.objectContaining({ spaceId: "space1" }));
+  });
+
   it("lets go of a holder whose request cannot be read, when there was nothing to show", async () => {
     r.answer(new RpcError("PR_NOT_FOUND", "GitHub has no pull request there"));
     await expect(r.watcher.watch(ref, "tab:item1")).rejects.toMatchObject({ code: "PR_NOT_FOUND" });

@@ -549,13 +549,40 @@ describe("the pull request row", () => {
     expect(screen.queryByRole("link", { name: PR })).toBeNull();
   });
 
-  it("opens the request in Code review on a click", async () => {
+  it("opens the request's own tab beside the pane on a click, and Code review from its menu", async () => {
+    // THE MUTANT: the click back on Code review, which takes the whole window.
     gh.url = PR;
     const { store } = await mount();
     await waitFor(() => expect(row()).not.toBeNull());
+    const openPullRequest = vi.fn(async () => {});
+    act(() => store.setState({ openPullRequest }));
     fireEvent.click(screen.getByRole("button", { name: /^#1072 Make light mode light/ }));
+    await waitFor(() => expect(openPullRequest).toHaveBeenCalledWith({ owner: "acme", repo: "demo", number: 1072 }, true));
+    expect(store.getState().pageOverlay).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More for #1072" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Open in Code review" }));
     expect(store.getState().pageOverlay?.kind).toBe("code-review-page");
     expect(pageHeld.selection).toEqual({ owner: "acme", repo: "demo", number: 1072 });
+  });
+
+  it("opens the tab beside the session that owns the pane", async () => {
+    gh.url = PR;
+    const api = fakeApi({
+      environments: { s1: [env()] },
+      sessions: [session("se1", "s1", { environmentId: "env1", cwd: CWD })],
+      items: { s1: [item("i-se1", "s1", { kind: "session", refId: "se1", title: "Fix login" }), item("i9", "s1", { kind: "diff", refId: "env1", title: "Changes" })] },
+      diffs: { [CWD]: summary([file("src/a.ts")]) }, checkpoints: { env1: [] },
+    });
+    const store = createAppStore(api);
+    await store.getState().boot();
+    await store.getState().openItem("i-se1");
+    await store.getState().openInSidePane("se1", "i9");
+    const openPullRequest = vi.fn(async () => {});
+    store.setState({ openPullRequest });
+    render(<StoreContext.Provider value={store}><DiffPane item={store.getState().items.find((i) => i.id === "i9")!} visible /></StoreContext.Provider>);
+    await waitFor(() => expect(row()).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /^#1072 Make light mode light/ }));
+    await waitFor(() => expect(openPullRequest).toHaveBeenCalledWith({ owner: "acme", repo: "demo", number: 1072 }, { sessionId: "se1" }));
   });
 
   it("offers Open on GitHub in a Realm tab, Copy link and Open in Code review in its menu", async () => {

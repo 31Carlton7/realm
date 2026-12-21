@@ -152,6 +152,28 @@
 .cr-reviewer[data-state="changes_requested"] > svg:first-child { color: var(--red); }
 .cr-reviewer[data-state="pending"] > svg:first-child { color: var(--orange); }
 .cr-reviewer-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+/* A pull request's tab beside a session (panes/pull-request/): the page's facts in one column, on the
+   session's ground with no card of its own. The head starts under the rim and scrolls away with the
+   rest; the foot's line stays put under it. The checks are the reason the tab exists, so they come
+   first and are never folded behind the page's toggle. */
+.prt { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.prt > .loading-mark { margin: auto; }
+.prt-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 22px;
+  padding: var(--sp-3) var(--sp-5) var(--sp-5); --fade-top-h: 12px; --fade-h: 34px; }
+.prt-head { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.prt-head-line { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.prt-title { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-title-s); line-height: var(--t-title-s-line); letter-spacing: var(--t-tracking-title); font-weight: var(--t-weight-semibold); color: var(--ink); }
+.prt-github { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1-5); }
+.prt-branches { display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; margin: 0; }
+.prt-section > .cr-fact-line + .cr-checks-fold { margin-top: calc(-1 * var(--sp-1)); }
+.prt-files { font-variant-numeric: tabular-nums; }
+.prt-review { align-self: flex-start; }
+.prt-foot { flex: none; display: flex; align-items: center; gap: var(--sp-1-5); margin: 0; padding: var(--sp-2) var(--sp-5);
+  font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.prt-foot > svg { flex: none; }
+.prt-foot > .btn-quiet { margin-left: calc(-1 * var(--sp-1)); }
+
 /* A check is a list row (PrChecks.tsx), on the menu row's height with no card fill, lit a step under the
    pointer. Its fill reaches into the column's gutter so its glyph stands under the summary line's. The
    name and its workflow are the unbounded item and give way first; the time and Log keep their width,
