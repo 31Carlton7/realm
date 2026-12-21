@@ -143,7 +143,7 @@ export function CloudMachinesSection() {
   const disconnect = (provider: CloudAddProvider) => { setDisconnecting(null); act(`disconnect-${provider}`, () => disconnectCloud(provider)); };
 
   const storedRows = (provider: CloudAddProvider) => cloud.accounts.filter((acc) => acc.provider === provider).map((acc) => {
-    const adding = busy === `add-${acc.id}`;
+    const making = busy === `add-${acc.id}`;
     const noProject = provider === "gcp" && acc.project === null;
     const state = busy === `disconnect-${acc.id}` ? "Disconnecting…" : busy === `remove-${acc.id}` ? "Removing…" : acc.disconnected ? "Disconnected" : null;
     return (
@@ -152,7 +152,7 @@ export function CloudMachinesSection() {
         <div className="settings-row-main">
           <span className="settings-row-name" title={acc.name}>{acc.name}</span>
           <AccountCap detail={`${acc.method === "browser" ? "Signed in through the browser" : "Key in your Keychain"}${provider !== "gcp" ? "" : acc.project ? ` · ${acc.project}` : " · No project yet"}`}
-            state={state} busy={state !== null && state !== "Disconnected"} title={acc.disconnected ? HIDDEN : `Stored by Realm.`} />
+            state={state} busy={state !== null && state !== "Disconnected"} title={acc.disconnected ? HIDDEN : "Stored by Realm."} />
         </div>
         {acc.disconnected ? (
           <button type="button" className="sf-btn secondary sm" aria-label={`Reconnect ${acc.name}`} disabled={busy !== null}
@@ -163,10 +163,10 @@ export function CloudMachinesSection() {
           <button type="button" className="sf-btn secondary sm" aria-label={`${provider === "blaxel" ? "Add a sandbox" : "Add a machine"} on ${acc.name}`} disabled={busy !== null || noProject}
             title={noProject ? "Add this account again with a project." : undefined}
             onClick={() => { setAddingOn(acc); setAdding(provider); }}>
-            {adding && <Spinner size={12} />}
+            {making && <Spinner size={12} />}
             {provider === "blaxel"
-              ? adding ? "Making the sandbox…" : "Add a sandbox"
-              : adding ? "Making the machine…" : "Add a machine"}
+              ? making ? "Making the sandbox…" : "Add a sandbox"
+              : making ? "Making the machine…" : "Add a machine"}
           </button>
         )}
         <MoreMenu name={acc.name} inApp items={[
