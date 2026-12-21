@@ -189,7 +189,7 @@ export function CloudMachinesSection() {
     if (choices.length === 0) return null;
     const signedIn = cloudAccount(cloud, provider);
     return (
-      <li className="settings-row cloud-row">
+      <li className="settings-row cloud-row cloud-select-row">
         <span className="sp-tile32" aria-hidden="true"><Icon name="star" size={16} /></span>
         <div className="settings-row-main">
           <span className="settings-row-name">Default account</span>
@@ -256,7 +256,7 @@ export function CloudMachinesSection() {
           {((g.account !== null && !gOff) || g.realmKey) && disconnectMenu("gcp", "Google Cloud", g.account !== null && !gOff)}
         </li>
         {g.account !== null && !gOff && (
-          <li className="settings-row cloud-row cloud-sub-row" data-setting="cloud-gcp-billing">
+          <li className="settings-row cloud-row cloud-sub-row cloud-select-row" data-setting="cloud-gcp-billing">
             <div className="settings-row-main"><span className="settings-row-name">Billing account</span></div>
             <select aria-label="Billing account" value={g.billingAccount ?? ""} disabled={busy !== null}
               onChange={(e) => act("choose", () => chooseGcp(e.target.value, null))}>
@@ -268,7 +268,7 @@ export function CloudMachinesSection() {
           </li>
         )}
         {g.billingAccount !== null && !gOff && (
-          <li className="settings-row cloud-row cloud-sub-row" data-setting="cloud-gcp-project">
+          <li className="settings-row cloud-row cloud-sub-row cloud-select-row" data-setting="cloud-gcp-project">
             <div className="settings-row-main">
               <span className="settings-row-name">Project</span>
               {g.projects.length === 0 && <span className="settings-row-desc">No project bills to this account yet.</span>}
