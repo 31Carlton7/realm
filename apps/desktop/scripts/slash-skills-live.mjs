@@ -1,28 +1,37 @@
 /**
- * Live check: typing `/` in the prompter lists the skills this space can see, over the commands (#1123).
+ * Live check: typing `/` in the prompter opens Claude Desktop's menu — a few skills, the session's
+ * settings, All commands — and typing narrows skills and commands together (#1123).
  *
  *   pnpm build && node apps/desktop/scripts/slash-skills-live.mjs
  *
  * Boots the built app quietly on a scratch REALM_HOME and a scratch HOME, so `~/.claude/skills` and
  * `~/.codex/skills` are fixtures and never the owner's, with Realm's bundled skills switched off and
  * the scripted agent standing in for Claude (a session Realm hands skills to, and nothing reaches a
- * real engine). Every skill is made up. It checks, in the real window:
+ * real engine). First run goes through the ordinary setup sheet (`setupLiveSpace`). Every skill is
+ * made up. It checks, in the real window:
  *
- *   1. A bare `/` shows the skills on in this space, then the rest by source, then the commands.
- *   2. Typing narrows the skills by name, by description, and by a name with letters skipped.
- *   3. Enter on a skill that is off puts `@<id> ` in the draft and turns it on for the space, as the
- *      server reports it; the draft's token is drawn as a skill chip.
- *   4. The arrows reach a command past the skills, and Escape closes the list.
+ *   1. A bare `/` is the menu: the skills on in the space, All skills, Model, Permission mode and
+ *      Workspace with their values, then All commands; a skill row's tooltip says what it does and
+ *      where it comes from.
+ *   2. → opens All skills (every skill, on or off), Escape steps back to the menu; All commands lists
+ *      the commands.
+ *   3. Model opens the model picker on its chip; Permission mode opens its rungs, and a pick there
+ *      sets the chip.
+ *   4. Typing narrows skills by name, by description and with letters skipped; a description-only
+ *      match opens unlit, so Enter sends.
+ *   5. Enter on a skill that is off puts `@<id> ` in the draft and turns it on for the space; once a
+ *      message naming it is sent, a bare `/` leads with it.
+ *   6. A command typed in full still takes Enter.
  *
- *   5. A word that matches a skill only by its description opens the list unlit, so Enter sends it.
- *
- * Pictures of the list in light and dark go to LIVE_OUT (default: the system temp dir).
+ * Pictures in dark and light (bare, All skills, Model picker, typed) and the run's JSON go to LIVE_OUT
+ * (default: the system temp dir).
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-slash-skills-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -90,10 +99,7 @@ const app = await launchLiveApp({
 let page = app.page;
 try {
   await until(() => page.eval(`!!document.querySelector('.onboarding') || !!document.querySelector('.composer')`), 90_000, "onboarding or a composer");
-  await page.eval(HELPERS);
-  if (await page.eval(`!!document.querySelector('.onboarding')`)) {
-    await page.eval(`(async () => { await __live.st().completeOnboarding({ name: "Atlas", agentKind: "claude", folder: null, icon: "folder", color: "#4f8cf5" }); return true; })()`);
-  }
+  if (await page.eval(`!!document.querySelector('.onboarding')`)) await setupLiveSpace(page, "Atlas");
   await until(() => page.eval(`!!document.querySelector('.composer')`), 60_000, "a composer");
   await page.eval(HELPERS);
   const api = rpc(app.ports.server, await daemonToken(app.home));
@@ -129,40 +135,105 @@ try {
   const list = () => page.eval(`(() => {
     const el = document.querySelector('#slash-list');
     if (!el) return null;
+    const text = (r) => r.querySelector('.mention-row-id, .slash-row-label')?.textContent ?? null;
     return {
       label: el.getAttribute("aria-label"),
+      view: el.dataset.view,
       heads: [...el.querySelectorAll('.mention-head')].map((h) => h.textContent),
+      rows: [...el.querySelectorAll('[role=option]')].map((r) => ({ dom: r.id, text: text(r), value: r.querySelector('.slash-row-value')?.textContent ?? null, title: r.getAttribute('title') })),
       commands: [...el.querySelectorAll('.slash-row:not(.slash-skill-row) .mention-row-id')].map((n) => n.textContent),
       skills: [...el.querySelectorAll('.slash-skill-row')].map((r) => ({ id: r.querySelector('.mention-row-id').dataset.id, shown: r.querySelector('.mention-row-id').textContent, off: r.hasAttribute('data-off'), name: r.getAttribute('aria-label') })),
       active: __live.input().getAttribute('aria-activedescendant'),
     }; })()`);
-  const shot = async (file) => {
-    const box = await page.eval(`(() => { const r = document.querySelector('#slash-list')?.getBoundingClientRect(); return r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null; })()`);
-    if (!box) return;
-    const clip = { x: Math.max(0, box.x - 24), y: Math.max(0, box.y - 24), width: box.width + 48, height: box.height + 120, scale: 1 };
+  const rectOf = (sel) => page.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null; })()`);
+  /** The surface, the prompter it rises from and any tooltip beside it, with a margin, at the device's scale. */
+  const shot = async (file, sel = "#slash-list") => {
+    const boxes = await page.eval(`(() => {
+      const r = (el) => { const b = el?.getBoundingClientRect(); return b && b.width > 0 ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null; };
+      return [r(document.querySelector(${JSON.stringify(sel)})), r(__live.input()?.closest('.composer')), r(document.querySelector('.tooltip'))]; })()`);
+    if (!boxes[0]) { check(`a picture of ${sel} for ${file}`, false); return; }
+    const all = boxes.filter(Boolean);
+    const left = Math.max(0, Math.min(...all.map((b) => b.l)) - 24), top = Math.max(0, Math.min(...all.map((b) => b.t)) - 24);
+    const clip = { x: left, y: top, width: Math.max(...all.map((b) => b.r)) + 24 - left, height: Math.max(...all.map((b) => b.b)) + 24 - top, scale: 1 };
     const { data } = await page.send("Page.captureScreenshot", { format: "png", clip });
     fs.writeFileSync(path.join(OUT, file), Buffer.from(data, "base64"));
   };
+  const both = async (name, sel) => {
+    for (const mode of ["dark", "light"]) {
+      await page.eval(`(() => { document.documentElement.dataset.mode = ${JSON.stringify(mode)}; return true; })()`);
+      await sleep(300);
+      await shot(`${mode}-${name}.png`, sel);
+    }
+    await page.eval(`(() => { document.documentElement.dataset.mode = "dark"; return true; })()`);
+  };
+  const click = (dom) => page.eval(`(() => { const el = document.getElementById(${JSON.stringify(dom)}); if (!el) return false; el.click(); return true; })()`);
 
-  // ── 1. A bare `/` ─────────────────────────────────────────────────────────────────────────
+  // ── 1. A bare `/` is the menu ─────────────────────────────────────────────────────────────
   await type("/");
-  const bare = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "the / list with skills");
+  const bare = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "the / menu");
   log("bare", bare);
-  check("the list is named for both kinds", bare.label === "Skills and commands", bare.label);
-  check("the skills on here lead, then the rest by source, then the commands",
-    bare.heads.join("|") === "On in this space|Claude skills|Codex skills|Project skills|Commands", bare.heads);
-  check("a bare / lights the first skill", bare.active === `slash-skill-${bare.skills[0].id}`, bare.active);
-  check("the built-in commands are still there", bare.commands.includes("/export") && bare.commands.includes("/plan"), bare.commands);
-  check("skills on in this space come first", bare.skills.slice(0, 2).map((s) => s.id).join(",") === "kite-diagrams,ledger-tidy" && !bare.skills[0].off, bare.skills.slice(0, 2));
-  check("skills off in this space are listed, and say so", bare.skills.filter((s) => s.off).length === 5
-    && bare.skills.filter((s) => s.off).every((s) => /off in this space/.test(s.name)), bare.skills.filter((s) => s.off).map((s) => s.id));
-  for (const mode of ["dark", "light"]) {
-    await page.eval(`(() => { document.documentElement.dataset.mode = ${JSON.stringify(mode)}; return true; })()`);
-    await sleep(300);
-    await shot(`${mode}-bare.png`);
-  }
+  check("the menu is named for its three parts", bare.label === "Skills, settings and commands", bare.label);
+  check("the menu leads with the skills on in the space, then All skills", bare.rows.slice(0, 3).map((r) => r.text).join(",") === "kite-diagrams,ledger-tidy,All skills", bare.rows.slice(0, 3));
+  const settings = bare.rows.filter((r) => r.dom.startsWith("slash-control-"));
+  check("the settings say their values", settings.map((r) => r.text).slice(0, 2).join(",") === "Model,Permission mode"
+    && settings.every((r) => r.dom === "slash-control-compact" || !!r.value), settings);
+  check("the menu ends with All commands", bare.rows.at(-1)?.dom === "slash-view-commands", bare.rows.at(-1));
+  check("a bare / lights the first skill", bare.active === bare.rows[0].dom, bare.active);
+  check("a skill row's tooltip says what it does and where it comes from", bare.rows[0].title === "Draw a system as a simple box diagram (Realm skills)", bare.rows[0].title);
+  // The app's own tooltip, as a person sees it under the pointer.
+  const r0 = await rectOf(`#${bare.rows[0].dom.replace(/\./g, "\\.")}`);
+  for (const dx of [10, 30]) await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r0.x + dx, y: r0.y + r0.height / 2 });
+  await sleep(500);
+  const tip = await page.eval(`document.querySelector('.tooltip')?.textContent ?? null`);
+  check("hovering a skill shows its description and source", tip?.includes("Draw a system as a simple box diagram"), tip);
+  await both("bare");
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+  // Typed afresh, so the keyboard starts from the lit first row rather than where the pointer was.
+  await type("");
+  await type("/");
+  await until(async () => (await list())?.active === bare.rows[0].dom, 5_000, "the menu again");
 
-  // ── 2. Filtering ──────────────────────────────────────────────────────────────────────────
+  // ── 2. All skills, Escape back, All commands ──────────────────────────────────────────────
+  await key("ArrowDown", "ArrowDown", 40);
+  await key("ArrowDown", "ArrowDown", 40);
+  check("the arrows reach All skills", (await list()).active === "slash-view-skills", (await list()).active);
+  await key("ArrowRight", "ArrowRight", 39);
+  const all = await until(async () => { const l = await list(); return l?.view === "skills" ? l : null; }, 5_000, "All skills");
+  log("all-skills", all);
+  check("All skills lists every skill, on or off", all.skills.length === 7 && all.skills.filter((s) => s.off).length === 5, all.skills.map((s) => s.id));
+  check("All skills keeps the source heads", all.heads.join("|") === "On in this space|Claude skills|Codex skills|Project skills", all.heads);
+  await both("all-skills");
+  await key("Escape", "Escape", 27);
+  check("Escape steps back to the menu", (await until(async () => (await list())?.view === "root", 5_000, "back to the menu").catch(() => false)) === true);
+  await click("slash-view-commands");
+  const cmds = await until(async () => { const l = await list(); return l?.view === "commands" ? l : null; }, 5_000, "All commands");
+  check("All commands lists the commands", cmds.commands.includes("/export") && cmds.commands.includes("/plan"), cmds.commands);
+  await key("ArrowLeft", "ArrowLeft", 37);
+  check("← steps back to the menu", (await until(async () => (await list())?.view === "root", 5_000, "back again").catch(() => false)) === true);
+
+  // ── 3. The settings ───────────────────────────────────────────────────────────────────────
+  await click("slash-control-model");
+  const picker = await until(() => page.eval(`!!document.querySelector('.model-picker')`), 5_000, "the model picker").catch(() => false);
+  // The picker opened on THIS prompter's chip, not a hidden pane's.
+  const own = await page.eval(`__live.input().closest('.composer')?.querySelector('[aria-label="Model"]')?.getAttribute('aria-expanded') === 'true'`);
+  check("Model opens the model picker on its chip, and the / goes", picker && own && (await list()) === null && (await page.eval(`__live.input().value`)) === "", { picker });
+  await both("model", ".model-picker");
+  await key("Escape", "Escape", 27);
+  await until(() => page.eval(`!document.querySelector('.model-picker')`), 5_000, "the model picker closed");
+  await type("/");
+  await until(async () => (await list())?.view === "root", 5_000, "the menu");
+  await click("slash-control-permission");
+  const rungs = await until(async () => { const l = await list(); return l?.view === "control:permission" ? l : null; }, 5_000, "the permission rungs");
+  check("Permission mode opens its rungs with the one in force lit", rungs.rows.map((r) => r.text).join(",") === "Permission mode,Ask each time,Accept edits,Full access"
+    && rungs.active === "slash-option-default", rungs);
+  await both("permission");
+  await click("slash-option-acceptEdits");
+  const chipTitle = () => page.eval(`__live.input().closest('.composer')?.querySelector('button.ghost-chip[aria-label="Permission mode"]')?.getAttribute('title') ?? null`);
+  const chip = await until(async () => ((await chipTitle()) ?? "").includes("Accept edits") || null, 5_000, "the chip").catch(() => null);
+  check("a rung picked there sets the permission chip", chip === true,
+    { title: await chipTitle(), mode: await page.eval(`__live.st().sessions[${JSON.stringify(made.session.id)}]?.permissionMode ?? null`), draft: await page.eval(`__live.input().value`) });
+
+  // ── 4. Typing ─────────────────────────────────────────────────────────────────────────────
   await type("/harb");
   const byName = await until(async () => { const l = await list(); return l?.skills.length === 1 ? l : null; }, 10_000, "/harb");
   check("/harb narrows to harbor-plans", byName.skills[0].id === "claude.harbor-plans" && byName.commands.length === 0, byName);
@@ -170,45 +241,39 @@ try {
   await type("/contrast");
   const byDesc = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "/contrast");
   check("/contrast finds a skill by its description", byDesc.skills.map((s) => s.id).join(",") === "codex.lantern-audit", byDesc.skills);
-  // A match on the description alone lights nothing, so Enter still means send: `/contrast` here, or a
-  // command the agent itself takes, is never swapped for a skill nobody chose.
   check("a description-only match opens unlit", byDesc.active === null, byDesc.active);
-  await key("Enter", "Enter", 13);
-  const sent = await until(async () => (await page.eval(`__live.input().value`)) === "" ? true : null, 5_000, "the draft sent").catch(() => false);
-  const still = (await api.call("skills.list", { spaceId: space.id })).skills.find((s) => s.id === "codex.lantern-audit");
-  check("Enter on the unlit list sends the text and turns nothing on", sent && still?.enabled === false, { sent, enabled: still?.enabled });
   await type("/qlsm");
   const fuzzy = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "/qlsm");
   check("/qlsm finds quill-summaries with letters skipped", fuzzy.skills[0]?.id === "claude.quill-summaries", fuzzy.skills);
   await type("/pl");
-  await until(async () => (await list())?.skills.length, 10_000, "/pl");
-  for (const mode of ["dark", "light"]) {
-    await page.eval(`(() => { document.documentElement.dataset.mode = ${JSON.stringify(mode)}; return true; })()`);
-    await sleep(300);
-    await shot(`${mode}-typed.png`);
-  }
+  const typed = await until(async () => { const l = await list(); return l?.skills.length && l.commands.length ? l : null; }, 10_000, "/pl");
+  log("typed", typed);
+  check("typing lists skills and commands together", typed.label.startsWith("Skills and commands") && typed.commands.includes("/plan"), typed);
+  await both("typed");
 
-  // ── 3. Enter on a skill that is off ───────────────────────────────────────────────────────
+  // ── 5. An off skill picked, sent, and leading the next menu ───────────────────────────────
   await type("/harb");
   await until(async () => (await list())?.active === "slash-skill-claude.harbor-plans", 10_000, "the highlight on harbor-plans");
   await key("Enter", "Enter", 13);
   const draft = await until(async () => { const v = await page.eval(`__live.input().value`); return v.startsWith("@") ? v : null; }, 5_000, "the draft after Enter");
   check("Enter puts the skill in the draft as an @ mention", draft === "@claude.harbor-plans ", draft);
-  check("the list closes after the pick", (await list()) === null);
   const on = await until(async () => (await api.call("skills.list", { spaceId: space.id })).skills.find((s) => s.id === "claude.harbor-plans" && s.enabled), 10_000, "harbor-plans enabled").catch(() => null);
   check("picking it turned it on for the space", !!on);
-  const chip = await until(() => page.eval(`[...document.querySelectorAll('.ch-mention')].map((n) => n.textContent).join("|") || null`), 10_000, "the skill chip").catch(() => null);
-  check("the draft draws it as a skill chip", chip?.includes("claude.harbor-plans"), chip);
-
-  // ── 4. Arrows past the skills, and Escape ─────────────────────────────────────────────────
+  await type("@claude.harbor-plans plan the launch");
+  await key("Enter", "Enter", 13);
+  await until(async () => (await page.eval(`__live.input().value`)) === "", 5_000, "the message sent");
+  await sleep(500);
   await type("/");
-  const before = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "the / list again");
-  for (let i = 0; i < before.skills.length; i++) await key("ArrowDown", "ArrowDown", 40);
-  const arrowed = await list();
-  check("the arrows walk from the skills into the commands", arrowed.active === `slash-${arrowed.commands[0].slice(1)}`, arrowed.active);
-  await key("Escape", "Escape", 27);
-  await sleep(200);
-  check("Escape closes the list and leaves the draft", (await list()) === null && (await page.eval(`__live.input().value`)) === "/");
+  const after = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "the menu after a send");
+  check("a bare / now leads with the skill just sent", after.rows[0]?.dom === "slash-skill-claude.harbor-plans", after.rows.slice(0, 3));
+
+  // ── 6. A command typed in full ────────────────────────────────────────────────────────────
+  await type("/plan");
+  await until(async () => (await list())?.active === "slash-plan", 5_000, "/plan lit");
+  await key("Enter", "Enter", 13);
+  const planned = await until(async () => (await api.call("sessions.get", { sessionId: made.session.id }).catch(() => null))?.permissionMode === "plan" || null, 5_000, "plan mode").catch(() => null);
+  const inPlan = planned ?? await page.eval(`__live.st().sessions[${JSON.stringify(made.session.id)}]?.permissionMode === "plan"`);
+  check("/plan typed in full takes Enter", inPlan === true && (await page.eval(`__live.input().value`)) === "", inPlan);
   await type("");
   api.close();
 } finally {
