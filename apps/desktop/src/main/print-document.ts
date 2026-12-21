@@ -58,12 +58,12 @@ const isRemote = (href: string): boolean => /^(?:https?:)?\/\//i.test(href.trim(
 
 /** KaTeX with the transcript's options (rich/math.ts). `trust: false` keeps `\href` and
  *  `\includegraphics` out, so a formula cannot add a link or a fetch. */
-function typeset(tex: string, display: boolean): string {
+function typeset(tex: string, display: boolean, source: string): string {
   try {
     const html = katex.renderToString(tex, { displayMode: display, throwOnError: true, strict: "ignore", trust: false, output: "htmlAndMathml" });
-    return display ? `<div class="math-display">${html}</div>` : html;
+    return display ? `<span class="math-display">${html}</span>` : html;
   } catch {
-    return `<code class="math-raw">${esc(display ? `$$${tex}$$` : `$${tex}$`)}</code>`;
+    return `<code class="math-raw">${esc(source)}</code>`;
   }
 }
 

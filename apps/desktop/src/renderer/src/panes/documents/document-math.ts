@@ -1,7 +1,7 @@
 import { Node as TiptapNode, type NodeViewRenderer } from "@tiptap/core";
 import type { MarkdownIt } from "markdown-it";
 import type { MarkdownSerializerState } from "prosemirror-markdown";
-import { BLOCK_BRACKET, BLOCK_DOLLAR, INLINE_DOLLAR, INLINE_PAREN } from "../session/rich/math-syntax";
+import { ENVIRONMENT_OPEN, INLINE_DOLLAR, matchBlockMath, matchInlineMath } from "../session/rich/math-syntax";
 import { renderTex } from "../session/rich/math";
 import { loadRichLibs } from "../session/rich/rich-libs";
 
@@ -14,42 +14,62 @@ import { loadRichLibs } from "../session/rich/rich-libs";
  * holding one, saves the formula byte for byte.
  */
 
-/** The markdown-it rules: `$…$` and `\(…\)` inline, `$$…$$` and `\[…\]` as a block of their own. */
+/** Where a display formula's first line says it ends: the line holding this text closes it. */
+function closerOf(first: string): { closer: string; opener: number } | null {
+  if (first.startsWith("$$")) return { closer: "$$", opener: 2 };
+  if (first.startsWith("\\[")) return { closer: "\\]", opener: 2 };
+  const env = ENVIRONMENT_OPEN.exec(first);
+  if (env) return { closer: `\\end{${env[1]}}`, opener: env[0].length };
+  const fence = /^(`{3,}|~{3,})math[ \t]*$/.exec(first);
+  // A fence closes on a later line only, so its opener is the whole first line.
+  if (fence) return { closer: fence[1]!, opener: first.length };
+  return null;
+}
+
+/** The markdown-it rules, read with the transcript's patterns (`matchInlineMath`, `matchBlockMath`):
+ *  inline math, display math written inside a sentence, and display math as a block of its own. */
 export function mathPlugin(md: MarkdownIt): void {
-  // Before `escape`, which would otherwise take the `\(` of an inline formula. An escaped `\$` fails
-  // both patterns here and is left to `escape`, so it stays a dollar sign.
+  // Before `escape`, which would otherwise take the `\(` of an inline formula. An escaped `\$`, and a
+  // `\[1\]` with no TeX in it, fail every pattern here and are left to `escape`.
   md.inline.ruler.before("escape", "math_inline", (state, silent) => {
     const ch = state.src.charCodeAt(state.pos);
     if (ch !== 0x24 && ch !== 0x5c) return false;
     const rest = state.src.slice(state.pos);
-    const m = INLINE_DOLLAR.exec(rest) ?? INLINE_PAREN.exec(rest);
-    if (!m) return false;
+    const m = matchInlineMath(rest);
+    if (!m) {
+      // A `$$` that does not close on its line is two dollar signs; its second must not open a `$…$`.
+      if (!rest.startsWith("$$")) return false;
+      if (!silent) state.pending += "$$";
+      state.pos += 2;
+      return true;
+    }
     if (!silent) {
       const token = state.push("math_inline", "", 0);
-      token.content = m[1]!.trim();
-      token.markup = m[0];
+      token.content = m.tex;
+      token.markup = m.source;
     }
-    state.pos += m[0].length;
+    state.pos += m.raw.length;
     return true;
   });
 
-  md.block.ruler.before("paragraph", "math_block", (state, startLine, endLine, silent) => {
+  // Before `fence`, so a ```math fence is a formula while every other fence stays code.
+  md.block.ruler.before("fence", "math_block", (state, startLine, endLine, silent) => {
     if (state.sCount[startLine]! - state.blkIndent >= 4) return false;
     const line = (n: number) => state.src.slice(state.bMarks[n]! + state.tShift[n]!, state.eMarks[n]).trimEnd();
     const first = line(startLine);
-    const closer = first.startsWith("$$") ? "$$" : first.startsWith("\\[") ? "\\]" : null;
-    if (!closer) return false;
+    const kind = closerOf(first);
+    if (!kind) return false;
     let text = first;
     for (let n = startLine; n < endLine; n++) {
       if (n > startLine) text += `\n${line(n)}`;
-      if (!(n === startLine ? text.slice(2) : line(n)).includes(closer)) continue;
+      if (!(n === startLine ? first.slice(kind.opener) : line(n)).includes(kind.closer)) continue;
       // The first line that closes decides: a formula cannot run past its own closing delimiter.
-      const m = (closer === "$$" ? BLOCK_DOLLAR : BLOCK_BRACKET).exec(text);
-      if (!m || m[0].length !== text.length) return false;
+      const m = matchBlockMath(text);
+      if (!m || m.raw.length !== text.length) return false;
       if (silent) return true;
       const token = state.push("math_block", "", 0);
       token.block = true;
-      token.content = m[1]!.trim();
+      token.content = m.tex;
       token.markup = text;
       token.map = [startLine, n + 1];
       state.line = n + 1;
@@ -59,10 +79,14 @@ export function mathPlugin(md: MarkdownIt): void {
   }, { alt: ["paragraph", "blockquote", "list"] });
 }
 
-function mathView(display: boolean): NodeViewRenderer {
+/** A display formula written inside a sentence is an inline node, set as display on a row of its own. */
+const writtenAsDisplay = (source: string): boolean => source.startsWith("$$") || source.startsWith("\\[");
+
+function mathView(block: boolean): NodeViewRenderer {
   return ({ node }) => {
     const { tex, source } = node.attrs as { tex: string; source: string };
-    const dom = document.createElement(display ? "div" : "span");
+    const display = block || writtenAsDisplay(source);
+    const dom = document.createElement(block ? "div" : "span");
     const draw = () => {
       const html = renderTex(tex, display);
       dom.className = display ? "math-display" : "math-inline";

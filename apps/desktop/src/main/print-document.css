@@ -111,7 +111,7 @@ img {
 a.left-out { color: var(--link); }
 
 .katex { font-size: 1.08em; }
-.math-display { break-inside: avoid; overflow-wrap: normal; }
+.math-display { display: block; break-inside: avoid; overflow-wrap: normal; }
 .math-raw { color: var(--ink-2); }
 
 .footnotes { margin-top: 2em; padding-top: 0.6em; border-top: 0.5pt solid var(--rule); font-size: 9pt; color: var(--ink-2); }

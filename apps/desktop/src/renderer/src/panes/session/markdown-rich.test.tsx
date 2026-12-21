@@ -10,6 +10,13 @@ beforeAll(loadRichLibs);
  *  to still come out the far side of DOMPurify. */
 
 const html = (md: string) => renderMarkdown(md);
+const paragraph = (md: string): HTMLParagraphElement => {
+  const host = document.createElement("div");
+  host.innerHTML = html(md);
+  const p = host.querySelector("p");
+  if (!p) throw new Error(`no paragraph in ${host.innerHTML}`);
+  return p;
+};
 
 describe("syntax highlighting", () => {
   it("tokenises a fence whose language it knows", () => {
@@ -67,11 +74,71 @@ describe("math", () => {
     expect(html("it costs $5 and sells for $9")).not.toContain("katex");
     expect(html("echo $HOME and $PATH")).not.toContain("katex");
     expect(html("a $ b $ c")).not.toContain("katex");
+    expect(html("a range of $5-$10")).not.toContain("katex");
   });
 
   it("never reads inside a code span or a fence as math", () => {
     expect(html("`$x^2$`")).not.toContain("katex");
     expect(html("```sh\necho $A $B\n```")).not.toContain("katex");
+  });
+
+  it("sets `$$…$$` and `\\[…\\]` written inside a sentence as display math, keeping the sentence", () => {
+    for (const md of ["The total is $$x^2+1$$ here.", "so \\[x^2+1\\] holds here."]) {
+      const p = paragraph(md);
+      expect(p.querySelector(".math-display .katex-display")).not.toBeNull();
+      expect(p.textContent).toContain("here.");
+      expect(p.textContent).not.toContain("[x^2+1]");
+    }
+  });
+
+  it("sets a formula that opens a line with text after it as display math, then the text", () => {
+    for (const md of ["$$x$$ and more", "\\[x^2\\] and more", "Before it\n$$x$$ and more"]) {
+      const p = paragraph(md);
+      expect(p.querySelector(".math-display .katex-display")).not.toBeNull();
+      expect(p.textContent).toContain("and more");
+    }
+  });
+
+  it("leaves bracketed text that is not TeX as the brackets it was written as", () => {
+    // Escaped brackets mark a citation or an editor's note far more often than a formula.
+    for (const [md, text] of [["see \\[1\\] and \\[sic\\]", "see [1] and [sic]"], ["\\[1\\] first", "[1] first"]]) {
+      const out = html(md!);
+      expect(out).not.toContain("katex");
+      expect(paragraph(md!).textContent).toBe(text);
+    }
+  });
+
+  it("leaves a `$$` with no closer on its line, and the shell's `$$`, as text", () => {
+    expect(html("costs $$5 to start\nand $$ more")).not.toContain("katex");
+    expect(html("Open with $$a+b\nand close on the next line: c$$ later")).not.toContain("katex");
+    expect(html("kill $$ or wait $$ later")).not.toContain("katex");
+    expect(html("from $$5 to $$10")).not.toContain("katex");
+  });
+
+  it("sets a bare display environment as math, closed only by its own name", () => {
+    for (const env of ["align", "align*", "equation", "gather*", "multline"]) {
+      const out = html(`Then\n\\begin{${env}}\na = b \\\\\nc = d\n\\end{${env}}\nso on.`);
+      expect(out, env).toContain('class="math-display"');
+      expect(out, env).not.toContain("math-raw");
+    }
+    // Closed by another name it is not a formula at all, not one KaTeX fails on.
+    expect(html("\\begin{align}\na &= b\n\\end{equation}")).not.toMatch(/katex|math-/);
+  });
+
+  it("never reads a bare environment inside a code span or a fence as math", () => {
+    expect(html("`\\begin{align}a\\end{align}`")).not.toContain("katex");
+    expect(html("```\n\\begin{align}\na &= b\n\\end{align}\n```")).not.toContain("katex");
+  });
+
+  it("sets a ```math fence as display math, and keeps ```latex and ```tex as code", () => {
+    const out = html("```math\n\\int_0^1 x\\,dx\n```");
+    expect(out).toContain('class="math-display"');
+    expect(out).not.toContain("<pre");
+    for (const lang of ["latex", "tex"]) {
+      const code = html(`\`\`\`${lang}\n\\int_0^1 x\\,dx\n\`\`\``);
+      expect(code, lang).toContain("<pre");
+      expect(code, lang).not.toContain("katex");
+    }
   });
 
   it("shows TeX it cannot parse as the source the agent wrote, not as a red error", () => {

@@ -43,6 +43,10 @@ describe("streaming Markdown by block", () => {
     streamAndCompare("1. one\n\n2. two\n\n10. ten\n\nafter", 1, (s) => renderMarkdown(s));
   });
 
+  it("keeps a bare display environment with a blank line inside it whole", () => {
+    streamAndCompare("Then\n\n\\begin{align}\na = b\n\nc = d\n\\end{align}\n\nafter", 3, (s) => renderMarkdown(s));
+  });
+
   it("starts over when the text no longer extends what it rendered", () => {
     const render = (s: string) => renderMarkdown(s);
     const first = renderStreaming("Hello\n\nworld", render, "k", null);

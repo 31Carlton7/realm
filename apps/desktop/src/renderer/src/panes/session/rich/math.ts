@@ -1,6 +1,6 @@
 import type { MarkedExtension } from "marked";
 import { katexIfLoaded } from "./rich-libs";
-import { mathSyntax } from "./math-syntax";
+import { mathSyntax, type DrawMath } from "./math-syntax";
 
 /** TeX in assistant prose, rendered by KaTeX (Plan 24 W1).
  *
@@ -43,14 +43,15 @@ export function renderTex(tex: string, display: boolean): string | null | undefi
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** What a block renders as: KaTeX's markup, or the raw source in a marked-up span if it would not
- *  parse. `display` blocks get their own centred row; inline ones flow with the sentence. */
-const render = (tex: string, display: boolean): string => {
+/** What a formula renders as: KaTeX's markup, or the source as written in a marked-up span if it
+ *  would not parse. Display math gets its own row, a block-level span so it can also sit inside the
+ *  paragraph it was written in; inline math flows with the sentence. */
+const render: DrawMath = (tex, display, source) => {
   const html = renderTex(tex, display);
   // KaTeX still loading: the source, in the formula's place, until the re-render that typesets it.
-  if (html === undefined) return `<span class="math-pending">${escapeHtml(display ? `$$${tex}$$` : `$${tex}$`)}</span>`;
-  if (html === null) return `<span class="math-raw" title="This expression did not parse as TeX">${escapeHtml(display ? `$$${tex}$$` : `$${tex}$`)}</span>`;
-  return display ? `<div class="math-display">${html}</div>` : html;
+  if (html === undefined) return `<span class="math-pending">${escapeHtml(source)}</span>`;
+  if (html === null) return `<span class="math-raw" title="This expression did not parse as TeX">${escapeHtml(source)}</span>`;
+  return display ? `<span class="math-display">${html}</span>` : html;
 };
 
 export const mathExtension: MarkedExtension = mathSyntax(render);

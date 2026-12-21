@@ -66,6 +66,15 @@ describe("the page a document prints as", () => {
     expect(body.querySelector("code.math-raw")?.textContent).toBe("$\\frac{1$");
   });
 
+  it("reads the TeX the transcript reads: display math in a sentence, bare environments and math fences", async () => {
+    const md = "Sum $$x^2$$ here, and \\[y_1\\] too, but \\[1\\] is a note.\n\n\\begin{gather}\na \\\\ b\n\\end{gather}\n\n```math\n\\int x\\,dx\n```\n\n```latex\n\\int x\n```";
+    const body = bodyOf((await build("/w/m.md", md)).html);
+    expect(body.querySelectorAll(".math-display .katex-display").length).toBe(4);
+    expect(body.querySelector("p")?.textContent).toContain("is a note.");
+    expect(body.querySelector("p")?.textContent).toContain("[1]");
+    expect(body.querySelector("pre code")?.textContent).toContain("\\int x");
+  });
+
   it("puts footnotes at the end of the page", async () => {
     const body = bodyOf((await build("/w/n.md", "# Notes\n\nA claim.[^1]\n\n[^1]: The source.\n")).html);
     expect(body.lastElementChild?.matches("section.footnotes")).toBe(true);

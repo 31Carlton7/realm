@@ -57,6 +57,25 @@ describe("TeX in a Markdown document", () => {
     expect(mathNodes(parseMarkdown("The update is\n$$x = y$$\n"))).toEqual([{ type: "mathBlock", tex: "x = y" }]);
   });
 
+  it("reads display math inside a sentence, a bare environment and a math fence, and writes each back as it was", () => {
+    const text = "Sum $$x^2$$ and \\[y_1\\] here.\n\n\\begin{align}\na &= b\n\\end{align}\n\n```math\n\\int x\\,dx\n```\n";
+    const doc = parseMarkdown(text);
+    expect(mathNodes(doc)).toEqual([
+      { type: "mathInline", tex: "x^2" },
+      { type: "mathInline", tex: "y_1" },
+      { type: "mathBlock", tex: "\\begin{align}\na &= b\n\\end{align}" },
+      { type: "mathBlock", tex: "\\int x\\,dx" },
+    ]);
+    expect(serializeMarkdown(doc)).toBe(text);
+  });
+
+  it("leaves bracketed text with no TeX in it, a mismatched environment and a latex fence alone", () => {
+    const doc = parseMarkdown("See \\[1\\] and \\[sic\\].\n\n\\begin{align}\na\n\\end{equation}\n\n```latex\n\\int x\n```\n");
+    expect(mathNodes(doc)).toEqual([]);
+    expect(doc.firstChild?.textContent).toBe("See [1] and [sic].");
+    expect(mathNodes(parseMarkdown("Open with $$a+b\nand close on the next line: c$$ later\n"))).toEqual([]);
+  });
+
   it("leaves an escaped dollar and prices as text", () => {
     const doc = parseMarkdown("It costs \\$4, or $5 and $10 later.\n");
     expect(mathNodes(doc)).toEqual([]);
@@ -83,5 +102,12 @@ describe("TeX in a Markdown document", () => {
     const surface = await screen.findByLabelText("Rich text editor", {}, { timeout: 4000 });
     await waitFor(() => expect(surface.querySelectorAll(".katex")).toHaveLength(2));
     expect(surface.querySelector(".math-display .katex-display")).not.toBeNull();
+  });
+
+  it("sets display math written inside a sentence on a row of its own in the rich view", async () => {
+    await loadRichLibs();
+    render(<RichTextEditor text={"The total is $$x^2+1$$ here.\n"} onChange={() => {}} />);
+    const surface = await screen.findByLabelText("Rich text editor", {}, { timeout: 4000 });
+    await waitFor(() => expect(surface.querySelector("p .math-display .katex-display")).not.toBeNull());
   });
 });
