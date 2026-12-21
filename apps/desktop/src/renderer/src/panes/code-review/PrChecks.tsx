@@ -14,13 +14,13 @@ function rank(c: PrCheck): number {
 }
 
 /** The checks in reading order. The sort is stable, so a row moves only when its state does. */
-export function orderChecks(checks: readonly PrCheck[]): PrCheck[] {
+function orderChecks(checks: readonly PrCheck[]): PrCheck[] {
   return checks.map((c, i) => ({ c, i, r: rank(c) })).sort((a, b) => a.r - b.r || a.i - b.i).map(({ c }) => c);
 }
 
 /** A check's time: how long it has run, how long it took, or that it waits its turn. A skipped
  *  check never ran, so it has none. */
-export function checkTime(c: PrCheck, now: number): string {
+function checkTime(c: PrCheck, now: number): string {
   if (c.phase === "queued") return "Queued";
   if (c.state === "skipped" || c.state === "neutral") return "";
   if (c.startedAt === null) return "";
