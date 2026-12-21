@@ -173,6 +173,10 @@ struct ShipFlowTests {
         """#
         let pr = try JSONDecoder().decode(PullRequest.self, from: Data(json.utf8))
         #expect(PullRequestWords.merge(pr) == .init(tone: .wait, text: "Blocked until it has an approving review"))
+        let merged = try JSONDecoder().decode(PullRequest.self, from: Data(json.replacingOccurrences(of: #""state":"open""#, with: #""state":"merged""#).utf8))
+        #expect(PullRequestWords.merge(merged) == .init(tone: .ok, text: "Merged", icon: "merged"))
+        let closed = try JSONDecoder().decode(PullRequest.self, from: Data(json.replacingOccurrences(of: #""state":"open""#, with: #""state":"closed""#).utf8))
+        #expect(PullRequestWords.merge(closed) == .init(tone: .quiet, text: "Closed without merging", icon: "errorCircle"))
         #expect(PullRequestWords.checks([]) == .init(tone: .quiet, text: "No checks"))
         let checks = [PullRequest.Check(name: "ios", state: "failure"), .init(name: "site", state: "pending"), .init(name: "server", state: "success"), .init(name: "lint", state: "skipped")]
         #expect(PullRequestWords.checks(checks) == .init(tone: .bad, text: "1 failed · 1 running · 1 passed · 1 skipped"))
