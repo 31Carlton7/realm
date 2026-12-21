@@ -576,10 +576,11 @@ describe("the pull request row", () => {
     const t0 = Date.now();
     const cases: [Record<string, unknown>, string, string | null][] = [
       [{ checks: [check("success", "done"), check("success", "done"), check("success", "done"), check("pending", "running"), check("pending", "queued")] },
-        "3 of 5 checks passed · 2 running", "wait"],
+        "3 of 5 checks passed · 1 running · 1 queued", "wait"],
+      [{ checks: [check("pending", "queued"), check("pending", "queued")] }, "0 of 2 checks passed · 2 queued", "wait"],
       [{ checks: [check("success", "done"), check("success", "done")] }, "All 2 checks passed", "ok"],
       [{ checks: [check("failure", "done"), check("success", "done"), check("success", "done")] }, "1 of 3 checks failed", "bad"],
-      [{ checks: [check("failure", "done"), check("pending", "running"), check("pending", "queued")] }, "1 failed · 2 running", "bad"],
+      [{ checks: [check("failure", "done"), check("pending", "running"), check("pending", "queued")] }, "1 failed · 1 running · 1 queued", "bad"],
       [{ checks: [] }, "No checks", "quiet"],
       [{ state: "merged", mergedBy: "octo", mergedAt: t0 - 120_000 }, "Merged by @octo · 2m ago", "ok"],
       [{ state: "closed" }, "Closed without merging", "quiet"],
@@ -594,7 +595,8 @@ describe("the pull request row", () => {
       expect(r.querySelector(".pr-row-checks")!.textContent).toBe(head);
       expect(r.querySelector(".pr-row-checks")).toHaveAttribute("data-tone", tone);
       if (reading.state === "merged") expect(r.querySelector(".pr-row-mark")).toHaveAttribute("data-state", "merged");
-      if (tone === "wait") expect(r.querySelector(".pr-row-checks .spinner")).not.toBeNull();
+      // The loader only while a check runs; queued alone is the quiet mark.
+      if (tone === "wait") expect(r.querySelector(".pr-row-checks .spinner") !== null).toBe(words.includes("running"));
       unmount();
       forgetReadings();
     }

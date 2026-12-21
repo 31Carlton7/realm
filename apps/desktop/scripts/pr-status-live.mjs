@@ -152,7 +152,7 @@ async function theme(which) {
   await sleep(1000);
 }
 
-const PHRASE = ["0 of 3 checks passed · 3 running", "1 of 3 checks passed · 2 running", "1 of 3 checks failed", "Merged by @octo · 2m ago"];
+const PHRASE = ["0 of 3 checks passed · 3 queued", "1 of 3 checks passed · 2 running", "1 of 3 checks failed", "Merged by @octo · 2m ago"];
 const rowState = () => ev(`(() => { const r = document.querySelector(".diff-pane .pr-row"); const open = r?.querySelector(".pr-row-open");
   const report = document.querySelector(".diff-pane .ship-report")?.textContent ?? null;
   return { row: !!r, label: open?.getAttribute("aria-label") ?? null, text: open?.textContent ?? null, report }; })()`);
