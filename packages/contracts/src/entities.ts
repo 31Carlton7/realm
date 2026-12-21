@@ -166,9 +166,11 @@ export function isFaviconDataUrl(s: string): boolean {
  * live `WebContentsView` (history, session state beyond the `persist:browser` partition's own disk
  * cache) belongs to Electron main and dies with the pane.
  * `url: ""` = never navigated (the pane opens on its empty state, not about:blank).
+ * `incognito` = an incognito tab: its page lives in an in-memory jar main keeps, and its row holds no
+ * url, title or favicon, only its place in the layout until the next launch deletes it.
  */
 export const BrowserSchema = z.object({
-  id: IdSchema, spaceId: IdSchema, url: z.string(), title: z.string(), favicon: z.string(), ...Timestamps,
+  id: IdSchema, spaceId: IdSchema, url: z.string(), title: z.string(), favicon: z.string(), incognito: z.boolean(), ...Timestamps,
 });
 export type Browser = z.infer<typeof BrowserSchema>;
 

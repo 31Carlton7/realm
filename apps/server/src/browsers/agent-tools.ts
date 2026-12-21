@@ -21,7 +21,7 @@ import { PaneVerdictError, type BrowserHostBridge, type Verdict } from "./host-b
 import type { BrowserPermissionBroker, GateResult } from "./permissions";
 import { join } from "node:path";
 import type { ProjectsStore } from "../store/projects";
-import { fenceUntrusted } from "@realm/contracts";
+import { fenceUntrusted, INCOGNITO_AGENT_REFUSAL } from "@realm/contracts";
 import type { ActObservation, ActObserver, ObservedElement } from "../mcp/act-observer";
 import type { LayaAssist } from "../laya/assist";
 import { findLabel, fold, likeliest, runPath, type ExecIO, type WalkTree } from "../simulators/executor";
@@ -417,7 +417,7 @@ const LIST_VERDICTS: Record<Verdict, string> = {
 
 const HANDLERS: Record<string, Handler> = {
   browser_list: async (d, ctx) => {
-    const rows = d.browsers.list(ctx.spaceId);
+    const rows = d.browsers.list(ctx.spaceId).filter((row) => !row.incognito);
     if (rows.length === 0) return ok("No browser panes in this space. Use browser_open(url) to open one.");
     const lines = await Promise.all(rows.map(async (row) => {
       let live: BrowserDescribeResult | null = null;
@@ -1454,10 +1454,12 @@ const profileIdOf = (d: Deps, ctx: ProviderCallContext): string => d.profileOf?.
 
 
 /** The browser must exist AND belong to the calling session's space — a browserId from another space
- *  is refused exactly like one that never existed (no cross-space discovery through error shapes). */
+ *  is refused exactly like one that never existed (no cross-space discovery through error shapes).
+ *  An incognito tab is refused here, ahead of every permission card: agents never read or drive one. */
 function requireRow(d: Deps, ctx: ProviderCallContext, browserId: string): { value: Browser } | { error: CallToolResult } {
   const row = d.browsers.get(browserId);
   if (!row || row.spaceId !== ctx.spaceId) return { error: err(`no browser "${browserId}" in this space — browser_list shows what exists.`) };
+  if (row.incognito) return { error: err(INCOGNITO_AGENT_REFUSAL) };
   return { value: row };
 }
 

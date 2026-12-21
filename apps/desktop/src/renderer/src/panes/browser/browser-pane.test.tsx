@@ -22,7 +22,7 @@ type StateMsg = BrowserViewState;
  * where a new one starts, on its way, until the test says otherwise.
  */
 function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boolean } = {}) {
-  const r: Browser = { id: "b1", spaceId: "s1", url: "", title: "Browser", favicon: "", createdAt: 0, updatedAt: 0, ...row };
+  const r: Browser = { id: "b1", spaceId: "s1", url: "", title: "Browser", favicon: "", incognito: false, createdAt: 0, updatedAt: 0, ...row };
   const calls: string[] = [];
   const bounds: { id: string; rect: DOMRectReadOnly | { x: number; y: number; width: number; height: number }; dpr: number; visible: boolean }[] = [];
   const updates: Record<string, unknown>[] = [];
@@ -37,7 +37,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   let devtoolsOpen = false;
   const devtoolsBounds: { id: string; rect: { x: number; y: number; width: number; height: number }; visible: boolean }[] = [];
   /** What the next ⋯ menu is built from, and which row the "user" picks when it pops. */
-  let menuState: BrowserMenuState = { zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [] };
+  let menuState: BrowserMenuState = { zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false };
   let menuChoice: string | null = null;
   const menus: { items: NativeMenuItem[]; at: { x: number; y: number } }[] = [];
   let screenshotDir: string | null = "/tmp/space/screenshots";

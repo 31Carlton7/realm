@@ -943,6 +943,7 @@ export function registerMethods(d: Deps): void {
   reg("browsers.designRestore", async (p) => ({ restored: await d.sessions.restoreDesign(p.sessionId, p.direction) }));
   reg("browsers.designRuns", () => d.sessions.designRuns());
   reg("browsers.close", (p) => { d.browsers.close(p.browserId); return { ok: true as const }; });
+  reg("browsers.sweepIncognito", () => ({ removed: d.browsers.sweepIncognito() }));
   reg("browsers.downloadDir", (p) => ({ dir: spaceDownloadDir(d.projects, d.spaces, p.spaceId) }));
   reg("browsers.screenshotDir", (p) => ({ dir: spaceScreenshotDir(d.spaces, p.spaceId) }));
   reg("browsers.suggest", (p) => ({ pages: d.browsers.suggest(p.spaceId, p.query, p.limit) }));

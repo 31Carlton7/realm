@@ -716,8 +716,9 @@ export const Methods = {
 
   /** The browser trio is row + item only (Plan 11 W1): the native `WebContentsView` lives in Electron
    *  main and is driven over IPC, never through the server. These methods carry only what must survive
-   *  a restart. `url` defaults to "" — a fresh pane opens on its empty state, not a page. */
-  "browsers.create": { params: z.object({ spaceId: IdSchema, url: z.string().default("") }), result: z.object({ browserId: IdSchema, itemId: IdSchema, url: z.string() }) },
+   *  a restart. `url` defaults to "" — a fresh pane opens on its empty state, not a page. An
+   *  `incognito` pane keeps nothing of its page here: the url goes back to the caller and no further. */
+  "browsers.create": { params: z.object({ spaceId: IdSchema, url: z.string().default(""), incognito: z.boolean().default(false) }), result: z.object({ browserId: IdSchema, itemId: IdSchema, url: z.string() }) },
 
   /* Machines (Plan 25 W3) — a screen somewhere else, shown and driven in a pane.
 
@@ -937,9 +938,10 @@ export const Methods = {
    * (`Profile.browserPartition`). Electron main asks before it gives a pane a view, so a pane's
    * cookie jar is decided by the server's space→profile join rather than by anything a window
    * remembers — a space moved to another profile takes its panes to that profile's jar. The space is
-   * where its view is made: in that space's own window, when it has one.
+   * where its view is made: in that space's own window, when it has one. `partition` is always the
+   * profile's persistent one; for an `incognito` pane main makes the in-memory jar it uses instead.
    */
-  "browsers.profile": { params: z.object({ browserId: IdSchema }), result: z.object({ profileId: IdSchema, partition: z.string(), spaceId: IdSchema }) },
+  "browsers.profile": { params: z.object({ browserId: IdSchema }), result: z.object({ profileId: IdSchema, partition: z.string(), spaceId: IdSchema, incognito: z.boolean() }) },
   /** Last committed navigation state, written back by the renderer (debounced). A `title` also renames
    *  the browser's item — the pane header and sidebar track the page, as in any browser's tab strip —
    *  and a `favicon` becomes the item's mark. Any string is accepted and one that is not
@@ -961,6 +963,10 @@ export const Methods = {
   },
   "browsers.designRuns": { params: z.object({}), result: z.array(DesignRunSchema) },
   "browsers.close":  { params: z.object({ browserId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** Delete every incognito pane, row and item. Main calls it once per app launch, before a window
+   *  restores its layout: an incognito tab never comes back. Never the server at its own boot, which
+   *  would close the live incognito tabs of an app the server restarted under. */
+  "browsers.sweepIncognito": { params: z.object({}), result: z.object({ removed: z.number().int() }) },
   /**
    * Where a download from this space's panes lands (Plan 23): `<project root>/downloads`, or
    * `<space folder>/downloads` when the space has no project. Null only for a space that does not exist.
