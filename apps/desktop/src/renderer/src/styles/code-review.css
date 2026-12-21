@@ -156,7 +156,7 @@
    pointer. Its fill reaches into the column's gutter so its glyph stands under the summary line's. The
    name and its workflow are the unbounded item and give way first; the time and Log keep their width,
    and Log shows under the pointer or the keyboard, at once. */
-.cr-checks-fold { --fold-gap: 0px; gap: 0; }
+.fold.cr-checks-fold { --fold-gap: 0px; gap: 0; }
 .cr-checks-fold > .btn-quiet.fold-more { margin-left: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); }
 .cr-check { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: var(--h-md); margin: 0 calc(-1 * var(--sp-2)); padding: 0 var(--sp-1) 0 var(--sp-2);
   border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
