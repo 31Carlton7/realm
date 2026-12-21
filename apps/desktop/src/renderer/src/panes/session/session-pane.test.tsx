@@ -930,6 +930,14 @@ describe("the prompter's / commands", () => {
     fireEvent.click(document.getElementById("slash-control-permission")!);
     expect(screen.getByRole("listbox", { name: "Permission mode" })).toBeInTheDocument();
     expect(screen.getByRole("option", { selected: true })).toHaveAccessibleName("Ask each time, in force");
+    // A second way to the rungs is still no way round the chip's refusal of an agent's click.
+    expect(screen.getByRole("option", { name: "Accept edits" })).toHaveAttribute("data-no-agent", "permission mode");
+    // Typing inside a setting leaves its choices for the ranked list: a command named in full is lit.
+    type("/plan");
+    expect(lit()).toBe("slash-plan");
+    // …and clearing what was typed returns to the level it left.
+    type("/");
+    expect(screen.getByRole("listbox", { name: "Permission mode" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("option", { name: "Accept edits" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Permission mode" })).toHaveAttribute("title", "Permission mode: Accept edits"));
     expect(box()).toHaveValue("");

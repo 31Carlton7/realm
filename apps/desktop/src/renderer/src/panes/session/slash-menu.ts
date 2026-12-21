@@ -18,16 +18,18 @@ import { skillSource, slashSkillGroups, type SlashSkillEntry } from "./slash-ski
 export const SLASH_RECENT_SKILLS = 3;
 
 /** One choice under a setting: a permission rung, a checkout. Its action is the setting's own. */
-export type SlashOption = { key: string; label: string; checked?: boolean; icon?: IconName; title?: string; onSelect: () => void };
+export type SlashOption = { key: string; label: string; checked?: boolean; icon?: IconName; title?: string; noAgent?: string; onSelect: () => void };
 
 /**
  * A setting of the session's, drawn as a row of the bare `/` list with its value at the end. It is
  * the prompter's own control in another place: `options` are that control's menu rows, opened in
  * place; `run` acts at once, or hands over to the control's own picker where it is a panel rather
- * than a list (the model picker, with its search and effort track), which `opens` says.
+ * than a list (the model picker, with its search and effort track), which `opens` says. `noAgent`
+ * carries the control's own `data-no-agent`, so a second way to a setting no agent may change is not a
+ * way round that refusal.
  */
 export type SlashControl = {
-  id: string; label: string; value?: string; icon: IconName; title?: string;
+  id: string; label: string; value?: string; icon: IconName; title?: string; noAgent?: string;
   options?: SlashOption[]; run?: () => void; opens?: boolean;
 };
 
@@ -104,6 +106,9 @@ export function buildSlashMenu({ view, query, index, recentIds, commands, contro
   };
   const back = (label: string): SlashRow => ({ kind: "back", dom: "slash-back", label });
 
+  // A setting's choices are not searched: typing there leaves them for the ranked list, so a command
+  // typed in full still takes Enter rather than picking whichever choice was lit.
+  if (view.startsWith("control:") && query.trim()) view = "root";
   if (view.startsWith("control:")) {
     const control = controls.find((c) => `control:${c.id}` === view);
     if (control?.options) {
@@ -115,12 +120,15 @@ export function buildSlashMenu({ view, query, index, recentIds, commands, contro
   }
   if (view === "skills") {
     const sections = allSkillSections(index, query);
-    return make(view, [{ key: "back", label: null, rows: [back("All skills")] }, ...sections], sections.length > 0 ? 1 : 0, "All skills");
+    // Nothing matched: unlit, so Enter sends what was typed rather than going back.
+    return make(view, [{ key: "back", label: null, rows: [back("All skills")] }, ...sections], sections.length > 0 ? 1 : query.trim() ? -1 : 0, "All skills");
   }
   if (view === "commands") {
     const matched = filterSlashCommands(commands, query);
+    // Lit as the typed list lights it — a command named in full wins — one row down for the back row.
+    const lit = slashLitRow(matched, query, 0, false);
     return make(view, [{ key: "back", label: null, rows: [back("All commands")] }, { key: "commands", label: null, rows: matched.map(commandRow) }],
-      matched.length > 0 ? 1 : 0, "All commands");
+      lit >= 0 ? lit + 1 : query.trim() ? -1 : 0, "All commands");
   }
 
   const q = query.trim();

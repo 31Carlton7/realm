@@ -88,7 +88,7 @@ export function SlashPicker({ menu, activeIndex, anchorRef, onPick, onHover, onC
       case "control": {
         const c = r.control;
         return (
-          <ListRow key={r.dom} {...common} className="mention-row slash-row slash-control-row" title={c.title}
+          <ListRow key={r.dom} {...common} className="mention-row slash-row slash-control-row" title={c.title} data-no-agent={c.noAgent}
             aria-label={c.value ? `${c.label}, ${c.value}` : c.label} aria-haspopup={c.options ? "listbox" : c.opens ? "dialog" : undefined}>
             <span className="mention-row-mark"><Icon name={c.icon} size={14} /></span>
             <span className="slash-row-label">{c.label}</span>
@@ -100,7 +100,7 @@ export function SlashPicker({ menu, activeIndex, anchorRef, onPick, onHover, onC
       case "option": {
         const o = r.option;
         return (
-          <ListRow key={r.dom} {...common} className="mention-row slash-row slash-option-row" title={o.title}
+          <ListRow key={r.dom} {...common} className="mention-row slash-row slash-option-row" title={o.title} data-no-agent={o.noAgent}
             aria-label={o.checked ? `${o.label}, in force` : o.label}>
             <span className="mention-row-mark">{o.icon && <Icon name={o.icon} size={14} />}</span>
             <span className="slash-row-label">{o.label}</span>
