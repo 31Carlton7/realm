@@ -101,7 +101,7 @@ export function CloudMachinesSection() {
   const disconnectMenu = (provider: CloudAddProvider, name: string, signedIn: boolean) => (
     <MoreMenu name={name} inApp items={[{
       label: "Disconnect", icon: <Icon name="unlink" size={14} />, disabled: busy !== null, onSelect: () => setDisconnecting(provider),
-      detail: signedIn ? `Hides its machines. Your ${CLI[provider]} sign-in stays.` : "Deletes Realm's key from your Keychain.",
+      detail: signedIn ? "Hides its machines until you reconnect." : "Deletes Realm's key from your Keychain.",
     }]} />
   );
 
@@ -172,7 +172,7 @@ export function CloudMachinesSection() {
         <MoreMenu name={acc.name} inApp items={[
           ...(acc.disconnected ? [] : [{
             label: "Disconnect", icon: <Icon name="unlink" size={14} />, disabled: busy !== null, onSelect: () => setDisconnectingStored(acc),
-            detail: "Hides its machines. Reconnect brings them back.",
+            detail: "Hides its machines until you reconnect.",
           }, { kind: "separator" } as const]),
           {
             label: "Remove", icon: <Icon name="trash" size={14} />, danger: true, disabled: busy !== null, onSelect: () => setRemovingAccount(acc),

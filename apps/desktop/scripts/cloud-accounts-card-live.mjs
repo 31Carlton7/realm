@@ -205,8 +205,9 @@ async function openMenu(list, name) {
   if (ok) await until(() => ev(`!!document.querySelector('.menu [role=menuitem]')`), 5_000, `${name}'s menu`);
   return ok;
 }
-async function closeMenu() {
-  await ev(`(window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
+/** Puts the menu away with its own ⋯: an Escape would also leave the Settings page. */
+async function closeMenu(list, name) {
+  await ev(`(() => { ${rowIn(list, name)}.querySelector('button[aria-label^="More for"]').click(); return true; })()`);
   await until(() => ev(`!document.querySelector('.menu')`), 5_000, "the menu gone");
 }
 /** An action on a row: its own button (by aria-label, as the older build drew it), else its ⋯ menu's row. */
@@ -296,7 +297,7 @@ try {
       items.length === 2 && items[0].name === "Disconnect" && !items[0].danger && items[1].name === "Remove" && items[1].danger && sep && items.every((i) => !!i.line), { items, sep });
     await ev(`(() => { ${LIST("Blaxel")}.scrollIntoView({ block: 'center' }); return true; })()`);
     await shoot("account-menu", listBox(LIST("Blaxel")));
-    await closeMenu();
+    await closeMenu(LIST("Blaxel"), "ada-sandbox");
   } else console.log("SKIP account-menu: this build has no row menu");
 
   /* ── the machine's menu ── */
@@ -305,7 +306,7 @@ try {
     row("a sandbox's ⋯ holds Settings and Remove", js(items) === js(["Settings", "Remove"]), items);
     await ev(`(() => { ${MACHINES}.scrollIntoView({ block: 'center' }); return true; })()`);
     await shoot("machine-menu", listBox(MACHINES));
-    await closeMenu();
+    await closeMenu(MACHINES, "ada-sandbox-1");
   } else console.log("SKIP machine-menu: this build has no row menu");
 
   /* ── the confirms ── */

@@ -427,7 +427,7 @@ describe("Settings ▸ Devices ▸ Cloud machines with accounts Realm stores", (
     const menu = await menuOf(blaxel(), "stub-workspace");
     const items = menu.getAllByRole("menuitem");
     expect(items.map((i) => i.textContent?.replace(/Hides.*|Deletes.*/, ""))).toEqual(["Disconnect", "Remove"]);
-    expect(items[0]).toHaveAccessibleDescription("Hides its machines. Reconnect brings them back.");
+    expect(items[0]).toHaveAccessibleDescription("Hides its machines until you reconnect.");
     expect(items[1]).toHaveAccessibleDescription("Deletes its key and its folder.");
     expect(items[0]).not.toHaveClass("danger");
     expect(items[1]).toHaveClass("danger");
