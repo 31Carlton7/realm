@@ -220,6 +220,15 @@ describe("DocumentsPane — making a document", () => {
     expect(marks).toEqual(["image", "typescript"]);
   });
 
+  it("lets the folder picker open a notebook, and still greys what the pane cannot show", async () => {
+    // THE MUTANT: the picker greying `.ipynb` as it did when notebooks were `unsupported`.
+    renderPane({ "churn.ipynb": "{}", "archive.zip": "" });
+    await addMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /A file in this folder/ }));
+    expect(await screen.findByRole("button", { name: "churn.ipynb" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "archive.zip" })).toBeDisabled();
+  });
+
   it("creates and opens a document from one menu pick — no name asked for", async () => {
     const { api } = renderPane({});
     await addMenu();
@@ -371,20 +380,47 @@ describe("the code editor's own cursors follow the caret, not the terminal", () 
   });
 });
 
-describe("a notebook, until the notebook view", () => {
-  it("opens as its JSON in the code editor, read-only", async () => {
-    // THE MUTANT: the kind left to fall through, and a notebook opens in an editable textarea.
-    const nb = '{"cells": [], "nbformat": 4}';
+describe("a notebook", () => {
+  const nb = JSON.stringify({
+    nbformat: 4, metadata: { kernelspec: { display_name: "Python 3 (ipykernel)", language: "python" } },
+    cells: [{ cell_type: "markdown", metadata: {}, source: "# Churn" }, { cell_type: "code", metadata: {}, execution_count: 3, source: "x = 1", outputs: [] }],
+  });
+
+  it("opens in the Notebook view, as a page of its cells", async () => {
+    // THE MUTANT: the pane defaulting to Source, and a notebook opens as its JSON.
     const { ui } = renderPane({ "churn.ipynb": nb }, ["churn.ipynb"], "churn.ipynb");
     expect(await screen.findByRole("tab", { name: /^churn\.ipynb/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Notebook" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(ui.container.querySelector(".documents-editor .nb-page")).not.toBeNull());
+    expect(ui.container.querySelector(".nb-md h1")!.textContent).toBe("Churn");
+    expect(ui.container.querySelector('.nb-cell[data-kind="code"] .nb-count')!.textContent).toBe("[3]");
+    expect(ui.container.querySelector(".cm-content")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Read-only");
+  });
+
+  it("shows its JSON in Source, read-only: typing changes nothing", async () => {
+    const { ui, api } = renderPane({ "churn.ipynb": nb }, ["churn.ipynb"], "churn.ipynb");
+    fireEvent.click(await screen.findByRole("button", { name: "Source" }));
     const content = await waitFor(() => {
       const el = ui.container.querySelector(".cm-content");
       if (!el) throw new Error("no code editor yet");
-      return el;
+      return el as HTMLElement;
     });
     expect(content).toHaveAttribute("contenteditable", "false");
-    expect(screen.getByRole("status")).toHaveTextContent("Read-only");
+    expect(content.textContent).toContain('"nbformat":4');
+    fireEvent.keyDown(content, { key: "a" });
+    fireEvent.input(content, { data: "a" });
+    expect(content.textContent).not.toContain('a{"nbformat"');
     expect(ui.container.querySelector("textarea.documents-source")).toBeNull();
+    expect(api.calls.some((c) => c.startsWith("writeDocument"))).toBe(false);
+  });
+
+  it("offers the source of a notebook that is not JSON", async () => {
+    const { ui } = renderPane({ "broken.ipynb": '{"cells": [' }, ["broken.ipynb"], "broken.ipynb");
+    expect(await screen.findByText("This notebook isn't valid JSON.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show source" }));
+    await waitFor(() => expect(ui.container.querySelector(".cm-content")).not.toBeNull());
+    expect(screen.getByRole("button", { name: "Source" })).toHaveAttribute("aria-pressed", "true");
   });
 });
 

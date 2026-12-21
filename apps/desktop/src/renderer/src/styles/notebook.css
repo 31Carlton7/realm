@@ -1,0 +1,72 @@
+/* ── A Jupyter notebook, read as a page (NotebookView.tsx) ──────────────────
+   One column of cells on the ground it is drawn on, in the viewer's stage and in a documents tab: no
+   card and no ring round a cell, because a notebook is a document. The column follows the pane up to
+   about a hundred characters of code beside the run counts; markdown prose inside it keeps the reading
+   measure, and code and outputs take the column's whole width. The fenced panel (`.md-code`), the table
+   card (`.md-table`) and the fold (`.fold-rest`) are the ones the transcript and the documents pane
+   draw; this sheet holds only the gutter, the cells' rhythm, the outputs and the quiet folds. */
+.nb-scroll { --nb-gutter: 4.5em; --nb-column: calc(var(--t-small) * 60 + var(--nb-gutter)); --nb-prose: calc(var(--t-read) * 35);
+  height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.nb-stage { justify-content: flex-start; align-items: stretch; }
+.nb-stage > .nb-scroll { flex: 1 1 auto; width: 100%; }
+.nb-page { box-sizing: content-box; max-width: var(--nb-column); margin: 0 auto; padding: var(--sp-8) var(--sp-8) var(--sp-12);
+  display: flex; flex-direction: column; gap: var(--sp-4); }
+
+/* The kernel and the count, once, over the first cell: a line of the page that scrolls away with it. */
+.nb-kernel { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2) var(--nb-gutter);
+  font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.nb-kernel-name { color: var(--ink); }
+
+/* A cell lays itself out only near the viewport, so a notebook of hundreds of cells costs what is on
+   screen; `auto` keeps the size a cell last drew at once it has been seen. */
+.nb-cell { display: grid; grid-template-columns: var(--nb-gutter) minmax(0, 1fr); align-items: start;
+  content-visibility: auto; contain-intrinsic-size: auto 120px; }
+.nb-body { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+/* `[12]`, or `[ ]` before the cell has run: what a Jupyter reader looks for, in the ink they may skip. */
+.nb-count { padding-top: var(--sp-3); padding-right: var(--sp-3); text-align: right; white-space: pre;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--ink-3); }
+.nb-count, .nb-text, .nb-raw { letter-spacing: normal; }
+
+.nb-md, .nb-html, .nb-latex { font-size: var(--t-read); color: var(--ink); }
+.nb-md > :not(.md-code, .md-table-frame, .math-display), .nb-html > :not(.md-table-frame) { max-width: var(--nb-prose); }
+.nb-md > :first-child { margin-top: 0; }
+.nb-md > :last-child, .nb-html > :last-child { margin-bottom: 0; }
+/* A markdown cell still a screen or more away is its source as written, until it comes near. */
+.nb-pending { white-space: pre-wrap; color: var(--ink-2); }
+
+/* The source panel is the document's fence; the copy control in its corner shows under the pointer. */
+.nb-source { position: relative; margin: 0; padding-bottom: 0; }
+.nb-source .md-code-head { position: absolute; top: var(--sp-1); right: var(--sp-1); min-height: 0; padding: 0; }
+.nb-source .md-copy { visibility: hidden; }
+.nb-source:is(:hover, :focus-within) .md-copy { visibility: visible; }
+.nb-source pre { margin: 0 var(--sp-4); padding: var(--sp-3) 0; white-space: pre; color: var(--ink); }
+
+/* Outputs start on the panel's left edge, with no frame: they are content. */
+.nb-outputs { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.nb-text, .nb-raw { margin: 0; white-space: pre; overflow-x: auto;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--ink); }
+/* stderr is mostly warnings, and red means failed: it is the quiet ink. */
+.nb-text[data-tone="quiet"], .nb-raw { color: var(--ink-2); }
+.nb-long { display: flex; flex-direction: column; min-width: 0; }
+.nb-long > .fold-rest > .fold-clip > * + * { margin-top: var(--sp-1); }
+.nb-more { align-self: flex-start; margin-top: var(--sp-1); }
+.nb-img { display: block; max-width: 100%; height: auto; outline: 1px solid var(--picture-outline); outline-offset: -1px; }
+.nb-note { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.nb-interactive { display: flex; flex-direction: column; gap: var(--sp-1); }
+
+/* An error is a status row: the glyph in the state's red, the sentence in ink, one action. Its
+   traceback is captured output, a mono box on the ink's tint once it is opened. */
+.nb-status { display: flex; align-items: center; gap: var(--sp-2); min-width: 0;
+  font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); }
+.nb-status > svg { flex: none; }
+.nb-status > span { min-width: 0; overflow-wrap: anywhere; }
+.nb-error-glyph { color: var(--red); }
+.nb-status-glyph { color: var(--orange); }
+.nb-error { display: flex; flex-direction: column; }
+.nb-trace { margin-top: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-xs); background: var(--stripe); }
+.nb-problem { display: flex; justify-content: center; padding: var(--sp-8); }
+
+/* What the author hid, and the middle of a huge output: one quiet line that opens it. */
+.nb-hidden { align-self: flex-start; padding: var(--sp-1) 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-3); }
+.nb-hidden-show { color: var(--ink-2); }
+.nb-hidden:hover .nb-hidden-show { color: var(--ink); }
