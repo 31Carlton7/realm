@@ -1,4 +1,5 @@
 import { DAEMON_PROTOCOL, Methods, type MethodName, type MethodResult } from "@realm/contracts";
+import { updateItem } from "./item-update";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
 import type { ServerOwner } from "./cli-methods";
@@ -894,16 +895,7 @@ export function registerMethods(d: Deps): void {
   reg("items.list", (p) => d.items.list(p.spaceId));
   reg("items.listAll", () => d.items.listAll());
   reg("items.create", (p) => { const r = d.items.create(p); rpc.broadcast("items.changed", { spaceId: r.spaceId }); return r; });
-  reg("items.update", (p) => {
-    const r = d.items.update(p);
-    // A session put away is read for memory and recapped now, rather than after its quiet spell.
-    if (p.archived === true && r.kind === "session") {
-      d.memoryLearning?.sessionArchived(r.refId);
-      void d.summaries?.onEnded(r.refId);
-    }
-    rpc.broadcast("items.changed", { spaceId: r.spaceId });
-    return r;
-  });
+  reg("items.update", (p) => updateItem({ items: d.items, rpc, memoryLearning: d.memoryLearning, summaries: d.summaries }, p));
   reg("items.delete", async (p) => {
     const it = d.items.get(p.id);
     if (it?.kind === "terminal") { d.terminals.close(it.refId); return { ok: true as const }; } // closes pty + row + item, broadcasts
