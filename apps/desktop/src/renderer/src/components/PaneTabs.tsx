@@ -214,7 +214,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
           const incognitoName = t.kind === "browser" ? incognito.get(t.refId) : undefined;
           const isIncognito = incognitoName !== undefined;
           const title = t.kind === "terminal" ? terminalTitle(t.title, programOf(t.refId))
-            : incognitoName !== undefined ? incognitoName
+            : isIncognito ? incognitoName
             : t.kind === "agents" && t.title === "Agents" ? "Sub-agents" : t.title;
           const tip = isIncognito ? incognitoTabTip(title) : title;
           const owner = owners?.[t.id];

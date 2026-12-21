@@ -3349,7 +3349,7 @@ export type AppState = TeammatesSlice & {
   /** A web link in a Realm Browser tab: a new tab in the side pane of the session in view, the way
    *  ⌘T opens one, already on `url` — and with no session on screen, a browser beside the focus.
    *  `background` (a middle-click) puts it behind the tab showing. */
-  openLinkInBrowser(url: string, opts?: { background?: boolean; incognito?: boolean }): Promise<void>;
+  openLinkInBrowser(url: string, opts?: { background?: boolean }): Promise<void>;
   /** A new tab a browser pane's page asked for (a target=_blank link, a ⌘- or middle-click): a tab
    *  beside that page's, as `openLinkInBrowser` makes one — behind it, keyboard untouched, when
    *  `background`. Without `focus` (the page that asked did not have the keyboard: an agent clicked)
