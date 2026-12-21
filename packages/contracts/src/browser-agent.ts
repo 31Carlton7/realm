@@ -603,7 +603,13 @@ export type BrowserMenuState = {
   /** The profiles this pane's site sign-in can be shared with: every profile but the pane's own, in
    *  the user's order. Empty with one profile, and the menu then offers no share at all. */
   shareTargets: { id: string; name: string }[];
+  /** An incognito tab: the menu offers no share and no Clear browsing data, which closing the last
+   *  incognito tab already does. */
+  incognito: boolean;
 };
+
+/** What every agent tool and bridge op answers for an incognito tab. */
+export const INCOGNITO_AGENT_REFUSAL = "That tab is incognito. Agents can't read or drive incognito tabs.";
 
 /** What "Share this site's sign-in with ▸ <profile>" did: how many of the site's cookies were copied
  *  into that profile's browser, for which host — zero is a real answer, a site with nothing to share. */

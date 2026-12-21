@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { browserMenuItems, parseBrowserMenuChoice, type BrowserMenuInput } from "./browser-menu";
 
 const input = (over: Partial<BrowserMenuInput> = {}): BrowserMenuInput => ({
-  zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [],
+  zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false,
   hasPage: true, current: "Sign in", device: null, ...over,
 });
 

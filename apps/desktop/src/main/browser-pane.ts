@@ -9,6 +9,7 @@ import { DevToolsDock, isDevToolsShortcut, type DevToolsSurface } from "./devtoo
 import { TypedSince, pageKeepReason } from "./page-busy";
 import { bothReads, coverFields, fitWithin, pageFields, SECRET_FIELDS, WITHHELD, type SecretFields } from "./phone-frame";
 import { guardPanePermissions } from "./capture-guard";
+import { isIncognitoPartition } from "./incognito-jars";
 import type { CdpBinding } from "./browser-agent-host";
 import { asDownloadItem, type DownloadDecision, type DownloadItemLike } from "./downloads";
 import type { PasskeyCdp } from "./passkeys";
@@ -112,6 +113,8 @@ export function electronViewFactory(
 ): ViewFactory {
   return (id, hooks, partition, opened) => {
     applyBrowserUserAgent(partition);
+    // An incognito tab has no authenticator: none of its profile's passkeys, and none recorded.
+    const passkeys = isIncognitoPartition(partition) ? undefined : installPasskeysFor;
     const webPreferences = {
       partition,
       // Untrusted web content: full Chromium sandbox, no node, no preload, isolated world.
@@ -146,15 +149,15 @@ export function electronViewFactory(
     // The URL the pane was ASKED for, which is what every reader of this view's state wants to hear
     // about — `about:blank` below is Realm's own bootstrap and belongs to nobody's address bar.
     let wanted: string | null = opened?.url ?? null;
-    const ready = installPasskeysFor && !adopted
+    const ready = passkeys && !adopted
       ? Promise.race([
-          installPasskeys(id, wc, installPasskeysFor, hooks.inFront),
+          installPasskeys(id, wc, passkeys, hooks.inFront),
           new Promise<void>((r) => setTimeout(r, PASSKEY_INSTALL_TIMEOUT_MS).unref?.()),
         ])
       : Promise.resolve();
     // A new tab's first page is already loading, so there is no blank page to install ahead of it:
     // the install goes in once that page has a document, and covers every page after it.
-    if (installPasskeysFor && adopted) wc.once("dom-ready", () => { void installPasskeys(id, wc, installPasskeysFor, hooks.inFront, false); });
+    if (passkeys && adopted) wc.once("dom-ready", () => { void installPasskeys(id, wc, passkeys, hooks.inFront, false); });
 
     /* Guard 1: a page's request for a new window (`windowOpenAction`). A link meant for a tab, pressed
        for, is a new tab beside this one hosting the page Chromium made for it (`hostedTab`); any other
@@ -265,7 +268,7 @@ export function electronViewFactory(
        address bar still named as the page. Once the first real page commits, the bootstrap entry goes.
        A first page that FAILS commits an entry as well — its error page's — so that counts too.
        Registered ahead of the state events below, so the state they send already has no Back. */
-    let bootstrapEntry = !!installPasskeysFor && !adopted;
+    let bootstrapEntry = !!passkeys && !adopted;
     const dropBootstrapEntry = (url: string) => {
       if (!bootstrapEntry || url === "about:blank") return;
       bootstrapEntry = false;

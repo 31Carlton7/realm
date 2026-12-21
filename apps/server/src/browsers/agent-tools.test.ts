@@ -48,12 +48,15 @@ function setup(opts: {
   assist?: LayaAssist;
   /** A real bridge in place of the canned answers. */
   bridge?: BrowserAgentToolsDeps["bridge"];
+  /** An incognito tab, "bI", in the caller's space beside b1. */
+  incognito?: boolean;
   /** Who each session is, for its cursor. Omitted = no `actorOf` dep, and acts go unnamed. */
   actorOf?: BrowserAgentToolsDeps["actorOf"];
 } = {}) {
   const rows = new Map<string, Browser>();
-  rows.set("b1", { id: "b1", spaceId: "space1", url: "https://example.com/", title: "Example", favicon: "", createdAt: 1, updatedAt: 1 });
-  rows.set("bX", { id: "bX", spaceId: "spaceOTHER", url: "https://other.com/", title: "Other", favicon: "", createdAt: 1, updatedAt: 1 });
+  rows.set("b1", { id: "b1", spaceId: "space1", url: "https://example.com/", title: "Example", favicon: "", incognito: false, createdAt: 1, updatedAt: 1 });
+  rows.set("bX", { id: "bX", spaceId: "spaceOTHER", url: "https://other.com/", title: "Other", favicon: "", incognito: false, createdAt: 1, updatedAt: 1 });
+  if (opts.incognito) rows.set("bI", { id: "bI", spaceId: "space1", url: "", title: "Incognito", favicon: "", incognito: true, createdAt: 1, updatedAt: 1 });
 
   const calls = { gates: [] as { toolKey: string; toolName?: string; title: string; input: Record<string, unknown>; alwaysPrompt: boolean; preapproved?: boolean; promptUnderBypass?: boolean; personOnly?: boolean; onAlwaysAllow?: () => void }[], bridge: [] as { op: string; params: Record<string, unknown> }[], invites: [] as { toolName: string; title: string }[], notes: [] as SessionEvent[], broadcasts: [] as { event: string; payload: unknown }[], opened: [] as string[] };
   const bridgeResults: Record<string, unknown> = {
@@ -95,10 +98,10 @@ function setup(opts: {
       },
     },
     browserService: {
-      open: ({ spaceId, url }) => {
+      open: ({ spaceId, url, incognito }) => {
         calls.opened.push(url);
         const id = `b${rows.size + 1}`;
-        rows.set(id, { id, spaceId, url, title: "Browser", favicon: "", createdAt: 2, updatedAt: 2 });
+        rows.set(id, { id, spaceId, url, title: "Browser", favicon: "", incognito: incognito === true, createdAt: 2, updatedAt: 2 });
         return { browserId: id, itemId: `item-${id}`, url };
       },
     },
@@ -155,7 +158,7 @@ function setup(opts: {
   const provider = createBrowserAgentProvider(deps);
   const ctx = { sessionId: "sess1", spaceId: "space1" };
   const call = (tool: string, args: unknown): Promise<CallToolResult> => provider.call(ctx, tool, args);
-  return { provider, ctx, call, calls, checkCalls, clock };
+  return { provider, ctx, call, calls, checkCalls, clock, rows };
 }
 
 /** W5 shorthand: a provider whose constraints seam answers with `refuse`. */
@@ -444,6 +447,43 @@ describe("results and scoping", () => {
     const t = text(await call("browser_list", {}));
     expect(t).toContain("b1");
     expect(t).not.toContain("bX");
+  });
+
+  describe("an incognito tab", () => {
+    it("is left out of browser_list", async () => {
+      const { call, calls } = setup({ incognito: true });
+      const t = text(await call("browser_list", {}));
+      expect(t).toContain("b1");
+      expect(t).not.toContain("bI");
+      expect(calls.bridge.filter((b) => b.params.browserId === "bI")).toEqual([]);
+    });
+
+    it("is refused to every tool given its id, before any permission card", async () => {
+      const { call, calls } = setup({ incognito: true });
+      const asks: [string, unknown][] = [
+        ["browser_snapshot", { browserId: "bI" }],
+        ["browser_read", { browserId: "bI", kind: "text" }],
+        ["browser_act", { browserId: "bI", action: { kind: "click", ref: 11 } }],
+        ["browser_navigate", { browserId: "bI", url: "https://example.com/x" }],
+        ["browser_screenshot", { browserId: "bI" }],
+        ["browser_credentials", { browserId: "bI" }],
+        ["browser_fill_credential", { browserId: "bI", ref: 7, credentialId: "cred-1" }],
+      ];
+      for (const [tool, args] of asks) {
+        const r = await call(tool, args);
+        expect(r.isError, tool).toBe(true);
+        expect(text(r), tool).toBe("That tab is incognito. Agents can't read or drive incognito tabs.");
+      }
+      expect(calls.gates).toEqual([]);
+      expect(calls.invites).toEqual([]);
+      expect(calls.bridge).toEqual([]);
+    });
+
+    it("is never what browser_open makes", async () => {
+      const { call, rows } = setup();
+      await call("browser_open", { url: "https://example.com/y" });
+      expect([...rows.values()].find((r) => r.url === "https://example.com/y")?.incognito).toBe(false);
+    });
   });
 
   it("a failed act attaches a screenshot automatically", async () => {
