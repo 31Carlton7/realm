@@ -166,7 +166,7 @@ try {
     await sleep(900);
     const back = await ev(`({ selected: [...document.querySelectorAll('#side-panel [role="tab"][aria-selected="true"]')].map((t) => t.textContent.trim()),
       tabs: [...document.querySelectorAll('#side-panel [role="tab"]')].map((t) => t.textContent.trim()), subagents: !!document.querySelector("#side-panel .panel-bar[data-subagents]") })`);
-    row(`${mode}: pressing it again brings the panel back, Sub-agents tab selected`, back.subagents && back.selected.length === 1 && /Agents/.test(back.selected[0]), back);
+    row(`${mode}: pressing it again brings the panel back, Sub-agents tab selected`, back.subagents && back.selected.length === 1 && /agents/i.test(back.selected[0]), back);
 
     // The session hidden: the panel alone.
     await ev(`(() => { document.querySelector('.window-trail button[aria-label="Hide session"]').click(); return true; })()`);
