@@ -13,11 +13,11 @@ import { isNotebookProblem, parseNotebook, type NbCell, type NbOutput } from "./
 import { notebookHtml, notebookLatex, notebookMarkdown, svgDataUrl, type PictureRoot } from "./notebook-html";
 
 /** Past this many lines an output folds in place, under a "Show all". */
-export const FOLD_LINES = 40;
+const FOLD_LINES = 40;
 /** A JSON output folds sooner: it is a value to glance at, not a log to read. */
 const FOLD_JSON_LINES = 20;
 /** Past this many lines even an opened output keeps only its two ends: a floor for the page, not a taste. */
-export const HUGE_LINES = 5000;
+const HUGE_LINES = 5000;
 const HUGE_KEEP = 200;
 /** The cells drawn in full on the first frame, before the page has been laid out to say which are near. */
 const FIRST_CELLS = 8;
@@ -209,8 +209,14 @@ function Cell({ cell, first, startsNear, language, folder }: {
 }) {
   const box = useRef<HTMLElement>(null);
   const near = useNear(box, startsNear);
-  // The first cell's paint, for the page's load to be measured by (notebook-viewer-live.mjs).
-  useLayoutEffect(() => { if (first) box.current?.setAttribute("elementtiming", "notebook-first-cell"); }, [first]);
+  /* The first cell's paint, for the page's load to be measured by (notebook-viewer-live.mjs). Element
+     Timing reports text against the element holding it, so the mark goes on the cell's first words, again
+     after every render: a markdown cell's HTML is replaced when the highlighter and KaTeX arrive. */
+  useLayoutEffect(() => {
+    if (!first || !box.current) return;
+    const words = document.createTreeWalker(box.current, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) }).nextNode();
+    words?.parentElement?.setAttribute("elementtiming", "notebook-first-cell");
+  });
   return (
     <section ref={box} className="nb-cell" data-kind={cell.kind} data-cell={cell.id}>
       <span className="nb-count" aria-hidden={cell.kind !== "code" || undefined}>
@@ -332,7 +338,7 @@ function Latex({ tex }: { tex: string }) {
  * lines it folds in place with "Show all N lines" at its foot; past `HUGE_LINES`, opening it keeps the
  * first and last 200 lines and says how many are between them.
  */
-export function LongText({ text, tone, fold = FOLD_LINES, className }: { text: string; tone?: "quiet"; fold?: number; className?: string }) {
+function LongText({ text, tone, fold = FOLD_LINES, className }: { text: string; tone?: "quiet"; fold?: number; className?: string }) {
   const lines = useMemo(() => linesOf(text), [text]);
   const [open, setOpen] = useState(false);
   const [whole, setWhole] = useState(false);

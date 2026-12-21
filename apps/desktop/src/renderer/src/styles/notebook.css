@@ -31,6 +31,10 @@
 .nb-md > :not(.md-code, .md-table-frame, .math-display), .nb-html > :not(.md-table-frame) { max-width: var(--nb-prose); }
 .nb-md > :first-child { margin-top: 0; }
 .nb-md > :last-child, .nb-html > :last-child { margin-bottom: 0; }
+/* A dataframe is the table card. Its row labels are `th` in the body, which the card's head rule would
+   pin and fill: here they are a quiet label column beside the rows. */
+.nb-html .md-table-frame { margin: 0; }
+.nb-html .md-table tbody th { position: static; height: 40px; padding-block: 10px; vertical-align: middle; background: none; }
 /* A markdown cell still a screen or more away is its source as written, until it comes near. */
 .nb-pending { white-space: pre-wrap; color: var(--ink-2); }
 

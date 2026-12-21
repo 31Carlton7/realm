@@ -122,7 +122,7 @@ export function notebookHtml(html: string): string {
 }
 
 /** `attachment:chart.png` in a cell's markdown, as the `data:` URL of the picture the cell carries. */
-export function withAttachments(source: string, attachments: Record<string, Record<string, string>>): string {
+function withAttachments(source: string, attachments: Record<string, Record<string, string>>): string {
   if (!source.includes("attachment:")) return source;
   return source.replace(/attachment:([^\s)"'>]+)/g, (whole, name: string) => {
     let key = name;
