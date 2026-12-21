@@ -540,7 +540,6 @@ describe("the pull request row", () => {
     const { store } = await mount({ shipResult: created }, { [CWD]: summary([file("a.ts", { staged: true, unstaged: false })]) });
     act(() => store.setState({ shipResults: { [CWD]: created } }));
     const r = await waitFor(() => { const el = row(); expect(el).not.toBeNull(); return el!; });
-    expect(r).toHaveAttribute("data-landed");
     // The mark turns in on the one swap rule.
     const mark = r.querySelector(".pr-row-mark")!;
     expect(mark).toHaveClass("icon-swap");

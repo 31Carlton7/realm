@@ -1,6 +1,6 @@
 import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
-import { parsePrRef, prKey, prUrl, type PrLive, type PrRef, type ShipResult } from "@realm/contracts";
+import { parsePrRef, prUrl, type PrLive, type PrRef, type ShipResult } from "@realm/contracts";
 import { Menu } from "../../components/Menu";
 import { Spinner } from "../../components/Spinner";
 import { rpc } from "../../rpc/client";
@@ -31,7 +31,7 @@ export function useBranchPr(cwd: string | null, environmentId: string, result: S
   }, [cwd, result]);
   const ref = shippedRef(result) ?? (looked && looked.cwd === cwd ? looked.ref : null);
   const { live, error } = usePrLive(ref, `changes:${environmentId}`);
-  return ref && live && !error && prKey(live.ref) === prKey(ref) ? live : null;
+  return ref && live && !error ? live : null;
 }
 
 /** Code review, on this request. */
@@ -89,7 +89,7 @@ export function PrStatusRow({ live, landed }: { live: PrLive; landed: boolean })
   const open = () => openInCodeReview(ref, openDestinationPage);
 
   return (
-    <div className="pr-row" data-landed={landed || undefined}>
+    <div className="pr-row">
       <button type="button" className="pr-row-open" onClick={open} aria-label={`#${ref.number} ${live.title}, ${phrase.text}`}>
         {/* After a ship the mark turns in on the swap rule, where the "Opened" line was. */}
         <span className="pr-row-mark icon-swap" data-state={state} data-on={turned || undefined}>
