@@ -292,8 +292,9 @@
 .engine-account-state { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .engine-account-email + .engine-account-state::before { content: "·"; margin-right: 2px; color: var(--ink-3); }
 .engine-account-state[data-tone="warning"] { color: var(--orange); }
-/* In place of the name, its text on the name's own left edge and line. */
-.engine-account-rename { display: block; width: calc(100% + 8px); max-width: 280px; box-sizing: border-box; height: var(--h-sm); margin: -4px 0 -4px -8px; padding: 0 8px;
+/* In place of the name, its text on the name's own left edge and exactly its line, so the row does not
+   move and the ring clears the line under it. */
+.engine-account-rename { display: block; width: calc(100% + 8px); max-width: 240px; box-sizing: border-box; height: var(--h-xs); margin: 0 0 0 -8px; padding: 0 8px;
   border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: var(--fill-2); color: var(--ink);
   font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); outline: none; }
 .engine-account-rename:focus { box-shadow: var(--ring-focus); }

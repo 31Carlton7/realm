@@ -303,8 +303,8 @@ async function main() {
   await until(() => evalIn(c, `!!__live.q('.sp-engine[data-setting="engine:claude"] .sp-engine-open')`), 10_000, "Claude's tile");
   await evalIn(c, `__live.click(__live.q('.sp-engine[data-setting="engine:claude"] .sp-engine-open'))`);
   await until(() => evalIn(c, `!!__live.q('.engine-accounts .account-signin')`), 10_000, "engine sheet sign-in");
-  await evalIn(c, `(() => { const card = __live.q('.engine-accounts').closest('.sp-engine-card'); card.setAttribute('data-live-shot', ''); card.scrollIntoView({ block: 'center' }); return true; })()`);
-  await shots(c, "4-engines-signing-in", ".sp-engine-card[data-live-shot]", 16);
+  await evalIn(c, `(() => { const card = __live.q('.engine-accounts').closest('.sp-card'); card.setAttribute('data-live-shot', ''); card.scrollIntoView({ block: 'center' }); return true; })()`);
+  await shots(c, "4-engines-signing-in", ".sp-card[data-live-shot]", 16);
   await evalIn(c, `__live.click(__live.button('Cancel', __live.q('.engine-accounts .account-signin')))`);
   await until(() => evalIn(c, `!__live.q('.engine-accounts .account-signin')`), 10_000, "sign-in cancelled");
   c.close();

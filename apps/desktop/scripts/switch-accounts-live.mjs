@@ -305,8 +305,8 @@ async function main() {
     const card = await until(() => evalIn(c, `!!__live.q('.engine-accounts')`), 10_000, "engine accounts").catch(() => false);
     check("Claude's sheet lists its accounts", card);
     if (card) {
-      await evalIn(c, `(() => { __live.q('.engine-accounts').closest('.sp-engine-card').setAttribute('data-live-shot', ''); __live.q('.sp-engine-card[data-live-shot]').scrollIntoView({ block: 'center' }); return true; })()`);
-      await shots(c, "5-engine-accounts", ".sp-engine-card[data-live-shot]", 16);
+      await evalIn(c, `(() => { __live.q('.engine-accounts').closest('.sp-card').setAttribute('data-live-shot', ''); __live.q('.sp-card[data-live-shot]').scrollIntoView({ block: 'center' }); return true; })()`);
+      await shots(c, "5-engine-accounts", ".sp-card[data-live-shot]", 16);
     }
   } else check("Settings opened from ⌘,", false);
   c.close();
