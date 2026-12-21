@@ -7,7 +7,7 @@ import { tempDir } from "@realm/test-utils";
 const FAKE_GH = fileURLToPath(new URL("../../scripts/fixtures/fake-gh.mjs", import.meta.url));
 
 export type GhCall = { args: string[]; stdin: string | null };
-export type FakeGh = { command: string; calls: () => GhCall[]; set: (fixture: GhFixture) => void };
+export type FakeGh = { command: string; calls: () => GhCall[]; set: (fixture: GhFixture) => void; step: (n: number) => void };
 
 /** A fixture in gh's own shapes (see fake-gh.mjs). Kept loose: the point of a fake is to say
  *  exactly what GitHub would, including the shapes the parsers must survive. */
@@ -15,7 +15,12 @@ export type GhFixture = {
   auth?: "ready" | "signed-out" | "offline";
   user?: { login: string };
   sections?: Partial<Record<"authored" | "review" | "team", string[]>>;
-  prs: Record<string, { node: Record<string, unknown>; view: Record<string, unknown>; files: Record<string, unknown>[]; contents?: Record<string, string> }>;
+  prs: Record<string, {
+    node: Record<string, unknown>; view: Record<string, unknown>; files: Record<string, unknown>[]; contents?: Record<string, string>;
+    steps?: Record<string, unknown>[]; required?: string[];
+  }>;
+  branches?: Record<string, string>;
+  rateLimitReset?: number;
   refuseReview?: Record<string, unknown>;
   reviewId?: number;
 };
@@ -29,14 +34,16 @@ export function fakeGh(fixture: GhFixture): FakeGh {
   const dir = tempDir("realm-fake-gh-");
   const fixturePath = join(dir, "fixture.json");
   const log = join(dir, "calls.jsonl");
+  const stepFile = join(dir, "step");
   writeFileSync(fixturePath, JSON.stringify(fixture));
   const command = join(dir, "gh");
-  writeFileSync(command, `#!/bin/sh\nFAKE_GH_FIXTURE='${fixturePath}' FAKE_GH_LOG='${log}' exec '${process.execPath}' '${FAKE_GH}' "$@"\n`);
+  writeFileSync(command, `#!/bin/sh\nFAKE_GH_FIXTURE='${fixturePath}' FAKE_GH_LOG='${log}' FAKE_GH_STEP='${stepFile}' exec '${process.execPath}' '${FAKE_GH}' "$@"\n`);
   chmodSync(command, 0o755);
   return {
     command,
     calls: () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as GhCall) : []),
     set: (next) => writeFileSync(fixturePath, JSON.stringify(next)),
+    step: (n) => writeFileSync(stepFile, String(n)),
   };
 }
 

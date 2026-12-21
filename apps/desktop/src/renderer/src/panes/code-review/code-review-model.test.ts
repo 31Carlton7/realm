@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Finding, PrDetail, PrFile, PrSummary } from "@realm/contracts";
+import type { Finding, PrCheck, PrDetail, PrFile, PrSummary } from "@realm/contracts";
 import type { AgentProbe } from "../../state/store";
 import {
-  EMPTY_DRAFT, age, ago, appendPage, canSubmit, checksFact, dropComment, isKept, isOwnRequest, keepFinding, keepSummary, latestExchange, mergeFact,
+  EMPTY_DRAFT, age, ago, appendPage, canSubmit, checksFact, checksPhrase, dropComment, isKept, isOwnRequest, keepFinding, keepSummary, latestExchange, mergeFact,
   postsLine, readQuery, reviewBlocked, reviewPayload, reviewRun, reviewerCatalog, reviewerRows,
 } from "./code-review-model";
 import { fileTree, filterFiles, treeRows } from "./file-tree";
@@ -56,6 +56,26 @@ describe("the request's facts", () => {
     expect(checksFact([{ state: "success" }, { state: "failure" }, { state: "pending" }, { state: "skipped" }]))
       .toEqual({ tone: "bad", text: "1 failed · 1 running · 1 passed · 1 skipped" });
     expect(checksFact([{ state: "success" }, { state: "pending" }]).tone).toBe("wait");
+  });
+
+  it("says a request's checks in one phrase, for each state a row shows", () => {
+    const c = (state: PrCheck["state"], phase: PrCheck["phase"] = "done"): PrCheck =>
+      ({ name: "x", state, phase, url: null, workflow: null, startedAt: null, completedAt: null, required: false });
+    const open = (checks: PrCheck[]) => checksPhrase({ state: "open", checks, mergedAt: null, mergedBy: null });
+    const ok = c("success");
+    expect(open([ok, ok, ok, c("pending", "running"), c("pending", "running"), c("pending", "queued"), c("pending", "queued")]))
+      .toEqual({ tone: "wait", glyph: "work", text: "3 of 7 checks passed · 4 running" });
+    expect(open(Array(7).fill(ok))).toEqual({ tone: "ok", glyph: "checkCircle", text: "All 7 checks passed" });
+    expect(open([c("failure"), c("failure"), ok, ok, ok, ok, ok])).toEqual({ tone: "bad", glyph: "errorCircle", text: "2 of 7 checks failed" });
+    expect(open([c("failure"), c("pending", "running"), c("pending", "running"), c("pending", "queued")]))
+      .toEqual({ tone: "bad", glyph: "errorCircle", text: "1 failed · 3 running" });
+    expect(open([])).toEqual({ tone: "quiet", glyph: null, text: "No checks" });
+    expect(open([ok, c("skipped")]).text).toBe("1 of 2 checks passed · 1 skipped");
+    const now = 10 * 60_000;
+    expect(checksPhrase({ state: "merged", checks: [c("failure")], mergedAt: now - 2 * 60_000, mergedBy: "octo" }, now))
+      .toEqual({ tone: "ok", glyph: "merged", text: "Merged by @octo · 2m ago" });
+    expect(checksPhrase({ state: "closed", checks: [], mergedAt: null, mergedBy: null }))
+      .toEqual({ tone: "quiet", glyph: "prClosed", text: "Closed without merging" });
   });
 
   it("knows the author's own request, in any case", () => {

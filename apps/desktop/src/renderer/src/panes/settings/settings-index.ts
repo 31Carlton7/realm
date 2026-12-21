@@ -71,6 +71,8 @@ export const CATEGORY_COPY: Record<NotificationCategory, { label: string; desc: 
   run_blocked: { label: "Runs needing you", desc: "An unattended run stopped and asked for a person." },
   run_done: { label: "Runs finishing", desc: "A durable run reached a final state." },
   budget: { label: "Spend thresholds", desc: "This month's agent spend passed one of your budget thresholds." },
+  pr_merged: { label: "Pull requests merging", desc: "A pull request you shipped or are watching merged." },
+  pr_checks_failed: { label: "Failing checks", desc: "Checks failed on a pull request you shipped or are watching." },
 };
 
 /**

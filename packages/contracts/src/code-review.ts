@@ -113,6 +113,24 @@ export const ReviewerStateSchema = z.enum(["approved", "changes_requested", "com
 export type ReviewerState = z.infer<typeof ReviewerStateSchema>;
 export const CheckStateSchema = z.enum(["success", "failure", "pending", "skipped", "neutral"]);
 export type CheckState = z.infer<typeof CheckStateSchema>;
+/** Where a check is in its run: GitHub's CheckRun `status`. A status context has no queue, so a
+ *  pending one is running. */
+export const CheckPhaseSchema = z.enum(["queued", "running", "done"]);
+export type CheckPhase = z.infer<typeof CheckPhaseSchema>;
+
+export const PrCheckSchema = z.object({
+  name: z.string(),
+  state: CheckStateSchema,
+  url: z.string().nullable(),
+  phase: CheckPhaseSchema.default("done"),
+  /** The Actions workflow a check run belongs to; null for a status context. */
+  workflow: z.string().nullable().default(null),
+  startedAt: z.number().int().nullable().default(null),
+  completedAt: z.number().int().nullable().default(null),
+  /** A branch rule requires it to pass before the request can merge. */
+  required: z.boolean().default(false),
+});
+export type PrCheck = z.infer<typeof PrCheckSchema>;
 
 export const PrDetailSchema = PrSummarySchema.extend({
   body: z.string(),
@@ -137,9 +155,25 @@ export const PrDetailSchema = PrSummarySchema.extend({
     /** The newest few, oldest first — the conversation's end, which is what a reader comes for. */
     recent: z.array(z.object({ author: z.string().nullable(), body: z.string(), createdAt: z.number().int(), url: z.string().nullable() })),
   }),
-  checks: z.array(z.object({ name: z.string(), state: CheckStateSchema, url: z.string().nullable() })),
+  checks: z.array(PrCheckSchema),
+  mergedAt: z.number().int().nullable().default(null),
+  mergedBy: z.string().nullable().default(null),
+  /** Auto-merge is on: GitHub merges it once its checks pass and its rules are met. */
+  autoMerge: z.boolean().default(false),
 });
 export type PrDetail = z.infer<typeof PrDetailSchema>;
+
+/**
+ * A pull request as the watcher reads it again and again (`codeReview.watch`): its state, its checks
+ * and what stands between it and merging, without the body, reviewers or conversation a detail
+ * carries. `checkedAt` is when GitHub last answered; `error` is why the latest read failed, with the
+ * reading before it kept.
+ */
+export const PrLiveSchema = PrDetailSchema.pick({
+  ref: true, title: true, base: true, state: true, draft: true, headSha: true, updatedAt: true, mergeable: true, mergeState: true,
+  decision: true, checks: true, mergedAt: true, mergedBy: true, autoMerge: true,
+}).extend({ checkedAt: z.number().int(), error: z.string().nullable() });
+export type PrLive = z.infer<typeof PrLiveSchema>;
 
 /** GitHub's file statuses, in Realm's words where the diff pane already has one (`removed` is a
  *  deletion) — `changed` is a mode or type change with no edit to the text. */

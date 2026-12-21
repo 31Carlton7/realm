@@ -1324,7 +1324,7 @@ export class MobileApi {
       return {
         pr: {
           owner, repo, number, title, url: prUrl, state, draft, author, createdAt, body, base, head, headOwner, additions, deletions, changedFiles,
-          mergeable, mergeState, decision, reviewers, comments, checks,
+          mergeable, mergeState, decision, reviewers, comments, checks: checks.map(({ name, state, url }) => ({ name, state, url })),
           files: files.files.map(({ path, oldPath, status, additions, deletions }) => ({ path, oldPath, status, additions, deletions })),
           filesTruncated: files.truncated,
         },

@@ -1,6 +1,6 @@
 import {
   AGENT_SUPPORTS_PLAN_MODE, parsePrRef, prKey, prName,
-  type AgentKind, type CheckState, type Finding, type ModelInfo, type PrDetail, type PrPage, type PrRef, type PrSection, type PrSummary, type ReviewerPick,
+  type AgentKind, type CheckState, type Finding, type ModelInfo, type PrDetail, type PrLive, type PrPage, type PrRef, type PrSection, type PrSummary, type ReviewerPick,
   type ReviewerState, type ReviewEvent, type ReviewSide, type SubmitReview,
 } from "@realm/contracts";
 import type { AgentProbe } from "../../state/store";
@@ -86,6 +86,33 @@ export function checksFact(checks: readonly { state: CheckState }[]): Fact {
   const parts = [failed && `${failed} failed`, pending && `${pending} running`, passed && `${passed} passed`,
     (n("skipped") + n("neutral")) && `${n("skipped") + n("neutral")} skipped`].filter(Boolean) as string[];
   return { tone: failed ? "bad" : pending ? "wait" : "ok", text: parts.join(" · ") };
+}
+
+/** The glyph beside a pull request's one phrase: `work` is the loader, the rest are Icon names. */
+export type ChecksGlyph = "work" | "checkCircle" | "errorCircle" | "merged" | "prClosed" | null;
+
+/**
+ * A pull request's checks in one phrase, for the rows that name a request beside its status: what is
+ * running, what failed, or that it merged and who merged it. Merged and closed say so in place of
+ * the checks, which no longer decide anything.
+ */
+export function checksPhrase(live: Pick<PrLive, "state" | "checks" | "mergedAt" | "mergedBy">, now = Date.now()): Fact & { glyph: ChecksGlyph } {
+  if (live.state === "merged") {
+    const by = live.mergedBy ? ` by @${live.mergedBy}` : "";
+    return { tone: "ok", glyph: "merged", text: `Merged${by}${live.mergedAt ? ` · ${ago(live.mergedAt, now)}` : ""}` };
+  }
+  if (live.state === "closed") return { tone: "quiet", glyph: "prClosed", text: "Closed without merging" };
+  const total = live.checks.length;
+  if (total === 0) return { tone: "quiet", glyph: null, text: "No checks" };
+  const failed = live.checks.filter((c) => c.state === "failure").length;
+  const running = live.checks.filter((c) => c.phase !== "done").length;
+  const passed = live.checks.filter((c) => c.state === "success").length;
+  if (failed > 0) {
+    return { tone: "bad", glyph: "errorCircle", text: running > 0 ? `${failed} failed · ${running} running` : `${failed} of ${total} checks failed` };
+  }
+  if (running > 0) return { tone: "wait", glyph: "work", text: `${passed} of ${total} checks passed · ${running} running` };
+  if (passed === total) return { tone: "ok", glyph: "checkCircle", text: total === 1 ? "The check passed" : `All ${total} checks passed` };
+  return { tone: "ok", glyph: "checkCircle", text: `${passed} of ${total} checks passed · ${total - passed} skipped` };
 }
 
 export const REVIEWER_STATE_LABEL: Record<ReviewerState, string> = {

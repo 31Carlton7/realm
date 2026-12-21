@@ -30,6 +30,17 @@ export class ShipsStore {
     return toShip(this.db.prepare("SELECT * FROM ships WHERE id = ?").get(id) as Row);
   }
 
+  get(id: string): Ship | null {
+    const row = this.db.prepare("SELECT * FROM ships WHERE id = ?").get(id) as Row | undefined;
+    return row ? toShip(row) : null;
+  }
+
+  /** Ships since `since` that opened or found a pull request, oldest first: what the PR watcher picks
+   *  up again at boot. */
+  withPrSince(since: number): Ship[] {
+    return (this.db.prepare("SELECT * FROM ships WHERE pr_url IS NOT NULL AND created_at >= ? ORDER BY created_at, id").all(since) as Row[]).map(toShip);
+  }
+
   /** One page of one space's log. The `space_id = ?` filter is load-bearing (a named W1 mutant):
    *  two spaces' ships must never appear in one listing, however their timestamps interleave. */
   list(input: { spaceId: string; cursor: string | null; limit: number }): { ships: Ship[]; nextCursor: string | null } {

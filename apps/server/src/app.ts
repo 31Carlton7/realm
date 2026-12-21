@@ -121,6 +121,7 @@ import { Teammates } from "./delegation/teammates";
 import { ReviewService } from "./delegation/review";
 import { CodeReviewService } from "./code-review/service";
 import { GhClient, ghRunner } from "./code-review/gh";
+import { PrWatcher, SHIP_WATCH_MS } from "./code-review/watch";
 import { AskService } from "./delegation/ask";
 import { SessionsStore, SessionEventsStore } from "./store/sessions";
 import { EnvironmentsStore } from "./store/environments";
@@ -221,7 +222,7 @@ import { CrossSpaceTeamTools } from "./teammates/cross-space";
 /** `gateway` is exposed for tests and live checks that must speak MCP AS a given session (the
  *  per-session toolset shapes are wired in this file's closures — only a real list/call through the
  *  gateway proves them). Production callers use it via sessions, never directly. */
-export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; codeReview: CodeReviewService; gateway: McpGateway; close(): Promise<void> };
+export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; close(): Promise<void> };
 declare const __REALM_VERSION__: string | undefined;
 /** The Realm release this server belongs to, as `system.info` and a paired phone report it: the desktop
  *  app's version, which tsup.config.ts bakes into the bundle. Unbundled (the suite, tsx scripts) there is no
@@ -1745,8 +1746,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /* The Code Review page's server side: `gh` behind a cache, and the reviewer a person runs from the
      page on the same engine as every other delegated run — read-only, depth-1 (the toolset closure
      above takes the delegation tools off it), and with no path from its findings to a posted review. */
+  const codeReviewGh = opts.codeReview?.gh ? new GhClient(ghRunner(opts.codeReview.gh)) : null;
   codeReview = new CodeReviewService({
-    gh: opts.codeReview?.gh ? new GhClient(ghRunner(opts.codeReview.gh)) : null,
+    gh: codeReviewGh,
     settings, rpc, sessions, engine: delegationEngine, spaces, projects, items, profiles, git: gitCapture, home: opts.home,
     timeouts: opts.codeReview?.timeouts,
   });
@@ -2008,9 +2010,23 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     sessions: sessionsStore, events: sessionEvents, items, settings, memory, roots: importRoots,
     moveSession: (id, spaceId, place) => { sessions.moveToSpace(id, spaceId, place); } });
   const ships = new ShipsStore(db);
-  const gitWrite = new GitWriteService({ shipLog: (entry) => {
-    ships.record(entry);
+  /* Pull requests kept live while a tab, a Changes pane or a ship holds them (code-review/watch.ts).
+     A ship's request is watched for a day, so its merge is caught with nothing open; boot picks up
+     the last day's ships again and reaches no further back. */
+  const prWatcher = new PrWatcher({ gh: codeReviewGh, rpc, codeReview: { applyLive: (live) => codeReview?.applyLive(live) }, notifications,
+    spaceOf: (holder) => {
+      const [kind, id = ""] = holder.split(/:(.*)/s);
+      if (kind === "tab") return items.get(id)?.spaceId ?? null;
+      if (kind === "changes") return environments.get(id)?.spaceId ?? null;
+      if (kind === "ship") return ships.get(id)?.spaceId ?? null;
+      return null;
+    } });
+  for (const ship of ships.withPrSince(Date.now() - SHIP_WATCH_MS)) prWatcher.watchShip(ship);
+  // The ship leg's `gh` is the Code Review page's, so a live check's fake answers `pr create` too.
+  const gitWrite = new GitWriteService({ ghCommand: opts.codeReview?.gh, shipLog: (entry) => {
+    const ship = ships.record(entry);
     rpc.broadcast("ships.changed", { spaceId: entry.spaceId });
+    prWatcher.watchShip(ship);
   } });
   // Two shell-outs for two labels: asked for together so boot waits once, not twice.
   const [machine, user] = await Promise.all([machineNameRead, userFirstName()]);
@@ -2121,6 +2137,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     owner,
     appViews: new AppViewService({ views: appViews, hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
     codeReview,
+    prWatcher,
     memoryLearning: memoryLearner,
     summaries,
     /* A drain was accepted: watch for quiescence and close once it holds. The watcher owns the clock
@@ -2262,6 +2279,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     runs?.close(); // likewise: an in-flight dispatch must not write to a closing handle
     agentRuns?.close();
     codeReview?.close(); // and a reviewer settling now must not write its findings to one
+    prWatcher.close(); // nor a pull request's next read land on one
     summaries?.close(); // a debounced recap must not fire onto a closing handle, or outlive the process
     memoryLearner?.close(); // likewise a session's quiet timer
     memoryTidier?.close(); // and the tidy pass's clock
@@ -2323,7 +2341,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   }
 
   return {
-    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, codeReview, gateway: mcpGateway,
+    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, codeReview, prWatcher, gateway: mcpGateway,
     close: closeApp,
   };
 }

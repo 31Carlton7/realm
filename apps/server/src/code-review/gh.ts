@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import {
-  PR_FILES_MAX, type CheckState, type GhStatus, type PrDetail, type PrFile, type PrFileStatus, type PrPage, type PrRef, type PrState,
+  PR_FILES_MAX, type CheckPhase, type CheckState, type GhStatus, type PrCheck, type PrDetail, type PrLive, type PrFile, type PrFileStatus, type PrPage, type PrRef, type PrState,
   type PrSummary, type ReviewerState, type SubmitReview, type SubmittedReview,
 } from "@realm/contracts";
 import { RpcError } from "../store/rows";
@@ -64,6 +64,7 @@ function githubMessage(r: GhResult): string | null {
 /** A failed call as the error the page shows: one of the states it has words for, or gh's own line. */
 function failure(r: GhResult): RpcError {
   if (r.code === 127) return new RpcError("GH_MISSING", "gh is not installed on this Mac");
+  if (/API rate limit exceeded/i.test(`${r.stderr}\n${r.stdout}`)) return new RpcError("GH_RATE_LIMITED", "GitHub's rate limit for this account is spent");
   if (signedOut(r)) return new RpcError("GH_SIGNED_OUT", "gh is not signed in to GitHub");
   if (/could not resolve to a (?:pullrequest|repository)|HTTP 404/i.test(`${r.stderr}\n${r.stdout}`)) {
     return new RpcError("PR_NOT_FOUND", "GitHub has no pull request there, or this account cannot see it");
@@ -120,6 +121,13 @@ const DETAIL_FIELDS = [
   "number", "title", "body", "url", "state", "isDraft", "author", "createdAt", "updatedAt",
   "baseRefName", "headRefName", "headRefOid", "headRepositoryOwner", "additions", "deletions", "changedFiles",
   "mergeable", "mergeStateStatus", "reviewDecision", "reviewRequests", "latestReviews", "comments", "statusCheckRollup",
+  "mergedAt", "mergedBy", "autoMergeRequest",
+].join(",");
+
+/** What the watcher reads on every poll: one GraphQL query, about one point of the hourly budget. */
+const LIVE_FIELDS = [
+  "number", "title", "state", "isDraft", "updatedAt", "baseRefName", "headRefOid", "mergeable", "mergeStateStatus", "reviewDecision",
+  "statusCheckRollup", "mergedAt", "mergedBy", "autoMergeRequest",
 ].join(",");
 
 /** Comments kept on the request — the conversation's end. The total is the whole thread's. */
@@ -140,6 +148,41 @@ function checkState(c: { status?: unknown; conclusion?: unknown; state?: unknown
   return "pending";
 }
 
+type RollupJson = {
+  __typename?: string; name?: string; context?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string;
+  workflowName?: string; startedAt?: string; completedAt?: string; createdAt?: string;
+};
+
+/** A check run's place in its run. A status context has no queue: pending is running, anything else
+ *  is done. */
+function checkPhase(c: RollupJson): CheckPhase {
+  const isContext = c.__typename === "StatusContext" || (c.__typename === undefined && c.status === undefined && c.state !== undefined);
+  if (isContext) return lower(c.state) === "pending" || lower(c.state) === "expected" ? "running" : "done";
+  const status = lower(c.status);
+  if (status === "completed") return "done";
+  return status === "in_progress" ? "running" : "queued";
+}
+
+/** GitHub sends an unset time as "0001-01-01T00:00:00Z" on a check that has not started. */
+const checkTime = (iso: unknown): number | null => {
+  const t = time(iso);
+  return t > 0 ? t : null;
+};
+
+function checkOf(c: RollupJson): PrCheck {
+  const phase = checkPhase(c);
+  return {
+    name: str(c.name) || str(c.context) || "Check",
+    state: checkState(c),
+    url: str(c.detailsUrl) || str(c.targetUrl) || null,
+    phase,
+    workflow: str(c.workflowName) || null,
+    startedAt: checkTime(c.startedAt ?? c.createdAt),
+    completedAt: phase === "done" ? checkTime(c.completedAt) : null,
+    required: false,
+  };
+}
+
 type DetailJson = {
   number?: number; title?: string; body?: string; url?: string; state?: string; isDraft?: boolean; author?: unknown;
   createdAt?: string; updatedAt?: string; baseRefName?: string; headRefName?: string; headRefOid?: string; headRepositoryOwner?: unknown;
@@ -147,7 +190,8 @@ type DetailJson = {
   reviewRequests?: { __typename?: string; login?: string; name?: string; slug?: string }[];
   latestReviews?: { author?: unknown; state?: string }[];
   comments?: { author?: unknown; body?: string; createdAt?: string; url?: string }[];
-  statusCheckRollup?: { __typename?: string; name?: string; context?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string }[];
+  statusCheckRollup?: RollupJson[];
+  mergedAt?: string | null; mergedBy?: unknown; autoMergeRequest?: unknown;
 };
 
 export function detailOf(ref: PrRef, d: DetailJson): PrDetail {
@@ -181,11 +225,19 @@ export function detailOf(ref: PrRef, d: DetailJson): PrDetail {
       total: comments.length,
       recent: comments.slice(-RECENT_COMMENTS).map((c) => ({ author: login(c.author), body: str(c.body), createdAt: time(c.createdAt), url: str(c.url) || null })),
     },
-    checks: (d.statusCheckRollup ?? []).map((c) => ({
-      name: str(c.name) || str(c.context) || "Check",
-      state: checkState(c),
-      url: str(c.detailsUrl) || str(c.targetUrl) || null,
-    })),
+    checks: (d.statusCheckRollup ?? []).map(checkOf),
+    mergedAt: checkTime(d.mergedAt),
+    mergedBy: login(d.mergedBy),
+    autoMerge: d.autoMergeRequest != null,
+  };
+}
+
+export function liveOf(ref: PrRef, d: DetailJson, checkedAt: number): PrLive {
+  const x = detailOf(ref, d);
+  return {
+    ref, title: x.title, base: x.base, state: x.state, draft: x.draft, headSha: x.headSha, updatedAt: x.updatedAt,
+    mergeable: x.mergeable, mergeState: x.mergeState, decision: x.decision, checks: x.checks,
+    mergedAt: x.mergedAt, mergedBy: x.mergedBy, autoMerge: x.autoMerge, checkedAt, error: null,
   };
 }
 
@@ -266,6 +318,37 @@ export class GhClient {
   async detail(ref: PrRef): Promise<PrDetail> {
     const d = json<DetailJson>(await this.run(["pr", "view", String(ref.number), "--repo", `${ref.owner}/${ref.repo}`, "--json", DETAIL_FIELDS]));
     return detailOf(ref, d);
+  }
+
+  async live(ref: PrRef, checkedAt: number): Promise<PrLive> {
+    const d = json<DetailJson>(await this.run(["pr", "view", String(ref.number), "--repo", `${ref.owner}/${ref.repo}`, "--json", LIVE_FIELDS]));
+    return liveOf(ref, d, checkedAt);
+  }
+
+  /**
+   * The names of the checks a branch rule requires. gh exits 8 while any check is pending, with the
+   * list printed all the same, and 1 with "no required checks" for a branch that requires none.
+   */
+  async requiredChecks(ref: PrRef): Promise<string[]> {
+    const r = await this.run(["pr", "checks", String(ref.number), "--repo", `${ref.owner}/${ref.repo}`, "--required", "--json", "name"]);
+    if (r.code !== 0 && r.code !== 8) {
+      if (/no required checks/i.test(r.stderr)) return [];
+      throw failure(r);
+    }
+    try {
+      const rows = JSON.parse(r.stdout) as { name?: unknown }[];
+      return Array.isArray(rows) ? rows.flatMap((c) => (typeof c.name === "string" ? [c.name] : [])) : [];
+    } catch { throw new RpcError("GH_FAILED", "gh answered with something that is not JSON"); }
+  }
+
+  /** When GitHub's GraphQL budget for this account refills, in ms, or null when it will not say. */
+  async rateLimitReset(): Promise<number | null> {
+    const r = await this.run(["api", "rate_limit"]);
+    if (r.code !== 0) return null;
+    try {
+      const reset = (JSON.parse(r.stdout) as { resources?: { graphql?: { reset?: unknown } } }).resources?.graphql?.reset;
+      return typeof reset === "number" ? reset * 1000 : null;
+    } catch { return null; }
   }
 
   /**

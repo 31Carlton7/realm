@@ -30,8 +30,12 @@ import { IdSchema } from "./ids";
  *                       task. `refId` is `<YYYY-MM>:<threshold>`, so each threshold announces itself
  *                       once per calendar month and the next month starts clean — the dedup key IS
  *                       the "don't tell me again" rule, rather than a flag stored somewhere else.
+ * - `pr_merged`       — a watched pull request merged. Born acted; `refId` is its `prKey`.
+ * - `pr_checks_failed`— a watched pull request's checks failed at a head. Born acted; `refId` is
+ *                       `<prKey>@<headSha>`, so each push that fails is told once and a re-run that
+ *                       fails again at the same head is not.
  */
-export const NOTIFICATION_CATEGORIES = ["permission", "session_done", "mcp_health", "agent_probe", "worktree_hazard", "review_done", "run_blocked", "run_done", "budget"] as const;
+export const NOTIFICATION_CATEGORIES = ["permission", "session_done", "mcp_health", "agent_probe", "worktree_hazard", "review_done", "run_blocked", "run_done", "budget", "pr_merged", "pr_checks_failed"] as const;
 export const NotificationCategorySchema = z.enum(NOTIFICATION_CATEGORIES);
 export type NotificationCategory = z.infer<typeof NotificationCategorySchema>;
 

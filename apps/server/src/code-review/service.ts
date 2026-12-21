@@ -3,7 +3,7 @@ import { join } from "node:path";
 import {
   AGENT_META, AGENT_SUPPORTS_PLAN_MODE, PLAN_PERMISSION_MODE, PR_PAGE_SIZE, PR_PINS_MAX, PrReviewSchema, PrSummarySchema, REVIEW_INSTRUCTIONS_MAX, ReviewerPickSchema,
   prKey, prName, prPinsKey, prReviewKey, prThreadKey, reviewInstructionsKey, reviewerPickKey, sameRepo,
-  type AgentKind, type FileDiff, type GhStatus, type PrDetail, type PrFiles, type PrPage, type PrPlace, type PrRef, type PrReview,
+  type AgentKind, type FileDiff, type GhStatus, type PrDetail, type PrLive, type PrFiles, type PrPage, type PrPlace, type PrRef, type PrReview,
   type PrSection, type PrSummary, type ReviewInstructions, type ReviewerPick, type SubmitReview, type SubmittedReview,
 } from "@realm/contracts";
 import type { DelegationEngine } from "../delegation/engine";
@@ -69,6 +69,11 @@ class Held<V> {
   set(key: string, v: V): void {
     this.m.delete(key); this.m.set(key, { at: this.now(), v });
     while (this.m.size > this.max) this.m.delete(this.m.keys().next().value!);
+  }
+  /** Change a held value without making it fresher than it is. */
+  patch(key: string, fn: (v: V) => V): void {
+    const e = this.m.get(key);
+    if (e) e.v = fn(e.v);
   }
   clear(match?: (key: string) => boolean): void {
     for (const k of [...this.m.keys()]) if (!match || match(k)) this.m.delete(k);
@@ -171,6 +176,19 @@ export class CodeReviewService {
     const detail = await this.gh().detail(ref);
     this.details.set(prKey(ref), detail);
     return detail;
+  }
+
+  /** A watcher's newer reading of a request, written over the detail held for it, so the page and
+   *  the phone read the same checks the watcher just did. The rest of the detail keeps its age; a
+   *  push makes it a different change, so a new head drops it to be read again whole. */
+  applyLive(live: PrLive): void {
+    const key = prKey(live.ref);
+    if (this.details.get(key)?.headSha !== live.headSha) { this.details.clear((k) => k === key); return; }
+    this.details.patch(key, (d) => ({
+      ...d, title: live.title, state: live.state, draft: live.draft, headSha: live.headSha, updatedAt: live.updatedAt,
+      mergeable: live.mergeable, mergeState: live.mergeState, decision: live.decision, checks: live.checks,
+      mergedAt: live.mergedAt, mergedBy: live.mergedBy, autoMerge: live.autoMerge,
+    }));
   }
 
   /**

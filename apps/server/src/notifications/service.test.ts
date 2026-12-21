@@ -249,6 +249,39 @@ describe("NotificationsService — worktree_hazard", () => {
   });
 });
 
+describe("NotificationsService — pull requests", () => {
+  const ref = { owner: "Acme", repo: "widgets", number: 42 };
+  const spaceId = session().spaceId;
+
+  it("writes a merge in its space, born acted, keyed by the request", () => {
+    svc.prMerged({ spaceId, ref, title: "#42 merged into main", body: "Stream the tokenizer" });
+    expect(feed()[0]).toMatchObject({ category: "pr_merged", spaceId, sessionId: null, refId: "acme/widgets#42", title: "#42 merged into main",
+      body: "Stream the tokenizer", readAt: null });
+    expect(feed()[0]!.actedAt).not.toBeNull();
+  });
+
+  it("writes failing checks once per head: the same head reuses its unread row, a new head is a new row", () => {
+    svc.prChecksFailed({ spaceId, ref, headSha: "aaa", title: "1 check failed on #42", body: "e2e" });
+    svc.prChecksFailed({ spaceId, ref, headSha: "aaa", title: "2 checks failed on #42", body: "e2e, lint" });
+    svc.prChecksFailed({ spaceId, ref, headSha: "bbb", title: "1 check failed on #42", body: "e2e" });
+    // Written in the same millisecond, so in no order the feed promises.
+    expect(feed().map((n) => [n.category, n.refId, n.spaceId]).sort()).toEqual([
+      ["pr_checks_failed", "acme/widgets#42@aaa", spaceId],
+      ["pr_checks_failed", "acme/widgets#42@bbb", spaceId],
+    ]);
+  });
+
+  it("writes neither while its category is off", () => {
+    settings.set(NOTIFICATIONS_DISABLED_KEY, ["pr_merged", "pr_checks_failed"]);
+    svc.prMerged({ spaceId, ref, title: "t", body: null });
+    svc.prChecksFailed({ spaceId, ref, headSha: "aaa", title: "t", body: null });
+    expect(feed()).toEqual([]);
+    settings.set(NOTIFICATIONS_DISABLED_KEY, ["pr_merged"]);
+    svc.prChecksFailed({ spaceId, ref, headSha: "aaa", title: "t", body: null });
+    expect(feed().map((n) => n.category)).toEqual(["pr_checks_failed"]);
+  });
+});
+
 describe("NotificationsService — category toggles", () => {
   it("THE disabled-writes mutant: a disabled category writes no rows; others still do; existing rows stay listed", () => {
     svc.mcpServerStatus("srv-1", "airtable", "error");

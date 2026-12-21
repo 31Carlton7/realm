@@ -71,6 +71,7 @@ import type { ScheduleService } from "../schedules/service";
 import type { TeammatesService } from "../teammates/service";
 import type { ReviewService } from "../delegation/review";
 import type { CodeReviewService } from "../code-review/service";
+import type { PrWatcher } from "../code-review/watch";
 import type { DelegationEngine } from "../delegation/engine";
 import type { DelegatedChildren } from "../delegation/children";
 import type { AgentRunService } from "../delegation/agent-run";
@@ -141,6 +142,7 @@ export type Deps = {
   appViews: AppViewService;
   /** Pull requests through the person's own `gh` (the Code Review page). */
   codeReview: CodeReviewService;
+  prWatcher: PrWatcher;
   /** The turns a reader saved from a session's scroll track. */
   savedTurns: SavedTurnsStore;
   /** The files a person added to the Library themselves, copied in under the profile. */
@@ -1257,6 +1259,9 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.setPinned", (p) => ({ pins: d.codeReview.setPinned(p.profileId, p.pr, p.pinned) }));
   reg("codeReview.review", (p) => d.codeReview.review(p));
   reg("codeReview.reviewGet", (p) => ({ review: d.codeReview.reviewOf(p.ref) }));
+  // A pull request kept live while a tab or pane holds it; the watcher reads, and never writes to GitHub.
+  reg("codeReview.watch", (p) => d.prWatcher.watch(p.ref, p.holder));
+  reg("codeReview.unwatch", (p) => { d.prWatcher.unwatch(p.ref, p.holder); return { ok: true as const }; });
   reg("codeReview.places", async (p) => ({ places: await d.codeReview.places(p.profileId) }));
   reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null, kept: t?.kept ?? false }; });
   reg("codeReview.ask", (p) => d.codeReview.ask(p));
