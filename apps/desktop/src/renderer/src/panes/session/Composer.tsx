@@ -1102,7 +1102,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // Same shape as the mention picker above, and deliberately so: to the person typing, `@` and `/`
   // are one gesture with two sigils. What differs is what a pick DOES — a mention becomes part of
   // the message, a command runs and the draft is cleared of it.
-  const [slashActive, setSlashActive] = useState(0);
+  /** The chosen row, by its DOM id rather than its index, so a row that comes or goes above it (Compact
+   *  session, as a turn ends) does not move the choice onto another row under the pointer. */
+  const [slashActive, setSlashActive] = useState("");
   const [slashDismissed, setSlashDismissed] = useState(false);
   /* The list lights a row by itself only when something matched by NAME — a command, or a skill's
      name (`slashLitRow`). Otherwise (`/compact`, a command the agent itself takes, matching only a
@@ -1126,9 +1128,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     if (slashDismissed) setSlashDismissed(false);
     if (slashView !== "root") setSlashView("root");
   }, [slashToken, slashDismissed, slashView]);
-  const hoverSlash = (i: number) => { setSlashChosen(true); setSlashActive(i); };
+  const hoverSlash = (i: number) => { setSlashChosen(true); setSlashActive(slashMenu.rows[i]?.dom ?? ""); };
   /** Show another level of the list, its own lit row first. */
-  const openSlashView = (view: SlashView) => { setSlashView(view); setSlashChosen(false); setSlashActive(0); };
+  const openSlashView = (view: SlashView) => { setSlashView(view); setSlashChosen(false); setSlashActive(""); };
   /** Take the `/` token out of the draft, keeping anything typed after it. */
   const clearSlashToken = () => {
     if (!slashToken) return "";
@@ -1143,7 +1145,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const pickSlash = (c: SlashCommand) => {
     if (!slashToken) return;
     const rest = draft.slice(slashToken.end).replace(/^\s+/, "");
-    setSlashActive(0);
+    setSlashActive("");
     // `/goal` alone switches the mode: the token goes, and so does the picker.
     if (c.takesArgument && !rest && c.onBare) {
       onDraftChange("");
@@ -1172,7 +1174,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
    *  the agent as plain text. */
   const pickSlashSkill = (skill: Skill) => {
     if (!slashToken) return;
-    setSlashActive(0);
+    setSlashActive("");
     if (!skill.enabled) onToggleSkill?.(skill.id, true);
     const insert = `@${skill.id} `;
     onDraftChange(insert + draft.slice(slashToken.end).replace(/^\s+/, ""));
@@ -1488,12 +1490,12 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
      no counterpart here and are left out. */
   const openModelPicker = useRef<(() => void) | null>(null);
   const envOptions = envItems.flatMap((item, i) => "onSelect" in item && typeof item.label === "string"
-    ? [{ key: `env-${i}`, label: item.label, checked: item.checked, onSelect: item.onSelect }] : []);
+    ? [{ key: `env-${i}`, label: item.label, checked: item.checked, noAgent: item.noAgent, onSelect: item.onSelect }] : []);
   const slashControls: SlashControl[] = compact || onboardingReady ? [] : [
     ...(!bare ? [{ id: "model", label: "Model", value: chipLabel(kind, session.model, rows, agentProbe, ran), icon: "cpu", opens: true,
       run: () => openModelPicker.current?.() } satisfies SlashControl] : []),
-    ...(canSetPermissionMode ? [{ id: "permission", label: "Permission mode", value: permissionLabel(permission), icon: permissionIcon(permission),
-      options: PERMISSION_MODES.map((m, i) => ({ key: m.id, label: m.label, checked: permission === m.id, icon: permissionIcon(m.id),
+    ...(canSetPermissionMode ? [{ id: "permission", label: "Permission mode", value: permissionLabel(permission), icon: permissionIcon(permission), noAgent: "permission mode",
+      options: PERMISSION_MODES.map((m, i) => ({ key: m.id, label: m.label, checked: permission === m.id, icon: permissionIcon(m.id), noAgent: "permission mode",
         onSelect: (permissionItems[i] as { onSelect: () => void }).onSelect })) } satisfies SlashControl] : []),
     ...(envOptions.length > 0 ? [{ id: "workspace", label: "Workspace", value: envLabel, icon: currentEnv?.kind === "worktree" ? "branch" : "folder",
       options: envOptions } satisfies SlashControl] : []),
@@ -1507,7 +1509,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   });
   const slashCount = slashMenu.rows.length;
   const slashOpen = slashToken !== null && slashCount > 0 && !slashDismissed;
-  const slashCur = slashChosen ? Math.min(slashActive, slashCount - 1) : slashToken ? slashMenu.lit : -1;
+  const slashChosenAt = slashChosen ? slashMenu.rows.findIndex((r) => r.dom === slashActive) : -1;
+  const slashCur = slashChosenAt >= 0 ? slashChosenAt : slashToken ? slashMenu.lit : -1;
   /* A picker the card opens grows up through the hero greeting, which sits 20px over the card: the
      list is up to 280px tall and the line is the one thing on the screen that is not the next
      action, so the line steps aside while one is up (`.hero-greeting[data-yield]`). Only while it is
@@ -1732,7 +1735,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             </div>
           )}
           <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : goalMode === "armed" ? "Describe the goal to work toward" : hero && placeholder === "Ask anything" ? "Ask anything, @ for files, / for skills" : placeholder} rows={1}
-            value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(0); setSlashChosen(false); setHotChip(null); }}
+            value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); }}
             onSelect={(e) => { setCaret(e.currentTarget.selectionStart ?? 0); setSelEnd(e.currentTarget.selectionEnd ?? 0); }}
             onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
             onKeyDown={onKeyDown} onPaste={onPaste} onScroll={() => { syncScroll(); setHotChip(null); }}
