@@ -1023,7 +1023,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       calls.push(`browseLibrary:${q.profileId}:${libraryFilterKey(q.filter ?? { by: "recents" })}:${q.sort ?? "modified"}:${q.query ?? ""}`);
       await wait("browseLibrary");
       const needle = (q.query ?? "").trim().toLowerCase();
-      const matching = data.artifacts.filter((a) => a.name.toLowerCase().includes(needle)
+      const matching = data.artifacts.filter((a) => a.name.toLowerCase().includes(needle) && (!q.paths || q.paths.includes(a.path))
         && (a.spaceId === null ? data.addedProfiles[a.id] === q.profileId : data.spaces.find((x) => x.id === a.spaceId)?.profileId === q.profileId));
       const facets = new Map<string, Map<string, LibraryBrowseEntry>>();
       const today = new Date();

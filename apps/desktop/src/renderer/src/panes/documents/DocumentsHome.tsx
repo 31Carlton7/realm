@@ -14,7 +14,7 @@ import { canReveal, revealPath, showInLabel } from "./shown-file";
 import { capabilities } from "../../platform";
 import { DEFAULT_BROWSE, HOME_DATES, readHomeBrowse, recallHomeBrowse, rememberHomeBrowse, type HomeBrowse, type HomeDate, type HomeSort } from "./view-memory";
 import {
-  browseEntryOf, checkoutFileOf, folderName, homeFilesOf, identityOf, libraryDetail, matchRun, meetingFileOf, paneTabOf, planNewFile, sessionDetail, shapeFiles, withoutShown, type FileFacts, type HomeFile,
+  askOnce, browseEntryOf, checkoutFileOf, filesTouched, folderName, homeFilesOf, identityOf, libraryDetail, matchRun, meetingFileOf, paneTabOf, planNewFile, sessionDetail, shapeFiles, withoutShown, type Asking, type FileFacts, type HomeFile,
 } from "./home-model";
 import { FileManagerMark } from "../../components/FileManagerMark";
 import { LoadingMark } from "../../components/LoadingMark";
@@ -84,15 +84,11 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const searchProjectFiles = useApp((s) => s.searchProjectFiles);
   const listMeetingNotes = useApp((s) => s.listMeetingNotes);
   const profileId = useApp((s) => s.spaces.find((x) => x.id === spaceId)?.profileId ?? null);
-  /* What the session has DONE, as two numbers: re-reading on them is what makes a file the agent just
-     wrote appear without a watcher, because the transcript growing is the same event as the agent
-     having run something. The session's file browser listens the same way. The media a turn left on
-     disk (`files_made`) arrives after the settle and adds no block, so it is counted beside them. */
+  // Re-reading when the session touches a file is what makes a file the agent just wrote appear without a watcher.
   const beat = useApp((s) => {
     const t = sessionId ? s.transcripts[sessionId]?.t : undefined;
-    return t ? t.blocks.length + Object.keys(t.made ?? {}).length : 0;
+    return t ? filesTouched(t) : 0;
   });
-  const status = useApp((s) => (sessionId ? s.sessionStatus[sessionId] ?? null : null));
   const pending = useApp((s) => (sessionId ? s.pendingAttachments[sessionId] : undefined));
   // Files added to the Library from this window — the page over this pane, say — are asked for again.
   const libraryRevision = useApp((s) => s.libraryRevision);
@@ -171,14 +167,18 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   useEffect(() => rpc().on("meetings.notesProgress", (p) => { if (p.spaceId === spaceId) setMeetingsSaved((n) => n + 1); }), [spaceId]);
 
   const [foldersMade, setFoldersMade] = useState(0);
+  const asking = useRef<Asking>({ ask: async () => {}, running: false, again: false });
   useEffect(() => {
     const gen = ++generation.current;
-    const factsOf = async (): Promise<Map<string, FileFacts>> => {
+    // Asked only about the files listed: a browse of the whole Library holds the server for seconds on a big one (#1214).
+    const factsOf = async (listed: readonly LibraryEntry[]): Promise<Map<string, FileFacts>> => {
       if (!profileId) return new Map();
       if (visit.current?.profileId !== profileId) visit.current = { profileId, opened: openLibrary(profileId) };
       try {
         const { seenSince } = await visit.current.opened;
-        const page = await browseLibrary({ profileId, filter: { by: "recents" }, sort: "modified", query: q, seenSince, limit: LIBRARY_QUERY_MAX });
+        const paths = [...new Set(listed.map((e) => e.path))];
+        if (paths.length === 0) return new Map();
+        const page = await browseLibrary({ profileId, filter: { by: "recents" }, sort: "modified", query: q, seenSince, paths, limit: LIBRARY_QUERY_MAX });
         return new Map(page.entries.map((e) => [e.path, { isNew: e.isNew, starred: e.starred, created: e.created, details: e.details }]));
       } catch { return new Map(); }
     };
@@ -189,22 +189,21 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
         return await foldersWithCounts(listDocumentEntries, documentsId, top.filter((e) => e.isDir && (!q || matchRun(e.name, q))));
       } catch { return []; }
     };
-    // Rested, so a word typed or a burst of tool calls in one turn is one round of asking.
-    const t = setTimeout(() => {
-      void Promise.all([
-        sessionId ? libraryArtifacts({ sessionId, perFile: true, query: q, limit: SESSION_LIMIT }) : null,
-        listMeetingNotes(spaceId).catch(() => null),
-        libraryArtifacts({ profileId, perFile: true, query: q, limit: LIBRARY_LIMIT }),
-        q && root ? searchProjectFiles(q, root).catch(() => null) : null,
-        factsOf(),
-        foldersOf(),
-      ]).then(([session, meetings, library, checkout, facts, folders]) => {
-        if (generation.current !== gen) return;
-        setLists({ forQuery: q, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders });
-      }).catch(() => { /* the lists keep what they last showed; the next beat asks again */ });
-    }, SEARCH_DEBOUNCE_MS);
+    asking.current.ask = () => Promise.all([
+      sessionId ? libraryArtifacts({ sessionId, perFile: true, query: q, limit: SESSION_LIMIT }) : null,
+      listMeetingNotes(spaceId).catch(() => null),
+      libraryArtifacts({ profileId, perFile: true, query: q, limit: LIBRARY_LIMIT }),
+      q && root ? searchProjectFiles(q, root).catch(() => null) : null,
+      foldersOf(),
+    ]).then(async ([session, meetings, library, checkout, folders]) => {
+      const facts = await factsOf([...session?.entries ?? [], ...library.entries]);
+      if (generation.current !== gen) return;
+      setLists({ forQuery: q, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders });
+    }).catch(() => { /* the lists keep what they last showed; the next beat asks again */ });
+    // Rested, so a word typed or a burst of tool calls in one turn is one round of asking, and never two at once.
+    const t = setTimeout(() => askOnce(asking.current), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
-  }, [sessionId, spaceId, profileId, documentsId, root, q, beat, status, libraryRevision, meetingsSaved, foldersMade, libraryArtifacts, searchProjectFiles, listMeetingNotes, openLibrary, browseLibrary, listDocumentEntries]);
+  }, [sessionId, spaceId, profileId, documentsId, root, q, beat, libraryRevision, meetingsSaved, foldersMade, libraryArtifacts, searchProjectFiles, listMeetingNotes, openLibrary, browseLibrary, listDocumentEntries]);
 
   /* A folder opens here, as the Finder opens one in its window: its folders and files in place of the
      home's lists, with Back and Forward through the folders shown and a crumb up to the Library. */

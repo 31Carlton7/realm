@@ -151,7 +151,13 @@ export class ArtifactsStore {
     // describe what the tab shows rather than the whole profile.
     const session = q.filter.by === "session" ? q.filter.sessionId : null;
     const sources = sourcesFor({ profileId: q.profileId, spaceId: null, sessionId: session, kind: session === null ? null : "output" });
-    for (const src of sources) narrow(src, { type: null, query: q.query });
+    for (const src of sources) {
+      narrow(src, { type: null, query: q.query });
+      if (q.paths) {
+        src.where.push(`${src.t}.path IN (${q.paths.map(() => "?").join(", ")})`);
+        src.args.push(...q.paths);
+      }
+    }
     const facet = session === null ? libraryFilterKey(q.filter) : "sessions";
 
     const order = q.sort === "modified" ? "DESC" : "ASC";
