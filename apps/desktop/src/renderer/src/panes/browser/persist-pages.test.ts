@@ -17,13 +17,13 @@ function repoFile(rel: string): string {
 
 type State = { id: string; url: string; title: string; loading: boolean; favicon: string | null; error: { code: number; name: string; url: string } | null };
 
-function rig(rows: Record<string, { url: string; title: string; favicon: string }> = {}) {
+function rig(rows: Record<string, { url: string; title: string; favicon: string; incognito?: boolean }> = {}) {
   let emit: (s: State) => void = () => {};
   const writes: { id: string; url: string; title: string; favicon: string; failed?: boolean }[] = [];
   const stop = persistBrowserPages({
     host: { onState: (cb) => { emit = cb as never; return () => { emit = () => {}; }; } },
     server: {
-      get: async (id) => { const r = rows[id]; if (!r) throw new Error("no row"); return r; },
+      get: async (id) => { const r = rows[id]; if (!r) throw new Error("no row"); return { incognito: false, ...r }; },
       update: async (id, patch) => { writes.push({ id, ...patch }); },
     },
     debounceMs: 50,
@@ -41,6 +41,18 @@ describe("persistBrowserPages", () => {
     const r = rig({ b1: { url: "https://a.example", title: "A", favicon: "" } });
     // THE MUTANT: save only from a mounted pane. Nothing here is a pane, and the row stays "A".
     r.state({ id: "b1", url: "https://b.example", title: "B" });
+    await r.settle();
+    expect(r.writes).toEqual([{ id: "b1", url: "https://b.example", title: "B", favicon: "" }]);
+  });
+
+  it("writes nothing for an incognito browser, while the one beside it is saved", async () => {
+    vi.useFakeTimers();
+    const r = rig({ inc: { url: "", title: "Incognito", favicon: "", incognito: true }, b1: { url: "https://a.example", title: "A", favicon: "" } });
+    // THE MUTANT: write an incognito row back. Its address, title and icon would be kept on disk.
+    r.state({ id: "inc", url: "https://private.example/inbox", title: "Inbox", favicon: "data:image/png;base64,AA" });
+    r.state({ id: "b1", url: "https://b.example", title: "B" });
+    await r.settle();
+    r.state({ id: "inc", url: "https://private.example/next", title: "Next" });
     await r.settle();
     expect(r.writes).toEqual([{ id: "b1", url: "https://b.example", title: "B", favicon: "" }]);
   });
@@ -128,7 +140,7 @@ describe("persistBrowserPages", () => {
     r.state({ id: "b9", url: "https://n.example", title: "N" });
     await r.settle();
     expect(r.writes).toEqual([{ id: "b9", url: "https://n.example", title: "N", favicon: "" }]);
-    expect(persistBrowserPages({ host: {}, server: { get: async () => ({ url: "", title: "", favicon: "" }), update: async () => {} } })()).toBeUndefined();
+    expect(persistBrowserPages({ host: {}, server: { get: async () => ({ url: "", title: "", favicon: "", incognito: false }), update: async () => {} } })()).toBeUndefined();
   });
 
   it("is started by the app for every browser, and stopped with it", () => {

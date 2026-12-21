@@ -9,6 +9,7 @@ import { PaneTabs } from "./PaneTabs";
 import { useActionBudget } from "./pane-bar-fit";
 import { RenameInput } from "./RenameInput";
 import { ItemIcon } from "./PageIcon";
+import { incognitoTabTip, useIncognitoTabs } from "../panes/browser/incognito";
 import { useItemTitle } from "./ProgramMark";
 import { ShellGlyph } from "./ShellGlyph";
 import { SpaceIcon, SpacePicture, useSpacePicture } from "./SpaceIcon";
@@ -59,6 +60,8 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
   const menuBtn = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const isBrowser = item.kind === "browser";
+  /* An incognito page is named by its live title and kept by no row, so there is nothing to rename. */
+  const incognitoName = useIncognitoTabs(isBrowser && !tabs ? [item.refId] : []).get(item.refId);
   const isSubagents = !!tabs && item.kind === "agents";
   /* How many of the kind's own actions still fit as buttons; the rest are rows in the ⋯ menu below.
      The browser's bar has no menu to overflow INTO — W2.3 forbids it a dropdown — so it is told it
@@ -150,10 +153,12 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
                 <span className="visually-hidden">›</span>
               </span>
             </>
-          ) : <span className="panel-icon"><ItemIcon item={item} size={isBrowser ? 16 : 14} fallback={isBrowser ? "globe2" : undefined} /></span>)}
+          ) : <span className="panel-icon">{incognitoName !== undefined ? <Icon name="incognito" size={16} />
+            : <ItemIcon item={item} size={isBrowser ? 16 : 14} fallback={isBrowser ? "globe2" : undefined} />}</span>)}
           {(renaming || renameArmed)
             ? <span className="panel-rename"><RenameInput item={item} onDone={() => { setRenaming(false); if (renameArmed) requestRename(null); }} /></span>
             : tabs ? <PaneTabs leafId={leafId} tabs={tabs} activeId={item.id} owners={owners} onRename={() => setRenaming(true)} />
+            : incognitoName !== undefined ? <span className="panel-title" title={incognitoTabTip(incognitoName)}>{incognitoName}</span>
             : (
               <button className="panel-title" title="Click to rename" aria-label={`Rename ${item.title}`}
                 onClick={() => setRenaming(true)}>{shownTitle}</button>

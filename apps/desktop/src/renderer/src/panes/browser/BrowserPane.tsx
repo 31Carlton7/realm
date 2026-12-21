@@ -7,6 +7,7 @@ import type { PaneProps } from "../registry";
 import { useAppStoreMaybe, type AppState, type BrowserActionTick } from "../../state/store";
 import { announceHistoryCleared, cancelViewRelease, getBrowserBridges, onHistoryCleared, scheduleViewRelease } from "./browser-client";
 import { NewTabPage } from "./NewTabPage";
+import { forgetStartUrl, incognitoStartUrl, noteBrowserRow } from "./incognito";
 import { BrowserConnecting, BrowserErrorPage } from "./BrowserErrorPage";
 import { PageIcon } from "../../components/PageIcon";
 import { browserMenuItems, parseBrowserMenuChoice, type BrowserMenuChoice } from "./browser-menu";
@@ -28,6 +29,7 @@ import { ListRow } from "../../components/ListRow";
 
 
 const NO_ACTIONS: BrowserActionTick[] = [];
+const INCOGNITO_TIP = "Realm keeps no history, cookies or sign-ins from incognito tabs. They're cleared when you close the last one.";
 
 /** W4's watching feed for one browser: the recent-actions ring (the ticker) and the in-flight flag
  *  (the driving dot). Store-maybe like everything else in this pane — bare unit tests render with no
@@ -384,6 +386,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [addressFocused, setAddressFocused] = useState(false);
   const [initialUrl, setInitialUrl] = useState<string | null>(null); // null until the row loads
+  const [incognito, setIncognito] = useState(false);
   const hostRef = useRef<HTMLDivElement>(null);
   /** Where the pane docks the page's DevTools: a second native view, bounds-synced like the page's. */
   const devtoolsRef = useRef<HTMLDivElement>(null);
@@ -461,7 +464,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const ready = state?.ready === true;
   /** The view is what is on screen in the host: a page that loaded and has something to show. */
   const showsPage = hasUrl && ready && loadError === null;
-  const recent = useRecentVisits(item.spaceId, blank && visible);
+  const recent = useRecentVisits(item.spaceId, blank && visible && !incognito);
   const { actions, driving } = useAgentWatch(store, browserId);
   const toast = useToast(store);
   const downloads = useBlockedDownloads(browserId, item.spaceId, (text) => toast.say(text, "check"));
@@ -642,13 +645,18 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       try {
         const [row, allowlist] = await Promise.all([server.get(browserId), server.allowlist(item.spaceId)]);
         if (disposed) return;
-        setInitialUrl(row.url);
-        await host.create(browserId, row.url, allowlist);
+        // An incognito row keeps no address: the one it was opened on is this window's to give.
+        const start = row.incognito ? incognitoStartUrl(browserId) : row.url;
+        noteBrowserRow(browserId, row.incognito);
+        setIncognito(row.incognito);
+        setInitialUrl(start);
+        await host.create(browserId, start, allowlist);
         if (disposed) return;
         created = true;
+        forgetStartUrl(browserId);
         // `||`: the live state channel may already have spoken (an adopted view emits state during
         // create) and its url is truer than a row whose debounced persist never landed.
-        flags.hasUrl = flags.hasUrl || row.url !== "";
+        flags.hasUrl = flags.hasUrl || start !== "";
         schedule();
       } catch (e) {
         // The pane shows its DOM empty state; an unhandled rejection here would kill the whole
@@ -825,6 +833,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const runMenuChoice = async (choice: BrowserMenuChoice, menu: BrowserMenuState) => {
     const { host } = getBrowserBridges();
     switch (choice.kind) {
+      case "open-incognito": await store?.getState().openInIncognito(url); return;
       case "find": find.show(); return;
       case "print": await host.print(browserId); return;
       case "zoom": await host.zoom(browserId, choice.step); return;
@@ -908,6 +917,12 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
           <button className="icon-btn" aria-label="Reload" title="Reload" disabled={!hasUrl} onClick={() => nav("reload")}>
             <Icon name="reload" size={16} />
           </button>
+        )}
+        {/* Said by its mark and one word, as the prompter's mode words are: no pill, no fill. */}
+        {incognito && (
+          <span className="browser-incognito" title={INCOGNITO_TIP}>
+            <Icon name="incognito" size={16} />Incognito
+          </span>
         )}
         <form className="browser-address" data-loading={state?.loading || undefined}
           onSubmit={(e) => { e.preventDefault(); void submit(); }}>
@@ -1084,7 +1099,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         {/* A blank tab is a new tab: the tools beside the address field, in place of an empty page.
             Only while there is no page — the native view is hidden until one loads, so this and the
             two below are the only things that can be drawn in this rectangle at all. */}
-        {blank && <NewTabPage itemId={item.id} recent={recent} onVisit={visit} />}
+        {blank && <NewTabPage itemId={item.id} incognito={incognito} recent={recent} onVisit={visit} />}
         {loadError && <BrowserErrorPage error={loadError} busy={state?.loading === true} onReload={() => nav("reload")} />}
         {hasUrl && !loadError && !ready && state?.loading === true && <BrowserConnecting />}
         {still && <img className="browser-still" src={still} alt="" />}

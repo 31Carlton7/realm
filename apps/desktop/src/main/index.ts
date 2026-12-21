@@ -853,7 +853,10 @@ async function createWindow(info: { port: number; home: string; token: string },
   trackWindowState(win, windowStateFile);
   wireKeyWindow(win);
   wireFullScreen(win);
-  attachTextContextMenu(win.webContents, { realmBrowser: () => ({ open: openInRealm, linksOpenIn }) });
+  attachTextContextMenu(win.webContents, {
+    realmBrowser: () => ({ open: openInRealm, linksOpenIn }),
+    openIncognito: (url) => win.webContents.send("links:open-in-realm", url, { incognito: true }),
+  });
   // Replay whatever the server's health last was. A window created after the event — reopened from
   // the tray, or the first one on a launch that adopted a stale daemon — has heard nothing yet.
   if (lastDaemonState) win.webContents.send("daemon:state", lastDaemonState);

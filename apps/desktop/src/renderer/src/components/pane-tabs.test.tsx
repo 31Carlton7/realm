@@ -6,7 +6,8 @@ import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, session } from "../state/store.test-fakes";
 import { setBrowserBridgesForTests } from "../panes/browser/browser-client";
 import { fakeBrowserBridges } from "../panes/browser/browser-bridges.test-fakes";
-import { drawnGlyph } from "./icon-glyph.test-fakes";
+import { drawnGlyph, glyphOf } from "./icon-glyph.test-fakes";
+import { forgetIncognitoForTests } from "../panes/browser/incognito";
 import { ShellGlyph } from "./ShellGlyph";
 
 /**
@@ -424,8 +425,9 @@ describe("the strip's +", () => {
     fireEvent.click(screen.getByRole("button", { name: "New tab" }));
     const menu = within(await screen.findByRole("menu", { name: "New tab" }));
     const rows = menu.getAllByRole("menuitem");
-    expect(rows.slice(0, 2).map((r) => r.querySelector(".menu-label")!.textContent)).toEqual(["New tab", "New tab in full view"]);
-    expect(rows.slice(0, 2).map((r) => r.querySelector(".menu-kbd")?.textContent)).toEqual(["⌘⌥N", "⌘⌥B"]);
+    expect(rows.slice(0, 3).map((r) => r.querySelector(".menu-label")!.textContent)).toEqual(["New tab", "New incognito tab", "New tab in full view"]);
+    // New incognito tab has no chord until one is bound: Chrome's ⌘⇧N is Realm's New Window.
+    expect(rows.slice(0, 3).map((r) => r.querySelector(".menu-kbd")?.textContent)).toEqual(["⌘⌥N", undefined, "⌘⌥B"]);
   });
 
   it("offers every tool of the session it serves, under the new tab — where the session's bar kept them", async () => {
@@ -438,7 +440,7 @@ describe("the strip's +", () => {
     fireEvent.click(screen.getByRole("button", { name: "New tab" }));
     const rows = within(await screen.findByRole("menu", { name: "New tab" })).getAllByRole("menuitem");
     const named = rows.map((r) => [r.querySelector(".menu-label")!.textContent, r.querySelector(".menu-kbd")?.textContent ?? null]);
-    expect(named.slice(2)).toEqual([["Documents", "⌘P"], ["Terminal", "⌘⌥T"], ["Agents", null], ["Simulator", null], ["Machine", null], ["App", null]]);
+    expect(named.slice(3)).toEqual([["Documents", "⌘P"], ["Terminal", "⌘⌥T"], ["Agents", null], ["Simulator", null], ["Machine", null], ["App", null]]);
   });
 
   it.each([
@@ -511,7 +513,7 @@ describe("the strip's +", () => {
   it("fills the host with this pane on New tab in full view", async () => {
     const { store } = await mount();
     fireEvent.click(screen.getByRole("button", { name: "New tab" }));
-    fireEvent.click(within(await screen.findByRole("menu", { name: "New tab" })).getAllByRole("menuitem")[1]!);
+    fireEvent.click(within(await screen.findByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: /^New tab in full view/ }));
     await waitFor(() => expect(store.getState().view!.zoomedLeafId).toBe(side(store).id));
   });
 });
@@ -633,5 +635,36 @@ describe("who yields in a side pane's bar", () => {
     const row = await screen.findByRole("menuitem", { name: /^Close tab/ });
     expect(row.querySelector(".menu-kbd")?.textContent).toBe("⌘W");
     expect(screen.queryByRole("menuitem", { name: /Remove from split/ })).toBeNull();
+  });
+});
+
+describe("an incognito tab", () => {
+  // The browser ids the other tests used are already known, as ordinary ones.
+  beforeEach(() => { forgetIncognitoForTests(); });
+
+  it("wears the incognito glyph, never its page's icon, and its page's live title, never a saved one", async () => {
+    const listeners = new Set<(s: BrowserViewState) => void>();
+    setBrowserBridgesForTests(fakeBrowserBridges({
+      host: { onState: (cb: (s: BrowserViewState) => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; } },
+      server: { get: async (id: string) => ({ id, spaceId: "s1", url: "", title: "Incognito", favicon: "", incognito: id === "br", createdAt: 0, updatedAt: 0 }) },
+    }));
+    // A row that somehow held an icon still draws the glyph: the mutant is the favicon on this tab.
+    const icon = "data:image/x-icon;base64,AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQ";
+    const { store } = await mount(ITEMS.map((it) => (it.id === "i-br" ? { ...it, title: "Incognito", favicon: icon } : it)));
+    const tab = await waitFor(() => strip().getByRole("tab", { name: "Incognito" }));
+    await waitFor(() => expect(drawnGlyph(tab)).toEqual(glyphOf("incognito")));
+    expect(tab.querySelector("img")).toBeNull();
+    expect(tab).toHaveAttribute("title", "Incognito tab · Incognito");
+
+    act(() => {
+      for (const cb of listeners) cb({ id: "br", url: "https://mail.example/", title: "Inbox (3)", loading: false, canGoBack: false, canGoForward: false, device: null, favicon: icon, error: null, ready: true, audible: false, muted: false });
+    });
+    const live = strip().getByRole("tab", { name: "Inbox (3)" });
+    expect(live).toHaveAttribute("title", "Incognito tab · Inbox (3)");
+    expect(live.querySelector("img")).toBeNull();
+    // The live title is drawn, not kept: the item is still called what the server named it.
+    expect(store.getState().items.find((i) => i.id === "i-br")?.title).toBe("Incognito");
+    // The session's tab beside it is untouched.
+    expect(strip().getByRole("tab", { name: "Agent: apply" })).not.toHaveAttribute("title");
   });
 });

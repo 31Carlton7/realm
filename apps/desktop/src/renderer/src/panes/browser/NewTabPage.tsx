@@ -3,6 +3,7 @@ import { DEFAULT_KEYBINDINGS, ownerOfTab } from "@realm/contracts";
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import { useAppStoreMaybe, type AppState, type NewTabTool } from "../../state/store";
 import { PageIcon } from "../../components/PageIcon";
+import { EmptyState } from "../../components/EmptyState";
 import { useDissolve } from "../../components/ScrollFades";
 import { SIDE_TOOLS, sideToolChord, sideToolOffered } from "../../components/side-tools";
 
@@ -34,12 +35,31 @@ const servesSession = (s: AppState, itemId: string): boolean => {
  * The pages this space's profile went to last go under the tools, newest first, and choosing one
  * takes this tab there. With none the section is not drawn — an empty "Recently visited" is a heading
  * over nothing.
+ *
+ * An incognito tab's is the empty state alone: what the tab keeps, in one line, and nothing to choose,
+ * since the address field already has the keyboard and a list of past pages is what it keeps none of.
  */
-export function NewTabPage({ itemId, recent = [], onVisit }: {
+export function NewTabPage({ itemId, incognito = false, recent = [], onVisit }: {
   itemId: string;
+  incognito?: boolean;
   recent?: readonly RecentVisit[];
   onVisit?: (url: string) => void;
 }) {
+  if (incognito) return <IncognitoTabPage />;
+  return <ToolsPage itemId={itemId} recent={recent} onVisit={onVisit} />;
+}
+
+function IncognitoTabPage() {
+  return (
+    <div className="new-tab-incognito" role="region" aria-label="Incognito tab">
+      <EmptyState icon="incognito" title="Incognito tab">
+        Realm keeps no history, cookies or sign-ins here. They're cleared with your last incognito tab.
+      </EmptyState>
+    </div>
+  );
+}
+
+function ToolsPage({ itemId, recent, onVisit }: { itemId: string; recent: readonly RecentVisit[]; onVisit?: (url: string) => void }) {
   // Nullable, like the pane around it: its unit tests render it with no store, and there is nothing a
   // tool could open into there.
   const store = useAppStoreMaybe();

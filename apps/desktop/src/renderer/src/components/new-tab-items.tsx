@@ -5,7 +5,7 @@ import type { MenuItem } from "./Menu";
 import { SIDE_TOOLS, openSideTool, sideToolChord, sideToolReady } from "./side-tools";
 
 /**
- * The rows of the side panel's "+": a blank tab, the same with the panel filling the host, the
+ * The rows of the side panel's "+": a blank tab, an incognito one, a blank tab with the panel filling the host, the
  * sub-agents' "Build with…", and every tool the session being served can open beside it. The strip's
  * own "+" (PaneTabs) shows them, and so does the ⋯ of a bar whose strip is the documents' files and
  * so has no "+" of its own to spare.
@@ -34,6 +34,8 @@ export function useNewTabItems(agentsRef?: string): { served: string | null; ite
   };
   const items: MenuItem[] = [
     { label: "New tab", icon: <Icon name="add" size={14} />, kbd: chord("pane.newTab"), onSelect: () => run(() => newTab()) },
+    { label: "New incognito tab", icon: <Icon name="incognito" size={14} />, kbd: chord("browser.newIncognito"),
+      onSelect: () => run(() => newTab(null, { incognito: true })) },
     /* The glyph pane focus wears in the bar and in every pane's menu, because this is that action. */
     { label: "New tab in full view", icon: <Icon name="focusPane" size={14} />, kbd: chord("pane.newTabFullView"),
       onSelect: () => run(() => newTab(null, { full: true })) },

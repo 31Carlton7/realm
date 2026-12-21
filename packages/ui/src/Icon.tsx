@@ -32,6 +32,8 @@ import {
   GridViewIcon,
   // A peek: a session looked at, not opened (the side pane's transient tab, a notification row's eye).
   ViewIcon,
+  // An incognito browser tab: its tab's mark, its address bar's word and its blank page.
+  IncognitoIcon,
   // Settings' pages, each beside its glyph in the column (settings-index.ts), and the Library's toolbar.
   CpuIcon, DashboardSpeed02Icon, Cursor01Icon, CommandIcon, InboxDownloadIcon, FilterHorizontalIcon, LeftToRightListBulletIcon,
   SquareLockPasswordIcon,
@@ -165,6 +167,7 @@ export const icons = {
   /* An eye: a session LOOKED AT rather than opened. On the peek's tab it stands where the kind's
      glyph does, which is what marks the tab as one that will not stay. */
   peek: ViewIcon,
+  incognito: IncognitoIcon,
   laptop: LaptopIcon, plug: PlugSocketIcon, download: Download04Icon,
   /* A trace, not a bar chart: `Activity01` and its siblings draw the line inside a framed box, and
      at 14px beside the sidebar toggle the frame is most of what survives — two glyphs that read as

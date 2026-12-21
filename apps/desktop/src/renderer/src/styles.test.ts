@@ -4030,6 +4030,28 @@ describe("the browser pane is one ground", () => {
   });
 });
 
+/* An incognito tab is said by its mark and one word, never by a colour or a theme (design.md). The
+   marker beside the address field is the prompter's mode-word pattern: the secondary ink at body weight,
+   no pill. THE mutants: a fill, an edge or a corner on the marker, a hover that does more than move its
+   ink, and a ground or a tint on the blank incognito tab. */
+describe("an incognito tab's marker and blank page", () => {
+  it("draw no pill, no fill and no tint", () => {
+    const marker = RULES.filter((r) => partsOf(r).some((x) => x.startsWith(".browser-incognito")));
+    expect(marker.length).toBeGreaterThan(0);
+    for (const { body } of marker) expect(body).not.toMatch(/(^|;|\s)(background(-color)?|border(-[a-z]+)*|box-shadow|outline|border-radius|corner-shape|filter|opacity):/);
+    const rest = marker.filter((r) => partsOf(r).includes(".browser-incognito")).map((r) => r.body).join(" ");
+    expect(rest).toContain("color: var(--ink-2)");
+    expect(rest).toContain("font-weight: var(--t-weight-regular)");
+    // A hover, if it ever gets one, moves the ink and nothing else.
+    for (const { body } of marker.filter((r) => partsOf(r).some((x) => x.includes(":hover")))) {
+      expect(body.split(";").map((d) => d.split(":")[0]!.trim()).filter(Boolean)).toEqual(["color"]);
+    }
+    for (const { body } of RULES.filter((r) => partsOf(r).some((x) => x.includes(".new-tab-incognito")))) {
+      expect(body).not.toMatch(/(^|;|\s)(background(-color)?|filter|opacity|box-shadow):/);
+    }
+  });
+});
+
 /* The browser pane's mark is Realm's flat mark (BrowserErrorPage.tsx), filled, not the stroked spiral it
    replaced. It loops only while a load is in flight, pauses with the rest when nobody is looking, and
    under reduced motion is simply drawn — the first page's mark going altogether. */

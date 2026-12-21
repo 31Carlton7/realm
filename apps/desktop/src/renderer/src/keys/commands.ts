@@ -137,6 +137,7 @@ export function appCommands(store: StoreApi<AppState>): Readonly<Record<string, 
 
     "terminal.new": () => { const s = get(); s.run(() => s.newTerminal()); },
     "browser.new": () => { const s = get(); s.run(() => s.newBrowser()); },
+    "browser.newIncognito": () => { const s = get(); s.run(() => s.newTab(null, { incognito: true })); },
     "machine.connect": () => { const s = get(); s.run(() => s.newMachine()); },
     "documents.open": () => { const s = get(); s.run(() => s.openDocuments()); },
     // Opens the diff for the FOCUSED session's checkout. Nothing is focused, or the pane holds

@@ -6,6 +6,7 @@ import { BrowserPane, SUGGEST_DEBOUNCE_MS } from "./BrowserPane";
 import { Toasts } from "../../components/Toasts";
 import { setBrowserBridgesForTests, type BrowserBridges, type BrowserHostBridge, type BrowserServerBridge } from "./browser-client";
 import { persistBrowserPages } from "./persist-pages";
+import { forgetIncognitoForTests, openedIncognito } from "./incognito";
 
 /** Savers started by the tests that check what a page saves; stopped after each test. */
 const pageSavers: (() => void)[] = [];
@@ -1082,7 +1083,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     // Anchored at the button's bottom-left (the mocked rect: x 10, bottom 440), like the trail menu.
     expect(f.calls).toContain("menu:10,440");
     expect(document.querySelector('[role="menu"]')).toBeNull();
-    expect(rowsOf(f.menus[0]!.items).map((r) => r.label ?? "—")[0]).toBe("Find in page…");
+    expect(rowsOf(f.menus[0]!.items).map((r) => r.label ?? "—").slice(0, 3)).toEqual(["Open in incognito tab", "—", "Find in page…"]);
     // Dismissed: nothing ran.
     expect(f.calls.filter((c) => /^(find|print|zoom|screenshot|clear-data)/.test(c))).toEqual([]);
   });
@@ -1250,6 +1251,14 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     // …and the pages it showed go too, or the address field would go on suggesting them — the pane's
     // own profile's pages, which the server names.
     expect(f.calls).toContain("clear-history:p1");
+  });
+
+  it("Open in incognito tab opens this page's address in a new incognito tab", async () => {
+    const { f, store } = await mount();
+    const open = vi.fn(async () => {});
+    store.setState({ openInIncognito: open });
+    await choose(f, "open-incognito");
+    expect(open).toHaveBeenCalledWith("https://example.com/login");
   });
 
   it("Share this site's sign-in copies into the profile chosen, and the receipt names the site and the profile", async () => {
@@ -1731,5 +1740,53 @@ describe("BrowserPane — DevTools", () => {
     });
     expect(f.calls).toContain("devtools:b1:toggle");
     expect(screen.getByLabelText("DevTools")).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("BrowserPane — an incognito tab", () => {
+  paneTestEnv();
+  afterEach(() => { cleanup(); forgetIncognitoForTests(); });
+
+  const mount = async (row: Partial<Browser> = {}) => {
+    const f = fakeBridges(row);
+    f.setRecent([{ url: "https://jobs.example/delta", title: "Delta careers", visits: 1, lastVisitAt: 30, favicon: "" }]);
+    setBrowserBridgesForTests(f.bridges);
+    const view = render(<BrowserPane item={browserItem()} visible />);
+    await settle();
+    return { f, ...view };
+  };
+
+  it("says so ahead of the address field, by its mark and one word, with the sentence on the tooltip", async () => {
+    const { container } = await mount({ incognito: true, title: "Incognito" });
+    const marker = container.querySelector(".browser-chrome > .browser-incognito")!;
+    expect(marker).toHaveTextContent(/^Incognito$/);
+    expect(marker.querySelector("svg")).not.toBeNull();
+    expect(marker).toHaveAttribute("title", "Realm keeps no history, cookies or sign-ins from incognito tabs. They're cleared when you close the last one.");
+    // Ahead of the field, which stays the ordinary field.
+    expect(marker.nextElementSibling).toHaveClass("browser-address");
+  });
+
+  it("an ordinary tab wears no marker", async () => {
+    const { container } = await mount();
+    expect(container.querySelector(".browser-incognito")).toBeNull();
+  });
+
+  it("its blank page is the empty state alone: no tools, no Recently visited, and none asked for", async () => {
+    const { f } = await mount({ incognito: true, title: "Incognito" });
+    const page = screen.getByRole("region", { name: "Incognito tab" });
+    expect(within(page).getByRole("heading", { name: "Incognito tab" })).toBeInTheDocument();
+    expect(page).toHaveTextContent("Realm keeps no history, cookies or sign-ins here. They're cleared with your last incognito tab.");
+    expect(within(page).queryAllByRole("button")).toEqual([]);
+    expect(screen.queryByRole("region", { name: "Recently visited" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Tools" })).toBeNull();
+    expect(f.calls.filter((c) => c.startsWith("recent:"))).toEqual([]);
+  });
+
+  it("opens on the address it was made for, which its row does not keep", async () => {
+    // The server keeps an incognito row's url empty; the store hands the pane the one it was opened on.
+    openedIncognito("b1", "https://x.test/a");
+    const { f } = await mount({ incognito: true, url: "" });
+    expect(f.calls).toContain("create:b1:https://x.test/a:null");
+    expect(screen.queryByRole("region", { name: "Incognito tab" })).toBeNull();
   });
 });
