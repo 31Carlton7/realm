@@ -137,6 +137,8 @@ try {
   await sleep(400);
   const a11y = await ev(`[...document.querySelectorAll('.colour-picker [role="slider"]')].map((e) => ({ name: e.getAttribute("aria-label"), text: e.getAttribute("aria-valuetext"), focusable: e.tabIndex === 0 }))`);
   row("the picker opens from the custom dot with two labelled sliders", a11y.length === 2 && a11y.every((s) => s.name && s.text && s.focusable), a11y);
+  const focused = await ev(`document.activeElement?.getAttribute('aria-label') ?? null`);
+  row("the keyboard lands in the picker's field once it is placed", focused === "Saturation and brightness", { focused });
   await shot("1-picker-open-dark.png");
 
   await drag(".colour-picker .cp-field", [0.2, 0.2], [0.85, 0.15]);
@@ -163,8 +165,8 @@ try {
   await until(async () => !(await pickerOpen()), 3_000, "the picker to close");
   await sleep(300);
   const kept = await stored(space.id);
-  const customOn = await ev(`document.querySelector('.sf-sw-custom')?.getAttribute('aria-checked')`);
-  row("closing by clicking away keeps the colour, and the custom dot is the choice", kept === afterKeys.hex && customOn === "true", { kept, customOn });
+  const custom = await ev(`(() => { const b = document.querySelector('.sf-sw-custom'); return { on: b?.classList.contains('on'), name: b?.getAttribute('aria-label') }; })()`);
+  row("closing by clicking away keeps the colour, and the custom dot is the choice", kept === afterKeys.hex && custom.on && custom.name === `Custom colour ${kept}`, { kept, ...custom });
   await shot("3-row-with-custom-dark.png");
 
   // Escape cancels: reopen, drag, press Escape, and the colour the picker opened on comes back.
@@ -179,6 +181,35 @@ try {
   await sleep(400);
   const back = { dragged, stored: await stored(space.id), tile: await tileColour(), kept };
   row("Escape puts back the colour the picker opened on", dragged !== kept && back.stored === kept && back.tile === kept, back);
+
+  // A hex typed and then cancelled is never sent, not even for a moment on the way out.
+  await click(".sf-sw-custom");
+  await until(pickerOpen, 5_000, "the colour picker for typing");
+  await sleep(300);
+  const savesBefore = await ev(`window.__colourSaves.slice()`);
+  await click(".colour-picker .cp-hex input");
+  await ev(`(() => { const i = document.querySelector('.colour-picker .cp-hex input'); i.select(); return true; })()`);
+  await page.send("Input.insertText", { text: "#00ff00" });
+  await sleep(200);
+  const typedShown = await ev(`document.querySelector('.colour-picker .cp-swatch').style.background`);
+  await key("Escape", "Escape");
+  await until(async () => !(await pickerOpen()), 3_000, "the picker to close on Escape after typing");
+  await sleep(400);
+  const sent = (await ev(`window.__colourSaves.slice()`)).slice(savesBefore.length);
+  row("a typed hex then Escape sends nothing", sent.length === 0 && (await stored(space.id)) === kept, { typedShown, sent, stored: await stored(space.id) });
+
+  // Shift+arrows then the dot pressed again: the pending run of keys is saved, not dropped.
+  await click(".sf-sw-custom");
+  await until(pickerOpen, 5_000, "the colour picker for keys");
+  await sleep(300);
+  await ev(`(() => { document.querySelector('.colour-picker .cp-hue').focus(); return true; })()`);
+  for (let i = 0; i < 3; i++) await key("ArrowRight", "ArrowRight", true);
+  const shown = await hexShown();
+  await click(".sf-sw-custom");
+  await until(async () => !(await pickerOpen()), 3_000, "the picker to close from its dot");
+  await sleep(400);
+  const afterToggle = await stored(space.id);
+  row("pressing the dot again keeps a pending run of keys", afterToggle === shown && shown !== kept, { shown, stored: afterToggle });
 
   await ev(`(() => { document.documentElement.setAttribute('data-mode', 'light'); return true; })()`);
   await sleep(300);
