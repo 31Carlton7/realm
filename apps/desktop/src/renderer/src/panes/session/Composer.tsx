@@ -38,6 +38,7 @@ import { WhatChanged, hasChanges } from "./WhatChanged";
 import { DictationGlyph } from "./PrompterGlyphs";
 import { useElapsed } from "./use-elapsed";
 import { formatDuration } from "./tool-group";
+import { UnderstripPr } from "./UnderstripPr";
 import { SessionUsage } from "./SessionUsage";
 import type { Usage } from "./transcript-model";
 import type { Todo } from "./rich/tool-view";
@@ -1791,6 +1792,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {hosts.length > 0 && onAddComputer && <MachineChip hosts={hosts} current={session.host} onAddComputer={onAddComputer} />}
         <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
           title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
+        {gitInfo && <UnderstripPr sessionId={session.id} cwd={session.cwd} environmentId={session.environmentId} />}
         <div className="understrip-end">
           <SessionUsage usage={usage} contextWindow={contextWindow} />
         </div>
