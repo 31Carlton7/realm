@@ -39,6 +39,7 @@ function setup(o: Opts = {}) {
     },
     items: { findByRefId: (refId) => (refId === ME ? { id: "i-me", spaceId: SPACE, kind: "session", title: "", sortOrder: 0, pinned: false, archived: false, refId, createdAt: 1, updatedAt: 1 } : null) },
     spaces: { get: () => ({ id: SPACE, profileId: PROFILE, name: "Live", icon: "", color: "#000000", sortOrder: 0, folderPath: "/s", groups: null, layout: null, activeItemId: null, createdAt: 1, updatedAt: 1 }) },
+    projects: { get: () => null },
     settings: { get: (key) => (key === viewSettingKey(PROFILE) ? view : null) },
     broker: {
       gate: async (_sid, toolKey, title, input) => {

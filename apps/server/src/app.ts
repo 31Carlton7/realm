@@ -41,6 +41,9 @@ import { EggService } from "./eggs/service";
 import { createGoalProvider } from "./goals/agent-tools";
 import { createWorkspaceProvider } from "./workspace/agent-tools";
 import { createSessionOpenTools } from "./workspace/session-open";
+import { createSessionManageTools } from "./workspace/session-manage";
+import { createSpaceManageTools } from "./workspace/space-manage";
+import { updateItem } from "./rpc/item-update";
 import { createSpacesTools, pickFolder } from "./workspace/spaces";
 import { createSettingsTools } from "./workspace/settings";
 import { createCatalogTools } from "./workspace/catalog";
@@ -1827,15 +1830,30 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      the one tool that brings a closed pane back. Read from the stores and the saved view rather than
      the DOM — the app-ui provider's own argument for why clicking is the fragile route. */
   const turnOf = (id: string) => sessionEvents.listOfTypes(id, ["user_message"], { limit: 1 })[0]?.seq ?? null;
+  // A delegated child of any kind: it reports to its lead, and changes nothing of the person's workspace.
+  const delegatedChild = { isChild: (id: string) => browserAgentsFinal.isChild(id) || agentRunsFinal.isChild(id) || reviewsFinal.isChild(id) };
+  // The session row as it is now (null once deleted) and whether the person started its turn.
+  const gateSessions = { get: (id: string) => sessionsStore.get(id), personStartedTurn: (id: string) => sessions.personStartedTurn(id) };
   mcpGateway.registerProvider(createWorkspaceProvider({
     mcp, sessions: sessionsStore, events: sessionEvents, items, spaces, profiles, settings, documents, bridge: browserBridge, rpc,
   }, [
     createSessionOpenTools({
-      sessions, items, spaces, settings, broker: browserBroker, rpc,
+      sessions, items, spaces, projects, settings, broker: browserBroker, rpc,
       defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
-      placeModel: (caller, model) => agentRunsFinal.placeModel(caller, model),
-      delegated: { isChild: (id) => browserAgentsFinal.isChild(id) || agentRunsFinal.isChild(id) || reviewsFinal.isChild(id) },
+      placeModel: (caller, model, agentKind) => agentRunsFinal.placeModel(caller, model, agentKind),
+      delegated: delegatedChild,
       turnOf,
+    }),
+    createSessionManageTools({
+      sessions: gateSessions, spaces, items, broker: browserBroker, rpc, delegated: delegatedChild,
+      service: sessions,
+      turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
+      updateItem: (p) => updateItem({ items, rpc, memoryLearning: memoryLearner, summaries }, p),
+      placeModel: (session, model, agentKind) => agentRunsFinal.placeModel(session, model, agentKind),
+    }),
+    createSpaceManageTools({
+      sessions: gateSessions, spaces, skills, broker: browserBroker, rpc, delegated: delegatedChild,
+      turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
     }),
     createSpacesTools({
       spaces, projects, sessions, settings, broker: browserBroker, rpc, userHome, realmHome: opts.home,

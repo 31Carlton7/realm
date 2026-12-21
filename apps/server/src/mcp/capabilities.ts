@@ -169,9 +169,12 @@ const BLOCKS: Record<string, string> = {
     "skills and panes. `workspace_state` says what is in this space and on the user's screen. " +
     "When a tool says a pane is not open in the app, call `pane_show` (`realm-workspace__pane_show`) with the id " +
     "it named and retry, rather than asking the user to reopen it. `sessions_list` and `session_read` read this " +
-    "space's sessions; `session_open` opens a new one beside yours when the user asks (it is not delegation). " +
+    "space's sessions; `session_open` opens a new one beside yours, or in another space, project or agent, when the user asks (it is not delegation). " +
+    "When the user asks, in their own turn: `session_move` files a session in another space, `session_update` renames, " +
+    "archives or unarchives one, and `session_set_model` changes its model, reasoning level or fast mode (never its permission mode). " +
     "`space_list` and `space_switch` name and move between spaces; `space_create` makes one when the user asks " +
-    "(only in their own turn, three at most, never a second space of a name they have); `project_list` names the folders " +
+    "(only in their own turn, three at most, never a second space of a name they have), `space_update` renames or restyles one, " +
+    "and `space_skills_set` turns a skill on or off in one; `project_list` names the folders " +
     "and repositories a space works in, and `project_link` and `project_unlink` attach or detach one when the user asks " +
     "(only in their own turn); `settings_get` and `settings_set` read and " +
     "change the few settings the user may ask you to — the theme, reduced motion, the send key and the like; " +

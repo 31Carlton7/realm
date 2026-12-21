@@ -191,6 +191,11 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-workspace__project_unlink": internal,
   "realm-workspace__settings_set": internal,
   "realm-workspace__theme_import": internal,
+  "realm-workspace__session_move": internal,
+  "realm-workspace__session_update": internal,
+  "realm-workspace__session_set_model": internal,
+  "realm-workspace__space_update": internal,
+  "realm-workspace__space_skills_set": internal,
 
   "realm-schedule__schedule_create": internal,
   "realm-schedule__schedule_update": internal,
