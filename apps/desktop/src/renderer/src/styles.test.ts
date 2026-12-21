@@ -596,6 +596,7 @@ describe("§6 motion table", () => {
       ".composer-goal:hover .composer-goal-actions",
       ".plan-card:hover .plan-actions",
       ".library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption",
+      ".cr-check:is(:hover, :focus-within) .cr-check-log",
     ];
     for (const selector of reveals) expect(instant(selector), selector).toBe(true);
     // A tab is a div, not a button, so the pressed-control list has to name it for its own press.
@@ -6760,6 +6761,18 @@ describe("hover", () => {
     // A tab's × had no fill under the pointer at all, only a darker glyph.
     expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close)::before").join(" ")).toContain("background: var(--fill-2)");
     expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close):hover::before").join(" ")).toContain("opacity: 1");
+  });
+
+  /* A pull request's checks (PrChecks.tsx) are list rows: lit a step under the pointer and nothing else,
+     with every state's glyph, the running loader included, in one fixed slot so the names line up.
+     THE MUTANTS: a ring or a lift on the hovered row; the slot's width dropped, so the loader's row
+     starts its name off the column the icons' rows start theirs on. */
+  it("lights a check row with the fill alone, its glyph in one slot whatever the state", () => {
+    expect(bodiesFor(".cr-check:hover")).toEqual(["background: var(--fill-2);"]);
+    const slot = bodiesFor(".cr-check-mark").join(" ");
+    expect(slot).toContain("flex: none");
+    expect(slot).toContain("width: 14px; height: 14px");
+    expect(bodiesFor(".cr-check-time").join(" ")).toContain("font-variant-numeric: tabular-nums");
   });
 
   it("lights a pressed or chosen icon toggle with a fill alone", () => {

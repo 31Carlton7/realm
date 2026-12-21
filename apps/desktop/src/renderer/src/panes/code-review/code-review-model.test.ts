@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Finding, PrCheck, PrDetail, PrFile, PrSummary } from "@realm/contracts";
 import type { AgentProbe } from "../../state/store";
 import {
-  EMPTY_DRAFT, age, ago, appendPage, canSubmit, checksFact, checksPhrase, dropComment, isKept, isOwnRequest, keepFinding, keepSummary, latestExchange, mergeFact,
+  EMPTY_DRAFT, age, ago, appendPage, canSubmit, checksPhrase, dropComment, isKept, isOwnRequest, keepFinding, keepSummary, latestExchange, mergeFact,
   postsLine, readQuery, reviewBlocked, reviewPayload, reviewRun, reviewerCatalog, reviewerRows,
 } from "./code-review-model";
 import { fileTree, filterFiles, treeRows } from "./file-tree";
@@ -49,13 +49,6 @@ describe("the request's facts", () => {
     expect(mergeFact({ ...base, mergeState: "blocked", decision: "review_required" })).toEqual({ tone: "wait", text: "Blocked until it has an approving review" });
     expect(mergeFact({ ...base, mergeState: "behind" }).text).toBe("Behind main; needs updating before it can merge");
     expect(mergeFact({ ...base, state: "merged" }).text).toBe("Merged");
-  });
-
-  it("counts checks by what they need from you, failures first", () => {
-    expect(checksFact([])).toEqual({ tone: "quiet", text: "No checks" });
-    expect(checksFact([{ state: "success" }, { state: "failure" }, { state: "pending" }, { state: "skipped" }]))
-      .toEqual({ tone: "bad", text: "1 failed · 1 running · 1 passed · 1 skipped" });
-    expect(checksFact([{ state: "success" }, { state: "pending" }]).tone).toBe("wait");
   });
 
   it("says a request's checks in one phrase, for each state a row shows", () => {

@@ -12,9 +12,11 @@ let review: PrReview | null = null;
 let instructions = "";
 let reviewerPick: ReviewerPick | null = null;
 let thread: { sessionId: string | null; spaceId: string | null; kept: boolean } = { sessionId: null, spaceId: null, kept: false };
+const events = new Map<string, (p: any) => void>();
 vi.mock("../../rpc/client", () => ({
+  RpcError: class extends Error { constructor(public code: string, message: string) { super(message); } },
   rpc: () => ({
-    on: () => () => {},
+    on: (event: string, fn: (p: any) => void) => { events.set(event, fn); return () => events.delete(event); },
     call: async (method: string, params: any) => {
       calls.push({ method, params });
       switch (method) {
@@ -22,6 +24,8 @@ vi.mock("../../rpc/client", () => ({
         case "codeReview.list": return pages[params.section]![params.cursor ? 1 : 0] ?? { prs: [], nextCursor: null, total: 0 };
         case "codeReview.search": return { prs: [ROW], nextCursor: null, total: 1 };
         case "codeReview.detail": return detail;
+        case "codeReview.watch": return { ...detail, checkedAt: T, error: null };
+        case "codeReview.unwatch": return { ok: true };
         case "codeReview.files": return FILES;
         case "codeReview.patches": return { patches: [PATCH] };
         case "codeReview.reviewGet": return { review };
@@ -47,6 +51,7 @@ vi.mock("../../rpc/client", () => ({
 import { ASK_SLOT } from "./AskPrompter";
 import { CodeReviewPage } from "./CodeReviewPage";
 import { forgetHeld } from "./held";
+import { forgetReadings } from "./pr-live";
 import { unloadRefusal } from "../../unload-guard";
 import { exited } from "../../components/popover-exit.test-fakes";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -95,6 +100,7 @@ const PATCH: FileDiff = { path: "src/a.ts", oldPath: null, staged: false, binary
 
 beforeEach(() => {
   forgetHeld();
+  forgetReadings();
   calls.length = 0;
   status = { state: "ready", login: "carlton", reason: null };
   pages = {
@@ -189,8 +195,35 @@ describe("a request", () => {
     expect(screen.getByText("mara/stream")).toBeInTheDocument();
     expect(screen.getByText("Blocked until it has an approving review")).toBeInTheDocument();
     expect(screen.getByText("Why not a stream?")).toBeInTheDocument();
-    expect(screen.getByText("1 failed · 1 passed")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 checks failed")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Changes/ }).closest("label")!.textContent).toContain("+3 −1");
+  });
+
+  it("keeps the shown request's checks live, and lets go of it when another is shown", async () => {
+    await mount();
+    await openRequest();
+    await waitFor(() => expect(called("codeReview.watch").map((c) => c.params)).toEqual([{ ref, holder: "review:acme/widgets#42" }]));
+    act(() => events.get("codeReview.prChanged")!({ key: "acme/widgets#42", live: { ...detail, checkedAt: T, error: null, checks: [
+      { name: "test", state: "success", url: null, phase: "done", workflow: null, startedAt: T, completedAt: T + 1000, required: false },
+      { name: "lint", state: "pending", url: null, phase: "running", workflow: null, startedAt: T, completedAt: null, required: false },
+    ] } }));
+    expect(screen.getByText("1 of 2 checks passed · 1 running")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Checks/ }));
+    expect(screen.getAllByRole("img").map((m) => m.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["Running", "Passed"]));
+    fireEvent.click(await screen.findByRole("button", { name: /^Change 41/ }));
+    await waitFor(() => expect(called("codeReview.unwatch").map((c) => c.params)).toEqual([{ ref, holder: "review:acme/widgets#42" }]));
+  });
+
+  it("opens a check's log in a browser tab, leaving the page, which has no side panel", async () => {
+    detail = { ...DETAIL, checks: [{ ...DETAIL.checks[1]!, url: "https://github.com/acme/widgets/runs/9" }] };
+    const { store } = await mount();
+    const openLinkInBrowser = vi.spyOn(store.getState(), "openLinkInBrowser").mockResolvedValue();
+    const closePageOverlay = vi.spyOn(store.getState(), "closePageOverlay");
+    await openRequest();
+    fireEvent.click(screen.getByRole("button", { name: /^Checks/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Log" }));
+    await waitFor(() => expect(openLinkInBrowser).toHaveBeenCalledWith("https://github.com/acme/widgets/runs/9"));
+    expect(closePageOverlay).toHaveBeenCalled();
   });
 });
 
