@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TERMINALS_DOCK_KEY, findLeafOfItem, findSidePane, tabOwner, type Environment, type Layout } from "@realm/contracts";
 import { PaneHost } from "./PaneHost";
+import { PanelBar } from "./PanelBar";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, session } from "../state/store.test-fakes";
 import { setBrowserBridgesForTests } from "../panes/browser/browser-client";
@@ -666,5 +667,34 @@ describe("an incognito tab", () => {
     expect(store.getState().items.find((i) => i.id === "i-br")?.title).toBe("Incognito");
     // The session's tab beside it is untouched.
     expect(strip().getByRole("tab", { name: "Agent: apply" })).not.toHaveAttribute("title");
+  });
+});
+
+describe("the Sub-agents tab's bar", () => {
+  /** The bar as the host draws it when the panel's pane can be focused, which `mount`'s host never offers. */
+  async function showAgents() {
+    const agents = item("i-agents", "s1", { kind: "agents", refId: "lead", title: "Agents" });
+    const m = await mount([...ITEMS, agents]);
+    const tabs = [agents, ...ITEMS.filter((i) => i.id === "i-br")];
+    const view = render(
+      <StoreContext.Provider value={m.store}>
+        <PanelBar item={agents} leafId={side(m.store).id} tabs={tabs} onClose={() => {}} onZoom={() => {}} onUnzoom={() => {}} />
+      </StoreContext.Provider>,
+    );
+    return within(view.container);
+  }
+
+  it("has no Close side panel: the window's panel button already hides it, and an X reads as closing the tab", async () => {
+    // THE MUTANT: put the X back (a second toggleSidePanes button in the Sub-agents branch).
+    const bar = await showAgents();
+    expect(bar.queryByRole("button", { name: "Close side panel" })).toBeNull();
+    expect(bar.getByRole("button", { name: "Focus Agents" })).toBeInTheDocument();
+    expect(bar.queryByRole("button", { name: /^Pane menu/ })).toBeNull();
+  });
+
+  it("opens the bar's menu from a right-click", async () => {
+    const bar = await showAgents();
+    fireEvent.contextMenu(bar.getByRole("button", { name: "Focus Agents" }));
+    expect(await screen.findByRole("menu", { name: "Actions for Agents" })).toBeInTheDocument();
   });
 });

@@ -42,7 +42,6 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
   onZoom?: () => void; onUnzoom?: () => void;
 }) {
   const deleteItem = useApp((s) => s.deleteItem);
-  const toggleSidePanes = useApp((s) => s.toggleSidePanes);
   const run = useApp((s) => s.run);
   /* A terminal's title says what it is running first ("claude · realm"); the rename below still edits
      the item's own title, which is the part that is the person's. */
@@ -184,12 +183,8 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
               </>
             )}
           </>
-        ) : isSubagents && focusToggle && toggleSidePanes ? (
-          <>
-            {focusToggle}
-            <button type="button" className="icon-btn" aria-label="Close side panel" title="Hide side panel"
-              onClick={() => run(() => toggleSidePanes())}><Icon name="close" size={16} /></button>
-          </>
+        ) : isSubagents && focusToggle ? (
+          focusToggle
         ) : (
           <>
           <button ref={menuBtn} className="icon-btn" aria-label={`Pane menu for ${item.title}`} aria-haspopup="menu"
