@@ -46,6 +46,7 @@ on:
           - hover-audit-live.mjs
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
+          - incognito-live.mjs
           - markdown-math-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
@@ -59,6 +60,7 @@ on:
           - picker-contrast-live.mjs
           - picker-signin-live.mjs
           - pr-status-live.mjs
+          - pr-tab-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
           - settings-set-live.mjs

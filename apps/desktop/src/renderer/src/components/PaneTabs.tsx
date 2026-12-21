@@ -3,6 +3,7 @@ import { Fragment, useContext, useLayoutEffect, useRef, useState, type DragEvent
 import type { Item } from "@realm/contracts";
 import { useApp } from "../state/store";
 import { getBrowserBridges } from "../panes/browser/browser-client";
+import { incognitoTabTip, useIncognitoTabs } from "../panes/browser/incognito";
 import { usePageSounds } from "./audio-state";
 import { useBrowserTabStates } from "./browser-tab-state";
 import { REALM_ITEM_TYPE } from "./drag-types";
@@ -104,6 +105,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   const programOf = useTerminalPrograms(tabs.some((t) => t.kind === "terminal"));
   const openLinkInBrowser = useApp((s) => s.openLinkInBrowser);
   const pages = useBrowserTabStates(tabs.some((t) => t.kind === "browser"));
+  const incognito = useIncognitoTabs(tabs.filter((t) => t.kind === "browser").map((t) => t.refId));
   const sounds = usePageSounds();
   const setMuted = (t: Item, muted: boolean) => run(() => getBrowserBridges().host.setMuted(t.refId, muted));
   const [arming, setArming] = useState<string | null>(null);
@@ -212,10 +214,14 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
         {tabs.map((t, i) => {
           const active = t.id === activeId;
           const peek = t.id === peekId;
+          const incognitoName = t.kind === "browser" ? incognito.get(t.refId) : undefined;
+          const isIncognito = incognitoName !== undefined;
           const title = t.kind === "terminal" ? terminalTitle(t.title, programOf(t.refId))
+            : isIncognito ? incognitoName
             : t.kind === "agents" && t.title === "Agents" ? "Sub-agents" : t.kind === "pull-request" ? prTabTitle(t) : t.title;
           // A pull request's tab is its number; its title, as GitHub last said it, is the tooltip.
           const prTip = t.kind === "pull-request" ? prReading(prKeyOfItem(t) ?? "")?.title ?? t.title : undefined;
+          const tip = isIncognito ? incognitoTabTip(title) : prTip ?? title;
           const owner = owners?.[t.id];
           // The run's first tab after another session's: the hairline between them.
           const runStart = !!owners && i > 0 && owners[tabs[i - 1]!.id] !== owner;
@@ -266,8 +272,8 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
               }}>
               <button type="button" role="tab" className="pane-tab-label" aria-selected={active}
                 aria-label={peek ? `Peek: ${t.title}` : undefined}
-                title={peek ? `${t.title} — a peek, not kept in the view` : whose ? `${prTip ?? title} — ${whose}` : prTip}
-                data-tip={peek || whose || prTip ? undefined : "clipped"}
+                title={peek ? `${t.title} — a peek, not kept in the view` : whose ? `${tip} — ${whose}` : isIncognito || prTip ? tip : undefined}
+                data-tip={peek || whose || isIncognito || prTip ? undefined : "clipped"}
                 draggable={!peek} onDragStart={peek ? undefined : (e) => { e.dataTransfer.setData(REALM_ITEM_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; beginDrag(t.id); }}
                 onDragEnd={() => setDrag(null)}
                 onPointerDown={() => { caret.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
@@ -278,8 +284,9 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
                   if (back && back !== document.body && back.matches("textarea, input, [contenteditable='true']")) back.focus({ preventScroll: true });
                   if (!active) run(() => openItem(t.id, leafId));
                 }}
-                onDoubleClick={active && !peek ? onRename : undefined}>
+                onDoubleClick={active && !peek && !isIncognito ? onRename : undefined}>
                 {loading ? <Spinner size={14} /> : peek ? <Icon name="peek" size={14} /> : subagents ? <Icon name="team" size={14} />
+                  : isIncognito ? <Icon name="incognito" size={14} />
                   : <ItemIcon item={t} size={14} fallback={t.kind === "browser" ? "globe2" : undefined} />}
                 <span className="pane-tab-title" data-tip-text>{title}</span>
               </button>

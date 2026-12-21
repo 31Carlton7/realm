@@ -62,6 +62,7 @@ import type { SharedSession } from "../panes/session/share/page";
 import { draftRun, withOptions } from "../panes/session/draft-run";
 import { usableModel } from "../panes/session/model-catalog";
 import { allowlistKey, getBrowserBridges, parseAllowlist } from "../panes/browser/browser-client";
+import { openedIncognito } from "../panes/browser/incognito";
 import { SIDEBAR_WIDTH, clampSidebarWidth } from "../components/sidebar/sidebar-width";
 import { isSessionGrouping, type SessionGrouping } from "../components/sidebar/session-grouping";
 import type { SettingsTab } from "../panes/settings/settings-index";
@@ -251,8 +252,9 @@ export type Api = TeammatesApi & {
   createProject(spaceId: string, name: string, rootPath: string): Promise<Project>;
   /** `cwd`: the checkout the shell starts in — the server's primary one when absent. */
   createTerminal(spaceId: string, cwd?: string): Promise<{ terminalId: string; itemId: string }>;
-  /** `browsers.create` — row + item; the native view is the pane's own business (Plan 11 W1). */
-  createBrowser(spaceId: string, url?: string): Promise<{ browserId: string; itemId: string; url: string }>;
+  /** `browsers.create` — row + item; the native view is the pane's own business (Plan 11 W1). An
+   *  `incognito` row keeps no address, so `url` comes back for the pane to open. */
+  createBrowser(spaceId: string, url?: string, opts?: { incognito?: boolean }): Promise<{ browserId: string; itemId: string; url: string }>;
   /** `machines.create` — row + item, with no address yet (Plan 25 W3). The connect flow is the
    *  pane's own body rather than a sheet, so the pane has to exist before there is an address. */
   createMachine(spaceId: string, name: string): Promise<{ machineId: string; itemId: string }>;
@@ -2311,9 +2313,11 @@ export type AppState = TeammatesSlice & {
    * A new, blank browser tab in a side pane, with the keyboard: `leafId`'s strip when it names one,
    * else the strip the focused pane is in or serves — made beside the focused session when it has
    * none yet. `full` then fills the host with that pane, which is pane focus under the name a tab
-   * strip gives it ("full view").
+   * strip gives it ("full view"). `incognito` makes it an incognito tab.
    */
-  newTab(leafId?: string | null, opts?: { full?: boolean }): Promise<void>;
+  newTab(leafId?: string | null, opts?: { full?: boolean; incognito?: boolean }): Promise<void>;
+  /** `url` in a new incognito tab, where `openLinkInBrowser` would open it. */
+  openInIncognito(url: string): Promise<void>;
   /** `browser.agentOpened` / `simulator.agentOpened` / `terminal.agentOpened`, from any space of the
    *  profile: into the side pane of the session that opened it — on screen, or kept for when that
    *  session is next shown. Never a column of its own beside whatever has focus. */
@@ -3355,8 +3359,9 @@ export type AppState = TeammatesSlice & {
    *  beside that page's, as `openLinkInBrowser` makes one — behind it, keyboard untouched, when
    *  `background`. Without `focus` (the page that asked did not have the keyboard: an agent clicked)
    *  it never takes the keyboard, and comes to the front as an agent's page does. `onCreated` is how
-   *  main learns which browser hosts the page Chromium already made. */
-  openPageTab(browserId: string, url: string, opts: { background: boolean; focus: boolean; onCreated?: (browserId: string) => void }): Promise<void>;
+   *  main learns which browser hosts the page Chromium already made. A page in an incognito tab
+   *  (`incognito`) opens its tabs incognito, in its own jar. */
+  openPageTab(browserId: string, url: string, opts: { background: boolean; focus: boolean; incognito?: boolean; onCreated?: (browserId: string) => void }): Promise<void>;
   /** Which editor the transcript's path menu offers — an id, "realm" for none, null for the first
    *  installed one (see `resolveEditor`). */
   openFilesIn: OpenFilesIn | null;
@@ -4871,14 +4876,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      *  `background` puts it behind the tab showing and leaves the keyboard where it is; `quiet` leaves
      *  the keyboard too, and shows the tab by the rule an agent's pages follow. `onCreated` hears the
      *  browser's id before the tab is placed, which is before its pane can mount. */
-    const openBrowserTab = async (leafId: string | null, url?: string, opts: { background?: boolean; quiet?: boolean; onCreated?: (browserId: string) => void } = {}): Promise<string | null> => {
+    const openBrowserTab = async (leafId: string | null, url?: string, opts: { background?: boolean; quiet?: boolean; incognito?: boolean; onCreated?: (browserId: string) => void } = {}): Promise<string | null> => {
       // For the session the ask came from — read before the awaits, since the click or the key was
       // about the panes as they stood when it landed: the session pane `leafId` (else the focus) is
       // in, or in the panel the session whose tab is showing, else the first session on screen.
       const owner = leafId ? sessionAt(leafId) ?? get().peekOwner() : get().peekOwner();
       const ownerItem = owner ? get().items.find((i) => i.id === owner) : undefined;
       const sid = ownerItem?.spaceId ?? get().activeSpaceId; if (!sid) return null;
-      const { browserId, itemId } = await api.createBrowser(sid, url);
+      const { browserId, itemId } = await api.createBrowser(sid, url, opts.incognito ? { incognito: true } : undefined);
+      if (opts.incognito) openedIncognito(browserId, url ?? "");
       opts.onCreated?.(browserId);
       await loadSpaceItems(sid);
       if (!inProfile(sid)) return null;
@@ -6368,8 +6374,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await persist();
       },
       async newTab(leafId = null, opts = {}) {
-        const itemId = await openBrowserTab(leafId);
+        const itemId = await openBrowserTab(leafId, undefined, { incognito: opts.incognito });
         if (itemId && opts.full) await zoomItemPane(itemId);
+      },
+      async openInIncognito(url) {
+        await openBrowserTab(null, url, { incognito: true });
       },
       async openLinkInBrowser(url, opts) {
         await openBrowserTab(null, url, opts);
@@ -6378,7 +6387,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const layout = get().layout;
         const opener = get().items.find((i) => i.kind === "browser" && i.refId === browserId);
         const leaf = layout && opener ? findLeafOfItem(layout, opener.id) : null;
-        const itemId = await openBrowserTab(leaf?.id ?? null, url, { background: opts.background, quiet: !opts.focus, onCreated: opts.onCreated });
+        const itemId = await openBrowserTab(leaf?.id ?? null, url, { background: opts.background, quiet: !opts.focus, incognito: opts.incognito, onCreated: opts.onCreated });
         const showing = itemId && get().layout ? findLeafOfItem(get().layout!, itemId)?.itemId ?? null : null;
         if (itemId && opener && showing) openers.set(itemId, { opener: opener.id, showing });
       },

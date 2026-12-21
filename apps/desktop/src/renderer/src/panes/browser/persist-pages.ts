@@ -18,6 +18,8 @@
  * and Reload retries it, and the server keeps it out of the history — a blank tab's Recently visited
  * listed every address that had refused to connect. Coming back from that is a write of its own, even
  * when the address and title are the ones saved, because it is the visit the failure was not.
+ *
+ * An incognito browser's page is saved nowhere, so its row is read and nothing is ever written to it.
  */
 
 type Saved = { url: string; title: string; favicon: string; failed?: boolean };
@@ -25,7 +27,7 @@ type Saved = { url: string; title: string; favicon: string; failed?: boolean };
 export type PagePersistDeps = {
   host: { onState?: (cb: (s: BrowserViewState) => void) => () => void };
   server: {
-    get(browserId: string): Promise<{ url: string; title: string; favicon: string }>;
+    get(browserId: string): Promise<{ url: string; title: string; favicon: string; incognito: boolean }>;
     update(browserId: string, patch: Saved): Promise<void>;
   };
   debounceMs?: number;
@@ -36,6 +38,7 @@ export function persistBrowserPages(d: PagePersistDeps): () => void {
   const debounceMs = d.debounceMs ?? 500;
   /** What is saved for each browser, as last written or read: the baseline a state is compared to. */
   const saved = new Map<string, Saved>();
+  const incognito = new Set<string>();
   /** A browser's saved row, read once, the first time it is heard from. */
   const seeding = new Map<string, Promise<void>>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -44,7 +47,10 @@ export function persistBrowserPages(d: PagePersistDeps): () => void {
     let p = seeding.get(id);
     if (!p) {
       p = d.server.get(id).then(
-        (row) => { if (!saved.has(id)) saved.set(id, { url: row.url, title: row.title, favicon: row.favicon }); },
+        (row) => {
+          if (row.incognito) incognito.add(id);
+          if (!saved.has(id)) saved.set(id, { url: row.url, title: row.title, favicon: row.favicon });
+        },
         () => { if (!saved.has(id)) saved.set(id, { url: "", title: "", favicon: "" }); }, // row gone or mid-delete
       );
       seeding.set(id, p);
@@ -53,6 +59,7 @@ export function persistBrowserPages(d: PagePersistDeps): () => void {
   };
 
   const handle = (s: BrowserViewState) => {
+    if (incognito.has(s.id)) return;
     const before = saved.get(s.id) ?? { url: "", title: "", favicon: "" };
     const favicon = s.favicon ?? (s.url === before.url ? before.favicon : "");
     const failed = s.error != null;

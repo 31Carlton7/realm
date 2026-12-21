@@ -144,7 +144,10 @@ export function electronViewFactory(
     wc.setUserAgent(browserUserAgent(wc.getUserAgent()));
     // A page gets the menu a browser gives it: the text and link commands, and Back/Forward/Reload
     // on empty page. Electron gives a view none of these on its own.
-    attachTextContextMenu(wc, { page: true, ...(devtools ? { inspect: (x: number, y: number) => devtools.inspect(id, x, y) } : {}) });
+    attachTextContextMenu(wc, {
+      page: true, openIncognito: (url) => { if (!win.isDestroyed()) win.webContents.send("links:open-in-realm", url, { incognito: true }); },
+      ...(devtools ? { inspect: (x: number, y: number) => devtools.inspect(id, x, y) } : {}),
+    });
     onView?.(id, wc, view);
 
     // The URL the pane was ASKED for, which is what every reader of this view's state wants to hear
@@ -687,7 +690,9 @@ export function createBrowserPane(win: BrowserWindow, installPasskeysFor?: Passk
     sendState: (s) => send("realm:browser-state", s),
     scaleFactor: () => screen.getDisplayMatching(win.getBounds()).scaleFactor,
     sendFound: ({ id, ...result }) => send("realm:browser-found", { browserId: id, ...result }),
-    openTab: ({ id, url, background, focus, page }) => send("links:open-tab", { browserId: id, url, background, focus, page }),
+    // An incognito page's new tab is incognito too, so it opens in the same jar and keeps its page.
+    openTab: ({ id, url, background, focus, page }) =>
+      send("links:open-tab", { browserId: id, url, background, focus, incognito: isIncognitoPartition(host.partitionOf(id)), page }),
     closeTab: (id) => send("links:close-tab", { browserId: id }),
     // Electron 45 on macOS leaves a closed window's views alive: they go in `destroyAll` below, from
     // "closed", with `destroy` asking and `win.isDestroyed()` already true. Measured for a window

@@ -17,6 +17,8 @@ export type TextMenuActions = {
   /** Present for a Realm window, where a web link can also open in a Realm Browser tab. `linksOpenIn`
    *  is Settings ▸ General ▸ Links, whose choice the menu lists first. */
   realmBrowser?: { open(url: string): void; linksOpenIn: LinksOpenIn };
+  /** Present where a web link can open in a new incognito tab: a browser pane's page, a Realm window. */
+  openIncognito?(url: string): void;
   /** Present for a web page (a browser pane), where right-clicking empty page is how you go back. */
   navigation?: { canGoBack: boolean; canGoForward: boolean; back(): void; forward(): void; reload(): void };
   /** Present for a browser pane's page: opens its DevTools on the element under the pointer. */
@@ -63,6 +65,8 @@ export function textMenuTemplate(p: TextMenuParams, act: TextMenuActions): MenuI
       ? [inDefault, { label: "Open Link in Realm Browser", click: () => realm.open(p.linkURL) }]
       : [inDefault];
     if (realm?.linksOpenIn === "realm") opens.reverse();
+    const incognito = act.openIncognito;
+    if (incognito && isWebLink(p.linkURL)) opens.push({ label: "Open Link in Incognito Tab", click: () => incognito(p.linkURL) });
     groups.push([...opens, { label: "Copy Link", click: () => act.copyLink(p.linkURL) }]);
   }
   if (p.mediaType === "image") groups.push([{ label: "Copy Image", click: () => act.copyImageAt(p.x, p.y) }]);
@@ -97,8 +101,8 @@ export function textMenuTemplate(p: TextMenuParams, act: TextMenuActions): MenuI
 /** Give a webContents the text menu. `page` marks a browser pane, which adds Back/Forward/Reload
  *  for a right-click on nothing in particular, as every browser does. `realmBrowser` is a Realm
  *  window's, read at each right-click so the menu follows the setting as it changes. */
-export function attachTextContextMenu(wc: WebContents, { page = false, realmBrowser, inspect }: {
-  page?: boolean; realmBrowser?: () => NonNullable<TextMenuActions["realmBrowser"]>; inspect?: (x: number, y: number) => void;
+export function attachTextContextMenu(wc: WebContents, { page = false, realmBrowser, openIncognito, inspect }: {
+  page?: boolean; realmBrowser?: () => NonNullable<TextMenuActions["realmBrowser"]>; openIncognito?: (url: string) => void; inspect?: (x: number, y: number) => void;
 } = {}): void {
   wc.on("context-menu", (_e, params) => {
     const template = textMenuTemplate(params, {
@@ -109,6 +113,7 @@ export function attachTextContextMenu(wc: WebContents, { page = false, realmBrow
       copyLink: (url) => void clipboard.writeText(url),
       copyImageAt: (x, y) => wc.copyImageAt(x, y),
       ...(realmBrowser ? { realmBrowser: realmBrowser() } : {}),
+      ...(openIncognito ? { openIncognito } : {}),
       ...(page ? {
         navigation: {
           canGoBack: wc.navigationHistory.canGoBack(), canGoForward: wc.navigationHistory.canGoForward(),

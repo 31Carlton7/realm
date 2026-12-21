@@ -1571,6 +1571,8 @@ state change.
   and a right-click is the tab's own menu. The agents still working
   are chips over the session's prompter, and a click on one previews it; a tab dragged to an edge is
   how something becomes part of the user's own layout.
+- An incognito tab is said by its mark and one word, never by a colour or a theme. What it keeps is
+  said on its tooltip and its blank page, in one sentence each.
 - A split holds as many panes as the person makes, split right or down and nested as they were made
   (the owner, 10-05: "allow opening as many as the user wants"). The limit is room, never a count: a
   pane is never drawn below the floor a session pane was measured to work at (`PANE_MIN`), so a split

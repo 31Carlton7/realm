@@ -1155,8 +1155,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       api.onCreateTerminal?.(); await wait("createTerminal");
       return { terminalId: it.refId, itemId: it.id };
     },
-    createBrowser: async (sid, url) => {
-      calls.push(`createBrowser:${sid}${url ? `:${url}` : ""}`);
+    createBrowser: async (sid, url, opts) => {
+      calls.push(`createBrowser:${sid}${url ? `:${url}` : ""}${opts?.incognito ? ":incognito" : ""}`);
       const it = item(`i${++n}`, sid, { kind: "browser", title: "Browser" }); (data.items[sid] ??= []).push(it);
       await wait("createBrowser");
       return { browserId: it.refId, itemId: it.id, url: "" };
