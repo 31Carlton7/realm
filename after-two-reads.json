@@ -1,0 +1,20 @@
+{
+  "first": [
+    "test · CI | 36s",
+    "build · CI | 1m 18s",
+    "coverage | 18s",
+    "lint · CI | Queued",
+    "typecheck · CI | Queued",
+    "e2e · CI | Queued",
+    "docs · CI | Queued"
+  ],
+  "second": [
+    "test · CI | 38s",
+    "build · CI | 1m 20s",
+    "coverage | 20s",
+    "lint · CI | Queued",
+    "typecheck · CI | Queued",
+    "e2e · CI | Queued",
+    "docs · CI | Queued"
+  ]
+}
