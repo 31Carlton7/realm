@@ -1,6 +1,6 @@
 import {
   AGENT_SUPPORTS_PLAN_MODE, parsePrRef, prKey, prName,
-  type AgentKind, type CheckState, type Finding, type ModelInfo, type PrDetail, type PrLive, type PrPage, type PrRef, type PrSection, type PrSummary, type ReviewerPick,
+  type AgentKind, type Finding, type ModelInfo, type PrDetail, type PrLive, type PrPage, type PrRef, type PrSection, type PrSummary, type ReviewerPick,
   type ReviewerState, type ReviewEvent, type ReviewSide, type SubmitReview,
 } from "@realm/contracts";
 import type { AgentProbe } from "../../state/store";
@@ -76,16 +76,6 @@ export function mergeFact(d: Pick<PrDetail, "state" | "draft" | "mergeable" | "m
   }
   if (d.mergeState === "unstable") return { tone: "wait", text: "Can merge, but some checks are failing" };
   return { tone: "ok", text: "Can merge without conflicts" };
-}
-
-/** The checks in one line: what passed, failed and is still running, by count. */
-export function checksFact(checks: readonly { state: CheckState }[]): Fact {
-  if (checks.length === 0) return { tone: "quiet", text: "No checks" };
-  const n = (s: CheckState) => checks.filter((c) => c.state === s).length;
-  const failed = n("failure"), pending = n("pending"), passed = n("success");
-  const parts = [failed && `${failed} failed`, pending && `${pending} running`, passed && `${passed} passed`,
-    (n("skipped") + n("neutral")) && `${n("skipped") + n("neutral")} skipped`].filter(Boolean) as string[];
-  return { tone: failed ? "bad" : pending ? "wait" : "ok", text: parts.join(" · ") };
 }
 
 /** The glyph beside a pull request's one phrase: `work` is the loader, the rest are Icon names. */
