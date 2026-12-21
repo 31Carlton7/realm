@@ -294,9 +294,13 @@ export function spawnLiveElectron(args, { visible, frontApp, idleSeconds, ...opt
   if (frontApp) process.stderr.write(`[live-app] this check is the front app for a moment: ${frontApp}\n`);
   const env = liveEnv(options.env ?? process.env, Boolean(visible || frontApp));
   const ports = claimPorts(portsOf(args, env));
+  // Run as node (`ELECTRON_RUN_AS_NODE=1`, a built server with no window), Electron has no `app` or
+  // `BrowserWindow` for quiet mode to patch, and the preload's import of them fails the boot. Such a
+  // process opens no window and takes no focus, so the quiet binary alone keeps it out of sight.
+  const asNode = env.ELECTRON_RUN_AS_NODE === "1";
   const child = visible
     ? spawn(electronBinary(), args, { ...options, env })
-    : spawn(quietElectronBinary(), frontApp ? args : ["-r", quietPreload, ...args], { ...options, env });
+    : spawn(quietElectronBinary(), frontApp || asNode ? args : ["-r", quietPreload, ...args], { ...options, env });
   launched.push({ child, ports, home: env.REALM_HOME });
   hookExit();
   return child;
