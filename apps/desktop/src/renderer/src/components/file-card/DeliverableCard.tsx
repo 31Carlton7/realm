@@ -1,8 +1,13 @@
+import { useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon } from "@realm/ui";
 import { SpaceTile } from "../SpaceIcon";
 import { Spinner } from "../Spinner";
+import { Menu } from "../Menu";
 import { useThumbnail } from "../use-thumbnail";
-import { cardKindOf, CARD_GLYPH, kindLabel, opensIn, sizeLabel, splitName, type CardKind } from "./file-card-model";
+import { fileMenuItems, isMenuKey, revealFile } from "../file-menu";
+import { capabilities } from "../../platform";
+import { useAppStoreMaybe } from "../../state/store";
+import { cardKindOf, CARD_GLYPH, kindLabel, OPENS_ON_THE_RIGHT, sizeLabel, splitName, type CardKind } from "./file-card-model";
 
 /** What a space looks like on a card's meta line (and the turn row's head). */
 export type CardSpace = { name: string; color: string; icon: string };
@@ -14,17 +19,24 @@ export type CardState = "ready" | "missing" | "writing";
  * `styles/file-cards.css` under `.fc`; B (wide thumbnail) and C (poster) are variants of that one
  * block, so swapping the recommendation is a class and not a second component.
  *
- * Ready and opens: a button that opens the file in the right pane. Missing and writing: a plain row
- * without the pane affordance, and without a size, since there is nothing yet to measure.
+ * Ready and opens: a row of two buttons, the card itself, which opens the file in the right pane and
+ * says so under the pointer or the focus, and Reveal in Finder beside it. Its right-click is the
+ * file's menu, as on a Library row. Missing and writing: a plain row without the pane affordance, and
+ * without a size, since there is nothing yet to measure; a missing one's menu keeps Reveal and Copy
+ * path, and Reveal says nothing is there, as a path in prose does.
  */
 export function DeliverableCard({ path, size, state = "ready", open = false, inRow = false, space, kind, poster, onOpen }: {
   path: string; size?: number; state?: CardState; open?: boolean; inRow?: boolean;
   space?: CardSpace | null; kind?: CardKind; poster?: string | null; onOpen?: (path: string) => void;
 }) {
+  const store = useAppStoreMaybe();
+  const openRef = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | "key" | null>(null);
   const name = path.split("/").pop() ?? path;
   const k = kind ?? cardKindOf(path);
   const [stem, ext] = splitName(name);
   const unavailable = state !== "ready";
+  const opens = !unavailable && !!onOpen;
   const picked = useThumbnail(!unavailable && !poster && (k === "vid" || k === "img") ? path : null, "tile");
   const meta = size === undefined || unavailable ? kindLabel(path, k) : `${kindLabel(path, k)} · ${sizeLabel(size)}`;
   const mark = state === "writing" ? <Spinner size={16} />
@@ -43,12 +55,31 @@ export function DeliverableCard({ path, size, state = "ready", open = false, inR
         {space && !inRow && <span className="meta-group"><span aria-hidden="true">·</span><SpaceLabel space={space} /></span>}
       </span>
     </span>
-    {!unavailable && !inRow && <span className="end" aria-hidden="true">{open && <span className="open-label">Open</span>}<Icon name="panelRight" size={16} /></span>}
+    {opens && !inRow && <span className="end" aria-hidden="true">
+      <span className="open-label">{open ? "Open" : OPENS_ON_THE_RIGHT}</span><Icon name="panelRight" size={16} /></span>}
   </>;
-  const classes = `fc${open ? " open" : ""}${state === "missing" ? " missing" : ""}${state === "writing" ? " writing" : ""}`;
-  if (unavailable || !onOpen) return <div className={classes}>{contents}</div>;
-  return <button type="button" className={classes} title={opensIn(k)} aria-label={`Open ${name} in the right pane`}
-    aria-description={space ? `${meta} · ${space.name}` : meta} onClick={() => onOpen(path)}>{contents}</button>;
+  const classes = `fc${opens ? " opens" : ""}${open ? " open" : ""}${state === "missing" ? " missing" : ""}${state === "writing" ? " writing" : ""}`;
+  const fileManager = capabilities().fileManager;
+  const onMissing = () => store?.getState().toast({ tone: "error", text: `Nothing is at ${path}. It may have been moved or deleted.` });
+  const onContextMenu = opens || state === "missing"
+    ? (e: MouseEvent) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); } : undefined;
+  const onKeyDown = (e: KeyboardEvent) => { if (isMenuKey(e)) { e.preventDefault(); setMenu("key"); } };
+  const fileMenu = menu !== null && (
+    <Menu label={name} onClose={() => setMenu(null)} {...(menu === "key" ? { anchorRef: openRef } : { at: menu })}
+      items={fileMenuItems({ path, onOpen: () => onOpen?.(path), shareFrom: () => (menu === "key" ? openRef.current : menu),
+        onMissing, missing: state === "missing" })} />
+  );
+  if (!opens) return <div className={classes} onContextMenu={onContextMenu}>{contents}{fileMenu}</div>;
+  return (
+    <div className={classes} onContextMenu={onContextMenu}>
+      <button ref={openRef} type="button" className="fc-open" aria-label={`Open ${name} in the right pane`}
+        aria-description={space ? `${meta} · ${space.name}` : meta} onClick={() => onOpen(path)} onKeyDown={onKeyDown}>{contents}</button>
+      {!inRow && <button type="button" className="btn icon sm ghost fc-reveal" aria-label={`Reveal ${name} in ${fileManager}`}
+        title={`Reveal in ${fileManager}`} onClick={() => revealFile(path, onMissing)} onKeyDown={onKeyDown}>
+        <Icon name="folder" size={16} /></button>}
+      {fileMenu}
+    </div>
+  );
 }
 
 export function SpaceLabel({ space }: { space: CardSpace }) {
