@@ -288,10 +288,15 @@ try {
     // Back to the start for the stills: a fresh request reading from step 0.
     fs.writeFileSync(stepFile, "0");
   }
+  // The tab took the panel's front, so the Changes tab comes back first, as a person would click it.
+  await ev(`(() => { [...document.querySelectorAll(".pane-tab-label")].find((b) => b.textContent.includes("Changes")).click(); return true; })()`);
+  await until(() => ev(`!!document.querySelector(".diff-pane .pr-row-open")`), 15_000, "the row again");
   await ev(`(() => { document.querySelector(".diff-pane .pr-row-open").click(); return true; })()`);
+  await until(async () => (await tab()).open, 15_000, "the tab again").catch(() => {});
   await sleep(600);
   const again = await ev(`${STORE}.getState().items.filter((i) => i.kind === "pull-request").length`);
-  row("a second click shows the same tab rather than a second", again === 1, { items: again });
+  const shown = (await tab()).open;
+  row("a second click shows the same tab rather than a second", again === 1 && shown, { items: again, shown });
 
   for (const n of [0, 1, 2]) {
     await step(n);
