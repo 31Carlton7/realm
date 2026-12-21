@@ -310,10 +310,12 @@ describe("copy and quote on every finished message", () => {
 
   it("draws nothing under a message that is still streaming, nor under the running turn's words", () => {
     render(<Transcript sessionStatus="running" onDecide={() => {}} onQuote={() => {}}
-      transcript={model([user("ask"), assistant("Earlier answer.", false, "a1"), user("next"), assistant("Finished first.", false, "b1"), assistant("still go", true, "b2")])} />);
+      transcript={model([user("ask"), assistant("Earlier answer.", false, "a1"), user("next"), assistant("Finished first.", false, "b1"),
+        assistant("still go", true, "b2"), user("sent while it streams")])} />);
     const [earlier, done, live] = [...document.querySelectorAll(".msg-assistant-row")];
     expect(hoverRow(earlier!)).not.toBeNull();
     expect(done!.querySelector(".msg-actions")).toBeNull();
+    // A message sent mid-stream ends the stretch, and the streaming words still get nothing.
     expect(live!.querySelector(".msg-actions")).toBeNull();
   });
 
