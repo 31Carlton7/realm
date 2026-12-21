@@ -77,9 +77,11 @@ const namesIn = async (section: string) => {
 };
 const rowFor = (name: string) => [...document.querySelectorAll<HTMLButtonElement>(".library-open")].find((b) => b.closest("[data-entry]")?.querySelector(".nm")?.textContent === name)!;
 
-/* The code editor is split out of the pane's chunk, and its first import is a transform of CodeMirror.
-   Taken once here, so the first test to open a code file times the pane and not the import (#622). */
-beforeAll(() => import("./CodeEditor"), 60_000);
+/* The code editor and the PDF reader are split out of the pane's chunk, and their first import is a
+   transform of CodeMirror and of pdf.js. Taken once here, so the first test to open one times the pane
+   and not the import (#622). The PDF test ends at its tab, with the reader still importing: left cold,
+   pdf.js evaluates in the next test and holds the thread past its one-second wait. */
+beforeAll(() => Promise.all([import("./CodeEditor"), import("./PdfView")]), 60_000);
 beforeEach(() => { vi.useRealTimers(); });
 afterEach(() => cleanup());
 
