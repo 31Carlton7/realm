@@ -511,10 +511,15 @@ describe("the pull request row", () => {
     expect(gh.calls).not.toContain("codeReview.watch");
   });
 
-  it("is absent, and says nothing, when gh is missing or signed out", async () => {
+  it("is absent, and says nothing, when gh is missing or signed out, even over a reading held from before", async () => {
     for (const code of ["GH_MISSING", "GH_SIGNED_OUT"]) {
       gh.url = PR;
+      const first = await mount();
+      await waitFor(() => expect(row()).not.toBeNull());
+      first.unmount();
+      // gh goes away; the last reading is still held for the request.
       gh.refuse = { code, message: "gh is not here" };
+      gh.calls.length = 0;
       const { unmount } = await mount();
       await waitFor(() => expect(gh.calls).toContain("codeReview.watch"));
       await act(async () => {});
@@ -522,7 +527,7 @@ describe("the pull request row", () => {
       expect(screen.queryByText(/gh is not here/)).toBeNull();
       unmount();
       forgetReadings();
-      gh.calls.length = 0;
+      gh.refuse = null;
     }
   });
 
