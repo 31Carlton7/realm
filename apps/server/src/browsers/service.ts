@@ -20,14 +20,18 @@ export class BrowserService {
 
   constructor(private d: { db: Db; rpc: RpcServer; spaces: SpacesStore; items: ItemsStore; browsers: BrowsersStore; history: BrowserHistoryStore; now?: () => number }) {}
 
-  open(p: { spaceId: string; url: string }): { browserId: string; itemId: string; url: string } {
+  /** An incognito pane's row keeps no url and a fixed title, whatever it was asked to open: the url
+   *  goes back to the caller, which hands it to main, and is written nowhere. */
+  open(p: { spaceId: string; url: string; incognito?: boolean }): { browserId: string; itemId: string; url: string } {
     const space = this.d.spaces.get(p.spaceId); if (!space) throw new NotFoundError("space", p.spaceId);
     const browserId = newId();
+    const incognito = p.incognito === true;
+    const title = incognito ? "Incognito" : "Browser";
     this.d.db.exec("BEGIN");
     let itemId: string;
     try {
-      this.d.browsers.insert({ id: browserId, spaceId: p.spaceId, url: p.url, title: "Browser" });
-      itemId = this.d.items.create({ spaceId: p.spaceId, kind: "browser", title: "Browser", refId: browserId }).id;
+      this.d.browsers.insert({ id: browserId, spaceId: p.spaceId, url: incognito ? "" : p.url, title, incognito });
+      itemId = this.d.items.create({ spaceId: p.spaceId, kind: "browser", title, refId: browserId }).id;
       this.d.db.exec("COMMIT");
     } catch (e) {
       this.d.db.exec("ROLLBACK");
@@ -50,9 +54,12 @@ export class BrowserService {
    *
    *  The icon is the page's, so it never outlives the page: a new url with no favicon beside it clears
    *  the old one rather than lending it to a page that never showed it. And one that is not a favicon
-   *  as Realm keeps them (`isFaviconDataUrl`) is kept as none. */
+   *  as Realm keeps them (`isFaviconDataUrl`) is kept as none.
+   *
+   *  An incognito pane's page is written nowhere: no url, no title, no icon, no visit. */
   update(browserId: string, patch: { url?: string; title?: string; favicon?: string; failed?: boolean }): void {
     const before = this.d.browsers.get(browserId);
+    if (before?.incognito) return;
     const favicon = patch.favicon !== undefined ? (isFaviconDataUrl(patch.favicon) ? patch.favicon : "")
       : patch.url !== undefined && patch.url !== before?.url ? "" : undefined;
     const row = this.d.browsers.update(browserId, { url: patch.url, title: patch.title, favicon });
@@ -86,11 +93,11 @@ export class BrowserService {
 
   /** The profile a pane belongs to — its space's — and that profile's partition. NOT_FOUND for a pane,
    *  space or profile that is gone: main then gives the pane no view at all rather than a guess. */
-  profileOf(browserId: string, profiles: Pick<ProfilesStore, "get">): { profileId: string; partition: string; spaceId: string } {
+  profileOf(browserId: string, profiles: Pick<ProfilesStore, "get">): { profileId: string; partition: string; spaceId: string; incognito: boolean } {
     const row = this.get(browserId);
     const space = this.d.spaces.get(row.spaceId); if (!space) throw new NotFoundError("space", row.spaceId);
     const profile = profiles.get(space.profileId); if (!profile) throw new NotFoundError("profile", space.profileId);
-    return { profileId: profile.id, partition: profile.browserPartition, spaceId: space.id };
+    return { profileId: profile.id, partition: profile.browserPartition, spaceId: space.id, incognito: row.incognito };
   }
 
   /** One profile's history goes, as its partition's cookies and cache did a moment before. Another
@@ -120,6 +127,27 @@ export class BrowserService {
     else this.d.history.recordVisit(profileId, after.url, after.title, this.d.now?.() ?? Date.now());
     // The row's icon is this page's by now — `update` cleared the last page's off it.
     this.d.history.setFavicon(profileId, after.url, after.favicon);
+  }
+
+  /** Every incognito pane goes, row and item, in one transaction (`browsers.sweepIncognito`). */
+  sweepIncognito(): number {
+    const rows = this.d.browsers.incognito();
+    const spaces = new Set<string>();
+    this.d.db.exec("BEGIN");
+    try {
+      for (const row of rows) {
+        const item = this.d.items.findByRefId(row.id);
+        if (item) this.d.items.delete(item.id);
+        this.d.browsers.delete(row.id);
+        spaces.add(row.spaceId);
+      }
+      this.d.db.exec("COMMIT");
+    } catch (e) {
+      this.d.db.exec("ROLLBACK");
+      throw e;
+    }
+    for (const spaceId of spaces) this.d.rpc.broadcast("items.changed", { spaceId });
+    return rows.length;
   }
 
   /** Delete row + item. Throws NOT_FOUND when neither exists (double-close is a caller bug). */

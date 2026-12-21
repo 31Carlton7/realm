@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { documentKindFor, type ArtifactType } from "@realm/contracts";
+import { notebookHeadOf } from "../../components/notebook/nbformat";
 import { renderMarkdown } from "../session/Markdown";
 
 /**
@@ -20,10 +21,14 @@ export type CardPreview =
   | { kind: "picture"; url: string };
 
 /** What a card draws from: the kinds this module reads, or the thumbnail, or nothing but the mark. */
-export type PreviewSource = "markdown" | "text" | "pdf" | "thumbnail" | null;
+export type PreviewSource = "markdown" | "text" | "pdf" | "notebook" | "thumbnail" | null;
+type ReadSource = Exclude<PreviewSource, "thumbnail" | null>;
 
 /** Enough for the dozen lines a card has room for, at most. */
 export const TEXT_HEAD = 4096;
+/** A notebook's first cells sit behind its metadata and, for a code cell, its outputs, so its head is
+ *  read further: far enough for the cells of most notebooks, never the plots after them. */
+export const NOTEBOOK_HEAD = 64 * 1024;
 /** The PDF's first page is drawn this wide, in CSS pixels: about the widest a card's preview gets. */
 const PAGE_WIDTH = 220;
 const RUNNING = 2;
@@ -36,6 +41,7 @@ export function previewSourceOf(name: string, type: ArtifactType): PreviewSource
   const kind = documentKindFor(name);
   if (kind === "doc" || kind === "slides") return "markdown";
   if (kind === "pdf") return "pdf";
+  if (kind === "notebook") return "notebook";
   if (kind === "code" || kind === "latex" || kind === "sheet") return "text";
   return null;
 }
@@ -81,7 +87,7 @@ async function inTurn<T>(job: () => Promise<T | null>): Promise<T | null> {
   }
 }
 
-async function draw(path: string, source: "markdown" | "text" | "pdf", size: number): Promise<CardPreview | null> {
+async function draw(path: string, source: ReadSource, size: number): Promise<CardPreview | null> {
   const readRange = window.realm?.files?.readRange;
   if (!readRange) return null;
   if (source === "pdf") {
@@ -91,6 +97,12 @@ async function draw(path: string, source: "markdown" | "text" | "pdf", size: num
     const url = await firstPagePicture(size, (start, length) => readRange(path, start, length), PAGE_WIDTH);
     return url ? { kind: "picture", url } : null;
   }
+  if (source === "notebook") {
+    const bytes = await readRange(path, 0, NOTEBOOK_HEAD);
+    const head = bytes ? notebookHeadOf(new TextDecoder("utf-8").decode(bytes)) : null;
+    if (!head) return null;
+    return "heading" in head ? { kind: "markdown", html: renderMarkdown(head.heading) } : { kind: "text", text: head.code };
+  }
   const bytes = await readRange(path, 0, TEXT_HEAD);
   const text = bytes ? headLines(bytes, size > TEXT_HEAD) : null;
   if (text === null || text.trim() === "") return null;
@@ -99,7 +111,7 @@ async function draw(path: string, source: "markdown" | "text" | "pdf", size: num
 
 /** The preview of the file at `path` as it is now: the one already drawn when its modified time has
  *  not moved, else a new one. */
-export async function loadCardPreview(path: string, source: "markdown" | "text" | "pdf"): Promise<CardPreview | null> {
+export async function loadCardPreview(path: string, source: ReadSource): Promise<CardPreview | null> {
   const st = await window.realm?.files?.stat(path);
   if (!st) return null;
   const held = cache.get(path);
@@ -117,7 +129,7 @@ export async function loadCardPreview(path: string, source: "markdown" | "text" 
  * again, since the row stays mounted while an agent rewrites its file.
  */
 export function useCardPreview(path: string | null, source: PreviewSource, ask: boolean, version: number | null): CardPreview | null {
-  const reads = source === "markdown" || source === "text" || source === "pdf";
+  const reads = source === "markdown" || source === "text" || source === "pdf" || source === "notebook";
   const key = path && reads ? path : null;
   const [preview, setPreview] = useState<CardPreview | null>(null);
   useEffect(() => {
@@ -125,7 +137,7 @@ export function useCardPreview(path: string | null, source: PreviewSource, ask: 
     let live = true;
     const show = (v: CardPreview | null) => { if (live) setPreview(v); };
     void cache.get(key)?.preview.then(show);
-    if (ask) void loadCardPreview(key, source as "markdown" | "text" | "pdf").then(show);
+    if (ask) void loadCardPreview(key, source as ReadSource).then(show);
     return () => { live = false; };
   }, [key, source, reads, ask, version]);
   return preview;

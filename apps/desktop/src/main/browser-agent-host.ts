@@ -6,7 +6,7 @@ import { mapDesignSource, reactCreationFrame } from "./browser-design-source";
  * (filled from CDP events from the moment of first attach), the download-block notes, and the
  * previous snapshot's fingerprint index that `*[new]` markers diff against.
  */
-import { ActTurns, DESIGN_EDIT_PROPS, type DesignAsk, type DesignEdit, type DesignPending, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
+import { ActTurns, DESIGN_EDIT_PROPS, type DesignAsk, type DesignEdit, type DesignPending, type DesignTheme, DOWNLOAD_GRANT_TTL_MS, GENERATED_PASSWORD_LENGTH, INCOGNITO_AGENT_REFUSAL, MAX_ELEMENT_CHIPS, UPLOAD_ARM_WINDOW_MS, normalizeOrigin, paneNotOpenError, paneNotPaintingError, BrowserActorSchema, type BrowserAction, type BrowserActor, type BrowserLoadError, type BrowserActResult, type BrowserCredential, type BrowserFillCredentialResult, type BrowserPageActivity, type BrowserSnapshotResult, type BrowserReadResult, type BrowserScreenshotResult, type BrowserDescribeResult, type BrowserDismissDialogResult, type BrowserDownloadResult, type BrowserUploadFile, type BrowserUploadResult, PICK_DEVICE_ID_MAX, PICK_NAME_MAX, PICK_TEXT_MAX, PICK_TITLE_MAX, PICK_URL_MAX, type BrowserPickedElement, type BrowserReadKind, type PaneHealth, type SiteCredential, type AgentFillKind, untilDeadline } from "@realm/contracts";
 import { isAbsolute } from "node:path";
 import { missedCodeError, type CodeWait } from "./security-codes";
 import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, designEditScript, designPendingScript, designSelectionScript, ANNOTATE_BINDING, CODE_FIELD_JS, DEFAULT_AGENT_ACCENT, PICK_BINDING, REMOVE_REF_BOXES_JS, armAnnotate, armElementPick, buildSnapshot, cancelFileChooser, captureAnnotated, describeElement, describePick, disarmAnnotate, disarmElementPick, hideCodes, markAct, performAct, performCodeFill, performFillCredential, performUpload, readPageFields, readPageText, refBoxes, refBoxesScript, refLegend, resolveAnnotatedNode, resolvePickedNode, setFileChooserInterception, type CdpSend, type InterceptedChooser, type SnapshotIndex, type CredentialFill } from "./browser-agent";
@@ -173,6 +173,9 @@ export type BrowserAgentHostDeps = {
    * session's space and the pane are checked against each other here rather than trusted to agree.
    */
   profileOf?(browserId: string): string | null;
+  /** Is this an incognito tab? Every agent op on one is refused, behind the server's own refusal.
+   *  The person's picker and design mode are not agent ops and keep working. */
+  incognito?(browserId: string): boolean;
   /**
    * The download governor (`downloads.ts`), for the `download` op alone. Optional for the same reason
    * `secrets` is: absent means every download stays blocked, which is the resting state anyway.
@@ -700,6 +703,7 @@ export class BrowserAgentHost {
   /** One bridge op. Throws with an agent-readable message on failure; the bridge relays it. */
   async handleOp(op: string, params: Record<string, unknown>, deadline?: number): Promise<unknown> {
     const browserId = String(params.browserId ?? "");
+    if (browserId && this.d.incognito?.(browserId)) throw new Error(INCOGNITO_AGENT_REFUSAL);
     // A page given up for memory comes back on `about:blank` first; a step that read it then would
     // tell the agent the page is empty. `describe` answers from what was kept, and `navigate` loads a
     // page of its own, so neither waits; `paneHealth` asks about the view as it is.

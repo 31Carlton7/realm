@@ -39,7 +39,7 @@ export function fakeBrowserBridges(over: {
     onDownloadBlocked: () => () => {},
     onPasskey: () => () => {},
     popupMenu: async () => null,
-    menuState: async () => ({ zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [] }),
+    menuState: async () => ({ zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false }),
     goToIndex: async () => {},
     find: async () => {},
     stopFind: async () => {},
@@ -59,7 +59,7 @@ export function fakeBrowserBridges(over: {
     ...over.host,
   };
   const server: BrowserServerBridge = {
-    get: async (browserId) => ({ id: browserId, spaceId: "s1", url: "", title: "Browser", favicon: "", createdAt: 0, updatedAt: 0 }),
+    get: async (browserId) => ({ id: browserId, spaceId: "s1", url: "", title: "Browser", favicon: "", incognito: false, createdAt: 0, updatedAt: 0 }),
     update: async () => {},
     allowlist: async () => null,
     downloadDir: async () => null,

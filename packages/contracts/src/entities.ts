@@ -166,9 +166,11 @@ export function isFaviconDataUrl(s: string): boolean {
  * live `WebContentsView` (history, session state beyond the `persist:browser` partition's own disk
  * cache) belongs to Electron main and dies with the pane.
  * `url: ""` = never navigated (the pane opens on its empty state, not about:blank).
+ * `incognito` = an incognito tab: its page lives in an in-memory jar main keeps, and its row holds no
+ * url, title or favicon, only its place in the layout until the next launch deletes it.
  */
 export const BrowserSchema = z.object({
-  id: IdSchema, spaceId: IdSchema, url: z.string(), title: z.string(), favicon: z.string(), ...Timestamps,
+  id: IdSchema, spaceId: IdSchema, url: z.string(), title: z.string(), favicon: z.string(), incognito: z.boolean(), ...Timestamps,
 });
 export type Browser = z.infer<typeof BrowserSchema>;
 
@@ -229,8 +231,10 @@ export type DocumentEntry = z.infer<typeof DocumentEntrySchema>;
  * file. Widening the enum is safe: `agent_kind`-style, no persisted row re-parses.
  *
  * `video` is a movie played in Realm's own player, never read as bytes and never handed to the OS.
+ *
+ * `notebook` is a Jupyter `.ipynb`, read as cells and outputs rather than as the JSON it is stored in.
  */
-export const DocumentKindSchema = z.enum(["doc", "sheet", "slides", "latex", "html", "pdf", "preview", "code", "video", "unsupported"]);
+export const DocumentKindSchema = z.enum(["doc", "sheet", "slides", "latex", "html", "pdf", "preview", "code", "video", "notebook", "unsupported"]);
 export type DocumentKind = z.infer<typeof DocumentKindSchema>;
 
 /**

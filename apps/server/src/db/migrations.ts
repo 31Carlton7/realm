@@ -64,6 +64,9 @@ const sessionPlanSeqBackfill = `
       ORDER BY call.seq DESC LIMIT 1), 0));
 `;
 
+/** An incognito browser tab (3.1, `BrowserSchema.incognito`). */
+const browsersIncognitoMigration = "ALTER TABLE browsers ADD COLUMN incognito INTEGER NOT NULL DEFAULT 0;";
+
 export const migrations: string[] = [
   // v1
   `
@@ -1516,6 +1519,7 @@ export const migrations: string[] = [
   cloudHostAccountIdMigration,
   sessionPlanSeqMigration,
   sessionPlanSeqBackfill,
+  browsersIncognitoMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1525,6 +1529,7 @@ export const migrationAdds = new Map<string, [string, string]>([
   [cloudHostAccountMigration, ["cloud_hosts", "account"]],
   [cloudHostAccountIdMigration, ["cloud_hosts", "account_id"]],
   [sessionPlanSeqMigration, ["sessions", "plan_seq"]],
+  [browsersIncognitoMigration, ["browsers", "incognito"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1539,4 +1544,5 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostAccountIdMigration, [["cloud_hosts", "id"]]],
   [sessionPlanSeqMigration, [["sessions", "id"]]],
   [sessionPlanSeqBackfill, [["sessions", "plan_seq"], ["session_events", "payload_json"], ["event_tool_names", "tool"]]],
+  [browsersIncognitoMigration, [["browsers", "id"]]],
 ]);

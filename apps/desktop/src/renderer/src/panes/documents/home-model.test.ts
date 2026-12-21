@@ -112,6 +112,8 @@ describe("a new file, by its name", () => {
   });
 
   it("waits on a name with no extension, and refuses what it cannot make here", () => {
+    // 3.1 reads notebooks and writes none.
+    expect(planNewFile("model.ipynb")).toEqual({ ok: false, says: "A .ipynb file opens here, but is not written here." });
     expect(planNewFile("server")).toBeNull();
     expect(planNewFile("   ")).toBeNull();
     expect(planNewFile("src/server.go")).toMatchObject({ ok: false });

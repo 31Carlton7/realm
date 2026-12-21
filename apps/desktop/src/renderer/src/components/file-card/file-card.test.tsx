@@ -25,35 +25,85 @@ describe("card model", () => {
     expect(cardKindOf("/a/t.mp4")).toBe("vid");
     expect(kindLabel("/a/b.html", "html")).toBe("Web page");
     expect(kindLabel("/a/b.png", "img")).toBe("PNG");
+    expect(cardKindOf("/a/churn.ipynb")).toBe("code");
+    expect(cardKindOf("/a/churn.ipynb", "code")).toBe("code");
+    expect(kindLabel("/a/churn.ipynb", "code")).toBe("Jupyter notebook");
     expect(sizeLabel(538_000)).toBe("538 KB");
     expect(sizeLabel(1_700_000)).toBe("1.7 MB");
   });
 });
 
 describe("DeliverableCard", () => {
-  it("opens the file on a click and names the pane in its title", () => {
+  it("opens the file on a click", () => {
     const onOpen = vi.fn();
     render(<DeliverableCard path="/w/launch.mp4" size={538_000} onOpen={onOpen} />);
     const card = screen.getByRole("button", { name: "Open launch.mp4 in the right pane" });
-    expect(card.title).toBe("Open in the right pane");
     expect(card.textContent).toContain("Video · 538 KB");
     fireEvent.click(card);
     expect(onOpen).toHaveBeenCalledWith("/w/launch.mp4");
   });
-  it("sends a page to the browser pane", () => {
-    render(<DeliverableCard path="/w/index.html" size={12_000} onOpen={() => {}} />);
-    expect(screen.getByRole("button").title).toBe("Open in the browser pane");
+  it("says where it opens in its end slot, in words rather than a native title", () => {
+    // The stylesheet shows the words under the pointer or the focus (`.fc.opens:is(:hover, :focus-within)`).
+    const { container } = render(<DeliverableCard path="/w/index.html" size={12_000} onOpen={() => {}} />);
+    const open = screen.getByRole("button", { name: "Open index.html in the right pane" });
+    expect(open.title).toBe("");
+    expect(container.querySelector(".fc.opens .end .open-label")?.textContent).toBe("Open on the right");
   });
-  it("a missing file keeps its name and says so, with nothing to open", () => {
+  it("is two buttons side by side, never one inside the other", () => {
+    const { container } = render(<DeliverableCard path="/w/kit.pdf" onOpen={() => {}} />);
+    const buttons = Array.from(container.querySelectorAll("button"));
+    expect(buttons.map((b) => b.className)).toEqual(["fc-open", "btn icon sm ghost fc-reveal"]);
+    expect(buttons.every((b) => b.parentElement === container.querySelector(".fc"))).toBe(true);
+    expect(container.querySelector("button button")).toBeNull();
+  });
+  it("reveals its file in the file manager, and does not open it", async () => {
+    // THE MUTANT: the reveal also opening the file. A press meant for the Finder would pull the pane over.
+    const reveal = vi.fn(async () => true);
+    (window as unknown as { realm: unknown }).realm = { files: { stat, reveal } };
+    const onOpen = vi.fn();
+    render(<DeliverableCard path="/w/kit.pdf" onOpen={onOpen} />);
+    const button = screen.getByRole("button", { name: "Reveal kit.pdf in Finder" });
+    expect(button.title).toBe("Reveal in Finder");
+    fireEvent.click(button);
+    expect(reveal).toHaveBeenCalledWith("/w/kit.pdf");
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+  it("opens the file's menu, Reveal in it, on a right-click and on the menu key", async () => {
+    const reveal = vi.fn(async () => true);
+    (window as unknown as { realm: unknown }).realm = { files: { stat, reveal } };
+    const { container } = render(<DeliverableCard path="/w/kit.pdf" onOpen={() => {}} />);
+    fireEvent.contextMenu(container.querySelector(".fc")!, { clientX: 10, clientY: 10 });
+    expect(screen.getByRole("menuitem", { name: "Open" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Copy path" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in Finder" }));
+    expect(reveal).toHaveBeenCalledWith("/w/kit.pdf");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    fireEvent.keyDown(screen.getByRole("button", { name: /Open kit.pdf/ }), { key: "F10", shiftKey: true });
+    expect(screen.getByRole("menuitem", { name: "Reveal in Finder" })).toBeTruthy();
+  });
+  it("a missing file keeps its name and says so, with nothing to open or reveal", () => {
+    // THE MUTANT: the open cue on a card with nothing behind it.
     const { container } = render(<DeliverableCard path="/w/p95.png" state="missing" onOpen={() => {}} />);
     expect(screen.queryByRole("button")).toBeNull();
+    expect(container.querySelector(".end, .open-label")).toBeNull();
     expect(screen.getByText("Moved or deleted")).toBeTruthy();
     expect(container.querySelector(".nm")?.textContent).toBe("p95.png");
   });
-  it("a file being written says Writing… and shows no size", () => {
-    const { container } = render(<DeliverableCard path="/w/t.mp4" size={9} state="writing" />);
+  it("a missing file's menu reveals and copies, and Reveal says nothing is there", async () => {
+    const reveal = vi.fn(async () => false);
+    (window as unknown as { realm: unknown }).realm = { files: { stat, reveal } };
+    const store = createAppStore(fakeApi());
+    const { container } = render(<StoreContext.Provider value={store}><DeliverableCard path="/w/p95.png" state="missing" onOpen={() => {}} /></StoreContext.Provider>);
+    fireEvent.contextMenu(container.querySelector(".fc")!, { clientX: 10, clientY: 10 });
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Reveal in Finder", "Copy path"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reveal in Finder" }));
+    await waitFor(() => expect(store.getState().toasts.at(-1)?.text).toBe("Nothing is at /w/p95.png. It may have been moved or deleted."));
+  });
+  it("a file being written says Writing… and shows no size, no cue and no reveal", () => {
+    const { container } = render(<DeliverableCard path="/w/t.mp4" size={9} state="writing" onOpen={() => {}} />);
     expect(container.textContent).toContain("Writing…");
     expect(container.textContent).not.toContain("9 B");
+    expect(container.querySelector(".end, .open-label, button")).toBeNull();
   });
   it("takes the open tint while its file is open", () => {
     const { container } = render(<DeliverableCard path="/w/t.mp4" open onOpen={() => {}} />);
@@ -113,6 +163,13 @@ describe("MadeInTurn", () => {
     render(<MadeInTurn deliverables={turn([f("/w/a.pdf", "pdf")])} onOpen={onOpen} />);
     fireEvent.click(screen.getByRole("button", { name: /Open a.pdf/ }));
     expect(onOpen).toHaveBeenCalledWith("/w/a.pdf");
+  });
+  it("gives a row's card the file's menu, without the reveal button its narrow tile has no room for", async () => {
+    onDisk.add("/w/a.pdf");
+    const { container } = render(<MadeInTurn deliverables={turn([f("/w/a.pdf", "pdf")])} onOpen={() => {}} />);
+    expect(container.querySelector(".fc-reveal")).toBeNull();
+    fireEvent.contextMenu(container.querySelector(".made-row .fc")!, { clientX: 10, clientY: 10 });
+    expect(screen.getByRole("menuitem", { name: "Reveal in Finder" })).toBeTruthy();
   });
   it("marks a card whose file has since gone", async () => {
     render(<MadeInTurn deliverables={turn([f("/w/gone.pdf", "pdf")])} onOpen={() => {}} />);

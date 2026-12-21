@@ -63,6 +63,8 @@ function setup(opts: {
   providers?: string[];
   /** The "Always allow" answers kept, as `credentialId@origin`. */
   fillAllows?: string[];
+  /** The panes that are incognito tabs. Omitted = no `incognito` dep. */
+  incognito?: string[];
 } = {}) {
   let emit: ((method: string, params: unknown) => void) | null = null;
   const calls: { method: string; params?: Record<string, unknown> }[] = [];
@@ -162,6 +164,7 @@ function setup(opts: {
     ...(opts.mounting ? { mounting: opts.mounting } : {}),
     ...(opts.typed ? { typed: opts.typed } : {}),
     ...(opts.health ? { health: opts.health } : {}),
+    ...(opts.incognito ? { incognito: (id: string) => opts.incognito!.includes(id) } : {}),
     endRenderer: async (id) => { ended.push(id); },
   });
   return { host, calls, liveViews, audit, minted, grants, touched, attached, ended, emitEvent: (method: string, params: unknown) => emit?.(method, params) };
@@ -1024,6 +1027,25 @@ const pickCalls = (calls: { method: string; params?: Record<string, unknown> }[]
 /** The page calling back through the binding: a non-empty payload is a pick, "" is Escape. */
 const emitPick = (emitEvent: (m: string, p: unknown) => void, payload = "1") =>
   emitEvent("Runtime.bindingCalled", { name: "__realmPickDone", payload });
+
+describe("BrowserAgentHost — an incognito tab", () => {
+  it("refuses every agent op on it, and reaches nothing in its page", async () => {
+    const { host, calls, attached } = setup({ incognito: ["b1"] });
+    for (const op of ["describe", "snapshot", "read", "screenshot", "act", "navigate"]) {
+      await expect(host.handleOp(op, { browserId: "b1", url: "https://allowed.example/", kind: "text", action: { kind: "click", ref: 1 } }), op)
+        .rejects.toThrow("That tab is incognito. Agents can't read or drive incognito tabs.");
+    }
+    expect(calls).toEqual([]);
+    expect(attached).toEqual([]);
+  });
+
+  it("still lets the person pick an element in it, which is not an agent op", async () => {
+    const { host, emitEvent } = setup({ responses: PICKED, incognito: ["b1"] });
+    const pending = host.pickElement("b1");
+    emitPick(emitEvent);
+    expect((await pending)?.selector).toBe("#submit");
+  });
+});
 
 describe("BrowserAgentHost — element picking", () => {
   it("resolves with the element the user clicked, named by AX and located by a url the page cannot author", async () => {

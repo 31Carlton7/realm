@@ -108,11 +108,77 @@ describe("browsers RPC", () => {
     const work = (await c.call("profiles.create", { name: "Work" })).result;
     const space = (await c.call("spaces.create", { profileId: work.id, name: "Versed" })).result;
     const { browserId } = (await c.call("browsers.create", { spaceId: space.id })).result;
-    expect((await c.call("browsers.profile", { browserId })).result).toEqual({ profileId: work.id, partition: `persist:browser-${work.id}`, spaceId: space.id });
+    expect((await c.call("browsers.profile", { browserId })).result).toEqual({ profileId: work.id, partition: `persist:browser-${work.id}`, spaceId: space.id, incognito: false });
     await c.call("spaces.update", { id: space.id, profileId: personal.id });
-    expect((await c.call("browsers.profile", { browserId })).result).toEqual({ profileId: personal.id, partition: "persist:browser", spaceId: space.id });
+    expect((await c.call("browsers.profile", { browserId })).result).toEqual({ profileId: personal.id, partition: "persist:browser", spaceId: space.id, incognito: false });
     expect((await c.call("browsers.profile", { browserId: "01ARZ3NDEKTSV4RRFFQ69G5FAV" })).error.code).toBe("NOT_FOUND");
     c.close();
+  });
+
+  describe("an incognito tab", () => {
+    const G = "data:image/x-icon;base64,AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQ";
+    async function setup() {
+      const app = await createApp({ home: tempDir("realm-home-"), port: 0 }); apps.push(app);
+      const c = await client(app.port);
+      const space = await makeSpace(c);
+      const normal = (await c.call("browsers.create", { spaceId: space.id, url: "https://normal.test/" })).result;
+      const secret = (await c.call("browsers.create", { spaceId: space.id, url: "https://x.test/a", incognito: true })).result;
+      const items = async () => (await c.call("items.list", { spaceId: space.id })).result as { id: string; title: string; favicon?: string }[];
+      const recent = async () => ((await c.call("browsers.recent", { spaceId: space.id })).result.pages as { url: string }[]).map((p) => p.url);
+      return { app, c, space, normal, secret, items, recent };
+    }
+
+    it("keeps no url: the row is blank and the url goes back to the caller only", async () => {
+      const { c, secret, normal } = await setup();
+      expect(secret.url).toBe("https://x.test/a");
+      expect((await c.call("browsers.get", { browserId: secret.browserId })).result).toMatchObject({ url: "", title: "Incognito", incognito: true });
+      expect((await c.call("browsers.get", { browserId: normal.browserId })).result).toMatchObject({ url: "https://normal.test/", incognito: false });
+      expect((await c.call("browsers.profile", { browserId: secret.browserId })).result.incognito).toBe(true);
+      c.close();
+    });
+
+    it("records no visit, renames no item and keeps no favicon, however its page changes", async () => {
+      const { c, secret, normal, items, recent } = await setup();
+      const changes = () => c.events.filter((e) => e.event === "items.changed").length;
+      const before = changes();
+      expect((await c.call("browsers.update", { browserId: secret.browserId, url: "https://x.test/b", title: "Secret page", favicon: G })).result).toEqual({ ok: true });
+      expect(await recent()).toEqual([]);
+      expect((await c.call("browsers.get", { browserId: secret.browserId })).result).toMatchObject({ url: "", title: "Incognito", favicon: "" });
+      const item = (await items()).find((i) => i.id === secret.itemId)!;
+      expect(item.title).toBe("Incognito");
+      expect(item.favicon).toBeUndefined();
+      expect(changes()).toBe(before);
+      // The normal tab beside it still writes its page back and counts its visit.
+      await c.call("browsers.update", { browserId: normal.browserId, url: "https://normal.test/next", title: "Next" });
+      expect(await recent()).toEqual(["https://normal.test/next"]);
+      c.close();
+    });
+
+    it("is swept, row and item, and the space is told; a normal tab stays", async () => {
+      const { c, space, secret, normal, items } = await setup();
+      const before = c.events.filter((e) => e.event === "items.changed" && e.payload.spaceId === space.id).length;
+      expect((await c.call("browsers.sweepIncognito", {})).result).toEqual({ removed: 1 });
+      expect((await c.call("browsers.get", { browserId: secret.browserId })).error.code).toBe("NOT_FOUND");
+      expect((await items()).map((i) => i.id)).toEqual([normal.itemId]);
+      expect((await c.call("browsers.get", { browserId: normal.browserId })).result.url).toBe("https://normal.test/");
+      expect(c.events.filter((e) => e.event === "items.changed" && e.payload.spaceId === space.id).length).toBe(before + 1);
+      expect((await c.call("browsers.sweepIncognito", {})).result).toEqual({ removed: 0 });
+      c.close();
+    });
+
+    it("survives a server restart: only main's launch sweep removes it", async () => {
+      const home = tempDir("realm-home-");
+      const app1 = await createApp({ home, port: 0 }); apps.push(app1);
+      const c1 = await client(app1.port);
+      const space = await makeSpace(c1);
+      const { browserId } = (await c1.call("browsers.create", { spaceId: space.id, incognito: true })).result;
+      c1.close();
+      await app1.close();
+      const app2 = await createApp({ home, port: 0 }); apps.push(app2);
+      const c2 = await client(app2.port);
+      expect((await c2.call("browsers.get", { browserId })).result.incognito).toBe(true);
+      c2.close();
+    });
   });
 
   describe("the page's favicon", () => {

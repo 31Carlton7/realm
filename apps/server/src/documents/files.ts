@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { chmod, readFile, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { DOCUMENT_MAX_BYTES } from "@realm/contracts";
+import { documentMaxBytes } from "@realm/contracts";
 import { RpcError } from "../store/rows";
 
 /**
@@ -75,8 +75,9 @@ export function textRefusal(bytes: Buffer): TextRefusal {
 export async function readDocument(abs: string, o: { refuseBinary?: boolean } = {}): Promise<ReadResult> {
   const st = await stat(abs);
   if (st.isDirectory()) throw new RpcError("BAD_PATH", `${abs} is a directory`);
-  if (st.size > DOCUMENT_MAX_BYTES) {
-    throw new RpcError("TOO_LARGE", `file is ${st.size} bytes; the document pane opens up to ${DOCUMENT_MAX_BYTES}`);
+  const max = documentMaxBytes(abs);
+  if (st.size > max) {
+    throw new RpcError("TOO_LARGE", `file is ${st.size} bytes; the document pane opens up to ${max}`);
   }
   if (!o.refuseBinary) return textOf(await readFile(abs, "utf8"));
   const bytes = await readFile(abs);

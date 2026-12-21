@@ -14,6 +14,7 @@ import { appTokenSha256, liveAppTokenFile, mintAppToken, sealAppToken, unsealApp
 import { callDaemon, daemonModeEnabled, ensureDaemon, followDaemon, probeDaemon, type DaemonEndpoint, type HandoffResult, type HandoffWhy } from "./daemon";
 import { SERVER_ENTRY_SUFFIX, STOP_WAIT_MS, realProcessOps, runsServer, stopServerProcess, stopStrayServers, waitForExit } from "./daemon-stop";
 import { ProfileDirectory, isBrowserPartition, type ProfileFacts } from "./profile-directory";
+import { IncognitoJars, isIncognitoPartition } from "./incognito-jars";
 import { decideHandoff, handoffCopy, type DaemonWork } from "./handoff-policy";
 import { bundleIdOf, DAEMON_HANDOFF_MODE_DEFAULT, DAEMON_HANDOFF_MODE_KEY, platformCapabilities, resolveHandoffMode, type DaemonState, type MethodResult } from "@realm/contracts";
 import { closeDaemonLog, daemonLogPath, launcherLog, openDaemonLog } from "./daemon-log";
@@ -224,14 +225,25 @@ function profileOfPane(browserId: string): string | null {
   return partition ? profileDirectory.byPartition(partition)?.id ?? null : null;
 }
 
+/** The in-memory jars incognito tabs share, one per profile (incognito-jars.ts). An incognito pane's
+ *  partition is no profile's, so `profileOfPane` answers null for it and every path that writes a
+ *  passkey, a password or a cookie into a profile finds no profile to write to. */
+const incognitoJars = new IncognitoJars((partition) => session.fromPartition(partition));
+const isIncognitoPane = (browserId: string): boolean => isIncognitoPartition(paneFor(browserId)?.partitionOf(browserId));
+/** The profile whose saved passwords an incognito pane's password menu offers, for reading only. */
+const incognitoOwnerOf = (browserId: string): string | null => {
+  const partition = paneFor(browserId)?.partitionOf(browserId);
+  return isIncognitoPartition(partition) ? incognitoJars.ownerOf(partition) : null;
+};
+
 /** Whose browser this is, asked of the server (`browsers.profile`). Null for a pane, space or profile
  *  that is gone — such a pane gets no view rather than a guess at whose cookies to give it. */
-async function browserOwner(browserId: string): Promise<{ profileId: string; partition: string; spaceId: string | null } | null> {
+async function browserOwner(browserId: string): Promise<{ profileId: string; partition: string; spaceId: string | null; incognito: boolean } | null> {
   try {
-    const r = (await askServer("browsers.profile", { browserId })) as { profileId?: unknown; partition?: unknown; spaceId?: unknown } | null;
+    const r = (await askServer("browsers.profile", { browserId })) as { profileId?: unknown; partition?: unknown; spaceId?: unknown; incognito?: unknown } | null;
     // A server from before `spaceId` was answered leaves the space unknown: the view is made where asked.
     return typeof r?.profileId === "string" && isBrowserPartition(r.partition)
-      ? { profileId: r.profileId, partition: r.partition, spaceId: typeof r.spaceId === "string" ? r.spaceId : null } : null;
+      ? { profileId: r.profileId, partition: r.partition, spaceId: typeof r.spaceId === "string" ? r.spaceId : null, incognito: r.incognito === true } : null;
   } catch { return null; }
 }
 
@@ -1129,8 +1141,9 @@ const sendPasswordEvent = (browserId: string, message: unknown) => {
 };
 const autofill = new PasswordAutofill({
   pageUrl: (paneId) => paneFor(paneId)?.pageState(paneId)?.url ?? null,
+  // An incognito pane is offered its profile's saved passwords too, and nothing below saves one.
   credentialsFor: async (paneId, origin) => {
-    const profileId = profileOfPane(paneId);
+    const profileId = profileOfPane(paneId) ?? incognitoOwnerOf(paneId);
     const store = secrets();
     if (!profileId || !store) return [];
     await store.refreshKeychain();
@@ -1147,7 +1160,7 @@ const autofill = new PasswordAutofill({
     });
   },
   withValue: async (paneId, id, use) => {
-    const profileId = profileOfPane(paneId);
+    const profileId = profileOfPane(paneId) ?? incognitoOwnerOf(paneId);
     return (profileId ? await secrets()?.withCredentialValue(profileId, id, use, { spaceId: null }, { gesture: true }) : null) ?? { ok: false, refused: "no_credential" };
   },
   saveOfferFor: (paneId, origin, username, value) => {
@@ -1217,6 +1230,7 @@ const agentHost = new BrowserAgentHost({
   },
   identityProvider: (origin) => isIdentityProvider(origin, liveIdentityProviders),
   profileOf: (id) => profileOfPane(id),
+  incognito: isIncognitoPane,
   downloads: downloadGovernor,
   // The `upload` op's drop route, and nothing else. The path is already resolved, symlink-checked,
   // confined and user-approved by the time it reaches here — realm-server did all of that before
@@ -1285,14 +1299,19 @@ ipcMain.handle("browser:create", async (e, id: string, url: string, allowlist: s
   // A view composites into ONE window. The same browser asked for in another window — its profile
   // moved windows — is closed where it was before it opens here.
   for (const other of windowPanes.values()) if (other.pane !== pane) other.pane.host.destroy(browserId);
-  governBrowserDownloads(owner.partition, downloadPolicy);
-  pane.host.create(browserId, url, allowlist, owner.partition);
+  const partition = incognitoJars.viewPartition(browserId, owner);
+  governBrowserDownloads(partition, downloadPolicy);
+  pane.host.create(browserId, url, allowlist, partition);
   paneWindows.made(browserId);
 });
 /* The renderer made the browser for a page's new tab (`links:open-tab`): its view hosts the page made for it. */
 ipcMain.on("links:claim-tab", (e, page: string, browserId: string) => { senderPane(e.sender)?.host.claimTab(String(page), String(browserId)); });
-/* The browser was closed or deleted: no window keeps a view of it. */
-ipcMain.handle("browser:destroy", (_e, id: string) => { for (const { pane } of windowPanes.values()) pane.host.destroy(String(id)); });
+/* The browser was closed or deleted: no window keeps a view of it. The last incognito tab of a profile
+   takes its jar's cookies and cache with it. */
+ipcMain.handle("browser:destroy", async (_e, id: string) => {
+  for (const { pane } of windowPanes.values()) pane.host.destroy(String(id));
+  await incognitoJars.closed(String(id));
+});
 // The pane went away without the browser being closed — a space or pane-group switch. The view
 // keeps running, hidden, until the pane comes back or the off-screen budget evicts it.
 ipcMain.handle("browser:retain", (e, id: string) => { const pane = senderPane(e.sender); pane?.host.retain(String(id)); pane?.devtools.hide(String(id)); });
@@ -1371,6 +1390,7 @@ ipcMain.handle("browser:menu-state", (e, id: string): BrowserMenuState => {
   const browserHost = paneFor(browserId, e.sender)?.host;
   const zoom = browserHost?.zoom(browserId, null) ?? 1;
   const own = profileOfPane(browserId);
+  const incognito = isIncognitoPartition(paneFor(browserId, e.sender)?.partitionOf(browserId));
   return {
     zoom,
     canZoomIn: nextZoomFactor(zoom, "in") > zoom,
@@ -1381,6 +1401,7 @@ ipcMain.handle("browser:menu-state", (e, id: string): BrowserMenuState => {
     saved: savedDownloads.list(browserId),
     // Every profile but the pane's own; none while main does not know whose pane this is.
     shareTargets: own ? profileDirectory.known().filter((p) => p.id !== own).map((p) => ({ id: p.id, name: p.name })) : [],
+    incognito,
   };
 });
 ipcMain.handle("browser:go-to-index", (e, id: string, index: unknown) => {
@@ -1476,7 +1497,8 @@ ipcMain.handle("browser:share-signin", async (e, id: unknown, toProfileId: unkno
   const from = pane?.partitionOf(browserId) ?? null;
   const pageUrl = pane?.pageState(browserId)?.url ?? "";
   const target = await profileDirectory.resolve(profileArg(toProfileId));
-  if (!from) return { ok: false, error: "This browser pane is not open." };
+  // An incognito pane's cookies go into no jar that is kept.
+  if (!from || isIncognitoPartition(from)) return { ok: false, error: "This browser pane is not open." };
   if (!target) return { ok: false, error: "That profile no longer exists." };
   if (target.browserPartition === from) return { ok: false, error: `This pane is already ${target.name}'s.` };
   const shared = await shareSiteCookies(from, target.browserPartition, pageUrl).catch(() => null);
@@ -3001,6 +3023,9 @@ app.whenReady().then(async () => {
     // Before the first window, so its first browser panes and the sign-ins page find every profile —
     // and so sign-ins saved before profiles had their own are handed to their profile at launch.
     await profileDirectory.refresh();
+    // Before any window restores its layout: an incognito tab never comes back. An older server has
+    // no such method and no incognito tabs either.
+    await askServer("browsers.sweepIncognito", {}).catch(() => {});
     // A store that cannot be read this moment is left as it is, and read again on its next use.
     try { secrets()?.adoptUnownedRows(); } catch (e) { console.error("[secrets]", e instanceof Error ? e.message : e); }
     // Media streaming opens only once home is known: `media:poster` writes QuickLook scratch under it.
@@ -3106,10 +3131,12 @@ app.whenReady().then(async () => {
         if (windows.size === 0) return Promise.reject(new Error("Realm's window is closed — open it from the menu bar, then try again"));
         // A phone watching a pane: the views of every window, and a picture of one with its secret
         // fields covered (phone-frame.ts). Neither loads a page or attaches to one.
-        if (op === "phoneViews") return Promise.resolve({ browserIds: [...windowPanes.values()].flatMap(({ pane }) => pane.phoneViews()) });
+        // An incognito tab's page never leaves the Mac.
+        const phoneViewsOf = (pane: BrowserPane) => pane.phoneViews().filter((id) => !isIncognitoPartition(pane.partitionOf(id)));
+        if (op === "phoneViews") return Promise.resolve({ browserIds: [...windowPanes.values()].flatMap(({ pane }) => phoneViewsOf(pane)) });
         if (op === "phoneFrame") {
           const { browserId, maxSide, quality } = params as { browserId: string; maxSide: number; quality: number };
-          const pane = [...windowPanes.values()].find((w) => w.pane.phoneViews().includes(browserId))?.pane;
+          const pane = [...windowPanes.values()].find((w) => phoneViewsOf(w.pane).includes(browserId))?.pane;
           return pane ? pane.phoneFrame(browserId, { maxSide, quality }) : Promise.resolve({ data: null, width: 0, height: 0 });
         }
         return agentHost.handleOp(op, params, deadline);
@@ -3466,6 +3493,8 @@ let serverStoppedForQuit = false;
 app.on("before-quit", (e) => {
   // Every window is about to close, and every one of them comes back.
   closingAll = true;
+  // Every incognito tab's cookies and cache go now, whether the app quits or stays resident.
+  void incognitoJars.clearAll();
   // `quitAndInstall` calls `app.quit()` once its windows are closed, so an update restart arrives here
   // too, after `before-quit-for-update` — and must not go on to stop the daemon.
   const step = beforeQuitStep({ quittingForReal, detachOnQuit });
