@@ -67,6 +67,11 @@ describe("PrChecks", () => {
     expect(timeOf("lint")).toBe("46s");
   });
 
+  it("gives a skipped check no time, since it never ran", () => {
+    render(<PrChecks now={T0} onLog={() => {}} checks={[skipped("docs")]} />);
+    expect(timeOf("docs")).toBe("");
+  });
+
   it("marks a required check with the quiet word, and only that one", () => {
     render(<PrChecks now={T0} onLog={() => {}} checks={[check("build", { required: true, workflow: "CI" }), check("lint")]} />);
     const build = screen.getByText("build").closest("li")!;

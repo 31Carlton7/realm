@@ -18,9 +18,11 @@ export function orderChecks(checks: readonly PrCheck[]): PrCheck[] {
   return checks.map((c, i) => ({ c, i, r: rank(c) })).sort((a, b) => a.r - b.r || a.i - b.i).map(({ c }) => c);
 }
 
-/** A check's time: how long it has run, how long it took, or that it waits its turn. */
+/** A check's time: how long it has run, how long it took, or that it waits its turn. A skipped
+ *  check never ran, so it has none. */
 export function checkTime(c: PrCheck, now: number): string {
   if (c.phase === "queued") return "Queued";
+  if (c.state === "skipped" || c.state === "neutral") return "";
   if (c.startedAt === null) return "";
   if (c.phase === "running") return formatDuration(Math.max(0, now - c.startedAt));
   return c.completedAt === null ? "" : formatDuration(Math.max(0, c.completedAt - c.startedAt));
@@ -62,11 +64,11 @@ function CheckRow({ c, now, onLog }: { c: PrCheck; now: number; onLog: (url: str
   const r = rank(c);
   const mark = MARKS[r]!;
   return (
-    <li className="cr-check" data-rank={r}>
+    <li className="cr-check" data-rank={r} data-tip="clipped">
       <span className="cr-check-mark" role="img" aria-label={mark.word}>
         {mark.icon ? <Icon name={mark.icon} size={14} /> : <Spinner size={14} />}
       </span>
-      <span className="cr-check-name" title={c.workflow ? `${c.name} · ${c.workflow}` : c.name}>
+      <span className="cr-check-name" data-tip-text>
         {c.name}{c.workflow && <span className="cr-check-workflow"> · {c.workflow}</span>}
       </span>
       {c.required && <span className="cr-check-required">Required</span>}
