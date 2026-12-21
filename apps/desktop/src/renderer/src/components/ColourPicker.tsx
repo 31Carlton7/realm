@@ -93,6 +93,8 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
     anchorRef: anchor, returnFocusRef: anchor, exit: true, align: "right",
     onClose: () => { finish(); onClose(); },
   });
+  const leaving = useRef(false);
+  leaving.current = popover.closing;
   /** The picker's last word, once, however it goes: the popover closing (a click away, Escape) or the
    *  dot pressed again, which unmounts it without a close. Escape puts back what it opened on; any
    *  other way out saves what it shows, a pending run of keys or a hex typed and not yet entered. */
@@ -108,7 +110,17 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
      this one is added first (synchronously, where the hook defers its own) to see the key before it
      goes: the close that follows is a cancel, not a keep. */
   useLayoutEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") escaped.current = true; };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || finished.current || leaving.current) return;
+      // Only an Escape meant for this picker: from inside it, or from nowhere in particular. One that
+      // closes another popover opened from the row is that popover's.
+      const t = e.target as Node | null;
+      const ours = !!t && (popover.ref.current?.contains(t) || t === document.body);
+      if (!ours) return;
+      escaped.current = true;
+      // A run of keys still waiting would otherwise be saved during the exit's fade, then undone.
+      if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
@@ -119,7 +131,11 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
     if (value !== saved.current && value !== hsvToHex(hsvRef.current)) { saved.current = value; original.current = value; setHsv(hexToHsv(value)); }
   }, [value]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only; finish reads refs
-  useEffect(() => () => finish(), []);
+  useEffect(() => {
+    // StrictMode rehearses a mount by running this cleanup once; the real unmount must still finish.
+    finished.current = false;
+    return () => finish();
+  }, []);
 
   /* The field takes the keyboard once the surface is placed: it renders hidden until measured, and a
      hidden element cannot be focused. */
