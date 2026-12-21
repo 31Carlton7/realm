@@ -13,18 +13,56 @@ export const INLINE_DOLLAR = /^\$(?![\s$])((?:\\[\s\S]|[^$\\])+?)(?<![\s\\])\$(?
 export const INLINE_PAREN = /^\\\(([\s\S]+?)\\\)/;
 export const BLOCK_DOLLAR = /^\$\$((?:[^$]|\$(?!\$))+?)\$\$(?:\n+|$)/;
 export const BLOCK_BRACKET = /^\\\[([\s\S]+?)\\\](?:\n+|$)/;
+/** A display environment written with no delimiters round it, closed by its own name. */
+export const BLOCK_ENVIRONMENT = /^ {0,3}(\\begin\{(align|equation|gather|multline)(\*?)\}[\s\S]*?\\end\{\2\3\})[ \t]*(?:\n+|$)/;
+/** GitHub's display-math fence. ```latex and ```tex stay code: they are a document's source. */
+export const MATH_FENCE = /^ {0,3}(`{3,}|~{3,})math[ \t]*\n([\s\S]*?)\n {0,3}\1[ \t]*(?:\n+|$)/;
+/** `$$…$$` and `\[…\]` inside a sentence, or opening a line with text after it: still display math.
+ *  The `$$` pair closes on its own line and takes the `$…$` guards, so the shell's `$$` (its process
+ *  id) in "kill $$ or wait $$" is left alone. */
+export const INLINE_DISPLAY_DOLLAR = /^\$\$(?!\s)((?:[^$\n]|\$(?!\$))+?)(?<!\s)\$\$(?!\d)/;
+export const INLINE_DISPLAY_BRACKET = /^\\\[([\s\S]+?)\\\]/;
+/** In a sentence `\[1\]` and `\[sic\]` are escaped brackets, so `\[…\]` there is math only when its
+ *  body reads as TeX: a command, a sub- or superscript, an equals sign or a brace. */
+export const TEX_SIGNAL = /\\[A-Za-z]|[\^_={}]/;
+
+/** KaTeX has no `multline`; `gather` sets the same lines, each centred. */
+export const environmentTex = (source: string): string => source.replace(/\{multline(\*?)\}/g, "{gather$1}");
+
+/** A formula as the tokenizers found it: what KaTeX reads, and the text it was written as. */
+export interface MathMatch { raw: string; tex: string; source: string; display: boolean }
+
+export function matchBlockMath(src: string): MathMatch | undefined {
+  const delimited = BLOCK_DOLLAR.exec(src) ?? BLOCK_BRACKET.exec(src);
+  if (delimited) return { raw: delimited[0], tex: delimited[1]!.trim(), source: delimited[0].trim(), display: true };
+  const env = BLOCK_ENVIRONMENT.exec(src);
+  if (env) return { raw: env[0], tex: environmentTex(env[1]!), source: env[1]!, display: true };
+  const fence = MATH_FENCE.exec(src);
+  if (fence) return { raw: fence[0], tex: fence[2]!.trim(), source: fence[0].trim(), display: true };
+  return undefined;
+}
+
+export function matchInlineMath(src: string): MathMatch | undefined {
+  const display = INLINE_DISPLAY_DOLLAR.exec(src) ?? INLINE_DISPLAY_BRACKET.exec(src);
+  if (display && (display[0].startsWith("$") || TEX_SIGNAL.test(display[1]!))) {
+    return { raw: display[0], tex: display[1]!.trim(), source: display[0], display: true };
+  }
+  const m = INLINE_DOLLAR.exec(src) ?? INLINE_PAREN.exec(src);
+  return m ? { raw: m[0], tex: m[1]!.trim(), source: m[0], display: false } : undefined;
+}
 
 const blockMath: TokenizerExtension = {
   name: "blockMath",
   level: "block",
+  // Where a paragraph stops for a formula: only at the start of a line, so a `$$` or `\[` inside a
+  // sentence stays in its paragraph for the inline tokenizer.
   start: (src: string) => {
-    const m = /\$\$|\\\[/.exec(src);
-    return m ? m.index : undefined;
+    const m = /\n {0,3}(?:\$\$|\\\[|\\begin\{(?:align|equation|gather|multline)\*?\})/.exec(src);
+    return m ? m.index + 1 : undefined;
   },
   tokenizer(src: string) {
-    const m = BLOCK_DOLLAR.exec(src) ?? BLOCK_BRACKET.exec(src);
-    if (!m) return undefined;
-    return { type: "blockMath", raw: m[0], text: m[1]!.trim() };
+    const m = matchBlockMath(src);
+    return m && { type: "blockMath", ...m, text: m.tex };
   },
 };
 
@@ -32,23 +70,26 @@ const inlineMath: TokenizerExtension = {
   name: "inlineMath",
   level: "inline",
   start: (src: string) => {
-    const m = /\$(?![\s$])|\\\(/.exec(src);
+    const m = /\$|\\[([]/.exec(src);
     return m ? m.index : undefined;
   },
   tokenizer(src: string) {
-    const m = INLINE_DOLLAR.exec(src) ?? INLINE_PAREN.exec(src);
-    if (!m) return undefined;
-    return { type: "inlineMath", raw: m[0], text: m[1]!.trim() };
+    const m = matchInlineMath(src);
+    return m && { type: "inlineMath", ...m, text: m.tex };
   },
 };
 
+/** Draws one formula: its TeX, whether it is set as display, and the text it was written as. */
+export type DrawMath = (tex: string, display: boolean, source: string) => string;
+
 /** The two tokenizers, each drawing its formula with `render`: the transcript's KaTeX once loaded, or
  *  main's KaTeX for a PDF. */
-export function mathSyntax(render: (tex: string, display: boolean) => string): MarkedExtension {
+export function mathSyntax(render: DrawMath): MarkedExtension {
+  const draw = (token: Tokens.Generic) => render(String(token["tex"]), Boolean(token["display"]), String(token["source"]));
   return {
     extensions: [
-      { ...blockMath, renderer: (token: Tokens.Generic) => render(String(token["text"]), true) },
-      { ...inlineMath, renderer: (token: Tokens.Generic) => render(String(token["text"]), false) },
+      { ...blockMath, renderer: draw },
+      { ...inlineMath, renderer: draw },
     ],
   };
 }

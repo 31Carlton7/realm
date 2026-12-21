@@ -19,7 +19,7 @@ export type StreamCheckpoint = {
   readonly key: unknown;
 };
 
-const DOCUMENT_WIDE = /\[\^|^ {0,3}\[(?:\\[\s\S]|[^[\]\\])+\]:|^ {0,3}(?:\$\$|\\\[)|^ {0,3}<[A-Za-z!?/]|\r/m;
+const DOCUMENT_WIDE = /\[\^|^ {0,3}\[(?:\\[\s\S]|[^[\]\\])+\]:|^ {0,3}(?:\$\$|\\\[|\\begin\{)|^ {0,3}<[A-Za-z!?/]|\r/m;
 // After a blank line these still belong to the block before it: indented content, another item of
 // the same list, or a setext underline. A number with nothing after it yet may still become the next
 // item of an ordered list.
