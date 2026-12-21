@@ -2,7 +2,7 @@ import { WebContentsView, app, nativeImage, screen, session, type BrowserWindow,
 import { FAVICON_MAX_BYTES, type BrowserLoadError, type PaneHealth } from "@realm/contracts";
 import {
   BrowserPaneHost, FAVICON_FETCH_MS, PageLoad, UserActivation, browserUserAgent, createFaviconResolver, hostedTab, isCloseShortcut, isFindShortcut, normalizeAddress, popupBounds, popupTitle, readCapped,
-  sendAsAgent, shownPage, windowOpenAction, type FaviconFetch, type HiddenViews, type KeepReason, type PageProcess, type ViewFactory,
+  sendAsAgent, shownPage, windowOpenAction, LinkStatus, linkBubbleMaxWidth, linkBubbleRect, linkSkinFrom, type FaviconFetch, type LinkBubbleSurface, type LinkSkin, type HiddenViews, type KeepReason, type PageProcess, type ViewFactory, type ViewRect,
 } from "./browser-host";
 import { attachTextContextMenu } from "./text-context-menu";
 import { DevToolsDock, isDevToolsShortcut, type DevToolsSurface } from "./devtools-dock";
@@ -110,6 +110,7 @@ export function electronViewFactory(
   installPasskeysFor?: PasskeyInstaller,
   typedInto?: (wc: WebContents) => boolean,
   devtools?: { inspect(id: string, x: number, y: number): void; toggle(id: string): void },
+  links?: LinkStatus<WebContents>,
 ): ViewFactory {
   return (id, hooks, partition, opened) => {
     applyBrowserUserAgent(partition);
@@ -186,6 +187,16 @@ export function electronViewFactory(
     const activation = new UserActivation();
     activations.set(wc, activation);
     wc.on("input-event", (_e, input) => activation.note(input.type, Date.now()));
+    /* The link bubble (`LinkStatus`): the link under the pointer or the keyboard, and where the pointer
+       is, so the bubble keeps out of its way. A page the pointer leaves names no link. */
+    if (links) {
+      wc.on("update-target-url", (_e, url) => links.target(wc, url, view.getBounds()));
+      wc.on("input-event", (_e, input) => {
+        if (input.type === "mouseMove") { const { x, y } = input as Electron.MouseInputEvent; links.pointerAt(wc, x, y); }
+        else if (input.type === "mouseLeave") links.target(wc, "", view.getBounds());
+      });
+      wc.on("did-start-navigation", (details) => { if (details.isMainFrame && !details.isSameDocument) links.clear(wc); });
+    }
     wc.on("did-navigate", () => activation.forget());
     const arrival = new ArrivalChain();
     arrivals.set(wc, arrival);
@@ -342,8 +353,8 @@ export function electronViewFactory(
     };
 
     return {
-      setBounds: (r) => view.setBounds(r),
-      setVisible: (v) => view.setVisible(v),
+      setBounds: (r) => { view.setBounds(r); links?.moved(wc, r); },
+      setVisible: (v) => { view.setVisible(v); if (!v) links?.clear(wc); },
       focus: () => { if (!wc.isDestroyed()) wc.focus(); },
       loadURL,
       goBack: () => wc.navigationHistory.goBack(),
@@ -407,6 +418,7 @@ export function electronViewFactory(
       setBackgroundThrottling: (throttled) => { if (!wc.isDestroyed()) wc.setBackgroundThrottling(throttled); },
       getOSProcessId: () => (wc.isDestroyed() ? null : wc.getOSProcessId()),
       destroy: () => {
+        links?.clear(wc);
         for (const popup of popups) if (!popup.isDestroyed()) popup.destroy();
         onView?.(id, null, view);
         // On window close, Electron tears the child views down WITH the window before our "closed"
@@ -418,6 +430,134 @@ export function electronViewFactory(
         wc.close();
       },
     };
+  };
+}
+
+/**
+ * The link bubble's document: one chip, the site and the rest of the address in it, the rest giving
+ * way first. Its look arrives as a skin (`skin`), its words with the width they may take (`say`, which
+ * answers the size they came to), and it fades in and out (`fade`). It never takes the keyboard.
+ */
+const LINK_BUBBLE_DOC = `<!doctype html><html><head><meta charset="utf-8"><style>
+html, body { margin: 0; background: transparent; overflow: hidden; cursor: default; user-select: none; }
+#b { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; width: max-content; white-space: nowrap; opacity: 0; }
+#b[data-open] { opacity: 1; }
+#b span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#h { flex: 0 0 auto; max-width: 100%; } #t { flex: 0 1 auto; }
+</style></head><body><div id="b"><span id="h"></span><span id="t"></span></div><script>
+const b = document.getElementById("b"), h = document.getElementById("h"), t = document.getElementById("t");
+let fadeIn = "", fadeOut = "";
+window.skin = (s) => { for (const [k, v] of Object.entries(s.style)) b.style.setProperty(k, v); fadeIn = s.fadeIn; fadeOut = s.fadeOut; };
+window.say = (head, tail, max) => {
+  h.textContent = head; t.textContent = tail; b.style.maxWidth = max + "px";
+  const r = b.getBoundingClientRect();
+  return [Math.ceil(r.width), Math.ceil(r.height)];
+};
+// The style is flushed before the change rather than waiting a frame: a view just shown again may
+// not be given one for a while, and a fade waiting on it left the bubble on screen at nothing.
+window.fade = (on) => {
+  b.style.transition = on ? fadeIn : fadeOut;
+  void b.offsetWidth;
+  b.toggleAttribute("data-open", on);
+};
+</script></body></html>`;
+
+/**
+ * Hovering a link shows its address in a small bubble at the page's bottom-left, as Chrome's status
+ * bubble does (`LinkStatus` decides when and where). The page's view composites above all of the
+ * window's DOM, so the bubble cannot be drawn there; it is a small view of Realm's own over the page
+ * view, transparent round the chip and sized to it, made the first time a link is pointed at and kept
+ * for the window. Measured on Electron 45: its renderer's footprint is about 17 MB. Unlike a mark
+ * injected into the page, nothing the page runs can see it, restyle it or take it down.
+ *
+ * It takes the pointer over its own few points, so it gives them back: the bubble moves to the right
+ * corner when the pointer comes near (`linkSide`), and whatever reaches it anyway — a move, a press,
+ * a scroll — is handed to the page at the same spot, so a click under it still lands.
+ */
+function linkBubble(win: BrowserWindow): { status: LinkStatus<WebContents>; setSkin(skin: LinkSkin | null): void } {
+  let view: WebContentsView | null = null;
+  let loaded: Promise<unknown> = Promise.resolve();
+  let skin: LinkSkin | null = null;
+  /** The page the bubble last showed for, and its view's box. */
+  let current: { page: WebContents; box: ViewRect } | null = null;
+  let open = false;
+  /** Each show and hide takes a number; a measure that comes back after a newer one is dropped. */
+  let turn = 0;
+  let hideTimer: ReturnType<typeof setTimeout> | null = null;
+  /* Out of the way, the view keeps its place on screen at no size rather than being hidden: shown
+     again, a hidden view could go a second without a frame, and its fade with it (measured on
+     Electron 45). At no size it takes no clicks. */
+  const parked = { x: 0, y: 0, width: 0, height: 0 };
+  const run = (code: string) => { if (view && !view.webContents.isDestroyed()) void view.webContents.executeJavaScript(code).catch(() => null); };
+  const make = (): WebContentsView => {
+    const v = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+    v.setBackgroundColor("#00000000");
+    v.setBounds(parked);
+    win.contentView.addChildView(v);
+    v.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    v.webContents.on("will-navigate", (e) => e.preventDefault());
+    v.webContents.on("input-event", (_e, input) => {
+      if (!("x" in input) || !current || current.page.isDestroyed()) return;
+      const mouse = input as Electron.MouseInputEvent;
+      const at = v.getBounds();
+      const x = mouse.x + at.x - current.box.x, y = mouse.y + at.y - current.box.y;
+      status.pointerAt(current.page, x, y);
+      if (mouse.type === "mouseEnter" || mouse.type === "mouseLeave") return;
+      current.page.sendInputEvent({ ...mouse, x, y });
+      if (mouse.type === "mouseDown" && !current.page.isFocused()) current.page.focus();
+    });
+    v.webContents.on("focus", () => { if (current && !current.page.isDestroyed()) current.page.focus(); });
+    loaded = v.webContents.loadURL(`data:text/html;base64,${Buffer.from(LINK_BUBBLE_DOC).toString("base64")}`)
+      .then(() => { if (skin) run(`skin(${JSON.stringify(skin)})`); })
+      .catch(() => null);
+    return v;
+  };
+  const surface: LinkBubbleSurface<WebContents> = {
+    show: ({ page, text, box, side }) => {
+      if (!skin || win.isDestroyed()) return;
+      const n = ++turn;
+      current = { page, box };
+      if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+      const v = view ??= make();
+      const max = linkBubbleMaxWidth(box.width, skin.inset);
+      void loaded.then(async () => {
+        if (v.webContents.isDestroyed()) return;
+        const size = await v.webContents.executeJavaScript(`say(${JSON.stringify(text.head)}, ${JSON.stringify(text.tail)}, ${max})`).catch(() => null) as unknown;
+        if (n !== turn || !skin || win.isDestroyed() || !Array.isArray(size)) return;
+        const measured = { width: Number(size[0]) || 0, height: Number(size[1]) || 0 };
+        v.setBounds(linkBubbleRect(box, side, measured, skin.inset));
+        if (!open) {
+          open = true;
+          // Above every page view, which are added as their panes are made.
+          win.contentView.addChildView(v);
+          run("fade(true)");
+        }
+        status.measured(page, measured);
+      });
+    },
+    hide: () => {
+      turn++;
+      current = null;
+      if (!open || !view) return;
+      open = false;
+      run("fade(false)");
+      const v = view;
+      hideTimer = setTimeout(() => { hideTimer = null; if (!open && !v.webContents.isDestroyed()) v.setBounds(parked); }, skin?.fadeOutMs ?? 0);
+    },
+  };
+  const status = new LinkStatus<WebContents>(surface, () => skin?.inset ?? 0);
+  win.on("closed", () => {
+    if (hideTimer) clearTimeout(hideTimer);
+    if (view && !view.webContents.isDestroyed()) view.webContents.close();
+    view = null;
+  });
+  return {
+    status,
+    setSkin: (next) => {
+      if (!next) return;
+      skin = next;
+      run(`skin(${JSON.stringify(skin)})`);
+    },
   };
 }
 
@@ -476,9 +616,12 @@ export type BrowserPane = {
   markTyped(id: string): void;
   /** Whether any of the window's pages is playing sound. */
   audible(): boolean;
+  /** The link bubble's look, from the renderer (`linkSkinFrom` checks it). */
+  linkSkin(value: unknown): void;
 };
 
 export function createBrowserPane(win: BrowserWindow, installPasskeysFor?: PasskeyInstaller, o: { pool?: HiddenViews } = {}): BrowserPane {
+  const bubble = linkBubble(win);
   const views = new Map<string, WebContents>();
   const typedSince = new TypedSince<WebContents>();
   const viewBoxes = new Map<string, WebContentsView>();
@@ -540,7 +683,7 @@ export function createBrowserPane(win: BrowserWindow, installPasskeysFor?: Passk
     }, installPasskeysFor, (wc) => typedSince.typedInto(wc), {
       inspect: (id, x, y) => devtools.open(id, { x, y }),
       toggle: (id) => devtools.toggle(id),
-    }),
+    }, bubble.status),
     sendState: (s) => send("realm:browser-state", s),
     scaleFactor: () => screen.getDisplayMatching(win.getBounds()).scaleFactor,
     sendFound: ({ id, ...result }) => send("realm:browser-found", { browserId: id, ...result }),
@@ -604,6 +747,7 @@ export function createBrowserPane(win: BrowserWindow, installPasskeysFor?: Passk
     },
     markTyped: (id) => typedSince.mark(id),
     audible: () => [...views.values()].some((wc) => !wc.isDestroyed() && wc.isCurrentlyAudible()),
+    linkSkin: (value) => bubble.setSkin(linkSkinFrom(value)),
     viewProcesses: () => host.processes(),
     capture: async (id) => {
       host.live(id);

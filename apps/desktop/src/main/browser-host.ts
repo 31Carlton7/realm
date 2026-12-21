@@ -3,6 +3,7 @@
  * import, so the guards and lifecycle are unit-testable. The Electron calls (WebContentsView,
  * webContents events) live behind `ViewFactory`, implemented in browser-pane.ts.
  */
+import { domainToUnicode } from "node:url";
 import { ERR_ABORTED, FAVICON_MAX_BYTES, type BrowserLoadError } from "@realm/contracts";
 import type { CdpSend } from "./browser-agent";
 import { THROTTLE_AFTER_MS, ThrottlingHolds, type ThrottleHold } from "./throttling-holds";
@@ -1602,4 +1603,204 @@ export class BrowserPaneHost {
       audible: v.handle.isAudible(), muted: v.handle.isAudioMuted(),
     });
   }
+}
+
+/**
+ * What the link bubble says for a hovered link, as Chrome's status bubble says it: the site, then the
+ * rest of the address, which is what gives way when the bubble runs out of width. http and https drop
+ * their scheme; the host is shown in its own script where that cannot pass for another site, and the
+ * path percent-decoded where that is only easier to read. Null for a link with nothing to say: none,
+ * and a `javascript:` link, whose source is no address. Any other scheme is said whole (`mailto:`
+ * names the address it writes to), and a `data:` link only up to its data.
+ */
+export type LinkText = { head: string; tail: string };
+
+/** However long a link's address, no more than this crosses to the bubble: it elides at its width. */
+const LINK_TEXT_MAX = 2048;
+
+export function linkText(url: string): LinkText | null {
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  if (u.protocol === "javascript:") return null;
+  if (u.protocol === "data:") {
+    const comma = url.indexOf(",");
+    return { head: (comma === -1 ? url : url.slice(0, comma)).slice(0, 64), tail: "" };
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return { head: readable(url.slice(0, LINK_TEXT_MAX)), tail: "" };
+  const host = u.hostname.split(".").map(readableLabel).join(".") + (u.port ? `:${u.port}` : "");
+  const rest = `${u.pathname}${u.search}${u.hash}`;
+  return { head: host, tail: rest === "/" ? "" : readable(rest.slice(0, LINK_TEXT_MAX)) };
+}
+
+/** Percent-decoded, unless that would show a character that hides or reorders what is around it. */
+function readable(text: string): string {
+  let decoded: string;
+  try { decoded = decodeURI(text); } catch { return text; }
+  return /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(decoded) ? text : decoded;
+}
+
+/** The scripts whose letters pass for Latin ones: a label written in one is left as punycode. */
+const LOOKALIKE_SCRIPTS = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Cherokee}]/u;
+
+/** A punycode label in its own script, unless it mixes Latin letters with others or is written in
+ *  a script that passes for Latin: those stay punycode, as Chrome keeps them. */
+function readableLabel(label: string): string {
+  if (!label.startsWith("xn--")) return label;
+  const shown = domainToUnicode(label);
+  if (!shown || LOOKALIKE_SCRIPTS.test(shown)) return label;
+  const letters = [...shown].filter((ch) => /\p{L}/u.test(ch));
+  const latin = letters.filter((ch) => /\p{Script=Latin}/u.test(ch)).length;
+  return latin === 0 || latin === letters.length ? shown : label;
+}
+
+/** How long a link is pointed at before the bubble shows it, and how long it stays once the pointer
+ *  leaves links, so a sweep across a row of them reads as one bubble rather than a blink per gap. */
+export const LINK_SHOW_MS = 100;
+export const LINK_HIDE_MS = 300;
+/** The bubble is a third of the page wide at most, as Chrome's is, and never narrower than this cap
+ *  unless the page itself is. */
+export const LINK_BUBBLE_MIN_CAP = 240;
+
+export type LinkSide = "left" | "right";
+export type LinkSize = { width: number; height: number };
+
+/** The widest the bubble may be on a page this wide, `inset` in from both of its sides. */
+export function linkBubbleMaxWidth(pageWidth: number, inset: number): number {
+  return Math.max(0, Math.min(pageWidth - 2 * inset, Math.max(Math.round(pageWidth / 3), LINK_BUBBLE_MIN_CAP)));
+}
+
+/** Where the bubble stands, in window points: in the page's bottom-left corner, or its bottom-right. */
+export function linkBubbleRect(page: ViewRect, side: LinkSide, size: LinkSize, inset: number): ViewRect {
+  const x = side === "left" ? page.x + inset : page.x + page.width - inset - size.width;
+  return { x, y: page.y + page.height - inset - size.height, width: size.width, height: size.height };
+}
+
+/** Which corner leaves the pointer clear: the right one while the pointer is on the bubble's left
+ *  spot or within `inset` of it, as Chrome moves its own. `pointer` is in the page's points. */
+export function linkSide(page: ViewRect, pointer: { x: number; y: number } | null, size: LinkSize, inset: number): LinkSide {
+  if (!pointer) return "left";
+  const spot = linkBubbleRect({ ...page, x: 0, y: 0 }, "left", size, inset);
+  const near = pointer.x <= spot.x + spot.width + inset && pointer.y >= spot.y - inset;
+  return near ? "right" : "left";
+}
+
+/** What draws the bubble (browser-pane.ts): `show` again while shown is a change of words or place. */
+export type LinkBubbleSurface<P> = {
+  show(at: { page: P; text: LinkText; box: ViewRect; side: LinkSide }): void;
+  hide(): void;
+};
+
+/**
+ * The link bubble's timing and place for one window, whichever of its pages the pointer is on (`P`).
+ * A link pointed at shows after `LINK_SHOW_MS`; another link while it shows swaps the words at once;
+ * no link hides it after `LINK_HIDE_MS`, so the pointer crossing the gap between two links keeps it.
+ * The page's view leaving the screen, or its page navigating, hides it at once (`clear`), so a pane
+ * that comes back never shows an address from before it went.
+ */
+export class LinkStatus<P> {
+  private page: P | null = null;
+  private text: LinkText | null = null;
+  private box: ViewRect | null = null;
+  /** Where the pointer last moved, over whichever page: a link is pointed at before it is named. */
+  private at: { page: P; x: number; y: number } | null = null;
+  private size: LinkSize = { width: 0, height: 0 };
+  private side: LinkSide = "left";
+  private shown = false;
+  private showTimer: ReturnType<typeof setTimeout> | null = null;
+  private hideTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private surface: LinkBubbleSurface<P>, private inset: () => number) {}
+
+  /** The page's `update-target-url`: a link under the pointer or the keyboard, or (empty) none. */
+  target(page: P, url: string, box: ViewRect): void {
+    const text = url ? linkText(url) : null;
+    if (!text) { this.leave(page); return; }
+    this.page = page; this.text = text; this.box = box;
+    this.stop("hide");
+    if (this.shown) this.render();
+    else this.showTimer ??= setTimeout(() => { this.showTimer = null; this.shown = true; this.render(); }, LINK_SHOW_MS);
+  }
+
+  /** The pointer moved over `page`, at `x`,`y` in its points: the bubble keeps out of its way. */
+  pointerAt(page: P, x: number, y: number): void {
+    this.at = { page, x, y };
+    if (page === this.page && this.shown) this.place();
+  }
+
+  /** The page's view moved or resized. */
+  moved(page: P, box: ViewRect): void {
+    if (page !== this.page) return;
+    this.box = box;
+    if (this.shown) this.render();
+  }
+
+  /** The bubble's laid-out size, measured by the surface once its words are set. */
+  measured(page: P, size: LinkSize): void {
+    if (page !== this.page || !this.shown) return;
+    this.size = size;
+    this.place();
+  }
+
+  /** The page's view left the screen, or its page navigated or went: no bubble, at once. */
+  clear(page: P): void {
+    if (page !== this.page) return;
+    this.stop("show"); this.stop("hide");
+    const was = this.shown;
+    this.page = null; this.text = null; this.shown = false;
+    if (was) this.surface.hide();
+  }
+
+  private leave(page: P): void {
+    if (page !== this.page) return;
+    if (!this.shown) { this.clear(page); return; }
+    this.hideTimer ??= setTimeout(() => { this.hideTimer = null; this.clear(page); }, LINK_HIDE_MS);
+  }
+
+  private place(): void {
+    if (!this.box) return;
+    const side = linkSide(this.box, this.pointer(), this.size, this.inset());
+    if (side === this.side) return;
+    this.side = side;
+    this.render();
+  }
+
+  private render(): void {
+    if (this.page === null || !this.text || !this.box) return;
+    this.side = linkSide(this.box, this.pointer(), this.size, this.inset());
+    this.surface.show({ page: this.page, text: this.text, box: this.box, side: this.side });
+  }
+
+  private pointer(): { x: number; y: number } | null {
+    return this.at && this.at.page === this.page ? this.at : null;
+  }
+
+  private stop(which: "show" | "hide"): void {
+    const t = which === "show" ? this.showTimer : this.hideTimer;
+    if (t !== null) clearTimeout(t);
+    if (which === "show") this.showTimer = null; else this.hideTimer = null;
+  }
+}
+
+/**
+ * The bubble's look, read by the renderer off `.browser-link-bubble` in browser.css: the bubble is a
+ * document of its own over the page, and carries none of Realm's CSS. `style` is CSS properties and
+ * their resolved values, `inset` its distance from the page's edges, `fadeIn` and `fadeOut` its two
+ * transitions and `fadeOutMs` how long the second runs.
+ */
+export type LinkSkin = { style: Record<string, string>; inset: number; fadeIn: string; fadeOut: string; fadeOutMs: number };
+
+/** A skin from the renderer, or null. It names properties and plain values only: nothing in it may
+ *  fetch (`url(`) or end its declaration early. */
+export function linkSkinFrom(value: unknown): LinkSkin | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Partial<Record<keyof LinkSkin, unknown>>;
+  const plain = (s: unknown): s is string => typeof s === "string" && s.length < 512 && !/url\(|[;{}<>]/i.test(s);
+  const ms = (n: unknown, max: number): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= max;
+  if (typeof v.style !== "object" || v.style === null || !ms(v.inset, 64) || !ms(v.fadeOutMs, 2000) || !plain(v.fadeIn) || !plain(v.fadeOut)) return null;
+  const style: Record<string, string> = {};
+  for (const [name, val] of Object.entries(v.style)) {
+    if (!/^[a-z-]{1,40}$/.test(name) || !plain(val)) return null;
+    style[name] = val;
+  }
+  return { style, inset: v.inset, fadeIn: v.fadeIn, fadeOut: v.fadeOut, fadeOutMs: v.fadeOutMs };
 }

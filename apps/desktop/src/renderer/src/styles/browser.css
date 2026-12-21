@@ -269,3 +269,15 @@
 .msg-design-edit .was { color: var(--ink-3); text-decoration: line-through; }
 .msg-design-log { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 14px; }
 .msg-design-log .msg-design-edit { margin: 0; }
+/* The bubble that names a hovered link at the page's foot, as Chrome's status bubble does. Main draws
+   it in a small view of its own over the page, because the page's view covers this whole document;
+   this rule is never painted here. link-skin.ts resolves it against the theme in force and sends the
+   values across. The tooltip's chip, on the canvas a floating thing stands on, edged by a chip's inset hairline:
+   a shadow would fall outside the view the bubble is drawn in, and be cut off there. */
+.browser-link-bubble { position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none;
+  padding: var(--sp-1) var(--sp-2); border-radius: var(--r-chip); corner-shape: var(--corner-sm);
+  background: var(--canvas); color: var(--ink-2); box-shadow: var(--shadow-attachment-chip);
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui);
+  --link-bubble-inset: var(--sp-1-5);
+  --link-bubble-in: opacity var(--dur-fast) var(--ease-out-strong);
+  --link-bubble-out: opacity var(--dur-press) var(--ease-fade); }

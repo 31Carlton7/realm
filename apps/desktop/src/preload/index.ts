@@ -3,6 +3,7 @@ import type { BrowserCredentialEdit, CalendarAccess, KeychainPasswordsStatus, Qu
 import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignAsk, DesignEdit, DesignPending, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
 import { platformCapabilities } from "@realm/contracts/src/platform";
 import type { NativeMenuItem } from "../main/native-menu";
+import type { LinkSkin } from "../main/browser-host";
 import type { BackdropState } from "../main/backdrop-state";
 import type { TccRow } from "../main/tcc";
 import type { MacAccessStatus } from "../main/mac-access";
@@ -661,6 +662,9 @@ contextBridge.exposeInMainWorld("realm", {
      *  colour. The accent is one value for the app in main: a window that never sends one gets
      *  whatever accent another window last pushed, and Realm's default blue until any has. */
     setAccent: (accent: string): void => ipcRenderer.send("browser:set-accent", accent),
+    /** The link bubble's look (`link-skin.ts`): main draws the bubble over the page, where none of
+     *  Realm's CSS reaches, so the renderer resolves its rule and pushes the values. */
+    setLinkSkin: (skin: LinkSkin): void => ipcRenderer.send("browser:link-skin", skin),
     /**
      * Plan 23 W4 — downloads the pane blocked, and the user's own consent to fetch one.
      *
