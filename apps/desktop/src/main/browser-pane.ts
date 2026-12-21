@@ -440,7 +440,7 @@ html, body { margin: 0; background: transparent; overflow: hidden; cursor: defau
 #b { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; width: max-content; white-space: nowrap; opacity: 0; }
 #b[data-open] { opacity: 1; }
 #b span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#h { flex: 0 1 auto; } #t { flex: 0 1000 auto; }
+#h { flex: 0 0 auto; max-width: 100%; } #t { flex: 0 1 auto; }
 </style></head><body><div id="b"><span id="h"></span><span id="t"></span></div><script>
 const b = document.getElementById("b"), h = document.getElementById("h"), t = document.getElementById("t");
 let fadeIn = "", fadeOut = "";
