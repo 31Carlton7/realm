@@ -4,18 +4,19 @@
  *   pnpm build && LIVE_TAG=after LIVE_OUT_DIR=<dir> node apps/desktop/scripts/message-hover-live.mjs
  *
  * Boots the built app quietly on a scratch home and HOME with the scripted agent standing in for
- * Claude, and fills one session with two turns (a message from the person, then two answers with a
- * tool call between them), a long turn of five short answers between tool calls, and a turn still
- * streaming. Then it checks, in a real window:
+ * Claude, and fills one session with two turns (a message from the person, then words, a tool call
+ * and the answer), a long turn of five short answers between tool calls, and a turn still streaming.
+ * Then it checks, in a real window:
  *
  *   1. Pointing at the person's message shows its row, and no text in the column moves.
- *   2. Pointing at an earlier answer shows its row, and no text moves.
+ *   2. Words between a turn's tool calls show nothing; pointing at an earlier turn's answer shows
+ *      Copy and Quote in the line that closes the turn, which keeps its height.
  *   3. Quote puts the whole message in the prompter.
  *   4. Copy puts the message's source on the clipboard.
  *   5. Keyboard focus inside a message shows its row.
  *   6. A message still streaming shows none.
  *
- * and measures the resting gap under the person's message and under an earlier answer, so a change
+ * and measures the resting gap under every message and the turn lines' height, so a change
  * of rhythm is a number. Captures go to LIVE_OUT_DIR, named <tag>-<light|dark>-<theme>-<surface>.png.
  * LIVE_TAG=before runs the same steps on a build without the feature: its rows are logged and do
  * not set the exit code.
@@ -147,7 +148,8 @@ const GAPS = `(() => {
   const next = (el) => { let n = el.nextElementSibling; while (n && n.getBoundingClientRect().height === 0) n = n.nextElementSibling; return n; };
   const user = [...document.querySelectorAll(".transcript-col > .msg-user-row")].map((r) => { const n = next(r); return n ? Math.round(n.getBoundingClientRect().top - r.querySelector(".msg-user").getBoundingClientRect().bottom) : null; });
   const answers = [...document.querySelectorAll(".transcript-col > .msg-assistant-row")].map((r) => { const n = next(r); return n ? { to: n.className.split(" ")[0], gap: Math.round(n.getBoundingClientRect().top - lastLine(r.querySelector(".msg-assistant"))) } : null; });
-  return { user, answers };
+  const lines = [...document.querySelectorAll(".transcript-col > .msg-run")].map((l) => Math.round(l.getBoundingClientRect().height));
+  return { user, answers, lines };
 })()`;
 
 async function settle(text) {
@@ -204,22 +206,33 @@ try {
   row("its row sits under the bubble, at its right edge", userRow.row && userRow.box.y >= bubble.bottom && Math.abs(userRow.box.x + userRow.box.w - 6 - bubble.right) <= 2, { row: userRow.box, bubble });
   row("and no text in the column moved", restBoxes.length > 10 && js(boxesBefore) === js(boxesAfter), { boxes: boxesBefore.length, moved: boxesBefore.filter((b, i) => b !== boxesAfter[i]).length });
 
-  // ── 2. An earlier answer ──
-  const earlySel = `${ANSWERS}[0].querySelector(".msg-assistant")`;
+  // ── 2. Words between a turn's tool calls get nothing ──
   await pointAway();
-  const a = await centre(earlySel);
+  const m = await centre(`${ANSWERS}[0].querySelector(".msg-assistant")`);
+  await pointAt(m.x, m.y);
+  const mid = await ev(`(() => { const r = ${ANSWERS}[0]; return { actions: r.querySelectorAll(".msg-actions").length, next: r.nextElementSibling?.className.split(" ")[0] }; })()`);
+  row("words between a turn's tool calls show no row", mid.actions === 0 && mid.next !== "msg-run", mid);
+
+  // ── 2b. An earlier turn's answer: Copy and Quote in the line that closes the turn ──
+  const closeSel = `${ANSWERS}[1].querySelector(".msg-assistant")`;
+  const LINE = `${ANSWERS}[1].nextElementSibling`;
+  const lineState = `(() => { const l = ${LINE}; const a = l?.querySelector(".msg-actions"); const b = l.getBoundingClientRect();
+    return { line: !!l?.classList.contains("msg-run"), opacity: +getComputedStyle(l).opacity, labels: a ? [...a.querySelectorAll(".msg-action")].map((x) => x.getAttribute("aria-label")) : [],
+      h: Math.round(b.height), y: Math.round(b.top) }; })()`;
+  await pointAway();
+  const a = await centre(closeSel);
+  const restLine = await ev(lineState);
   const aBefore = await ev(TEXT_BOXES);
   await pointAt(a.x, a.y);
-  const answerRow = await ev(rowState(`${ANSWERS}[0]`));
+  const lineNow = await ev(lineState);
   const aAfter = await ev(TEXT_BOXES);
-  row("pointing at an earlier answer shows Copy and Quote", answerRow.row && answerRow.opacity === 1 && answerRow.labels.join() === "Copy message,Quote message", answerRow);
+  row("pointing at an earlier turn's answer shows Copy and Quote in its turn line", lineNow.line && lineNow.opacity === 1 && lineNow.labels.join() === "Copy message,Quote message", lineNow);
   row("and no text in the column moved", js(aBefore) === js(aAfter), { boxes: aBefore.length, moved: aBefore.filter((b, i) => b !== aAfter[i]).length });
-  const nextTop = await ev(`(() => { const r = ${ANSWERS}[0]; return Math.round(r.nextElementSibling.getBoundingClientRect().top); })()`);
-  row("the row never lies over the next card", answerRow.row && answerRow.box.y + answerRow.box.h <= nextTop, { rowBottom: answerRow.row && answerRow.box.y + answerRow.box.h, nextTop });
+  row("the turn line keeps its height (px)", restLine.h === lineNow.h, { rest: restLine.h, hovered: lineNow.h });
 
   // ── 4. Copy ──
   await main.eval(`require("electron").clipboard.writeText("")`);
-  await ev(`(() => { ${ANSWERS}[1].querySelector('.msg-actions[data-hover] [aria-label="Copy message"]')?.click(); return true; })()`);
+  await ev(`(() => { ${LINE}.querySelector('[aria-label="Copy message"]')?.click(); return true; })()`);
   await sleep(300);
   const clip = await main.eval(`require("electron").clipboard.readText()`);
   row("Copy puts the answer's markdown on the clipboard", clip === "The retry logic lives in `src/queue.ts`:\n\n- `backoff()` doubles the wait\n- `retry()` gives up after **five** tries", { clip });
@@ -256,11 +269,12 @@ try {
     const up = await centre(`${USERS}[0].querySelector(".msg-user")`);
     await pointAt(up.x, up.y);
     await shot(`${name}-user-hover.png`, await colClip(`${USERS}[0]`, 32));
-    // An earlier answer, pointed at.
+    // An earlier turn's answer, pointed at, with the line under it.
     await pointAway();
-    const ap = await centre(earlySel);
+    const ap = await centre(closeSel);
     await pointAt(ap.x, ap.y);
-    await shot(`${name}-answer-hover.png`, await colClip(`${ANSWERS}[0]`, 32));
+    await shot(`${name}-answer-hover.png`, await ev(`(() => { const t = ${ANSWERS}[1].getBoundingClientRect(), b = (${LINE} ?? ${ANSWERS}[1]).getBoundingClientRect(), col = ${ANSWERS}[1].closest(".transcript-col").getBoundingClientRect();
+      return { x: Math.round(col.left) - 32, y: Math.max(0, Math.round(t.top) - 32), width: Math.round(col.width) + 64, height: Math.round(b.bottom - t.top) + 64 }; })()`));
     // The newest answer's bar.
     await pointAway();
     await shot(`${name}-footer.png`, await colClip(`document.querySelector(".msg-actions[data-turn-footer]") ?? ${ANSWERS}.at(-1)`, 40));
@@ -280,7 +294,7 @@ try {
   // ── 3. Quote ──
   const draft = () => ev(`(() => { const t = [...document.querySelectorAll("textarea.composer-input")].find((t) => t.checkVisibility()); return t ? { value: t.value, focused: document.activeElement === t } : null; })()`);
   await pointAway();
-  const qp = await centre(earlySel);
+  const qp = await centre(closeSel);
   if (FILM && !BEFORE) {
     const frames = [];
     page.on("Page.screencastFrame", (f) => { frames.push(f); page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
@@ -290,7 +304,7 @@ try {
     await sleep(400);
     await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: qp.x, y: qp.y });
     await sleep(700);
-    const q = await ev(`(() => { const b = ${ANSWERS}[0].querySelector('[aria-label="Quote message"]').getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })()`);
+    const q = await ev(`(() => { const b = ${LINE}.querySelector('[aria-label="Quote message"]').getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })()`);
     await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: q.x, y: q.y });
     await sleep(500);
     await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: q.x, y: q.y, button: "left", clickCount: 1 });
@@ -303,11 +317,11 @@ try {
     console.log(`FILM ${frames.length} frames`);
   } else {
     await pointAt(qp.x, qp.y);
-    await ev(`(() => { ${ANSWERS}[0].querySelector('[aria-label="Quote message"]')?.click(); return true; })()`);
+    await ev(`(() => { ${LINE}.querySelector('[aria-label="Quote message"]')?.click(); return true; })()`);
     await sleep(600);
   }
   const quoted = await draft();
-  row("Quote puts the whole answer in the prompter as a quote, with the keyboard there", quoted?.value === "> Looking at the queue first.\n\n" && quoted.focused, quoted);
+  row("Quote puts the whole answer in the prompter as a quote, with the keyboard there", quoted?.value?.startsWith("> The retry logic lives in `src/queue.ts`:\n") === true && quoted.value.endsWith("> - `retry()` gives up after **five** tries\n\n") && quoted.focused, quoted);
   await ev(`(() => { const t = [...document.querySelectorAll("textarea.composer-input")].find((t) => t.checkVisibility()); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, ""); t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   await ev(`(() => { ${USERS}[0].querySelector('[aria-label="Quote message"]')?.click(); return true; })()`);
   await sleep(600);
