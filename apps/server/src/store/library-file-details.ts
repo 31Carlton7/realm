@@ -72,8 +72,19 @@ async function regularFile(path: string) {
   return entry?.isFile() ? entry : null;
 }
 
+/**
+ * Each file's size, mtime and detail (pages, pixels, rows…), kept current for the Library.
+ *
+ * Two queues. A path a writer hands over (`enqueue`) is checked first, and a change to it is announced
+ * within 300 ms, so a file just written shows its details at once. Opening the Library re-checks every
+ * file the profile ever touched (`scan`); that sweep can take minutes on a big home and is announced
+ * once, when it ends. Announcing it as it went sent a broadcast every 300 ms for the whole sweep, and
+ * each one made every open Documents home browse the Library again (#1214).
+ */
 export class LibraryFileDetailsIndex {
   private pending = new Set<string>();
+  private sweep = new Set<string>();
+  private swept = false;
   private working: Promise<void> | null = null;
   private closed = false;
   private notice: ReturnType<typeof setTimeout> | null = null;
@@ -82,13 +93,9 @@ export class LibraryFileDetailsIndex {
 
   enqueue(path: string) {
     if (this.closed || !isAbsolute(path) || isSecretPath(path)) return;
+    this.sweep.delete(path);
     this.pending.add(path);
-    if (this.working) return;
-    // Artifact indexing can run inside the event transaction.
-    this.working = new Promise<void>((resolve) => setImmediate(resolve))
-      .then(() => this.drain())
-      .catch((error: unknown) => console.error("[library] file details:", error))
-      .finally(() => { this.working = null; });
+    this.work();
   }
 
   scan(profileId: string) {
@@ -98,7 +105,10 @@ export class LibraryFileDetailsIndex {
         WHERE sp.profile_id = ?
       UNION SELECT path FROM library_files WHERE profile_id = ?
     `).all(profileId, profileId) as { path: string }[];
-    for (const { path } of paths) this.enqueue(path);
+    for (const { path } of paths) {
+      if (isAbsolute(path) && !isSecretPath(path) && !this.pending.has(path)) this.sweep.add(path);
+    }
+    this.work();
   }
 
   async idle() { await this.working; }
@@ -106,26 +116,48 @@ export class LibraryFileDetailsIndex {
   async close() {
     this.closed = true;
     this.pending.clear();
+    this.sweep.clear();
     if (this.notice) clearTimeout(this.notice);
     await this.idle();
   }
 
+  private work() {
+    if (this.working || (this.pending.size === 0 && this.sweep.size === 0)) return;
+    // Artifact indexing can run inside the event transaction.
+    this.working = new Promise<void>((resolve) => setImmediate(resolve))
+      .then(() => this.drain())
+      .catch((error: unknown) => console.error("[library] file details:", error))
+      .finally(() => { this.working = null; });
+  }
+
   private async drain() {
-    while (this.pending.size > 0) {
+    while (this.pending.size > 0 || this.sweep.size > 0) {
+      const written = this.pending.size > 0;
+      const queue = written ? this.pending : this.sweep;
       const batch: string[] = [];
-      for (const path of this.pending) {
-        this.pending.delete(path);
+      for (const path of queue) {
+        queue.delete(path);
         batch.push(path);
         if (batch.length === 8) break;
       }
-      const changed = await Promise.all(batch.map((path) => this.refresh(path)));
-      if (this.closed || this.notice || !changed.some(Boolean)) continue;
-      this.notice = setTimeout(() => {
-        this.notice = null;
-        this.onChange();
-      }, 300);
-      this.notice.unref();
+      const changed = (await Promise.all(batch.map((path) => this.refresh(path)))).some(Boolean);
+      if (this.closed || !changed) continue;
+      if (written) this.announce();
+      else this.swept = true;
     }
+    if (this.swept && !this.closed) {
+      this.swept = false;
+      this.announce();
+    }
+  }
+
+  private announce() {
+    if (this.notice) return;
+    this.notice = setTimeout(() => {
+      this.notice = null;
+      this.onChange();
+    }, 300);
+    this.notice.unref();
   }
 
   private async refresh(path: string): Promise<boolean> {
