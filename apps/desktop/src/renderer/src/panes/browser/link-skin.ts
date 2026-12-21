@@ -6,6 +6,7 @@
  * resolved here, against the theme in force, and its values are sent across whenever the theme moves.
  */
 
+/** Mirrors `LinkSkin` in main/browser-host.ts, which checks what arrives (`linkSkinFrom`). */
 export type LinkSkin = { style: Record<string, string>; inset: number; fadeIn: string; fadeOut: string; fadeOutMs: number };
 
 /** What of the rule the bubble wears. */

@@ -189,7 +189,7 @@ export function electronViewFactory(
     if (links) {
       wc.on("update-target-url", (_e, url) => links.target(wc, url, view.getBounds()));
       wc.on("input-event", (_e, input) => {
-        if (input.type === "mouseMove") links.pointerAt(wc, (input as Electron.MouseInputEvent).x, (input as Electron.MouseInputEvent).y);
+        if (input.type === "mouseMove") { const { x, y } = input as Electron.MouseInputEvent; links.pointerAt(wc, x, y); }
         else if (input.type === "mouseLeave") links.target(wc, "", view.getBounds());
       });
       wc.on("did-start-navigation", (details) => { if (details.isMainFrame && !details.isSameDocument) links.clear(wc); });
