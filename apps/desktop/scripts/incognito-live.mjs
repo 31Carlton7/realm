@@ -333,7 +333,7 @@ try {
       return { marker: m?.textContent ?? null, markerBg: cs?.backgroundColor ?? null, markerTip: m?.title ?? null, page: page?.textContent ?? null,
         tab: tab?.textContent ?? null, tabTip: tab?.title ?? null, tabImg: !!tab?.querySelector('img') }; })()`);
     row(`${mode} ${theme}: the marker, the blank page and the tab say incognito, with no fill`, seen.marker === "Incognito" && seen.markerBg === "rgba(0, 0, 0, 0)"
-      && seen.page?.includes("Realm won't keep this tab's history") && seen.tab === "Incognito" && seen.tabTip === "Incognito tab · Incognito" && !seen.tabImg, seen);
+      && seen.page?.includes("Realm keeps no history, cookies or sign-ins here") && seen.tab === "Incognito" && seen.tabTip === "Incognito tab · Incognito" && !seen.tabImg, seen);
     await shot(`after-${mode}-${theme}-incognito-tab.png`, "#side-panel");
     // The marker's tooltip, under the pointer.
     const at = await ev(`(() => { const r = [...document.querySelectorAll('#side-panel .browser-incognito')].find((e) => e.checkVisibility()).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);

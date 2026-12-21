@@ -1775,7 +1775,7 @@ describe("BrowserPane — an incognito tab", () => {
     const { f } = await mount({ incognito: true, title: "Incognito" });
     const page = screen.getByRole("region", { name: "Incognito tab" });
     expect(within(page).getByRole("heading", { name: "Incognito tab" })).toBeInTheDocument();
-    expect(page).toHaveTextContent("Realm won't keep this tab's history, cookies or sign-ins. They're cleared when you close your last incognito tab.");
+    expect(page).toHaveTextContent("Realm keeps no history, cookies or sign-ins here. They're cleared with your last incognito tab.");
     expect(within(page).queryAllByRole("button")).toEqual([]);
     expect(screen.queryByRole("region", { name: "Recently visited" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Tools" })).toBeNull();

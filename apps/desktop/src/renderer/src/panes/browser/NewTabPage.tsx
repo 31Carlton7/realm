@@ -53,7 +53,7 @@ function IncognitoTabPage() {
   return (
     <div className="new-tab-incognito" role="region" aria-label="Incognito tab">
       <EmptyState icon="incognito" title="Incognito tab">
-        Realm won't keep this tab's history, cookies or sign-ins. They're cleared when you close your last incognito tab.
+        Realm keeps no history, cookies or sign-ins here. They're cleared with your last incognito tab.
       </EmptyState>
     </div>
   );
