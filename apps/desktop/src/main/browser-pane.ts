@@ -481,11 +481,15 @@ function linkBubble(win: BrowserWindow): { status: LinkStatus<WebContents>; setS
   /** Each show and hide takes a number; a measure that comes back after a newer one is dropped. */
   let turn = 0;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
+  /* Out of the way, the view keeps its place on screen at no size rather than being hidden: shown
+     again, a hidden view could go a second without a frame, and its fade with it (measured on
+     Electron 45). At no size it takes no clicks. */
+  const parked = { x: 0, y: 0, width: 0, height: 0 };
   const run = (code: string) => { if (view && !view.webContents.isDestroyed()) void view.webContents.executeJavaScript(code).catch(() => null); };
   const make = (): WebContentsView => {
     const v = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
     v.setBackgroundColor("#00000000");
-    v.setVisible(false);
+    v.setBounds(parked);
     win.contentView.addChildView(v);
     v.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     v.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -523,7 +527,6 @@ function linkBubble(win: BrowserWindow): { status: LinkStatus<WebContents>; setS
           open = true;
           // Above every page view, which are added as their panes are made.
           win.contentView.addChildView(v);
-          v.setVisible(true);
           run("fade(true)");
         }
         status.measured(page, measured);
@@ -536,7 +539,7 @@ function linkBubble(win: BrowserWindow): { status: LinkStatus<WebContents>; setS
       open = false;
       run("fade(false)");
       const v = view;
-      hideTimer = setTimeout(() => { hideTimer = null; if (!open && !v.webContents.isDestroyed()) v.setVisible(false); }, skin?.fadeOutMs ?? 0);
+      hideTimer = setTimeout(() => { hideTimer = null; if (!open && !v.webContents.isDestroyed()) v.setBounds(parked); }, skin?.fadeOutMs ?? 0);
     },
   };
   const status = new LinkStatus<WebContents>(surface, () => skin?.inset ?? 0);
