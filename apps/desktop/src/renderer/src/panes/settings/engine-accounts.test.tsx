@@ -28,16 +28,93 @@ async function mount(overrides: FakeData = {}) {
 
 afterEach(cleanup);
 
+const rowOf = (accounts: HTMLElement, i: number) => within(accounts).getAllByRole("listitem")[i]!;
+const menuOf = async (row: HTMLElement, label: string) => {
+  const more = within(row).getByRole("button", { name: `More for ${label}` });
+  // The last menu leaves on a fade; it is closed once its button says so.
+  await waitFor(() => expect(more).toHaveAttribute("aria-expanded", "false"));
+  fireEvent.click(more);
+  return screen.findByRole("menu", { name: `Actions for ${label}` });
+};
+
 describe("an engine's accounts", () => {
-  it("lists each login with who it is and whether it is signed in, and asks the CLI as it opens", async () => {
+  it("lists each login with its name over who it is and whether it is signed in, and asks the CLI as it opens", async () => {
     const { api, accounts } = await mount();
-    const rows = within(accounts).getAllByRole("listitem");
-    await waitFor(() => expect(rows[0]).toHaveTextContent("Defaultme@example.comSigned inRename"));
-    expect(rows[1]).toHaveTextContent("Workwork@example.comSigned outSign inRenameRemove");
+    await waitFor(() => expect(rowOf(accounts, 0)).toHaveTextContent("Defaultme@example.comSigned in"));
+    expect(rowOf(accounts, 1)).toHaveTextContent("Workwork@example.comSigned outSign in");
     expect(api.calls).toContain("listAccounts:true");
   });
 
-  it("adds an account and follows its sign-in on the row", async () => {
+  it("gives a row one button, Sign in, and only when it is signed out", async () => {
+    const { api, accounts } = await mount();
+    const own = rowOf(accounts, 0);
+    const work = rowOf(accounts, 1);
+    expect(within(own).queryByRole("button", { name: "Sign in" })).toBeNull();
+    expect(within(own).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["More for Default"]);
+    await act(async () => { fireEvent.click(within(work).getByRole("button", { name: "Sign in" })); });
+    expect(api.calls).toContain("accountSignIn:work");
+  });
+
+  it("follows a sign-in in progress under its row, with no second Sign in beside it", async () => {
+    const { accounts } = await mount();
+    const work = rowOf(accounts, 1);
+    await act(async () => { fireEvent.click(within(work).getByRole("button", { name: "Sign in" })); });
+    await waitFor(() => expect(within(work).getByText("Finish signing in to Work in your browser.")).toBeInTheDocument());
+    expect(within(work).queryByRole("button", { name: "Sign in" })).toBeNull();
+  });
+
+  it("says a failed sign-in on the row, and offers Sign in again", async () => {
+    const { store, accounts } = await mount();
+    act(() => { store.setState({ accountSignIns: { work: { id: "si-work", kind: "claude", accountId: "work", state: "failed", url: null, detail: "exit 1" } } }); });
+    const work = rowOf(accounts, 1);
+    expect(within(work).getByText("Sign-in didn't finish")).toHaveAttribute("title", "exit 1");
+    expect(within(work).getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("keeps Rename and Remove behind the row's menu, and the CLI's own account has no Remove", async () => {
+    const { accounts } = await mount();
+    const work = rowOf(accounts, 1);
+    expect(within(work).queryByRole("button", { name: "Rename" })).toBeNull();
+    expect(within(work).queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(within(await menuOf(work, "Work")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename", "Remove…"]);
+    fireEvent.click(within(work).getByRole("button", { name: "More for Work" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(within(await menuOf(rowOf(accounts, 0), "Default")).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Rename"]);
+  });
+
+  it("renames in place: Return saves, Escape keeps the old name", async () => {
+    const { api, accounts } = await mount();
+    const work = rowOf(accounts, 1);
+    fireEvent.click(within(await menuOf(work, "Work")).getByRole("menuitem", { name: "Rename" }));
+    let field = within(work).getByRole("textbox", { name: "Name for Work" });
+    fireEvent.change(field, { target: { value: "Gone" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(within(work).queryByRole("textbox")).toBeNull();
+    expect(api.calls.some((c) => c.startsWith("renameAccount"))).toBe(false);
+
+    fireEvent.click(within(await menuOf(work, "Work")).getByRole("menuitem", { name: "Rename" }));
+    field = within(work).getByRole("textbox", { name: "Name for Work" });
+    fireEvent.change(field, { target: { value: "Client" } });
+    await act(async () => { fireEvent.keyDown(field, { key: "Enter" }); });
+    expect(api.calls).toContain("renameAccount:work:Client");
+  });
+
+  it("removes only after naming what goes, and Cancel keeps the account", async () => {
+    const { api, accounts } = await mount();
+    const work = rowOf(accounts, 1);
+    fireEvent.click(within(await menuOf(work, "Work")).getByRole("menuitem", { name: "Remove…" }));
+    const confirm = within(work).getByRole("group", { name: "Remove Work" });
+    expect(confirm).toHaveTextContent("Realm signs it out and deletes its folder. Sessions on it move to the default account.");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(within(work).queryByRole("group", { name: "Remove Work" })).toBeNull();
+    expect(api.calls.some((c) => c.startsWith("removeAccount"))).toBe(false);
+
+    fireEvent.click(within(await menuOf(work, "Work")).getByRole("menuitem", { name: "Remove…" }));
+    await act(async () => { fireEvent.click(within(within(work).getByRole("group", { name: "Remove Work" })).getByRole("button", { name: "Remove Work" })); });
+    expect(api.calls).toContain("removeAccount:work");
+  });
+
+  it("adds an account from the card's last row and follows its sign-in on the row", async () => {
     const { api, accounts } = await mount();
     await act(async () => { fireEvent.click(within(accounts).getByRole("button", { name: "Add account" })); });
     expect(api.calls).toContain("addAccount:claude");
@@ -45,28 +122,5 @@ describe("an engine's accounts", () => {
     // Cancelled there, the account Add made was never wanted, and goes with the sign-in.
     await act(async () => { fireEvent.click(within(accounts).getByRole("button", { name: "Cancel" })); });
     await waitFor(() => expect(api.calls).toContain("removeAccount:acct-claude-3"));
-  });
-
-  it("renames in place, and removes only after naming what goes", async () => {
-    const { api, accounts } = await mount();
-    const work = within(accounts).getAllByRole("listitem")[1]!;
-    fireEvent.click(within(work).getByRole("button", { name: "Rename" }));
-    const field = within(work).getByRole("textbox", { name: "Name for Work" });
-    fireEvent.change(field, { target: { value: "Client" } });
-    await act(async () => { fireEvent.keyDown(field, { key: "Enter" }); });
-    expect(api.calls).toContain("renameAccount:work:Client");
-
-    fireEvent.click(within(work).getByRole("button", { name: "Remove" }));
-    expect(api.calls.some((c) => c.startsWith("removeAccount"))).toBe(false);
-    const confirm = within(work).getByRole("group", { name: /^Remove/ });
-    expect(confirm).toHaveTextContent("Realm signs it out and deletes its folder. Sessions on it move to the default account.");
-    await act(async () => { fireEvent.click(within(confirm).getByRole("button", { name: /^Remove / })); });
-    expect(api.calls).toContain("removeAccount:work");
-  });
-
-  it("never offers to remove the CLI's own account", async () => {
-    const { accounts } = await mount();
-    const own = within(accounts).getAllByRole("listitem")[0]!;
-    expect(within(own).queryByRole("button", { name: "Remove" })).toBeNull();
   });
 });
