@@ -68,7 +68,7 @@ describe("quoting a passage into the prompter", () => {
   it("puts the selection in the draft as a blockquote", async () => {
     const { store } = await mount();
     selectPassage();
-    fireEvent.click(screen.getByRole("button", { name: /Quote/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
     await waitFor(() => expect(store.getState().drafts.se1).toBe(`> ${TEXT}\n\n`));
   });
 
@@ -77,7 +77,7 @@ describe("quoting a passage into the prompter", () => {
     // prompter the reader still has to click into before they can type the question it is for.
     await mount();
     selectPassage();
-    fireEvent.click(screen.getByRole("button", { name: /Quote/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
     await waitFor(() => {
       const ta = draftBox();
       expect(document.activeElement).toBe(ta);
@@ -91,10 +91,10 @@ describe("quoting a passage into the prompter", () => {
     // sentence you just quoted silently does nothing.
     const { store } = await mount();
     selectPassage();
-    fireEvent.click(screen.getByRole("button", { name: /Quote/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
     await waitFor(() => expect(store.getState().drafts.se1).toBe(`> ${TEXT}\n\n`));
     selectPassage();
-    fireEvent.click(screen.getByRole("button", { name: /Quote/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
     await waitFor(() => expect(store.getState().drafts.se1).toBe(`> ${TEXT}\n\n> ${TEXT}\n\n`));
   });
 
@@ -102,7 +102,17 @@ describe("quoting a passage into the prompter", () => {
     const { store } = await mount();
     act(() => { store.getState().setDraft("se1", "why this?"); });
     selectPassage();
-    fireEvent.click(screen.getByRole("button", { name: /Quote/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
     await waitFor(() => expect(store.getState().drafts.se1).toBe(`why this?\n\n> ${TEXT}\n\n`));
+  });
+
+  it("quotes a whole message from its own row the way it quotes a selection", async () => {
+    const { store } = await mount();
+    const row = document.querySelector(".msg-user-row")!;
+    fireEvent.click(row.querySelector('[aria-label="Quote message"]')!);
+    await waitFor(() => expect(store.getState().drafts.se1).toBe("> hi\n\n"));
+    fireEvent.click(document.querySelector('.msg-assistant-row [aria-label="Quote message"]')!);
+    await waitFor(() => expect(store.getState().drafts.se1).toBe(`> hi\n\n> ${TEXT}\n\n`));
+    expect(document.activeElement).toBe(draftBox());
   });
 });

@@ -303,7 +303,7 @@ function UserAttachments({ attachments }: { attachments: readonly { path: string
  * strip that appeared, changed and disappeared as the sentence completed would be worse than one
  * that waits for the full stop.
  */
-const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter, cwd, actions, onPath, sources = NO_SOURCES, fileLinks }: {
+const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter, cwd, actions, hover = false, quote, onPath, sources = NO_SOURCES, fileLinks }: {
   text: string; streaming: boolean; enter: boolean; cwd: string | null;
   /** The checkout, for the files this message names — handed over only once it has finished, for
    *  the media strip's reason: half a path is a different path. */
@@ -313,6 +313,10 @@ const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter
   onPath?: (path: string, at: HTMLElement) => void;
   /** Draw the action row under the newest answer when no edit summary follows it. */
   actions?: ReactNode;
+  /** Every other finished message keeps Copy and Quote in a row shown while it is pointed at. */
+  hover?: boolean;
+  /** Put a message in the prompter as a quote. Absent in the read-only mounts. */
+  quote?: (text: string) => void;
   /** The pages this turn actually fetched. Empty for the overwhelming majority of messages, which
    *  is the honest answer: an agent that ran no fetch tool read nothing to cite. */
   sources?: readonly Source[];
@@ -327,12 +331,12 @@ const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter
       data-state={streaming ? "streaming" : "complete"} aria-busy={streaming}>
       <Markdown className="msg-assistant" text={text} cite={cite} onPath={onPath} arrive streaming={streaming} files={streaming ? undefined : fileLinks} />
       <MediaStrip files={files} />
-      {actions}
+      {actions ?? (hover && !streaming && <MessageActions text={text} hover onQuote={quote && (() => quote(text))} />)}
       {!streaming && sources.length > 0 && <MessageSources sources={sources} />}
     </div>
   );
 }, (a, b) => a.text === b.text && a.streaming === b.streaming && a.enter === b.enter && a.cwd === b.cwd
-  && a.actions === b.actions && a.onPath === b.onPath && a.fileLinks === b.fileLinks
+  && a.actions === b.actions && a.hover === b.hover && a.quote === b.quote && a.onPath === b.onPath && a.fileLinks === b.fileLinks
   // A settled message's sources are found again on every frame of the transcript, as a new array of
   // the same pages: the memo would never hold if it compared them by identity.
   && sameSources(a.sources ?? NO_SOURCES, b.sources ?? NO_SOURCES));
@@ -934,11 +938,18 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const fileLinks = useMemo<FileLinkContext | undefined>(() => (checkout && cwd && touched
     ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy, space } : undefined), [checkout, cwd, touched, busy, space]);
 
+  /* The pane hands a new `onQuote` on every render; read through a ref so a finished message's memo
+     holds, and changes only when quoting itself comes or goes. */
+  const quoteRef = useRef(onQuote);
+  quoteRef.current = onQuote;
+  const quoteText = useCallback((text: string) => quoteRef.current?.(text), []);
+  const quote = onQuote ? quoteText : undefined;
+
   const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey, subagentLedger));
   const answerActions = (timing?: ReactNode, checkpoint?: string | null) => {
     if (!settled || lastAssistant?.kind !== "assistant" || lastAssistant.streaming) return null;
     const fork = turnEditing?.onFork;
-    return <MessageActions text={lastAssistant.text} timing={timing}
+    return <MessageActions text={lastAssistant.text} timing={timing} onQuote={quote && (() => quote(lastAssistant.text))}
       onRetry={retryKey ? onRetry : undefined} retryBusy={busy}
       rating={transcript.feedback[lastAssistant.messageId] ?? null}
       onRate={onRate && ((value) => onRate(lastAssistant.messageId, value))}
@@ -1047,8 +1058,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                   {/* When it was sent, under the bubble — shown to the pointer, and to the keyboard,
                       which is why it takes focus: a time only a mouse can reveal is one a keyboard
                       reader never gets. */}
-                  <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
-                    aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
+                  <div className="msg-user-meta">
+                    <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
+                      aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
+                    {b.text && !b.goal && <MessageActions text={b.text} hover onQuote={quote && (() => quote(b.text))} />}
+                  </div>
                 </div>
                 {b.afterResults && <span className="delegation-transcript-note">
                   <Icon name="clock" size={14} /> Sent during the wait, ran when the results landed
@@ -1056,8 +1070,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               </Fragment>);
             case "assistant": {
               if (settled && key === lastAssistantKey && collectedReport && b.text.trim() === collectedReport.trim()) return null;
+              // The newest answer of a settled turn wears the bar; every other finished message, the
+              // newest included while its turn still runs, keeps Copy and Quote for the pointer.
+              const bar = settled && key === lastAssistantKey;
               const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} enter={enter} cwd={cwd}
-                actions={key === lastAssistantKey && !footerKey ? answerActions() : null} onPath={messagePath} fileLinks={fileLinks}
+                actions={bar && !footerKey ? answerActions() : null} hover={!bar} quote={quote} onPath={messagePath} fileLinks={fileLinks}
                 sources={sourcesByKey.get(key)} />;
               return report && settled && key === lastAssistantKey
                 ? <ReportFold key={key} id={report.id} text={b.text} failed={report.failed} className="msg-report">{message}</ReportFold>

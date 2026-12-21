@@ -444,6 +444,15 @@
    and these sit 2px apart, where it would have every button stealing clicks from the next. */
 .msg-action { position: relative; }
 .msg-action::after { content: ""; position: absolute; inset: -6px 0; }
+/* Copy and Quote under every other finished message: there while the message is pointed at or holds
+   the keyboard, and keeping their room when not, so showing them moves no text. They arrive on the
+   menu's rung and leave on the exit rung. */
+.msg-actions[data-hover] { opacity: 0; transition: opacity var(--dur-exit) var(--ease-fade); }
+:is(.msg-user-row, .msg-assistant-row):is(:hover, :focus-within) > :is(.msg-actions, .msg-user-meta > .msg-actions)[data-hover] {
+  opacity: 1; transition-duration: var(--dur-menu); }
+/* Your message's sent time and its actions share one row under the bubble, at its right edge. */
+.msg-user-meta { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
+.msg-user-meta > .msg-actions { margin: 0 -6px 0 0; }
 
 /* ── The selection bar (SelectionBar.tsx) ────────────────────────────────
    Opens over a passage the reader selected in the transcript. Absolutely positioned in
@@ -2163,6 +2172,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   box-shadow: var(--shadow-delivered-message-edge);
 }
 .session-pane .transcript-col .msg-user-at { position: absolute; inset-inline-end: 0; inset-block-start: 100%; }
+.session-pane .transcript-col .msg-user-meta > .msg-user-at { position: static; }
 .session-pane .transcript-col .msg-user-files { max-width: 100%; }
 /* A settled turn's line, shown while its turn is pointed at. It keeps its own row at the column's end,
    a fixed step above and below its words, so showing it moves nothing and it never lies over a word.
@@ -2181,6 +2191,8 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 
 .session-pane .msg-actions { position: relative; margin: -6px 0 16px -6px; }
 .session-pane .msg-actions[data-turn-footer] { height: 32px; margin: 8px 0 0 -6px; }
+.session-pane .msg-actions[data-hover] { margin: 0 0 0 -6px; }
+.session-pane .msg-user-meta > .msg-actions[data-hover] { margin: 0 -6px 0 0; }
 .session-pane .msg-action {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
   width: var(--h-sm); height: var(--h-sm); padding: 0; white-space: nowrap; border-radius: var(--sq-sm);
