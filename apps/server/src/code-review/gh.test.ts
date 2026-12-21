@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { GhClient, ghRunner } from "./gh";
+import { GhClient, detailOf, ghRunner } from "./gh";
 import { PATCH, fakeGh, pr, type GhFixture } from "./fake-gh.test-fakes";
 
 /**
@@ -117,7 +117,7 @@ describe("detail — one request, as the Summary tab reads it", () => {
     ]);
     expect(d.comments.total).toBe(7);
     expect(d.comments.recent.map((x) => x.body)).toEqual(["comment 2", "comment 3", "comment 4", "comment 5", "comment 6"]);
-    expect(d.checks).toEqual([
+    expect(d.checks.map(({ name, state, url }) => ({ name, state, url }))).toEqual([
       { name: "test", state: "success", url: "https://ci/1" },
       { name: "lint", state: "pending", url: "https://ci/2" },
       { name: "e2e", state: "failure", url: null },
@@ -128,6 +128,65 @@ describe("detail — one request, as the Summary tab reads it", () => {
   it("names a request GitHub does not have", async () => {
     const { client: c } = client({ prs: {} });
     await expect(c.detail(ref)).rejects.toMatchObject({ code: "PR_NOT_FOUND" });
+  });
+});
+
+describe("checks — where each is in its run, and when", () => {
+  const T0 = "2026-12-06T10:00:00Z", T1 = "2026-12-06T10:01:12Z";
+  const at = (iso: string) => Date.parse(iso);
+  const rollup = [
+    { __typename: "CheckRun", name: "build", workflowName: "CI", status: "QUEUED", conclusion: "", startedAt: "0001-01-01T00:00:00Z", completedAt: "0001-01-01T00:00:00Z" },
+    { __typename: "CheckRun", name: "test", workflowName: "CI", status: "IN_PROGRESS", conclusion: "", startedAt: T0, completedAt: "0001-01-01T00:00:00Z" },
+    { __typename: "CheckRun", name: "e2e", workflowName: "E2E", status: "COMPLETED", conclusion: "FAILURE", startedAt: T0, completedAt: T1, detailsUrl: "https://ci/3" },
+    { __typename: "StatusContext", context: "coverage", state: "PENDING", startedAt: T0, targetUrl: "https://cov" },
+  ];
+
+  it("reads a check run's status as its phase, with its workflow and times", () => {
+    const d = detailOf(ref, { statusCheckRollup: rollup });
+    expect(d.checks).toEqual([
+      { name: "build", state: "pending", url: null, phase: "queued", workflow: "CI", startedAt: null, completedAt: null, required: false },
+      { name: "test", state: "pending", url: null, phase: "running", workflow: "CI", startedAt: at(T0), completedAt: null, required: false },
+      { name: "e2e", state: "failure", url: "https://ci/3", phase: "done", workflow: "E2E", startedAt: at(T0), completedAt: at(T1), required: false },
+      // A status context has no queue: pending is running, timed from when it was posted.
+      { name: "coverage", state: "pending", url: "https://cov", phase: "running", workflow: null, startedAt: at(T0), completedAt: null, required: false },
+    ]);
+  });
+
+  it("reads who merged it, when, and whether auto-merge is on", () => {
+    expect(detailOf(ref, { state: "MERGED", mergedAt: T1, mergedBy: { login: "octo" }, autoMergeRequest: null }))
+      .toMatchObject({ state: "merged", mergedAt: at(T1), mergedBy: "octo", autoMerge: false });
+    expect(detailOf(ref, { autoMergeRequest: { enabledAt: T0 } })).toMatchObject({ mergedAt: null, mergedBy: null, autoMerge: true });
+  });
+
+  it("live reads the request's state and checks in one `pr view`, and nothing the watcher does not show", async () => {
+    const { gh, client: c } = client({ prs: { "acme/widgets#42": pr("acme", "widgets", 42, { view: { statusCheckRollup: rollup } }) } });
+    const live = await c.live(ref, 1234);
+    const args = gh.calls()[0]!.args;
+    expect(args.slice(0, 6)).toEqual(["pr", "view", "42", "--repo", "acme/widgets", "--json"]);
+    expect(args[6]!.split(",")).toEqual(expect.arrayContaining(["state", "isDraft", "mergedAt", "mergedBy", "headRefOid", "mergeable", "mergeStateStatus",
+      "reviewDecision", "autoMergeRequest", "statusCheckRollup", "updatedAt"]));
+    expect(args[6]!.split(",")).not.toContain("comments");
+    expect(live).toMatchObject({ ref, title: "Change 42", base: "main", state: "open", checkedAt: 1234, error: null });
+    expect(live.checks.map((x) => x.phase)).toEqual(["queued", "running", "done", "running"]);
+  });
+
+  it("reads the required checks, through gh's exit 8 while checks are pending", async () => {
+    const { gh, client: c } = client({ prs: { "acme/widgets#42": { ...pr("acme", "widgets", 42, { view: { statusCheckRollup: rollup } }), required: ["test", "e2e"] } } });
+    expect(await c.requiredChecks(ref)).toEqual(["test", "e2e"]);
+    expect(gh.calls()[0]!.args).toEqual(["pr", "checks", "42", "--repo", "acme/widgets", "--required", "--json", "name"]);
+  });
+
+  it("reads a branch with no required checks as none", async () => {
+    const { client: c } = client({ prs: { "acme/widgets#42": pr("acme", "widgets", 42) } });
+    expect(await c.requiredChecks(ref)).toEqual([]);
+  });
+
+  it("names a spent rate limit, and reads when it refills", async () => {
+    const limited = new GhClient(async (args) => (args[0] === "api"
+      ? { code: 0, stdout: JSON.stringify({ resources: { graphql: { reset: 1_800_000_000 } } }), stderr: "" }
+      : { code: 1, stdout: "", stderr: "GraphQL: API rate limit exceeded for user ID 1." }));
+    await expect(limited.live(ref, 0)).rejects.toMatchObject({ code: "GH_RATE_LIMITED" });
+    expect(await limited.rateLimitReset()).toBe(1_800_000_000_000);
   });
 });
 

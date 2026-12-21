@@ -1,4 +1,4 @@
-import { AGENT_META, AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, formatUsd, sessionDoneWhen, type Goal, type McpServerStatus, type Notification, type NotificationCategory, type Session, type SessionEvent } from "@realm/contracts";
+import { AGENT_META, AGENT_SIGNINS_CARD, COMPUTER_ACCESSIBILITY_CARD, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_SESSION_DONE_KEY, formatUsd, prKey, sessionDoneWhen, type Goal, type McpServerStatus, type Notification, type NotificationCategory, type PrRef, type Session, type SessionEvent } from "@realm/contracts";
 import type { ProbeResult } from "@realm/adapters";
 import type { RpcServer } from "../rpc/server";
 import type { SettingsStore } from "../store/settings";
@@ -328,6 +328,19 @@ export class NotificationsService {
       body: `${formatUsd(input.spendUsd)} of ${formatUsd(input.budgetUsd)} this month. Reported where the engine states a price, estimated from list prices otherwise.`,
       acted: true,
     });
+  }
+
+  /** A pull request the watcher saw open has merged. Born acted; `refId` is the request's key, so a
+   *  request is told merged once however many surfaces were watching it. */
+  prMerged(input: { spaceId: string | null; ref: PrRef; title: string; body: string | null }): void {
+    this.notify({ category: "pr_merged", spaceId: input.spaceId, sessionId: null, refId: prKey(input.ref), title: input.title, body: input.body, acted: true });
+  }
+
+  /** Checks failed on a watched pull request at `headSha`. Born acted; one row per head, so a new push
+   *  that fails is told again and a re-read of the same failure is not. */
+  prChecksFailed(input: { spaceId: string | null; ref: PrRef; headSha: string; title: string; body: string | null }): void {
+    this.notify({ category: "pr_checks_failed", spaceId: input.spaceId, sessionId: null, refId: `${prKey(input.ref)}@${input.headSha}`,
+      title: input.title, body: input.body, acted: true });
   }
 
   /** The stale-ack refusal hook (EnvironmentService.removeWorktree / CheckpointService.restore): the

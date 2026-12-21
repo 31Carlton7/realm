@@ -31,7 +31,7 @@ import { NotificationSchema } from "./notifications";
 import { RunAttemptSchema, RunConstraintsSchema, RunSchema, RunStateSchema } from "./runs";
 import { ReviewResultSchema } from "./review";
 import {
-  GhStatusSchema, PrDetailSchema, PrFilesSchema, PrPageSchema, PrPlaceSchema, PrRefSchema, PrReviewSchema, PrSectionSchema, PrSummarySchema,
+  GhStatusSchema, PrDetailSchema, PrLiveSchema, PrFilesSchema, PrPageSchema, PrPlaceSchema, PrRefSchema, PrReviewSchema, PrSectionSchema, PrSummarySchema,
   PR_PATCHES_PER_CALL, ReviewInstructionsSchema, ReviewerPickSchema, SubmitReviewSchema, SubmittedReviewSchema,
 } from "./code-review";
 import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
@@ -2063,6 +2063,13 @@ export const Methods = {
     fastMode: z.boolean().default(false) }), result: PrReviewSchema },
   /** The request's latest reviewer run, or null. */
   "codeReview.reviewGet": { params: z.object({ ref: PrRefSchema }), result: z.object({ review: PrReviewSchema.nullable() }) },
+  /**
+   * Keep a pull request read while `holder` needs it — `tab:<itemId>`, `changes:<environmentId>` —
+   * and answer its reading now. Holders are counted: the request is polled until the last one
+   * unwatches, and a new holder reads it at once. Changes after this land as `codeReview.prChanged`.
+   */
+  "codeReview.watch": { params: z.object({ ref: PrRefSchema, holder: z.string().min(1).max(128) }), result: PrLiveSchema },
+  "codeReview.unwatch": { params: z.object({ ref: PrRefSchema, holder: z.string().min(1).max(128) }), result: z.object({ ok: z.literal(true) }) },
   /** Every space of the profile and its projects, with the GitHub repository each checkout pushes to. */
   "codeReview.places": { params: z.object({ profileId: IdSchema }), result: z.object({ places: z.array(PrPlaceSchema) }) },
   /** The session this request's questions went to, while it still exists, and whether it has been
@@ -2791,6 +2798,9 @@ export const Events = {
   /** A pull request's reviewer run started, moved or settled (`key` is its `prKey`). The page holding
    *  it applies the payload as is. */
   "codeReview.reviewChanged": z.object({ key: z.string(), review: PrReviewSchema.nullable() }),
+  /** A watched pull request's reading changed (`key` is its `prKey`). Sent only when something in it
+   *  did: a poll that read the same request again says nothing. */
+  "codeReview.prChanged": z.object({ key: z.string(), live: PrLiveSchema }),
   /** The set of runs a session is waiting on changed — one began, settled, or was collected. Carries
    *  the WHOLE fresh set rather than a delta: the engine's registry is the only copy of this fact,
    *  and a renderer that had to accumulate deltas would drift out of step with it after one dropped

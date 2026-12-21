@@ -72,7 +72,11 @@ const DETAIL: PrDetail = {
   ...ROW, body: "## Why\n\nSpeed.", base: "main", head: "mara/stream", headOwner: null, headSha: "abc1234def",
   additions: 3, deletions: 1, changedFiles: 1, mergeable: "mergeable", mergeState: "blocked", decision: "review_required",
   reviewers: [{ name: "carlton", team: false, state: "pending" }], comments: { total: 1, recent: [{ author: "jo", body: "Why not a stream?", createdAt: T, url: null }] },
-  checks: [{ name: "test", state: "success", url: null }, { name: "lint", state: "failure", url: null }],
+  checks: [
+    { name: "test", state: "success", url: null, phase: "done", workflow: null, startedAt: null, completedAt: null, required: false },
+    { name: "lint", state: "failure", url: null, phase: "done", workflow: null, startedAt: null, completedAt: null, required: false },
+  ],
+  mergedAt: null, mergedBy: null, autoMerge: false,
 };
 const REVIEW: PrReview = {
   ref, headSha: "abc1234def", sessionId: "01HQ000000000000000000SES1", spaceId: "s1", agentKind: "claude", model: null, effort: null, state: "done",

@@ -32,6 +32,12 @@ export const codeReview = {
   places: (profileId: string) => call("codeReview.places", { profileId }),
   thread: (ref: MethodParams<"codeReview.thread">["ref"]) => call("codeReview.thread", { ref }),
   ask: (params: MethodParams<"codeReview.ask">) => call("codeReview.ask", params),
+  watch: (ref: MethodParams<"codeReview.watch">["ref"], holder: string) => call("codeReview.watch", { ref, holder }),
+  unwatch: (ref: MethodParams<"codeReview.unwatch">["ref"], holder: string) => call("codeReview.unwatch", { ref, holder }),
+  /** A watched request's reading changed. */
+  onPrChanged: (fn: (p: EventPayload<"codeReview.prChanged">) => void): (() => void) => {
+    try { return rpc().on("codeReview.prChanged", fn); } catch { return () => {}; }
+  },
   /** A request's reviewer run moved. */
   onReview: (fn: (p: EventPayload<"codeReview.reviewChanged">) => void): (() => void) => {
     try { return rpc().on("codeReview.reviewChanged", fn); } catch { return () => {}; }

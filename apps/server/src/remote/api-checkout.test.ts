@@ -253,7 +253,11 @@ describe("session.pr", () => {
     additions: 3, deletions: 1, changedFiles: 1, mergeable: "mergeable", mergeState: "unstable", decision: null,
     reviewers: [{ name: "abdul", team: false, state: "commented" }],
     comments: { total: 1, recent: [{ author: "abdul", body: "Looks good", createdAt: 3, url: null }] },
-    checks: [{ name: "server", state: "success", url: null }, { name: "ios", state: "failure", url: "https://example.invalid/run/1" }],
+    checks: [
+      { name: "server", state: "success", url: null, phase: "done", workflow: null, startedAt: null, completedAt: null, required: false },
+      { name: "ios", state: "failure", url: "https://example.invalid/run/1", phase: "done", workflow: null, startedAt: null, completedAt: null, required: false },
+    ],
+    mergedAt: null, mergedBy: null, autoMerge: false,
   };
   const files: PrFiles = { headSha: "abc1234", files: [{ path: "a.txt", oldPath: null, status: "modified", additions: 3, deletions: 1, patch: "text" }], total: 1, truncated: false };
   const gh = (url: string | null) => {
@@ -276,7 +280,7 @@ describe("session.pr", () => {
     if (!got.ok) throw new Error(got.message);
     parses("session.pr", got.result);
     expect(got.result).toMatchObject({ reason: null, pr: { owner: "acme", repo: "widgets", number: 7, title: "Phone diff", mergeState: "unstable", filesTruncated: false,
-      checks: detail.checks, files: [{ path: "a.txt", oldPath: null, status: "modified", additions: 3, deletions: 1 }] } });
+      checks: [{ name: "server", state: "success", url: null }, { name: "ios", state: "failure", url: "https://example.invalid/run/1" }], files: [{ path: "a.txt", oldPath: null, status: "modified", additions: 3, deletions: 1 }] } });
     expect(seen).toEqual([{ ref: detail.ref, force: false }, { ref: detail.ref, headSha: "abc1234" }]);
   });
 

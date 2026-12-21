@@ -6,11 +6,16 @@
  *
  *   FAKE_GH_FIXTURE  the fixture JSON (see code-review-fixture.mjs for the shape)
  *   FAKE_GH_LOG      where each call is appended as one JSON line: { args, stdin }
+ *   FAKE_GH_STEP     a file holding a number: which of a request's `steps` its `pr view` answers
+ *                    with, so a live check can walk a request from queued checks to merged
  *
+ * A fixture request may carry `steps` (each laid over its `view`, the first at step 0) and `required`
+ * (the check names a branch rule requires). `branches` maps a branch to its request's URL, for the
+ * ship flow's `pr view <branch>` and `pr create`.
  * It speaks gh's own shapes — GraphQL search nodes, `pr view --json`, the REST files and reviews
  * endpoints — and gh's exit codes: 4 for "authentication required", 1 for everything else.
  */
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const fixture = JSON.parse(readFileSync(process.env.FAKE_GH_FIXTURE, "utf8"));
@@ -29,6 +34,14 @@ const field = (name) => {
 };
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
 const pr = (key) => fixture.prs[key.toLowerCase()] ?? null;
+
+/** The request as it reads at the current step. */
+function viewOf(found) {
+  if (!found.steps?.length) return found.view;
+  const file = process.env.FAKE_GH_STEP;
+  const step = file && existsSync(file) ? Number(readFileSync(file, "utf8").trim()) || 0 : 0;
+  return { ...found.view, ...found.steps[Math.min(step, found.steps.length - 1)] };
+}
 
 function answer() {
   if (fixture.auth === "signed-out") return no(4, "To get started with GitHub CLI, please run:  gh auth login");
@@ -60,10 +73,33 @@ function answer() {
     } } });
   }
 
+  if (cmd === "api" && sub === "rate_limit") return ok({ resources: { graphql: { reset: fixture.rateLimitReset ?? 0 } } });
+
+  // The ship flow names its branch and no repository: gh reads both from the checkout.
+  if (cmd === "pr" && sub === "view" && !/^\d+$/.test(args[2] ?? "")) {
+    const url = fixture.branches?.[args[2]];
+    return url ? ok({ url }) : no(1, `no pull requests found for branch "${args[2]}"`);
+  }
+  if (cmd === "pr" && sub === "create") {
+    const url = fixture.branches?.[flag("--head")];
+    return url ? ok(`${url}\n`) : no(1, "pull request create failed: no fixture for this branch");
+  }
+
+  if (cmd === "pr" && sub === "checks") {
+    const found = pr(`${flag("--repo")}#${args[2]}`);
+    if (!found) return no(1, `GraphQL: Could not resolve to a PullRequest with the number of ${args[2]}. (repository.pullRequest)`);
+    const names = found.required ?? [];
+    if (names.length === 0) return no(1, `no required checks reported on the '${found.view.headRefName}' branch`);
+    const rows = (viewOf(found).statusCheckRollup ?? []).filter((c) => names.includes(c.name ?? c.context)).map((c) => ({ name: c.name ?? c.context }));
+    // gh's own exit code while any check is still pending.
+    const pending = (viewOf(found).statusCheckRollup ?? []).some((c) => (c.status && c.status !== "COMPLETED") || c.state === "PENDING");
+    return { ...ok(rows), code: pending ? 8 : 0 };
+  }
+
   if (cmd === "pr" && sub === "view") {
     const found = pr(`${flag("--repo")}#${args[2]}`);
     if (!found) return no(1, `GraphQL: Could not resolve to a PullRequest with the number of ${args[2]}. (repository.pullRequest)`);
-    return ok(found.view);
+    return ok(viewOf(found));
   }
 
   if (cmd === "api") {
