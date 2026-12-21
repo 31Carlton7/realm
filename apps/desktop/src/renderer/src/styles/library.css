@@ -290,13 +290,14 @@
    state. The detail is the one thing of unbounded length here: it gives way first, the state never
    does, unless it stands alone. */
 .account-more { flex: none; }
-.account-cap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.account-cap { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .account-cap-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-state { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .account-state:only-child { flex: 0 1 auto; min-width: 0; }
 .account-state > svg { flex: none; }
 .account-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account-cap-detail + .account-state::before { content: "·"; margin-right: 2px; color: var(--ink-3); }
+/* The state's dot stands a space from each side, as the dots inside a detail do. */
+.account-cap-detail + .account-state::before { content: "·"; color: var(--ink-3); }
 .account-state[data-tone="warning"] { color: var(--orange); }
 /* In place of the name, its text on the name's own left edge and exactly its line, so the row does not
    move and the ring clears the line under it. */
