@@ -36,11 +36,11 @@ const CWD = "/w/repo";
 const check = (state: string, phase: string) => ({ name: `c-${Math.random()}`, state, phase, url: null, startedAt: null, completedAt: null, required: false });
 const pane = () => item("i1", "s1", { kind: "session", refId: "se1", title: "T" });
 
-async function mount(view?: "terminal") {
+async function mount(view?: "terminal", git = true) {
   const api = fakeApi({
     sessions: [session("se1", "s1", { status: "idle", cwd: CWD })],
     items: { s1: [pane()] },
-    gitInfo: { [CWD]: { branch: "realm/fix", additions: 0, deletions: 0, dirty: 0 } as any },
+    gitInfo: git ? { [CWD]: { branch: "realm/fix", additions: 0, deletions: 0, dirty: 0 } as any } : {},
   });
   const store = createAppStore(api);
   await store.getState().boot();
@@ -74,6 +74,14 @@ describe("the session's pull request, at the end of the under-strip", () => {
     await waitFor(() => expect(gh.calls).toContain("workspace.pullRequest"));
     await act(async () => {});
     expect(words()).toBeNull();
+  });
+
+  it("asks gh nothing about a folder that is not a checkout", async () => {
+    gh.url = PR;
+    await mount(undefined, false);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(words()).toBeNull();
+    expect(gh.calls).not.toContain("workspace.pullRequest");
   });
 
   it("opens the request's tab beside the session on a click", async () => {
