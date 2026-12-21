@@ -15,11 +15,13 @@ export function UnderstripPr({ sessionId, cwd, environmentId }: { sessionId: str
   if (!live) return null;
   const words = prWords(live);
   return (
-    <button type="button" className="understrip-pr" title={`${live.title} (#${live.ref.number})`}
-      onClick={() => run(() => openPullRequest(live.ref, { sessionId }))}>
-      <span className="understrip-pr-number">· PR #{live.ref.number}</span>
-      {" "}
-      {words && <span className="understrip-pr-words">· {words}</span>}
-    </button>
+    <div className="understrip-pr-slot">
+      <button type="button" className="understrip-pr" title={`${live.title} (#${live.ref.number})`}
+        onClick={() => run(() => openPullRequest(live.ref, { sessionId }))}>
+        <span className="understrip-pr-number">· PR #{live.ref.number}</span>
+        {" "}
+        {words && <span className="understrip-pr-words">· {words}</span>}
+      </button>
+    </div>
   );
 }

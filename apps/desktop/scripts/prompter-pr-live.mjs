@@ -90,7 +90,7 @@ let auth = "ready";
 let branchName = "none";
 const writeFixture = (branch = branchName) => (branchName = branch, fs.writeFileSync(fixturePath, JSON.stringify({
   auth, user: { login: "ada" }, sections: {}, opens: { [branch]: URL_ },
-  branches: { [branch]: URL_ },
+  branches: {},
   prs: { "acme/demo#1072": { node: {}, view: view(branch), files: [], steps: STEPS } },
 })));
 writeFixture("none");
@@ -146,7 +146,7 @@ async function theme(which) {
 }
 
 
-const line = () => ev(`(() => { const u = document.querySelector(".composer-understrip"); if (!u) return null;
+const line = () => ev(`(() => { const u = [...document.querySelectorAll(".composer-understrip")].find((e) => e.getBoundingClientRect().width > 0); if (!u) return null;
   const r = (el) => { const b = el?.getBoundingClientRect(); return b ? { x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 } : null; };
   const pr = u.querySelector(".understrip-pr");
   return { text: pr?.textContent ?? null, box: r(u), workspace: r(u.querySelector('[aria-label="Workspace"]')), usage: r(u.querySelector(".understrip-end")), pr: r(pr),
@@ -170,12 +170,25 @@ async function crop(themes, name) {
   for (const t of themes) {
     await theme(t);
     await paintGround(); await stub();
-    const b = await ev(`(() => { const d = document.querySelector(".composer-dock"); const r = d?.getBoundingClientRect(); return r ? { x: Math.max(0, r.left - 12), y: Math.max(0, r.top - 12), width: Math.min(${W}, r.width + 24), height: r.height + 24 } : null; })()`);
+    const b = await ev(`(() => { const d = [...document.querySelectorAll(".composer-dock")].find((e) => e.getBoundingClientRect().width > 0); const r = d?.getBoundingClientRect(); return r ? { x: Math.max(0, r.left - 12), y: Math.max(0, r.top - 12), width: Math.min(${W}, r.width + 24), height: r.height + 24 } : null; })()`);
     if (b) await app.screenshot(path.join(OUT, `${TAG}-${THEMES[t][0]}-${THEMES[t][1]}-${name}.png`), b);
     await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
   }
 }
 const ALL = ["light", "rosepine"];
+async function narrowShots() {
+  for (const w of [640, 520, 420, 340]) {
+  await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:${w}px !important;max-width:${w}px !important}"; document.head.append(s); return true; })()`);
+  await sleep(600);
+  const n = await line();
+  const inside = n.pr === null || (n.pr.x + n.pr.w <= n.usage.x + 0.5 && n.workspace.x + n.workspace.w <= n.pr.x + 0.5);
+  row(`narrow ${w}px: nothing overlaps and the checkout and meter stay in`, inside && n.workspace.w >= none.workspace.w - 0.01 && n.usage.w >= none.usage.w - 0.01 && n.workspace.x + n.workspace.w <= n.box.x + n.box.w && n.usage.x + n.usage.w <= n.box.x + n.box.w + 1, n);
+  await crop(["rosepine", "light"], `narrow${w}`);
+  await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
+}
+
+}
+
 
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -218,29 +231,32 @@ try {
     await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)})).click(); return true; })()`);
     await sleep(800);
     await api.call("sessions.send", { id: session.id, text: "Make light mode light.", attachments: [], mentions: [] });
-    await until(() => ev(`!!document.querySelector('.composer-understrip')`), 20_000, "the line");
+    await until(() => ev(`[...document.querySelectorAll(".composer-understrip")].some((e) => e.getBoundingClientRect().width > 0)`), 20_000, "the line");
     await sleep(1500);
     return session;
   };
 
-  /* A checkout with no request first: nothing is drawn. */
-  const plainEnv = await api.call("environments.createWorktree", { spaceId: space.id, title: "plain" });
-  git(plainEnv.path, "push", "-u", "origin", git(plainEnv.path, "rev-parse", "--abbrev-ref", "HEAD"));
-  const plain = await open("Plain", plainEnv.id);
-  await sleep(1500);
-  const none = await line();
-  row("no request: nothing is drawn", none !== null && none.text === null, none);
-  await crop(ALL, "none");
-
-  writeFixture(branch);
+  /* The session's checkout has no request yet: nothing is drawn. The meter is given a reading so the
+     line has its far end. The request then arrives the way a ship's does (the store's ship result). */
   const session = await open("Light mode", env.id);
-  await sleep(500);
+  const giveUsage = () => ev(`(() => { const st = ${STORE}; const id = ${js(session.id)}; const e = st.getState().transcripts[id];
+    st.setState({ transcripts: { ...st.getState().transcripts, [id]: { ...e, t: { ...e.t, usage: { ...e.t.usage, contextTokens: 52000, contextWindow: 200000 } } } } }); return true; })()`);
+  await giveUsage();
+  await sleep(800);
+  const none = await line();
+  row("no request: nothing is drawn", none !== null && none.text === null && none.usage.w > 0, none);
+  await crop(ALL, "none");
   if (BEFORE) {
+    await ev(`(() => { ${STORE}.setState({ shipResults: { [${js(env.path)}]: { commit: { state: "skipped", sha: null, subject: null, reason: null }, push: { state: "skipped", remote: null, branch: null, reason: null }, pr: { state: "existing", url: ${js(URL_)}, reason: null } } } }); return true; })()`);
+    await sleep(1500);
     const b = await line();
     row("before: the line carries no request", b !== null && b.text === null, b);
     await crop(ALL, "step0"); await step(1); await crop(ALL, "step1"); await step(2); await crop(ALL, "step2"); await step(3); await crop(ALL, "step3");
+    await step(1);
+    await narrowShots();
     throw null;
   }
+  await ev(`(() => { ${STORE}.setState({ shipResults: { [${js(env.path)}]: { commit: { state: "skipped", sha: null, subject: null, reason: null }, push: { state: "skipped", remote: null, branch: null, reason: null }, pr: { state: "existing", url: ${js(URL_)}, reason: null } } } }); return true; })()`);
   await until(async () => (await line())?.text === SAY[0], 20_000, "the first reading").catch(() => {});
   let prev = await line();
   row("step 0: the line ends with PR #1072 · checks queued", prev?.text === SAY[0], prev);
@@ -257,30 +273,14 @@ try {
   }
 
   /* Pressable: the click opens the request's own tab. */
-  await ev(`(() => { document.querySelector(".understrip-pr").click(); return true; })()`);
+  await ev(`(() => { [...document.querySelectorAll(".understrip-pr")].find((e) => e.getBoundingClientRect().width > 0).click(); return true; })()`);
   await until(() => ev(`${STORE}.getState().items.some((i) => i.kind === "pull-request")`), 10_000, "the tab").catch(() => {});
   row("a click opens the Pull request tab", await ev(`${STORE}.getState().items.filter((i) => i.kind === "pull-request").length === 1`), null);
 
   /* Narrow: pane width drives the strip's container query. */
   await step(1);
   await theme("rosepine");
-  const narrow = async (w, label) => {
-    await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:${w}px !important;max-width:${w}px !important}"; document.head.append(s); return true; })()`);
-    await sleep(500);
-    const n = await line();
-    await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
-    return n;
-  };
-  for (const w of [640, 520, 420, 340]) {
-    await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:${w}px !important;max-width:${w}px !important}"; document.head.append(s); return true; })()`);
-    await sleep(600);
-    const n = await line();
-    const inside = n.pr === null || (n.pr.x + n.pr.w <= n.usage.x + 0.5 && n.workspace.x + n.workspace.w <= n.pr.x + 0.5);
-    row(`narrow ${w}px: nothing overlaps and the checkout and meter stay in`, inside && n.workspace.x + n.workspace.w <= n.box.x + n.box.w && n.usage.x + n.usage.w <= n.box.x + n.box.w + 1, n);
-    await crop(["rosepine", "light"], `narrow${w}`);
-    await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
-  }
-
+  await narrowShots();
   /* The pane closing lets go of the watch. */
   const before = fs.existsSync(ghLog) ? fs.readFileSync(ghLog, "utf8").split("\n").filter(Boolean).length : 0;
   row("the server watches while the line is open", before > 0, { calls: before });

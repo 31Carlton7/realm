@@ -1256,9 +1256,14 @@
   :root .delegation-wait, :root .deferred-prompt-pill { background: color-mix(in srgb, var(--canvas), var(--ink) 4%); }
 }
 
-/* The session's pull request, in words, after the checkout: "· PR #1072 · checks running". The
-   strip's other items are chips that hold their own width, so this is the one that gives: the
-   phrase is cut first, then the number, and the checkout and the meter never move. */
+/* The session's pull request, in words, after the checkout: "· PR #1072 · checks running". The slot
+   takes only the room the strip has left over (a basis of nothing, so it asks the checkout and the
+   meter for none), and the words give way inside it: the phrase is cut first, then the number. */
+.composer-understrip .understrip-pr-slot {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+}
 .composer-understrip .understrip-pr {
   display: flex;
   min-width: 0;
