@@ -19,6 +19,7 @@
   --green-tint: rgb(60 187 114 / 0.16);
   --orange: #f68f3c;
   --orange-tint: rgb(246 143 60 / 0.16);
+  --yellow: oklch(0.844 0.1513 87.87);
   --red: #ee5c61;
   --red-tint: rgb(238 92 97 / 0.16);
 
@@ -79,6 +80,7 @@
   --green-tint: rgb(0 162 64 / 0.12);
   --orange: #e25507;
   --orange-tint: rgb(226 85 7 / 0.12);
+  --yellow: oklch(0.535 0.1437 82.91);
   --red: #e02e2a;
   --red-tint: rgb(224 46 42 / 0.12);
 

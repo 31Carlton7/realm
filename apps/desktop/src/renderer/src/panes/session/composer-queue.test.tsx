@@ -52,8 +52,10 @@ describe("the prompter's queue", () => {
 
   it("lists what is waiting, oldest first, each named by its place for a reader who cannot see the order", async () => {
     await mount([prompt("q1", "first"), prompt("q2", "second")]);
+    // In the stack over the prompter, as its Queued list.
     const editor = screen.getByRole("textbox", { name: "Message" }).closest(".composer");
-    expect(editor?.previousElementSibling).toBe(list());
+    expect(editor?.previousElementSibling?.classList.contains("prompter-stack")).toBe(true);
+    expect(editor?.previousElementSibling?.contains(list())).toBe(true);
     expect(rows().map((r) => r.querySelector(".queue-text")?.textContent)).toEqual(["first", "second"]);
     expect(screen.getByRole("button", { name: "Queued message 2 of 2: second" })).toBeTruthy();
   });
@@ -339,7 +341,7 @@ describe("editing a queued message", () => {
 });
 
 describe("what the queue says it is", () => {
-  const head = () => document.querySelector(".composer-queue .queue-head")?.textContent ?? "";
+  const head = () => document.querySelector(".prompter-stack-head")?.textContent ?? "";
 
   const when = () => rows()[0]?.querySelector(".queue-foot .queue-when")?.textContent ?? "";
 
@@ -368,9 +370,9 @@ describe("what the queue says it is", () => {
     expect(head()).toContain("2 queued");
     expect(head()).toContain("in order");
     expect(rows()).toHaveLength(2);
-    // The head says when for the list; no row repeats it.
+    // The head says when for the list; each row says only its place.
     expect(document.querySelector(".queue-when")).toBeNull();
-    expect(document.querySelector(".queue-fold")).toBeNull();
+    expect(rows().map((r) => r.querySelector(".queue-status")?.textContent)).toEqual(["Next", "2nd"]);
   });
 
   it("shows two lines of a message, and the rest of it on a click", async () => {
@@ -388,26 +390,14 @@ describe("what the queue says it is", () => {
 
 describe("a queue of three or more", () => {
   const three = [prompt("q1", "first"), prompt("q2", "second"), prompt("q3", "third")];
-  const fold = () => screen.getByRole("button", { name: /Show (all|less)/ });
 
-  it("folds to one line naming the count and what goes next", async () => {
-    // THE MUTANT: the fold starting at four — three full rows push the prompter halfway up the pane.
+  it("keeps every row in the stack, the stack folding them all to its one line", async () => {
+    // THE MUTANT: the queue's own fold back inside the stack, a second line saying what goes next.
     await mount(three);
-    expect(rows()).toHaveLength(0);
-    const head = document.querySelector(".queue-head")!.textContent!;
-    expect(head).toContain("3 queued");
-    expect(head).toContain("Next: first");
-    expect(fold().getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("opens to every row and folds again", async () => {
-    await mount(three);
-    fireEvent.click(fold());
     expect(rows().map((r) => r.querySelector(".queue-text")?.textContent)).toEqual(["first", "second", "third"]);
-    expect(fold().getAttribute("aria-expanded")).toBe("true");
-    expect(fold().textContent).toContain("Show less");
-    fireEvent.click(fold());
-    expect(rows()).toHaveLength(0);
+    expect(document.querySelector(".prompter-stack-line")!.textContent).toContain("3 queued");
+    expect(document.body.textContent).not.toContain("Next: first");
+    expect(screen.queryByRole("button", { name: /Show (all|less)/ })).toBeNull();
   });
 
   it("does not fold away a field that is open when a third message arrives", async () => {
@@ -418,11 +408,6 @@ describe("a queue of three or more", () => {
     act(() => { store.getState().applySessionQueue("se1", [prompt("q1", "first"), prompt("q2", "second", { held: true }), prompt("q3", "third")]); });
     expect(document.querySelector(".queue-edit")).not.toBeNull();
     expect(rows()).toHaveLength(3);
-  });
-
-  it("says on the folded line that one of them is being edited", async () => {
-    await mount([...three.slice(0, 2), prompt("q3", "third", { held: true })]);
-    expect(document.querySelector(".queue-head")!.textContent).toContain("1 being edited");
   });
 });
 
@@ -441,7 +426,6 @@ describe("reordering the queue", () => {
   it("shows the new order at once, before the server's broadcast", async () => {
     // THE MUTANT: a move that waits on the round trip — the row snaps back, then jumps.
     await mount([prompt("q1", "first"), prompt("q2", "second"), prompt("q3", "third")]);
-    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
     fireEvent.click(rows()[2]!.querySelector(".queue-up")!);
     expect(order()).toEqual(["first", "third", "second"]);
   });
@@ -459,7 +443,6 @@ describe("reordering the queue", () => {
   it("moves a message dragged by its handle to where it is dropped", async () => {
     // THE MUTANT: the drop's side swapped — a message dropped on a row's top half lands under it.
     const { api } = await mount([prompt("q1", "first"), prompt("q2", "second"), prompt("q3", "third")]);
-    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
     const types: string[] = [];
     const dataTransfer = { types, setData: (t: string) => { types.push(t); }, setDragImage: () => {}, effectAllowed: "", dropEffect: "" };
     fireEvent.dragStart(rows()[0]!.querySelector(".queue-grip")!, { dataTransfer });
@@ -524,7 +507,6 @@ describe("what a queued message runs on", () => {
       queuedOn("both", { model: "claude-opus-5-5", effort: "xhigh" }),
       queuedOn("same", {}),
     ], "claude", "queue", { ...now });
-    fireEvent.click(screen.getByRole("button", { name: /Show all/ }));
     expect(runs()).toEqual(["Opus 5.5", "High effort", "Opus 5.5 · XHigh", null]);
   });
 

@@ -22,7 +22,7 @@ import { SkillPicker } from "./SkillPicker";
 import { ModelPicker, type AccountControl } from "./ModelPicker";
 import { ActiveAgents, useRowAgents } from "./ActiveAgents";
 import { delegationGroupSize } from "./DelegationGroupCard";
-import { DelegationWaitTray } from "./DelegationWaitTray";
+import { PrompterStack } from "./PrompterStack";
 import type { SessionSubagent } from "./session-subagents";
 import { AddSubAgent } from "./AddSubAgent";
 import { CHILD_ORIGINS } from "../session-labels";
@@ -169,6 +169,8 @@ function LimitRow({ limits }: { limits: PlanLimits | null }) {
 const NO_SESSION_REFS: readonly SessionRef[] = [];
 const NO_REFS: readonly MentionRef[] = [];
 const NO_TABS: readonly DraftTab[] = [];
+const NO_QUEUED: QueuedPrompt[] = [];
+const NO_GROUPS: readonly DelegationGroup[] = [];
 const NO_QUEUE_ACTIONS: QueueActions = { onRelease: () => {}, onDrop: () => {}, onBeginEdit: async () => false, onSaveEdit: () => {}, onCancelEdit: () => {}, onMove: () => {} };
 const NO_SPACES: readonly { id: string; name: string }[] = [];
 const NO_HOSTS: readonly Host[] = [];
@@ -892,7 +894,6 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const [modelPickerAbove, setModelPickerAbove] = useState(false);
   const agents = useRowAgents(unsaved ? null : session.id);
   const waitingGroups = delegationGroups?.filter((group) => group.status === "waiting") ?? [];
-  const [deferredPillHost, setDeferredPillHost] = useState<HTMLDivElement | null>(null);
   const groupedAgents = new Set(waitingGroups.flatMap((group) => group.members.map((member) => member.sessionId)));
   const rowAgents = groupedAgents.size === 0 ? agents : agents.filter((agent) => !groupedAgents.has(agent.id));
   const showReview = !compact && hasChanges(changes);
@@ -1420,10 +1421,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const greetingYields = (pickerAbove && (slashOpen || mentionOpen || skillPickerOpen || subAgentOpen)) || modelPickerAbove;
 
   const lifted = !compact && !onboardingReady;
+  const queueRun = { model: session.model, effort: session.effort, fastMode: session.fastMode, turn: queueTurn, modelName: (m: string | null) => sessionModelLabel(kind, m, agentProbe) };
   const queue = (
     <ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove}
-      deferredPillHost={waitingGroups.length > 0 ? deferredPillHost : null}
-      run={{ model: session.model, effort: session.effort, fastMode: session.fastMode, turn: queueTurn, modelName: (m) => sessionModelLabel(kind, m, agentProbe) }} />
+      run={queueRun} />
   );
 
   const dockRef = useRef<HTMLDivElement>(null);
@@ -1492,14 +1493,14 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         </div>
       )}
       {!compact && <LimitRow limits={planLimits} />}
-      {!compact && queue}
-      {waitingGroups.length > 0 && (
-        <div className="composer-wait">
-          <div className="composer-wait-queue" ref={setDeferredPillHost} />
-          {!agentsBeside && waitingGroups.map((group) => (
-            <DelegationWaitTray key={group.id} leadId={session.id} group={group} subagents={waitSubagents} onOpen={onOpenSubagent} />
-          ))}
-        </div>
+      {!compact && pendingMove && (
+        <ComposerQueue kind={kind} queued={NO_QUEUED} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS} pendingMove={pendingMove} />
+      )}
+      {!compact && (
+        <PrompterStack sessionId={session.id} queued={queued} running={running} groups={agentsBeside ? NO_GROUPS : waitingGroups}
+          subagents={waitSubagents} onOpenSubagent={onOpenSubagent}
+          queue={<ComposerQueue kind={kind} queued={queued} running={running} submitKey={submitKey} actions={queueActions ?? NO_QUEUE_ACTIONS}
+            run={queueRun} variant="stack" />} />
       )}
       {/* The whole card is the drop target — aiming at a 44px textarea with a file in hand is a chore.
           §6 forbids animating during a drag, so the state change is a static ring, not a transition. */}

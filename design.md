@@ -1312,9 +1312,15 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   its column of files, went through the page's title and its first tile.
 - A drop state and a tray attached to the prompter wear no glow (the owner, 12-04). A file over the
   prompter leaves the card exactly as it was and adds one accent hairline on its curve; a 2px ring
-  round a card that also swapped its face read as a purple halo. The tray that holds a session's
-  wait on its sub-agents keeps its own fill, a step apart from the card under it, as it was in 3.0.0
-  (the owner, 12-04, taking back the prompter's fill he had asked for that morning).
+  round a card that also swapped its face read as a purple halo. What waits over the card, the
+  messages queued for the turn's end and the sub-agents the session waits on, is one surface in the
+  card's exact ground, tucked under its top edge. At rest it is folded to one line that counts both,
+  "2 queued | 3 sub-agents · 1 needs you", with no preview of the next message; opened, it is a sheet
+  with a tab for each kind on the one segmented control, or just the list where there is one kind. Its
+  rows stand on the sheet's own fill, with no fill of their own at rest, under the pointer or in a
+  drag, and a hairline between one row and the next. Needs you is a yellow mark and a yellow word,
+  never a tinted row (the owner, 12-21: "use a line divider between each of these to separate them").
+  This replaces the 12-04 call that the wait tray keep its own fill, a step apart from the card.
 - A prompter that is listening says so with its whole card, the way a drop does: the mic pill's red
   as one hairline on the card's curve, drawn by the same means as the drop's accent edge, and a soft
   glow inside that edge, never outside it (the owner, 12-04). The words heard stream in at the caret,

@@ -1,73 +1,204 @@
 import type { DelegationGroup } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useDissolve } from "../../components/ScrollFades";
 import { Spinner } from "../../components/Spinner";
-import { latestDoing } from "../../state/session-activity";
+import { prefersReducedMotion } from "../../reduced-motion";
+import { latestDoing, type SessionActivity } from "../../state/session-activity";
 import { useApp } from "../../state/store";
 import { StateMark } from "../agents-tab/StateMark";
-import { OUTCOME_STATE, reportSummary, STATE_LABEL } from "../agents-tab/subagent-state";
-import { DelegationRoleGlyph } from "./DelegationRoleGlyph";
+import { isLive, OUTCOME_STATE, reportSummary, STATE_LABEL, type SubagentState } from "../agents-tab/subagent-state";
 import { delegationGroupSize } from "./DelegationGroupCard";
 import type { SessionSubagent } from "./session-subagents";
 import { formatDuration } from "./tool-group";
 import { useElapsed } from "./use-elapsed";
 
-function WaitRow({ leadId, member, child, now, onOpen }: {
+export type WaitMember = DelegationGroup["members"][number];
+
+/** Where a member stands: its group's outcome once its run settled, else its session's live state. */
+export function memberState(member: WaitMember, child: SessionSubagent | undefined): SubagentState {
+  return member.outcome ? OUTCOME_STATE[member.outcome] : child?.state ?? "working";
+}
+
+/** Every open wait's members, each once: a sub-agent two waits share is one row. */
+export function waitMembers(groups: readonly DelegationGroup[]): WaitMember[] {
+  const seen = new Set<string>();
+  return groups.flatMap((group) => group.members).filter((member) => {
+    if (seen.has(member.sessionId)) return false;
+    seen.add(member.sessionId);
+    return true;
+  });
+}
+
+/** What needs you, then what is working, then what has ended, each in the order it was started. */
+const RANK: Record<SubagentState, number> = { waiting: 0, working: 1, queued: 1, done: 2, failed: 2, timeout: 2, stopped: 2, cancelled: 2 };
+
+/** The rows' order: by `RANK`, keeping the waits' own order within a rank. A sorted copy. */
+export function stackOrder<T>(members: readonly T[], stateOf: (member: T) => SubagentState): T[] {
+  return members.map((member, i) => ({ member, i, rank: RANK[stateOf(member)] }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i).map(({ member }) => member);
+}
+
+/** A teammate's sub-agents are all titled `<handle> - <task>`; where every row shares that prefix it
+ *  says nothing, and the task gets the width. A prefix only some rows carry stays. */
+export function stripSharedPrefix(titles: readonly string[]): string[] {
+  const prefix = /^(.+?) - /.exec(titles[0] ?? "")?.[0];
+  if (!prefix || titles.some((title) => !title.startsWith(prefix) || title.length === prefix.length)) return [...titles];
+  return titles.map((title) => title.slice(prefix.length));
+}
+
+export type PlainStep = { text: string; mono?: boolean; verb?: string };
+
+/**
+ * What a working sub-agent is doing, in words where there are words: the plan item it has under way,
+ * else the call's own description of itself, else the last thing it said, and only then the command
+ * itself, in mono, as the transcript's row shows it.
+ */
+export function plainStep(active: string | null | undefined, doing: SessionActivity | null, said: string | null): PlainStep | null {
+  if (active) return { text: active };
+  if (doing?.description) return { text: doing.description };
+  if (doing?.icon === "bot") return { text: doing.text };
+  if (said) return { text: said };
+  if (!doing) return null;
+  if (doing.fileAction) return { text: doing.text, mono: true, verb: doing.fileAction };
+  return { text: doing.text, mono: doing.icon !== "lock" && doing.icon !== "errorCircle" };
+}
+
+/** The newest thing the agent said, kept while the row is up: a call after it replaces the activity,
+ *  and the words are still the better account of what it is doing. */
+function useLastSaid(doing: SessionActivity | null): string | null {
+  const said = useRef<string | null>(null);
+  if (doing?.icon === "bot") said.current = doing.text;
+  return said.current;
+}
+
+function Mark({ state }: { state: SubagentState }) {
+  switch (state) {
+    case "working": case "queued": return <Spinner size={14} />;
+    case "waiting": return <StateMark state="waiting" />;
+    case "done": return <Icon name="check" size={16} />;
+    case "failed": case "timeout": return <Icon name="alertCircle" size={16} />;
+    case "stopped": case "cancelled": return <Icon name="stop" size={16} />;
+  }
+}
+
+function AgentRow({ leadId, member, child, name, now, onOpen }: {
   leadId: string;
-  member: DelegationGroup["members"][number];
+  member: WaitMember;
   child: SessionSubagent | undefined;
+  name: string;
   now: number;
   onOpen?: (childId: string) => void;
 }) {
   const live = useApp((s) => s.sessionActivity[member.sessionId]);
   const fetched = useApp((s) => s.subagents[leadId]?.find((agent) => agent.session.id === member.sessionId));
-  const liveProgress = useApp((s) => s.sessionPlanProgress[member.sessionId]);
-  const state = member.outcome ? OUTCOME_STATE[member.outcome] : child?.state ?? "working";
-  const status = member.outcome === "gone" ? "Unavailable" : STATE_LABEL[state];
-  const doing = state === "working" ? latestDoing(live, fetched?.activity ?? null) : null;
+  const state = memberState(member, child);
+  const doing = latestDoing(live, fetched?.activity ?? null);
+  const said = useLastSaid(doing);
   const summary = member.summary ? reportSummary(member.summary) : "";
-  const fileAction = !summary ? doing?.fileAction : undefined;
-  const step = summary || doing?.text || status;
-  const progress = liveProgress && (!fetched?.progress || liveProgress.seq > fetched.progress.seq)
-    ? liveProgress : fetched?.progress;
-  const checklist = progress?.total ? progress : undefined;
-  const running = state === "working";
-
+  const label = state === "working" || state === "queued" ? null : member.outcome === "gone" ? "Unavailable" : STATE_LABEL[state];
+  const step: PlainStep | null =
+    state === "waiting" ? (doing?.icon === "lock" ? { text: doing.text } : plainStep(null, doing, said))
+    : state === "done" ? (summary ? { text: summary } : null)
+    : state === "failed" || state === "timeout" ? (fetched?.note ? { text: fetched.note }
+      : doing?.icon === "errorCircle" ? { text: doing.text } : summary ? { text: summary } : null)
+    : state === "stopped" || state === "cancelled" ? (fetched?.note ? { text: fetched.note } : null)
+    : plainStep(null, doing, said);
+  const words = step ? `${step.verb ? `${step.verb} ` : ""}${step.text}` : "";
   return (
-    <li className="delegation-wait-row" data-state={state}>
-      <span className="delegation-wait-who">
-        <DelegationRoleGlyph title={member.title} />
-        <span className="delegation-wait-clip" title={member.title}>{member.title}</span>
+    <li className="stack-agent" data-state={state} data-agent-id={member.sessionId}>
+      <span className="stack-agent-mark" key={state}><Mark state={state} /></span>
+      <span className="stack-agent-who" title={member.title}>{name}</span>
+      <span className="stack-agent-step" title={[label, words].filter(Boolean).join(" · ")}>
+        {label && <em>{label}</em>}
+        {label && step && <span className="stack-agent-sep" aria-hidden="true"> · </span>}
+        {step?.mono ? <>{step.verb && `${step.verb} `}<code>{step.text}</code></> : step?.text}
+        {!label && !step && STATE_LABEL[state]}
       </span>
-      <span className="delegation-wait-step">
-        {member.outcome && member.outcome !== "gone" && (state === "done" ? <Icon name="check" size={14} /> : <StateMark state={state} />)}
-        {step !== status && <span className="sr-only">{status}. </span>}
-        {fileAction ? (
-          <span className="delegation-wait-file" title={`${fileAction} ${step}`}>
-            {fileAction} <code className="delegation-wait-clip">{step}</code>
-          </span>
-        ) : <span className="delegation-wait-clip" title={step}>{step}</span>}
-      </span>
-      {running ? (
-        <span className="delegation-wait-track" role="progressbar" aria-label={member.title}
-          aria-valuenow={checklist?.done} aria-valuemax={checklist?.total}>
-          {checklist
-            ? <i style={{ width: `${Math.floor(checklist.done * 100 / checklist.total)}%` }} />
-            : <i className="delegation-wait-indeterminate" />}
-        </span>
-      ) : <span className="delegation-wait-track" aria-hidden="true">{state === "done" && <i />}</span>}
-      <span className="delegation-wait-time" aria-live="off">
+      <span className="stack-agent-time" aria-live="off">
         {child && formatDuration(Math.max(0, (child.endedAt ?? now) - child.startedAt))}
       </span>
       {onOpen && member.outcome !== "gone" && (
-        <button type="button" className="delegation-wait-button delegation-wait-open" aria-label={`Open ${member.title}`}
+        <button type="button" className="stack-agent-open" aria-label={`Open ${name}`}
           title="Open its session" onClick={() => onOpen(member.sessionId)}><Icon name="external" size={16} /></button>
       )}
     </li>
   );
 }
 
+/** From this many rows, the ended ones fold behind "Show N ended" so the live ones stay in view. */
+export const ENDED_FOLD_AT = 6;
+
+/** The rows that moved because their state did, with how far: a finished row travels to the ended
+ *  group rather than jumping. Under Reduce motion nothing travels. */
+export function settleMoves(before: ReadonlyMap<string, { top: number; state: string }>,
+  after: ReadonlyMap<string, { top: number; state: string }>, reduced: boolean): { id: string; dy: number }[] {
+  if (reduced) return [];
+  return [...after].flatMap(([id, now]) => {
+    const was = before.get(id);
+    return was && was.state !== now.state && was.top !== now.top ? [{ id, dy: was.top - now.top }] : [];
+  });
+}
+
+const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/** A row whose state moved it plays the move from where it stood, after its mark has turned over. */
+function useSettleMoves(list: RefObject<HTMLElement | null>, order: string) {
+  const placed = useRef(new Map<string, { top: number; state: string }>());
+  useLayoutEffect(() => {
+    const rows = list.current ? [...list.current.querySelectorAll<HTMLElement>("[data-agent-id]")] : [];
+    const now = new Map(rows.map((row) => [row.dataset.agentId!, { top: row.offsetTop, state: row.dataset.state ?? "" }]));
+    const moves = settleMoves(placed.current, now, prefersReducedMotion());
+    placed.current = now;
+    for (const { id, dy } of moves) {
+      const row = rows.find((r) => r.dataset.agentId === id);
+      if (typeof row?.animate !== "function") continue;
+      row.animate([{ translate: `0 ${dy}px` }, { translate: "0 0" }], {
+        duration: parseFloat(token("--dur-move")), delay: parseFloat(token("--dur-pop")), easing: token("--ease-out"), fill: "backwards",
+      });
+    }
+  }, [list, order]);
+}
+
+/** A lead's sub-agents as one-line rows, ordered by what each needs from you. */
+export function SubagentList({ leadId, members, subagents, now, onOpen, className = "stack-agents", listRef }: {
+  leadId: string;
+  members: readonly WaitMember[];
+  subagents?: readonly SessionSubagent[];
+  now: number;
+  onOpen?: (childId: string) => void;
+  className?: string;
+  listRef?: RefObject<HTMLUListElement | null>;
+}) {
+  const [showEnded, setShowEnded] = useState(false);
+  const own = useRef<HTMLUListElement>(null);
+  const list = listRef ?? own;
+  const childOf = (id: string) => subagents?.find((agent) => agent.id === id);
+  const stateOf = (member: WaitMember) => memberState(member, childOf(member.sessionId));
+  const ordered = stackOrder(members, stateOf);
+  const names = new Map(stripSharedPrefix(ordered.map((member) => member.title)).map((name, i) => [ordered[i]!.sessionId, name]));
+  const ended = ordered.filter((member) => !isLive(stateOf(member)));
+  const fold = !showEnded && ordered.length >= ENDED_FOLD_AT && ended.length > 0 && ended.length < ordered.length;
+  const shown = fold ? ordered.filter((member) => isLive(stateOf(member))) : ordered;
+  useSettleMoves(list, shown.map((member) => `${member.sessionId}:${stateOf(member)}`).join(" "));
+  return (
+    <>
+      <ul ref={list} className={className}>
+        {shown.map((member) => (
+          <AgentRow key={member.sessionId} leadId={leadId} member={member} child={childOf(member.sessionId)}
+            name={names.get(member.sessionId) ?? member.title} now={now} onOpen={onOpen} />
+        ))}
+      </ul>
+      {fold && (
+        <button type="button" className="stack-show-ended" onClick={() => setShowEnded(true)}>
+          Show {ended.length} ended<Icon name="chevronDown" size={12} />
+        </button>
+      )}
+    </>
+  );
+}
+
+/** A wait in the transcript, where a peek has no prompter to stack it over: its head and its rows. */
 export function DelegationWaitTray({ leadId, group, subagents, onOpen }: {
   leadId: string;
   group: DelegationGroup;
@@ -98,12 +229,10 @@ export function DelegationWaitTray({ leadId, group, subagents, onOpen }: {
           </button>
         </span>
       </div>
-      <ul ref={list} className="delegation-wait-members" id={membersId} hidden={!expanded}>
-        {expanded && group.members.map((member) => (
-          <WaitRow key={member.sessionId} leadId={leadId} member={member}
-            child={subagents?.find((agent) => agent.id === member.sessionId)} now={group.startedAt + elapsed} onOpen={onOpen} />
-        ))}
-      </ul>
+      <div id={membersId} hidden={!expanded}>
+        {expanded && <SubagentList leadId={leadId} members={group.members} subagents={subagents} now={group.startedAt + elapsed}
+          onOpen={onOpen} className="stack-agents delegation-wait-members" listRef={list} />}
+      </div>
     </section>
   );
 }

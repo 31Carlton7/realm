@@ -1036,12 +1036,7 @@
   }
 }
 
-/* Only the tray next to the composer tucks under its edge. */
-.composer-wait { display: flex; flex-direction: column; gap: 6px; }
-.composer-wait-queue:empty { display: none; }
-.composer-wait-queue { display: flex; flex-direction: column; }
-.composer-wait > .delegation-wait { margin-inline: 16px; }
-
+/* A wait in the transcript, where a peek has no prompter to stack it over (`DelegationWaitTray`). */
 .delegation-wait {
   position: relative;
   min-width: 0;
@@ -1050,15 +1045,6 @@
   border-radius: var(--sq-lg);
   corner-shape: superellipse(var(--sq-k));
   box-shadow: var(--shadow-raised);
-}
-.delegation-wait, .deferred-prompt-pill {
-  --ink-2: var(--ink-2-base);
-  --ink-3: var(--ink-3-base);
-}
-.composer-wait > .delegation-wait:last-child[data-expanded] {
-  margin-bottom: -22px;
-  padding: 4px 6px 28px;
-  border-radius: var(--sq-lg) var(--sq-lg) 0 0;
 }
 .delegation-wait:not([data-expanded]) {
   width: fit-content;
@@ -1084,7 +1070,7 @@
   font-weight: var(--t-weight-medium);
   color: var(--ink);
 }
-.delegation-wait-meta, .delegation-wait-time { flex: none; color: var(--ink-3); }
+.delegation-wait-meta { flex: none; color: var(--ink-3); }
 .delegation-wait-meta { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .delegation-wait-end { margin-left: auto; display: flex; align-items: center; gap: 2px; }
 .delegation-wait-end .delegation-wait-button { color: var(--ink-2); }
@@ -1113,27 +1099,6 @@
   margin: 0;
   padding: 0;
 }
-.delegation-wait-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 40px;
-  padding: 0 8px 0 12px;
-  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
-  color: var(--ink);
-  border-radius: var(--sq-md);
-  corner-shape: superellipse(var(--sq-k));
-}
-.delegation-wait-row:is(:hover, :focus-within) { background: var(--fill-2); }
-.delegation-wait-who {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 150px;
-  min-width: 0;
-  flex: none;
-  font-weight: var(--t-weight-medium);
-}
 .delegation-role-glyph {
   width: 22px;
   height: 22px;
@@ -1144,116 +1109,259 @@
   background: var(--fill-2);
   border-radius: var(--r-xs);
 }
-.delegation-wait-step {
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
-  color: var(--ink-2);
-}
-.delegation-wait-step, .delegation-wait-file { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.delegation-wait-file { white-space: nowrap; }
-.delegation-wait-step svg { flex: none; }
-.delegation-wait-step code {
-  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono);
-  line-height: 1;
-  background: none;
-  padding: 0;
-  color: var(--ink-2);
-}
-.delegation-wait-step code { letter-spacing: normal; }
-.delegation-wait-row[data-state="done"] .delegation-wait-step svg { color: var(--green); vertical-align: baseline; }
-.delegation-wait-row:is([data-state="failed"], [data-state="timeout"]) .delegation-wait-step svg { color: var(--red); }
-.delegation-wait-clip { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.delegation-wait-track {
-  --track-radius: 2px;
-  overflow: hidden;
-  width: 72px;
-  height: 4px;
-  flex: none;
-  border-radius: var(--track-radius);
-  background: var(--fill-3);
-}
-.delegation-wait-track > i { display: block; height: 100%; border-radius: var(--track-radius); background: var(--accent); }
-.delegation-wait-row[data-state="done"] .delegation-wait-track > i { width: 100%; background: var(--green); }
-.delegation-wait-track > .delegation-wait-indeterminate { width: 40%; margin-inline-start: 30%; }
-@media (prefers-reduced-motion: no-preference) {
-  .delegation-wait-track > .delegation-wait-indeterminate {
-    margin-inline-start: 0;
-    animation: delegation-wait-sweep var(--loop-work) var(--ease-in-out-strong) infinite alternate;
-  }
-}
-:root[data-quiet] .delegation-wait-track > .delegation-wait-indeterminate { animation-play-state: paused; }
-@keyframes delegation-wait-sweep { to { transform: translateX(150%); } }
-.delegation-wait-time {
-  width: 52px;
-  text-align: right;
-  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui);
-  font-variant-numeric: tabular-nums;
-}
-.delegation-wait-open { color: var(--ink-3); }
-.delegation-wait-row:is(:hover, :focus-within) .delegation-wait-open { color: var(--ink); }
 
-.deferred-prompt-pill {
-  align-self: flex-start;
-  margin: 0 16px 2px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: calc(100% - 32px);
+/* What stacks over the prompter (`PrompterStack`): the messages queued for this turn's end and the
+   sub-agents the session waits on, as one surface tucked under the card's top edge in the card's own
+   ground, blur and lift (the owner, 12-21). Folded, it is one line that counts both; opened, it grows
+   up from that line into a sheet with a tab for each kind. Its corner is the card rung's less the
+   card's padding, and everything in it sits on the next rung in at the same gap. */
+.composer-dock[data-layout="lifted"] .prompter-stack {
+  --ink-2: var(--ink-2-base);
+  --ink-3: var(--ink-3-base);
+  position: relative;
   min-width: 0;
-  height: 30px;
-  padding: 0 6px 0 12px;
-  white-space: nowrap;
+  margin: 0 16px -22px;
+  padding: var(--sp-1-5) var(--sp-1-5) 28px;
+  background: var(--composer-surface);
+  backdrop-filter: var(--composer-picture-blur, var(--composer-blur));
+  box-shadow: var(--shadow-raised);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  corner-shape: var(--corner-lg);
+  animation: rl-stack-in var(--dur-enter) var(--spring-smooth);
+}
+/* It rises from behind the card and sinks back the same way, faster. */
+.composer-dock[data-layout="lifted"] .prompter-stack[data-leaving] {
+  pointer-events: none;
+  animation: rl-stack-out var(--dur-exit) var(--ease-fade) forwards;
+}
+@keyframes rl-stack-in { from { translate: 0 calc(10px * var(--travel)); opacity: 0; } }
+@keyframes rl-stack-out { to { translate: 0 calc(8px * var(--travel)); opacity: 0; } }
+
+/* The folded line: the whole of it is the control that opens the sheet. */
+.prompter-stack-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-md);
+  corner-shape: var(--corner-md);
+  background: transparent;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
   color: var(--ink-2);
-  background: var(--prompter-fill);
-  box-shadow: var(--shadow-raised);
-  border-radius: var(--r-pill);
+  text-align: left;
+  white-space: nowrap;
+  transition: background var(--dur-hover) var(--ease-out-strong);
 }
-.deferred-prompt-pill svg { flex: none; color: var(--accent); }
-.deferred-prompt-text {
+.prompter-stack-line:hover { background: var(--fill-2); }
+.prompter-stack-part { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; flex: none; }
+.prompter-stack-part > svg { flex: none; color: var(--ink-3); }
+.prompter-stack-part b, .prompter-stack-title b { flex: none; font-weight: var(--t-weight-medium); color: var(--ink); }
+.prompter-stack-agents { flex: 0 1 auto; overflow: hidden; }
+.prompter-stack-rule { flex: none; width: var(--hairline-w); height: 16px; margin: 0 var(--sp-1); background: var(--line-strong); }
+.prompter-stack :is(.spinner) { flex: none; color: var(--accent); }
+.prompter-stack-roll { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); }
+.prompter-stack-sep { color: var(--ink-3); }
+/* "Needs you" is the one word in the stack with a tone: the state's yellow, on its words alone. */
+.prompter-stack-you { color: var(--yellow); }
+.prompter-stack-end { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; flex: none; color: var(--ink-2); }
+.prompter-stack-time { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* The sheet grows up out of the line: a row of the grid that opens from nothing on the drawer's curve
+   and closes on the exit's, the line going as it opens. Its head comes in, then its list, a stagger
+   apart. It is capped at the lesser of 40% of the pane and 300px, and past that its list scrolls. */
+.prompter-stack-sheet {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-exit) var(--ease-fade);
+}
+.prompter-stack[data-open] > .prompter-stack-sheet {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-move) var(--ease-drawer);
+}
+.prompter-stack-sheet-in { display: flex; flex-direction: column; min-height: 0; max-height: min(300px, 40cqh); overflow: hidden; }
+.prompter-stack[data-open] .prompter-stack-head { animation: rl-fade-in var(--dur-pop) var(--ease-fade) backwards; }
+.prompter-stack[data-open] .prompter-stack-body { animation: rl-fade-in var(--dur-pop) var(--ease-fade) var(--stagger) backwards; }
+
+.prompter-stack-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: var(--t-weight-medium);
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-height: var(--h-md);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+  color: var(--ink-3);
   white-space: nowrap;
 }
-.deferred-prompt-text:hover { text-decoration: underline; }
-.deferred-prompt-when { color: var(--ink-3); }
-.deferred-prompt-remove {
-  width: 20px;
-  height: 20px;
-  flex: none;
+.prompter-stack-title { display: flex; align-items: center; gap: var(--sp-2); flex: none; padding-left: var(--sp-3); }
+.prompter-stack-title > svg { color: var(--ink-3); }
+.prompter-stack-meta { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.prompter-stack-fold {
   display: grid;
   place-items: center;
+  flex: none;
+  width: var(--h-sm);
+  height: var(--h-sm);
+  margin-right: var(--sp-1);
   padding: 0;
   border: 0;
-  border-radius: var(--r-circle);
-  background: none;
+  border-radius: var(--r-sm);
+  corner-shape: var(--corner-sm);
+  background: transparent;
+  color: var(--ink-2);
+  transition: background var(--dur-hover) var(--ease-out-strong);
+}
+.prompter-stack-fold:hover { background: var(--fill-2); }
+
+/* The switch is the app's one segmented control, a step taller and a gap wider here so its track on
+   the menu-row rung sits concentric in the sheet's corner and its segment concentric in the track.
+   The chosen segment is a thumb that moves between the two on the press's beat; the option itself
+   paints nothing. */
+.prompter-stack-seg.seg { --seg-h: var(--h-md); --seg-pad: var(--sp-1); position: relative; flex: none; }
+.prompter-stack-seg .seg-opt {
+  --seg-chosen: transparent;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  padding: 0 var(--sp-3);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--ink-2);
+}
+.prompter-stack-n { color: var(--ink-3); font-variant-numeric: tabular-nums; font-weight: var(--t-weight-regular); }
+.prompter-stack-thumb {
+  position: absolute;
+  top: var(--seg-pad);
+  bottom: var(--seg-pad);
+  left: 0;
+  background: var(--fill-3);
+  border-radius: var(--r-sm);
+  corner-shape: var(--corner-sm);
+  transition: translate var(--dur-press) var(--ease-out), width var(--dur-press) var(--ease-out);
+}
+
+.prompter-stack-body { flex: 0 1 auto; min-height: 0; overflow: auto; margin-top: var(--sp-1); }
+/* A tab's list comes in on a fade; the one it replaces is simply gone. */
+.prompter-stack-panel:not([hidden]) { animation: rl-fade-in var(--dur-pop) var(--ease-fade); }
+
+/* Rows stand on the sheet's own fill, with no fill of their own at rest, under the pointer or in a
+   drag, and a hairline between one and the next (the owner, 12-21). */
+.stack-agents { margin: 0; padding: 0; list-style: none; }
+.stack-agent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--sp-1) 0 var(--sp-3);
+  animation: rl-fade-in var(--dur-enter) var(--ease-out-strong);
+}
+.stack-agent + .stack-agent { border-top: var(--hairline-w) solid var(--line); }
+.stack-agent-mark { display: grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--ink-3);
+  animation: rl-fade-in var(--dur-pop) var(--ease-fade); }
+.stack-agent[data-state="done"] .stack-agent-mark { color: var(--green); }
+.stack-agent:is([data-state="failed"], [data-state="timeout"]) .stack-agent-mark { color: var(--red); }
+.stack-agent .status-dot[data-status="waiting_permission"] { --ring: var(--yellow); background: var(--yellow); }
+.stack-agent-who {
+  flex: 0 1 auto;
+  min-width: 64px;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
+  color: var(--ink);
+}
+.stack-agent-step {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+  color: var(--ink-2);
+}
+.stack-agent-step em { font-style: normal; }
+.stack-agent[data-state="waiting"] .stack-agent-step em { color: var(--yellow); }
+.stack-agent:is([data-state="failed"], [data-state="timeout"]) .stack-agent-step em { color: var(--red); }
+.stack-agent[data-state="done"] .stack-agent-step em { color: var(--ink); }
+.stack-agent-sep { color: var(--ink-3); }
+.stack-agent-step code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); background: none; padding: 0; color: var(--ink-2); }
+.stack-agent-time { flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* The open arrow sits its row's gap in from the row's end, on the rung under the row's. */
+.stack-agent-open {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--h-md);
+  height: var(--h-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  corner-shape: var(--corner-sm);
+  background: transparent;
   color: var(--ink-3);
+  transition: background var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong);
 }
-@container (max-width: 540px) {
-  .delegation-wait-track { display: none; }
-  .delegation-wait-who { width: min(150px, 40%); }
+.stack-agent-open:hover { background: var(--fill-2); color: var(--ink); }
+.stack-show-ended {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--h-sm);
+  margin: var(--sp-1) 0 0 var(--sp-1-5);
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  corner-shape: var(--corner-sm);
+  background: transparent;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui);
+  color: var(--ink-2);
+  transition: background var(--dur-hover) var(--ease-out-strong);
 }
+.stack-show-ended:hover { background: var(--fill-2); }
+
+/* The Queued tab: the queue's own rows, on the sheet's fill like the sub-agents', a hairline apart. */
+.composer-dock[data-layout="lifted"] .prompter-stack .composer-queue { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; animation: none; }
+.prompter-stack .queue-list { gap: 0; }
+.prompter-stack .composer-queue-item + .composer-queue-item { border-top: var(--hairline-w) solid var(--line); }
+.prompter-stack .composer-queue-item .queue-item-body { padding: 10px var(--sp-1) 10px var(--sp-3); border-radius: 0; }
+.prompter-stack .composer-queue-item[data-held] .queue-item-body { background: none; }
+
+/* Narrow, a sub-agent's row goes to two lines: what it is and its time over what it is doing. */
 @container (max-width: 440px) {
-  .delegation-wait-time, .delegation-wait-elapsed { display: none; }
-  .deferred-prompt-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-}
-@media (prefers-reduced-transparency: no-preference) {
-  .composer-wait .delegation-wait, .composer-wait .deferred-prompt-pill {
-    backdrop-filter: blur(24px) saturate(1.4);
+  .stack-agent {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto var(--h-md);
+    grid-template-rows: auto auto;
+    column-gap: 10px;
+    row-gap: var(--sp-0-5);
+    height: auto;
+    padding: var(--sp-2) var(--sp-1) var(--sp-2) var(--sp-3);
   }
+  .stack-agent-mark { grid-row: 1; grid-column: 1; }
+  .stack-agent-who { grid-row: 1; grid-column: 2; max-width: none; }
+  .stack-agent-time { grid-row: 1; grid-column: 3; }
+  .stack-agent-open { grid-row: 1 / span 2; grid-column: 4; align-self: start; }
+  .stack-agent-step { grid-row: 2; grid-column: 2 / span 2; }
+  .prompter-stack-head :is(.prompter-stack-meta, .prompter-stack-time) { visibility: hidden; }
+  .prompter-stack-line .prompter-stack-roll > :not(.prompter-stack-you) { display: none; }
 }
-@media (prefers-reduced-transparency: reduce) {
-  :root .delegation-wait, :root .deferred-prompt-pill { background: color-mix(in srgb, var(--canvas), var(--ink) 4%); }
+
+/* Reduce motion: nothing travels or grows, and what arrives or leaves still fades. */
+@media (prefers-reduced-motion: reduce) {
+  .composer-dock[data-layout="lifted"] .prompter-stack { animation: rl-fade-in var(--dur-enter) var(--ease-fade) both !important; }
+  .composer-dock[data-layout="lifted"] .prompter-stack[data-leaving] { animation: rl-fade-out var(--dur-exit) var(--ease-fade) forwards !important; }
+  .prompter-stack[data-open] .prompter-stack-head,
+  .prompter-stack[data-open] .prompter-stack-body,
+  .prompter-stack-panel:not([hidden]),
+  .stack-agent-mark { animation: rl-fade-in var(--dur-pop) var(--ease-fade) both !important; }
 }
 
 /* The session's pull request, in words, after the checkout: "· PR #1072 · checks running". The slot

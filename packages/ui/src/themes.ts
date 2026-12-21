@@ -155,6 +155,9 @@ const LIGHT: Ramp = {
  *  `ink3` stays low for exactly that reason: it was set when Realm's own light hint tier measured
  *  2.43:1, which it no longer does, but a vendored palette's hint colour is that palette's, and the
  *  ramp's exponent lifts a derived hint tier far above this floor wherever the seed allows. */
+/** The hue a theme with no yellow of its own takes its yellow at. */
+const YELLOW_HUE = 90;
+
 export const CONTRAST_FLOOR = {
   /** Primary UI text on every ground it lands on. WCAG AA for body copy. */
   ink: 4.5,
@@ -283,7 +286,7 @@ export const THEME_VARS = [
   "--accent", "--accent-ink", "--accent-tint", "--on-accent",
   "--accent-fill", "--accent-hover-delta", "--accent-press-delta",
   "--danger-fill", "--danger-fill-hover", "--danger-fill-press", "--on-danger",
-  "--green", "--green-tint", "--orange", "--orange-tint", "--red", "--red-tint",
+  "--green", "--green-tint", "--orange", "--orange-tint", "--yellow", "--red", "--red-tint",
   "--tooltip-bg", "--tooltip-fg", "--tooltip-muted", "--tooltip-border",
   "--chart-surface",
   "--syn-fg", "--syn-comment", "--syn-keyword", "--syn-string", "--syn-number",
@@ -383,6 +386,9 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
   const syn = (k: keyof SyntaxSeed): string => onSurface(seed.syntax[k], CONTRAST_FLOOR.syntax);
   const semantic = (hex: string): Oklch => lifted(hexToOklch(hex), CONTRAST_FLOOR.chrome);
   const [green, orange, red] = [semantic(seed.green), semantic(seed.orange), semantic(seed.red)];
+  /* The yellow is words ("Needs you"), so it is lifted to the ink's floor rather than the marks'. */
+  const yellow = lift(seed.yellow ? hexToOklch(seed.yellow) : { ...hexToOklch(seed.orange), h: YELLOW_HUE },
+    surface, CONTRAST_FLOOR.ink, 1, onCard);
   const comment = syn("comment");
 
   return {
@@ -408,6 +414,7 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
     "--green-tint": tint(green),
     "--orange": css(orange),
     "--orange-tint": tint(orange),
+    "--yellow": css(yellow),
     "--red": css(red),
     "--red-tint": tint(red),
 
@@ -628,12 +635,12 @@ export function paletteFor(selection: ThemeSelection, mode: Mode): ThemeName {
 export const REALM_SEED: Record<Mode, ThemeSeed> = {
   dark: {
     bg: "#17181a", ink: "#f2f3f4", accent: "#3d9aff",
-    green: "#3cbb72", orange: "#f68f3c", red: "#ee5c61",
+    green: "#3cbb72", orange: "#f68f3c", red: "#ee5c61", yellow: "#f5c542",
     syntax: { comment: "#6c6f75", keyword: "#3d9aff", string: "#3cbb72", number: "#f68f3c", title: "#f2f3f4", type: "#f2f3f4", attr: "#a5a8ad" },
   },
   light: {
     bg: "#ffffff", ink: "#1a1c1f", accent: "#3a83f7",
-    green: "#00a240", orange: "#e25507", red: "#e02e2a",
+    green: "#00a240", orange: "#e25507", red: "#e02e2a", yellow: "#c99400",
     syntax: { comment: "#8e8f90", keyword: "#3a83f7", string: "#00a240", number: "#e25507", title: "#1a1c1f", type: "#1a1c1f", attr: "#606163" },
   },
 };
@@ -742,12 +749,12 @@ export const THEMES: readonly ThemeDef[] = [
     blurb: "Atom's One, in both of its faces.",
     dark: {
       bg: "#282c34", ink: "#d7dae0", accent: "#61afef",
-      green: "#98c379", orange: "#d19a66", red: "#e06c75",
+      green: "#98c379", orange: "#d19a66", red: "#e06c75", yellow: "#e5c07b",
       syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#56b6c2" },
     },
     light: {
       bg: "#fafafa", ink: "#383a42", accent: "#4078f2",
-      green: "#50a14f", orange: "#986801", red: "#e45649",
+      green: "#50a14f", orange: "#986801", red: "#e45649", yellow: "#c18401",
       syntax: { comment: "#a0a1a7", keyword: "#a626a4", string: "#50a14f", number: "#986801", title: "#4078f2", type: "#c18401", attr: "#0184bc" },
     },
   },
@@ -862,12 +869,12 @@ export const THEMES: readonly ThemeDef[] = [
     blurb: "Mocha at night, Latte by day.",
     dark: {
       bg: "#1e1e2e", ink: "#cdd6f4", accent: "#cba6f7",
-      green: "#a6e3a1", orange: "#fab387", red: "#f38ba8",
+      green: "#a6e3a1", orange: "#fab387", red: "#f38ba8", yellow: "#f9e2af",
       syntax: { comment: "#9399b2", keyword: "#cba6f7", string: "#a6e3a1", number: "#fab387", title: "#89b4fa", type: "#f9e2af", attr: "#94e2d5" },
     },
     light: {
       bg: "#eff1f5", ink: "#4c4f69", accent: "#8839ef",
-      green: "#40a02b", orange: "#fe640b", red: "#d20f39",
+      green: "#40a02b", orange: "#fe640b", red: "#d20f39", yellow: "#df8e1d",
       syntax: { comment: "#7c7f93", keyword: "#8839ef", string: "#40a02b", number: "#fe640b", title: "#1e66f5", type: "#df8e1d", attr: "#179299" },
     },
   },
@@ -908,12 +915,12 @@ export const THEMES: readonly ThemeDef[] = [
     blurb: "Muted natural tones, night and dawn.",
     dark: {
       bg: "#191724", ink: "#e0def4", accent: "#c4a7e7",
-      green: "#9ccfd8", orange: "#f6c177", red: "#eb6f92",
+      green: "#9ccfd8", orange: "#f6c177", red: "#eb6f92", yellow: "#f6c177",
       syntax: { comment: "#6e6a86", keyword: "#31748f", string: "#f6c177", number: "#c4a7e7", title: "#ebbcba", type: "#9ccfd8", attr: "#908caa" },
     },
     light: {
       bg: "#faf4ed", ink: "#575279", accent: "#907aa9",
-      green: "#56949f", orange: "#ea9d34", red: "#b4637a",
+      green: "#56949f", orange: "#ea9d34", red: "#b4637a", yellow: "#ea9d34",
       syntax: { comment: "#9893a5", keyword: "#286983", string: "#ea9d34", number: "#907aa9", title: "#d7827e", type: "#56949f", attr: "#797593" },
     },
   },
