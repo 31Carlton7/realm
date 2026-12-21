@@ -2208,7 +2208,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   corner-shape: superellipse(var(--sq-k));
 }
 .session-pane .msg-action > .copied-icon { position: absolute; }
-.session-pane .msg-actions[data-turn-footer] .msg-action { color: var(--ink-2); }
+.session-pane .msg-actions:is([data-turn-footer], [data-hover]) .msg-action { color: var(--ink-2); }
 .session-pane .msg-action-divider { width: 1px; height: 14px; background: var(--line-strong); margin: 0 8px 0 6px; }
 .session-pane .msg-footer-timing {
   display: inline-flex; align-items: center; gap: 6px;
