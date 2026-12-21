@@ -44,7 +44,7 @@
 @container (max-width: 520px) {
   .documents-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
   .documents-tab[data-pinned] .documents-tab-label { gap: 0; }
-  .documents-tab[data-pinned] .documents-tab-label span:not(.documents-dot) { max-width: 0; }
+  .documents-tab[data-pinned] .documents-tab-label > span:not(.file-mark, .documents-dot) { max-width: 0; }
   .documents-tab[data-pinned] .documents-tab-close { display: none; }
 }
 .documents-tab-label {

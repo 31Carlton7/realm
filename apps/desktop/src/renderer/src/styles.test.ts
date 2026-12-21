@@ -3472,8 +3472,14 @@ describe("a side pane's tab strip", () => {
     const narrow = blockAfter("@container (max-width: 520px)");
     expect(narrow).toMatch(/\.pane-tab\[data-pinned\] \{[^}]*width: var\(--h-sm\)/);
     expect(narrow).toMatch(/\.pane-tab\[data-pinned\] \.pane-tab-title \{[^}]*max-width: 0/);
+    // A playing or muted page's speaker goes too (its menu still mutes it): beside the glyph in a pill
+    // one glyph wide, the two sat on each other.
+    expect(narrow).toMatch(/\.pane-tab\[data-pinned\] \.pane-tab-sound \{[^}]*display: none/);
     expect(narrow).toMatch(/\.documents-tab\[data-pinned\] \{[^}]*width: var\(--h-sm\)/);
-    expect(narrow).toMatch(/\.documents-tab\[data-pinned\] \.documents-tab-label span:not\(\.documents-dot\) \{[^}]*max-width: 0/);
+    // The name goes and the file's mark stays: a rule that reached every span took the mark (itself a
+    // span) with it, and a pinned file was an empty pill.
+    expect(narrow).toMatch(/\.documents-tab\[data-pinned\] \.documents-tab-label > span:not\(\.file-mark, \.documents-dot\) \{[^}]*max-width: 0/);
+    expect(narrow).not.toMatch(/\.documents-tab-label span:not\(\.documents-dot\) \{/);
   });
 
   it("draws a focused tab's ring inside the tab, where the strip's clip cannot cut it", () => {

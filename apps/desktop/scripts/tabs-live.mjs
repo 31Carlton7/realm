@@ -17,7 +17,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
-import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { daemonState, daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-tabs-live");
@@ -25,6 +25,14 @@ const TAG = process.env.LIVE_TAG ?? "after";
 const STRICT = TAG !== "before";
 const FILM = path.join(OUT, `${TAG}-film`);
 fs.mkdirSync(OUT, { recursive: true });
+
+/** Every wait in this check has a deadline: a step that never answers (a renderer that stops
+ *  painting, a CDP call lost) fails its row and the run goes on, so nothing holds the machine. */
+const STEP_MS = 20_000;
+const deadline = (p, ms, what) => {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`no answer after ${ms}ms: ${what}`)), ms); })]).finally(() => clearTimeout(t));
+};
 
 const rows = [];
 const row = (name, pass, observed) => {
@@ -43,12 +51,12 @@ function rpc(port, token) {
     if (msg.id !== undefined) pending.get(String(msg.id))?.(msg);
   });
   return {
-    ready: new Promise((res) => ws.addEventListener("open", res)),
-    call: (method, params) => new Promise((res, rej) => {
+    ready: deadline(new Promise((res, rej) => { ws.addEventListener("open", res); ws.addEventListener("error", () => rej(new Error("rpc socket"))); }), STEP_MS, "rpc open"),
+    call: (method, params) => deadline(new Promise((res, rej) => {
       const i = String(++id);
       pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
       ws.send(JSON.stringify({ id: i, method, params }));
-    }),
+    }), STEP_MS, method),
     close: () => ws.close(),
   };
 }
@@ -63,7 +71,7 @@ const FILES = [
 /** The panel's tabs after Documents, in the order they are added: 1 makes 2, 5 make 6, 11 make 12. */
 const TOP = [
   { page: "GitHub - acme/realm: Local-first agentic development and work environment" },
-  { tool: "terminal" }, { tool: "machine" }, { tool: "agents" }, { page: "Docs" },
+  { tool: "terminal" }, { tool: "machine" }, { tool: "agents" }, { page: "Docs", address: true },
   { tool: "viewer" }, { page: "Pricing — Stripe" }, { page: "localhost:5173" }, { page: "Realm changelog" },
   { page: "Figma – Launch kit" }, { page: "Vercel deployments" },
 ];
@@ -81,9 +89,14 @@ const PANEL = `document.querySelector(".panel[data-tabbed]")`;
 const TOPS = `${PANEL}?.querySelector(".pane-tabs[role=tablist]")`;
 const DOCROW = `document.querySelector(".documents-pane .documents-tabs")`;
 const DOCS = `document.querySelector(".documents-pane .documents-tabs-scroll") ?? ${DOCROW}`;
-// The chosen tab reads from its start: its left edge is inside the strip, and so is its right unless the
-// tab is wider than the strip itself.
-const IN_VIEW = `(strip, sel) => { const s = strip.getBoundingClientRect(), t = strip.querySelector(sel)?.getBoundingClientRect(); return { ok: !!t && t.left >= s.left - 1 && (t.right <= s.right + 1 || t.width > s.width), strip: [s.left, s.right], tab: t && [t.left, t.right] }; }`;
+// The chosen tab is what a person reads: clear of each edge's dissolve where the strip shows one (it
+// shows one only where there is more that way), or, wider than the room between them, lined up by its
+// start just past the start's.
+const IN_VIEW = `(strip, sel) => { const s = strip.getBoundingClientRect(), t = strip.querySelector(sel)?.getBoundingClientRect();
+  const band = parseFloat(getComputedStyle(strip).getPropertyValue("--fade-w")) || 28, sides = strip.getAttribute("data-dissolve-x") ?? "";
+  const lo = s.left + (sides.includes("start") ? band : 0), hi = s.right - (sides.includes("end") ? band : 0);
+  const ok = !!t && t.left >= lo - 1 && (t.right <= hi + 1 || (t.width > hi - lo && t.left <= lo + 1));
+  return { ok, sides, band, clear: [Math.round(lo), Math.round(hi)], tab: t && [Math.round(t.left), Math.round(t.right)] }; }`;
 
 const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-tabs-home-"));
 const ARGS = ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"];
@@ -91,7 +104,28 @@ const ARGS = ["--disable-renderer-backgrounding", "--disable-background-timer-th
 let app = await launchLiveApp({ name: "tabs", inspect: true, keep: true, timeoutMs: 60_000, args: ARGS,
   env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1" } });
 console.log("PORTS", JSON.stringify(app.ports));
-const ev = (expr) => app.page.eval(expr);
+// Stopped from outside (a timeout around the run): close the app and its server before going.
+process.once("SIGTERM", () => { app.stop().finally(() => process.exit(143)); setTimeout(() => process.exit(143), 10_000).unref(); });
+const ev = (expr) => deadline(app.page.eval(expr), STEP_MS, expr.replace(/\s+/g, " ").slice(0, 90));
+const send = (method, params) => deadline(app.page.send(method, params), STEP_MS, method);
+/** One step of the run: printed as it starts, so a log shows where a run stood, and a step that throws
+ *  or runs out of time fails its own row instead of ending the run. */
+let silent = 0;
+async function step(name, fn) {
+  console.log(`STEP ${name}`);
+  try {
+    const v = await fn();
+    silent = 0;
+    return v;
+  } catch (err) {
+    const error = String(err?.message ?? err).slice(0, 300);
+    row(`${name}: the step ran`, false, { error });
+    // A renderer that has stopped answering will not start again: end the run rather than wait out
+    // every step's deadline in turn.
+    if (error.startsWith("no answer") && ++silent >= 3) throw new Error(`the app stopped answering at ${name}`);
+    return undefined;
+  }
+}
 
 const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (.*?Mac(?:Book)?(?: Pro| Air)?)/, "MacBook Pro")
@@ -106,16 +140,16 @@ async function shot(name, clip) {
   await ground();
   await stub();
   const file = path.join(OUT, `${TAG}-${name}.png`);
-  const { data } = await app.page.send("Page.captureScreenshot", { format: "png", ...(clip ? { clip: { ...clip, scale: 1 } } : {}) });
+  const { data } = await send("Page.captureScreenshot", { format: "png", ...(clip ? { clip: { ...clip, scale: 1 } } : {}) });
   fs.writeFileSync(file, Buffer.from(data, "base64"));
   await unground();
   console.log(`SHOT ${file}`);
 }
 
 async function emulate() {
-  await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await app.page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-  await app.page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
   await ev(`(() => { const root = document.documentElement; root.removeAttribute("data-window-inactive");
     new MutationObserver(() => root.hasAttribute("data-window-inactive") && root.removeAttribute("data-window-inactive")).observe(root, { attributes: true }); return true; })()`);
 }
@@ -123,7 +157,7 @@ async function emulate() {
 /** The panel's bar and the Documents row under it: both strips in one picture. */
 const stripsClip = () => ev(`(() => { const p = ${PANEL}; const row = ${DOCROW}; if (!p) return null; const r = p.getBoundingClientRect();
   const bottom = row ? row.getBoundingClientRect().bottom : r.top + 48; return { x: Math.max(0, r.left - 12), y: Math.max(0, r.top - 4), width: Math.min(${W}, r.right + 12) - Math.max(0, r.left - 12), height: bottom - r.top + 16 }; })()`);
-const mouse = (type, p, extra = {}) => app.page.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, ...extra });
+const mouse = (type, p, extra = {}) => send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, ...extra });
 
 /** Every tab of each strip whose title is cut while the tab is under its cap: the squeeze. */
 const squeezed = () => ev(`(() => {
@@ -151,9 +185,12 @@ const showDocuments = async () => {
 async function addTop(spec) {
   const before = await topCount();
   if (spec.page) {
-    await ev(`${S}.newTab()`);
+    const had = await ev(`[...${PANEL}.querySelectorAll(".pane-tab")].map((t) => t.dataset.id)`);
+    // A page with an address of its own is the kind a copy makes sense for (its menu offers Duplicate
+    // and Mute); the app's own server, on this machine, is one that needs no network.
+    await ev(spec.address ? `${S}.openLinkInBrowser(${JSON.stringify(`http://127.0.0.1:${app.ports.server}/`)})` : `${S}.newTab()`);
     await until(async () => (await topCount()) > before, 10_000, `tab ${spec.page}`);
-    const id = await ev(`(() => { const ids = [...${PANEL}.querySelectorAll(".pane-tab")].map((t) => t.dataset.id); return ids.find((x) => ${S}.items.find((i) => i.id === x)?.title === "New tab") ?? ids.at(-1); })()`);
+    const id = await ev(`[...${PANEL}.querySelectorAll(".pane-tab")].map((t) => t.dataset.id).find((x) => !${JSON.stringify(had)}.includes(x))`);
     await api.call("items.update", { id, title: spec.page });
     await until(() => ev(`${S}.items.find((i) => i.id === ${JSON.stringify(id)})?.title === ${JSON.stringify(spec.page)}`), 10_000, "retitled");
   } else {
@@ -185,11 +222,12 @@ async function pinFile(name, on) {
   await ev(`[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent === ${JSON.stringify(on ? "Pin" : "Unpin")}).click()`);
   await until(() => ev(`(() => { const t = [...document.querySelectorAll(".documents-pane .documents-tab")].find((x) => x.querySelector("[title]")?.title === ${JSON.stringify(name)}); return (t?.dataset.pinned !== undefined) === ${on}; })()`), 5_000, `pinned ${name}`);
 }
+const filePinned = (name) => ev(`[...document.querySelectorAll(".documents-pane .documents-tab[data-pinned]")].some((x) => x.querySelector("[title]")?.title === ${JSON.stringify(name)})`);
 const topIds = () => ev(`[...${PANEL}.querySelectorAll(".pane-tab")].map((t) => t.dataset.id)`);
 
 try {
-  await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await app.main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await deadline(app.main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`), STEP_MS, "setSize");
   await setupLiveSpace(app.page, "Atlas");
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -203,7 +241,7 @@ try {
   await api.call("sessions.send", { id: session.id, text: "Get the launch kit ready.", attachments: [], mentions: [] });
   await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle", 30_000, "the reply");
 
-  await app.page.send("Page.reload", {});
+  await send("Page.reload", {});
   await until(() => ev(`!!document.querySelector('.app')`), 30_000, "app after reload");
   await emulate();
   await ev(`window.realm?.motion?.set?.("off")`).catch(() => {});
@@ -217,165 +255,210 @@ try {
 
   let top = 1, files = 0;
   for (const n of COUNTS) {
-    while (top < n) await addTop(TOP[top++ - 1]);
-    await showDocuments();
-    while (files < n) await openFile(FILES[files++][0]);
-    await showDocuments();
+    await step(`open ${n} tabs on each strip`, async () => {
+      while (top < n) await addTop(TOP[top++ - 1]);
+      await showDocuments();
+      while (files < n) await openFile(FILES[files++][0]);
+      await showDocuments();
+    });
     for (const [mode, theme] of PASSES) {
-      await setLook(mode, theme);
+      await step(`look ${mode}-${theme}`, () => setLook(mode, theme));
       for (const width of ["wide", "narrow"]) {
-        await ev(`${S}.resizePanel(${width === "wide" ? 0.5 : 0}, { commit: true })`);
-        await sleep(500);
+        await step(`panel ${width}`, async () => { await ev(`${S}.resizePanel(${width === "wide" ? 0.5 : 0}, { commit: true })`); await sleep(500); });
         for (const pin of pinning ? ["unpinned", "pinned"] : ["unpinned"]) {
-          if (pin === "pinned") {
-            const ids = await topIds();
-            await pinTop([ids[0], ids[1]], true);
-            await pinFile(FILES[0][0], true);
-            await pinFile(FILES[1][0], true);
-            await sleep(300);
-          }
           const L = `${mode}-${theme}-${n}tabs-${width}-${pin}`;
-          await ev(`(() => { const s = ${TOPS}; if (s) s.scrollLeft = 0; const d = ${DOCS}; if (d) d.scrollLeft = 0; return true; })()`);
-          await mouse("mouseMoved", { x: 5, y: H - 5 });
-          await sleep(300);
-          await shot(L, await stripsClip());
-          const sq = await squeezed();
-          row(`${L}: no tab's title is cut while the tab is under the cap`, sq.top.length === 0 && sq.docs.length === 0, { ...sq, widths: await widths() });
-          const lib = await ev(`(() => { const t = document.querySelector(".documents-home-tab"); return { text: t?.textContent ?? null, divider: !!document.querySelector(".documents-tabs-divider") }; })()`);
-          row(`${L}: the Library is the book alone, with a hairline after it`, lib.text === "" && lib.divider, lib);
-          if (pin === "pinned") {
-            const where = await ev(`({ top: [...${PANEL}.querySelectorAll(".pane-tabs-pinned .pane-tab")].length, topInScroller: [...(${TOPS}?.querySelectorAll(".pane-tab[data-pinned]") ?? [])].length,
-              docs: document.querySelectorAll(".documents-tabs-anchored .documents-tab[data-pinned]").length, docsInScroller: (${DOCS})?.querySelectorAll("[data-pinned]").length ?? 0 })`);
-            row(`${L}: pinned tabs stand before the divider, outside each scroller`, where.top === 2 && where.topInScroller === 0 && where.docs === 2 && where.docsInScroller === 0, where);
-            const ids = await topIds();
-            await pinTop([ids[0], ids[1]], false);
-            await pinFile(FILES[0][0], false);
-            await pinFile(FILES[1][0], false);
-          }
+          await step(L, async () => {
+            if (pin === "pinned") {
+              const ids = await topIds();
+              await pinTop([ids[0], ids[1]], true);
+              await pinFile(FILES[0][0], true);
+              await pinFile(FILES[1][0], true);
+              await sleep(300);
+            }
+            try {
+              await ev(`(() => { const s = ${TOPS}; if (s) s.scrollLeft = 0; const d = ${DOCS}; if (d) d.scrollLeft = 0; return true; })()`);
+              await mouse("mouseMoved", { x: 5, y: H - 5 });
+              await sleep(300);
+              await shot(L, await stripsClip());
+              const sq = await squeezed();
+              row(`${L}: no tab's title is cut while the tab is under the cap`, sq.top.length === 0 && sq.docs.length === 0, { ...sq, widths: await widths() });
+              const lib = await ev(`(() => { const t = document.querySelector(".documents-home-tab"); return { text: t?.textContent ?? null, divider: !!document.querySelector(".documents-tabs-divider") }; })()`);
+              row(`${L}: the Library is the book alone, with a hairline after it`, lib.text === "" && lib.divider, lib);
+              if (pin === "pinned") {
+                const where = await ev(`({ top: [...${PANEL}.querySelectorAll(".pane-tabs-pinned .pane-tab")].length, topInScroller: [...(${TOPS}?.querySelectorAll(".pane-tab[data-pinned]") ?? [])].length,
+                  docs: document.querySelectorAll(".documents-tabs-anchored .documents-tab[data-pinned]").length, docsInScroller: (${DOCS})?.querySelectorAll("[data-pinned]").length ?? 0 })`);
+                row(`${L}: pinned tabs stand before the divider, outside each scroller`, where.top === 2 && where.topInScroller === 0 && where.docs === 2 && where.docsInScroller === 0, where);
+                const glyphs = await ev(`[...document.querySelectorAll(".pane-tab[data-pinned], .documents-tab[data-pinned]")].map((t) => ({ glyph: Math.round(t.querySelector("svg, img")?.getBoundingClientRect().width ?? 0), over: t.scrollWidth > t.clientWidth + 1 }))`);
+                row(`${L}: every pinned tab shows its glyph, and nothing spills out of it`, glyphs.length === 4 && glyphs.every((g) => g.glyph > 0 && !g.over), glyphs);
+              }
+            } finally {
+              if (pin === "pinned") {
+                const ids = await ev(`[...${PANEL}.querySelectorAll(".pane-tab[data-pinned]")].map((t) => t.dataset.id)`);
+                await pinTop(ids, false);
+                for (const f of [FILES[0][0], FILES[1][0]]) if (await filePinned(f)) await pinFile(f, false);
+              }
+            }
+          });
         }
       }
     }
   }
-  await ev(`${S}.resizePanel(0.5, { commit: true })`);
+  await step("panel wide", () => ev(`${S}.resizePanel(0.5, { commit: true })`));
 
   // Each strip's right-click menu, per kind, in each look.
-  const KINDS = [["documents", "Documents"], ["browser", "a page"], ["terminal", "a terminal"], ["machine", "a machine"], ["agents", "the sub-agents"]];
+  const KINDS = [["documents", "Documents"], ["browser", "a blank page"], ["address", "a page with an address"], ["terminal", "a terminal"], ["machine", "a machine"], ["agents", "the sub-agents"]];
+  const escape = () => send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   for (const [mode, theme] of PASSES) {
-    await setLook(mode, theme);
+    await step(`look ${mode}-${theme}`, () => setLook(mode, theme));
     for (const [kind, label] of KINDS) {
-      const at = await ev(`(() => { const t = [...${PANEL}.querySelectorAll(".pane-tab")].find((x) => ${S}.items.find((i) => i.id === x.dataset.id)?.kind === ${JSON.stringify(kind)});
-        if (!t) return null; t.scrollIntoView({ inline: "nearest" }); const r = t.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
-      if (!at) { row(`${mode}-${theme}: a ${kind} tab to open the menu on`, false, null); continue; }
-      await mouse("mousePressed", at, { button: "right", clickCount: 1 });
-      await mouse("mouseReleased", at, { button: "right", clickCount: 1 });
-      await until(() => ev(`!!document.querySelector("[role=menu]")`), 5_000, `menu on ${kind}`);
-      await sleep(250);
-      const menu = await ev(`(() => { const m = document.querySelector("[role=menu]"); const r = m.getBoundingClientRect(); return { rows: [...m.querySelectorAll("[role=menuitem]")].map((x) => x.textContent), r: { x: r.left, y: r.top, w: r.width, h: r.height } }; })()`);
-      row(`${mode}-${theme}: the top strip's menu on ${label}`, menu.rows.includes(TAG === "before" ? "Close" : "Pin") && menu.rows.includes("Close"), menu.rows);
-      const p = await ev(`${PANEL}.getBoundingClientRect().toJSON()`);
-      await shot(`${mode}-${theme}-menu-top-${kind}`, { x: p.left, y: p.top, width: p.width, height: Math.min(H - p.top, menu.r.y + menu.r.h - p.top + 16) });
-      await app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-      await sleep(200);
+      await step(`${mode}-${theme}: the top strip's menu on ${label}`, async () => {
+        try {
+          const at = await ev(`(() => { const st = ${S}; const t = [...${PANEL}.querySelectorAll(".pane-tab")].find((x) => { const i = st.items.find((y) => y.id === x.dataset.id);
+              return ${JSON.stringify(kind)} === "address" ? i?.kind === "browser" && !!st.pages[i.refId]?.url : i?.kind === ${JSON.stringify(kind)} && !(i.kind === "browser" && st.pages[i.refId]?.url); });
+            if (!t) return null; t.scrollIntoView({ inline: "nearest" }); const r = t.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+          if (!at) throw new Error(`no ${kind} tab`);
+          await sleep(200);
+          await mouse("mousePressed", at, { button: "right", clickCount: 1 });
+          await mouse("mouseReleased", at, { button: "right", clickCount: 1 });
+          await until(() => ev(`!!document.querySelector("[role=menu]")`), 5_000, `menu on ${kind}`);
+          await sleep(250);
+          const menu = await ev(`(() => { const m = document.querySelector("[role=menu]"); const r = m.getBoundingClientRect(); return { rows: [...m.querySelectorAll("[role=menuitem]")].map((x) => x.textContent), r: { x: r.left, y: r.top, w: r.width, h: r.height } }; })()`);
+          const want = [...(TAG === "before" ? [] : ["Pin", "Close to the right"]), "Close", ...(kind === "address" ? ["Duplicate"] : [])];
+          row(`${mode}-${theme}: the top strip's menu on ${label}`, want.every((x) => menu.rows.includes(x)) && (kind === "address" || !menu.rows.includes("Duplicate")), menu.rows);
+          const p = await ev(`${PANEL}.getBoundingClientRect().toJSON()`);
+          await shot(`${mode}-${theme}-menu-top-${kind}`, { x: p.left, y: p.top, width: p.width, height: Math.min(H - p.top, menu.r.y + menu.r.h - p.top + 16) });
+        } finally { await escape(); await sleep(200); }
+      });
     }
-    await showDocuments();
+    await step("show Documents", showDocuments);
     for (const name of [FILES[1][0], FILES[4][0]]) {
-      const at = await ev(`(() => { const t = [...document.querySelectorAll(".documents-pane .documents-tab")].find((x) => x.querySelector("[title]")?.title === ${JSON.stringify(name)});
-        if (!t) return null; t.scrollIntoView({ inline: "nearest" }); const r = t.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
-      await mouse("mousePressed", at, { button: "right", clickCount: 1 });
-      await mouse("mouseReleased", at, { button: "right", clickCount: 1 });
-      const opened = await until(() => ev(`!!document.querySelector("[role=menu]")`), 3_000, "file menu").then(() => true, () => false);
-      const rowsShown = opened ? await ev(`[...document.querySelector("[role=menu]").querySelectorAll("[role=menuitem]")].map((x) => x.textContent)`) : [];
-      row(`${mode}-${theme}: the Documents row's menu on ${name}`, ["Pin", "Close", "Close others", "Copy path"].every((x) => rowsShown.includes(x)) && rowsShown.some((x) => x.startsWith("Show in")), rowsShown);
-      const m = opened ? await ev(`document.querySelector("[role=menu]").getBoundingClientRect().toJSON()`) : null;
-      const p = await ev(`${PANEL}.getBoundingClientRect().toJSON()`);
-      await shot(`${mode}-${theme}-menu-docs-${name.endsWith(".ts") ? "code" : "markdown"}`, { x: p.left, y: p.top, width: p.width, height: m ? Math.min(H - p.top, m.bottom - p.top + 16) : 200 });
-      await app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-      await sleep(200);
+      await step(`${mode}-${theme}: the Documents row's menu on ${name}`, async () => {
+        try {
+          const at = await ev(`(() => { const t = [...document.querySelectorAll(".documents-pane .documents-tab")].find((x) => x.querySelector("[title]")?.title === ${JSON.stringify(name)});
+            if (!t) return null; t.scrollIntoView({ inline: "nearest" }); const r = t.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+          if (!at) throw new Error(`no tab for ${name}`);
+          await sleep(200);
+          await mouse("mousePressed", at, { button: "right", clickCount: 1 });
+          await mouse("mouseReleased", at, { button: "right", clickCount: 1 });
+          const opened = await until(() => ev(`!!document.querySelector("[role=menu]")`), 3_000, "file menu").then(() => true, () => false);
+          const rowsShown = opened ? await ev(`[...document.querySelector("[role=menu]").querySelectorAll("[role=menuitem]")].map((x) => x.textContent)`) : [];
+          row(`${mode}-${theme}: the Documents row's menu on ${name}`, ["Pin", "Close others", "Close to the right", "Close", "Copy path"].every((x) => rowsShown.includes(x)) && rowsShown.some((x) => x.startsWith("Show in")) && !rowsShown.includes("Duplicate"), rowsShown);
+          const m = opened ? await ev(`document.querySelector("[role=menu]").getBoundingClientRect().toJSON()`) : null;
+          const p = await ev(`${PANEL}.getBoundingClientRect().toJSON()`);
+          await shot(`${mode}-${theme}-menu-docs-${name.endsWith(".ts") ? "code" : "markdown"}`, { x: p.left, y: p.top, width: p.width, height: m ? Math.min(H - p.top, m.bottom - p.top + 16) : 200 });
+        } finally { await escape(); await sleep(200); }
+      });
     }
   }
 
-  // The film: in Rosé Pine at the panel's narrowest, two pinned on each strip, the wheel on each strip,
-  // then a far tab chosen so it scrolls into view, the pins holding still throughout.
-  await setLook("dark", "rosepine");
-  await ev(`${S}.resizePanel(0, { commit: true })`);
-  await sleep(500);
-  if (pinning) {
-    const ids = await topIds();
-    await pinTop([ids[0], ids[1]], true);
-    await pinFile(FILES[0][0], true);
-    await pinFile(FILES[1][0], true);
-  }
-  await ev(`(() => { const s = ${TOPS}; if (s) s.scrollLeft = 0; const d = ${DOCS}; if (d) d.scrollLeft = 0; return true; })()`);
-  fs.mkdirSync(FILM, { recursive: true });
-  const clip = await stripsClip();
-  const frames = [];
-  const onFrame = (f) => { frames.push(f); app.page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); };
-  app.page.on("Page.screencastFrame", onFrame);
-  await app.page.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
-  await sleep(600);
-  const pinnedAt = () => ev(`({ top: [...${PANEL}.querySelectorAll(".pane-tab[data-pinned]")].map((t) => Math.round(t.getBoundingClientRect().left)),
-    docs: [...document.querySelectorAll(".documents-tab[data-pinned]")].map((t) => Math.round(t.getBoundingClientRect().left)) })`);
-  const pinsBefore = await pinnedAt();
-  const centreOf = (sel) => ev(`(() => { const r = (${sel}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  const topAt = await centreOf(TOPS);
-  for (let i = 0; i < 8; i++) { await mouse("mouseWheel", topAt, { deltaX: 0, deltaY: 120 }); await sleep(120); }
-  const topScrolled = await ev(`${TOPS}.scrollLeft`);
-  await sleep(400);
-  const docAt = await centreOf(DOCS);
-  for (let i = 0; i < 8; i++) { await mouse("mouseWheel", docAt, { deltaX: 0, deltaY: 120 }); await sleep(120); }
-  const docScrolled = await ev(`(${DOCS}).scrollLeft`);
-  await sleep(400);
-  // Back to the start, then the far tab chosen on each strip.
-  await ev(`(() => { const s = ${TOPS}; s.scrollLeft = 0; const d = ${DOCS}; d.scrollLeft = 0; return true; })()`);
-  await sleep(400);
-  const lastTop = await ev(`[...${TOPS}.querySelectorAll(".pane-tab")].at(-1).dataset.id`);
-  await ev(`${S}.openItem(${JSON.stringify(lastTop)}, ${JSON.stringify(await panelLeaf())})`);
-  await sleep(700);
-  const lastInView = await ev(`(${IN_VIEW})(${TOPS}, ".pane-tab[data-active]")`);
-  await showDocuments();
-  await ev(`(() => { const d = ${DOCS}; d.scrollLeft = 0; return true; })()`);
-  await sleep(300);
-  await openFile(FILES.at(-1)[0]).catch(() => {});
-  await api.call("documents.openPath", { spaceId: atlas.id, environmentId: envId, path: FILES.at(-1)[0] });
-  await sleep(900);
-  const lastDocInView = await ev(`(${IN_VIEW})(${DOCS}, ".documents-tab[data-active]")`);
-  const pinsAfter = await pinnedAt();
-  await app.page.send("Page.stopScreencast");
-  app.page.off?.("Page.screencastFrame", onFrame);
-  row("the wheel scrolls the top strip sideways", topScrolled > 0, { topScrolled });
-  row("the wheel scrolls the Documents row sideways", docScrolled > 0, { docScrolled });
-  row("a far tab chosen is scrolled into view, on each strip", lastInView.ok && lastDocInView.ok, { lastInView, lastDocInView });
-  if (pinning) row("the pinned tabs hold still while the rest scroll", JSON.stringify(pinsBefore) === JSON.stringify(pinsAfter) && pinsBefore.top.length === 2 && pinsBefore.docs.length === 2, { pinsBefore, pinsAfter });
-  const t0 = frames[0]?.metadata?.timestamp ?? 0;
-  frames.forEach((f, i) => fs.writeFileSync(path.join(FILM, `f${String(i).padStart(4, "0")}.png`), Buffer.from(f.data, "base64")));
-  fs.writeFileSync(path.join(FILM, "clip.json"), JSON.stringify({ clip, times: frames.map((f) => (f.metadata?.timestamp ?? 0) - t0) }));
-  console.log(`FILM ${frames.length} frames in ${FILM}`);
+  // The film, a still per step (a screencast of a hidden window stalls): Rosé Pine at the panel's
+  // narrowest, two pinned on each strip, the wheel on each strip, then a far tab chosen on each so it
+  // scrolls into view, the pins holding still throughout.
+  await step("the film", async () => {
+    await setLook("dark", "rosepine");
+    await ev(`${S}.resizePanel(0, { commit: true })`);
+    await sleep(500);
+    if (pinning) {
+      const ids = await topIds();
+      await pinTop([ids[0], ids[1]], true);
+      await pinFile(FILES[0][0], true);
+      await pinFile(FILES[1][0], true);
+    }
+    await ev(`(() => { const s = ${TOPS}; if (s) s.scrollLeft = 0; const d = ${DOCS}; if (d) d.scrollLeft = 0; return true; })()`);
+    await mouse("mouseMoved", { x: 5, y: H - 5 });
+    fs.mkdirSync(FILM, { recursive: true });
+    const clip = await stripsClip();
+    let frame = 0;
+    const still = async (hold = 1) => {
+      await ground(); await stub();
+      const { data } = await send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 1 } });
+      await unground();
+      for (let i = 0; i < hold; i++) fs.writeFileSync(path.join(FILM, `f${String(frame++).padStart(4, "0")}.png`), Buffer.from(data, "base64"));
+    };
+    await still(4);
+    const pinnedAt = () => ev(`({ top: [...${PANEL}.querySelectorAll(".pane-tab[data-pinned]")].map((t) => Math.round(t.getBoundingClientRect().left)),
+      docs: [...document.querySelectorAll(".documents-tab[data-pinned]")].map((t) => Math.round(t.getBoundingClientRect().left)) })`);
+    const pinsBefore = await pinnedAt();
+    const centreOf = (sel) => ev(`(() => { const r = (${sel}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const topAt = await centreOf(TOPS);
+    for (let i = 0; i < 8; i++) { await mouse("mouseWheel", topAt, { deltaX: 0, deltaY: 120 }); await sleep(150); await still(); }
+    const topScrolled = await ev(`${TOPS}.scrollLeft`);
+    await still(2);
+    const docAt = await centreOf(DOCS);
+    for (let i = 0; i < 8; i++) { await mouse("mouseWheel", docAt, { deltaX: 0, deltaY: 120 }); await sleep(150); await still(); }
+    const docScrolled = await ev(`(${DOCS}).scrollLeft`);
+    await still(2);
+    // Back to the start, then the far tab chosen on each strip.
+    await ev(`(() => { const s = ${TOPS}; s.scrollLeft = 0; const d = ${DOCS}; d.scrollLeft = 0; return true; })()`);
+    await sleep(300);
+    await still(4);
+    const lastTop = await ev(`[...${TOPS}.querySelectorAll(".pane-tab")].at(-1).dataset.id`);
+    await ev(`${S}.openItem(${JSON.stringify(lastTop)}, ${JSON.stringify(await panelLeaf())})`);
+    await sleep(700);
+    await still(4);
+    const lastInView = await ev(`(${IN_VIEW})(${TOPS}, ".pane-tab[data-active]")`);
+    await showDocuments();
+    // The last file opened is the one in front already; choose a near one first, so choosing the far
+    // one is a change, as it is for a person.
+    const spaceId = (await api.call("spaces.list", {}))[0].id;
+    const chosen = (name) => until(() => ev(`[...(${DOCS}).querySelectorAll(".documents-tab[data-active]")].some((t) => t.querySelector("[title]")?.title === ${JSON.stringify(name)})`), 10_000, `${name} chosen`);
+    await api.call("documents.openPath", { spaceId, environmentId: envId, path: FILES[2][0] });
+    await chosen(FILES[2][0]);
+    await ev(`(() => { const d = ${DOCS}; d.scrollLeft = 0; return true; })()`);
+    await sleep(300);
+    await still(4);
+    await api.call("documents.openPath", { spaceId, environmentId: envId, path: FILES.at(-1)[0] });
+    await chosen(FILES.at(-1)[0]);
+    await sleep(600);
+    await still(6);
+    const lastDocInView = await ev(`(${IN_VIEW})(${DOCS}, ".documents-tab[data-active]")`);
+    const pinsAfter = await pinnedAt();
+    row("the wheel scrolls the top strip sideways", topScrolled > 0, { topScrolled });
+    row("the wheel scrolls the Documents row sideways", docScrolled > 0, { docScrolled });
+    row("a far tab chosen on the top strip is clear of its edge fades", lastInView.ok, lastInView);
+    row("a far file chosen on the Documents row is clear of its edge fades", lastDocInView.ok, lastDocInView);
+    if (pinning) row("the pinned tabs hold still while the rest scroll", JSON.stringify(pinsBefore) === JSON.stringify(pinsAfter) && pinsBefore.top.length === 2 && pinsBefore.docs.length === 2, { pinsBefore, pinsAfter });
+    fs.writeFileSync(path.join(FILM, "clip.json"), JSON.stringify({ clip, frames: frame }));
+    console.log(`FILM ${frame} frames in ${FILM}`);
+  });
 
   if (pinning) {
     // Relaunch on the same home: the pins come back with the strips.
-    const home = app.home, kept1 = app.scratch;
+    const home = app.home, kept1 = app.scratch, was = daemonState(home)?.pid;
     await app.stop();
-    app = await launchLiveApp({ name: "tabs2", inspect: true, timeoutMs: 60_000, args: ARGS,
-      env: { HOME: fakeHome, REALM_HOME: home, REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1" } });
-    console.log("PORTS2", JSON.stringify(app.ports));
-    await app.main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
-    await until(() => ev(`!!document.querySelector('.app')`), 30_000, "app after relaunch");
-    await emulate();
-    api = rpc(app.ports.server, await daemonToken(home));
-    await api.ready;
-    await until(() => ev(`!!${PANEL}`), 20_000, "the panel after relaunch");
-    await showDocuments().catch(() => {});
-    await until(() => ev(`document.querySelectorAll(".documents-tab[data-pinned]").length === 2`), 20_000, "pinned files after relaunch").catch(() => {});
-    await setLook("dark", "rosepine");
-    const kept = await ev(`({ top: [...${PANEL}.querySelectorAll(".pane-tabs-pinned .pane-tab")].map((t) => t.textContent.trim()),
-      docs: [...document.querySelectorAll(".documents-tabs-anchored .documents-tab[data-pinned]")].map((t) => t.textContent.trim()) })`);
-    row("after a relaunch of the same home, both strips' pins are still there", kept.top.length === 2 && kept.docs.length === 2, kept);
-    await mouse("mouseMoved", { x: 5, y: H - 5 });
-    await shot("dark-rosepine-relaunch-pins", await stripsClip());
+    await stopDaemons(home);
+    await step("after a relaunch of the same home, both strips' pins are still there", async () => {
+      app = await launchLiveApp({ name: "tabs2", inspect: true, timeoutMs: 60_000, args: ARGS,
+        env: { HOME: fakeHome, REALM_HOME: home, REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1" } });
+      console.log("PORTS2", JSON.stringify(app.ports));
+      await deadline(app.main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`), STEP_MS, "setSize");
+      await until(() => ev(`!!document.querySelector('.app')`), 30_000, "app after relaunch");
+      await emulate();
+      await ev(`window.realm?.motion?.set?.("off")`).catch(() => {});
+      await ev(`(() => { ${STORE}.setState({ pageOverlay: null }); return true; })()`);
+      // The new server writes its own state; the old one's token is no use to it.
+      await until(async () => { const st = daemonState(home); return st && st.pid !== was ? st : null; }, 20_000, "the relaunched server's state");
+      api?.close?.();
+      api = rpc(app.ports.server, await daemonToken(home));
+      await api.ready;
+      await until(() => ev(`!!${PANEL}`), 20_000, "the panel after relaunch");
+      await showDocuments();
+      await until(() => ev(`document.querySelectorAll(".documents-tab[data-pinned]").length === 2`), 20_000, "pinned files after relaunch").catch(() => {});
+      await setLook("dark", "rosepine");
+      const kept = await ev(`({ top: [...${PANEL}.querySelectorAll(".pane-tabs-pinned .pane-tab")].map((t) => t.textContent.trim()),
+        docs: [...document.querySelectorAll(".documents-tabs-anchored .documents-tab[data-pinned]")].map((t) => t.textContent.trim()) })`);
+      row("after a relaunch of the same home, both strips' pins are still there", kept.top.length === 2 && kept.docs.length === 2, kept);
+      await mouse("mouseMoved", { x: 5, y: H - 5 });
+      await sleep(1_000);
+      await shot("dark-rosepine-relaunch-pins", await stripsClip());
+      await shot("dark-rosepine-relaunch-window");
+    });
     fs.rmSync(kept1, { recursive: true, force: true });
   }
 } finally {
   api?.close?.();
   await app.stop();
   fs.rmSync(fakeHome, { recursive: true, force: true });
+  // Whatever socket is still open does not keep the run, or the suite lock, waiting.
+  setTimeout(() => process.exit(), 3_000).unref();
 }

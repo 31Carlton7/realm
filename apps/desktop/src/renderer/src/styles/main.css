@@ -185,7 +185,7 @@ button.panel-title:hover { background: var(--fill-2); }
   .pane-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
   .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; }
   .pane-tab[data-pinned] .pane-tab-title { max-width: 0; }
-  .pane-tab[data-pinned] .pane-tab-close { display: none; }
+  .pane-tab[data-pinned] .pane-tab-close, .pane-tab[data-pinned] .pane-tab-sound { display: none; }
 }
 .pane-tab-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); text-align: left; }

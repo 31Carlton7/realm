@@ -113,7 +113,7 @@ describe("a file's menu in the row", () => {
     // THE MUTANT: a row missing, or Duplicate offered for a file that can only be open once.
     await mount();
     const rows = menuOf("plan.md").getAllByRole("menuitem").map((r) => r.textContent);
-    expect(rows).toEqual(["Pin", "Close", "Close others", "Close to the right", expect.stringMatching(/^Show in /), "Copy path"]);
+    expect(rows).toEqual(["Pin", "Close others", "Close to the right", "Close", expect.stringMatching(/^Show in /), "Copy path"]);
     fireEvent.keyDown(document, { key: "Escape" });
     // The last file has nothing to its right.
     expect(menuOf("todo.md").queryByRole("menuitem", { name: "Close to the right" })).toBeNull();

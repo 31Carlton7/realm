@@ -627,9 +627,10 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
         ? { label: "Unpin", icon: <Icon name="unpin" size={14} />, onSelect: () => onPin(path, false) }
         : { label: "Pin", icon: <Icon name="pin" size={14} />, onSelect: () => onPin(path, true) },
       { kind: "separator" },
-      { label: "Close", icon: <Icon name="close" size={14} />, onSelect: () => onClose(path) },
+      // The panel's own strip's order (PaneTabs): the closes of many, then this one's.
       ...(others.length > 0 ? [{ label: "Close others", icon: <Icon name="close" size={14} />, onSelect: () => onCloseMany(others) }] : []),
       ...(right.length > 0 ? [{ label: "Close to the right", icon: <Icon name="close" size={14} />, onSelect: () => onCloseMany(right) }] : []),
+      { label: "Close", icon: <Icon name="close" size={14} />, onSelect: () => onClose(path) },
       ...(abs ? [
         { kind: "separator" } as MenuItem,
         ...(canReveal() ? [{ label: showInLabel(), ...fileManagerRowIcon(), onSelect: () => revealFile(abs) }] : []),
