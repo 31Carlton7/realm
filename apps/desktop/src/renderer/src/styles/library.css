@@ -374,9 +374,9 @@
   .settings-row.cloud-row > .settings-row-main { flex-basis: auto; }
   .settings-row.cloud-select-row { flex-wrap: wrap; }
   .settings-row.cloud-select-row > .settings-row-main { flex-basis: calc(100% - 32px - 12px); }
-  .settings-row.cloud-select-row > select { margin-left: calc(32px + 12px); }
+  .settings-row.cloud-select-row > select { margin-left: calc(32px + 12px); max-width: calc(100% - 32px - 12px); }
   .settings-row.cloud-sub-row.cloud-select-row > .settings-row-main { flex-basis: 100%; }
-  .settings-row.cloud-sub-row.cloud-select-row > select { margin-left: 0; }
+  .settings-row.cloud-sub-row.cloud-select-row > select { margin-left: 0; max-width: 100%; }
 }
 /* A link inside a page's note: the link ink at the label weight, underlined only under the pointer. */
 .settings-link { padding: 0; border: none; background: none; font: inherit; color: var(--accent-ink);

@@ -344,6 +344,9 @@ try {
       const kids = [...li.querySelectorAll(':scope > button')].map((x) => x.getBoundingClientRect());
       return { truncated: n.scrollWidth > n.clientWidth, nameRight: Math.round(n.getBoundingClientRect().right), firstButton: Math.round(kids[0]?.left ?? 0), lastRight: Math.round(kids.at(-1)?.right ?? 0), rowRight: Math.round(lr.right) }; })()`);
     row("the long name gives way: truncated, clear of the button, the ⋯ inside the row", fit.truncated && fit.nameRight <= fit.firstButton && fit.lastRight <= fit.rowRight, fit);
+    const lists = await ev(`[...document.querySelectorAll('.cloud-select-row')].map((li) => { const r = li.getBoundingClientRect(); const s = li.querySelector('select').getBoundingClientRect();
+      return { right: Math.round(s.right), rowRight: Math.round(r.right), left: Math.round(s.left), rowLeft: Math.round(r.left) }; })`);
+    row("every list on a narrow pane stays inside its row", lists.length > 0 && lists.every((l) => l.right <= l.rowRight && l.left >= l.rowLeft), lists);
   }
   await ev(`(() => { ${LIST("Blaxel")}.scrollIntoView({ block: 'center' }); return true; })()`);
   await shoot("long-name", listBox(LIST("Blaxel")));
