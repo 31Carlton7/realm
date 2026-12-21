@@ -39,6 +39,7 @@ import { SessionTui } from "./SessionTui";
 import { TerminalPrompter } from "./TerminalPrompter";
 import { moveTargetLabel } from "./move-place";
 import type { SlashCommand } from "./slash-commands";
+import { recentSkillIds, rememberSkillUse } from "./slash-skills";
 import { sessionAsker } from "./PendingRequest";
 import { MediaSessionContext } from "../../components/viewer/open";
 import { capabilities } from "../../platform";
@@ -388,6 +389,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     () => (agentKind && AGENT_SKILL_SUPPORT[agentKind] === "injected" ? spaceSkillList : NO_SKILLS),
     [agentKind, spaceSkillList],
   );
+  // Read once per space and again after a send that named one; nothing else writes it.
+  const [recentSkills, setRecentSkills] = useState(() => (session ? recentSkillIds(session.spaceId) : []));
   const draftMentionIds = useApp((s) => s.draftMentions[id] ?? NO_MENTIONS);
   // Recognised mentions whose skill has since been disabled/deleted — the draft still carries the
   // token, so the prompter warns that it will go as plain text.
@@ -718,6 +721,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   /* The agent's own advertised modes, off the init event. Hoisted out of the Composer's props so the
      `/`-commands and the mode chip are answering from one value rather than two reads of it. */
   const acpModes = transcript.init ? transcript.init.availableModes ?? [] : null;
+  /* Claude Code's own `/compact`, sent as a turn: offered once the session has a conversation, and
+     only to Claude, the harness that takes it typed. */
+  const onCompact = session.agentKind === "claude" && transcript.init ? () => send("/compact") : undefined;
   const slashCommands: SlashCommand[] = [
     /* The mode axis, as commands. The chip beside the prompter is the same switch, and this is the
        same list it draws (`offeredModes`), so a command can never offer a mode the chip says this
@@ -780,6 +786,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     })),
   ];
   const send = (text: string, afterGroupId?: string) => {
+    // The skills a message names lead the next bare `/`, in this space.
+    const named = [...text.matchAll(/(?:^|\s)@([^\s@]+)/g)].map((m) => m[1]!).filter((sid) => allSkills.some((k) => k.id === sid));
+    if (named.length > 0) { rememberSkillUse(session.spaceId, named.reverse()); setRecentSkills(recentSkillIds(session.spaceId)); }
     if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {
       run(() => sendMessage(id, text, afterGroupId));
       return;
@@ -862,7 +871,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             attachments={attachments} onAttachFiles={(files) => run(() => attachFiles(id, files))} onRemoveAttachment={(path) => removeAttachment(id, path)}
             tabs={draftTabs} onRemoveTab={(itemId) => removeDraftTab(id, itemId)}
             slashCommands={slashCommands} mentions={mentionSources} mentionSkills={mentionSkills}
-            allSkills={allSkills} onToggleSkill={(skillId, enabled) => run(() => setSkillEnabled(session.spaceId, skillId, enabled))}
+            allSkills={allSkills} recentSkills={recentSkills} onToggleSkill={(skillId, enabled) => run(() => setSkillEnabled(session.spaceId, skillId, enabled))}
+            onPermission={(permissionMode) => run(() => setSessionOptions(id, { permissionMode }))} onCompact={onCompact}
             modes={offeredModes(session.agentKind, acpModes)} mode={goalArmed || holdsGoalMode(goal) ? "goal" : undefined} onMode={(mode) => run(() => setSessionMode(id, mode))}
             canSwitchAgent={canSwitchAgent} ran={transcript.init?.model ?? defaultModel} onPickModel={pickModel} dictation={dictation} />
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
@@ -913,7 +923,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             agentProbe={agentProbe}
             modelFavorites={modelFavorites} modelInfo={modelInfo}
             onToggleModelFavorite={(key) => run(() => toggleModelFavorite(key))}
-            mentionSkills={mentionSkills} allSkills={allSkills} staleMentions={staleMentions}
+            mentionSkills={mentionSkills} allSkills={allSkills} recentSkills={recentSkills} staleMentions={staleMentions} onCompact={onCompact}
             onToggleSkill={(skillId, enabled) => run(() => setSkillEnabled(session.spaceId, skillId, enabled))}
             onManageSkills={() => openSpacePage(session.spaceId, "skills")}
             hosts={hosts} onAddComputer={() => openSheet({ kind: "add-computer" })} userName={userName} environments={spaceEnvironments}
