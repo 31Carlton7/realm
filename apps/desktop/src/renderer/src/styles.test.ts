@@ -35,7 +35,7 @@ const stylesheetOrder = {
     "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "approvals",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
-    "code-review", "library", "file-cards", "documents", "media", "themes-fonts", "you", "session-files",
+    "code-review", "library", "file-cards", "documents", "notebook", "media", "themes-fonts", "you", "session-files",
     "teammates", "settings-pages", "settings-passwords", "settings-misc", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view", "terminal-prompter",
   ],
   "theme/tokens": [
@@ -3325,6 +3325,8 @@ describe("every scroller dissolves", () => {
     ".code-preview": "the code font's preview lines, scrolling sideways",
     ".documents-raw": "a document's raw source lines, scrolling sideways",
     ".math-display": "a typeset formula's line, scrolling sideways",
+    ".nb-text": "a notebook's captured output — a stream, a value, a traceback — scrolling sideways",
+    ".nb-raw": "a notebook's raw cell, its lines scrolling sideways",
     // Surfaces that own something a mask would take.
     ".md-scroll": "a table whose column heads pin to its top, where a top band would dissolve the heads",
     ".settings-tabs": "a segmented control lying down in a narrow pane: a mask would fade the track it sits in",

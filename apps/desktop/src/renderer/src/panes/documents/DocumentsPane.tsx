@@ -26,6 +26,7 @@ import { PreviewFrame } from "./PreviewFrame";
 import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPath, showInLabel } from "./shown-file";
 import { QuickLookView } from "./QuickLookView";
 import { PaneStage } from "../../components/viewer/ViewerStage";
+import { NotebookView } from "../../components/notebook/NotebookView";
 import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
 import { forgetKeptTyping, holdOpenBuffers, keepTyping, keptTyping } from "./kept-typing";
@@ -525,6 +526,7 @@ export function DocumentsPane({ item }: PaneProps) {
               <Editor
                 buffer={buf} kind={kind} mode={mode} documentsId={documentsId}
                 reveal={reveal?.path === buf.path ? reveal : null} headSlot={headSlot} filePath={shownPath} onPages={setPdfPages}
+                onShowSource={() => setMode("source")}
                 readOnly={readsOnly(buf.path)} root={root}
                 onChange={(text) => setBuffer(buf.path, (b) => edited(b, text))}
                 onSave={() => { void save(buf.path); }}
@@ -734,13 +736,14 @@ const readsOnly = (path: string): boolean => isOutsideTab(path) || isNotebookPat
  *  `preview` is the GUIDE preview (an html file rendered as itself); `render` is a Quick Look
  *  picture of a file Realm has no editor for. Two different surfaces with one English word between
  *  them, so the names are kept apart here rather than in each reader's head. */
-function structuredViewFor(kind: DocumentKind): "rich" | "grid" | "preview" | "pdf" | "render" | null {
+type StructuredView = "rich" | "grid" | "preview" | "pdf" | "render" | "notebook";
+function structuredViewFor(kind: DocumentKind): StructuredView | null {
   return kind === "doc" || kind === "slides" ? "rich"
     : kind === "sheet" ? "grid" : kind === "html" ? "preview"
-    : kind === "pdf" ? "pdf" : kind === "preview" ? "render" : null;
+    : kind === "pdf" ? "pdf" : kind === "preview" ? "render" : kind === "notebook" ? "notebook" : null;
 }
-const structuredLabel = (v: "rich" | "grid" | "preview" | "pdf" | "render"): string =>
-  v === "grid" ? "Grid" : v === "preview" ? "Preview" : v === "pdf" ? "PDF" : v === "render" ? "Preview" : "Rich";
+const structuredLabel = (v: StructuredView): string =>
+  v === "grid" ? "Grid" : v === "preview" ? "Preview" : v === "pdf" ? "PDF" : v === "render" ? "Preview" : v === "notebook" ? "Notebook" : "Rich";
 
 /** A file the pane was asked for and cannot show — too large, not text, gone — said where it was
  *  asked for, with the ways out the Finder still has. */
@@ -770,8 +773,10 @@ function ConflictBar({ onKeepMine, onTakeTheirs }: { onKeepMine: () => void; onT
  * The editor host. W2 adds the rich Markdown editor for `doc` and `slides`; the source view remains for
  * every kind and is the only view for `sheet` and `latex` until W3 and W5 replace it.
  */
-function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, onPages, readOnly, root, onChange, onSave }: {
+function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, onPages, onShowSource, readOnly, root, onChange, onSave }: {
   buffer: Buffer; kind: DocumentKind; mode: "rich" | "source"; documentsId: string;
+  /** A notebook that does not parse asks for its source view. */
+  onShowSource: () => void;
   /** Where a PDF's controls go, and the file on disk for its Open in Preview. */
   headSlot: HTMLElement | null; filePath: string | null;
   /** Told the open PDF's page count. */
@@ -813,6 +818,11 @@ function Editor({ buffer, kind, mode, documentsId, reveal, headSlot, filePath, o
             <PdfView key={buffer.path} documentsId={documentsId} path={buffer.path} version={buffer.baseHash}
               scrollKey={`doc:${documentsId}:pdf:${buffer.path}`} head={headSlot} filePath={filePath} onPages={(pages) => onPages({ path: buffer.path, pages })} />
           </Suspense>
+        ) : showStructured && structured === "notebook" ? (
+          // Read-only in 3.1: the page of cells, drawn from the buffer, and re-drawn when the disk's
+          // text replaces it (an agent re-ran the notebook).
+          <NotebookView key={buffer.path} text={buffer.text} path={filePath} onShowSource={onShowSource}
+            scrollKey={`doc:${documentsId}:notebook:${buffer.path}`} />
         ) : showStructured && structured === "preview" ? (
           // Drawn by the pane's guide layer instead (DocumentsPane), so the frame outlives this editor.
           null

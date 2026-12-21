@@ -42,6 +42,8 @@
   /* documents — the home's lists, and the new code file's languages, included */
   .documents-picker-list, .documents-rich-scroll, .documents-rich-surface, .documents-rich .tiptap, .documents-raw,
   .docs-home-scroll, .code-file-languages, .pdf-view, .pdf-strip,
+  /* a notebook's page, and its captured output and raw cells scrolling sideways */
+  .nb-scroll, .nb-text, .nb-raw,
   /* the prompter — only the pinned strips' copies of the lists are bounded enough to scroll */
   .composer-todos .todo-list,
   /* a session's Agents tab: its list of sub-agents and the composer's model chooser — and its viewer:
