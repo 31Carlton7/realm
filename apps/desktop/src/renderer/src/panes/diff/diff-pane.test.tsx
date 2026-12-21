@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { StrictMode } from "react";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import type { DiffFile, DiffSummary, Environment, FileDiff, ShipResult, TurnChanges } from "@realm/contracts";
@@ -6,6 +8,39 @@ import { StoreContext, createAppStore, patchKey } from "../../state/store";
 import { fakeApi, item, session, type FakeData } from "../../state/store.test-fakes";
 import { DiffPane } from "./DiffPane";
 import { resetThumbnailCache } from "../../components/use-thumbnail";
+import { forgetReadings } from "../code-review/pr-live";
+import { forgetHeld, pageHeld } from "../code-review/held";
+
+/* gh, as the pull request row reaches it: the branch's request (`workspace.pullRequest`) and its live
+   reading (`codeReview.watch`). Everything else stays the real client's. */
+const gh = vi.hoisted(() => ({
+  url: null as string | null,
+  refuse: null as { code: string; message: string } | null,
+  reading: {} as Record<string, unknown>,
+  calls: [] as string[],
+}));
+vi.mock("../../rpc/client", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../rpc/client")>();
+  return {
+    ...real,
+    rpc: () => ({
+      on: () => () => {},
+      call: async (method: string, params: any) => {
+        gh.calls.push(method);
+        if (method === "workspace.pullRequest") return { url: gh.url };
+        if (method === "codeReview.watch") {
+          if (gh.refuse) throw new real.RpcError(gh.refuse.code, gh.refuse.message);
+          return { ref: params.ref, title: "Make light mode light", base: "main", state: "open", draft: false, headSha: "aaa", updatedAt: 1,
+            mergeable: "mergeable", mergeState: "clean", decision: null, checks: [], mergedAt: null, mergedBy: null, autoMerge: false,
+            checkedAt: 1, error: null, ...gh.reading };
+        }
+        if (method === "codeReview.unwatch") return { ok: true };
+        throw new Error(`unexpected ${method}`);
+      },
+    }),
+  };
+});
+afterEach(() => { gh.url = null; gh.refuse = null; gh.reading = {}; gh.calls.length = 0; forgetReadings(); forgetHeld(); });
 
 const CWD = "/tmp/worktrees/s1/fix-login";
 const env = (extra: Partial<Environment> = {}): Environment =>
@@ -449,5 +484,128 @@ describe("one turn's changes, for an edit card's Review", () => {
     const { store } = await mount();
     await act(async () => { await store.getState().reviewTurn("env1", { changes: { ...turn, files: [turn.files[0]!], totalFiles: 1 }, asked: null }); });
     expect(await screen.findByText(/no turn patch for cp1\|web\/lib\/orgs\.ts/)).toBeInTheDocument();
+  });
+});
+
+describe("the pull request row", () => {
+  const PR = "https://github.com/acme/demo/pull/1072";
+  const check = (state: string, phase: string) => ({ name: `c-${Math.random()}`, state, phase, url: null, startedAt: null, completedAt: null, required: false });
+  const row = () => document.querySelector(".pr-row") as HTMLElement | null;
+
+  it("names the branch's request by its number and title under the Meta line, never by its URL", async () => {
+    gh.url = PR;
+    await mount();
+    const r = await waitFor(() => { const el = row(); expect(el).not.toBeNull(); return el!; });
+    expect(r.closest(".diff-summary")).not.toBeNull();
+    expect(within(r).getByText("#1072")).toBeInTheDocument();
+    expect(within(r).getByText("Make light mode light")).toBeInTheDocument();
+    expect(r.textContent).not.toMatch(/https?:|github\.com/);
+    expect(gh.calls).toContain("codeReview.watch");
+  });
+
+  it("is absent when the branch has no request", async () => {
+    await mount();
+    await waitFor(() => expect(gh.calls).toContain("workspace.pullRequest"));
+    await act(async () => {});
+    expect(row()).toBeNull();
+    expect(gh.calls).not.toContain("codeReview.watch");
+  });
+
+  it("is absent, and says nothing, when gh is missing or signed out, even over a reading held from before", async () => {
+    for (const code of ["GH_MISSING", "GH_SIGNED_OUT"]) {
+      gh.url = PR;
+      const first = await mount();
+      await waitFor(() => expect(row()).not.toBeNull());
+      first.unmount();
+      // gh goes away; the last reading is still held for the request.
+      gh.refuse = { code, message: "gh is not here" };
+      gh.calls.length = 0;
+      const { unmount } = await mount();
+      await waitFor(() => expect(gh.calls).toContain("codeReview.watch"));
+      await act(async () => {});
+      expect(row()).toBeNull();
+      expect(screen.queryByText(/gh is not here/)).toBeNull();
+      unmount();
+      forgetReadings();
+      gh.refuse = null;
+    }
+  });
+
+  it("takes the place of the ship's Opened line once the ship created the request, its mark landing", async () => {
+    const created: ShipResult = {
+      commit: { state: "committed", sha: "abc1234", subject: "Make light mode light", reason: null },
+      push: { state: "pushed", remote: "origin", branch: "realm/fix-login", reason: null },
+      pr: { state: "created", url: PR, reason: null },
+    };
+    const { store } = await mount({ shipResult: created }, { [CWD]: summary([file("a.ts", { staged: true, unstaged: false })]) });
+    act(() => store.setState({ shipResults: { [CWD]: created } }));
+    const r = await waitFor(() => { const el = row(); expect(el).not.toBeNull(); return el!; });
+    // The mark turns in on the one swap rule.
+    const mark = r.querySelector(".pr-row-mark")!;
+    expect(mark).toHaveClass("icon-swap");
+    await waitFor(() => expect(mark).toHaveAttribute("data-on"));
+    expect(screen.getByText(/Committed/)).toBeInTheDocument();
+    expect(screen.queryByText(/Opened/)).toBeNull();
+    expect(screen.queryByRole("link", { name: PR })).toBeNull();
+  });
+
+  it("opens the request in Code review on a click", async () => {
+    gh.url = PR;
+    const { store } = await mount();
+    await waitFor(() => expect(row()).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /^#1072 Make light mode light/ }));
+    expect(store.getState().pageOverlay?.kind).toBe("code-review-page");
+    expect(pageHeld.selection).toEqual({ owner: "acme", repo: "demo", number: 1072 });
+  });
+
+  it("offers Open on GitHub in a Realm tab, Copy link and Open in Code review in its menu", async () => {
+    gh.url = PR;
+    const { store } = await mount();
+    await waitFor(() => expect(row()).not.toBeNull());
+    const openLinkInBrowser = vi.fn(async () => {});
+    act(() => store.setState({ openLinkInBrowser }));
+    fireEvent.click(screen.getByRole("button", { name: "More for #1072" }));
+    const items = (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
+    expect(items).toEqual(["Open on GitHub", "Copy link", "Open in Code review"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open on GitHub" }));
+    await waitFor(() => expect(openLinkInBrowser).toHaveBeenCalledWith(PR));
+  });
+
+  it("says each state's checks in one phrase, with the state's glyph", async () => {
+    const t0 = Date.now();
+    const cases: [Record<string, unknown>, string, string | null][] = [
+      [{ checks: [check("success", "done"), check("success", "done"), check("success", "done"), check("pending", "running"), check("pending", "queued")] },
+        "3 of 5 checks passed · 1 running · 1 queued", "wait"],
+      [{ checks: [check("pending", "queued"), check("pending", "queued")] }, "0 of 2 checks passed · 2 queued", "wait"],
+      [{ checks: [check("success", "done"), check("success", "done")] }, "All 2 checks passed", "ok"],
+      [{ checks: [check("failure", "done"), check("success", "done"), check("success", "done")] }, "1 of 3 checks failed", "bad"],
+      [{ checks: [check("failure", "done"), check("pending", "running"), check("pending", "queued")] }, "1 failed · 1 running · 1 queued", "bad"],
+      [{ checks: [] }, "No checks", "quiet"],
+      [{ state: "merged", mergedBy: "octo", mergedAt: t0 - 120_000 }, "Merged by @octo · 2m ago", "ok"],
+      [{ state: "closed" }, "Closed without merging", "quiet"],
+    ];
+    for (const [reading, words, tone] of cases) {
+      gh.url = PR;
+      gh.reading = reading;
+      const { unmount } = await mount();
+      const r = await waitFor(() => { const el = row(); expect(el).not.toBeNull(); return el!; });
+      expect(screen.getByRole("button", { name: `#1072 Make light mode light, ${words}` })).toBeInTheDocument();
+      const [head] = words.split(" · ");
+      expect(r.querySelector(".pr-row-checks")!.textContent).toBe(head);
+      expect(r.querySelector(".pr-row-checks")).toHaveAttribute("data-tone", tone);
+      if (reading.state === "merged") expect(r.querySelector(".pr-row-mark")).toHaveAttribute("data-state", "merged");
+      // The loader only while a check runs; queued alone is the quiet mark.
+      if (tone === "wait") expect(r.querySelector(".pr-row-checks .spinner") !== null).toBe(words.includes("running"));
+      unmount();
+      forgetReadings();
+    }
+  });
+
+  it("marks merged in the done green and every other state in the quiet ink, never a colour of GitHub's", () => {
+    const css = readFileSync(join(__dirname, "../../styles/diff.css"), "utf8");
+    const rules = [...css.matchAll(/\.pr-row-mark[^{]*\{([^}]*)\}/g)].map((m) => m[0]);
+    const colours = rules.flatMap((r) => [...r.matchAll(/color:\s*([^;}]+)/g)].map((m) => m[1]!.trim()));
+    expect(rules.find((r) => r.includes('[data-state="merged"]'))).toMatch(/color:\s*var\(--green\)/);
+    for (const c of colours) expect(c).toMatch(/^var\(--(green|ink-2)\)$/);
   });
 });

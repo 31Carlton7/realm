@@ -13,6 +13,7 @@ import { UnifiedPatch as Patch } from "./PatchView";
 import { KIND_ICON, KIND_LABEL, changeKindOf, changePhrase, groupByKind, whatOf, type ChangeKind } from "./what-changed";
 import { capabilities } from "../../platform";
 import { FileManagerMark } from "../../components/FileManagerMark";
+import { PrStatusRow, useBranchPr } from "./PrStatusRow";
 
 /** Directory dim, basename bright: the hierarchy comes from the type tier, not from a second line. */
 function PathLabel({ path }: { path: string }) {
@@ -274,8 +275,9 @@ function ReviewSection({ environmentId, review }: { environmentId: string; revie
 }
 
 /** The ship outcome as three sentences and, where there is one, a next action. Every state named in
- *  the contract is handled here; a state with no words would be the silence W3 exists to remove. */
-function ShipReport({ cwd, environmentId, result }: { cwd: string; environmentId: string; result: ShipResult }) {
+ *  the contract is handled here; a state with no words would be the silence W3 exists to remove. The
+ *  request it opened or found is said by the pull request row once that row shows (`prShown`). */
+function ShipReport({ cwd, environmentId, result, prShown }: { cwd: string; environmentId: string; result: ShipResult; prShown: boolean }) {
   const ship = useApp((s) => s.ship);
   const message = useApp((s) => s.commitMessages[cwd] ?? "");
   const run = useApp((s) => s.run);
@@ -302,7 +304,7 @@ function ShipReport({ cwd, environmentId, result }: { cwd: string; environmentId
       {push.state === "detached" && <p className="ship-bad">{push.reason}</p>}
       {push.state === "failed" && <p className="ship-bad">Push failed: {push.reason}</p>}
 
-      {(pr.state === "created" || pr.state === "existing") && pr.url && (
+      {(pr.state === "created" || pr.state === "existing") && pr.url && !prShown && (
         <p><Icon name="pullRequest" size={12} /> {pr.state === "created" ? "Opened" : "Already open"}: <a href={pr.url} target="_blank" rel="noreferrer">{pr.url}</a></p>
       )}
       {pr.state === "compare" && pr.url && (
@@ -361,6 +363,7 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
   const message = useApp((s) => (cwd ? s.commitMessages[cwd] ?? "" : ""));
   const result = useApp((s) => (cwd ? s.shipResults[cwd] : undefined));
   const shipping = useApp((s) => (cwd ? s.shipping[cwd] === true : false));
+  const pr = useBranchPr(cwd, environmentId, result);
   const refreshDiff = useApp((s) => s.refreshDiff);
   const setCommitMessage = useApp((s) => s.setCommitMessage);
   const stagePaths = useApp((s) => s.stagePaths);
@@ -414,9 +417,10 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
     <div className="diff-pane">
       <div className="diff-head">
         {/* What changed, in the pill's own words, and under it how git is keeping it. */}
-        <div className="diff-summary">
+        <div className="diff-summary" data-pr={pr ? "" : undefined}>
           <h2 className="diff-summary-title">{changePhrase(files, summary?.totalFiles ?? 0) ?? "No changes"}</h2>
           <Meta summary={summary} ahead={git?.ahead ?? 0} behind={git?.behind ?? 0} />
+          {pr && <PrStatusRow live={pr} landed={result?.pr.state === "created"} />}
         </div>
         <span className="diff-head-spacer" />
         {stageable.length > 0 && <button type="button" className="btn-quiet" onClick={() => run(() => stagePaths(cwd, stageable))}>Stage all</button>}
@@ -446,7 +450,7 @@ function CheckoutDiff({ environmentId, itemId }: { environmentId: string; itemId
       {review && <ReviewSection environmentId={environmentId} review={review} />}
 
       <div className="diff-commit">
-        {result && <ShipReport cwd={cwd} environmentId={environmentId} result={result} />}
+        {result && <ShipReport cwd={cwd} environmentId={environmentId} result={result} prShown={pr !== null} />}
         <div className="commit-card">
           <textarea className="commit-message" aria-label="Commit message" rows={2} placeholder="Describe the change…"
             value={message} onChange={(e) => setCommitMessage(cwd, e.target.value)} onKeyDown={onKeyDown} />

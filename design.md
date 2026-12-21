@@ -1265,6 +1265,10 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   pointer or the keyboard, and that line grows in on the hover rung rather than arriving, because he
   asked for it quick but not instant; a token with nothing to open has no underline and no hand. Links in
   prose are colour and weight, no underline; hover restores it.
+- A pull request is named by its number and title and its checks in one phrase, never by its URL;
+  merged is the done state, not GitHub's purple. The Changes pane's row under the Meta line is the
+  worked example: its state's mark, `#1072` and the title, then the checks, and nothing at all when
+  there is no request, the remote is not GitHub, or gh is missing or signed out.
 - A vendor that issues no client on the fly gets the user's own app, asked for BEFORE the sign-in
   and with the one fact nobody guesses right (the redirect URL) printed in the steps. A Connect that
   fails afterwards with "no client registered" is a door that opens onto a wall. Where the vendor

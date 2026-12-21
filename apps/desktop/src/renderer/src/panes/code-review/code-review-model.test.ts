@@ -57,11 +57,18 @@ describe("the request's facts", () => {
     const open = (checks: PrCheck[]) => checksPhrase({ state: "open", checks, mergedAt: null, mergedBy: null });
     const ok = c("success");
     expect(open([ok, ok, ok, c("pending", "running"), c("pending", "running"), c("pending", "queued"), c("pending", "queued")]))
-      .toEqual({ tone: "wait", glyph: "work", text: "3 of 7 checks passed · 4 running" });
+      .toEqual({ tone: "wait", glyph: "work", text: "3 of 7 checks passed · 2 running · 2 queued" });
+    // THE MUTANT: count a queued check as running. Nothing has started here, so nothing is running.
+    expect(open([c("pending", "queued"), c("pending", "queued"), c("pending", "queued"), c("pending", "queued")]))
+      .toEqual({ tone: "wait", glyph: "pending", text: "0 of 4 checks passed · 4 queued" });
+    expect(open([ok, c("pending", "running")])).toEqual({ tone: "wait", glyph: "work", text: "1 of 2 checks passed · 1 running" });
+    expect(open([ok, c("pending", "queued")])).toEqual({ tone: "wait", glyph: "pending", text: "1 of 2 checks passed · 1 queued" });
     expect(open(Array(7).fill(ok))).toEqual({ tone: "ok", glyph: "checkCircle", text: "All 7 checks passed" });
     expect(open([c("failure"), c("failure"), ok, ok, ok, ok, ok])).toEqual({ tone: "bad", glyph: "errorCircle", text: "2 of 7 checks failed" });
     expect(open([c("failure"), c("pending", "running"), c("pending", "running"), c("pending", "queued")]))
-      .toEqual({ tone: "bad", glyph: "errorCircle", text: "1 failed · 3 running" });
+      .toEqual({ tone: "bad", glyph: "errorCircle", text: "1 failed · 2 running · 1 queued" });
+    expect(open([c("failure"), c("pending", "running")])).toEqual({ tone: "bad", glyph: "errorCircle", text: "1 failed · 1 running" });
+    expect(open([c("failure"), c("pending", "queued")])).toEqual({ tone: "bad", glyph: "errorCircle", text: "1 failed · 1 queued" });
     expect(open([])).toEqual({ tone: "quiet", glyph: null, text: "No checks" });
     expect(open([ok, c("skipped")]).text).toBe("1 of 2 checks passed · 1 skipped");
     const now = 10 * 60_000;
