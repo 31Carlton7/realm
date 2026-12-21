@@ -616,30 +616,33 @@ export class CodexAdapter implements AgentAdapter {
      *  default, named by the catalog because a null override means "keep the thread's". `undefined`:
      *  nothing to change. */
     let pickedModel: string | null | undefined;
-    const modelParam = async (): Promise<{ model?: string }> => {
-      if (pickedModel === undefined) return {};
+    type Efforts = { levels: string[]; fallback: string | null } | null;
+    /** Where the next turn moves the thread, and what that model accepts; null when it stays put. */
+    const modelMove = async (): Promise<{ model: string; asked: string | null; efforts: Efforts } | null> => {
+      if (pickedModel === undefined) return null;
+      const asked = pickedModel;
       const rows = await catalog;
-      const model = pickedModel ?? rows?.find((r) => r.isDefault)?.id ?? null;
+      const model = asked ?? rows?.find((r) => r.isDefault)?.id ?? null;
       if (model === null) {
         opts.onLog?.("[codex] the catalog names no default model; the turn runs on the thread's own");
-        return {};
+        return null;
       }
-      if (model === threadInit?.model) { pickedModel = undefined; return {}; }
-      // Before the level is checked: `effortParam` reads what THIS model accepts.
-      modelEfforts = Promise.resolve(effortsOf(rows, model));
-      return { model };
+      // Only the pick this read: one made during the wait above is still owed.
+      if (model === threadInit?.model) { if (pickedModel === asked) pickedModel = undefined; return null; }
+      return { model, asked, efforts: effortsOf(rows, model) };
     };
     /** The turn started on the picked model: the thread runs it from here, and the session says so. */
-    const modelMoved = (model: string) => {
-      pickedModel = undefined;
+    const modelMoved = (move: { model: string; asked: string | null; efforts: Efforts }) => {
+      if (pickedModel === move.asked) pickedModel = undefined;
+      modelEfforts = Promise.resolve(move.efforts);
       if (!threadInit) return;
-      threadInit = { ...threadInit, model };
+      threadInit = { ...threadInit, model: move.model };
       events.push(sessionEvent("init", threadInit));
       void reportFastModeSupport(threadInit, catalog);
     };
-    const effortParam = async (): Promise<{ effort?: string }> => {
+    const effortParam = async (levels: Promise<Efforts> = modelEfforts): Promise<{ effort?: string }> => {
       if (effort === null && !effortAsked) return {};
-      const known = await modelEfforts;
+      const known = await levels;
       const level = effort ?? known?.fallback ?? null;
       // Only a level the catalog lists for this model. Another harness's id (Claude's `max`, kept on a
       // session that switched agents) or a level nothing confirmed is a turn Codex may refuse.
@@ -914,21 +917,22 @@ export class CodexAdapter implements AgentAdapter {
           }
         }
         turnFast = fastMode;
-        const moving = await modelParam();
+        const move = await modelMove();
         const started = obj(await conn.request("turn/start", {
           threadId,
           input,
-          ...moving,
+          ...(move ? { model: move.model } : {}),
           additionalContext: realmAdditionalContext,
           // Fast mode is a per-turn parameter Codex writes back onto the thread (it echoes as
           // `thread/settings/updated.threadSettings.serviceTier`, which is what the mapper reports).
           // Verified live on 0.153.4: `"priority"` is the tier the catalog names Fast; `null` clears it.
           ...serviceTierParam(),
           // The session's reasoning effort, the same way: per turn, sticky on the thread.
-          ...(await effortParam()),
+          // Checked against the levels of the model this turn runs, which a pick may have just moved.
+          ...(await effortParam(move ? Promise.resolve(move.efforts) : modelEfforts)),
         }));
         activeTurnId = liveTurn(str(obj(started.turn).id) || null);
-        if (moving.model) modelMoved(moving.model);
+        if (move) modelMoved(move);
       } catch (e) {
         events.push(sessionEvent("error", { message: message(e) }));
         // A steer refused mid-turn leaves that turn running, and its own `turn/completed` settles it.
