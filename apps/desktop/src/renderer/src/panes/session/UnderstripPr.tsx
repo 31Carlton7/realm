@@ -20,7 +20,7 @@ export function UnderstripPr({ sessionId, cwd, environmentId }: { sessionId: str
         onClick={() => run(() => openPullRequest(live.ref, { sessionId }))}>
         <span className="understrip-pr-number">· PR #{live.ref.number}</span>
         {" "}
-        {words && <span className="understrip-pr-words">· {words}</span>}
+        {words && <span className="understrip-pr-words"><span>· {words}</span></span>}
       </button>
     </div>
   );

@@ -178,7 +178,13 @@ async function crop(themes, name) {
 }
 const ALL = ["light", "rosepine"];
 async function narrowShots(none) {
-  for (const w of [640, 520, 420, 380, 340, 300]) {
+  /* The words' own floor must hold the longest first word of any phrase plus the ellipsis. */
+  const floor = await ev(`(() => { const u = [...document.querySelectorAll(".composer-understrip")].find((e) => e.getBoundingClientRect().width > 0); const w = u.querySelector(".understrip-pr-words");
+    const c = document.createElement("canvas").getContext("2d"); c.font = getComputedStyle(w).font;
+    const need = Math.max(...["draft", "merged", "closed", "checks failing", "checks running", "checks queued", "checks passed"].map((p) => c.measureText("· " + p.split(" ")[0] + "…").width));
+    return { min: parseFloat(getComputedStyle(w).minWidth), need }; })()`);
+  row(`the words' floor (${floor.min}px) holds the longest first word and ellipsis (${floor.need.toFixed?.(1)}px)`, floor.min >= floor.need, floor);
+  for (const w of [640, 520, 420, 400, 380, 360, 340, 300]) {
   await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:${w}px !important;max-width:${w}px !important}"; document.head.append(s); return true; })()`);
   await sleep(600);
   const n = await line();
@@ -191,6 +197,43 @@ async function narrowShots(none) {
   const inside = n.pr === null || (n.pr.x + n.pr.w <= n.usage.x + 0.5 && n.workspace.x + n.workspace.w <= n.pr.x + 0.5);
   row(`narrow ${w}px: nothing overlaps and the checkout and meter stay in`, inside && n.workspace.w >= none.workspace.w - 0.01 && n.usage.w >= none.usage.w - 0.01 && n.workspace.x + n.workspace.w <= n.box.x + n.box.w && n.usage.x + n.usage.w <= n.box.x + n.box.w + 1, n);
   row(`narrow ${w}px: "· PR #N" is whole or not drawn (number drawn: ${drawn}, gap to the meter: ${gap}px, checkout ${n.workspace.w} vs ${none.workspace.w}, meter ${n.usage.w} vs ${none.usage.w})`, hiddenWhole && (!drawn || gap >= 2 - 0.01), { drawn, gap, num: n.num, pr: n.pr, words: n.words });
+  /* The phrase shows a whole first word or leaves whole: count the characters drawn before the ellipsis. */
+  const wordsDrawn = !!n.words && within(n.words, n.pr ?? n.words) && drawn;
+  const shown = wordsDrawn ? await ev(`(() => { const u = [...document.querySelectorAll(".composer-understrip")].find((e) => e.getBoundingClientRect().width > 0); const w = u.querySelector(".understrip-pr-words"); const t = w.textContent;
+    const c = document.createElement("canvas").getContext("2d"); c.font = getComputedStyle(w).font;
+    const room = w.clientWidth; if (w.scrollWidth <= room) return { chars: t.length, whole: true, first: t.length };
+    let k = 0; while (k < t.length && c.measureText(t.slice(0, k + 1) + "…").width <= room) k++;
+    const first = t.indexOf(" ", 2) < 0 ? t.length : t.indexOf(" ", 2);
+    return { chars: k, whole: false, first, text: t.slice(0, k) + "…" }; })()`) : null;
+  console.log(`narrow ${w}px: words drawn ${wordsDrawn}`, shown ? JSON.stringify(shown) : "");
+  row(`narrow ${w}px: the phrase shows one whole word at least, or leaves (${shown ? shown.text ?? "whole" : "not drawn"})`, !wordsDrawn || shown.whole || shown.chars >= shown.first, shown);
+  if (w <= 340) {
+    /* A click on the strip where the button's box was must not open the tab. */
+    await ev(`${STORE}.setState({ items: ${STORE}.getState().items.filter((i) => i.kind !== "pull-request") })`);
+    const spot = await ev(`(() => { const u = [...document.querySelectorAll(".composer-understrip")].find((e) => e.getBoundingClientRect().width > 0); const b = u.querySelector(".understrip-pr").getBoundingClientRect(); return { x: b.right - 2, y: b.y + 12, w: b.width, h: b.height, atBtn: document.elementFromPoint(b.right - 2, b.y + 12)?.closest(".understrip-pr") !== null }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: spot.x, y: spot.y, button: "left", clickCount: 1 });
+    await sleep(500);
+    const opened = await ev(`${STORE}.getState().items.some((i) => i.kind === "pull-request")`);
+    row(`narrow ${w}px: a click on the blank strip does not open the Pull request tab (button box ${spot.w}x${spot.h}, hit the button: ${spot.atBtn})`, !opened && !spot.atBtn, spot);
+  }
+  if (drawn && w >= 380) {
+    /* The drawn text is still a target: a real click on the number opens the tab, and the hover lightens it. */
+    await ev(`${STORE}.setState({ items: ${STORE}.getState().items.filter((i) => i.kind !== "pull-request") })`);
+    const c = { x: n.num.x + n.num.w / 2, y: n.num.y + n.num.h / 2 };
+    for (let i = 0; i < 8 && !(await ev(`document.querySelector(".understrip-pr").matches(":hover")`)); i++) {
+      await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: c.x + (i % 2), y: c.y });
+      await sleep(250);
+    }
+    await sleep(700);
+    const inkOver = await ev(`getComputedStyle(document.querySelector(".understrip-pr")).color`);
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 }); await sleep(700);
+    const inkOff = await ev(`getComputedStyle(document.querySelector(".understrip-pr")).color`);
+    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: c.x, y: c.y, button: "left", clickCount: 1 });
+    await sleep(500);
+    const opened = await ev(`${STORE}.getState().items.some((i) => i.kind === "pull-request")`);
+    row(`narrow ${w}px: a click on the drawn number opens the tab and hover lightens it (${inkOff} to ${inkOver})`, opened && inkOver !== inkOff, { inkOver, inkOff });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+  }
   await crop(["rosepine", "light"], `narrow${w}`);
   await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
 }

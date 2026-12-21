@@ -1282,8 +1282,12 @@
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
+  pointer-events: none;
 }
 .composer-understrip .understrip-pr:hover { color: var(--ink-2); }
 .composer-understrip .understrip-pr::before { content: ""; flex: none; width: 0; height: 24px; margin-right: -6px; }
-.composer-understrip .understrip-pr-number { flex: none; }
-.composer-understrip .understrip-pr-words { min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; }
+.composer-understrip .understrip-pr-number { flex: none; pointer-events: auto; }
+/* The words keep room for the first word and the ellipsis ("· checks…"), or leave with the number. Only
+   the drawn text takes the pointer: the button and the words' box are not targets, so blank space is not. */
+.composer-understrip .understrip-pr-words { min-width: 5.2em; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; }
+.composer-understrip .understrip-pr-words > span { pointer-events: auto; }
