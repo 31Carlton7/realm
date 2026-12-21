@@ -48,7 +48,7 @@ describe("the request's facts", () => {
     // No conflicts is not "can merge" while a review is owed.
     expect(mergeFact({ ...base, mergeState: "blocked", decision: "review_required" })).toEqual({ tone: "wait", text: "Blocked until it has an approving review" });
     expect(mergeFact({ ...base, mergeState: "behind" }).text).toBe("Behind main; needs updating before it can merge");
-    expect(mergeFact({ ...base, state: "merged" })).toEqual({ tone: "quiet", icon: "merged", text: "Merged" });
+    expect(mergeFact({ ...base, state: "merged" })).toEqual({ tone: "ok", icon: "merged", text: "Merged" });
     expect(mergeFact({ ...base, state: "closed" })).toEqual({ tone: "quiet", icon: "prClosed", text: "Closed without merging" });
     expect(mergeFact(base).icon).toBeUndefined();
   });
