@@ -137,6 +137,7 @@
 .cr-fact-line[data-tone="ok"] > svg { color: var(--green); }
 .cr-fact-line[data-tone="bad"] > svg { color: var(--red); }
 .cr-fact-line[data-tone="wait"] > svg { color: var(--orange); }
+.cr-fact-line > .spinner { flex: none; margin-top: 2px; color: var(--accent); }
 .cr-comments, .cr-reviewers, .cr-checks, .cr-findings, .cr-pending { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .cr-comments { gap: 10px; }
 .cr-comment { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -144,15 +145,31 @@
 .cr-comment-who .cr-quiet { font-size: var(--t-meta); }
 .cr-comment-body { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.cr-reviewers, .cr-checks { gap: 6px; }
-.cr-reviewer, .cr-check { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
-.cr-reviewer > svg:first-child, .cr-check > svg { flex: none; color: var(--ink-3); }
-.cr-reviewer[data-state="approved"] > svg:first-child, .cr-check[data-state="success"] > svg { color: var(--green); }
-.cr-reviewer[data-state="changes_requested"] > svg:first-child, .cr-check[data-state="failure"] > svg { color: var(--red); }
-.cr-check[data-state="pending"] > svg, .cr-reviewer[data-state="pending"] > svg:first-child { color: var(--orange); }
+.cr-reviewers { gap: 6px; }
+.cr-reviewer { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.cr-reviewer > svg:first-child { flex: none; color: var(--ink-3); }
+.cr-reviewer[data-state="approved"] > svg:first-child { color: var(--green); }
+.cr-reviewer[data-state="changes_requested"] > svg:first-child { color: var(--red); }
+.cr-reviewer[data-state="pending"] > svg:first-child { color: var(--orange); }
 .cr-reviewer-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.cr-check a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); text-decoration: none; }
-.cr-check a:hover { color: var(--ink); text-decoration: underline; }
+/* A check is a list row (PrChecks.tsx), on the menu row's height with no card fill, lit a step under the
+   pointer. Its fill reaches into the column's gutter so its glyph stands under the summary line's. The
+   name and its workflow are the unbounded item and give way first; the time and Log keep their width,
+   and Log shows under the pointer or the keyboard, at once. */
+.cr-checks-fold { --fold-gap: 0px; }
+.cr-check { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: var(--h-md); margin: 0 calc(-1 * var(--sp-2)); padding: 0 var(--sp-1) 0 var(--sp-2);
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.cr-check:hover { background: var(--fill-2); }
+.cr-check-mark { flex: none; display: grid; place-items: center; width: 14px; height: 14px; color: var(--ink-3); }
+.cr-check-mark .spinner { color: var(--accent); }
+.cr-check[data-rank="0"] .cr-check-mark { color: var(--red); }
+.cr-check[data-rank="3"] .cr-check-mark { color: var(--green); }
+.cr-check-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-check-workflow, .cr-check-required { color: var(--ink-3); }
+.cr-check-required { flex: none; font-size: var(--t-meta); }
+.cr-check-time { flex: none; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.cr-check-log { flex: none; opacity: 0; }
+.cr-check:is(:hover, :focus-within) .cr-check-log { opacity: 1; transition-duration: var(--dur-instant); }
 /* Narrow, the facts come first and the description runs under them, one column. */
 @container cr-main (max-width: 900px) {
   .cr-summary { flex-direction: column-reverse; justify-content: flex-end; gap: 16px; }

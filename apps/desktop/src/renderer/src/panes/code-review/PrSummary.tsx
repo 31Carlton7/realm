@@ -1,13 +1,16 @@
 import { Icon } from "@realm/ui";
 import { useRef, useState } from "react";
-import { AGENT_META, prName, type CheckState, type Finding, type PrDetail, type PrReview, type ReviewerState } from "@realm/contracts";
+import { AGENT_META, prKey, prName, type Finding, type PrDetail, type PrReview, type ReviewerState } from "@realm/contracts";
 import { useDissolve } from "../../components/ScrollFades";
+import { Spinner } from "../../components/Spinner";
 import { useApp } from "../../state/store";
 import { Markdown } from "../session/Markdown";
 import {
-  REVIEWER_STATE_LABEL, age, ago, checksFact, isKept, keepFinding, keepSummary, mergeFact, prMarkdown, type Fact, type ReviewDraft,
+  REVIEWER_STATE_LABEL, age, ago, checksPhrase, isKept, keepFinding, keepSummary, mergeFact, prMarkdown, type Fact, type ReviewDraft,
 } from "./code-review-model";
+import { PrChecks, useCheckClock } from "./PrChecks";
 import { Monogram } from "./PrColumn";
+import { usePrLive } from "./pr-live";
 import { ReviewerName, useReviewerName } from "./ReviewTools";
 
 /** A request's state as a pill: its mark and its word, the one place on the page a status is a pill. */
@@ -18,7 +21,6 @@ export function StatePill({ detail }: { detail: Pick<PrDetail, "state" | "draft"
 }
 
 const FACT_ICON: Record<Fact["tone"], string> = { ok: "checkCircle", bad: "errorCircle", wait: "pending", quiet: "info" };
-const CHECK_ICON: Record<CheckState, string> = { success: "checkCircle", failure: "errorCircle", pending: "pending", skipped: "minus", neutral: "minus" };
 const REVIEWER_ICON: Record<ReviewerState, string> = { approved: "checkCircle", changes_requested: "errorCircle", commented: "comment", dismissed: "minus", pending: "pending" };
 
 /**
@@ -33,9 +35,18 @@ export function PrSummary({ detail, review, draft, setDraft, onShow }: {
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   useDissolve(scroller);
-  const merge = mergeFact(detail);
-  const checks = checksFact(detail.checks);
+  // The checks and what stands between the request and merging, kept live while it is shown here.
+  const { live } = usePrLive(detail.ref, `review:${prKey(detail.ref)}`);
+  const reading = live ?? detail;
+  const now = useCheckClock(reading.checks.some((c) => c.phase === "running"));
+  const merge = mergeFact(reading);
+  const checks = checksPhrase(reading, now);
   const [checksOpen, setChecksOpen] = useState(false);
+  const closePageOverlay = useApp((s) => s.closePageOverlay);
+  const openLinkInBrowser = useApp((s) => s.openLinkInBrowser);
+  const run = useApp((s) => s.run);
+  // A page has no side panel, so a log opens beside the session the page was over.
+  const openLog = (url: string) => run(async () => { closePageOverlay(); await openLinkInBrowser(url); });
   const body = detail.body.trim();
   return (
     <div ref={scroller} className="cr-summary">
@@ -95,24 +106,17 @@ export function PrSummary({ detail, review, draft, setDraft, onShow }: {
           )}
         </section>
         <section className="cr-fact">
-          {detail.checks.length === 0 ? (
+          {reading.checks.length === 0 ? (
             <><h3 className="cr-fact-label">Checks</h3><p className="cr-quiet">No checks</p></>
           ) : (
             <>
               <button type="button" className="cr-fact-label cr-fact-toggle" aria-expanded={checksOpen} onClick={() => setChecksOpen((o) => !o)}>
                 Checks<Icon name="chevronRight" size={12} />
               </button>
-              <p className="cr-fact-line" data-tone={checks.tone}><Icon name={FACT_ICON[checks.tone]} size={14} />{checks.text}</p>
-              {checksOpen && (
-                <ul className="cr-checks">
-                  {detail.checks.map((c, i) => (
-                    <li key={`${c.name}-${i}`} className="cr-check" data-state={c.state}>
-                      <Icon name={CHECK_ICON[c.state]} size={14} />
-                      {c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.name}</a> : <span>{c.name}</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <p className="cr-fact-line" data-tone={checks.tone}>
+                {checks.glyph === "work" ? <Spinner size={14} /> : checks.glyph && <Icon name={checks.glyph} size={14} />}{checks.text}
+              </p>
+              {checksOpen && <PrChecks checks={reading.checks} now={now} onLog={openLog} />}
             </>
           )}
         </section>
