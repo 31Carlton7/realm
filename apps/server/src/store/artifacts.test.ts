@@ -346,6 +346,22 @@ describe("Library browse", () => {
     expect(artifacts.browse({ profileId: profile.id, filter: { by: "session", sessionId: other.id } }).total).toBe(1);
   });
 
+  it("answers for only the files asked about, from both sources, still dating each from its first write", () => {
+    const { db, events, session, artifacts, profile } = fresh();
+    events.append(session.id, { ...write("/files/one.md"), ts: 10 });
+    events.append(session.id, { ...write("/files/one.md"), ts: 20 });
+    events.append(session.id, write("/files/two.md"));
+    db.prepare("INSERT INTO library_files VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run("added", profile.id, "/library/mine.pdf", "mine.pdf", "pdf", 1, "a", Date.now());
+
+    const page = artifacts.browse({ profileId: profile.id, paths: ["/files/one.md", "/library/mine.pdf"] });
+    expect(page.entries.map((entry) => entry.name).sort()).toEqual(["mine.pdf", "one.md"]);
+    expect(page.entries.find((entry) => entry.name === "one.md")?.created).toBe(10);
+    expect(page.total).toBe(2);
+    // Without the paths, the whole Library still counts.
+    expect(artifacts.browse({ profileId: profile.id }).total).toBe(3);
+  });
+
   it("keeps a star when the same file is written again and rejects a different profile's file", () => {
     const { db, events, session, artifacts, profile } = fresh();
     const other = new ProfilesStore(db).create({ name: "Other", icon: "x", color: "#000" });

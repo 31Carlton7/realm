@@ -765,3 +765,39 @@ describe("the documents home's first look", () => {
     }
   });
 });
+
+describe("the documents home's asks of the server (#1214)", () => {
+  const browses = (calls: string[]) => calls.filter((c) => c.startsWith("browseLibrary:")).length;
+
+  it("asks the Library again only when the session touches a file, not on every block or status change", async () => {
+    const { api, store } = await mount({ artifacts: [art("a1", "lead", "notes/plan.md", 100)] });
+    await act(() => store.getState().openSession("lead"));
+    await waitFor(() => expect(browses(api.calls)).toBeGreaterThan(0));
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    const settled = browses(api.calls);
+    // THE mutant: the beat counting every block, or the status in the effect's inputs.
+    for (let seq = 100; seq < 110; seq++) {
+      act(() => store.getState().applySessionEvent({ seq, sessionId: "lead", event: sessionEvent("assistant_text", { messageId: `m${seq}`, text: "working" }), ephemeral: false }));
+      act(() => store.setState((s) => ({ sessionStatus: { ...s.sessionStatus, lead: seq % 2 ? "running" : "idle" } })));
+      await act(() => new Promise((r) => setTimeout(r, 150)));
+    }
+    expect(browses(api.calls)).toBe(settled);
+    act(() => store.getState().applySessionEvent({ seq: 200, sessionId: "lead", event: sessionEvent("tool_call", { toolUseId: "w1", name: "Write", input: { file_path: `${ROOT}/notes/next.md` }, parentToolUseId: null }), ephemeral: false }));
+    await waitFor(() => expect(browses(api.calls)).toBe(settled + 1));
+  });
+
+  it("keeps one ask out at a time, and runs the ones wanted meanwhile as one after it", async () => {
+    const { api, store } = await mount({ artifacts: [art("a1", "lead", "notes/plan.md", 100)] });
+    await waitFor(() => expect(browses(api.calls)).toBeGreaterThan(0));
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    const settled = browses(api.calls);
+    api.delays.browseLibrary = 1000;
+    // THE mutant: an ask per change, each one browsing the whole Library while the last is still out.
+    for (let i = 0; i < 4; i++) {
+      act(() => store.setState((s) => ({ libraryRevision: s.libraryRevision + 1 })));
+      await act(() => new Promise((r) => setTimeout(r, 150)));
+    }
+    await act(() => new Promise((r) => setTimeout(r, 2500)));
+    expect(browses(api.calls)).toBe(settled + 2);
+  });
+});
