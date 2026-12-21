@@ -7,7 +7,9 @@ import type { Rating } from "./transcript-model";
 const COPIED_MS = 1400;
 
 /**
- * The controls under a finished assistant message.
+ * The controls under a finished message: the newest answer's bar, always shown, and the row every
+ * other finished message (the person's own included) shows only while it is pointed at or holds the
+ * keyboard (`hover`).
  *
  * Mounted only once the message is complete, which is the whole design constraint: a bar under a
  * paragraph that is still growing would be pushed down the pane by every delta, and a 26px button
@@ -16,8 +18,14 @@ const COPIED_MS = 1400;
  * relaunch every message is complete at once, and forty bars fading in together reads as a fault
  * rather than as forty arrivals.
  */
-export function MessageActions({ text, onRetry, retryBusy = false, rating = null, onRate, onImplementWith, onFork, timing }: {
+export function MessageActions({ text, hover = false, onQuote, onRetry, retryBusy = false, rating = null, onRate, onImplementWith, onFork, timing }: {
   text: string;
+  /** Hidden until its message is hovered or focused. Its room is kept either way, so showing it
+   *  moves no text. */
+  hover?: boolean;
+  /** Put the whole message in the prompter as a quote, as the selection bar does with a passage.
+   *  Absent in the read-only mounts, which draw Copy alone. */
+  onQuote?: () => void;
   onFork?: () => void;
   timing?: ReactNode;
   /** Hand this answer to other models — the Agents tab, opened with it as the work. Absent where
@@ -45,7 +53,7 @@ export function MessageActions({ text, onRetry, retryBusy = false, rating = null
     timer.current = setTimeout(() => setCopied(false), COPIED_MS);
   };
   return (
-    <div className="msg-actions" data-turn-footer={timing ? "" : undefined} role="group" aria-label="Message actions">
+    <div className="msg-actions" data-turn-footer={timing ? "" : undefined} data-hover={hover || undefined} role="group" aria-label="Message actions">
       {/* §6 icon swap: both glyphs stay mounted and cross-fade, and the accessible name never
           changes — a tick is a change of state, not a change of control. */}
       <button className="msg-action" aria-label="Copy message" title="Copy"
@@ -53,6 +61,11 @@ export function MessageActions({ text, onRetry, retryBusy = false, rating = null
         <Icon name="copy" size={16} className="copy-icon" />
         <Icon name="check" size={16} className="copied-icon" />
       </button>
+      {onQuote && (
+        <button type="button" className="msg-action" aria-label="Quote message" title="Quote in the prompter" onClick={onQuote}>
+          <Icon name="quote" size={16} />
+        </button>
+      )}
       {/* "Retry", not "Regenerate": this asks the question again as a new turn. The answer above it
           stays where it is, because the agent's own context still holds it and a transcript that
           disagreed with what the agent remembers would be the more expensive lie. */}

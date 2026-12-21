@@ -53,14 +53,15 @@ describe("the assistant message's action bar", () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it("appears under the newest answer alone — earlier messages carry no bar at all", () => {
+  it("stands under the newest answer alone — earlier messages keep only the row shown to the pointer", () => {
     render(<Transcript sessionStatus="idle" onDecide={() => {}} onRetry={() => {}}
       transcript={model([user("one"), assistant("first", false), user("two"), assistant("second", false, "m2")])} />);
-    const bars = [...document.querySelectorAll(".msg-actions")];
+    const bars = [...document.querySelectorAll(".msg-assistant-row .msg-actions:not([data-hover])")];
     expect(bars).toHaveLength(1);
     // …and it is the LAST row's bar, not the first one's. The mutant: gating on index 0.
     const rows = [...document.querySelectorAll(".msg-assistant-row")];
-    expect(rows[0]!.querySelector(".msg-actions")).toBeNull();
+    expect(rows[0]!.querySelector(".msg-actions")).toHaveAttribute("data-hover");
+    expect(rows[0]!.querySelector('[aria-label="Retry"]')).toBeNull();
     expect(rows[1]!.querySelector(".msg-actions")).toBe(bars[0]);
     expect(bars[0]!.querySelector('[aria-label="Retry"]')).not.toBeNull();
   });
@@ -68,13 +69,13 @@ describe("the assistant message's action bar", () => {
   it("moves to the answer that just arrived rather than staying on the one it was under", () => {
     const view = render(<Transcript sessionStatus="idle" onDecide={() => {}} onRetry={() => {}}
       transcript={model([user("one"), assistant("first", false)])} />);
-    expect(screen.getByRole("button", { name: "Copy message" }).closest(".msg-assistant-row")!
+    expect(document.querySelector(".msg-assistant-row .msg-actions:not([data-hover])")!.closest(".msg-assistant-row")!
       .querySelector(".msg-assistant")!.textContent).toContain("first");
     view.rerender(<Transcript sessionStatus="idle" onDecide={() => {}} onRetry={() => {}}
       transcript={model([user("one"), assistant("first", false), user("two"), assistant("second", false, "m2")])} />);
-    const copies = screen.getAllByRole("button", { name: "Copy message" });
-    expect(copies).toHaveLength(1);
-    expect(copies[0]!.closest(".msg-assistant-row")!.querySelector(".msg-assistant")!.textContent).toContain("second");
+    const bar = document.querySelectorAll(".msg-assistant-row .msg-actions:not([data-hover])");
+    expect(bar).toHaveLength(1);
+    expect(bar[0]!.closest(".msg-assistant-row")!.querySelector(".msg-assistant")!.textContent).toContain("second");
   });
 
   it("goes away while the next answer is still streaming — the bar never sits under stale prose", () => {
@@ -85,7 +86,8 @@ describe("the assistant message's action bar", () => {
     // the current one is still running.
     render(<Transcript sessionStatus="running" onDecide={() => {}} onRetry={() => {}}
       transcript={model([user("one"), assistant("first", false), assistant("still going", true, "m2")])} />);
-    expect(document.querySelectorAll(".msg-actions")).toHaveLength(0);
+    expect(document.querySelectorAll(".msg-actions:not([data-hover])")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
   it("does not offer Retry when there is nothing of the user's to ask again", () => {
@@ -100,10 +102,10 @@ describe("the assistant message's action bar", () => {
     // take half of what is coming — so the whole bar waits on the session's status.
     const view = render(<Transcript sessionStatus="running" onDecide={() => {}} onRetry={() => {}}
       transcript={model([user("one"), assistant("done", false)])} />);
-    expect(document.querySelector(".msg-actions")).toBeNull();
+    expect(document.querySelector(".msg-actions:not([data-hover])")).toBeNull();
     view.rerender(<Transcript sessionStatus="waiting_permission" onDecide={() => {}} onRetry={() => {}}
       transcript={model([user("one"), assistant("done", false)])} />);
-    expect(document.querySelector(".msg-actions")).toBeNull();
+    expect(document.querySelector(".msg-actions:not([data-hover])")).toBeNull();
     view.rerender(<Transcript sessionStatus="idle" onDecide={() => {}} onRetry={() => {}}
       transcript={model([user("one"), assistant("done", false)])} />);
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -222,7 +224,7 @@ describe("the row under the newest answer", () => {
     render(<Transcript sessionId="s1" sessionStatus="idle" onDecide={() => {}} transcript={model(turn)} />);
     const footer = document.querySelector(".msg-actions[data-turn-footer]")!;
     expect(footer).not.toBeNull();
-    expect(document.querySelectorAll(".msg-actions")).toHaveLength(1);
+    expect(document.querySelectorAll(".msg-actions:not([data-hover])")).toHaveLength(1);
     expect(footer.querySelector(".msg-footer-timing time")).not.toBeNull();
     expect(document.querySelector(".msg-run")?.closest(".msg-actions")).toBe(footer);
     expect(row().contains(footer)).toBe(false);
@@ -236,5 +238,97 @@ describe("the row under the newest answer", () => {
     render(<Transcript sessionId="s1" sessionStatus="idle" onDecide={() => {}} onImplementWith={() => {}} transcript={model(turn)} />);
     const labels = [...document.querySelectorAll(".msg-actions[data-turn-footer] .msg-action")].map((b) => b.getAttribute("aria-label"));
     expect(labels).toEqual(["Copy message", "Implement with other models"]);
+  });
+});
+
+describe("copy and quote on every finished message", () => {
+  const turns: Block[] = [user("first ask"), assistant("Looking at **it**.", false, "a1"), assistant("Done with `one`.", false, "a2"),
+    user("second ask"), assistant("Next.", false, "b1"), assistant("All done.", false, "b2")];
+  const tool = (id: string): Block => ({ kind: "tool", toolUseId: id, name: "Read", input: { file_path: `/r/${id}.ts` }, result: { content: "ok", isError: false }, ts: 1 });
+  const line = (ts: number): Block => ({ kind: "run", ms: 2_000, startedAt: ts - 2_000, ts });
+  /* Two turns as a real session draws them: words between tool calls, the answer, the turn's line. */
+  const lined: Block[] = [user("first ask"), assistant("Looking first.", false, "a1"), tool("t1"), assistant("The answer is **here**.", false, "a2"), line(10_000),
+    user("second ask"), assistant("Checking.", false, "b1"), tool("t2"), assistant("All done.", false, "b2"), line(20_000)];
+  const hoverRow = (el: Element) => el.querySelector(":scope > .msg-actions[data-hover], :scope > .msg-user-meta > .msg-actions[data-hover]");
+  const labels = (el: Element | null) => [...(el?.querySelectorAll(".msg-action") ?? [])].map((b) => b.getAttribute("aria-label"));
+
+  it("gives the person's message a row under its bubble, beside the time it was sent", () => {
+    render(<Transcript sessionStatus="idle" onDecide={() => {}} onQuote={() => {}} transcript={model(turns)} />);
+    const rows = [...document.querySelectorAll(".msg-user-row")];
+    expect(rows).toHaveLength(2);
+    for (const r of rows) {
+      const actions = hoverRow(r)!;
+      expect(actions).not.toBeNull();
+      expect(actions.parentElement!.querySelector(".msg-user-at")).not.toBeNull();
+      expect(labels(actions)).toEqual(["Copy message", "Quote message"]);
+    }
+  });
+
+  it("puts an earlier turn's Copy and Quote in the line that closes it, and draws nothing under words between tool calls", () => {
+    render(<Transcript sessionId="s1" sessionStatus="idle" onDecide={() => {}} onQuote={() => {}} onRetry={() => {}} transcript={model(lined)} />);
+    const rows = [...document.querySelectorAll(".msg-assistant-row")];
+    expect(rows.map((r) => r.querySelector(".msg-actions"))).toEqual([null, null, null, null]);
+    const lines = [...document.querySelectorAll(".msg-run")];
+    expect(labels(lines[0]!.querySelector(".msg-actions"))).toEqual(["Copy message", "Quote message"]);
+    // The newest turn keeps its bar, which now reads Copy, Quote, Retry, and its line is the bar's.
+    const bar = document.querySelector(".msg-actions[data-turn-footer]")!;
+    expect(labels(bar).slice(0, 3)).toEqual(["Copy message", "Quote message", "Retry"]);
+    expect(document.querySelectorAll(".msg-actions")).toHaveLength(2 + 2);
+  });
+
+  it("gives a closing answer with no line of its own a row shown to the pointer", () => {
+    render(<Transcript sessionStatus="idle" onDecide={() => {}} onQuote={() => {}} onRetry={() => {}} transcript={model(turns)} />);
+    const rows = [...document.querySelectorAll(".msg-assistant-row")];
+    expect(rows.map((r) => !!r.querySelector(".msg-actions"))).toEqual([false, true, false, true]);
+    expect(labels(hoverRow(rows[1]!))).toEqual(["Copy message", "Quote message"]);
+    expect(rows[3]!.querySelector(".msg-actions")).not.toHaveAttribute("data-hover");
+  });
+
+  it("quotes the whole message, by the same path a selection takes", () => {
+    const quoted = vi.fn();
+    render(<Transcript sessionId="s1" sessionStatus="idle" onDecide={() => {}} onQuote={quoted} transcript={model(lined)} />);
+    fireEvent.click(document.querySelectorAll(".msg-user-row")[1]!.querySelector('[aria-label="Quote message"]')!);
+    fireEvent.click(document.querySelectorAll(".msg-run")[0]!.querySelector('[aria-label="Quote message"]')!);
+    fireEvent.click(document.querySelector('.msg-actions[data-turn-footer] [aria-label="Quote message"]')!);
+    expect(quoted.mock.calls).toEqual([["second ask"], ["The answer is **here**."], ["All done."]]);
+  });
+
+  it("quotes a closing answer from its own row whole too", () => {
+    const quoted = vi.fn();
+    render(<Transcript sessionStatus="idle" onDecide={() => {}} onQuote={quoted} transcript={model(turns)} />);
+    fireEvent.click(document.querySelectorAll(".msg-assistant-row")[1]!.querySelector('[aria-label="Quote message"]')!);
+    expect(quoted.mock.calls).toEqual([["Done with `one`."]]);
+  });
+
+  it("copies a message's source: the markdown of an answer, the words of the person's message", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<Transcript sessionStatus="idle" onDecide={() => {}} transcript={model(turns)} />);
+    fireEvent.click(document.querySelectorAll(".msg-assistant-row")[1]!.querySelector('[aria-label="Copy message"]')!);
+    fireEvent.click(document.querySelectorAll(".msg-user-row")[0]!.querySelector('[aria-label="Copy message"]')!);
+    expect(writeText.mock.calls).toEqual([["Done with `one`."], ["first ask"]]);
+  });
+
+  it("draws Copy alone where nothing can take a quote", () => {
+    render(<Transcript sessionStatus="idle" onDecide={() => {}} transcript={model(turns)} />);
+    expect(document.querySelectorAll(".msg-action[aria-label=\"Copy message\"]")).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Quote message" })).toBeNull();
+  });
+
+  it("draws nothing under a message that is still streaming, nor under the running turn's words", () => {
+    render(<Transcript sessionStatus="running" onDecide={() => {}} onQuote={() => {}}
+      transcript={model([user("ask"), assistant("Earlier answer.", false, "a1"), user("next"), assistant("Finished first.", false, "b1"),
+        assistant("still go", true, "b2"), user("sent while it streams")])} />);
+    const [earlier, done, live] = [...document.querySelectorAll(".msg-assistant-row")];
+    expect(hoverRow(earlier!)).not.toBeNull();
+    expect(done!.querySelector(".msg-actions")).toBeNull();
+    // A message sent mid-stream ends the stretch, and the streaming words still get nothing.
+    expect(live!.querySelector(".msg-actions")).toBeNull();
+  });
+
+  it("draws none in the terminal face, which shows only what a terminal would", () => {
+    render(<Transcript face="terminal" sessionStatus="idle" onDecide={() => {}} onQuote={() => {}} transcript={model(turns)} />);
+    expect(document.querySelector(".transcript")!.textContent).toContain("All done.");
+    expect(document.querySelectorAll(".msg-actions, .msg-action")).toHaveLength(0);
   });
 });
