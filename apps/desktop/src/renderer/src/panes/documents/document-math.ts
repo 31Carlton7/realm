@@ -1,7 +1,7 @@
 import { Node as TiptapNode, type NodeViewRenderer } from "@tiptap/core";
 import type { MarkdownIt } from "markdown-it";
 import type { MarkdownSerializerState } from "prosemirror-markdown";
-import { INLINE_DOLLAR, matchBlockMath, matchInlineMath } from "../session/rich/math-syntax";
+import { ENVIRONMENT_OPEN, INLINE_DOLLAR, matchBlockMath, matchInlineMath } from "../session/rich/math-syntax";
 import { renderTex } from "../session/rich/math";
 import { loadRichLibs } from "../session/rich/rich-libs";
 
@@ -18,7 +18,7 @@ import { loadRichLibs } from "../session/rich/rich-libs";
 function closerOf(first: string): { closer: string; opener: number } | null {
   if (first.startsWith("$$")) return { closer: "$$", opener: 2 };
   if (first.startsWith("\\[")) return { closer: "\\]", opener: 2 };
-  const env = /^\\begin\{((?:align|equation|gather|multline)\*?)\}/.exec(first);
+  const env = ENVIRONMENT_OPEN.exec(first);
   if (env) return { closer: `\\end{${env[1]}}`, opener: env[0].length };
   const fence = /^(`{3,}|~{3,})math[ \t]*$/.exec(first);
   // A fence closes on a later line only, so its opener is the whole first line.

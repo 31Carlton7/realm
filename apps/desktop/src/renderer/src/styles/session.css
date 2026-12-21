@@ -1785,8 +1785,10 @@ button.edit-file:hover { background: var(--fill-2); }
 /* Expanded, the table takes the sheet's width and scrolls under its head within the window. */
 .md-table-expanded .md-scroll { max-height: calc(100vh - 220px); }
 /* KaTeX (rich/math.ts). Display math gets its own scrolling row — a wide derivation must not be the
-   thing that widens the transcript column. A span, so a formula written mid-sentence keeps its paragraph. */
-.math-display { display: block; margin: 10px 0; padding: 2px 0; overflow-x: auto; overflow-y: hidden; }
+   thing that widens the transcript column. A span, so a formula written mid-sentence keeps its paragraph.
+   Each numbered environment counts its own rows from (1); with only KaTeX's reset on body, every row
+   of an `align` in the transcript read (1). */
+.math-display { display: block; margin: 10px 0; padding: 2px 0; overflow-x: auto; overflow-y: hidden; counter-reset: katexEqnNo mmlEqnNo; }
 .md .katex { font-size: var(--t-read); }
 /* TeX that would not parse, shown as the agent wrote it: a red ParseError is not something a reader
    can act on, and the source is. */
