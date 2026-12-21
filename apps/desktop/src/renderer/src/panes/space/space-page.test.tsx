@@ -28,7 +28,7 @@ describe("SpacePage · General", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Colour #3ddc97" }));
     await waitFor(() => expect(store.getState().activeSpace()?.color).toBe("#3ddc97"));
     // A typed hex is saved once it is whole and Return is pressed, from the custom colour's picker.
-    fireEvent.click(screen.getByRole("radio", { name: "Custom colour…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Custom colour…" }));
     const hex = screen.getByRole("textbox", { name: "Hex colour" });
     fireEvent.change(hex, { target: { value: "#12" } });
     fireEvent.keyDown(hex, { key: "Enter" });
@@ -36,7 +36,9 @@ describe("SpacePage · General", () => {
     fireEvent.change(hex, { target: { value: "#123ABC" } });
     fireEvent.keyDown(hex, { key: "Enter" });
     await waitFor(() => expect(store.getState().activeSpace()?.color).toBe("#123abc"));
-    expect(screen.getByRole("radio", { name: "Custom colour #123abc" })).toHaveAttribute("aria-checked", "true");
+    // The custom dot then names the colour in force, and no preset is checked.
+    expect(screen.getByRole("button", { name: "Custom colour #123abc" })).toBeInTheDocument();
+    expect(within(screen.getByRole("radiogroup", { name: "Colour" })).queryByRole("radio", { checked: true })).toBeNull();
     fireEvent.change(screen.getByRole("combobox", { name: "Profile" }), { target: { value: "p2" } });
     await waitFor(() => expect(store.getState().spaces.find((sp) => sp.id === "s1")?.profileId).toBe("p2"));
     // A space moved to another profile leaves this window's list with it.

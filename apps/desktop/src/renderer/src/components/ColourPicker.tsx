@@ -41,13 +41,17 @@ export function ColourChoice({ value, onCommit, label = "Colour" }: { value: str
   const [open, setOpen] = useState(false);
   const custom = !SPACE_COLORS.some((c) => c === value);
   return (
-    <div className="sf-swatches" role="radiogroup" aria-label={label}>
-      {SPACE_COLORS.map((c) => (
-        <button key={c} type="button" role="radio" aria-checked={value === c} aria-label={`${label} ${c}`} className={`sf-sw${value === c ? " on" : ""}`}
-          style={{ background: c }} onClick={() => { if (c !== value) onCommit(c); }} />
-      ))}
-      {/* Wears the colour once it is one of no preset's, so the row always shows the choice in force. */}
-      <button ref={trigger} type="button" role="radio" aria-checked={custom} aria-haspopup="dialog" aria-expanded={open}
+    <div className="sf-swatches">
+      <div className="sf-swatches" role="radiogroup" aria-label={label}>
+        {SPACE_COLORS.map((c) => (
+          <button key={c} type="button" role="radio" aria-checked={value === c} aria-label={`${label} ${c}`} className={`sf-sw${value === c ? " on" : ""}`}
+            style={{ background: c }} onClick={() => { if (c !== value) onCommit(c); }} />
+        ))}
+      </div>
+      {/* A button rather than one more radio, since it opens a dialog rather than choosing. It wears the
+          colour once that is one of no preset's, so the row always shows the choice in force; its name
+          says the colour then. */}
+      <button ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open}
         aria-label={custom ? `Custom ${label.toLowerCase()} ${value}` : `Custom ${label.toLowerCase()}…`} title="Pick any colour"
         className={`sf-sw sf-sw-custom${custom ? " on" : ""}`} style={custom ? { background: value } : undefined}
         onClick={() => setOpen((v) => !v)} />
@@ -60,7 +64,7 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
   anchor: RefObject<HTMLButtonElement | null>; value: string; onCommit: (hex: string) => void; onClose: () => void;
 }) {
   /* What the picker opened on, and what it last saved: Escape saves the first again, and only when
-     the second differs from it. Closing any other way keeps what was picked. */
+     the second differs from it. Closing any other way keeps what is shown. */
   const original = useRef(value);
   const saved = useRef(value);
   const escaped = useRef(false);
@@ -70,12 +74,14 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
   hsvRef.current = hsv;
   const hex = hsvToHex(hsv);
   const [typed, setTyped] = useState<string | null>(null);
+  const commitRef = useRef(onCommit);
+  commitRef.current = onCommit;
 
   const save = (next: string) => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
     if (next === saved.current) return;
     saved.current = next;
-    onCommit(next);
+    commitRef.current(next);
   };
   const saveSoon = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -85,12 +91,19 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
   const popover = usePopover({
     // Opens back under the row from its last dot, rather than off toward the window's edge.
     anchorRef: anchor, returnFocusRef: anchor, exit: true, align: "right",
-    onClose: () => {
-      if (escaped.current) { if (timer.current) clearTimeout(timer.current); timer.current = null; if (saved.current !== original.current) onCommit(original.current); }
-      else if (timer.current) save(hsvToHex(hsvRef.current));
-      onClose();
-    },
+    onClose: () => { finish(); onClose(); },
   });
+  /** The picker's last word, once, however it goes: the popover closing (a click away, Escape) or the
+   *  dot pressed again, which unmounts it without a close. Escape puts back what it opened on; any
+   *  other way out saves what it shows, a pending run of keys or a hex typed and not yet entered. */
+  const finished = useRef(false);
+  const finish = () => {
+    if (finished.current) return;
+    finished.current = true;
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    if (escaped.current) { if (saved.current !== original.current) { saved.current = original.current; commitRef.current(original.current); } }
+    else save(hsvToHex(hsvRef.current));
+  };
   /* The popover's own Escape listener runs on the window in the capture phase and stops the key, so
      this one is added first (synchronously, where the hook defers its own) to see the key before it
      goes: the close that follows is a cancel, not a keep. */
@@ -102,12 +115,17 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
   // The saved colour can change under the picker (another window, a preset in the row): follow it
   // unless it is the echo of this picker's own save.
   useEffect(() => {
-    if (value !== saved.current && value !== hsvToHex(hsvRef.current)) { saved.current = value; setHsv(hexToHsv(value)); }
+    // A colour saved by someone else is the one Escape returns to: it was not this picker's to undo.
+    if (value !== saved.current && value !== hsvToHex(hsvRef.current)) { saved.current = value; original.current = value; setHsv(hexToHsv(value)); }
   }, [value]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only; finish reads refs
+  useEffect(() => () => finish(), []);
 
+  /* The field takes the keyboard once the surface is placed: it renders hidden until measured, and a
+     hidden element cannot be focused. */
   const field = useRef<HTMLDivElement>(null);
-  useEffect(() => { field.current?.focus(); }, []);
+  const placed = popover.pos !== null;
+  useEffect(() => { if (placed) field.current?.focus(); }, [placed]);
 
   /** Pointer handlers for a track: the value under the pointer from the press, through the drag, saved
    *  on release. The pointer is captured, so a drag that leaves the track keeps steering it. */
@@ -159,7 +177,8 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
     return null;
   });
 
-  /** A hex typed in steers the picker as soon as it is whole, and is saved on Return or on leaving. */
+  /** A hex typed in steers the picker as soon as it is whole, and is saved on Return or on leaving the
+   *  field. Left half-typed, the field goes back to the last whole colour it showed, which is saved. */
   const typeHex = (raw: string) => {
     setTyped(raw);
     const h = raw.trim().toLowerCase();
@@ -167,11 +186,10 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
     if (HEX.test(full)) setHsv(hexToHsv(full));
   };
   const commitTyped = () => {
-    if (typed === null) return;
-    const h = typed.trim().toLowerCase();
-    const full = h.startsWith("#") ? h : `#${h}`;
+    // Escape hands focus back before the picker closes; that blur is part of the cancel.
+    if (typed === null || escaped.current) return;
     setTyped(null);
-    if (HEX.test(full)) save(full);
+    save(hsvToHex(hsvRef.current));
   };
 
   const pick = (c: string) => { setTyped(null); setHsv(hexToHsv(c)); save(c); };

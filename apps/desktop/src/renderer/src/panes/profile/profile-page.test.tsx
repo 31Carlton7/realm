@@ -487,7 +487,7 @@ describe("ProfilePage · General", () => {
     const { api } = await mount();
     fireEvent.click(screen.getByRole("radio", { name: "Colour #3ddc97" }));
     await waitFor(() => expect(api.data.profiles.find((p) => p.id === "p1")!.color).toBe("#3ddc97"));
-    fireEvent.click(screen.getByRole("radio", { name: "Custom colour…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Custom colour…" }));
     const hex = screen.getByRole("textbox", { name: "Hex colour" });
     fireEvent.change(hex, { target: { value: "#12ab" } });
     fireEvent.keyDown(hex, { key: "Enter" });
