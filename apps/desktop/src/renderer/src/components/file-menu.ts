@@ -15,23 +15,35 @@ export const REMOVE_FROM_LIBRARY_TITLE = "Deletes Realm's own copy. The file you
  * so the same file offers the same things from every list that shows it, and the viewer's own menu
  * ends the same way.
  */
-export function fileMenuItems({ path, onOpen, shareFrom, onRemove }: {
+export function fileMenuItems({ path, onOpen, shareFrom, onRemove, onMissing, missing = false }: {
   path: string;
   onOpen: () => void;
   /** Where Share's own menu comes up: the control the menu came from, or the point it was opened at. */
   shareFrom: () => HTMLElement | { x: number; y: number } | null;
   /** Takes the file out of the Library. Only a file the person added has one; without it, no row. */
   onRemove?: () => void;
+  /** Told when the reveal found nothing at the path, so the list can say so rather than do nothing. */
+  onMissing?: () => void;
+  /** The file is known to be gone: only what still means something for a path, Reveal and Copy path. */
+  missing?: boolean;
 }): MenuItem[] {
+  const reveal: MenuItem = { label: `Reveal in ${capabilities().fileManager}`, ...fileManagerRowIcon(), onSelect: () => revealFile(path, onMissing) };
+  const copy: MenuItem = { label: "Copy path", onSelect: () => { void navigator.clipboard?.writeText?.(path); } };
+  if (missing) return [reveal, copy];
   return [
     { label: "Open", onSelect: onOpen },
     ...(canQuickLook() ? [{ label: "Quick Look", kbd: "Space", onSelect: () => quickLook(path) } as MenuItem] : []),
     ...(canShare() ? [{ label: "Share…", onSelect: () => shareFile(path, shareFrom()) } as MenuItem] : []),
-    { label: `Reveal in ${capabilities().fileManager}`, ...fileManagerRowIcon(), onSelect: () => { void window.realm?.files?.reveal?.(path); } },
+    reveal,
     ...downloadPdfItems(path),
-    { label: "Copy path", onSelect: () => { void navigator.clipboard?.writeText?.(path); } },
+    copy,
     ...(onRemove ? [{ kind: "separator" } as MenuItem, removeFromLibraryItem(onRemove)] : []),
   ];
+}
+
+/** Shows the file in the file manager. `onMissing` hears when main found nothing there. */
+export function revealFile(path: string, onMissing?: () => void): void {
+  void window.realm?.files?.reveal?.(path)?.then((found) => { if (found === false) onMissing?.(); });
 }
 
 /** Download as PDF, for a file the documents pane draws as text (main/print-pdf.ts). Only where the

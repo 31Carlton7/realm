@@ -50,10 +50,8 @@ export function sizeLabel(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
-/** Where the right pane opens it, in the words of the card's hover title. */
-export function opensIn(kind: CardKind): string {
-  return kind === "html" ? "Open in the browser pane" : "Open in the right pane";
-}
+/** What a ready card says under the pointer or the focus: every kind opens beside the session. */
+export const OPENS_ON_THE_RIGHT = "Open on the right";
 
 /** The name split at its extension, so a long stem can ellipsize and the extension never does. */
 export function splitName(name: string): [stem: string, ext: string] {
