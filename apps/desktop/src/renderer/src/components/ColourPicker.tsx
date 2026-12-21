@@ -83,7 +83,8 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
   };
 
   const popover = usePopover({
-    anchorRef: anchor, returnFocusRef: anchor, exit: true,
+    // Opens back under the row from its last dot, rather than off toward the window's edge.
+    anchorRef: anchor, returnFocusRef: anchor, exit: true, align: "right",
     onClose: () => {
       if (escaped.current) { if (timer.current) clearTimeout(timer.current); timer.current = null; if (saved.current !== original.current) onCommit(original.current); }
       else if (timer.current) save(hsvToHex(hsvRef.current));

@@ -80,7 +80,8 @@ button.sf-set:hover, .sf-set.hover { background: var(--hover); border-radius: va
 /* The colour picker (#1213). The field and the hue track are the menus' rungs: the field sits on the
    popover's gap at the row rung, concentric with the popover; everything under it takes one more gap
    in, so the words and the dots do not run to the popover's edge. */
-.colour-picker { width: 240px; display: grid; gap: var(--sp-3); padding-bottom: var(--sp-3); }
+/* One column held to the popover's width: an input's own intrinsic width would otherwise widen it. */
+.colour-picker { width: 240px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding-bottom: var(--sp-3); }
 .colour-picker > :not(.cp-field) { margin-inline: var(--sp-1-5); }
 .cp-field, .cp-hue { position: relative; touch-action: none; }
 .cp-field { height: 156px; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
