@@ -91,8 +91,8 @@ describe("PrChecks", () => {
 });
 
 describe("useCheckClock", () => {
-  function Clock({ ticking }: { ticking: boolean }) {
-    return <PrChecks now={useCheckClock(ticking)} onLog={() => {}} checks={[running("build")]} />;
+  function Clock({ ticking, readAt = 0 }: { ticking: boolean; readAt?: number }) {
+    return <PrChecks now={useCheckClock(ticking, readAt)} onLog={() => {}} checks={[running("build")]} />;
   }
 
   it("ticks once a second while a check runs", () => {
@@ -111,6 +111,18 @@ describe("useCheckClock", () => {
     expect(timeOf("build")).toBe("5s");
     await act(async () => { document.documentElement.removeAttribute("data-quiet"); await Promise.resolve(); });
     expect(timeOf("build")).toBe("8s");
+  });
+
+  it("times a reading that lands while the window is quiet against the clock read with it", async () => {
+    vi.useFakeTimers({ now: T0 + 5_000 });
+    const { rerender } = render(<Clock ticking readAt={1} />);
+    await act(async () => { document.documentElement.setAttribute("data-quiet", "idle"); await Promise.resolve(); });
+    act(() => { vi.advanceTimersByTime(40_000); });
+    expect(timeOf("build")).toBe("5s");
+    rerender(<Clock ticking readAt={2} />);
+    expect(timeOf("build")).toBe("45s");
+    act(() => { vi.advanceTimersByTime(3_000); });
+    expect(timeOf("build")).toBe("45s");
   });
 
   it("does not tick when nothing runs", () => {

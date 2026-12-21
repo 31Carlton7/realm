@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { PrCheck } from "@realm/contracts";
 import { Spinner } from "../../components/Spinner";
 import { FOLDED_ROWS } from "../../components/settings/FoldedList";
@@ -41,11 +41,14 @@ const quiet = () => document.documentElement.hasAttribute("data-quiet");
 
 /**
  * `Date.now()`, again each second while `ticking`, for a running check's time. It holds still while
- * the window is quiet (`data-quiet`), as the loader beside it does, and catches up when it wakes.
+ * the window is quiet (`data-quiet`), as the loader beside it does, and catches up when it wakes. A
+ * new reading (`readAt`) is timed against the clock read with it, quiet or not, so a check that
+ * arrives while the window rests is not timed from before it started.
  */
-export function useCheckClock(ticking: boolean): number {
+export function useCheckClock(ticking: boolean, readAt: number): number {
   const [now, setNow] = useState(() => Date.now());
   const [still, setStill] = useState(quiet);
+  useLayoutEffect(() => setNow(Date.now()), [readAt]);
   useEffect(() => {
     const watch = new MutationObserver(() => setStill(quiet()));
     watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-quiet"] });

@@ -38,7 +38,7 @@ export function PrSummary({ detail, review, draft, setDraft, onShow }: {
   // The checks and what stands between the request and merging, kept live while it is shown here.
   const { live } = usePrLive(detail.ref, `review:${prKey(detail.ref)}`);
   const reading = live ?? detail;
-  const now = useCheckClock(reading.checks.some((c) => c.phase === "running"));
+  const now = useCheckClock(reading.checks.some((c) => c.phase === "running"), live?.checkedAt ?? 0);
   const merge = mergeFact(reading);
   const checks = checksPhrase(reading, now);
   const [checksOpen, setChecksOpen] = useState(false);
