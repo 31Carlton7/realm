@@ -369,7 +369,7 @@ function useLetGo(card: RefObject<HTMLDivElement | null>, leaving: boolean) {
  * every command with its prefix, or any command. Elsewhere it answers at once, as the transcript's
  * card does.
  *
- * Arrives as `move` says, kept from its first render, and grows and shrinks to its content. Leaving,
+ * Arrives as `move` says, and grows and shrinks to its content. Leaving,
  * it holds the button it was answered with, takes no pointer, key or focus, and is read by nothing.
  */
 function FrontCard({ approval, space, now, count, move, leaving = false, chosen, onDecide, onOpen, onSettings }: {
@@ -378,7 +378,6 @@ function FrontCard({ approval, space, now, count, move, leaving = false, chosen,
 }) {
   const permission = approval.kind === "permission";
   const [scope, setScope] = useState<AlwaysScope | null>(null);
-  const [came] = useState(move);
   const armed = useArmed();
   const card = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -407,7 +406,7 @@ function FrontCard({ approval, space, now, count, move, leaving = false, chosen,
   const prefix = approval.scopeCommand ? commandPrefix(approval.scopeCommand) : null;
   return (
     <div ref={card} className="ap-card" role="group" aria-label={`${askerLine(approval.asker)}: ${approval.what}`} onKeyDown={onKeyDown}
-      data-move={came} data-leaving={leaving ? "" : undefined} data-chosen={chosen ? "" : undefined} inert={leaving} aria-hidden={leaving || undefined}
+      data-move={move} data-leaving={leaving ? "" : undefined} data-chosen={chosen ? "" : undefined} inert={leaving} aria-hidden={leaving || undefined}
       style={height === null ? undefined : { height }}>
       <div ref={body}>
         <Head approval={approval} space={space} now={now} count={count} />
