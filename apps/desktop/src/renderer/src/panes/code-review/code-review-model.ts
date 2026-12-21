@@ -110,6 +110,25 @@ export function checksPhrase(live: Pick<PrLive, "state" | "checks" | "mergedAt" 
   return { tone: "ok", glyph: "checkCircle", text: `${passed} of ${total} checks passed · ${total - passed} skipped` };
 }
 
+/**
+ * The request's state in two or three lower-case words, for the one line that has room for no more
+ * (the prompter's under-strip). Read off `checksPhrase`'s own glyph, so it can never disagree with the
+ * tab or the Changes row: what is running, queued, failing or passed, then merged or closed. A draft
+ * says so. A request with no checks says nothing beyond its number.
+ */
+export function prWords(live: Pick<PrLive, "state" | "draft" | "checks" | "mergedAt" | "mergedBy">): string {
+  if (live.state === "open" && live.draft) return "draft";
+  switch (checksPhrase(live).glyph) {
+    case "merged": return "merged";
+    case "prClosed": return "closed";
+    case "errorCircle": return "checks failing";
+    case "work": return "checks running";
+    case "pending": return "checks queued";
+    case "checkCircle": return "checks passed";
+    case null: return "";
+  }
+}
+
 export const REVIEWER_STATE_LABEL: Record<ReviewerState, string> = {
   approved: "Approved", changes_requested: "Requested changes", commented: "Commented", dismissed: "Dismissed", pending: "Waiting",
 };

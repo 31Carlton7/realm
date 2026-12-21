@@ -1,0 +1,297 @@
+/**
+ * Live check and captures for the session's pull request words at the end of the prompter's under-strip.
+ *
+ *   pnpm build && node apps/desktop/scripts/prompter-pr-live.mjs
+ *
+ * pr-tab-live.mjs's rig: the built app on a scratch home with the scripted agent and a FAKE gh, a
+ * worktree whose branch already has acme/demo#1072 (`branches` in the fixture). The fixture walks the
+ * request through queued, running, failing, passed and merged; the line is read at each step, its box
+ * and its neighbours' measured before and after (nothing may move), shot in One light and Rosé Pine,
+ * then at a narrow pane, then on a checkout with no request. LIVE_TAG=before runs it on a build
+ * without the words.
+ */
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { launchLiveApp, repoRoot, sleep, until } from "./lib/live-app.mjs";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+
+const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-prompter-pr-live");
+const TAG = process.env.LIVE_TAG ?? "after";
+const BEFORE = TAG === "before";
+const FILM = process.env.LIVE_FILM === "1";
+fs.mkdirSync(OUT, { recursive: true });
+
+const rows = [];
+const row = (name, pass, observed) => {
+  rows.push({ name, pass, observed });
+  if (!pass && !BEFORE) process.exitCode = 1;
+  console.log(`${pass ? "PASS" : "FAIL"} ${name} ${JSON.stringify(observed)}`);
+  fs.writeFileSync(path.join(OUT, `${TAG}-results.json`), JSON.stringify(rows, null, 2));
+};
+
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id !== undefined) pending.get(String(msg.id))?.(msg);
+  });
+  return {
+    ready: new Promise((res) => ws.addEventListener("open", res)),
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      ws.send(JSON.stringify({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+/* ── The fake gh: acme/demo#1072, opened by the ship and walked through four readings ── */
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "realm-prompter-pr-work-"));
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-prompter-pr-home-"));
+const BRANCH_TITLE = "Make light mode light, so the window follows the theme and shows less of the desktop";
+const REF = { owner: "acme", repo: "demo", number: 1072 };
+const URL_ = "https://github.com/acme/demo/pull/1072";
+const REMOTE = "https://github.com/acme/demo.git";
+const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
+const run = (name, status, conclusion, startedAgo, doneAgo) => ({ __typename: "CheckRun", name, workflowName: "CI", status, conclusion,
+  startedAt: startedAgo === null ? null : iso(startedAgo), completedAt: doneAgo === null ? null : iso(doneAgo), detailsUrl: `https://github.com/acme/demo/actions/runs/${name}` });
+const view = (branch) => ({
+  number: REF.number, title: BRANCH_TITLE, body: "", url: URL_, state: "OPEN", isDraft: false, author: { login: "ada", name: "Ada" },
+  createdAt: iso(60_000), updatedAt: iso(30_000), baseRefName: "main", headRefName: branch, headRefOid: "a".repeat(40),
+  headRepositoryOwner: { login: "acme" }, additions: 412, deletions: 98, changedFiles: 12, mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED",
+  reviewDecision: "REVIEW_REQUIRED", reviewRequests: [{ __typename: "User", login: "grace" }], latestReviews: [{ author: { login: "octo" }, state: "APPROVED" }],
+  comments: [{ author: { login: "octo" }, body: "Light mode reads right in One light now.", createdAt: iso(20_000), url: null }], mergedAt: null, mergedBy: null, autoMergeRequest: null,
+  statusCheckRollup: [],
+});
+const STEPS = [
+  { statusCheckRollup: [run("test", "QUEUED", "", null, null), run("lint", "QUEUED", "", null, null), run("build", "QUEUED", "", null, null)] },
+  { statusCheckRollup: [run("lint", "COMPLETED", "SUCCESS", 70_000, 40_000), run("test", "IN_PROGRESS", "", 72_000, null), run("build", "IN_PROGRESS", "", 60_000, null)] },
+  { statusCheckRollup: [run("lint", "COMPLETED", "SUCCESS", 70_000, 40_000), run("test", "COMPLETED", "FAILURE", 72_000, 10_000), run("build", "IN_PROGRESS", "", 60_000, null)] },
+  { state: "MERGED", mergedAt: iso(120_000), mergedBy: { login: "octo" }, mergeStateStatus: "CLEAN", reviewDecision: "APPROVED",
+    statusCheckRollup: [run("lint", "COMPLETED", "SUCCESS", 70_000, 40_000), run("test", "COMPLETED", "SUCCESS", 72_000, 10_000), run("build", "COMPLETED", "SUCCESS", 60_000, 5_000)] },
+];
+const ghDir = path.join(work, "gh");
+fs.mkdirSync(ghDir, { recursive: true });
+const fixturePath = path.join(ghDir, "fixture.json");
+const ghLog = path.join(ghDir, "calls.jsonl");
+const stepFile = path.join(ghDir, "step");
+fs.writeFileSync(stepFile, "0");
+const ghBin = path.join(ghDir, "gh");
+const missingFlag = path.join(ghDir, "missing");
+fs.writeFileSync(ghBin, `#!/bin/sh\n[ -f '${missingFlag}' ] && exit 127\nFAKE_GH_FIXTURE='${fixturePath}' FAKE_GH_LOG='${ghLog}' FAKE_GH_STEP='${stepFile}' exec '${process.execPath}' '${path.join(repoRoot, "apps/server/scripts/fixtures/fake-gh.mjs")}' "$@"\n`);
+fs.chmodSync(ghBin, 0o755);
+let auth = "ready";
+let branchName = "none";
+const writeFixture = (branch = branchName) => (branchName = branch, fs.writeFileSync(fixturePath, JSON.stringify({
+  auth, user: { login: "ada" }, sections: {}, opens: { [branch]: URL_ },
+  branches: { [branch]: URL_ },
+  prs: { "acme/demo#1072": { node: {}, view: view(branch), files: [], steps: STEPS } },
+})));
+writeFixture("none");
+
+const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, HOME: fakeHome, GIT_CONFIG_NOSYSTEM: "1" } }).trim();
+
+const W = 1440, H = 900;
+const app = await launchLiveApp({
+  name: "prompter-pr", inspect: true, timeoutMs: 60_000,
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1", REALM_GH_BIN: ghBin },
+});
+console.log("PORTS", JSON.stringify(app.ports));
+const { page, main } = app;
+const ev = (expr) => page.eval(expr);
+const js = (v) => JSON.stringify(v);
+
+const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+
+const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (.*?Mac(?:Book)?(?: Pro| Air)?)/, "MacBook Pro")
+    .replace(/\\/Users\\/[^/\\s]+/g, "/Users/ada").replace(/\\/home\\/[^/\\s]+/g, "/Users/ada");
+  const g = document.querySelector(".hero-greeting em"); if (g) g.textContent = "Ada";
+  return true; })()`);
+
+const paintGround = () => ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
+async function shot(name) {
+  await paintGround();
+  await stub();
+  const file = path.join(OUT, `${TAG}-${name}.png`);
+  await app.screenshot(file);
+  await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+  console.log(`SHOT ${path.basename(file)}`);
+}
+
+async function emulate() {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+  await ev(`(() => { const r = document.documentElement; r.removeAttribute("data-window-inactive");
+    new MutationObserver(() => r.removeAttribute("data-window-inactive")).observe(r, { attributes: true, attributeFilter: ["data-window-inactive"] }); return true; })()`);
+}
+
+const THEMES = { light: ["light", "one"], rosepine: ["dark", "rosepine"], catppuccin: ["dark", "catppuccin"] };
+let api;
+async function theme(which) {
+  const [mode, name] = THEMES[which];
+  await api.call("settings.set", { key: `ui.themeName.${mode}`, value: name });
+  await api.call("settings.set", { key: "ui.theme", value: mode });
+  await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(name)}`), 10_000, `${which}`);
+  await sleep(1000);
+}
+
+
+const line = () => ev(`(() => { const u = document.querySelector(".composer-understrip"); if (!u) return null;
+  const r = (el) => { const b = el?.getBoundingClientRect(); return b ? { x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 } : null; };
+  const pr = u.querySelector(".understrip-pr");
+  return { text: pr?.textContent ?? null, box: r(u), workspace: r(u.querySelector('[aria-label="Workspace"]')), usage: r(u.querySelector(".understrip-end")), pr: r(pr),
+    prClipped: pr ? pr.scrollWidth > pr.clientWidth : null, wordsClipped: (() => { const w = u.querySelector(".understrip-pr-words"); return w ? w.scrollWidth > w.clientWidth : null; })() }; })()`);
+const SAY = ["PR #1072 · checks queued", "PR #1072 · checks running", "PR #1072 · checks failing", "PR #1072 · merged"].map((t) => "· " + t);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+async function step(n) {
+  fs.writeFileSync(stepFile, String(n));
+  await api.call("codeReview.watch", { ref: REF, holder: `live:${n}:${Date.now()}` }).then(() => {}, () => {});
+  if (!BEFORE) await until(async () => (await line())?.text === SAY[n], 15_000, `step ${n}`).catch(() => {});
+  await sleep(500);
+}
+async function shotsIn(themes, name) {
+  for (const t of themes) {
+    await theme(t);
+    await shot(`${THEMES[t][0]}-${THEMES[t][1]}-${name}`);
+  }
+}
+/** The prompter and its line, cropped. */
+async function crop(themes, name) {
+  for (const t of themes) {
+    await theme(t);
+    await paintGround(); await stub();
+    const b = await ev(`(() => { const d = document.querySelector(".composer-dock"); const r = d?.getBoundingClientRect(); return r ? { x: Math.max(0, r.left - 12), y: Math.max(0, r.top - 12), width: Math.min(${W}, r.width + 24), height: r.height + 24 } : null; })()`);
+    if (b) await app.screenshot(path.join(OUT, `${TAG}-${THEMES[t][0]}-${THEMES[t][1]}-${name}.png`), b);
+    await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+  }
+}
+const ALL = ["light", "rosepine"];
+
+try {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+  await setupLiveSpace(page, "Atlas");
+  api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui.background": "rain-boulevard", "ui.groundAlpha": 55, "ui.paneAlpha": 0,
+    "ui.backgroundOriginal": false, "ui.lowPower": false, "ui.fonts": { ui: "system", uiWeight: "medium", code: "bundled" }, "ui.sidebarWidth": 280,
+    "ui.caret": { shape: "line", animation: "expand", glide: true, colour: "accent" } };
+  for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+  await page.send("Page.reload", {});
+  await until(() => ev(`!!document.querySelector('.app')`), 30_000, "the app after the reload");
+  await emulate();
+  await ev(`window.realm.motion.set("off")`);
+  await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 10_000, "motion on");
+
+  const [space] = await api.call("spaces.list", {});
+  const repo = space.folderPath;
+  const bare = path.join(work, "origin.git");
+  execFileSync("git", ["init", "--bare", "-b", "main", bare]);
+  git(repo, "init", "-b", "main");
+  git(repo, "config", "user.email", "ada@example.com");
+  git(repo, "config", "user.name", "Ada");
+  git(repo, "config", "commit.gpgsign", "false");
+  git(repo, "config", `url.${bare}.insteadOf`, REMOTE);
+  fs.writeFileSync(path.join(repo, "theme.ts"), "export const light = { ground: \"#e9e9ec\" };\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-m", "init");
+  git(repo, "remote", "add", "origin", REMOTE);
+  git(repo, "push", "-u", "origin", "main");
+  const env = await api.call("environments.createWorktree", { spaceId: space.id, title: "light mode" });
+  const branch = git(env.path, "rev-parse", "--abbrev-ref", "HEAD");
+  git(env.path, "push", "-u", "origin", branch);
+
+  await api.call("agents.probe", { force: false });
+  const open = async (title, environmentId) => {
+    const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", environmentId, title, permissionMode: "default" });
+    await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes(${js(title)}))`), 20_000, "the session's row");
+    await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)})).click(); return true; })()`);
+    await sleep(800);
+    await api.call("sessions.send", { id: session.id, text: "Make light mode light.", attachments: [], mentions: [] });
+    await until(() => ev(`!!document.querySelector('.composer-understrip')`), 20_000, "the line");
+    await sleep(1500);
+    return session;
+  };
+
+  /* A checkout with no request first: nothing is drawn. */
+  const plainEnv = await api.call("environments.createWorktree", { spaceId: space.id, title: "plain" });
+  git(plainEnv.path, "push", "-u", "origin", git(plainEnv.path, "rev-parse", "--abbrev-ref", "HEAD"));
+  const plain = await open("Plain", plainEnv.id);
+  await sleep(1500);
+  const none = await line();
+  row("no request: nothing is drawn", none !== null && none.text === null, none);
+  await crop(ALL, "none");
+
+  writeFixture(branch);
+  const session = await open("Light mode", env.id);
+  await sleep(500);
+  if (BEFORE) {
+    const b = await line();
+    row("before: the line carries no request", b !== null && b.text === null, b);
+    await crop(ALL, "step0"); await step(1); await crop(ALL, "step1"); await step(2); await crop(ALL, "step2"); await step(3); await crop(ALL, "step3");
+    throw null;
+  }
+  await until(async () => (await line())?.text === SAY[0], 20_000, "the first reading").catch(() => {});
+  let prev = await line();
+  row("step 0: the line ends with PR #1072 · checks queued", prev?.text === SAY[0], prev);
+  // The words' arrival must not have moved the workspace chip or the meter: compare against the no-request line.
+  row("the reading arrives without moving the checkout or the meter", same(none.workspace, prev.workspace) && same(none.usage, prev.usage) && same(none.box, prev.box), { none, prev });
+  await crop(ALL, "step0");
+  for (const n of [1, 2, 3]) {
+    await step(n);
+    const now = await line();
+    row(`step ${n}: the line ends with ${SAY[n].slice(2)}`, now?.text === SAY[n], now);
+    row(`step ${n}: the line's box, the checkout and the meter stay put`, same(prev.box, now.box) && same(prev.workspace, now.workspace) && same(prev.usage, now.usage) && prev.pr.x === now.pr.x && prev.pr.y === now.pr.y, { prev, now });
+    prev = now;
+    await crop(ALL, `step${n}`);
+  }
+
+  /* Pressable: the click opens the request's own tab. */
+  await ev(`(() => { document.querySelector(".understrip-pr").click(); return true; })()`);
+  await until(() => ev(`${STORE}.getState().items.some((i) => i.kind === "pull-request")`), 10_000, "the tab").catch(() => {});
+  row("a click opens the Pull request tab", await ev(`${STORE}.getState().items.filter((i) => i.kind === "pull-request").length === 1`), null);
+
+  /* Narrow: pane width drives the strip's container query. */
+  await step(1);
+  await theme("rosepine");
+  const narrow = async (w, label) => {
+    await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:${w}px !important;max-width:${w}px !important}"; document.head.append(s); return true; })()`);
+    await sleep(500);
+    const n = await line();
+    await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
+    return n;
+  };
+  for (const w of [640, 520, 420, 340]) {
+    await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:${w}px !important;max-width:${w}px !important}"; document.head.append(s); return true; })()`);
+    await sleep(600);
+    const n = await line();
+    const inside = n.pr === null || (n.pr.x + n.pr.w <= n.usage.x + 0.5 && n.workspace.x + n.workspace.w <= n.pr.x + 0.5);
+    row(`narrow ${w}px: nothing overlaps and the checkout and meter stay in`, inside && n.workspace.x + n.workspace.w <= n.box.x + n.box.w && n.usage.x + n.usage.w <= n.box.x + n.box.w + 1, n);
+    await crop(["rosepine", "light"], `narrow${w}`);
+    await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
+  }
+
+  /* The pane closing lets go of the watch. */
+  const before = fs.existsSync(ghLog) ? fs.readFileSync(ghLog, "utf8").split("\n").filter(Boolean).length : 0;
+  row("the server watches while the line is open", before > 0, { calls: before });
+} catch (err) {
+  if (err !== null) {
+    row("the check ran to the end", false, String(err?.stack ?? err));
+    await app.screenshot(path.join(OUT, `${TAG}-failure.png`)).catch(() => {});
+  }
+} finally {
+  api?.close();
+  await app.stop();
+  fs.rmSync(work, { recursive: true, force: true });
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+}

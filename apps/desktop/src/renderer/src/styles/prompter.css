@@ -1255,3 +1255,25 @@
 @media (prefers-reduced-transparency: reduce) {
   :root .delegation-wait, :root .deferred-prompt-pill { background: color-mix(in srgb, var(--canvas), var(--ink) 4%); }
 }
+
+/* The session's pull request, in words, after the checkout: "· PR #1072 · checks running". The
+   strip's other items are chips that hold their own width, so this is the one that gives: the
+   phrase is cut first, then the number, and the checkout and the meter never move. */
+.composer-understrip .understrip-pr {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  gap: 6px;
+  padding: 0 4px;
+  height: 24px;
+  align-items: center;
+  font-size: var(--t-meta);
+  line-height: var(--t-meta-line);
+  font-weight: var(--t-weight-regular);
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.composer-understrip .understrip-pr:hover { color: var(--ink-2); }
+.composer-understrip .understrip-pr-number { flex: none; }
+.composer-understrip .understrip-pr-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
