@@ -91,6 +91,7 @@ const KEPT = new Map<string, string>([
   [".subagent-brief-chip", "a file a person picks up stands on the object lift, as files do everywhere (design.md, Surfaces)"],
   ["button.subagent-brief-chip:focus-visible", "the same file chip, with the focus ring added to its lift"],
   ['.terminal-prompter[data-layout="raised"] .tp-input', "the terminal view's raised prompter card, which keeps the prompter's lift"],
+  [".cp-field", "the colour picker's field is HSV's square drawn: white to the hue across, the colour to black down, not a sheen"],
 ]);
 
 describe("flat controls", () => {
