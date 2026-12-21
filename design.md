@@ -1568,7 +1568,9 @@ state change.
   scroller: the "+" after the tabs, and pinned tabs before a hairline at the strip's start (in the
   Documents row, after the Library's book, which is a glyph in every state). A pinned tab keeps its
   glyph and the start of its name, because Realm's kinds share glyphs and a row of one mark tells
-  nothing apart. Close others and Close to the right leave pinned tabs alone. A hidden tab's close lies over its end and shows
+  nothing apart, until the panel is too narrow for the names (520px): there the pins drop to their
+  glyphs, since two titled pins had left the scroller no room for a tab. Close others and Close to the
+  right leave pinned tabs alone. A hidden tab's close lies over its end and shows
   only under the pointer, so it takes none of the title's width; the tab showing keeps its close and
   the start of its name. A tab closes on an ×, whatever its close does, as a browser's tabs do; its
   name and tooltip say whether it deletes (the owner, 12-04). A tab that arrives settles in; one

@@ -177,6 +177,16 @@ button.panel-title:hover { background: var(--fill-2); }
 /* After the pinned tabs, the same hairline: what is before it stays put. */
 .pane-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
 .pane-tab[data-pinned] { max-width: var(--tab-w-pinned); }
+/* Where the panel is too narrow for a pin to keep a word, it keeps its glyph, as the Library does, and
+   the room goes to the tabs that scroll: two pins with their names took the whole strip at the panel's
+   floor. The name is still the tab's tooltip (the title cut to nothing) and its accessible name, and
+   its menu still closes it. */
+@container (max-width: 520px) {
+  .pane-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
+  .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; }
+  .pane-tab[data-pinned] .pane-tab-title { max-width: 0; }
+  .pane-tab[data-pinned] .pane-tab-close { display: none; }
+}
 .pane-tab-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); text-align: left; }
 .pane-tab-label > svg { color: var(--ink-3); }

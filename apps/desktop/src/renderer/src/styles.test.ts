@@ -3466,6 +3466,16 @@ describe("a side pane's tab strip", () => {
     expect(bar).toContain("border-bottom: var(--frame-border) solid var(--line)");
   });
 
+  it("cuts a pinned tab to its glyph on both strips once the panel is too narrow for its name", () => {
+    /* At the panel's floor two titled pins took the whole strip and the "+" sat over the "⋯". THE
+       MUTANT: either strip's pin left at its titled width under the narrow rung. */
+    const narrow = blockAfter("@container (max-width: 520px)");
+    expect(narrow).toMatch(/\.pane-tab\[data-pinned\] \{[^}]*width: var\(--h-sm\)/);
+    expect(narrow).toMatch(/\.pane-tab\[data-pinned\] \.pane-tab-title \{[^}]*max-width: 0/);
+    expect(narrow).toMatch(/\.documents-tab\[data-pinned\] \{[^}]*width: var\(--h-sm\)/);
+    expect(narrow).toMatch(/\.documents-tab\[data-pinned\] \.documents-tab-label span:not\(\.documents-dot\) \{[^}]*max-width: 0/);
+  });
+
   it("draws a focused tab's ring inside the tab, where the strip's clip cannot cut it", () => {
     /* The strip is exactly one tab tall and clips like any scroller, so the app's ring — 1px outside
        the label — lost its top and bottom and read as two accent bars. THE MUTANT: the global ring

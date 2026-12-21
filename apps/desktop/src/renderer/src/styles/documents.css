@@ -40,6 +40,13 @@
 .documents-tab:hover { --fill: var(--fill-2); }
 .documents-tab[data-active] { --fill: var(--tab-on); box-shadow: var(--shadow-tab); color: var(--ink); }
 .documents-tab[data-pinned] { max-width: var(--tab-w-pinned); }
+/* The panel's narrow rung, as the top strip's pins take it (main.css): the glyph alone. */
+@container (max-width: 520px) {
+  .documents-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
+  .documents-tab[data-pinned] .documents-tab-label { gap: 0; }
+  .documents-tab[data-pinned] .documents-tab-label span:not(.documents-dot) { max-width: 0; }
+  .documents-tab[data-pinned] .documents-tab-close { display: none; }
+}
 .documents-tab-label {
   display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);

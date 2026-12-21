@@ -22,7 +22,8 @@ export function useActiveTabInView(strip: RefObject<HTMLElement | null>, active:
     if (!el || !tab) return;
     const band = parseFloat(getComputedStyle(el).getPropertyValue("--fade-w")) || 0;
     const s = el.getBoundingClientRect(), t = tab.getBoundingClientRect();
-    if (t.left < s.left + band) el.scrollLeft -= s.left + band - t.left;
+    // A tab wider than the room left between the bands lines up its start, where its title reads from.
+    if (t.left < s.left + band || t.width > s.width - 2 * band) el.scrollLeft -= s.left + band - t.left;
     else if (t.right > s.right - band) el.scrollLeft += t.right - (s.right - band);
   }, [active]);
 }
