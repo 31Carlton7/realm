@@ -178,7 +178,7 @@ private struct FactRow: View {
         Label {
             Text(fact.text).foregroundStyle(fact.tone == .bad ? Tone.failed.agentColor : Palette.ink)
         } icon: {
-            Hugeicon(Self.symbol(fact.tone))
+            Hugeicon(fact.icon ?? Self.symbol(fact.tone))
                 .foregroundStyle(fact.tone == .bad ? Tone.failed.agentColor : Palette.ink2)
         }
         .font(.subheadline)

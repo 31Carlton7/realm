@@ -262,12 +262,14 @@ enum PullRequestWords {
     struct Fact: Equatable {
         let tone: Tone
         let text: String
+        /// Replaces the tone's own glyph where the state has one of its own (merged, closed).
+        var icon: String? = nil
     }
 
     /// Whether it can merge, in a sentence (`mergeFact`).
     static func merge(_ pr: PullRequest) -> Fact {
-        if pr.state == "merged" { return Fact(tone: .quiet, text: "Merged") }
-        if pr.state == "closed" { return Fact(tone: .quiet, text: "Closed without merging") }
+        if pr.state == "merged" { return Fact(tone: .ok, text: "Merged", icon: "merged") }
+        if pr.state == "closed" { return Fact(tone: .quiet, text: "Closed without merging", icon: "errorCircle") }
         if pr.mergeable == "conflicting" || pr.mergeState == "dirty" { return Fact(tone: .bad, text: "Has conflicts that must be resolved") }
         if pr.mergeable == "unknown" || pr.mergeState == "unknown" { return Fact(tone: .wait, text: "GitHub is still checking whether it can merge") }
         if pr.draft || pr.mergeState == "draft" { return Fact(tone: .quiet, text: "A draft — not ready to merge yet") }
