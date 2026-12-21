@@ -170,7 +170,7 @@ const squeezed = () => ev(`(() => {
 const widths = () => ev(`({ top: [...(${PANEL}?.querySelectorAll(".pane-tab") ?? [])].map((t) => Math.round(t.getBoundingClientRect().width)),
   docs: [...document.querySelectorAll(".documents-pane .documents-tab")].map((t) => Math.round(t.getBoundingClientRect().width)) })`);
 
-let api, sessionId, sessionItem, cwd, envId;
+let api, sessionId, sessionItem, cwd, envId, addressTab = null;
 const docsItem = () => ev(`${S}.items.find((i) => i.kind === "documents")?.id ?? null`);
 const panelLeaf = () => ev(`(() => { const find = (l) => l.type === "leaf" ? (l.tabs ? l : null) : l.children.map(find).find(Boolean) ?? null; return find(${S}.layout)?.id ?? null; })()`);
 const topCount = () => ev(`${PANEL}?.querySelectorAll(".pane-tab").length ?? 0`);
@@ -191,6 +191,7 @@ async function addTop(spec) {
     await ev(spec.address ? `${S}.openLinkInBrowser(${JSON.stringify(`http://127.0.0.1:${app.ports.server}/`)})` : `${S}.newTab()`);
     await until(async () => (await topCount()) > before, 10_000, `tab ${spec.page}`);
     const id = await ev(`[...${PANEL}.querySelectorAll(".pane-tab")].map((t) => t.dataset.id).find((x) => !${JSON.stringify(had)}.includes(x))`);
+    if (spec.address) addressTab = id;
     await api.call("items.update", { id, title: spec.page });
     await until(() => ev(`${S}.items.find((i) => i.id === ${JSON.stringify(id)})?.title === ${JSON.stringify(spec.page)}`), 10_000, "retitled");
   } else {
@@ -313,8 +314,9 @@ try {
     for (const [kind, label] of KINDS) {
       await step(`${mode}-${theme}: the top strip's menu on ${label}`, async () => {
         try {
-          const at = await ev(`(() => { const st = ${S}; const t = [...${PANEL}.querySelectorAll(".pane-tab")].find((x) => { const i = st.items.find((y) => y.id === x.dataset.id);
-              return ${JSON.stringify(kind)} === "address" ? i?.kind === "browser" && !!st.pages[i.refId]?.url : i?.kind === ${JSON.stringify(kind)} && !(i.kind === "browser" && st.pages[i.refId]?.url); });
+          const at = await ev(`(() => { const st = ${S}, page = ${JSON.stringify(addressTab)}; const t = [...${PANEL}.querySelectorAll(".pane-tab")].find((x) => {
+              const i = st.items.find((y) => y.id === x.dataset.id);
+              return ${JSON.stringify(kind)} === "address" ? x.dataset.id === page : i?.kind === ${JSON.stringify(kind)} && x.dataset.id !== page; });
             if (!t) return null; t.scrollIntoView({ inline: "nearest" }); const r = t.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
           if (!at) throw new Error(`no ${kind} tab`);
           await sleep(200);
@@ -436,6 +438,9 @@ try {
       await emulate();
       await ev(`window.realm?.motion?.set?.("off")`).catch(() => {});
       await ev(`(() => { ${STORE}.setState({ pageOverlay: null }); return true; })()`);
+      // A relaunch greets with What's new; it is put away as a person would.
+      await until(() => ev(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Continue"); b?.click(); return !!b; })()`), 8_000, "What's new").catch(() => {});
+      await until(() => ev(`![...document.querySelectorAll("button")].some((x) => x.textContent.trim() === "Continue")`), 5_000, "What's new put away");
       // The new server writes its own state; the old one's token is no use to it.
       await until(async () => { const st = daemonState(home); return st && st.pid !== was ? st : null; }, 20_000, "the relaunched server's state");
       api?.close?.();
