@@ -11,6 +11,7 @@ import { indexSlashSkills } from "./slash-skills";
 import { slashCallIn, slashQueryAt, type SlashCommand } from "./slash-commands";
 import { buildSlashMenu, slashRowOpens, type SlashControl, type SlashRow, type SlashView } from "./slash-menu";
 import { modelIdOn, modelRows } from "./model-catalog";
+import { useBypassConfirm } from "./Composer";
 import { useDictation, type DictationPort } from "../../voice/use-dictation";
 import { placeDictation } from "../../voice/dictation-draft";
 
@@ -27,7 +28,7 @@ const NO_MODES: SessionMode[] = [];
 const NO_RECENT: readonly string[] = [];
 
 /** One line of an inline list: a name and what it is. */
-type ListLine = { key: string; name: string; detail: string };
+type ListLine = { key: string; name: string; detail: string; noAgent?: string };
 
 /** How an attached thing is printed: `[image #1]` for a picture, numbered among the pictures as a
  *  terminal agent numbers pasted images, and `[file: name]` or `[folder: name]` for anything else. */
@@ -56,7 +57,7 @@ export function TerminalPrompter({
   session, status, placeholder, layout = "compact", permission, onDecide, onSend, onStop,
   attachments = NO_ATTACHMENTS, onAttachFiles, onRemoveAttachment, tabs = NO_TABS, onRemoveTab,
   slashCommands = NO_COMMANDS, mentions, mentionSkills = NO_SKILLS, allSkills = NO_SKILLS, recentSkills = NO_RECENT, onToggleSkill,
-  modes = NO_MODES, mode: modeInForce, onMode, canSwitchAgent = false, ran = null, onPickModel, onPermission, onCompact, dictation = null,
+  modes = NO_MODES, mode: modeInForce, onMode, canSwitchAgent = false, ran = null, onPickModel, onPermission, onParkPermission, planReturn = null, onCompact, dictation = null,
 }: {
   session: Session; status: SessionStatus; placeholder?: string; layout?: TerminalPrompterStyle;
   /** The oldest request waiting on an answer, which the keys answer. */
@@ -73,6 +74,8 @@ export function TerminalPrompter({
   recentSkills?: readonly string[];
   /** Set the session's permission rung, for the `/` list's Permission mode row. */
   onPermission?: (permissionMode: string) => void;
+  /** In Plan or Ask the rung is parked for the mode's end rather than set (the Composer's own pair). */
+  onParkPermission?: (permissionMode: string) => void; planReturn?: string | null;
   /** Send Claude Code's own `/compact`, where the session has a conversation to compact. */
   onCompact?: () => void;
   /** The modes this agent can be put into, in the order Shift+Tab steps through them. */
@@ -133,8 +136,8 @@ export function TerminalPrompter({
   // The same menu as the Composer's `/` popover (slash-menu.ts), printed as lines.
   const slashSkillIndex = useMemo(() => indexSlashSkills(allSkills), [allSkills]);
   const [slashView, setSlashView] = useState<SlashView>("root");
-  /** Full access asks twice here as it does on the chip: the first pick only arms it. */
-  const [confirmBypass, setConfirmBypass] = useState(false);
+  /** Full access asks twice here as it does on the chip: the first pick only arms it, for 5s. */
+  const [confirmBypass, setConfirmBypass] = useBypassConfirm();
   // As in the Composer: a `/` list that matched nothing by name opens unlit, so Enter still sends (`slashLitRow`).
   const [slashChosen, setSlashChosen] = useState(false);
   const mentionToken = useMemo(() => (mentions || mentionSkills.length > 0 ? mentionQueryAt(draft, at) : null), [mentions, mentionSkills.length, draft, at]);
@@ -149,16 +152,22 @@ export function TerminalPrompter({
   // Once the session has run, a pick may not change its agent, so only its own harness's models are rows.
   const models = useMemo(() => modelRows({ kind, model: session.model, agentProbe: probe, canSwitchAgent, favorites, ran })
     .filter((r) => r.blockedReason === null && (canSwitchAgent || r.kind === kind)), [kind, session.model, probe, canSwitchAgent, favorites, ran]);
+  /* Plan and Ask hold the session read-only, so the rung shown and picked is the one parked for the
+     mode's end, as on the Composer's chip — a pick here must not quietly lift the mode. */
+  const modeNow = modeInForce ?? sessionModeOf(session.permissionMode);
+  const readOnly = modeNow === "plan" || modeNow === "ask";
+  const rung = readOnly ? planReturn ?? "default" : session.permissionMode;
   const slashControls: SlashControl[] = [
-    ...(onPickModel && models.length > 1 ? [{ id: "model", label: "Model", value: sessionModelLabel(kind, session.model, probe), icon: "cpu", opens: true,
+    ...(onPickModel && models.length > 1 && !running ? [{ id: "model", label: "Model", value: sessionModelLabel(kind, session.model, probe), icon: "cpu", opens: true,
       run: () => setModelsOpen(true) } satisfies SlashControl] : []),
-    ...(onPermission && AGENT_SUPPORTS_PERMISSION_MODES[kind] ? [{ id: "permission", label: "Permission mode", value: PERMISSION_MODES.find((m) => m.id === session.permissionMode)?.label ?? session.permissionMode, icon: "shield",
+    ...(onPermission && AGENT_SUPPORTS_PERMISSION_MODES[kind] ? [{ id: "permission", label: "Permission mode", value: PERMISSION_MODES.find((m) => m.id === rung)?.label ?? rung, icon: "shield", noAgent: "permission mode",
       options: PERMISSION_MODES.map((m) => ({
-        key: m.id, label: m.id === "bypassPermissions" && confirmBypass ? "Allow everything? Choose again to confirm" : m.label, checked: session.permissionMode === m.id,
+        key: m.id, label: m.id === "bypassPermissions" && confirmBypass ? "Allow everything? Choose again to confirm" : m.label, checked: rung === m.id, noAgent: "permission mode",
         onSelect: () => {
-          if (m.id === "bypassPermissions" && session.permissionMode !== m.id && !confirmBypass) { setConfirmBypass(true); return; }
+          if (m.id === "bypassPermissions" && rung !== m.id && !confirmBypass) { setConfirmBypass(true); return; }
           setConfirmBypass(false);
-          onPermission(m.id);
+          if (readOnly) onParkPermission?.(m.id);
+          else onPermission(m.id);
         },
       })) } satisfies SlashControl] : []),
     ...(onCompact && !running && attachments.length === 0 && tabs.length === 0
@@ -170,8 +179,8 @@ export function TerminalPrompter({
       case "skill": return { key: r.dom, name: `@${r.skill.id}`, detail: r.skill.enabled ? r.skill.description : `off in this space, picking turns it on · ${r.skill.description}` };
       case "command": return { key: r.dom, name: `/${r.command.id}`, detail: r.command.hint };
       case "view": return { key: r.dom, name: `${r.label} ›`, detail: "" };
-      case "control": return { key: r.dom, name: r.control.label, detail: `${r.control.value ?? ""}${slashRowOpens(r) ? " ›" : ""}`.trim() };
-      case "option": return { key: r.dom, name: r.option.label, detail: r.option.checked ? "in force" : "" };
+      case "control": return { key: r.dom, name: r.control.label, detail: `${r.control.value ?? ""}${slashRowOpens(r) ? " ›" : ""}`.trim(), noAgent: r.control.noAgent };
+      case "option": return { key: r.dom, name: r.option.label, detail: r.option.checked ? "in force" : "", noAgent: r.option.noAgent };
       case "back": return { key: r.dom, name: `‹ ${r.label}`, detail: "" };
     }
   };
@@ -222,7 +231,8 @@ export function TerminalPrompter({
     onDraftChange(draft.slice(slashToken.end).replace(/^\s+/, ""));
     pendingCaret.current = 0;
   }
-  function openSlashView(view: SlashView) { setSlashView(view); setSlashChosen(false); setActive(0); }
+  // A level changed disarms Full access: its confirm is a second pick in the same place, not a later one.
+  function openSlashView(view: SlashView) { setSlashView(view); setSlashChosen(false); setActive(0); setConfirmBypass(false); }
   /** The row at `i` chosen, as the Composer's `pickSlashAt` chooses it. */
   function pickSlashAt(i: number) {
     const row = slashMenu?.rows[i];
@@ -234,7 +244,7 @@ export function TerminalPrompter({
     else if (row.kind === "control") {
       if (row.control.options) openSlashView(`control:${row.control.id}`);
       else { clearSlashToken(); row.control.run?.(); }
-    } else if (row.option.key === "bypassPermissions" && !confirmBypass && session.permissionMode !== "bypassPermissions") row.option.onSelect();
+    } else if (row.option.key === "bypassPermissions" && !confirmBypass && rung !== "bypassPermissions") row.option.onSelect();
     else { clearSlashToken(); row.option.onSelect(); }
   }
   function pickMention(row: MentionRow) {
@@ -290,7 +300,8 @@ export function TerminalPrompter({
       const n = list.lines.length;
       if (e.key === "ArrowDown") { e.preventDefault(); setSlashChosen(true); setActive((cur + 1) % n); return; }
       if (e.key === "ArrowUp") { e.preventDefault(); setSlashChosen(true); setActive(cur < 0 ? n - 1 : (cur - 1 + n) % n); return; }
-      if (((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") && cur >= 0) { e.preventDefault(); list.pick(cur); return; }
+      // A held key's repeats pick nothing: one press must not both arm Full access and confirm it.
+      if (((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") && cur >= 0) { e.preventDefault(); if (!e.repeat) list.pick(cur); return; }
       if (list.kind === "slash" && slashMenu && slashToken) {
         // → opens the lit row's level; ← and Escape step back out of one, as in the Composer.
         const atEnd = e.currentTarget.selectionStart === e.currentTarget.selectionEnd && e.currentTarget.selectionEnd === slashToken.end;
@@ -378,7 +389,7 @@ export function TerminalPrompter({
           {list.lines.slice(first, first + LIST_ROWS).map((line, j) => {
             const i = first + j;
             return (
-              <li key={line.key} id={`${listId}-${i}`} role="option" aria-selected={i === cur} data-active={i === cur || undefined}
+              <li key={line.key} id={`${listId}-${i}`} role="option" aria-selected={i === cur} data-active={i === cur || undefined} data-no-agent={line.noAgent}
                 onMouseMove={() => { if (i !== cur) { setSlashChosen(true); setActive(i); } }}
                 onMouseDown={(e) => e.preventDefault() /* the prompt keeps the keyboard */}
                 onClick={() => list.pick(i)}>

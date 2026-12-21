@@ -723,7 +723,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const acpModes = transcript.init ? transcript.init.availableModes ?? [] : null;
   /* Claude Code's own `/compact`, sent as a turn: offered once the session has a conversation, and
      only to Claude, the harness that takes it typed. */
-  const onCompact = session.agentKind === "claude" && transcript.init ? () => send("/compact") : undefined;
+  // Not while session references wait in the draft: the send would carry them off with the `/compact`.
+  const onCompact = session.agentKind === "claude" && transcript.init && sessionRefs.length === 0 ? () => send("/compact") : undefined;
   const slashCommands: SlashCommand[] = [
     /* The mode axis, as commands. The chip beside the prompter is the same switch, and this is the
        same list it draws (`offeredModes`), so a command can never offer a mode the chip says this
@@ -873,6 +874,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             slashCommands={slashCommands} mentions={mentionSources} mentionSkills={mentionSkills}
             allSkills={allSkills} recentSkills={recentSkills} onToggleSkill={(skillId, enabled) => run(() => setSkillEnabled(session.spaceId, skillId, enabled))}
             onPermission={(permissionMode) => run(() => setSessionOptions(id, { permissionMode }))} onCompact={onCompact}
+            planReturn={planReturn} onParkPermission={(permissionMode) => run(() => setParkedPermission(id, permissionMode))}
             modes={offeredModes(session.agentKind, acpModes)} mode={goalArmed || holdsGoalMode(goal) ? "goal" : undefined} onMode={(mode) => run(() => setSessionMode(id, mode))}
             canSwitchAgent={canSwitchAgent} ran={transcript.init?.model ?? defaultModel} onPickModel={pickModel} dictation={dictation} />
         : <DraftedComposer onboardingReady={ready} onboardingInstall={ready ? install : null} session={session} status={status} gitInfo={gitInfo} changes={changes} todos={todos} quote={quote}
