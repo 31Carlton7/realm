@@ -99,7 +99,11 @@
   transition: height var(--dur-enter) var(--ease-out); }
 .ap-card[data-move="arrive"]:not(.behind, [data-leaving]) { animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth); }
 .ap-card[data-move="promote"]:not(.behind, [data-leaving]) { transform-origin: 50% 0; animation: rl-ap-promote var(--dur-move) var(--spring-smooth); }
+/* Over a card that is tucking back, a new one rises opaque: fading in, it would show the tucking card
+   through it as an empty card for the first frames. */
+.ap-card.b1[data-move="arrive"] ~ .ap-card[data-move="arrive"]:not(.behind, [data-leaving]) { animation-name: rl-ap-cover; }
 @keyframes rl-ap-arrive { from { opacity: 0; translate: 0 calc(16px * var(--travel)); } }
+@keyframes rl-ap-cover { from { translate: 0 calc(16px * var(--travel)); } }
 @keyframes rl-ap-promote { from { transform: translateY(calc(-14px * var(--travel))) scale(calc(1 - 0.05 * var(--travel))); } }
 /* The peeks move one place with the front card: back a place as a request arrives, forward a place
    as one is answered, the last one in from further back. Back from a fan, they fade in. */

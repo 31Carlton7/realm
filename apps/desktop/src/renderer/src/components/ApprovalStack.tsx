@@ -349,8 +349,8 @@ function Head({ approval, space, now, count = 1 }: { approval: Approval; space: 
 
 const SCOPE_LABELS: Record<AlwaysScope, string> = { command: "This command", prefix: "", tool: "Any command" };
 
-/** A pointer click on a card in its first `ARM_MS` does nothing (`ARM_MS`). A key, or a click from one
- *  (`detail` 0), names the request it answers and is never held. */
+/** A pointer click on a card in its first `ARM_MS` does nothing. A key, or a click from one (`detail`
+ *  0), names the request it answers and is never held. */
 function useArmed(): (e: MouseEvent) => boolean {
   const [since] = useState(() => performance.now());
   return (e) => e.detail === 0 || performance.now() - since >= ARM_MS;
