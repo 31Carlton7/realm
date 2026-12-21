@@ -91,15 +91,15 @@ export function PrStatusRow({ live, landed }: { live: PrLive; landed: boolean })
   return (
     <div className="pr-row" data-landed={landed || undefined}>
       <button type="button" className="pr-row-open" onClick={open} aria-label={`#${ref.number} ${live.title}, ${phrase.text}`}>
-        {/* After a ship the mark turns over from the "Opened" line's glyph into the request's state. */}
+        {/* After a ship the mark turns in on the swap rule, where the "Opened" line was. */}
         <span className="pr-row-mark icon-swap" data-state={state} data-on={turned || undefined}>
-          {landed && <Icon name="pullRequest" size={14} className="swap-off" />}
           <Icon name={MARK[state]} size={14} className="swap-on" />
         </span>
         <span className="pr-row-number">#{ref.number}</span>
         <span className="pr-row-title">{live.title}</span>
         <span className="pr-row-checks" data-tone={phrase.tone}><ChecksMark glyph={phrase.glyph} />{head}</span>
-        {tail && <span className="pr-row-tail" data-tone={phrase.tone}><span>· {tail}</span></span>}
+        {/* The zero-width space is where the clause breaks off onto the line the box clips. */}
+        {tail && <span className="pr-row-tail" data-tone={phrase.tone}>{"\u200b"}<span>· {tail}</span></span>}
       </button>
       <button ref={more} type="button" className="icon-btn pr-row-more" aria-haspopup="menu" aria-expanded={menuOpen}
         aria-label={`More for #${ref.number}`} onClick={() => setMenuOpen((v) => !v)}>

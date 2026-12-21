@@ -222,7 +222,7 @@ try {
   git(env.path, "push", "-u", "origin", branch);
   writeFixture(branch);
   fs.writeFileSync(path.join(env.path, "theme.ts"), "export const light = { ground: \"#ffffff\", follows: \"theme\" };\n");
-  row("the worktree pushes to the bare origin through GitHub's address", git(env.path, "remote", "get-url", "origin") === REMOTE, { branch });
+  row("the worktree pushes to the bare origin through GitHub's address", git(env.path, "config", "remote.origin.url") === REMOTE, { branch });
 
   /* A begun session on that worktree, for the wall, and its Changes pane beside it. */
   await api.call("agents.probe", { force: false });
@@ -271,7 +271,7 @@ try {
     const passes = n === 0 || n === 3 ? ["light", "rosepine", "catppuccin"] : ["rosepine", "catppuccin"];
     for (const t of passes) {
       await theme(t);
-      await shot(`${THEMES[t][0]}-${t}-changes-step${n}`);
+      await shot(`${THEMES[t][0]}-${THEMES[t][1]}-changes-step${n}`);
     }
     if (!BEFORE && n === 3) {
       const merged = await ev(`(() => { const m = document.querySelector(".diff-pane .pr-row-mark"); return { state: m?.dataset.state, colour: m ? getComputedStyle(m).color : null,
@@ -290,7 +290,7 @@ try {
     await sleep(400);
     const lit = await ev(`getComputedStyle(document.querySelector(".diff-pane .pr-row-open")).backgroundColor`);
     row(`${t}: the row lightens under the pointer`, lit !== "rgba(0, 0, 0, 0)", lit);
-    await shot(`${THEMES[t][0]}-${t}-changes-hover`);
+    await shot(`${THEMES[t][0]}-${THEMES[t][1]}-changes-hover`);
     await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
   }
 
@@ -304,22 +304,33 @@ try {
   await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(400);
 
-  /* Narrow: the clause after "·" goes whole before the title loses a letter. */
+  /* Narrow: the clause after "·" goes whole before the title loses a letter. A wide window first, so
+     the sweep starts where the whole row fits. */
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 3200, height: H, deviceScaleFactor: 1, mobile: false });
+  await sleep(600);
   const sweep = await ev(`(async () => { const pane = document.querySelector(".diff-pane"); const out = [];
-    for (let w = 760; w >= 300; w -= 10) { pane.style.maxWidth = w + "px"; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    for (let w = 1500; w >= 300; w -= 10) { pane.style.maxWidth = w + "px"; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const t = pane.querySelector(".pr-row-title"), tail = pane.querySelector(".pr-row-tail"), tailText = tail?.firstElementChild;
       const tailShown = !!tail && tailText.getBoundingClientRect().top === tail.getBoundingClientRect().top && tail.getBoundingClientRect().width >= tailText.getBoundingClientRect().width - 0.5;
       out.push({ w, cut: t.scrollWidth > t.clientWidth, tail: tailShown }); }
     return out; })()`);
   const bad = sweep.filter((s) => s.cut && s.tail);
   const firstCut = sweep.find((s) => s.cut);
-  row("narrow: the title is never cut while the trailing clause still shows", bad.length === 0 && !!firstCut, { firstCut, bad: bad.slice(0, 3) });
-  for (const w of [firstCut ? firstCut.w + 20 : 520, 380]) {
+  const tailGone = sweep.find((s) => !s.tail);
+  row("narrow: the whole row fits at the widest", sweep[0].tail && !sweep[0].cut, sweep[0]);
+  row("narrow: the title is never cut while the trailing clause still shows", bad.length === 0 && !!firstCut, { tailGone, firstCut, bad: bad.slice(0, 3) });
+  const paneBox = await ev(`(() => { const b = document.querySelector(".diff-pane").getBoundingClientRect(); return { x: b.left, y: b.top }; })()`);
+  for (const w of [tailGone.w + 10, tailGone.w, 380]) {
     await ev(`(() => { document.querySelector(".diff-pane").style.maxWidth = "${w}px"; return true; })()`);
     await sleep(300);
-    await shot(`dark-rosepine-changes-narrow-${w}`);
+    await paintGround();
+    await stub();
+    await app.screenshot(path.join(OUT, `${TAG}-dark-rosepine-changes-narrow-${w}.png`), { x: paneBox.x, y: 0, width: Math.max(w, 400), height: 200 });
+    console.log(`SHOT narrow-${w}`);
   }
   await ev(`(() => { document.querySelector(".diff-pane").style.maxWidth = ""; return true; })()`);
+  await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  await sleep(400);
 
   /* The click opens Code review on the request. */
   await ev(`(() => { document.querySelector(".diff-pane .pr-row-open").click(); return true; })()`);

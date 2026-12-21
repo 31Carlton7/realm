@@ -541,7 +541,7 @@ describe("the pull request row", () => {
     act(() => store.setState({ shipResults: { [CWD]: created } }));
     const r = await waitFor(() => { const el = row(); expect(el).not.toBeNull(); return el!; });
     expect(r).toHaveAttribute("data-landed");
-    // The "Opened" line's glyph turns over into the request's mark, on the one swap rule.
+    // The mark turns in on the one swap rule.
     const mark = r.querySelector(".pr-row-mark")!;
     expect(mark).toHaveClass("icon-swap");
     await waitFor(() => expect(mark).toHaveAttribute("data-on"));
