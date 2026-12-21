@@ -114,6 +114,15 @@ describe("the Pull request tab", () => {
     expect(toasts(store)).toEqual([]);
   });
 
+  it("draws the merged glyph on the Merge status row, the one the Checks row wears", async () => {
+    // THE MUTANT: drop the icon from mergeFact's merged state, and the row falls back to the info circle.
+    gh.reading = { state: "merged", mergedBy: "octo", mergedAt: 1 };
+    await mount();
+    await screen.findByText("Merged into main by @octo");
+    const mark = (label: string) => screen.getByRole("heading", { name: label }).parentElement!.querySelector("p svg")!.innerHTML;
+    expect(mark("Merge status")).toBe(mark("Checks"));
+  });
+
   it("keeps the last reading when a read fails, and says so at its foot with a Retry", async () => {
     await mount();
     await screen.findByText("Checked just now");

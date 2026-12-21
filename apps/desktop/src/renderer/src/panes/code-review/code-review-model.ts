@@ -60,13 +60,14 @@ export const sameRef = (a: PrRef | null | undefined, b: PrRef | null | undefined
 
 /* ───────────────────────────── the request's facts ───────────────────────────── */
 
-export type Fact = { tone: "ok" | "bad" | "wait" | "quiet"; text: string };
+/** `icon` replaces the tone's own glyph where the state has one of its own (merged, closed). */
+export type Fact = { tone: "ok" | "bad" | "wait" | "quiet"; text: string; icon?: "merged" | "prClosed" };
 
 /** Whether it can merge, in a sentence — GitHub's `mergeable` and `mergeStateStatus` read together,
  *  because "no conflicts" and "can merge" are different claims when a review is still required. */
 export function mergeFact(d: Pick<PrDetail, "state" | "draft" | "mergeable" | "mergeState" | "decision" | "base">): Fact {
-  if (d.state === "merged") return { tone: "quiet", text: "Merged" };
-  if (d.state === "closed") return { tone: "quiet", text: "Closed without merging" };
+  if (d.state === "merged") return { tone: "quiet", icon: "merged", text: "Merged" };
+  if (d.state === "closed") return { tone: "quiet", icon: "prClosed", text: "Closed without merging" };
   if (d.mergeable === "conflicting" || d.mergeState === "dirty") return { tone: "bad", text: "Has conflicts that must be resolved" };
   if (d.mergeable === "unknown" || d.mergeState === "unknown") return { tone: "wait", text: "GitHub is still checking whether it can merge" };
   if (d.draft || d.mergeState === "draft") return { tone: "quiet", text: "A draft — not ready to merge yet" };

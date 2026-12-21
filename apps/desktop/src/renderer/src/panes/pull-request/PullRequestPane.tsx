@@ -153,7 +153,7 @@ function Reading({ item, live, detail, retry }: { item: Item; live: PrLive; deta
         </section>
         <section className="cr-fact prt-section">
           <h3 className="cr-fact-label">Merge status</h3>
-          <p className="cr-fact-line" data-tone={merge.tone}><Icon name={FACT_ICON[merge.tone]} size={14} />{merge.text}</p>
+          <p className="cr-fact-line" data-tone={merge.tone}><Icon name={merge.icon ?? FACT_ICON[merge.tone]} size={14} />{merge.text}</p>
           {live.autoMerge && live.state === "open" && <p className="cr-fact-line"><Icon name="merged" size={14} />Merges when checks pass</p>}
         </section>
         {detail && (

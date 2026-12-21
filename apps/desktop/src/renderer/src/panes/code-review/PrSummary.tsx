@@ -75,7 +75,7 @@ export function PrSummary({ detail, review, draft, setDraft, onShow }: {
       <aside className="cr-facts" aria-label={`${prName(detail.ref)} facts`}>
         <section className="cr-fact">
           <h3 className="cr-fact-label">Merge status</h3>
-          <p className="cr-fact-line" data-tone={merge.tone}><Icon name={FACT_ICON[merge.tone]} size={14} />{merge.text}</p>
+          <p className="cr-fact-line" data-tone={merge.tone}><Icon name={merge.icon ?? FACT_ICON[merge.tone]} size={14} />{merge.text}</p>
         </section>
         <section className="cr-fact">
           <h3 className="cr-fact-label">Comments{detail.comments.total > 0 ? ` · ${detail.comments.total}` : ""}</h3>
