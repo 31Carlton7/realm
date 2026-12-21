@@ -150,6 +150,7 @@ const line = () => ev(`(() => { const u = [...document.querySelectorAll(".compos
   const r = (el) => { const b = el?.getBoundingClientRect(); return b ? { x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 } : null; };
   const pr = u.querySelector(".understrip-pr");
   return { text: pr?.textContent ?? null, box: r(u), workspace: r(u.querySelector('[aria-label="Workspace"]')), usage: r(u.querySelector(".understrip-end")), pr: r(pr),
+    num: r(u.querySelector(".understrip-pr-number")), words: r(u.querySelector(".understrip-pr-words")),
     prClipped: pr ? pr.scrollWidth > pr.clientWidth : null, wordsClipped: (() => { const w = u.querySelector(".understrip-pr-words"); return w ? w.scrollWidth > w.clientWidth : null; })() }; })()`);
 const SAY = ["PR #1072 · checks queued", "PR #1072 · checks running", "PR #1072 · checks failing", "PR #1072 · merged"].map((t) => "· " + t);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -177,12 +178,19 @@ async function crop(themes, name) {
 }
 const ALL = ["light", "rosepine"];
 async function narrowShots(none) {
-  for (const w of [640, 520, 420, 340]) {
+  for (const w of [640, 520, 420, 380, 340, 300]) {
   await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:${w}px !important;max-width:${w}px !important}"; document.head.append(s); return true; })()`);
   await sleep(600);
   const n = await line();
+  const within = (b, o) => b && b.x >= o.x - 0.01 && b.x + b.w <= o.x + o.w + 0.01 && b.y >= o.y - 0.01 && b.y + b.h <= o.y + o.h + 0.01;
+  /* Drawn means the number's box lies inside the button's; otherwise it has wrapped to the hidden line. */
+  const drawn = n.pr !== null && within(n.num, n.pr);
+  const hiddenWhole = n.pr === null || drawn || (n.num.y >= n.pr.y + n.pr.h - 0.01 && (!n.words || n.words.y >= n.pr.y + n.pr.h - 0.01));
+  const tail = drawn ? (n.words && within(n.words, n.pr) ? n.words : n.num) : null;
+  const gap = tail ? Math.round((n.usage.x - (tail.x + tail.w)) * 10) / 10 : null;
   const inside = n.pr === null || (n.pr.x + n.pr.w <= n.usage.x + 0.5 && n.workspace.x + n.workspace.w <= n.pr.x + 0.5);
   row(`narrow ${w}px: nothing overlaps and the checkout and meter stay in`, inside && n.workspace.w >= none.workspace.w - 0.01 && n.usage.w >= none.usage.w - 0.01 && n.workspace.x + n.workspace.w <= n.box.x + n.box.w && n.usage.x + n.usage.w <= n.box.x + n.box.w + 1, n);
+  row(`narrow ${w}px: "· PR #N" is whole or not drawn (number drawn: ${drawn}, gap to the meter: ${gap}px, checkout ${n.workspace.w} vs ${none.workspace.w}, meter ${n.usage.w} vs ${none.usage.w})`, hiddenWhole && (!drawn || gap >= 2 - 0.01), { drawn, gap, num: n.num, pr: n.pr, words: n.words });
   await crop(["rosepine", "light"], `narrow${w}`);
   await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
 }

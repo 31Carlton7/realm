@@ -1258,7 +1258,10 @@
 
 /* The session's pull request, in words, after the checkout: "· PR #1072 · checks running". The slot
    takes only the room the strip has left over (a basis of nothing, so it asks the checkout and the
-   meter for none), and the words give way inside it: the phrase is cut first, then the number. */
+   meter for none), and the words give way inside it: the phrase is cut first, then the number goes
+   whole. The button is a one-line wrapping row, so a number that does not fit drops to a hidden second
+   line instead of being clipped. A flex line always keeps its first item, so the row opens with an empty
+   zero-width one, its margin cancelling the gap after it. */
 .composer-understrip .understrip-pr-slot {
   display: flex;
   min-width: 0;
@@ -1266,19 +1269,21 @@
 }
 .composer-understrip .understrip-pr {
   display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
   min-width: 0;
   flex: 0 1 auto;
-  gap: 6px;
+  gap: 0 6px;
   padding: 0 4px;
   height: 24px;
-  align-items: center;
   font-size: var(--t-meta);
-  line-height: var(--t-meta-line);
+  line-height: 24px;
   font-weight: var(--t-weight-regular);
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
 }
 .composer-understrip .understrip-pr:hover { color: var(--ink-2); }
+.composer-understrip .understrip-pr::before { content: ""; flex: none; width: 0; height: 24px; margin-right: -6px; }
 .composer-understrip .understrip-pr-number { flex: none; }
-.composer-understrip .understrip-pr-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.composer-understrip .understrip-pr-words { min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; }
