@@ -1,0 +1,438 @@
+[
+  {
+    "name": "top wide tab (page, long title): a click on the left switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "wide tab (page, long title)",
+      "point": "left",
+      "width": 220,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "top wide tab (page, long title): a click on the gap switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "wide tab (page, long title)",
+      "point": "gap",
+      "width": 220,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "top wide tab (page, long title): a click on the centre switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "wide tab (page, long title)",
+      "point": "centre",
+      "width": 220,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "top wide tab (page, long title): a click on the right belongs to a control",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "wide tab (page, long title)",
+      "point": "right",
+      "width": 220,
+      "owners": {
+        "close": 10
+      },
+      "switched": null
+    }
+  },
+  {
+    "name": "top page with speaker (muted): a click on the left switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "page with speaker (muted)",
+      "point": "left",
+      "width": 183,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "top page with speaker (muted): a click on the gap switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "page with speaker (muted)",
+      "point": "gap",
+      "width": 183,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "top page with speaker (muted): a click on the centre switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "page with speaker (muted)",
+      "point": "centre",
+      "width": 183,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "top page with speaker (muted): a click on the right belongs to a control",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "page with speaker (muted)",
+      "point": "right",
+      "width": 183,
+      "owners": {
+        "close": 10
+      },
+      "switched": null
+    }
+  },
+  {
+    "name": "top pinned, with name: a click on the left switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "pinned, with name",
+      "point": "left",
+      "width": 69,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "top pinned, with name: a click on the centre switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "pinned, with name",
+      "point": "centre",
+      "width": 69,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "top pinned, with name: a click on the right belongs to a control",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "pinned, with name",
+      "point": "right",
+      "width": 69,
+      "owners": {
+        "close": 10
+      },
+      "switched": null
+    }
+  },
+  {
+    "name": "top pinned, glyph only (28px, narrow panel): a click on the left switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "pinned, glyph only (28px, narrow panel)",
+      "point": "left",
+      "width": 28,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "top pinned, glyph only (28px, narrow panel): a click on the centre switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "pinned, glyph only (28px, narrow panel)",
+      "point": "centre",
+      "width": 28,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "top pinned, glyph only (28px, narrow panel): a click on the right switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "top",
+      "variant": "pinned, glyph only (28px, narrow panel)",
+      "point": "right",
+      "width": 28,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "top: a click on the speaker unmutes and leaves the tab behind",
+    "pass": true,
+    "observed": {
+      "ok": 10
+    }
+  },
+  {
+    "name": "top: a click on a tab's close closes it and brings nothing forward",
+    "pass": true,
+    "observed": {
+      "ok": 10
+    }
+  },
+  {
+    "name": "top: a double-click on the label or the left padding renames",
+    "pass": true,
+    "observed": {
+      "label": "10/10",
+      "left": "10/10"
+    }
+  },
+  {
+    "name": "top: a click on the padding switches and hands the caret back",
+    "pass": false,
+    "observed": {
+      "ok": 0
+    }
+  },
+  {
+    "name": "top: a drag from the left padding moves the tab",
+    "pass": false,
+    "observed": {
+      "ok": 0,
+      "drags": 5
+    }
+  },
+  {
+    "name": "docs wide file (long name): a click on the left switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "wide file (long name)",
+      "point": "left",
+      "width": 220,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs wide file (long name): a click on the gap switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "wide file (long name)",
+      "point": "gap",
+      "width": 220,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs wide file (long name): a click on the centre switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "wide file (long name)",
+      "point": "centre",
+      "width": 220,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs wide file (long name): a click on the right belongs to a control",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "wide file (long name)",
+      "point": "right",
+      "width": 220,
+      "owners": {
+        "close": 10
+      },
+      "switched": null
+    }
+  },
+  {
+    "name": "docs Library (glyph only): a click on the left switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "Library (glyph only)",
+      "point": "left",
+      "width": 28,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs Library (glyph only): a click on the centre switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "Library (glyph only)",
+      "point": "centre",
+      "width": 28,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs Library (glyph only): a click on the right switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "Library (glyph only)",
+      "point": "right",
+      "width": 28,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs pinned, with name: a click on the left switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "pinned, with name",
+      "point": "left",
+      "width": 86,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs pinned, with name: a click on the gap switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "pinned, with name",
+      "point": "gap",
+      "width": 86,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs pinned, with name: a click on the centre switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "pinned, with name",
+      "point": "centre",
+      "width": 86,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs pinned, with name: a click on the right belongs to a control",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "pinned, with name",
+      "point": "right",
+      "width": 86,
+      "owners": {
+        "close": 10
+      },
+      "switched": null
+    }
+  },
+  {
+    "name": "docs pinned, glyph only (28px, narrow panel): a click on the left switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "pinned, glyph only (28px, narrow panel)",
+      "point": "left",
+      "width": 28,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs pinned, glyph only (28px, narrow panel): a click on the centre switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "pinned, glyph only (28px, narrow panel)",
+      "point": "centre",
+      "width": 28,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs pinned, glyph only (28px, narrow panel): a click on the right switches to the tab",
+    "pass": true,
+    "observed": {
+      "strip": "docs",
+      "variant": "pinned, glyph only (28px, narrow panel)",
+      "point": "right",
+      "width": 28,
+      "owners": {
+        "label": 10
+      },
+      "switched": "10/10"
+    }
+  },
+  {
+    "name": "docs: a click on a file's close closes it and brings nothing forward",
+    "pass": true,
+    "observed": {
+      "ok": 10
+    }
+  }
+]
