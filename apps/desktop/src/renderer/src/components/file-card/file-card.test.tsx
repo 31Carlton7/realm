@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { TurnDeliverables } from "@realm/contracts";
 import { DeliverableCard, SpaceLabel } from "./DeliverableCard";
 import { MadeInTurn } from "./MadeInTurn";
-import { cardKindOf, kindLabel, sizeLabel } from "./file-card-model";
+import { cardKindOf, kindLabel, shelfCols, shelfShown, sizeLabel } from "./file-card-model";
+import { resetThumbnailCache } from "../use-thumbnail";
+
+vi.mock("./file-card-model", async (real) => {
+  const model = await real<typeof import("./file-card-model")>();
+  return { ...model, shelfShown: vi.fn(model.shelfShown) };
+});
 import { fileCardFence } from "../../panes/session/rich/file-card-md";
 import { Icon } from "@realm/ui";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -139,19 +145,107 @@ describe("SpaceLabel", () => {
 describe("MadeInTurn", () => {
   const forty = [f("/w/teaser.mp4", "video", 1_700_000), f("/w/kit.pdf", "pdf"), f("/w/index.html", "html"),
     ...Array.from({ length: 37 }, (_, i) => f(`/w/a${i}.js`, "code", 100))];
+  /** The row as the ResizeObserver reports it, `px` wide. */
+  const rowWidth = (px: number) => {
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private fn: ResizeObserverCallback) {}
+      observe() { this.fn([{ contentRect: { width: px } } as ResizeObserverEntry], this as unknown as ResizeObserver); }
+      unobserve() {} disconnect() {}
+    });
+  };
+  afterEach(() => { vi.unstubAllGlobals(); });
 
-  it("shows three files and folds the rest under +N, which opens them in place", () => {
+  it("fits as many files as the column holds on one row, with +N in the last cell", () => {
+    expect(shelfCols(720)).toBe(8);
+    expect(shelfShown(8, 8)).toBe(8);
+    expect(shelfShown(8, 12)).toBe(7);
+    expect(shelfShown(8, 3)).toBe(3);
+    expect(shelfCols(300)).toBe(3);
+    expect(shelfShown(3, 12)).toBe(2);
+    expect(shelfCols(0)).toBe(8);
+  });
+
+  it("re-renders on a resize only when the column count changes", async () => {
+    let report: (px: number) => void = () => {};
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private fn: ResizeObserverCallback) {}
+      observe() { report = (px) => this.fn([{ contentRect: { width: px } } as ResizeObserverEntry], this as unknown as ResizeObserver); report(720); }
+      unobserve() {} disconnect() {}
+    });
+    const { container } = render(<MadeInTurn deliverables={turn(forty)} onOpen={() => {}} />);
+    await waitFor(() => expect(container.querySelector(".fc.missing")).not.toBeNull());
+    // `shelfShown` runs once per render of the shelf.
+    const renders = () => vi.mocked(shelfShown).mock.calls.length;
+    const settled = renders();
+    for (let px = 700; px < 732; px += 1) act(() => report(px));
+    // Thirty-two resizes inside one column count (8). React may render once more before it bails out
+    // of an unchanged state; a shelf that stored the width renders on every one.
+    expect(renders() - settled).toBeLessThanOrEqual(1);
+    act(() => report(300));
+    expect(vi.mocked(shelfShown).mock.calls.at(-1)).toEqual([3, 40]);
+  });
+
+  it("lays a turn's files on one shelf row and folds the rest under +N, which opens them in place", () => {
+    rowWidth(720);
     for (const x of forty) onDisk.add(x.path);
     const { container } = render(<MadeInTurn deliverables={turn(forty)} onOpen={() => {}} />);
-    expect(container.querySelectorAll(".made-row:not(.extra) .fc")).toHaveLength(3);
+    expect((container.querySelector(".made") as HTMLElement).style.getPropertyValue("--made-cols")).toBe("8");
+    expect(container.querySelectorAll(".made-row:not(.extra) .fc")).toHaveLength(7);
     expect(container.querySelector(".made-h .cnt")?.textContent).toBe("40 files");
-    const more = screen.getByRole("button", { name: "Show 37 more files" });
-    expect(more.textContent).toBe("+37");
+    const more = screen.getByRole("button", { name: "Show 33 more files" });
+    expect(more.textContent).toBe("+33");
     expect((container.querySelector(".made-row.extra") as HTMLElement).hidden).toBe(true);
     fireEvent.click(more);
     expect((container.querySelector(".made-row.extra") as HTMLElement).hidden).toBe(false);
-    expect(container.querySelectorAll(".made-row.extra .fc")).toHaveLength(37);
+    expect(container.querySelectorAll(".made-row.extra .fc")).toHaveLength(33);
     expect(more.textContent).toBe("Show less");
+  });
+  it("draws no +N when every file fits", () => {
+    rowWidth(720);
+    const { container } = render(<MadeInTurn deliverables={turn(forty.slice(0, 8))} onOpen={() => {}} />);
+    expect(container.querySelectorAll(".made-row .fc")).toHaveLength(8);
+    expect(container.querySelector(".fc-more")).toBeNull();
+  });
+  it("draws the shelf only under a turn: a reply's own card keeps its row", () => {
+    const { container } = render(<MadeInTurn deliverables={turn([f("/w/a.pdf", "pdf")])} onOpen={() => {}} />);
+    expect(container.querySelector(".made-row .fc")?.classList.contains("icon")).toBe(true);
+    const reply = render(<DeliverableCard path="/w/b.pdf" onOpen={() => {}} />).container;
+    expect(reply.querySelector(".fc")?.classList.contains("icon")).toBe(false);
+    expect(reply.querySelector(".fc .meta")).not.toBeNull();
+  });
+  it("shows a file with no picture as its own mark and its whole name, nothing else", () => {
+    const { container } = render(<MadeInTurn deliverables={turn([f("/w/plan.md", "document")])} onOpen={() => {}} />);
+    const item = container.querySelector(".fc.icon")!;
+    expect(item.querySelector(".sq .file-mark img")?.getAttribute("width")).toBe("48");
+    expect(item.querySelector(".nm")?.textContent).toBe("plan.md");
+    expect(item.querySelector(".meta, .fc-reveal, .end")).toBeNull();
+  });
+  it("crops a picture into the square from a thumbnail minted for it, and rings it when it is open", async () => {
+    resetThumbnailCache();
+    const thumb = vi.fn(async (_path: string, size?: string) => `data:image/png;base64,${size ?? "tile"}`);
+    (window as unknown as { realm: unknown }).realm = { files: { stat }, attachmentThumbnail: thumb };
+    onDisk.add("/w/shot.png");
+    const onOpen = vi.fn();
+    const { container } = render(<MadeInTurn deliverables={turn([f("/w/shot.png", "image"), f("/w/plan.md", "document")])} onOpen={onOpen} />);
+    await waitFor(() => expect(container.querySelector<HTMLElement>(".fc.icon[data-picture] .sq")?.style.backgroundImage).toContain("shelf"));
+    expect(thumb).toHaveBeenCalledWith("/w/shot.png", "shelf");
+    const [picture, mark] = container.querySelectorAll(".fc.icon");
+    expect(picture!.classList.contains("open")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /Open shot.png/ }));
+    expect(onOpen).toHaveBeenCalledWith("/w/shot.png");
+    expect(picture!.classList.contains("open")).toBe(true);
+    expect(mark!.classList.contains("open")).toBe(false);
+    expect(mark!.hasAttribute("data-picture")).toBe(false);
+  });
+  it("marks a video's picture with the play badge, and a still with none", async () => {
+    resetThumbnailCache();
+    (window as unknown as { realm: unknown }).realm = { files: { stat }, attachmentThumbnail: vi.fn(async () => "data:image/png;base64,AAAA") };
+    onDisk.add("/w/teaser.mp4").add("/w/shot.png");
+    const { container } = render(<MadeInTurn deliverables={turn([f("/w/teaser.mp4", "video"), f("/w/shot.png", "image")])} onOpen={() => {}} />);
+    await waitFor(() => expect(container.querySelectorAll(".fc.icon[data-picture]")).toHaveLength(2));
+    const [video, still] = container.querySelectorAll(".fc.icon");
+    expect(video!.querySelector(".sq .play svg")).not.toBeNull();
+    expect(still!.querySelector(".play")).toBeNull();
   });
   it("puts a file the reply named ahead of a larger one", () => {
     const { container } = render(<MadeInTurn deliverables={turn([f("/w/big.mp4", "video"), { ...f("/w/named.pdf", "pdf"), named: true }])} onOpen={() => {}} />);
@@ -164,7 +258,7 @@ describe("MadeInTurn", () => {
     fireEvent.click(screen.getByRole("button", { name: /Open a.pdf/ }));
     expect(onOpen).toHaveBeenCalledWith("/w/a.pdf");
   });
-  it("gives a row's card the file's menu, without the reveal button its narrow tile has no room for", async () => {
+  it("gives a shelf item the file's menu, without the reveal button it has no room for", async () => {
     onDisk.add("/w/a.pdf");
     const { container } = render(<MadeInTurn deliverables={turn([f("/w/a.pdf", "pdf")])} onOpen={() => {}} />);
     expect(container.querySelector(".fc-reveal")).toBeNull();
@@ -172,8 +266,8 @@ describe("MadeInTurn", () => {
     expect(screen.getByRole("menuitem", { name: "Reveal in Finder" })).toBeTruthy();
   });
   it("marks a card whose file has since gone", async () => {
-    render(<MadeInTurn deliverables={turn([f("/w/gone.pdf", "pdf")])} onOpen={() => {}} />);
-    await waitFor(() => expect(screen.getByText("Moved or deleted")).toBeTruthy());
+    const { container } = render(<MadeInTurn deliverables={turn([f("/w/gone.pdf", "pdf")])} onOpen={() => {}} />);
+    await waitFor(() => expect(container.querySelector(".fc.icon.missing")?.getAttribute("title")).toBe("Moved or deleted"));
   });
 });
 

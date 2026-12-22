@@ -65,5 +65,20 @@ export function madeRowOrder(files: readonly TurnDeliverable[]): TurnDeliverable
   return [...files.filter((f) => f.named), ...files.filter((f) => !f.named)];
 }
 
-/** The part of the row that is "support" in a big build: the 40-file build folds its code files. */
-export const MADE_SHOWN = 3;
+/** One cell of the turn's shelf: the 72px square with a hair of air each side, and the gap between
+ *  cells (`--sp-1-5`). Kept beside the rules in file-cards.css that draw them. */
+const SHELF_CELL_PX = 76;
+const SHELF_GAP_PX = 6;
+/** Before the row is measured: eight across, the shelf as drawn under a turn's column. */
+export const MADE_SHOWN = 8;
+
+/** How many shelf cells fit on one row `width` wide. */
+export function shelfCols(width: number): number {
+  return width > 0 ? Math.max(2, Math.floor((width + SHELF_GAP_PX) / (SHELF_CELL_PX + SHELF_GAP_PX))) : MADE_SHOWN;
+}
+
+/** How many of `count` files take a row of `cols` cells. When there are more files than cells,
+ *  `+N` takes the last one. */
+export function shelfShown(cols: number, count: number): number {
+  return count <= cols ? count : cols - 1;
+}
