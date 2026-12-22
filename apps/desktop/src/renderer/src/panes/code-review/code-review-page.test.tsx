@@ -529,6 +529,16 @@ describe("Review with…", () => {
 });
 
 describe("Ask about this pull request", () => {
+  it("draws a file attached to a question as the prompter's square, with its remove", async () => {
+    // THE MUTANT: the review's compact prompter on another shape than the session prompter's.
+    const { store } = await mount();
+    await openRequest();
+    act(() => { store.setState({ pendingAttachments: { [ASK_SLOT]: [{ path: "/x/plan.pdf", mime: "application/pdf", name: "plan.pdf", size: 1 }] } }); });
+    const square = await waitFor(() => document.querySelector<HTMLElement>(".composer-files .attach-tile")!);
+    expect(square.dataset.path).toBe("/x/plan.pdf");
+    expect(within(square).getByRole("button", { name: "Remove plan.pdf" })).toBeTruthy();
+  });
+
   it("asks main nothing about its stand-in session before a question starts one (#951)", async () => {
     // THE MUTANT: the prompter's agents row reads sub-agents and runs of the session it is handed —
     // with none yet, the prompter's slot key, which main refuses as no ULID.
