@@ -298,6 +298,9 @@ button.panel-title:hover { background: var(--fill-2); }
    stands on the canvas, whatever its kind; with no wall it paints nothing and shows the panes' sheet,
    as the session does (the owner, 12-22: the machine tab was see-through beside the Documents pane). */
 .view-panel[data-over-wall] > .panel > .panel-body { background: var(--canvas); }
+/* The same for a pane of the split that is not a session: a machine, a terminal or any other kind
+   beside the session stands on the canvas its wall is laid on (the owner, 12-22, for 3.0.11). */
+.view-main .panel[data-over-wall] > .panel-body { background: var(--canvas); }
 /* A full page over the space's wallpaper (PageWall.tsx): the wall is a canvas at z-index -1 in this
    stacking context, under the page, which is where it is a sibling and no ancestor of the page takes a
    filter, mask or opacity. isolation is not a backdrop root, so glass in the page still sees the wall. */

@@ -361,6 +361,9 @@ Rules:
   decide rather than each pane's: over a wallpaper the panel lays the canvas under every tab, and
   with none it paints nothing. Left to each kind, the machine tab was the one still showing the
   desktop beside a solid Documents pane (the owner, 12-22), and the next new kind would be another.
+  A pane of the split that is not a session follows the same rule: over a wallpaper the layout lays
+  the canvas under it, whatever its kind, and a session's pane is left to lay its own wall (the
+  owner, 12-22, for the Computers pane and "basically every other pane").
   The viewer's prompter stays solid on that ground, as the quick chat's does: nothing of the window
   shows through a field.
   `session-ground.test.ts` and `session-ground-live.mjs` hold them to it. Where the rest of this section describes

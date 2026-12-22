@@ -74,14 +74,14 @@ export type PaneHostProps = {
   onDropNewSession?: (leafId: string, edge: DropEdge) => void;
 };
 
-/** Whether the sessions stand on a wallpaper, which a session lays opaque on the canvas: the side
- *  panel's tabs then take the canvas too, whatever their kind, and the panes' sheet when there is
- *  none (main.css). */
-function useSessionsOverWall(sessionId: string | undefined): boolean {
+/** Whether the sessions stand on a wallpaper, which a session lays opaque on the canvas: every tab
+ *  of the side panel and every pane of the split that is not a session then take the canvas too,
+ *  whatever their kind, and the panes' sheet when there is none (main.css). Which picture a session
+ *  shows (shuffle's pick, the Motion switch) never decides whether it has one, so neither is read. */
+function useSessionsOverWall(): boolean {
   const pref = useApp((s) => s.background);
-  const motion = useApp((s) => s.backgroundMotion);
   const mine = useYourBackgrounds();
-  return useMemo(() => resolveBackdrop(pref, sessionId ?? "", motion, mine) !== null, [pref, sessionId, motion, mine]);
+  return useMemo(() => resolveBackdrop(pref, "", false, mine) !== null, [pref, mine]);
 }
 
 const EDGES = ["left", "right", "top", "bottom", "center"] as const;
@@ -286,7 +286,7 @@ export function PaneHost(p: PaneHostProps) {
   const owners = panel?.tabs ? new Set(panel.tabs.map((t) => tabOwner(panel, t))) : new Set<string | undefined>();
   const shared = owners.size > 1;
   const activeOwner = shared && panel && p.focusedLeafId === panel.id && panel.itemId ? tabOwner(panel, panel.itemId) : undefined;
-  const overWall = useSessionsOverWall(panel?.itemId ? tabOwner(panel, panel.itemId) : undefined);
+  const overWall = useSessionsOverWall();
   const cue = useCallback((owner: string | null) => {
     const el = host.current; if (!el) return;
     for (const n of el.querySelectorAll("[data-owner-hover]")) n.removeAttribute("data-owner-hover");
@@ -410,6 +410,7 @@ export function PaneHost(p: PaneHostProps) {
           data-first-leaf={n.id === firstLeafId || undefined} data-top-right={topRight.has(n.id) || undefined}
           data-owner-active={!n.tabs && n.itemId !== null && n.itemId === activeOwner ? true : undefined}
           data-empty={!item || undefined}
+          data-over-wall={overWall && !isPanel && item && item.kind !== "session" ? true : undefined}
           onPointerDownCapture={(e) => {
             // A tab chosen from the panel's strip shows without taking the keyboard from the prompter
             // that has it; a click into the tab itself is what moves it.
