@@ -72,13 +72,13 @@ describe("fileThumbnail", () => {
 
   it("sends a panorama out 2:1 at its cell's short side", async () => {
     const out = await mint({ width: 3000, height: 500 }, "tile");
-    expect(out.size).toEqual({ width: 192, height: 96 });
+    expect(out.size).toEqual({ width: 256, height: 128 });
     expect(out.crops).toEqual([{ x: 1000, y: 0, width: 1000, height: 500 }]);
   });
 
   it("scales a picture by its short side only when that side is past the cell", async () => {
     expect(await mint({ width: 500, height: 300 }, "card")).toEqual({ size: { width: 500, height: 300 }, crops: [], resized: false });
-    expect(await mint({ width: 500, height: 300 }, "tile")).toEqual({ size: { width: 160, height: 96 }, crops: [], resized: true });
+    expect(await mint({ width: 500, height: 300 }, "tile")).toEqual({ size: { width: 213, height: 128 }, crops: [], resized: true });
   });
 
   it("keeps a preview whole and scales it by its height", async () => {
@@ -90,8 +90,8 @@ describe("fileThumbnail", () => {
 
 describe("thumbnailSize", () => {
   it("gives each named size its own pixels and crop", () => {
-    expect(thumbnailSize("tile")).toEqual({ px: 96, crop: "centre" });
-    expect(thumbnailSize(undefined)).toEqual({ px: 96, crop: "centre" });
+    expect(thumbnailSize("tile")).toEqual({ px: 128, crop: "centre" });
+    expect(thumbnailSize(undefined)).toEqual({ px: 128, crop: "centre" });
     expect(thumbnailSize("shelf")).toEqual({ px: 144, crop: "centre" });
     expect(thumbnailSize("card")).toEqual({ px: 400, crop: "centre" });
     expect(thumbnailSize("card-top")).toEqual({ px: 400, crop: "top" });

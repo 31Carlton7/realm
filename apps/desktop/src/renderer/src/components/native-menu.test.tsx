@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { Menu, type MenuItem } from "./Menu";
-import { acceleratorFor, menuLabelText } from "./native-menu";
+import { acceleratorFor, menuLabelText, nativeMenuPoint } from "./native-menu";
 import { FileManagerMark, fileManagerRowIcon, loadFileManagerIcon, resetFileManagerIcon } from "./FileManagerMark";
 
 type Bridge = { popupMenu: ReturnType<typeof vi.fn>; closeMenu: ReturnType<typeof vi.fn> };
@@ -168,6 +168,53 @@ describe("Menu as an OS menu", () => {
     expect(bridge.popupMenu).toHaveBeenCalledTimes(2);
     expect(bridge.popupMenu.mock.calls[1]![0]).toEqual([{ id: "0", label: "Really delete?", enabled: true }]);
     expect(del).toHaveBeenCalledOnce();
+  });
+
+  it("hangs a right-aligned control's menu from the control's right edge, not its left", async () => {
+    // THE MUTANT: the point taken from the anchor's left whatever `align` says, as before.
+    const bridge = install([]);
+    const anchor = document.createElement("button");
+    document.body.appendChild(anchor);
+    anchor.getBoundingClientRect = () => ({ left: 250, bottom: 30, top: 0, right: 274, width: 24, height: 30, x: 250, y: 0, toJSON: () => ({}) });
+    render(<Menu align="right" items={[{ label: "Team settings", onSelect: () => {} }, { kind: "submenu", label: "Edit teammate", items: [{ label: "Lead", onSelect: () => {} }] }]}
+      onClose={() => {}} anchorRef={{ current: anchor }} />);
+    await waitFor(() => expect(bridge.popupMenu).toHaveBeenCalledOnce());
+    const { x, y } = bridge.popupMenu.mock.calls[0]![1] as { x: number; y: number };
+    // The widest label is "Team settings" (13 letters at 6), with the arrow column, ending at the control's 274.
+    expect({ x, y }).toEqual({ x: 274 - (42 + 13 * 6 + 31), y: 34 });
+    anchor.remove();
+  });
+
+  it.each([0.8, 1, 1.25])("hangs a right-aligned menu from the control's right edge at page zoom %s", (zoom) => {
+    // THE MUTANT: the width taken off in CSS pixels, so main's scaling by the zoom moves the OS menu's edge off the control's.
+    const rows: NativeMenuItem[] = [{ id: "0", label: "Add a teammate", icon: "data:image/png;base64,AA" }, { label: "Edit teammate", submenu: [{ id: "1.0", label: "Lead" }] }];
+    const anchor = { left: 250, right: 274, bottom: 30 };
+    const { x } = nativeMenuPoint(anchor, "right", rows, zoom);
+    // The point is rounded to a whole pixel, which is at most half a pixel of zoom off. 42 chrome, 14 letters at 6, the icon column and the arrow column: what NSMenu.size gives these rows.
+    const drawn = 42 + 14 * 6 + 22 + 31;
+    expect(Math.abs(x * zoom + drawn - anchor.right * zoom)).toBeLessThanOrEqual(zoom / 2 + 1e-9);
+  });
+
+  it("asks main for the point in the page's own zoom", async () => {
+    // THE MUTANT: Menu passing a zoom of 1 whatever the window is at.
+    const bridge = Object.assign(install([]), { zoomFactor: () => 0.8 });
+    const anchor = document.createElement("button");
+    document.body.appendChild(anchor);
+    anchor.getBoundingClientRect = () => ({ left: 250, bottom: 30, top: 0, right: 274, width: 24, height: 30, x: 250, y: 0, toJSON: () => ({}) });
+    render(<Menu align="right" items={[{ label: "Team settings", onSelect: () => {} }]} onClose={() => {}} anchorRef={{ current: anchor }} />);
+    await waitFor(() => expect(bridge.popupMenu).toHaveBeenCalledOnce());
+    expect((bridge.popupMenu.mock.calls[0]![1] as { x: number }).x).toBe(Math.round(274 - (42 + 13 * 6) / 0.8));
+    anchor.remove();
+  });
+
+  it("counts the shortcut column of a right-aligned menu's widest row", () => {
+    // THE MUTANT: the label alone, so a menu of shortcuts runs out past its control's right edge.
+    const anchor = { left: 250, right: 400, bottom: 30 };
+    const plain = nativeMenuPoint(anchor, "right", [{ id: "0", label: "Split right" }], 1);
+    const withKeys = nativeMenuPoint(anchor, "right", [{ id: "0", label: "Split right", accelerator: "Command+Shift+\\" }], 1);
+    expect(plain.x - withKeys.x).toBe(20 + 12 * 3);
+    const named = nativeMenuPoint(anchor, "right", [{ id: "0", label: "Quick Look", accelerator: "Space" }], 1);
+    expect(nativeMenuPoint(anchor, "right", [{ id: "0", label: "Quick Look" }], 1).x - named.x).toBe(20 + 12 * 3);
   });
 
   it("anchors under its control, and takes the OS menu down if its owner goes first", async () => {

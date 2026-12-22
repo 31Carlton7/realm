@@ -327,6 +327,18 @@ describe("pinned teammates", () => {
     expect(cto.querySelector("[data-tip-text]")!.textContent).toBe("cto");
   });
 
+  it("still lists a pinned teammate under Edit teammate in the Team header's menu", async () => {
+    // THE MUTANT: Edit teammate built from the unpinned list, so pinning a teammate hides it from editing.
+    const { store } = await mount(pinnedTeam());
+    await waitFor(() => expect(titles()).toEqual(["Strat", "research"]));
+    fireEvent.click(within(teamList()).getByRole("button", { name: "Team options" }));
+    fireEvent.click(within(await screen.findByRole("menu", { name: "Team" })).getByRole("menuitem", { name: "Edit teammate" }));
+    const sub = within(await screen.findByRole("menu", { name: "Edit teammate" }));
+    expect(sub.getAllByRole("menuitem").map((r) => r.textContent)).toEqual(["Lead", "cto", "research"]);
+    fireEvent.click(sub.getByRole("menuitem", { name: "cto" }));
+    expect(store.getState().sheet).toEqual({ kind: "teammate", spaceId: "s1", id: "cto" });
+  });
+
   it("pins and unpins from a teammate's own menu", async () => {
     const { api } = await mount();
     fireEvent.contextMenu(await screen.findByRole("button", { name: /^cto — working/ }), { clientX: 40, clientY: 200 });

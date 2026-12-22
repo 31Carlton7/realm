@@ -1,6 +1,8 @@
-import { lstat, readdir, stat } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { lstat, readdir, realpath, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
-import { directoriesNamedIn, expandHome, isPlayablePath, type SessionEvent } from "@realm/contracts";
+import { directoriesNamedIn, expandHome, filesNamedIn, isPlayablePath, type SessionEvent } from "@realm/contracts";
 import { HIDDEN_DIRS } from "../documents/paths";
 
 /**
@@ -30,19 +32,101 @@ export const MTIME_SLACK_MS = 2_000;
 /** Folders a fetch or a build fills, on top of the file picker's own list. */
 export const TURN_OUTPUT_SKIP_DIRS: ReadonlySet<string> = new Set([...HIDDEN_DIRS, "Pods", "DerivedData", "build"]);
 
-export type SweepRoot = { path: string; depth: number };
+/** `own` marks the session's cwd and space folder, as against a folder the turn only named. */
+export type SweepRoot = { path: string; depth: number; own?: boolean };
 
-/** True for a folder the sweep must never walk: the disk, the home, the home's Library, and anything
- *  with fewer than two segments (`/tmp`, `/Users`). Checked on the resolved path. */
+/** The Data volume's own name for every path on it. `realpath` keeps it as given, so a folder named
+ *  through it would never match the same folder named the short way. */
+const DATA_VOLUME = "/System/Volumes/Data";
+
+/** `path` without the Data volume's prefix: `/System/Volumes/Data/private/tmp` is `/private/tmp`. */
+function canonicalPath(path: string): string {
+  if (path === DATA_VOLUME) return sep;
+  return path.startsWith(DATA_VOLUME + sep) ? path.slice(DATA_VOLUME.length) : path;
+}
+
+const realSync = (path: string) => { try { return canonicalPath(realpathSync(path)); } catch { return resolve(path); } };
+let systemTemp: string | undefined;
+/** Folders every process on the Mac writes into, none of them any one session's. */
+function sharedFolders(home: string): string[] {
+  systemTemp ??= realSync(tmpdir());
+  const h = realSync(home);
+  return [h, join(h, "Library"), DATA_VOLUME, "/private/tmp", "/private/var/tmp", "/var/tmp", "/private/var/folders", systemTemp];
+}
+
+const within = (path: string, dir: string) => path === dir || path.startsWith(dir === sep ? sep : dir + sep);
+
+/** True for a folder the sweep must never walk: the disk, the home and its Library, the shared temp
+ *  folders, and every folder above one of them (`/private`, `/System/Volumes`). Checked on the resolved
+ *  path. A folder INSIDE a temp folder is the turn's own business and may be walked. */
 export function isRefusedRoot(path: string, home: string): boolean {
-  const segments = path.split(sep).filter(Boolean);
-  if (segments.length < 2) return true;
-  const h = resolve(home);
-  return path === h || path === join(h, "Library");
+  if (path.split(sep).filter(Boolean).length < 2) return true;
+  return sharedFolders(home).some((shared) => within(shared, path));
+}
+
+/** `path` with `~` expanded and taken against `cwd`; null when it is relative and there is no cwd. */
+function absolute(path: string, cwd: string | null, home: string): string | null {
+  const expanded = expandHome(path, home);
+  if (isAbsolute(expanded)) return resolve(expanded);
+  return cwd ? resolve(cwd, expanded) : null;
+}
+
+/** Every folder a turn's events name, deduped: `input` from its tool inputs and replies, `output` from
+ *  what its tools printed (a `mktemp -d` shows its folder only there). Relative ones are taken against `cwd`. */
+function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): { input: Set<string>; output: Set<string> } {
+  const input = new Set<string>();
+  const output = new Set<string>();
+  for (const e of events) {
+    const text = e.type === "tool_call" ? JSON.stringify(e.payload.input ?? null)
+      : e.type === "assistant_text" ? e.payload.text
+        : e.type === "tool_result" ? (typeof e.payload.content === "string" ? e.payload.content : JSON.stringify(e.payload.content ?? null))
+          : null;
+    if (!text) continue;
+    const into = e.type === "tool_result" ? output : input;
+    for (const dir of directoriesNamedIn(text)) {
+      const path = absolute(dir, cwd, home);
+      if (path) into.add(path);
+    }
+  }
+  return { input, output };
+}
+
+/** `path` resolved through symlinks (`/tmp` is `/private/tmp`) and off the Data volume's name; as
+ *  given when it does not exist. */
+export async function canonicalRealPath(path: string): Promise<string> {
+  return canonicalPath(await realpath(path).catch(() => resolve(path)));
+}
+
+/** How many `realpath` calls run at once when resolving many paths. */
+const REALPATH_CONCURRENCY = 16;
+
+/** `canonicalRealPath` of each path, keyed by the path as given. */
+async function canonicalRealPaths(paths: Iterable<string>): Promise<Map<string, string>> {
+  const todo = [...new Set(paths)];
+  const out = new Map<string, string>();
+  const worker = async () => {
+    for (let path = todo.pop(); path !== undefined; path = todo.pop()) out.set(path, await canonicalRealPath(path));
+  };
+  await Promise.all(Array.from({ length: Math.min(REALPATH_CONCURRENCY, todo.length) }, worker));
+  return out;
+}
+
+/** Every file a turn's own tool inputs name (`screencapture -x /tmp/x/1.png`), resolved. */
+export async function filesNamedBy(events: readonly SessionEvent[], { cwd, home }: { cwd: string | null; home: string }): Promise<Set<string>> {
+  const named: string[] = [];
+  for (const e of events) {
+    if (e.type !== "tool_call") continue;
+    for (const file of filesNamedIn(JSON.stringify(e.payload.input ?? null))) {
+      const path = absolute(file, cwd, home);
+      if (path) named.push(path);
+    }
+  }
+  return new Set((await canonicalRealPaths(named)).values());
 }
 
 /**
- * The folders a turn could have left files in, resolved, refused where they must be, and existing.
+ * The folders the turn could have left files in: its cwd and its space's folder (`own`), then every
+ * directory its tool calls and replies named. Resolved, refused where they must be, and existing.
  *
  * `events` are the turn's own: every `tool_call`'s input (as JSON, which covers a Bash `command`, a
  * `cd X`, a `D=~/x` and a `cwd` field alike) and every `assistant_text` is read for directories. A
@@ -52,28 +136,70 @@ export function isRefusedRoot(path: string, home: string): boolean {
 export async function turnSearchRoots(
   { cwd, spaceFolder, events, home }: { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[]; home: string },
 ): Promise<SweepRoot[]> {
-  const wanted = new Map<string, number>();
-  const add = (raw: string, depth: number, base: string | null) => {
-    const expanded = expandHome(raw, home);
-    if (!isAbsolute(expanded) && !base) return;
-    const path = isAbsolute(expanded) ? resolve(expanded) : resolve(base!, expanded);
-    wanted.set(path, Math.max(wanted.get(path) ?? 0, depth));
+  const wanted = new Map<string, SweepRoot>();
+  const add = async (raw: string, depth: number, own: boolean) => {
+    const path = await canonicalRealPath(raw);
+    const seen = wanted.get(path);
+    wanted.set(path, { path, depth: Math.max(seen?.depth ?? 0, depth), own: own || (seen?.own ?? false) });
   };
-  if (cwd) add(cwd, OWN_ROOT_DEPTH, null);
-  if (spaceFolder) add(spaceFolder, OWN_ROOT_DEPTH, null);
-  for (const e of events) {
-    const text = e.type === "tool_call" ? JSON.stringify(e.payload.input ?? null)
-      : e.type === "assistant_text" ? e.payload.text : null;
-    if (!text) continue;
-    for (const dir of directoriesNamedIn(text)) add(dir, NAMED_ROOT_DEPTH, cwd);
-  }
+  for (const folder of [cwd, spaceFolder]) if (folder) await add(expandHome(folder, home), OWN_ROOT_DEPTH, true);
+  for (const dir of foldersNamed(events, cwd, home).input) await add(dir, NAMED_ROOT_DEPTH, false);
   const out: SweepRoot[] = [];
-  for (const [path, depth] of [...wanted].sort(([a], [b]) => a.length - b.length)) {
-    if (isRefusedRoot(path, home)) continue;
-    const s = await stat(path).catch(() => null);
-    if (s?.isDirectory()) out.push({ path, depth });
+  for (const root of [...wanted.values()].sort((a, b) => a.path.length - b.path.length)) {
+    if (isRefusedRoot(root.path, home)) continue;
+    const s = await stat(root.path).catch(() => null);
+    if (s?.isDirectory()) out.push(root);
   }
   return out;
+}
+
+export type OtherTurn = { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[] };
+
+/** What other sessions' turns could have written to: `named` holds their cwd, their space's folder and
+ *  every folder their tool inputs and replies named; `printed` the folders only their tools' output showed. */
+export type Reach = { named: string[]; printed: string[] };
+
+/** The `Reach` of every turn in `turns`. Each folder is resolved once however many turns name it. The
+ *  disk and the home themselves say nothing about whose a file is. */
+export async function otherTurnsReach(turns: readonly OtherTurn[], home: string): Promise<Reach> {
+  const named = new Set<string>();
+  const printed = new Set<string>();
+  for (const turn of turns) {
+    for (const own of [turn.cwd, turn.spaceFolder]) if (own) named.add(resolve(expandHome(own, home)));
+    const { input, output } = foldersNamed(turn.events, turn.cwd, home);
+    for (const dir of input) named.add(dir);
+    for (const dir of output) printed.add(dir);
+  }
+  const real = await canonicalRealPaths([...named, ...printed]);
+  const h = realSync(home);
+  const resolved = (dirs: Set<string>) => [...new Set([...dirs].map((dir) => real.get(dir)!))].filter((path) => !within(h, path));
+  return { named: resolved(named), printed: resolved(printed) };
+}
+
+/**
+ * Media the sweep found that this turn may call its own. A file under the turn's own cwd or space
+ * folder is kept, and so is one the turn's own tool input named (`namedFiles`). One it reached only
+ * through a folder it NAMED is kept only when no other session's turn alongside it (`reach`, asked for
+ * only then) named a folder holding it as closely: a turn that named the screenshots' own folder made
+ * them, not one that listed a parent. A tie is dropped, since two sessions in one folder cannot tell
+ * their renders apart and a missing card is better than another space's pictures. A folder another
+ * turn only printed (an `ls` or `find` of it) takes the file only when it is closer than this turn's.
+ */
+export async function keepOwnMedia(
+  files: readonly MadeFile[], roots: readonly SweepRoot[], namedFiles: ReadonlySet<string>, reach: () => Promise<Reach>,
+): Promise<MadeFile[]> {
+  const closest = (path: string, dirs: readonly string[]) =>
+    Math.max(-1, ...dirs.filter((dir) => within(path, dir)).map((dir) => dir.length));
+  const own = roots.filter((r) => r.own).map((r) => r.path);
+  const unsure = files.filter((f) => closest(f.path, own) < 0 && !namedFiles.has(f.path));
+  if (unsure.length === 0) return [...files];
+  const named = roots.filter((r) => !r.own).map((r) => r.path);
+  const theirs = await reach();
+  const lost = new Set(unsure.filter((f) => {
+    const mine = closest(f.path, named);
+    return mine <= closest(f.path, theirs.named) || mine < closest(f.path, theirs.printed);
+  }).map((f) => f.path));
+  return files.filter((f) => !lost.has(f.path));
 }
 
 export type MadeFile = { path: string; size: number };
