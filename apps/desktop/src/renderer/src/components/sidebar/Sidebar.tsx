@@ -6,6 +6,7 @@ import { teammateOfHome } from "../../state/teammates-slice";
 import { usePageNavHost } from "../page-nav";
 import { useDissolve } from "../ScrollFades";
 import { NeedsYou } from "./NeedsYou";
+import { Running } from "./Running";
 import { PinnedList, PinnedTeammate } from "./PinnedList";
 import { RecentList } from "./RecentList";
 import { SidebarHeader } from "./SidebarHeader";
@@ -62,6 +63,7 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
           <div className="sb-title"><SpaceTitle /></div>
           <div className="space-body" ref={scroller}>
             <NeedsYou />
+            <Running />
             <Pinned onChanged={refresh} />
             {lens === "recent"
               ? <><SidebarLens /><RecentList rows={rows} onChanged={refresh} /></>
