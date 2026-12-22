@@ -707,7 +707,6 @@ describe("the documents home's folders, opened in place", () => {
   it("opens a file from a folder as a tab of the pane", async () => {
     // THE MUTANT: the folder's rows drawn with no way to open them.
     const { api } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], files: { "reports/q3.md": "# Q3" } });
-    // The space's folders are listed on the Library side of the switch.
     await showSide("Library");
     fireEvent.click(await screen.findByRole("button", { name: "reports" }));
     await namesIn("Files");
@@ -718,7 +717,6 @@ describe("the documents home's folders, opened in place", () => {
   it("makes a new folder inside the folder on screen", async () => {
     // THE MUTANT: the folder made at the top of the checkout, whatever folder is open.
     const { api } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)] });
-    // The space's folders are listed on the Library side of the switch.
     await showSide("Library");
     fireEvent.click(await screen.findByRole("button", { name: "reports" }));
     await namesIn("Files");
@@ -741,7 +739,6 @@ describe("the documents home's folders, opened in place", () => {
     // THE MUTANT: a folder folded to the home's eight rows, which left nothing in it to scroll.
     const many = Array.from({ length: 20 }, (_, i) => file(`reports/r${String(i).padStart(2, "0")}.md`));
     await mount({ entries: { "": [dir("reports")], reports: many }, artifacts: [art("a1", "lead", "plan.md", 100)] });
-    // The space's folders are listed on the Library side of the switch.
     await showSide("Library");
     fireEvent.click(await screen.findByRole("button", { name: "reports" }));
     expect(await namesIn("Files")).toHaveLength(20);
@@ -750,7 +747,6 @@ describe("the documents home's folders, opened in place", () => {
 
   it("says a folder is empty rather than showing nothing", async () => {
     await mount({ entries: { "": [dir("empty")] }, artifacts: [art("a1", "lead", "plan.md", 100)] });
-    // The space's folders are listed on the Library side of the switch.
     await showSide("Library");
     fireEvent.click(await screen.findByRole("button", { name: "empty" }));
     expect(await screen.findByText("This folder is empty.")).toBeTruthy();
