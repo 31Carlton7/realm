@@ -198,6 +198,55 @@ describe("removing a square", () => {
     await act(async () => { finish(); });
   });
 
+  /* The square's exit and the row's fold held apart, each settled by hand: `done` plays it out,
+     `cancel` stops it the way a browser does, with `finished` rejecting. */
+  function holdApart() {
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => { run(0); return 0; });
+    const held = () => {
+      let done = () => {};
+      let cancel = () => {};
+      const finished = new Promise<void>((res, rej) => { done = res; cancel = () => rej(new DOMException("cancelled", "AbortError")); });
+      return { finished, done: () => done(), cancel: () => cancel() };
+    };
+    const square = held();
+    const fold = held();
+    Element.prototype.getAnimations = function (this: Element) {
+      return [{ finished: (this.classList.contains("composer-files") ? fold : square).finished } as unknown as Animation];
+    };
+    return { square, fold };
+  }
+  const settle = () => act(async () => { await new Promise((res) => setTimeout(res, 1)); });
+
+  it("opens a folding row again from where it had folded to when a file arrives, while the last square finishes leaving", async () => {
+    // THE MUTANTS: the stopped fold ending the square's exit with it, and the row snapping open in one frame.
+    const { square, fold } = holdApart();
+    travel(1);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const h = this.classList.contains("composer-files") ? (this.hasAttribute("data-folding") ? 30 : 78) : 0;
+      return { width: 0, height: h, left: 0, top: 0, right: 0, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const animate = vi.fn();
+    Element.prototype.animate = animate;
+    try {
+      const { store } = await mount([shot(1)]);
+      fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+      await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
+      act(() => store.setState({ pendingAttachments: { se1: [shot(2)] } }));
+      fold.cancel();
+      await settle();
+      const row = document.querySelector(".composer-files")!;
+      expect(row.querySelector(".attach-tile[data-path='/x/shot-1.png']")!.closest("[data-leaving]")).not.toBeNull();
+      const opened = animate.mock.calls.filter((_, i) => animate.mock.contexts[i] === row);
+      expect(opened).toHaveLength(1);
+      expect((opened[0]![0] as Keyframe[]).map((k) => k.height)).toEqual(["30px", "78px"]);
+      square.done();
+      await waitFor(() => expect(document.querySelector(".attach-tile[data-path='/x/shot-1.png']")).toBeNull());
+      expect(document.querySelector(".attach-tile[data-path='/x/shot-2.png']")).not.toBeNull();
+    } finally {
+      delete (Element.prototype as Partial<Element>).animate;
+    }
+  });
+
   it("under Reduce motion the last square only fades, and the row goes when it has", async () => {
     holdExits();
     travel(0);

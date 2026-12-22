@@ -249,8 +249,10 @@ function AttachmentRow({ kind, attachments, onRemove }: {
       list.style.setProperty("--fold-from", `${list.getBoundingClientRect().height}px`);
       list.setAttribute("data-folding", "");
     }
+    /* Each animation is waited for on its own: a fold stopped by a file attached again is cancelled,
+       and that must not end the square's exit with it. */
     requestAnimationFrame(() => {
-      void Promise.all([...tile.getAnimations(), ...list.getAnimations()].map((a) => a.finished)).catch(() => {}).finally(gone);
+      void Promise.all([...tile.getAnimations(), ...list.getAnimations()].map((a) => a.finished.catch(() => {}))).finally(gone);
     });
   };
 
@@ -258,9 +260,19 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   for (const l of leaving) {
     if (!attachments.some((a) => a.path === l.file.path)) drawn.splice(Math.min(l.at, drawn.length), 0, { file: l.file, index: l.at, gone: true });
   }
-  /* A file attached again while the row folds away stops the fold; a row that has folded away opens
-     closed, with only the files new to the window arriving. */
-  useLayoutEffect(() => { if (attachments.length > 0) row.current?.removeAttribute("data-folding"); }, [attachments]);
+  /* A file attached while the row folds away stops the fold, and the row opens again from the height
+     it had reached, on the arriving square's rung, while the leaving square finishes its exit. A row
+     that has folded away opens closed, with only the files new to the window arriving. */
+  useLayoutEffect(() => {
+    const list = row.current;
+    if (!list || attachments.length === 0 || !list.hasAttribute("data-folding")) return;
+    const style = getComputedStyle(list);
+    const from = { height: `${list.getBoundingClientRect().height}px`, paddingTop: style.paddingTop };
+    list.removeAttribute("data-folding");
+    const to = { height: `${list.getBoundingClientRect().height}px`, paddingTop: style.paddingTop };
+    if (typeof list.animate !== "function") return;
+    list.animate([from, to], { duration: parseFloat(style.getPropertyValue("--dur-enter")), easing: style.getPropertyValue("--spring-smooth") });
+  }, [attachments]);
   useEffect(() => { if (drawn.length === 0) { setExpanded(false); arriving.clear(); } }, [drawn.length, arriving]);
   if (drawn.length === 0) return null;
 
