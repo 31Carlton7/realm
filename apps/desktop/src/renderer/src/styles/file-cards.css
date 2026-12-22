@@ -87,6 +87,7 @@
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-weight: var(--t-weight-medium);
 }
 .fc.icon.opens:not(.open):is(:hover, .hover) { background: var(--hover); }
+.fc.icon.open { background: var(--accent-tint); }
 .fc.icon.open[data-picture] { background: none; }
 .fc.icon.open[data-picture]:is(:hover, .hover) { background: var(--hover); }
 .fc.icon.open[data-picture] .sq { box-shadow: var(--shadow-picture-edge), var(--shelf-open-ring); }
