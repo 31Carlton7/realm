@@ -174,7 +174,7 @@ try {
       const pic = [...ms[2].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('hero-dusk.png'));
       return { markBg: getComputedStyle(mark).backgroundColor, markInk: getComputedStyle(mark.querySelector('.nm')).color,
         picRing: getComputedStyle(pic.querySelector('.sq')).boxShadow, picPictured: pic.hasAttribute('data-picture') }; })()`);
-    row("the open mark takes the wash and the open picture the ring", open.markBg !== "rgba(0, 0, 0, 0)" && open.picPictured && open.picRing.split("),").length >= 3, open);
+    row("the open mark takes the wash and the open picture the ring", open.markBg !== "rgba(0, 0, 0, 0)" && open.picPictured && open.picRing.split(/,\s*(?=[a-z]+\()/).length === 3, open);
   }
 
   const shoot = async (label) => {
