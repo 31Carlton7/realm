@@ -53,6 +53,8 @@ marked.use({
     level: "inline",
     start: (src: string) => src.indexOf(SESSION_LINK_PREFIX),
     tokenizer(src: string) {
+      // Inside a link's own label marked's autolinker stays out, and so does this.
+      if (this.lexer.state.inLink) return undefined;
       const raw = /^realm:\/\/session\/[0-9A-Za-z]+/.exec(src)?.[0];
       if (!raw || !sessionIdFromLink(raw)) return undefined;
       return { type: "link", raw, href: raw, title: null, text: "Session", tokens: [{ type: "text", raw: "Session", text: "Session" }] };
