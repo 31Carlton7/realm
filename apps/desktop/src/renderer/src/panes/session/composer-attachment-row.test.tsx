@@ -1,0 +1,163 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StoreContext, createAppStore, type PickedAttachment } from "../../state/store";
+import { fakeApi, item, session } from "../../state/store.test-fakes";
+import { resetThumbnailCache } from "../../components/use-thumbnail";
+import { SessionPane } from "./SessionPane";
+import { reduceAll } from "./transcript-model";
+
+/**
+ * The prompter's one row of squares. jsdom lays nothing out, so the row is given a width and every
+ * square the size the stylesheet gives it: a 300px row holds three 64px squares and "+N".
+ */
+const ROW = 300;
+const SQUARE = 64;
+
+function layOut() {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains("composer-files") ? ROW : 0;
+  });
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const width = this.parentElement?.classList.contains("composer-files") ? SQUARE : 0;
+    return { width, height: width, left: 0, top: 0, right: width, bottom: width, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+  });
+}
+
+async function mount(files: PickedAttachment[]) {
+  resetThumbnailCache();
+  const thumbnail = vi.fn(async () => null);
+  vi.stubGlobal("realm", { attachmentThumbnail: thumbnail });
+  const it0 = item("i9", "s1", { kind: "session", refId: "se1", title: "s" });
+  const api = fakeApi({ sessions: [session("se1", "s1", { status: "idle", agentKind: "claude" })], items: { s1: [it0] } });
+  const store = createAppStore(api);
+  await store.getState().boot();
+  store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } }, pendingAttachments: { se1: files } });
+  render(<StoreContext.Provider value={store}><SessionPane item={it0} visible /></StoreContext.Provider>);
+  await act(async () => { await new Promise((res) => setTimeout(res, 1)); });
+  return { thumbnail, store, api };
+}
+
+const shot = (n: number): PickedAttachment => ({ path: `/x/shot-${n}.png`, mime: "image/png", name: `shot-${n}.png`, size: 1 });
+const asked = (thumbnail: ReturnType<typeof vi.fn>) => thumbnail.mock.calls.map((c) => c[0] as string).sort();
+const shownSquares = () => Array.from(document.querySelectorAll(".composer-files > .composer-attach-item:not([data-overflow]) .attach-tile"));
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe("the prompter's row of squares", () => {
+  it("keeps to one row that ends in +N, and asks for no picture of a file behind it", async () => {
+    layOut();
+    const { thumbnail } = await mount(Array.from({ length: 9 }, (_, i) => shot(i + 1)));
+    const more = await screen.findByRole("button", { name: "Show 6 more attachments" });
+    expect(more.textContent).toBe("+6");
+    expect(shownSquares()).toHaveLength(3);
+    await waitFor(() => expect(asked(thumbnail)).toEqual(["/x/shot-1.png", "/x/shot-2.png", "/x/shot-3.png"]));
+  });
+
+  it("+N opens the rest in place, where Show less folds them again", async () => {
+    layOut();
+    const { thumbnail } = await mount(Array.from({ length: 9 }, (_, i) => shot(i + 1)));
+    fireEvent.click(await screen.findByRole("button", { name: "Show 6 more attachments" }));
+    expect(document.querySelector(".composer-files")!.hasAttribute("data-expanded")).toBe(true);
+    expect(shownSquares()).toHaveLength(9);
+    await waitFor(() => expect(asked(thumbnail)).toHaveLength(9));
+    const less = screen.getByRole("button", { name: "Show fewer attachments" });
+    expect(less.textContent).toBe("Show less");
+    fireEvent.click(less);
+    expect(shownSquares()).toHaveLength(3);
+  });
+
+  it("draws no +N when every square fits", async () => {
+    layOut();
+    await mount([shot(1), shot(2)]);
+    await waitFor(() => expect(shownSquares()).toHaveLength(2));
+    expect(document.querySelector(".attachment-disclosure")!.hasAttribute("data-overflow")).toBe(true);
+  });
+
+  it("removes a square from the keyboard: Tab reaches its remove button", async () => {
+    const { store } = await mount([shot(1)]);
+    const remove = screen.getByRole("button", { name: "Remove shot-1.png" });
+    remove.focus();
+    expect(document.activeElement).toBe(remove);
+    fireEvent.click(remove);
+    await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
+  });
+
+  it("forgets a removed square that had no exit to play, so the same file attached again shows", async () => {
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => { run(0); return 0; });
+    Element.prototype.getAnimations = () => [];
+    try {
+      const { store } = await mount([shot(1), shot(2)]);
+      fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+      await waitFor(() => expect(store.getState().pendingAttachments.se1).toEqual([shot(2)]));
+      act(() => store.setState({ pendingAttachments: { se1: [shot(2), shot(1)] } }));
+      const again = await screen.findByRole("button", { name: "Remove shot-1.png" });
+      expect(again.closest(".composer-attach-item")!.hasAttribute("data-leaving")).toBe(false);
+    } finally {
+      delete (Element.prototype as Partial<Element>).getAnimations;
+    }
+  });
+
+  it("draws a square it has drawn before where it is when the row comes back, with no arrival", async () => {
+    const back = { path: "/x/back.png", mime: "image/png", name: "back.png", size: 1 };
+    const { store } = await mount([back]);
+    const item = () => document.querySelector(".attach-tile[data-path='/x/back.png']")!.closest(".composer-attach-item")!;
+    expect(item().hasAttribute("data-enter")).toBe(true);
+    act(() => store.setState({ pendingAttachments: { se1: [] } }));
+    expect(document.querySelector(".composer-files")).toBeNull();
+    act(() => store.setState({ pendingAttachments: { se1: [back] } }));
+    expect(item().hasAttribute("data-enter")).toBe(false);
+  });
+});
+
+describe("removing a square", () => {
+  /* jsdom plays no animations, so the exit is one held by hand: every tile reports a running
+     animation whose `finished` waits for `finish()`. */
+  let finish = () => {};
+  function holdExits() {
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => { run(0); return 0; });
+    const finished = new Promise<void>((res) => { finish = res; });
+    Element.prototype.getAnimations = () => [{ finished } as unknown as Animation];
+  }
+  afterEach(() => { delete (Element.prototype as Partial<Element>).getAnimations; });
+
+  it("takes the file out of the draft at once, so a Send during the exit does not carry it", async () => {
+    holdExits();
+    const { api } = await mount([shot(1)]);
+    fireEvent.change(screen.getByRole("textbox", { name: /message/i }), { target: { value: "look" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: /message/i }), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]!.attachments ?? []).toHaveLength(0);
+    finish();
+  });
+
+  it("keeps the square in its place, leaving and out of reach, until its exit has played", async () => {
+    layOut();
+    holdExits();
+    const { store } = await mount(Array.from({ length: 9 }, (_, i) => shot(i + 1)));
+    await screen.findByRole("button", { name: "Show 6 more attachments" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    expect(store.getState().pendingAttachments.se1).not.toContainEqual(shot(1));
+    const leaving = document.querySelector(".attach-tile[data-path='/x/shot-1.png']")!.closest(".composer-attach-item")!;
+    expect(leaving.hasAttribute("data-leaving")).toBe(true);
+    expect(leaving.hasAttribute("inert")).toBe(true);
+    expect(leaving).toBe(document.querySelector(".composer-files")!.firstElementChild);
+    // It is not one of the files any more, so "+N" counts without it.
+    await screen.findByRole("button", { name: "Show 5 more attachments" });
+    await act(async () => { finish(); });
+    await waitFor(() => expect(document.querySelector(".attach-tile[data-path='/x/shot-1.png']")).toBeNull());
+  });
+
+  it("does not let a leaving square push the last file behind +N", async () => {
+    layOut();
+    holdExits();
+    await mount(Array.from({ length: 5 }, (_, i) => shot(i + 1)));
+    await screen.findByRole("button", { name: "Show 2 more attachments" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    // Four 64px squares fit the 300px row, so there is no +N while shot-1 plays its exit.
+    await waitFor(() => expect(document.querySelector(".attachment-disclosure")!.hasAttribute("data-overflow")).toBe(true));
+    expect(shownSquares().filter((t) => !t.closest("[data-leaving]"))).toHaveLength(4);
+    await act(async () => { finish(); });
+  });
+});

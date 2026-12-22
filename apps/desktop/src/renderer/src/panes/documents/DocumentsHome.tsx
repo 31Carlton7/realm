@@ -183,8 +183,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     const gen = ++generation.current;
     // Asked only about the files listed: a browse of the whole Library holds the server for seconds on a big one (#1214).
     const factsOf = async (listed: readonly LibraryEntry[]): Promise<Map<string, FileFacts>> => {
-      if (!profileId) return new Map();
-      if (visit.current?.profileId !== profileId) visit.current = { profileId, opened: openLibrary(profileId) };
+      if (!profileId || visit.current?.profileId !== profileId) return new Map();
       try {
         const { seenSince } = await visit.current.opened;
         const paths = [...new Set(listed.map((e) => e.path))];
@@ -200,20 +199,27 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
         return await foldersWithCounts(listDocumentEntries, documentsId, top.filter((e) => e.isDir && (!q || matchRun(e.name, q))));
       } catch { return []; }
     };
-    asking.current.ask = () => Promise.all([
-      sessionId ? libraryArtifacts({ sessionId, perFile: true, query: q, limit: SESSION_LIMIT }) : null,
-      listMeetingNotes(spaceId).catch(() => null),
-      libraryArtifacts({ profileId, perFile: true, query: q, limit: LIBRARY_LIMIT }),
-      q && root ? searchProjectFiles(q, root).catch(() => null) : null,
-      foldersOf(),
-    ]).then(async ([session, meetings, library, checkout, folders]) => {
-      const facts = await factsOf([...session?.entries ?? [], ...library.entries]);
-      if (generation.current !== gen) return;
-      setLists({
-        forQuery: q, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders,
-        sessionTotal: session?.total ?? 0, libraryTotal: library.total,
-      });
-    }).catch(() => { /* the lists keep what they last showed; the next beat asks again */ });
+    asking.current.ask = () => {
+      // Opened beside the lists, so once they are back they wait on the browse alone, not on the visit too.
+      if (profileId && visit.current?.profileId !== profileId) {
+        visit.current = { profileId, opened: openLibrary(profileId) };
+        visit.current.opened.catch(() => { /* factsOf answers no facts for a visit that failed */ });
+      }
+      return Promise.all([
+        sessionId ? libraryArtifacts({ sessionId, perFile: true, query: q, limit: SESSION_LIMIT }) : null,
+        listMeetingNotes(spaceId).catch(() => null),
+        libraryArtifacts({ profileId, perFile: true, query: q, limit: LIBRARY_LIMIT }),
+        q && root ? searchProjectFiles(q, root).catch(() => null) : null,
+        foldersOf(),
+      ]).then(async ([session, meetings, library, checkout, folders]) => {
+        const facts = await factsOf([...session?.entries ?? [], ...library.entries]);
+        if (generation.current !== gen) return;
+        setLists({
+          forQuery: q, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders,
+          sessionTotal: session?.total ?? 0, libraryTotal: library.total,
+        });
+      }).catch(() => { /* the lists keep what they last showed; the next beat asks again */ });
+    };
     // Rested, so a word typed or a burst of tool calls in one turn is one round of asking, and never two at once.
     const t = setTimeout(() => askOnce(asking.current), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);

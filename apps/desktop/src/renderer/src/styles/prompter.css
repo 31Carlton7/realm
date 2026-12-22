@@ -314,22 +314,21 @@
   font: inherit; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); caret-color: var(--caret);
   background: transparent; border: 0; border-radius: 0; box-shadow: none; outline: none; }
 
-/* Row 1 — pending attachments (Ara refresh §3: the context chips left this row for the control row;
-   attachments stay ABOVE the textarea inside the card), wrapping, because a chip row that clips is a
-   chip row that hides a file the user thinks is going. */
-/* The row of what is going with the message. It has real bottom padding now: the chips sat directly
-   on the first line of the draft, and a picture touching a sentence reads as part of it. */
+/* Row 1 — what is going with the message, ABOVE the words inside the card: one row of squares, the
+   last one counting the rest, which opens them in place on more rows. The row never scrolls sideways.
+   Its inset is the gap that makes a square's corner concentric with the card's: the prompter's rung
+   less the square's, so neither corner pinches the other. */
+/* The row of tab cards (TabCards.tsx) shares the row's place in the card and wraps. */
 .composer-attachments { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 12px 16px 10px; list-style: none; }
-.composer-attachments[data-chips] {
-  position: relative;
-  flex-wrap: nowrap;
-  gap: 6px;
-  padding: 12px 12px 0;
-  overflow: hidden;
+.composer-attachments.composer-files {
+  --attach-inset: calc(var(--r-squircle) - var(--r-md));
+  position: relative; flex-wrap: nowrap; gap: var(--sp-2);
+  padding: var(--attach-inset) var(--attach-inset) 0; overflow: hidden;
 }
-.composer-attachments[data-chips][data-expanded] { flex-wrap: wrap; }
-.composer-attachments[data-chips] > li { display: flex; flex: none; }
-.composer-attachments[data-chips] > li[data-overflow] {
+.composer-files[data-expanded] { flex-wrap: wrap; }
+.composer-files > li { display: flex; flex: none; }
+/* A square behind "+N" keeps its place in the measure and nothing else. */
+.composer-files > li[data-overflow] {
   position: absolute;
   inset: 0 auto auto 0;
   width: max-content;
@@ -408,15 +407,14 @@
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 .attachment-chip-remove:hover { background: var(--fill-2); color: var(--ink); }
-.attachment-chip-more {
-  padding: 0 10px;
-  gap: 4px;
-  color: var(--ink-2);
-  border: 0;
-  font-weight: var(--t-weight-medium);
-  font-variant-numeric: tabular-nums;
+/* "+N" is one more square, so the row ends on the same shape it is made of; opened, it reads Show less. */
+.attachment-more {
+  width: var(--attach-tile); height: var(--attach-tile); padding: 0; border: 0;
+  border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); color: var(--ink-2);
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); font-variant-numeric: tabular-nums;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
-.attachment-chip-more:hover { background: var(--fill-2); color: var(--ink); }
+.attachment-more:hover { background: var(--fill-3); color: var(--ink); }
 /* The sessions a message points at. The attachment row's geometry exactly — same padding, same gap,
    same place in the card — because they are the same kind of statement: things travelling with this
    message that are not part of its text. */
@@ -433,21 +431,20 @@
   color: var(--ink-3); transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .composer-ref-remove:hover { background: var(--fill-2); color: var(--ink); }
 .composer-attach-item { display: contents; }
-/* Attachment tiles (composer + sent message). An attachment is SHOWN, not named: the tile is a
-   square well holding either the real thumbnail (a data: URL minted in main — see the
-   `attachment-thumbnail` handler, which renders PDFs and the rest through QuickLook) or the file
-   glyph when there is nothing to render. The NAME lives in the tip, one hover away — a row of chips
-   spelling out "Screenshot 2026-09-02 at 14.31.07.png" costs the width of four more files to say
-   what the picture says better. */
+/* Attachment squares (composer + sent message). A file is SHOWN: the square is a well holding the
+   real thumbnail (a data: URL minted in main — see the `attachment-thumbnail` handler, which renders
+   PDFs and the rest through QuickLook), or the file's mark and name when there is no picture. */
 /* Two elements, not one, and the split is load-bearing: `attach-art` clips the picture to the
-   rounded well, and the TILE must not clip, because the hover tip lives outside its box. Merging
-   them makes the tip invisible. */
+   rounded well, and the TILE must not clip, because the remove button's press reaches past it. */
 /* The tile names its own display rather than waiting to be blockified by an ancestor, because its
    two callers do not agree about that: the composer's <li> is `display: contents`, which makes the
    tile a direct flex item, while the transcript's <li> is an ordinary flex item and leaves it
    INLINE — where the width and height below are ignored, the square collapses, and `.attach-art`'s
    `inset: 0` collapses with it. That is how sent attachments came to render as a 0×0 box. */
-.attach-tile { --attach-tile: 44px; position: relative; display: inline-block;
+/* One size for every file, in the prompter and in the sent message: big enough to tell one screenshot
+   from another, small enough that six or seven share a row. */
+.attach-tile, .attachment-more { --attach-tile: 64px; }
+.attach-tile { position: relative; display: inline-block;
   width: var(--attach-tile); height: var(--attach-tile); flex: none; vertical-align: middle; }
 /* The well. `corner-shape` joins the 103 other surfaces that declare it, so this tile curves as they
    do rather than becoming the one that curves differently. `overflow: hidden` is what
@@ -460,6 +457,26 @@
   background: var(--fill-2); box-shadow: var(--rl-object-shadow);
   color: var(--ink-3); overflow: hidden; }
 .attach-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* The square holds its place from the first frame with the file's mark in it, and a picture that
+   arrives after fades in over the mark. */
+.attach-thumb[data-fresh] { animation: rl-fade-in var(--dur-enter) var(--ease-fade); }
+/* A file with no picture: its own mark, and its name under it in the square, two lines at most. The
+   name is cut in its middle before it gets here (AttachmentTile.tsx), so the extension shows. */
+.attach-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--sp-1); padding: 0 var(--sp-1); }
+.attach-name { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  word-break: break-all; text-align: center;
+  font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--ink-2); }
+/* Under the pointer the square lightens a step, picture or mark alike: a tint of the ink over its
+   face, inside its curve, and no edge, lift or glass. */
+.attach-art::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--ink) var(--fill-2-mix), transparent); opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-out); }
+.attach-tile:hover .attach-art::after { opacity: 1; }
+/* A video says it plays, on the disc the remove button stands on. */
+.attach-play { position: absolute; left: var(--sp-1); bottom: var(--sp-1); width: 18px; height: 18px; display: grid; place-items: center;
+  border-radius: var(--r-pill); corner-shape: round; color: var(--on-media); background: rgb(0 0 0 / .62); }
+.attach-play svg path { fill: currentColor; }
 /* The whole face of the tile is the open control, and it adds no box of its own: the well underneath
    already carries the ring and the rounding, and a second frame around it would read as a different
    kind of thing. It fills the tile rather than wrapping it so that `.attach-art`'s `inset: 0` still
@@ -470,38 +487,21 @@
    place, and it would be a lie on the PDF that leaves for Preview. The mark lands only once main has
    confirmed the file, which is also when the lightbox becomes the branch that runs. */
 .attach-tile[data-media] .attach-open { cursor: zoom-in; }
-/* The type badge rides the bottom of the well; over a photo it needs its own scrim to stay legible.
- *
- * The scrim RAMPS rather than filling a strip. A flat bar has a top edge, and that edge is a line
- * across the picture at whatever height the badge happens to be — the thumbnail reads as two
- * pictures stacked. A gradient has no edge to notice: it is dense under the letters and gone by the
- * time it reaches anything worth seeing. The top padding is what buys the ramp its room; the text
- * stays on the bottom edge, where it was.
- *
- * The same shape in both cases, because they are the same badge: over a picture it ramps to black
- * (the picture is the same picture in both modes, so the scrim over it answers to the picture, not
- * to the theme — `styles.test.ts` records that exemption), and over the empty well to the surface.
- *
- * And the letters carry the faintest halo of their own ink. Two colours of light meeting at an
- * 8px glyph is what makes small type on a photograph read as pasted on; a glow in the type's own
- * colour is the one that reads as the type being lit rather than laid over. */
-.attach-ext { position: absolute; left: 0; right: 0; bottom: 0; padding: 7px 2px 1px; text-align: center;
-  font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-micro); text-transform: uppercase;
-  color: var(--ink-2);
-  background: linear-gradient(to top, color-mix(in srgb, var(--fill-1) 88%, transparent), transparent);
-  text-shadow: 0 0 4px color-mix(in srgb, currentColor 38%, transparent); }
-.attach-tile[data-image] .attach-ext { color: var(--on-media);
-  background: linear-gradient(to top, rgb(0 0 0 / .72), rgb(0 0 0 / 0)); }
+/* A page of a document wears its type, which the page alone does not say. The label is on its own
+   dark disc, so it reads over a white page and a black one; the picture is the same in both modes,
+   so the disc answers to the picture, not to the theme. */
+.attach-ext { position: absolute; left: var(--sp-1); bottom: var(--sp-1); padding: 0 var(--sp-1);
+  border-radius: var(--r-xs); background: rgb(0 0 0 / .62); color: var(--on-media);
+  font-size: var(--t-micro); line-height: var(--t-micro-line); font-weight: var(--t-weight-semibold); letter-spacing: var(--t-tracking-micro); text-transform: uppercase; }
 /* A file the agent will simply discard must not look like one it will read (§2.4: colour = state). */
 .attach-tile[data-disposition="ignored"] .attach-art { color: var(--orange); background: var(--orange-tint);
   box-shadow: var(--shadow-ignored-attachment-edge), var(--shadow-card-lift); }
 .attach-tile[data-disposition="ignored"] .attach-glyph { color: var(--orange); }
-/* The tip: the name the tile stopped spelling out. Above the tile, because the tile row sits at the
-   top of the composer card and the text the user is writing is below it. Nothing between here and
-   the window may clip — the tile does not (see `.attach-art`), and neither does `.composer`. */
+/* A tab card's tip (TabCards.tsx): its address and what will happen to it. A file's square names
+   itself in the app's tooltip instead. */
 /* `width: max-content` is load-bearing: an absolutely positioned box shrink-to-fits against its
-   CONTAINING BLOCK, which here is a 44px tile — so without it the tip wrapped a filename into a
-   76px-wide, 289px-tall column that ran off the top of the window. */
+   CONTAINING BLOCK, which here is a 44px card's height — so without it the tip wrapped an address
+   into a narrow column that ran off the top of the window. */
 .attach-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%) translateY(2px);
   z-index: var(--z-attachment-tooltip); display: flex; flex-direction: column; gap: 1px; width: max-content; max-width: 260px; padding: 5px 8px;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--tooltip-bg); color: var(--tooltip-fg);
@@ -511,19 +511,30 @@
 .attach-tip-detail { font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--tooltip-muted); }
 .attach-tile:hover .attach-tip, .attach-tile:focus-within .attach-tip {
   opacity: 1; transform: translateX(-50%) translateY(0); transition-duration: var(--dur-instant); }
-/* Remove rides the corner and only exists while the pointer is on the tile — at rest the tile is the
-   file, not a control. It stays for keyboard focus, which has no hover to trade on. */
-.attach-remove { position: absolute; top: 4px; right: 4px; display: grid; place-items: center;
-  width: 16px; height: 16px; border-radius: var(--r-pill); corner-shape: round; color: var(--on-media); background: rgb(0 0 0 / .62);
-  box-shadow: var(--shadow-btn); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.attach-tile:hover .attach-remove, .attach-remove:focus-visible { opacity: 1; transition-duration: var(--dur-instant); }
-.attach-remove:hover { background: rgb(0 0 0 / .82); }
-/* The prompter's card: a file that is not a picture, named. Its mark, its name and its kind and size,
-   on the same object fill and shadow the square's well wears — a file is picked up wherever it is
-   shown — at the square's own height, so a row of both is one row of files. The name is the row's one unbounded item, so
-   the card grows to a cap and the name is what gives way. A picture keeps the square: there the
-   picture is what says it is the right file. */
-.attach-tile[data-layout="card"] { width: auto; min-width: 0; max-width: 240px; }
+/* Remove rides the corner and only exists while the pointer or the keyboard is on the tile — at rest
+   the tile is the file, not a control. It is the ink on a ring of the ground it stands on, so it reads
+   over a white screenshot and a black one in either face, and it presses past its disc. */
+.attach-remove { position: absolute; top: var(--sp-1); right: var(--sp-1); display: grid; place-items: center; padding: 0; border: 0;
+  width: 20px; height: 20px; border-radius: var(--r-pill); corner-shape: round; color: var(--canvas); background: var(--ink);
+  box-shadow: var(--shadow-attachment-remove); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
+.attach-remove::before { content: ""; position: absolute; inset: calc(-1 * var(--sp-1-5)); }
+.attach-tile:is(:hover, :focus-within) .attach-remove { opacity: 1; transition-duration: var(--dur-instant); }
+.attach-remove:hover { background: color-mix(in srgb, var(--ink) 82%, var(--canvas)); }
+/* A square arrives on the spring and leaves the way it came, faster; its neighbours slide
+   (AttachmentRow). Under Reduce motion `--travel` is 0, and both are a fade. */
+.composer-attach-item[data-enter] > .attach-tile { animation: rl-attach-in var(--dur-enter) var(--spring-smooth) both; }
+.composer-attach-item[data-leaving] > .attach-tile { animation: rl-attach-out var(--dur-exit) var(--ease-out) forwards; pointer-events: none; }
+@keyframes rl-attach-in { from { opacity: 0; transform: scale(calc(1 - 0.2 * var(--travel))); } }
+@keyframes rl-attach-out { to { opacity: 0; transform: scale(calc(1 - 0.2 * var(--travel))); } }
+@media (prefers-reduced-motion: reduce) {
+  .composer-attach-item[data-enter] > .attach-tile { animation: rl-attach-in var(--dur-enter) var(--ease-fade) both !important; }
+  .composer-attach-item[data-leaving] > .attach-tile { animation: rl-attach-out var(--dur-exit) var(--ease-fade) forwards !important; }
+  .attach-thumb[data-fresh] { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }
+}
+/* A tab's card (TabCards.tsx): its mark, its name and a second line, on the same object fill and
+   shadow the square's well wears. The name is the row's one unbounded item, so the card grows to a
+   cap and the name is what gives way. */
+.attach-tile[data-layout="card"] { --attach-tile: 44px; width: auto; min-width: 0; max-width: 240px; }
 .attach-tile[data-layout="card"] .attach-open {
   position: relative; inset: auto; display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; min-width: 0;
   padding: 0 14px 0 12px; text-align: left; font: inherit;
@@ -546,6 +557,7 @@
    is closed, says so before the send with a word in its second line, and only that word wears the
    warning ink; a large one says so in the line's quiet ink. Its tip opens under it, clear of its ×. */
 .composer-attachments + .composer-tabs { padding-top: 0; }
+.composer-files + .composer-tabs { padding-top: var(--sp-2); }
 .attach-tile[data-flag="truncated"] .tab-card-word, .attach-tile[data-flag="closed"] .tab-card-word { color: var(--orange); }
 .composer-tabs .attach-tip { bottom: auto; top: calc(100% + 6px); }
 /* The honesty row: what THIS agent does with these files, named before the message goes. */
@@ -845,7 +857,7 @@
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--composer-text-inset), #000 calc(100% - var(--composer-text-inset)), transparent 100%);
   font-weight: var(--t-weight-regular);
 }
-.composer-dock[data-layout="lifted"] .composer-attachments { padding: 12px 12px 0; }
+.composer-dock[data-layout="lifted"] .composer-tabs { padding: 12px 12px 0; }
 .composer-dock[data-layout="lifted"] :is(.composer-highlight, .composer-input, .composer-hint) {
   padding: var(--composer-text-inset) 18px;
 }

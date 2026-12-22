@@ -70,7 +70,8 @@ function useHeadImage(cwd: string, path: string | null, read: unknown): string |
 function Pictures({ cwd, root, file, read }: { cwd: string; root: string; file: DiffFile; read: unknown }) {
   const hadBefore = file.status !== "added" && file.status !== "untracked";
   const before = useHeadImage(cwd, hadBefore ? file.oldPath ?? file.path : null, read);
-  const after = useThumbnail(file.status === "deleted" ? null : `${root}/${file.path}`, "card");
+  // `preview` keeps the whole picture, as the before side is: `card` cuts a tall one to its middle 2:1.
+  const after = useThumbnail(file.status === "deleted" ? null : `${root}/${file.path}`, "preview");
   return (
     <span className="diff-thumbs" aria-hidden="true">
       {before && <img className="diff-thumb" data-side="before" src={before} alt="" draggable={false} />}

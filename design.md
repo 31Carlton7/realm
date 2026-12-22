@@ -144,9 +144,12 @@ Treat a Realm screen as a field of work, not a stack of cards.
   the card they were what the owner was not sold on (12-01: the borders, and how the top and bottom
   rows were arranged). In an empty session the greeting and the card are one block, centred a little
   above the pane's middle, and the line under the card hangs below the block.
-- Attached files are one row of chips at the head of the card. When they do not fit, the row ends in
-  a chip that counts the rest and opens them in place on more rows, with Show less at the end. They
-  never open in a sheet, and the row never scrolls sideways.
+- Attached files are one row of squares at the head of the card, every file the same square (the
+  owner, 12-21: "square previews instead of pills"). When they do not fit, the row ends in a square
+  that counts the rest and opens them in place on more rows, with Show less at the end. They never
+  open in a sheet, and the row never scrolls sideways. Squares lost once because they were mixed with
+  wide file cards, three of which filled the row; one size for every file is what keeps the row's
+  count honest.
 - An empty page or pane is one shape (`EmptyState.tsx`): a glyph, a title, one line and at most one
   primary action, centred in whatever it fills. The glyph stands alone in the quiet ink. A dashed
   tile at rest says "drop something here" where nothing can be dropped.
@@ -2064,8 +2067,12 @@ state change.
 - A notebook is read as a page: cells in one column, code in the document's fenced panel with its run
   count in the quiet ink beside it, outputs as content under it. An error is the status row with its
   traceback folded; colour in an output comes from the terminal's authored sixteen.
-- In the prompter a file that has no picture is named — its mark, its name, its kind and size — and
-  a picture stays the square it was, since there the picture says it is the right file.
+- In the prompter and in the message it was sent with, a file is one square at one size. A picture
+  or a video fills it, a document's first page fills it under a small type label, and a file with no
+  picture is its mark with its name under it, cut in the middle so the extension stays. A picture's
+  name is the tooltip's, since there the picture says it is the right file. Remove is the ink on a
+  ring of the ground it stands on, shown for the pointer and the keyboard, so it reads over a white
+  screenshot and a black one.
 - A browser of files leads with what KIND of thing a file is, as tabs, because that is the first
   narrowing a person reaches for. The rarer ones — which space, who made it — live behind a filter
   that lights while it narrows and says so as a chip by the tabs, undone from there: a list that is
