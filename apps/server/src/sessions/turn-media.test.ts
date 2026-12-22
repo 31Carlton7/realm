@@ -263,14 +263,19 @@ describe("toolEffect", () => {
 
   it("calls a shell command made only of looking programs a look, and anything else a possible writer", () => {
     const shell = (command: string) => toolEffect("Bash", undefined, { command });
-    for (const command of ["file chart.png", "ls -la out | head -3", "cd out && stat chart.png; wc -c chart.png", "sips -g pixelWidth chart.png", "mdls chart.png", "open chart.png", "exiftool chart.png"]) {
-      expect(shell(command)).toBe("looks");
-    }
-    // THE mutants: a redirect, a copy, a script, an unknown program, a sips edit, a find -exec, a substitution.
-    for (const command of ["file chart.png > out.txt", "cp chart.png b.png", "node render.mjs", "screencapture -x chart.png", "file chart.png && node r.mjs",
-      "sips -s format jpeg chart.png --out b.jpg", "find . -name '*.png' -exec rm {} ;", "cat $(node r.mjs)", "exiftool -all= chart.png", "ls | tee list.txt"]) {
-      expect(shell(command)).toBe("writes");
-    }
+    const looks = ["file chart.png", "ls -la out | head -3", "cd out && stat chart.png; wc -c chart.png", "sips -g pixelWidth chart.png", "mdls chart.png", "open chart.png",
+      "exiftool chart.png", "exiftool -Title chart.png", "tail x.log", "ls 2>&1 && file chart.png", "find . -name '*.png' -print", "less chart.txt", "open -R chart.png"];
+    expect(looks.filter((command) => shell(command) !== "looks")).toEqual([]);
+    // THE mutants: a redirect, a copy, a script, an unknown program, a sips edit, a find -exec, a substitution,
+    // a writer after `;` or a lone `&`, an exiftool write, and a looker's flag that writes or runs something.
+    const writes = ["file chart.png > out.txt", "cp chart.png b.png", "node render.mjs", "screencapture -x chart.png", "file chart.png && node r.mjs",
+      "sips -s format jpeg chart.png --out b.jpg", "find . -name '*.png' -exec rm {} ;", "cat $(node r.mjs)", "exiftool -all= chart.png", "ls | tee list.txt",
+      "ls; node r.mjs", "ls & touch x.png", "ls & python gen.py",
+      "exiftool -XMP:Title=x chart.png", "exiftool \"-Comment=hello world\" chart.png", "exiftool -tagsFromFile a.png chart.png",
+      "exiftool -w txt chart.png", "exiftool -W %f.txt chart.png", "exiftool -o out/ chart.png", "exiftool -geotag track.gpx chart.png",
+      "find . -fls list.txt", "find . -fprint list.txt", "rg --pre ./conv.sh png", "rg --pre=./conv.sh png", "less -o log.txt chart.txt", "less -O log.txt chart.txt",
+      "open run.command", "open ./build.sh", "open Tool.app", "open fix.tool"];
+    expect(writes.filter((command) => shell(command) !== "writes")).toEqual([]);
     expect(toolEffect("Run it", "execute", { command: "file chart.png" })).toBe("looks");
   });
 });

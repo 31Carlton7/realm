@@ -197,20 +197,29 @@ const LOOK_PROGRAMS: ReadonlySet<string> = new Set([
   "ffprobe", "mediainfo", "exiftool", "sips", "find",
 ]);
 
+/** What `open` can be handed that runs rather than shows: Finder opens a `.command`, `.sh` or `.tool`
+ *  file in Terminal, which runs it, and an `.app` is a program. */
+const OPEN_RUNS = /\.(?:command|sh|tool|app)\/?$/i;
+
 /** Whether a shell command is made only of programs that look (`file x.png`, `ls | head`, `cd d && stat x`),
- *  with no redirect to a file, no command substitution, and no flag that makes `sips`, `exiftool` or
- *  `find` write or run something: a looker that names a picture is a looker. Anything else keeps the
- *  command a possible writer. */
+ *  with no redirect to a file, no command substitution, and no flag that makes a looker write or run
+ *  something (a `sips` edit, an `exiftool` tag write, `find -exec`, `rg --pre`, `less -o`, `open` of a
+ *  script): a looker that names a picture is a looker. Anything else keeps the command a possible writer. */
 export function onlyLooks(command: string): boolean {
-  if (/[<>`]|\$\(/.test(command.replace(/\b\d?>&\d\b/g, ""))) return false;
-  const parts = command.split(/&&|\|\||[;|\n]/).map((part) => part.trim()).filter(Boolean);
+  const unredirected = command.replace(/\b\d?>&\d\b/g, "");
+  if (/[<>`]|\$\(/.test(unredirected)) return false;
+  const parts = unredirected.split(/&&|\|\||[;&|\n]/).map((part) => part.trim()).filter(Boolean);
   return parts.length > 0 && parts.every((part) => {
-    const [program, ...args] = part.split(/\s+/);
+    const [program, ...words] = part.split(/\s+/);
+    const args = words.map((word) => word.replace(/^["']|["']$/g, ""));
     if (program === "cd") return true;
     if (!LOOK_PROGRAMS.has(program!)) return false;
     if (program === "sips") return args.includes("-g") || args.includes("--getProperty");
-    if (program === "exiftool") return !args.some((a) => /^-[\w]*=|^-(?:overwrite_original|o)\b/.test(a));
-    if (program === "find") return !args.some((a) => /^-(?:exec|execdir|delete|ok|okdir|fprint\w*)$/.test(a));
+    if (program === "exiftool") return !args.some((a) => a.includes("=") || /^-(?:overwrite_original\w*|o|w[+!]?|tagsfromfile|geotag)$/i.test(a));
+    if (program === "find") return !args.some((a) => /^-(?:exec|execdir|delete|ok|okdir|fls|fprint\w*)$/.test(a));
+    if (program === "rg") return !args.some((a) => /^--pre(?:=|$)/.test(a));
+    if (program === "less") return !args.some((a) => /^-\w*o|^--log-file/i.test(a));
+    if (program === "open") return !args.some((a) => OPEN_RUNS.test(a));
     return true;
   });
 }
