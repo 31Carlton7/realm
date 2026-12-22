@@ -4655,6 +4655,15 @@ describe("row and control layout", () => {
     expect(bodiesFor(".sb-card > .item-actions").join(" ")).toContain("translate: none");
   });
 
+  it("a teammate that needs you keeps its amber dot under the pointer, while its ··· shows beside it", () => {
+    /* The Team's rows have a ··· now (data-actions="1"), so W1's rule would hide the dot on hover as it
+       does for a plain session; the Sessions and Needs you lists keep a waiting row's dot, and the Team
+       is one of them. THE MUTANT is dropping `.sb-team` from either pair: the dot vanishes on hover. */
+    expect(css).toMatch(/:is\([^)]*\.sb-team[^)]*\) \.item:hover \.item-trail:has\(\.item-status\[data-status="waiting_permission"\]\) \{[^}]*display: flex/);
+    const held = blockAfter("@container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1)");
+    expect(held).toMatch(/:is\([^)]*\.sb-team[^)]*\) \.item \.item-trail:has\(\.item-status\[data-status="waiting_permission"\]\) \{[^}]*display: flex/);
+  });
+
   it("the sidebar's list is headed by a caption and a switch, not a segmented control across the column", () => {
     /* The owner, 10-04: "The tabs between spaces and recent should be removed. It should just have a
        smaller subsection title that says spaces, then all the way to the right a button with an

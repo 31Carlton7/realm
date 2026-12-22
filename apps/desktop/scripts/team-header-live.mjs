@@ -10,6 +10,14 @@
  * shoots the column at rest, the header, its menu, the Edit teammate submenu, a hovered row with its
  * ···, the row's ··· menu and the edit sheet opened from it. Run with LIVE_TAG=before on a build of
  * main: the header is a + and a row has no ···, so only what exists is shot and nothing is checked.
+ *
+ * A fourth teammate, Sage, waits on a permission (the scripted agent's turn), so its row carries the
+ * amber needs-you dot: shot at rest and under the pointer, and the dot's visibility read.
+ *
+ * Menus are the OS's by default, as in the owner's build, and an OS menu cannot be seen from a hidden
+ * window: the script replaces main's `menu:popup` handler with one that records the rows and the point
+ * the renderer asked for, and checks where that point sits against the sidebar. LIVE_HTML_MENUS=1 draws
+ * the app's own menus instead and drives them (the Edit teammate submenu, the sheets).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -20,6 +28,7 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const TAG = process.env.LIVE_TAG ?? "after";
 const BEFORE = TAG === "before";
+const HTML_MENUS = process.env.LIVE_HTML_MENUS === "1";
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-team-header-live");
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -59,10 +68,14 @@ const LOOK = {
 
 const W = 1440, H = 900;
 const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-team-header-home-"));
+const scriptFile = path.join(fakeHome, "fake-script.json");
+fs.writeFileSync(scriptFile, JSON.stringify([
+  { on: "SAGE needs you", emit: [{ kind: "tool", name: "Bash", needsPermission: true, input: { command: "make deploy" }, result: "deployed" }] },
+]));
 const app = await launchLiveApp({
   name: "team-header", inspect: true, timeoutMs: 60_000,
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
-  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1" },
+  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile, ...(HTML_MENUS ? { REALM_HTML_MENUS: "1" } : {}) },
 });
 console.log("PORTS", JSON.stringify(app.ports));
 const { page, main } = app;
@@ -124,6 +137,8 @@ const closeSheet = async () => {
 };
 const menuLabels = (sel) => ev(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((r) => r.querySelector(".menu-label, .list-row-label")?.textContent ?? r.textContent.trim())`);
 const headButton = () => centre(".sb-team .sb-section-head > .icon-btn", "");
+/** What an OS menu is guessed to measure, and the room it may overhang by: a Mac menu is as wide as its longest row plus its icon and padding. */
+const MENU_WIDTH = 190, SLACK = 0;
 const rowCentre = (name) => centre(".sb-teammate .item-row", name);
 
 let api;
@@ -138,6 +153,9 @@ try {
   await make({ name: "Lead", lead: true, icon: { shape: "circle", color: "graphite" } });
   await make({ name: "Nova", handle: "nova", brief: "Owns the architecture.", icon: { shape: "hexagon", color: "blue" } });
   await make({ name: "Iris", handle: "iris", brief: "Designs the icon set.", icon: { shape: "flower", color: "pink" } });
+  const sage = await make({ name: "Sage", handle: "sage", brief: "Ships the releases.", icon: { shape: "squircle", color: "green" } });
+  await api.call("teammates.message", { id: sage.id, text: "SAGE needs you" });
+  await until(async () => (await api.call("teammates.get", { id: sage.id })).state === "needs-you", 30_000, "Sage waiting on a permission");
   for (const [k, v] of Object.entries(LOOK)) await api.call("settings.set", { key: k, value: v });
   await page.send("Page.reload", {});
   await until(() => ev(`!!document.querySelector('.sb-teammate')`), 30_000, "the team after reload");
@@ -151,6 +169,13 @@ try {
   await dress();
   await ev(`(() => { window.realm?.motion?.set?.("off"); return true; })()`);
   await sleep(1500);
+  if (!HTML_MENUS) {
+    await main.eval(`(() => { const { ipcMain } = require("electron"); globalThis.__popups = [];
+      ipcMain.removeHandler("menu:popup");
+      ipcMain.handle("menu:popup", (_e, items, at) => { globalThis.__popups.push({ rows: items.map((i) => i.label ?? "-"), at }); return null; });
+      return true; })()`);
+  }
+  const popups = () => main.eval(`JSON.stringify(globalThis.__popups)`).then((v) => (typeof v === "string" ? JSON.parse(v) : v));
 
   for (const mode of ["light", "dark"]) {
     const L = `${mode}-${mode === "light" ? "one" : "rosepine"}`;
@@ -162,6 +187,22 @@ try {
     await pointerTo({ x: 700, y: 700 });
     await sleep(300);
     await shot(`${L}-1-column`, COLUMN);
+
+    // A teammate that needs you: its amber dot at rest, and under the pointer beside the ···.
+    const sageRow = () => ev(`(() => { const t = [...document.querySelectorAll('.sb-teammate')].find((e) => e.textContent.includes('Sage')); const r = t.getBoundingClientRect();
+      const dot = t.querySelector('.item-trail .item-status[data-status="waiting_permission"]'); const d = dot?.getBoundingClientRect();
+      const trail = dot?.closest('.item-trail'); const act = t.querySelector('.item-actions');
+      return { y: r.y, height: r.height, dot: dot ? { shown: !!d.width && getComputedStyle(trail).display !== 'none', x: d.x, w: d.width, colour: getComputedStyle(dot).backgroundColor } : null,
+        actions: act ? getComputedStyle(act).opacity : null }; })()`);
+    const atRest = await sageRow();
+    await shot(`${L}-1b-needs-you-rest`, { x: 0, y: atRest.y - 8, width: 300, height: atRest.height + 16, scale: 4 });
+    await hoverRow("Sage");
+    const hovered = await sageRow();
+    await shot(`${L}-1c-needs-you-hover`, { x: 0, y: atRest.y - 8, width: 300, height: atRest.height + 16, scale: 4 });
+    row(`${mode}: a teammate that needs you wears the amber dot at rest`, !!atRest.dot?.shown, atRest);
+    if (!BEFORE) row(`${mode}: ...and keeps it under the pointer, beside its ···`, !!hovered.dot?.shown && hovered.actions === "1", hovered);
+    await pointerTo({ x: 700, y: 700 });
+    await sleep(300);
     for (let i = 0; i < 10; i++) {
       await pointerTo(await headButton());
       await sleep(300);
@@ -169,7 +210,18 @@ try {
     }
     await shot(`${L}-2-header`, COLUMN);
 
-    if (!BEFORE) {
+    const sidebar = await ev(`(() => { const r = document.querySelector('.sidebar-slide')?.getBoundingClientRect(); return r ? { left: r.left, right: r.right } : null; })()`);
+    if (!BEFORE && !HTML_MENUS) {
+      // The OS menu: read the point the renderer asked main to open it at, against the sidebar's edge.
+      await clickAt(await headButton());
+      await until(async () => (await popups()).length >= 1, 5_000, "the header's menu asked of main");
+      const [asked] = await popups();
+      const btnRect = await ev(`(() => { const r = document.querySelector('.sb-team .sb-section-head > .icon-btn').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom }; })()`);
+      row(`${mode}: the header's OS menu is asked for the three rows`, JSON.stringify(asked.rows) === JSON.stringify(["Add a teammate", "Edit teammate", "Team settings"]), asked.rows);
+      row(`${mode}: the header's OS menu opens inside the sidebar's width (point, button, sidebar)`, asked.at.x + MENU_WIDTH <= sidebar.right + SLACK, { at: asked.at, btnRect, sidebar, MENU_WIDTH });
+      await main.eval(`(() => { globalThis.__popups = []; return true; })()`);
+      await closeMenus();
+    } else if (!BEFORE) {
       const btn = await ev(`(() => { const b = document.querySelector('.sb-team .sb-section-head > .icon-btn'); return { label: b.getAttribute('aria-label'), popup: b.getAttribute('aria-haspopup') }; })()`);
       row(`${mode}: the header button is a menu button named Team options`, btn.label === "Team options" && btn.popup === "menu", btn);
       await clickAt(await headButton());
@@ -215,6 +267,17 @@ try {
       // The ··· of the row under the pointer (the second row is Nova's).
       const dots = await ev(`(() => { const b = document.querySelectorAll('.sb-teammate')[1].querySelector('.item-act'); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       await hoverRow("Nova");
+      if (!HTML_MENUS) {
+        await clickAt(dots);
+        await until(async () => (await popups()).length >= 1, 5_000, "the row's menu asked of main");
+        const [asked] = await popups();
+        const btnRect = await ev(`(() => { const r = document.querySelectorAll('.sb-teammate')[1].querySelector('.item-act').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom }; })()`);
+        row(`${mode}: the row's OS menu holds the same rows as its right-click`, asked.rows.length > 3, asked.rows);
+        row(`${mode}: the row's OS menu opens inside the sidebar's width (point, button, sidebar)`, asked.at.x + MENU_WIDTH <= sidebar.right + SLACK, { at: asked.at, btnRect, sidebar, MENU_WIDTH });
+        await main.eval(`(() => { globalThis.__popups = []; return true; })()`);
+        await closeMenus();
+        continue;
+      }
       await clickAt(dots);
       await until(() => ev(`!!document.querySelector('.menu[aria-label="Nova"]')`), 5_000, "the row's ··· menu");
       await sleep(250);
