@@ -278,6 +278,9 @@ const RULES: Fixture[] = [
   { case: "a checkout by a turn that does not reach the file does not take it",
     turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [bash("git pull", MTIME - 1, MTIME + 1)], named: "~/work/elsewhere/" }],
     owners: ["listed"] },
+  { case: "a reply naming a closer folder than the writing call's own path does not make that turn reply-only: it still wins over a peer that reaches the file by its call",
+    file: `${OUT}/shots/chart.png`,
+    turns: [{ who: "maker", calls: [writer()], named: `~/${OUT}/shots/` }, { who: "peer", calls: [writer()] }], owners: ["maker"] },
 ];
 
 describe("a file two parallel turns tie on (#1274)", () => {
