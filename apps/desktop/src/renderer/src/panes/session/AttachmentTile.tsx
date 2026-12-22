@@ -163,7 +163,7 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
         <>
           {/* alt="" on purpose: the file is named once, by the open control's label. */}
           <img className="attach-thumb" src={thumb} alt="" draggable={false} data-fresh={fresh || undefined} />
-          {isVideoMime(mime) && <span className="attach-play"><Icon name="play" size={10} /></span>}
+          {isVideoMime(mime) && <span className="attach-play"><Icon name="play" size={12} /></span>}
           {!picture && ext && <span className="attach-ext">{ext}</span>}
         </>
       ) : (
