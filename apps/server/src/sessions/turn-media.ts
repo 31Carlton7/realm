@@ -3,8 +3,8 @@ import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import {
-  bareToolName, directoriesNamedIn, EDIT_TOOL_NAMES, expandHome, filesNamedIn, isPlayablePath, READ_TOOL_NAMES, SHELL_TOOL_NAMES, shellCommandOf,
-  type SessionEvent,
+  bareToolName, directoriesNamedIn, EDIT_TOOL_NAMES, expandHome, filesNamedIn, isPlayablePath, READ_TOOL_NAMES, REALM_TOOL_CLASSES,
+  SHELL_TOOL_NAMES, shellCommandOf, type SessionEvent,
 } from "@realm/contracts";
 import { HIDDEN_DIRS } from "../documents/paths";
 
@@ -162,37 +162,112 @@ export async function turnSearchRoots(
 export type OtherTurn = { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[] };
 
 /** When one tool call that could have written a file ran (`to` is Infinity while it is still running),
- *  whether it was a git checkout, and the files and folders its input named, as written. */
-export type WriteSpan = { from: number; to: number; checkout: boolean; files: string[]; dirs: string[] };
+ *  whether it was a git checkout, whether it was a tool Realm cannot say writes or not, and the files and
+ *  folders its input named, as written. */
+export type WriteSpan = { from: number; to: number; checkout: boolean; unknown: boolean; files: string[]; dirs: string[] };
 
 /** ACP's kinds for a call that writes, and for one that only looks: what an agent whose tool names are
  *  sentences says instead. */
-const WRITE_KINDS: ReadonlySet<string> = new Set(["edit", "execute"]);
-const READ_KINDS: ReadonlySet<string> = new Set(["read", "search", "fetch"]);
+const WRITE_KINDS: ReadonlySet<string> = new Set(["edit", "execute", "move"]);
+const LOOK_KINDS: ReadonlySet<string> = new Set(["read", "search", "think", "fetch", "switch_mode"]);
+
+/** Codex's image tool, which saves the picture it draws. */
+const IMAGE_TOOL = "image_generation";
+
+/** Tools outside Realm's own that only look, on top of `READ_TOOL_NAMES`. */
+const LOOK_TOOL_NAMES: ReadonlySet<string> = new Set(["WebSearch", "WebFetch", "TodoWrite", "ToolSearch"]);
+
+/** Realm's own tools that can leave a file on disk, by the name its gateway lists them under: a saved
+ *  simulator screenshot, a download, a memory file, a command typed into a terminal, and a click in a
+ *  Mac app or Realm's own window (Save, Export, the pane's Screenshot button). The browser and computer
+ *  screenshots only hand the picture to the model. */
+const REALM_FILE_WRITERS: ReadonlySet<string> = new Set([
+  "realm-simulator__simulator_screenshot", "realm-browser__browser_download", "realm-memory__memory_save",
+  "realm-memory__memory_write_file", "realm-terminal__terminal_write", "realm-computer__computer_act",
+  "realm-computer__computer_do", "realm-app__app_act",
+]);
+
+/** A Realm tool's gateway name inside the name an engine reports: Claude's
+ *  `mcp__realm__realm-browser__browser_download`, Codex's `realm.realm-browser__browser_download`. */
+const REALM_TOOL = /(?:^|__|\.)(realm-[\w-]+__\w+)$/;
+
+/** Programs that only look at a file or list a folder. */
+const LOOK_PROGRAMS: ReadonlySet<string> = new Set([
+  "file", "ls", "cat", "head", "tail", "stat", "open", "mdls", "identify", "wc", "du", "less", "more", "grep", "rg",
+  "ffprobe", "mediainfo", "exiftool", "sips", "find",
+]);
+
+/** What `open` can be handed that runs rather than shows: Finder opens a `.command`, `.sh` or `.tool`
+ *  file in Terminal, which runs it, and an `.app` is a program. */
+const OPEN_RUNS = /\.(?:command|sh|tool|app)\/?$/i;
+
+/** Whether a shell command is made only of programs that look (`file x.png`, `ls | head`, `cd d && stat x`),
+ *  with no redirect to a file, no command substitution, and no flag that makes a looker write or run
+ *  something (a `sips` edit, an `exiftool` tag write, `find -exec`, `rg --pre`, `less -o`, `open` of a
+ *  script): a looker that names a picture is a looker. Anything else keeps the command a possible writer. */
+export function onlyLooks(command: string): boolean {
+  const unredirected = command.replace(/\b\d?>&\d\b/g, "");
+  if (/[<>`]|\$\(/.test(unredirected)) return false;
+  const parts = unredirected.split(/&&|\|\||[;&|\n]/).map((part) => part.trim()).filter(Boolean);
+  return parts.length > 0 && parts.every((part) => {
+    const [program, ...words] = part.split(/\s+/);
+    const args = words.map((word) => word.replace(/^["']|["']$/g, ""));
+    if (program === "cd") return true;
+    if (!LOOK_PROGRAMS.has(program!)) return false;
+    if (program === "sips") return args.includes("-g") || args.includes("--getProperty");
+    if (program === "exiftool") return !args.some((a) => a.includes("=") || /^-(?:overwrite_original\w*|o|w[+!]?|tagsfromfile|geotag)$/i.test(a));
+    if (program === "find") return !args.some((a) => /^-(?:exec|execdir|delete|ok|okdir|fls|fprint\w*)$/.test(a));
+    if (program === "rg") return !args.some((a) => /^--pre(?:=|$)/.test(a));
+    if (program === "less") return !args.some((a) => /^-\w*o|^--log-file/i.test(a));
+    if (program === "open") return !args.some((a) => OPEN_RUNS.test(a));
+    return true;
+  });
+}
+
+/**
+ * What a tool call can do to a file on disk: write one, only look, or something Realm cannot say (a
+ * tool from another MCP server, a sub-agent, an ACP call of kind `other`). `kind` is ACP's word for
+ * the call.
+ */
+export function toolEffect(name: string, kind: string | undefined, input: unknown): "writes" | "looks" | "unknown" {
+  const realm = REALM_TOOL.exec(name)?.[1];
+  if (realm !== undefined) {
+    if (realm === "realm-simulator__simulator_screenshot") return (input as { save?: unknown } | null)?.save === true ? "writes" : "looks";
+    if (REALM_FILE_WRITERS.has(realm)) return "writes";
+    return realm in REALM_TOOL_CLASSES ? "looks" : "unknown";
+  }
+  const tool = bareToolName(name);
+  const shell = SHELL_TOOL_NAMES.has(tool) || kind === "execute";
+  if (shell && onlyLooks(shellCommandOf(input as Record<string, unknown>))) return "looks";
+  if (kind) return WRITE_KINDS.has(kind) ? "writes" : LOOK_KINDS.has(kind) ? "looks" : "unknown";
+  if (EDIT_TOOL_NAMES.has(tool) || shell || tool === IMAGE_TOOL) return "writes";
+  return READ_TOOL_NAMES.has(tool) || LOOK_TOOL_NAMES.has(tool) ? "looks" : "unknown";
+}
 
 /** A git command, in command position, that puts tracked files in the working tree. `git merge-base`,
  *  `git stash list`, `git restore --staged` and an `echo git pull` change nothing on disk. */
 const CHECKOUT = /(?:^|[;&|(\n]|\b(?:then|do))\s*git\s+(?:(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--[\w-]+)\s+)*(?:worktree\s+add|checkout|switch|clone|pull|merge|rebase|cherry-pick|reset\s+--hard|restore(?![^;&|\n]*--staged)|stash(?!\s+(?:list|show|drop|clear)))(?![\w-])|\bgh\s+pr\s+checkout\b/;
 
 /**
- * The calls in `events` that could have written a file (an edit or a command, by any agent's name for
- * it, or any call but a read, by name or ACP kind, that names a picture or movie, as a simulator
- * screenshot does), as spans, errored or not. A call still running (or never finished) runs to Infinity from its start: wrongly
- * giving a peer a file only leaves it off a card, where wrongly taking it puts it on the wrong one.
+ * The calls in `events` that wrote a file or might have (every call `toolEffect` does not say only
+ * looks), as spans, errored or not. A call reported again under the same id (Codex's image tool, once
+ * as it starts and once with its path) runs from the first. A call still running (or never finished)
+ * runs to Infinity from its start: wrongly giving a peer a file only leaves it off a card, where
+ * wrongly taking it puts it on the wrong one.
  */
 export function writeSpans(events: readonly SessionEvent[]): WriteSpan[] {
   const open = new Map<string, Omit<WriteSpan, "to">>();
   const spans: WriteSpan[] = [];
   for (const e of events) {
     if (e.type === "tool_call") {
-      const tool = bareToolName(e.payload.name);
+      const effect = toolEffect(e.payload.name, e.payload.kind, e.payload.input);
+      if (effect === "looks" || open.has(e.payload.toolUseId)) continue;
       const input = JSON.stringify(e.payload.input ?? null);
-      const files = filesNamedIn(input);
-      const looks = READ_TOOL_NAMES.has(tool) || READ_KINDS.has(e.payload.kind ?? "");
-      if (EDIT_TOOL_NAMES.has(tool) || SHELL_TOOL_NAMES.has(tool) || WRITE_KINDS.has(e.payload.kind ?? "") || (!looks && files.some(isPlayablePath))) {
-        const checkout = (SHELL_TOOL_NAMES.has(tool) || e.payload.kind === "execute") && CHECKOUT.test(shellCommandOf(e.payload.input));
-        open.set(e.payload.toolUseId, { from: e.ts, checkout, files, dirs: directoriesNamedIn(input) });
-      }
+      const shell = SHELL_TOOL_NAMES.has(bareToolName(e.payload.name)) || e.payload.kind === "execute";
+      open.set(e.payload.toolUseId, {
+        from: e.ts, checkout: shell && CHECKOUT.test(shellCommandOf(e.payload.input)), unknown: effect === "unknown",
+        files: filesNamedIn(input), dirs: directoriesNamedIn(input),
+      });
     } else if (e.type === "tool_result") {
       const call = open.get(e.payload.toolUseId);
       if (!call) continue;
@@ -257,7 +332,9 @@ export async function turnsReach(turns: readonly OtherTurn[], home: string): Pro
  * it named (each at the file's own folder), and so does a folder another turn only printed (an `ls` or
  * `find` of it) when it is the closer; but a turn none of whose own calls reaching the file
  * (`mine.writes`, unfinished ones too) was running then keeps a file outside its own folders only when
- * no turn alongside was running anything. And a file written while a turn reaching it ran a git
+ * no turn alongside was running anything. When another turn reaches the file, a turn running a tool
+ * Realm cannot say writes or not (`unknown`) at that moment, that did not name the file, leaves it on
+ * no card; a turn no other reaches keeps it. And a file written while a turn reaching it ran a git
  * checkout (`git worktree add`, `git switch` and the like) is a tracked file of the repo, not an output.
  */
 export async function keepOwnMedia(
@@ -285,13 +362,14 @@ export async function keepOwnMedia(
     const reaching = theirs.turns.map((t) => ({ looks: looking(t.named, t.files), writes: writing(t.writes, t.own, t.said), spans: t.writes }))
       .filter((t) => t.looks >= 0);
     const checkedOut = [me, ...reaching].some((t) => running(t.spans).some((s) => s.checkout));
+    const unsure = reaching.length > 0 && [me, ...reaching].some((t) => running(t.spans).some((s) => s.unknown && !s.files.includes(f.path)));
     const writers = [me, ...reaching].filter((t) => t.writes >= 0);
     const unclaimedIsMine = writing(mine.writes, ownAt, mine.said) >= 0 || closest(f.path, ownAt) >= 0 || !theirs.turns.some((t) => running(t.writes).length > 0);
     const candidates = writers.length > 0 ? writers : unclaimedIsMine ? [me, ...reaching] : [];
     const rank = (t: typeof me) => (writers.length > 0 ? t.writes : t.looks);
     const printedCloser = writers.length === 0 && me.looks < closest(f.path, theirs.printed);
     const asClose = printedCloser || candidates.some((t) => t !== me && rank(t) >= rank(me));
-    if (checkedOut || !candidates.includes(me) || asClose) lost.add(f.path);
+    if (checkedOut || unsure || !candidates.includes(me) || asClose) lost.add(f.path);
   }
   return files.filter((f) => !lost.has(f.path));
 }
