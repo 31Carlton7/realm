@@ -1,7 +1,8 @@
 import type { CloudHost, CloudHostState, CloudProviderId } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmSheet } from "../../components/ConfirmSheet";
+import { Menu, type MenuItem } from "../../components/Menu";
 import { Sheet } from "../../components/Sheet";
 import { Spinner } from "../../components/Spinner";
 import { CLOUD_RESTART_LIMIT_MS, useApp } from "../../state/store";
@@ -35,6 +36,9 @@ const CLI: Record<CloudAddProvider, string> = { gcp: "gcloud", aws: "aws", blaxe
  * Beside each CLI sign-in, Realm can store more accounts of its own, each with its own Add a machine,
  * Disconnect and Remove, and one account per provider is the default the machine chip makes machines
  * on. The machines are listed under the account they were made on.
+ * Every row is drawn as the engine Accounts card draws one: a tile, the name over a caption, the one
+ * button the row needs right now, and the occasional actions behind ⋯. An account's ⋯ says under each
+ * action what it does, since Disconnect (hide, and Reconnect brings back) and Remove (delete) differ.
  */
 export function CloudMachinesSection() {
   const cloud = useApp((s) => s.cloud);
@@ -85,7 +89,7 @@ export function CloudMachinesSection() {
   const b = cloud.blaxel;
 
   const keyRow = (provider: CloudAddProvider) => (
-    <li className="settings-row" data-setting={`cloud-${provider}-key`}>
+    <li className="settings-row cloud-row cloud-sub-row" data-setting={`cloud-${provider}-key`}>
       <div className="settings-row-main">
         <span className="settings-row-name">Keychain key</span>
         <span className="settings-row-desc">Usage reads {PROVIDER_NAME[provider]} spend with realm-cloud-{provider} from your Keychain.</span>
@@ -93,18 +97,25 @@ export function CloudMachinesSection() {
     </li>
   );
 
-  const disconnectButton = (provider: CloudAddProvider) => (
-    <button type="button" className="btn-quiet danger" disabled={busy !== null} onClick={() => setDisconnecting(provider)}>
-      {busy === `disconnect-${provider}` ? "Disconnecting…" : "Disconnect"}
-    </button>
+  /** The CLI sign-in's ⋯: Disconnect, saying what it keeps. */
+  const disconnectMenu = (provider: CloudAddProvider, name: string, signedIn: boolean) => (
+    <MoreMenu name={name} inApp items={[{
+      label: "Disconnect", icon: <Icon name="unlink" size={14} />, disabled: busy !== null, onSelect: () => setDisconnecting(provider),
+      detail: signedIn ? "Hides its machines until you reconnect." : "Deletes Realm's key from your Keychain.",
+    }]} />
   );
 
   const reconnectButton = (provider: CloudAddProvider, account: string) => (
-    <button type="button" className="btn" aria-label={`Reconnect ${account}`} disabled={busy !== null}
+    <button type="button" className="sf-btn secondary sm" aria-label={`Reconnect ${account}`} disabled={busy !== null}
       onClick={() => act(`reconnect-${provider}`, () => reconnectCloud(provider, account))}>
       {busy === `reconnect-${provider}` ? "Reconnecting…" : "Reconnect"}
     </button>
   );
+
+  /** The provider's line under its name, with Disconnecting… once its Disconnect is under way. */
+  const providerLine = (provider: CloudAddProvider, line: string | null) => busy === `disconnect-${provider}`
+    ? <AccountCap detail={line ?? undefined} state="Disconnecting…" busy />
+    : line && <span className="settings-row-desc">{line}</span>;
 
   /** What the provider's row says under its name. */
   const accountLine = (provider: CloudAddProvider, signedIn: string, problem: string | null) =>
@@ -116,10 +127,11 @@ export function CloudMachinesSection() {
   const earlierAccounts = (provider: CloudAddProvider) => cloud.disconnectedAccounts
     .filter((r) => r.provider === provider && r.accountId === undefined && r.account !== cloudAccount(cloud, provider))
     .map((r) => (
-      <li key={r.account} className="settings-row" data-setting={`cloud-${provider}-disconnected`}>
+      <li key={r.account} className="settings-row cloud-row" data-setting={`cloud-${provider}-disconnected`}>
+        <span className="sp-tile32" aria-hidden="true"><Icon name="user" size={16} /></span>
         <div className="settings-row-main">
-          <span className="settings-row-name">{r.account}</span>
-          <span className="settings-row-desc">Disconnected. Its machines are hidden until you reconnect it.</span>
+          <span className="settings-row-name" title={r.account}>{r.account}</span>
+          <AccountCap state="Disconnected" title={HIDDEN} />
         </div>
         {reconnectButton(provider, r.account)}
       </li>
@@ -130,38 +142,46 @@ export function CloudMachinesSection() {
   const keepConnected = () => setDisconnecting(null);
   const disconnect = (provider: CloudAddProvider) => { setDisconnecting(null); act(`disconnect-${provider}`, () => disconnectCloud(provider)); };
 
-  const storedRows = (provider: CloudAddProvider) => cloud.accounts.filter((acc) => acc.provider === provider).map((acc) => (
-    <li key={acc.id} className="settings-row">
-      <div className="settings-row-main">
-        <span className="settings-row-name">{acc.name}</span>
-        <span className="settings-row-desc">{acc.disconnected ? "Disconnected. Its machines are hidden until you reconnect it."
-          : `Stored by Realm, ${acc.method === "browser" ? "signed in through the browser" : "with a key in your Keychain"}${provider !== "gcp" ? "" : acc.project ? `, on ${acc.project}` : ", with no project yet"}.`}</span>
-      </div>
-      {!acc.disconnected && (
-        <button type="button" className="btn-quiet danger" aria-label={`Disconnect ${acc.name}`} disabled={busy !== null} onClick={() => setDisconnectingStored(acc)}>
-          {busy === `disconnect-${acc.id}` ? "Disconnecting…" : "Disconnect"}
-        </button>
-      )}
-      <button type="button" className="btn-quiet danger" aria-label={`Remove ${acc.name}`} disabled={busy !== null} onClick={() => setRemovingAccount(acc)}>
-        {busy === `remove-${acc.id}` ? "Removing…" : "Remove"}
-      </button>
-      {acc.disconnected ? (
-        <button type="button" className="btn" aria-label={`Reconnect ${acc.name}`} disabled={busy !== null}
-          onClick={() => act(`reconnect-${acc.id}`, () => reconnectCloud(provider, acc.name, acc.id))}>
-          {busy === `reconnect-${acc.id}` ? "Reconnecting…" : "Reconnect"}
-        </button>
-      ) : (
-        <button type="button" className="btn" aria-label={`${provider === "blaxel" ? "Add a sandbox" : "Add a machine"} on ${acc.name}`} disabled={busy !== null || (provider === "gcp" && acc.project === null)}
-          title={provider === "gcp" && acc.project === null ? "Add this account again with a project." : undefined}
-          onClick={() => { setAddingOn(acc); setAdding(provider); }}>
-          {busy === `add-${acc.id}` && <Spinner size={12} />}
-          {provider === "blaxel"
-            ? busy === `add-${acc.id}` ? "Making the sandbox…" : "Add a sandbox"
-            : busy === `add-${acc.id}` ? "Making the machine…" : "Add a machine"}
-        </button>
-      )}
-    </li>
-  ));
+  const storedRows = (provider: CloudAddProvider) => cloud.accounts.filter((acc) => acc.provider === provider).map((acc) => {
+    const making = busy === `add-${acc.id}`;
+    const noProject = provider === "gcp" && acc.project === null;
+    const state = busy === `disconnect-${acc.id}` ? "Disconnecting…" : busy === `remove-${acc.id}` ? "Removing…" : acc.disconnected ? "Disconnected" : null;
+    return (
+      <li key={acc.id} className="settings-row cloud-row">
+        <span className="sp-tile32" aria-hidden="true"><Icon name="user" size={16} /></span>
+        <div className="settings-row-main">
+          <span className="settings-row-name" title={acc.name}>{acc.name}</span>
+          <AccountCap detail={`${acc.method === "browser" ? "Signed in through the browser" : "Key in your Keychain"}${provider !== "gcp" ? "" : acc.project ? ` · ${acc.project}` : " · No project yet"}`}
+            state={state} busy={state !== null && state !== "Disconnected"} title={acc.disconnected ? HIDDEN : "Stored by Realm."} />
+        </div>
+        {acc.disconnected ? (
+          <button type="button" className="sf-btn secondary sm" aria-label={`Reconnect ${acc.name}`} disabled={busy !== null}
+            onClick={() => act(`reconnect-${acc.id}`, () => reconnectCloud(provider, acc.name, acc.id))}>
+            {busy === `reconnect-${acc.id}` ? "Reconnecting…" : "Reconnect"}
+          </button>
+        ) : (
+          <button type="button" className="sf-btn secondary sm" aria-label={`${provider === "blaxel" ? "Add a sandbox" : "Add a machine"} on ${acc.name}`} disabled={busy !== null || noProject}
+            title={noProject ? "Add this account again with a project." : undefined}
+            onClick={() => { setAddingOn(acc); setAdding(provider); }}>
+            {making && <Spinner size={12} />}
+            {provider === "blaxel"
+              ? making ? "Making the sandbox…" : "Add a sandbox"
+              : making ? "Making the machine…" : "Add a machine"}
+          </button>
+        )}
+        <MoreMenu name={acc.name} inApp items={[
+          ...(acc.disconnected ? [] : [{
+            label: "Disconnect", icon: <Icon name="unlink" size={14} />, disabled: busy !== null, onSelect: () => setDisconnectingStored(acc),
+            detail: "Hides its machines until you reconnect.",
+          }, { kind: "separator" } as const]),
+          {
+            label: "Remove", icon: <Icon name="trash" size={14} />, danger: true, disabled: busy !== null, onSelect: () => setRemovingAccount(acc),
+            detail: acc.method === "key" ? "Deletes its key and its folder." : "Deletes its sign-in and its folder.",
+          },
+        ]} />
+      </li>
+    );
+  });
 
   /** Which account the machine chip's Add a computer makes machines on, once there is a choice. */
   const defaultRow = (provider: CloudAddProvider) => {
@@ -169,7 +189,8 @@ export function CloudMachinesSection() {
     if (choices.length === 0) return null;
     const signedIn = cloudAccount(cloud, provider);
     return (
-      <li className="settings-row">
+      <li className="settings-row cloud-row cloud-select-row">
+        <span className="sp-tile32" aria-hidden="true"><Icon name="star" size={16} /></span>
         <div className="settings-row-main">
           <span className="settings-row-name">Default account</span>
           <span className="settings-row-desc">Add a computer, on the machine chip, makes machines here.</span>
@@ -185,14 +206,11 @@ export function CloudMachinesSection() {
 
   // AWS is offered only behind REALM_AWS_HOSTS, so Settings search does not name its row.
   const addAccountRow = (provider: CloudAddProvider) => (
-    <li className="settings-row" data-setting={provider === "aws" ? undefined : `cloud-${provider}-add-account`}>
-      <div className="settings-row-main">
-        <span className="settings-row-name">Another account</span>
-        <span className="settings-row-desc">{provider === "aws" ? "Add one with an access key." : "Sign in through the browser or add a key."} Your {CLI[provider]} sign-in is left alone.</span>
-      </div>
-      <button type="button" className="btn-quiet" disabled={busy !== null} onClick={() => setAddingAccount(provider)}>
-        {busy === `account-${provider}` && <Spinner size={12} />}
-        {busy === `account-${provider}` ? "Waiting for the sign-in…" : "Add account"}
+    <li className="settings-row cloud-add-row" data-setting={provider === "aws" ? undefined : `cloud-${provider}-add-account`}>
+      <button type="button" className="sp-set account-add" disabled={busy !== null} onClick={() => setAddingAccount(provider)}
+        title={`${provider === "aws" ? "Add one with an access key." : "Sign in through the browser or add a key."} Your ${CLI[provider]} sign-in is left alone.`}>
+        <span className="sp-tile32">{busy === `account-${provider}` ? <Spinner size={12} /> : <Icon name="add" size={16} />}</span>
+        <span className="txt"><span className="lbl">{busy === `account-${provider}` ? "Waiting for the sign-in…" : "Add account"}</span></span>
       </button>
     </li>
   );
@@ -220,25 +238,25 @@ export function CloudMachinesSection() {
     <>
       <h3 className="settings-head" data-setting="cloud-machines">Cloud machines</h3>
       <ul className="settings-list" aria-label="Google Cloud">
-        <li className="settings-row device-row">
-          <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK.gcp} size={16} colored /></span>
+        <li className="settings-row cloud-row">
+          <span className="sp-tile32" aria-hidden="true"><Icon name={PROVIDER_MARK.gcp} size={16} colored /></span>
           <div className="settings-row-main">
             <span className="settings-row-name">Google Cloud</span>
-            <span className="settings-row-desc">{accountLine("gcp", `Signed in as ${g.account} in gcloud`, g.problem)}</span>
+            {providerLine("gcp", accountLine("gcp", `Signed in as ${g.account} in gcloud`, g.problem))}
           </div>
-          {((g.account !== null && !gOff) || g.realmKey) && disconnectButton("gcp")}
           {g.account === null ? (
-            <button type="button" className="btn" onClick={() => void run(() => loadCloud())}>Check again</button>
+            <button type="button" className="sf-btn secondary sm" onClick={() => void run(() => loadCloud())}>Check again</button>
           ) : gOff ? reconnectButton("gcp", g.account) : (
-            <button type="button" className="btn" disabled={g.project === null || busy !== null} onClick={() => setAdding("gcp")}
+            <button type="button" className="sf-btn secondary sm" disabled={g.project === null || busy !== null} onClick={() => setAdding("gcp")}
               title={g.project === null ? "Choose a billing account and project first." : undefined}>
               {busy === "add-gcp" && <Spinner size={12} />}
               {busy === "add-gcp" ? "Making the machine…" : "Add a machine"}
             </button>
           )}
+          {((g.account !== null && !gOff) || g.realmKey) && disconnectMenu("gcp", "Google Cloud", g.account !== null && !gOff)}
         </li>
         {g.account !== null && !gOff && (
-          <li className="settings-row" data-setting="cloud-gcp-billing">
+          <li className="settings-row cloud-row cloud-sub-row cloud-select-row" data-setting="cloud-gcp-billing">
             <div className="settings-row-main"><span className="settings-row-name">Billing account</span></div>
             <select aria-label="Billing account" value={g.billingAccount ?? ""} disabled={busy !== null}
               onChange={(e) => act("choose", () => chooseGcp(e.target.value, null))}>
@@ -250,7 +268,7 @@ export function CloudMachinesSection() {
           </li>
         )}
         {g.billingAccount !== null && !gOff && (
-          <li className="settings-row" data-setting="cloud-gcp-project">
+          <li className="settings-row cloud-row cloud-sub-row cloud-select-row" data-setting="cloud-gcp-project">
             <div className="settings-row-main">
               <span className="settings-row-name">Project</span>
               {g.projects.length === 0 && <span className="settings-row-desc">No project bills to this account yet.</span>}
@@ -273,21 +291,21 @@ export function CloudMachinesSection() {
 
       {a != null && (
         <ul className="settings-list" aria-label="AWS">
-          <li className="settings-row device-row">
-            <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK.aws} size={16} colored /></span>
+          <li className="settings-row cloud-row">
+            <span className="sp-tile32" aria-hidden="true"><Icon name={PROVIDER_MARK.aws} size={16} colored /></span>
             <div className="settings-row-main">
               <span className="settings-row-name">AWS</span>
-              <span className="settings-row-desc">{accountLine("aws", `Signed in to account ${a.account} in aws`, a.problem)}</span>
+              {providerLine("aws", accountLine("aws", `Signed in to account ${a.account} in aws`, a.problem))}
             </div>
-            {((a.account !== null && !aOff) || a.realmKey) && disconnectButton("aws")}
             {a.account === null ? (
-              <button type="button" className="btn" onClick={() => void run(() => loadCloud())}>Check again</button>
+              <button type="button" className="sf-btn secondary sm" onClick={() => void run(() => loadCloud())}>Check again</button>
             ) : aOff ? reconnectButton("aws", a.account) : (
-              <button type="button" className="btn" disabled={busy !== null} onClick={() => setAdding("aws")}>
+              <button type="button" className="sf-btn secondary sm" disabled={busy !== null} onClick={() => setAdding("aws")}>
                 {busy === "add-aws" && <Spinner size={12} />}
                 {busy === "add-aws" ? "Making the instance…" : "Add an instance"}
               </button>
             )}
+            {((a.account !== null && !aOff) || a.realmKey) && disconnectMenu("aws", "AWS", a.account !== null && !aOff)}
           </li>
           {a.realmKey && keyRow("aws")}
           {earlierAccounts("aws")}
@@ -298,21 +316,21 @@ export function CloudMachinesSection() {
       )}
 
       <ul className="settings-list" aria-label="Blaxel">
-        <li className="settings-row device-row">
-          <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK.blaxel} size={16} colored /></span>
+        <li className="settings-row cloud-row">
+          <span className="sp-tile32" aria-hidden="true"><Icon name={PROVIDER_MARK.blaxel} size={16} colored /></span>
           <div className="settings-row-main">
             <span className="settings-row-name">Blaxel</span>
-            <span className="settings-row-desc">{accountLine("blaxel", `Signed in to the ${b.workspace} workspace in bl. Pauses by itself when idle.`, b.problem)}</span>
+            {providerLine("blaxel", accountLine("blaxel", `Signed in to the ${b.workspace} workspace in bl. Pauses by itself when idle.`, b.problem))}
           </div>
-          {((b.workspace !== null && !bOff) || b.realmKey) && disconnectButton("blaxel")}
           {b.workspace === null ? (
-            <button type="button" className="btn" onClick={() => void run(() => loadCloud())}>Check again</button>
+            <button type="button" className="sf-btn secondary sm" onClick={() => void run(() => loadCloud())}>Check again</button>
           ) : bOff ? reconnectButton("blaxel", b.workspace) : (
-            <button type="button" className="btn" disabled={busy !== null} onClick={() => setAdding("blaxel")}>
+            <button type="button" className="sf-btn secondary sm" disabled={busy !== null} onClick={() => setAdding("blaxel")}>
               {busy === "add-blaxel" && <Spinner size={12} />}
               {busy === "add-blaxel" ? "Making the sandbox…" : "Add a sandbox"}
             </button>
           )}
+          {((b.workspace !== null && !bOff) || b.realmKey) && disconnectMenu("blaxel", "Blaxel", b.workspace !== null && !bOff)}
         </li>
         {b.realmKey && keyRow("blaxel")}
         {earlierAccounts("blaxel")}
@@ -325,46 +343,43 @@ export function CloudMachinesSection() {
         {[...groups].map(([key, group]) => (
           <Fragment key={key}>
             {headed && (
-              <li className="settings-row cloud-account-head" aria-label={`Machines on ${group.label}`}>
+              <li className="settings-row cloud-row cloud-account-head" aria-label={`Machines on ${group.label}`}>
+                <span className="sp-tile32" aria-hidden="true"><Icon name="user" size={16} /></span>
                 <div className="settings-row-main">
-                  <span className="settings-row-name">{group.label}</span>
-                  <span className="settings-row-desc">{PROVIDER_NAME[group.provider]} · {group.hosts.length === 1 ? "1 machine" : `${group.hosts.length} machines`}</span>
+                  <span className="settings-row-name" title={group.label}>{group.label}</span>
+                  <AccountCap detail={`${PROVIDER_NAME[group.provider]} · ${group.hosts.length === 1 ? "1 machine" : `${group.hosts.length} machines`}`} />
                 </div>
               </li>
             )}
-            {group.hosts.map((h) => (
-              <li key={h.id} className="settings-row device-row">
-                <span className="device-mark" aria-hidden="true"><Icon name={PROVIDER_MARK[h.provider]} size={16} colored /></span>
-                <div className="settings-row-main">
-                  <span className="settings-row-name">{h.name}</span>
-                  {restarts[h.id] === "unreachable" ? (
-                    <span className="settings-row-desc cloud-restart-problem"><Icon name="alert" size={12} />Didn't answer within {CLOUD_RESTART_LIMIT_MS / 60_000} minutes of restarting.</span>
-                  ) : (
-                    <span className="settings-row-desc">{sizeWord(h.spec)} · {h.region} · {restarts[h.id] === "restarting"
-                      ? <span className="cloud-restarting"><Spinner size={10} />Restarting</span>
-                      : h.provider === "blaxel" && h.lastState === "paused" ? "Asleep" : STATE_WORD[h.lastState]}</span>
+            {group.hosts.map((h) => {
+              const restart = restarts[h.id];
+              const state = restart === "unreachable" ? `Didn't answer within ${CLOUD_RESTART_LIMIT_MS / 60_000} minutes of restarting.`
+                : busy === h.id ? "Removing…" : busy === `update-${h.id}` ? "Saving…" : restart === "restarting" ? "Restarting"
+                : h.provider === "blaxel" && h.lastState === "paused" ? "Asleep" : STATE_WORD[h.lastState];
+              const settings = h.provider === "blaxel" && h.providerRef !== null && restart === undefined;
+              return (
+                <li key={h.id} className="settings-row cloud-row">
+                  <span className="sp-tile32" aria-hidden="true"><Icon name={PROVIDER_MARK[h.provider]} size={16} colored /></span>
+                  <div className="settings-row-main">
+                    <span className="settings-row-name" title={h.name}>{h.name}</span>
+                    <AccountCap detail={restart === "unreachable" ? undefined : `${sizeWord(h.spec)} · ${h.region}`} state={state}
+                      warn={restart === "unreachable" || h.lastState === "failed"} busy={restart === "restarting" || busy === h.id || busy === `update-${h.id}`} />
+                  </div>
+                  {restart === "unreachable" && (
+                    <button type="button" className="sf-btn secondary sm" onClick={() => void awaitCloudRestart(h.id)}>Check again</button>
                   )}
-                </div>
-                {restarts[h.id] === "unreachable" && (
-                  <button type="button" className="btn-quiet" onClick={() => void awaitCloudRestart(h.id)}>Check again</button>
-                )}
-                {h.provider === "blaxel" && h.providerRef !== null && restarts[h.id] === undefined && (
-                  <button type="button" className="btn-quiet" aria-label={`Settings for ${h.name}`} disabled={busy !== null}
-                    onClick={() => setEditing(h)}>
-                    {busy === `update-${h.id}` ? "Saving…" : "Settings"}
-                  </button>
-                )}
-                <button type="button" className="btn-quiet danger" aria-label={`Remove ${h.name}`} disabled={busy !== null}
-                  onClick={() => setRemoving(h)}>
-                  {busy === h.id ? "Removing…" : "Remove"}
-                </button>
-              </li>
-            ))}
+                  <MoreMenu name={h.name} items={[
+                    ...(settings ? [{ label: "Settings", icon: <Icon name="settings" size={14} />, disabled: busy !== null, onSelect: () => setEditing(h) }, { kind: "separator" } as const] : []),
+                    { label: "Remove", icon: <Icon name="trash" size={14} />, danger: true, disabled: busy !== null, onSelect: () => setRemoving(h) },
+                  ]} />
+                </li>
+              );
+            })}
           </Fragment>
         ))}
         {cloud.hosts.length === 0 && (
-          <li className="settings-row device-row device-empty">
-            <span className="device-mark" aria-hidden="true"><Icon name="machine" size={16} /></span>
+          <li className="settings-row cloud-row device-empty">
+            <span className="sp-tile32" aria-hidden="true"><Icon name="machine" size={16} /></span>
             <div className="settings-row-main">
               {cloud.disconnectedAccounts.length > 0 ? (
                 <>
@@ -417,6 +432,38 @@ export function CloudMachinesSection() {
         ? <DisconnectAccountSheet provider={disconnecting} account={disconnectingAccount} realmKey={realmKey[disconnecting]}
             onCancel={keepConnected} onConfirm={() => disconnect(disconnecting)} />
         : <DisconnectCloudSheet provider={disconnecting} onCancel={keepConnected} onConfirm={() => disconnect(disconnecting)} />)}
+    </>
+  );
+}
+
+const HIDDEN = "Its machines are hidden until you reconnect it.";
+
+/** A row's caption: what it is, then its state, as the engine Accounts card writes one. */
+function AccountCap({ detail, state, warn, busy, title }: { detail?: string; state?: string | null; warn?: boolean; busy?: boolean; title?: string }) {
+  return (
+    <span className="account-cap" title={title}>
+      {detail && <span className="account-cap-detail">{detail}</span>}
+      {state && (
+        <span className="account-state" data-tone={warn ? "warning" : undefined}>
+          {warn && <Icon name="alert" size={12} />}{busy && <Spinner size={10} />}<span>{state}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A row's ⋯ and the menu it opens. `inApp` draws the rows' lines under their names. */
+function MoreMenu({ name, items, inApp }: { name: string; items: MenuItem[]; inApp?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button ref={button} type="button" className="icon-btn account-more" aria-haspopup="menu" aria-expanded={open}
+        aria-label={`More for ${name}`} onClick={() => setOpen((v) => !v)}>
+        <Icon name="more" size={14} />
+      </button>
+      {open && <Menu anchorRef={button} align="right" label={`Actions for ${name}`} inApp={inApp} className={inApp ? "machine-menu" : undefined}
+        onClose={() => setOpen(false)} items={items} />}
     </>
   );
 }

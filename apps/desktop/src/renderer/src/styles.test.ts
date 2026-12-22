@@ -1677,6 +1677,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // react-datasheet-grid's stylesheet, and the stagger index the
       // suggestion chips set inline in TSX.
       "--i",
+      // A fanned-out approval card's place counted back from the front one (ApprovalStack.tsx's
+      // `MiniCard`), set inline: the nearest comes out first, by `--stagger` times it.
+      "--depth",
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",

@@ -2837,7 +2837,7 @@ describe("under-strip (Plan 12 W1)", () => {
     const caret = chip.querySelector("svg.chip-caret");
     expect(caret).toHaveAttribute("width", "12");
     expect(caret).toHaveAttribute("height", "12");
-    expect(caret?.querySelector("use")).toHaveAttribute("href", expect.stringMatching(/#ArrowDown01$/));
+    expect(caret?.querySelector("path")).not.toBeNull();
     fireEvent.click(chip);
     const menu = screen.getByRole("menu", { name: "Workspace" });
     // Both environments listed, the current one checked.

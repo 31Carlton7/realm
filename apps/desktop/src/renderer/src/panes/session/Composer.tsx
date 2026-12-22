@@ -35,7 +35,6 @@ import { sessionModelLabel } from "@realm/view";
 import { whenLabel } from "../schedules/SchedulesPage";
 import { TodoStrip } from "./TodoStrip";
 import { WhatChanged, hasChanges } from "./WhatChanged";
-import { DictationGlyph } from "./PrompterGlyphs";
 import { useElapsed } from "./use-elapsed";
 import { formatDuration } from "./tool-group";
 import { UnderstripPr } from "./UnderstripPr";
@@ -1753,7 +1752,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 aria-label={dictate.live ? "Stop dictation" : "Dictate"} title={dictate.live ? "Stop dictation (Esc)" : "Dictate"}
                 onMouseDown={(e) => e.preventDefault() /* the box keeps its focus and its caret */}
                 onClick={() => (dictate.live ? dictate.stop() : dictate.start())}>
-                {compact ? <Icon name="mic" size={16} className="dictate-mic" /> : <DictationGlyph className="dictate-mic" />}
+                <Icon name="mic" size={16} className="dictate-mic" />
                 <span ref={micMeter} className="dictate-live" aria-hidden="true">
                   {MIC_BARS.map((_, i) => <span key={i} className="dictate-bar" />)}
                   <span className="dictate-stop" />

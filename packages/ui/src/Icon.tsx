@@ -7,7 +7,7 @@ import {
   Tick01Icon, PencilEdit02Icon, Sun03Icon, Moon02Icon, RefreshIcon,
   SentIcon, StopIcon, SparklesIcon, ArrowDown01Icon, ArrowUp01Icon, ArrowDown02Icon, ArrowUp02Icon, ArrowRight02Icon, CheckmarkCircle02Icon, CancelCircleIcon,
   Alert02Icon, BotIcon, Wrench01Icon, Bug01Icon, CodeIcon, IdeaIcon, Attachment01Icon, Image01Icon,
-  GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, Plug01Icon, QuoteUpIcon,
+  GitBranchIcon, GitCompareIcon, GitCommitIcon, GitPullRequestIcon, LaptopIcon, PlugSocketIcon, Plug01Icon, ConnectIcon, QuoteUpIcon,
   Book02Icon, Download04Icon, ComputerActivityIcon,
   HtmlFile01Icon, Xls01Icon, Mortarboard01Icon, Sorting05Icon,
   // Space icon picker's "Default" section (SPACE_ICONS, packages/contracts/src/presets.ts) — every
@@ -73,6 +73,8 @@ import {
   DragDropVerticalIcon,
   // The App pane: a window with a pointer in it, an app Realm runs hidden and you can drive.
   CursorInWindowIcon,
+  // Onboarding: the memory a space keeps, and Gemini's mark on its agent card.
+  Brain02Icon, GoogleGeminiIcon,
 } from "#hugeicons";
 import {
   Add01Icon, AlertCircleIcon, ArchiveIcon, ArrowUpDownIcon, ArrowExpand01Icon, BookOpen01Icon, BrowserIcon, BubbleChatIcon,
@@ -86,10 +88,10 @@ import {
   Note02Icon, Folder02Icon,
   // Settings ▸ Passwords' empty passkeys row.
   FingerPrintIcon,
-} from "@hugeicons/core-free-icons-v4";
-import { GoBackward10SecIcon, GoForward10SecIcon } from "@hugeicons/core-free-icons-v4";
-import { PencilEdit01Icon } from "@hugeicons/core-free-icons-v4";
-import { HighlighterIcon, ArrowMoveUpRightIcon, SquareIcon, TextIcon } from "@hugeicons/core-free-icons-v4";
+} from "#hugeicons-v4";
+import { GoBackward10SecIcon, GoForward10SecIcon } from "#hugeicons-v4";
+import { PencilEdit01Icon } from "#hugeicons-v4";
+import { HighlighterIcon, ArrowMoveUpRightIcon, SquareIcon, TextIcon } from "#hugeicons-v4";
 import * as solidRounded from "#hugeicons-solid";
 import * as solidRoundedV4 from "#hugeicons-solid-v4";
 import type { IconSvgElement } from "@hugeicons/react";
@@ -197,6 +199,8 @@ export const icons = {
   /* A session's Outputs tab is the Library narrowed to that session, so it wears the Library's book. */
   outputs: Book02Icon,
   "connections-page": PlugSocketIcon, "plug-01": Plug01Icon,
+  /* The rail's Connections: two plugs pushed into each other, a wire out of each end. */
+  connect: ConnectIcon,
   /* Code review: the pull-request mark Codex and GitHub both draw — two commits on a line and the
      arrow bringing a third across — in this set's own stroke, so it sits in the rail at its weight. */
   "code-review-page": GitPullRequestIcon,
@@ -300,8 +304,9 @@ export const icons = {
   settingsUsage: DashboardSpeed01Icon, settingsRam: RamMemoryIcon, settingsStorage: Database01Icon,
   settingsImport: Download01Icon, fingerprint: FingerPrintIcon, settingsArchived: ArchiveIcon,
   arrowUpDown: ArrowUpDownIcon, chatGpt: ChatGptIcon, claudeStroke: ClaudeIcon, toolLayers: Layers01Icon, delegationSecurity: ShieldCheckIcon, alertCircle: AlertCircleIcon, transcriptFileCode: FileCodeIcon,
+  brain02: Brain02Icon, geminiStroke: GoogleGeminiIcon,
 } as const;
-/* The Solid Rounded glyph a space's tile holds (design.md, Icons): one entry per SPACE_ICONS name and
+/* The Solid Standard glyph a space's tile holds (design.md, Icons): one entry per SPACE_ICONS name and
    the defaults, under the same names as `icons`. The names `icons` takes from 4.4.0 take their solid
    from 4.4.0 too, so the filled shape is the outline's. */
 export const solidIcons = {
@@ -350,7 +355,7 @@ export function Icon({ name, size = 16, className, colored = false, solid = fals
   /** Render a brand mark in its vendor's declared colour instead of `currentColor`. Only marks that
    *  declare one change (Claude, Gemini); the rest — and every non-brand glyph — ignore the flag. */
   colored?: boolean;
-  /** Draw the Solid Rounded glyph where the name has one (`solidIcons`), as a space's tile does. */
+  /** Draw the Solid Standard glyph where the name has one (`solidIcons`), as a space's tile does. */
   solid?: boolean }) {
   // Brand marks are filled paths, not strokes, so they cannot ride HugeiconsIcon's stroke
   // rendering — but they stay inside this one component and this one name map (§7 allows the agent

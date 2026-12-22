@@ -244,7 +244,7 @@ try {
   if (TAG !== "before") {
     const geo = await ev(`(() => { const r = (sel, root) => root.querySelector(sel)?.getBoundingClientRect();
       return [...document.querySelectorAll('.engine-account')].map((li) => ({ row: li.querySelector('.engine-account-row').offsetHeight,
-        name: Math.round(r('.engine-account-name', li).top), cap: Math.round(r('.engine-account-cap', li)?.top ?? 0),
+        name: Math.round(r('.engine-account-name', li).top), cap: Math.round(r('.account-cap', li)?.top ?? 0),
         buttons: [...li.querySelectorAll('.engine-account-row > button')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()) })); })()`);
     row("each row is two lines, who it is under the name", geo.every((g) => g.cap > g.name), geo);
     row("rows are settings-tall", geo.every((g) => g.row >= 56), geo.map((g) => g.row));
@@ -317,9 +317,9 @@ try {
   await page.send("Emulation.setDeviceMetricsOverride", { width: 420, height: H, deviceScaleFactor: 2, mobile: false });
   await sleep(800);
   if (TAG !== "before") {
-    const fit = await ev(`(() => { const li = ${rowSel("Account 2")}; const e = li.querySelector('.engine-account-email').getBoundingClientRect();
-      const s = li.querySelector('.engine-account-state').getBoundingClientRect(); const more = li.querySelector('.engine-account-more').getBoundingClientRect();
-      const el = li.querySelector('.engine-account-email');
+    const fit = await ev(`(() => { const li = ${rowSel("Account 2")}; const e = li.querySelector('.account-cap-detail').getBoundingClientRect();
+      const s = li.querySelector('.account-state').getBoundingClientRect(); const more = li.querySelector('.account-more').getBoundingClientRect();
+      const el = li.querySelector('.account-cap-detail');
       return { emailRight: Math.round(e.right), stateLeft: Math.round(s.left), stateRight: Math.round(s.right), moreLeft: Math.round(more.left), truncated: el.scrollWidth > el.clientWidth,
         card: Math.round(${CARD}.getBoundingClientRect().width) }; })()`);
     row("the long email gives way: truncated, clear of the status and the menu", fit.truncated && fit.emailRight <= fit.stateLeft && fit.stateRight <= fit.moreLeft, fit);

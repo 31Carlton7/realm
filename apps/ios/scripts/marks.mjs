@@ -23,7 +23,6 @@
 // marks.test.ts holds the files on disk to this.
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, rmSync, mkdirSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -285,15 +284,12 @@ export async function sources() {
   return { flatMarkSvg, markSvg, brandMarks, AGENT_META, SPACE_ICONS, pack, icons, iconTsx: readFileSync(ICON_TSX, "utf8") };
 }
 
-/** The pack the desktop draws from: the Hugeicons Pro pack where it is installed, and otherwise the free
- *  pack under the same names (packages/ui/src/hugeicons.ts). */
+/** The free pack, under the names Icon.tsx imports (packages/ui/src/hugeicons.ts), even where the Pro
+ *  packs are installed: this catalog is committed, the repo is public, and Hugeicons Pro artwork is never
+ *  committed (docs/dev/hugeicons.md). The free set is Stroke Rounded, so the iPhone's glyphs are the
+ *  rounded drawings of the Mac's Stroke Standard ones. */
 function packIndex() {
-  const require = createRequire(join(repoRoot, "packages/ui/package.json"));
-  try {
-    return require.resolve("@hugeicons-pro/core-stroke-rounded").replace(/\/cjs\/index\.js$/, "/esm/index.js");
-  } catch {
-    return join(repoRoot, "packages/ui/src/hugeicons.ts");
-  }
+  return join(repoRoot, "packages/ui/src/hugeicons.ts");
 }
 
 /** Every file the script owns, path → contents. */

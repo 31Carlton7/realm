@@ -146,6 +146,13 @@ async function press(find) {
 }
 
 const button = (label) => `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${js(label)} || b.getAttribute('aria-label') === ${js(label)})`;
+const menuItem = (label) => `[...document.querySelectorAll('.menu [role=menuitem]')].find((m) => m.querySelector('.menu-label')?.textContent.trim() === ${js(label)})`;
+/** A machine's Remove, from its ⋯. */
+async function removeFromMenu(name) {
+  await press(button(`More for ${name}`));
+  await until(() => evalIn(`!!${menuItem("Remove")}`), 5_000, "the machine's menu");
+  await press(menuItem("Remove"));
+}
 
 async function openSettings(tab) {
   const has = () => evalIn(`!!document.querySelector('input[name="settings-page-tab"][value=${js(tab)}]')`);
@@ -194,7 +201,7 @@ async function main() {
   app = await launchLiveApp({
     name: "cloud-machines", inspect: true, rendererUrl, timeoutMs: 60_000,
     args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
-    env: { HOME: home, SHELL: "/usr/bin/false", PATH: `${bin}:${process.env.PATH}`, REALM_LIVE_SCRATCH: "1", REALM_AWS_HOSTS: "1" },
+    env: { HOME: home, SHELL: "/usr/bin/false", PATH: `${bin}:${process.env.PATH}`, REALM_LIVE_SCRATCH: "1", REALM_AWS_HOSTS: "1", REALM_HTML_MENUS: "1" },
   });
 
   api = rpc(app.ports.server, await daemonToken(app.home));
@@ -237,11 +244,11 @@ async function main() {
   await shots("added");
 
   const name = await evalIn(`document.querySelector('[aria-label="Cloud machines"] .settings-row-name').textContent`);
-  await press(button(`Remove ${name}`));
+  await removeFromMenu(name);
   await until(() => evalIn(`!!${button("Remove machine")}`), 5_000, "the remove confirm");
   check("Remove asks first, naming the machine", (await evalIn(`document.querySelector('.sheet[role="dialog"]').textContent`)).includes(name));
   check("nothing is deleted before the confirm", !calls().some((c) => c.startsWith("compute instances delete")));
-  await shots("remove-confirm", { sel: '.sheet[role="dialog"]', after: () => press(button(`Remove ${name}`)).then(() => until(() => evalIn(`!!${button("Remove machine")}`), 5_000, "confirm")) });
+  await shots("remove-confirm", { sel: '.sheet[role="dialog"]', after: () => removeFromMenu(name).then(() => until(() => evalIn(`!!${button("Remove machine")}`), 5_000, "confirm")) });
 
   await press(button("Remove machine"));
   await until(() => evalIn(`document.querySelector('[aria-label="Cloud machines"]').textContent.includes("No cloud machines yet")`), 15_000, "the row gone");
@@ -263,7 +270,7 @@ async function main() {
     awsCalls().some((c) => c.includes("authorize-security-group-ingress") && c.includes("--protocol udp --port 41641")) && !!launch && launch.includes("--instance-type m7g.xlarge") && launch.includes("--security-group-ids sg-00000000000000001"), launch);
   await shots("aws-added");
   const awsName = await evalIn(`document.querySelector('[aria-label="Cloud machines"] .settings-row-name').textContent`);
-  await press(button(`Remove ${awsName}`));
+  await removeFromMenu(awsName);
   await until(() => evalIn(`!!${button("Remove machine")}`), 5_000, "the AWS remove confirm");
   check("the AWS confirm says it deletes on AWS with its disk", (await evalIn(`document.querySelector('.sheet[role="dialog"]').textContent`)).includes("Deletes it on AWS, with its 100 GB disk."));
   await press(button("Remove machine"));

@@ -1133,6 +1133,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // Plan 22: the preview listener guides and PDFs are framed from. Its root lookup is late-bound to
   // the service below (a workspace id → its checkout), which is the only thing it needs to know.
   const preview = new DocumentPreviewServer({ rootOf: (id) => documents.rootOfWorkspace(id), readsOutside: (id, abs) => documents.readsOutside(id, abs),
+    readsBesidePage: (id, abs) => documents.readsBesidePage(id, abs),
     viewerReads: (abs) => documents.viewerReads(abs) });
   const documents: DocumentService = new DocumentService({
     db, rpc, spaces, items, environments, documents: new DocumentsStore(db), preview,
