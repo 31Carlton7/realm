@@ -639,10 +639,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      An agent that finishes a sentence and then runs six more tools has a complete message and an
      unfinished answer, and a Retry offered there would re-ask a question that is still being
      answered — while Copy would take half of what is coming. `busy` is exactly that distinction. */
-  /* Nor while a permission card is still folding out: the turn's closing rows would grow the column
-     under it as it shrinks, and a short chat would scroll up and back. They arrive once it has gone. */
-  const folding = requests.some((r) => r.leaving);
-  const settled = !busy && !landing && !folding;
+  const settled = !busy && !landing;
   // Per message, not per transcript: a turn's fetches belong to the answer they were made for, and
   // one list at the bottom would credit the newest message with everything ever read.
   /* The caller's path handler is usually an inline arrow, new each render; a settled message holds a
@@ -1354,7 +1351,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         {face === "chat" && agentsBeside && delegationGroups.filter((group) => group.status === "waiting").map((group) => (
           <DelegationWaitInline key={group.id} group={group} />
         ))}
-        {face === "chat" && !subagentLedger && !folding && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
+        {face === "chat" && !subagentLedger && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
         {afterMessages}
         </TeammateMentions.Provider>
         </TeammateCallsContext.Provider>
