@@ -144,6 +144,11 @@ describe("CodeBlock", () => {
 });
 
 describe("CommandView / TerminalView", () => {
+  it("wears no edge dissolve in the transcript", () => {
+    // THE MUTANT: useDissolve back inside CommandView, on every command row.
+    render(<CommandView command="pnpm test" cwd={null} description={null} />);
+    expect(document.querySelector(".cmd")).not.toHaveAttribute("data-dissolve");
+  });
   it("keeps the prompt glyph out of the copyable command", () => {
     render(<CommandView command="pnpm test" cwd="/repo" description="Run the suite" />);
     expect(q(".cmd-line code")[0]).toHaveTextContent("pnpm test");

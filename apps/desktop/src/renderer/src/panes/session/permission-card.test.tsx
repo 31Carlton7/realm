@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PermissionCard } from "./PermissionCard";
+import { PermissionCard, askedCommand } from "./PermissionCard";
 import { toolSummary } from "./tool-summary";
 import type { PendingPermission } from "./transcript-model";
 
@@ -289,5 +289,94 @@ describe("a simulator card beside its tool's name", () => {
       ["simulator_swipe", { simulatorId: PANE, intent: "scroll to the end", direction: "up" }, "scroll to the end"],
     ];
     for (const [tool, input, want] of rows) expect(toolSummary(`mcp__realm__realm-simulator__${tool}`, input), tool).toBe(want);
+  });
+});
+
+/** The request Antigravity raised in the owner's screenshot (12-21): an ACP agent names its request by
+ *  the call's title, so the tool's name, the title and the command are one string. */
+const ACP_COMMAND = 'ls -la && find . -maxdepth 3 \\( -name "Cargo.toml" -o -name "*.rs" \\) -not -path "*/node_modules/*"';
+const acp = (over: Partial<PendingPermission> = {}): PendingPermission =>
+  ({ requestId: "7", toolName: ACP_COMMAND, input: {}, title: ACP_COMMAND, toolKind: "execute", ...over });
+
+describe("a command an ACP agent asks to run", () => {
+  it("is drawn once, as code in the preview, under a short title", () => {
+    // THE MUTANTS: the title left as the command (printed twice), or the command back on the tool line.
+    render(<PermissionCard permission={acp()} onDecide={() => {}} />);
+    const root = document.querySelector(".permission-card") as HTMLElement;
+    expect(root.querySelector(".permission-head")).toHaveTextContent("Run this command?");
+    expect(root.querySelector(".permission-preview .cmd-line code")).toHaveTextContent(ACP_COMMAND);
+    expect(root.querySelector(".permission-tool")).toBeNull();
+    expect(within(root).getAllByText(ACP_COMMAND)).toHaveLength(1);
+  });
+
+  it("keeps a title in prose, and the command once", () => {
+    // THE MUTANT: the title replaced whenever it is the tool's name, which an ACP adapter always sends.
+    render(<PermissionCard permission={acp({ toolName: "Run step 1", title: "Run step 1", input: { command: "echo 1" } })} onDecide={() => {}} />);
+    const root = document.querySelector(".permission-card") as HTMLElement;
+    expect(root.querySelector(".permission-head")).toHaveTextContent("Run step 1");
+    expect(within(root).getAllByText("echo 1")).toHaveLength(1);
+  });
+
+  it("shows the input's description under the command, as Bash does", () => {
+    // THE MUTANT: the preview built with no description.
+    render(<PermissionCard permission={acp({ input: { command: "echo 1", description: "Print one", cwd: "/w" } })} onDecide={() => {}} />);
+    const meta = document.querySelector(".permission-preview .cmd-meta");
+    expect(meta).toHaveTextContent("Print one");
+    expect(meta).toHaveTextContent("in /w");
+  });
+
+  it("fades the command's scroller, which a transcript command row does not", () => {
+    // THE MUTANT: the dissolve left off the card's preview.
+    render(<PermissionCard permission={acp()} onDecide={() => {}} />);
+    expect(document.querySelector(".permission-preview .cmd")).toHaveAttribute("data-dissolve");
+  });
+
+  it("runs the input's own command where the agent sent one", () => {
+    render(<PermissionCard permission={acp({ input: { command: "cargo test" } })} onDecide={() => {}} />);
+    expect(document.querySelector(".permission-preview .cmd-line code")).toHaveTextContent(/^cargo test$/);
+  });
+
+  it("is told apart by the call's kind, as its row is, and not by its name", () => {
+    // An ACP call whose kind is not a command keeps its title and its tool line.
+    render(<PermissionCard permission={acp({ toolName: "Read notes.md", title: "Read notes.md", toolKind: "read" })} onDecide={() => {}} />);
+    expect(document.querySelector(".permission-head")).toHaveTextContent("Read notes.md");
+    expect(document.querySelector(".permission-preview")).toBeNull();
+    expect(screen.getAllByText("Read notes.md")).toHaveLength(1);
+  });
+
+  it("answers Allow always as before: the same three decisions, with the request's name untouched", () => {
+    // Realm keeps no rule for an ACP always: the adapter picks the agent's own allow_always option for
+    // this one request, by its kind. The card only changes how the command is drawn.
+    const decided: string[] = [];
+    const permission = acp();
+    render(<PermissionCard permission={permission} onDecide={(d) => decided.push(d)} />);
+    const root = document.querySelector(".permission-card") as HTMLElement;
+    expect(labels(within(root).getAllByRole("button").filter((b) => b.classList.contains("permission-option")))).toEqual(["Allow", "Allow always", "Deny"]);
+    fireEvent.keyDown(root, { key: "Enter", shiftKey: true });
+    expect(decided).toEqual(["allow_always"]);
+    expect(permission.toolName).toBe(ACP_COMMAND);
+  });
+});
+
+describe("Claude's and Codex's command cards", () => {
+  it("draw as they did: their own title, the command in the preview, no tool line", () => {
+    // THE MUTANT: the ACP title or the ACP branch reaching an engine that names its tool.
+    for (const p of [
+      { requestId: "c", toolName: "Bash", input: { command: "ls" }, title: "Run ls?" },
+      { requestId: "x", toolName: "exec_command", input: { command: "ls", cwd: "/w" }, title: "Run this command?" },
+    ] satisfies PendingPermission[]) {
+      expect(askedCommand(p)).toBeNull();
+      render(<PermissionCard permission={p} onDecide={() => {}} />);
+      const root = document.querySelector(".permission-card") as HTMLElement;
+      expect(root.querySelector(".permission-head")).toHaveTextContent(p.title);
+      expect(root.querySelector(".permission-preview .cmd-line code")).toHaveTextContent(/^ls$/);
+      expect(root.querySelector(".permission-tool")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("keep the tool's name on a tool with no drawing", () => {
+    render(<PermissionCard permission={{ requestId: "m", toolName: "mcp__linear__save_issue", input: { title: "Fix it" }, title: "Allow mcp__linear__save_issue?" }} onDecide={() => {}} />);
+    expect(document.querySelector(".permission-tool .tool-name")).toHaveTextContent("mcp__linear__save_issue");
   });
 });

@@ -2,6 +2,7 @@ import type { DelegationGroup } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
+import { memo } from "react";
 import { OUTCOME_STATE, STATE_LABEL } from "../agents-tab/subagent-state";
 import { DelegationRoleGlyph } from "./DelegationRoleGlyph";
 import { formatDuration } from "./tool-group";
@@ -13,10 +14,12 @@ export function delegationGroupSize(count: number): string {
 // Authors can put a verdict on its own line without changing the run's execution status.
 const REPORT_VERDICT = /^\*\*(Passed|Done|[1-9][0-9]* to fix)\*\*[ \t]*\r?\n+/;
 
-export function DelegationGroupCard({ group, onOpen, onRetry }: {
+/** Memoized: a teammate's chat holds many of these, each rendering its reports' Markdown, and none of
+ *  them changes while the log below it grows. */
+export const DelegationGroupCard = memo(function DelegationGroupCard({ group, onOpen, onRetry }: {
   group: DelegationGroup;
   onOpen?: (childId: string) => void;
-  onRetry?: () => void;
+  onRetry?: (groupId: string) => void;
 }) {
   return (
     <section className="delegation-group" data-group={group.id} aria-label="Sub-agent reports">
@@ -57,8 +60,8 @@ export function DelegationGroupCard({ group, onOpen, onRetry }: {
       </ul>
       {onRetry && <div className="delegation-group-retry">
         <span>Report delivery needs a retry</span>
-        <button type="button" className="btn-quiet" onClick={onRetry}>Retry delivery</button>
+        <button type="button" className="btn-quiet" onClick={() => onRetry(group.id)}>Retry delivery</button>
       </div>}
     </section>
   );
-}
+});

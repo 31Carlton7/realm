@@ -1,6 +1,6 @@
 import { COMPUTER_ACCESSIBILITY_CARD, type Asker, type SessionListRow } from "@realm/contracts";
 import type { NeedsYouRow } from "./sidebar/model";
-import { optionsFor } from "../panes/session/PermissionCard";
+import { askedCommand, optionsFor } from "../panes/session/PermissionCard";
 import { askCardFor } from "../panes/session/QuestionCard";
 import { isPlanDecision } from "../panes/session/PlanCard";
 import { toolSummary } from "../panes/session/tool-summary";
@@ -72,8 +72,10 @@ export function approvalsFrom(
         // The sign-ins offer and invitation answer through Settings, which only their own card does.
         out.push({ ...base, kind: "open", asker: askerOf(row.session), what: permission.title });
       } else {
-        out.push({ ...base, kind: "permission", asker: askerOf(row.session), what: WHAT[permission.toolName] ?? permission.title,
-          detail: toolSummary(permission.toolName, permission.input),
+        // An ACP command is said as a Bash one is: its title IS the command, which the well shows.
+        const command = askedCommand(permission);
+        out.push({ ...base, kind: "permission", asker: askerOf(row.session), what: command ? WHAT.Bash! : WHAT[permission.toolName] ?? permission.title,
+          detail: command ?? toolSummary(permission.toolName, permission.input),
           alwaysLabel: options.find((o) => o.decision === "allow_always")?.label ?? null,
           scopeCommand: SCOPED_AGENTS.has(row.session.agentKind) && permission.toolName === "Bash" && typeof permission.input.command === "string" && permission.input.command.trim()
             ? permission.input.command : null });
