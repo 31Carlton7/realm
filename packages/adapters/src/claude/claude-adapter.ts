@@ -289,6 +289,8 @@ const STDERR_TAIL_LINES = 50;
 /** What a delegated child is told when its plan goes back as its report. */
 const PLAN_HANDED_BACK = "Your plan has been handed, in full, to the session that started you, as your report. You stay in plan mode and cannot edit. End your turn now: do not call ExitPlanMode again and do not restate the plan.";
 const DISPOSE_TIMEOUT_MS = 3000;
+/** How long a message waits for a compaction it cancelled to say it is over. */
+const CANCEL_COMPACTION_TIMEOUT_MS = 5_000;
 
 /**
  * The room the CLI gives its skill listing, in characters. Its own default is 1% of the model's
@@ -417,11 +419,24 @@ export class ClaudeAdapter implements AgentAdapter {
     let running = false;
     let nativeTaskTurn = false;
     /** The compaction Realm asked for between turns (`compact`), until the CLI's result for it. */
-    let compaction: { compacted: boolean; done: (compacted: boolean) => void } | null = null;
+    let compaction: { compacted: boolean; over: Promise<boolean>; done: (compacted: boolean) => void; cancelled?: Promise<void> } | null = null;
     const endCompaction = () => { const c = compaction; compaction = null; c?.done(c.compacted); };
     /** Cancelling takes the CLI milliseconds and leaves the conversation as it was, where finishing
-     *  can take a minute, so a message never waits for one. */
-    const cancelCompaction = async () => { if (compaction) try { await q?.interrupt(); } catch { /* the process is gone; the pump reports it */ } };
+     *  can take a minute, so a message never waits for one. It does wait for both the interrupt's
+     *  answer and the compaction's own result: sent before the result, it is lost with the cancelled
+     *  work, and sent before the answer, it can be what the interrupt stops. One interrupt however
+     *  many messages arrive, and bounded, so a CLI that never says costs a pause and not the message. */
+    const cancelCompaction = async () => {
+      const c = compaction;
+      if (!c) return;
+      c.cancelled ??= (async () => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const interrupted = (async () => { try { await q?.interrupt(); } catch { /* the process is gone; the pump reports it */ } })();
+        await Promise.race([Promise.all([interrupted, c.over]), new Promise<void>((res) => { timer = setTimeout(res, CANCEL_COMPACTION_TIMEOUT_MS); })]);
+        clearTimeout(timer);
+      })();
+      await c.cancelled;
+    };
     const backgroundTasks = new Map<string, Pick<SessionEventPayload<"background_task">, "taskId" | "runId">>();
     let sawResult = false;
     let disposed = false;
@@ -1022,14 +1037,17 @@ export class ClaudeAdapter implements AgentAdapter {
       nativeTaskTurnActive: () => nativeTaskTurn,
       compact: async () => {
         if (running || compaction || !sawResult || disposed || input.isClosed) return false;
-        const done = new Promise<boolean>((resolve) => { compaction = { compacted: false, done: resolve }; });
+        let done!: (compacted: boolean) => void;
+        const over = new Promise<boolean>((resolve) => { done = resolve; });
+        compaction = { compacted: false, over, done };
         input.push({ type: "user", message: { role: "user", content: [{ type: "text", text: "/compact" }] }, parent_tool_use_id: null, session_id: "" } as SDKUserMessage);
-        return done;
+        return over;
       },
       sendDelegationReports: async (text) => {
         if (disposed || input.isClosed || events.isClosed) throw new Error("session ended");
         beginTurn();
         await cancelCompaction();
+        if (disposed || input.isClosed) throw new Error("session ended");
         input.push({
           type: "user",
           message: { role: "user", content: [{ type: "text", text }] },
