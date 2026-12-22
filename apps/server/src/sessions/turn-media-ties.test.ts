@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sessionEvent, type SessionEvent } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { filesNamedBy, keepOwnMedia, otherTurnsReach, sweepTurnMedia, turnSearchRoots, writeSpans } from "./turn-media";
+import { keepOwnMedia, sweepTurnMedia, turnSearchRoots, turnsReach, writeSpans } from "./turn-media";
 
 /**
  * Who gets a file that two turns running at once both reach through the same folder (#1274).
@@ -56,9 +56,9 @@ async function owners({ file = `${OUT}/chart.png`, mtime = MTIME, turns }: Fixtu
   for (const turn of all) {
     const roots = await turnSearchRoots({ ...turn, home });
     const { files } = await sweepTurnMedia(roots, { from: START, to: SETTLE, max: 50 });
-    const named = await filesNamedBy(turn.events, { cwd: turn.cwd, home });
+    const { turns: [mine] } = await turnsReach([turn], home);
     const alongside = all.filter((o) => o !== turn);
-    const kept = await keepOwnMedia(files, roots, named, writeSpans(turn.events), () => otherTurnsReach(alongside, home));
+    const kept = await keepOwnMedia(files, roots, mine!, () => turnsReach(alongside, home));
     if (kept.some((f) => f.path === path)) keepers.push(turn.who);
   }
   return keepers;
@@ -167,6 +167,38 @@ const RULES: Fixture[] = [
     turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
       { who: "reader", cwd: OUT, calls: [{ name: "Read", input: { file_path: `$HOME/${OUT}/chart.png` }, from: MTIME - 1_000, to: MTIME + 1_000 }] }],
     owners: ["maker"] },
+  { case: "a reader with a test run open over the write, Reading the file later in its own folder, could have written it: no card",
+    turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
+      { who: "reader", cwd: OUT, calls: [bash("pnpm vitest run", MTIME - 5_000, MTIME + 5_000),
+        { name: "Read", input: { file_path: `$HOME/${OUT}/chart.png` }, from: MTIME + 6_000, to: MTIME + 7_000 }] }],
+    owners: [] },
+  { case: "the same reader, the picture a folder down: its Read is not the call that was running, so it is no closer than the maker",
+    file: `${OUT}/renders/chart.png`,
+    turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
+      { who: "reader", cwd: OUT, calls: [bash("pnpm vitest run", MTIME - 5_000, MTIME + 5_000),
+        { name: "Read", input: { file_path: `$HOME/${OUT}/renders/chart.png` }, from: MTIME + 6_000, to: MTIME + 7_000 }] }],
+    owners: [] },
+  { case: "a reader elsewhere with a test run open over the write, Reading the file later by its full path, never takes it",
+    turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
+      { who: "reader", named: "", calls: [bash("pnpm vitest run", MTIME - 5_000, MTIME + 5_000),
+        { name: "Read", input: { file_path: `$HOME/${OUT}/chart.png` }, from: MTIME + 6_000, to: MTIME + 7_000 }] }],
+    owners: ["maker"] },
+  { case: "the same, the picture a folder down",
+    file: `${OUT}/renders/chart.png`,
+    turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
+      { who: "reader", named: "", calls: [bash("pnpm vitest run", MTIME - 5_000, MTIME + 5_000),
+        { name: "Read", input: { file_path: `$HOME/${OUT}/renders/chart.png` }, from: MTIME + 6_000, to: MTIME + 7_000 }] }],
+    owners: ["maker"] },
+  { case: "an ACP read naming the picture, open over the write, is no write of it, whatever it is called",
+    turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
+      { who: "reader", cwd: OUT, calls: [{ name: "Read chart.png", kind: "read", input: { path: `$HOME/${OUT}/chart.png` }, from: MTIME - 1_000, to: MTIME + 1_000 }] }],
+    owners: ["maker"] },
+  { case: "nor is an ACP search or fetch",
+    turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
+      { who: "reader", cwd: OUT, calls: [
+        { name: "Find the chart", kind: "search", input: { path: `$HOME/${OUT}/chart.png` }, from: MTIME - 1_000, to: MTIME + 1_000 },
+        { name: "Open the chart", kind: "fetch", input: { url: `$HOME/${OUT}/chart.png` }, from: MTIME - 500, to: MTIME + 500 }] }],
+    owners: ["maker"] },
   { case: "a maker that named the file with its write running still outranks a peer in the folder whose write ran too",
     turns: [{ who: "maker", cwd: OUT, calls: [writer(`screencapture -x $HOME/${OUT}/chart.png`)] }, { who: "peer", cwd: OUT, calls: [bash("pnpm test", MTIME - 1_000, MTIME + 1_000)] }],
     owners: ["maker"] },
@@ -206,7 +238,12 @@ describe("writeSpans", () => {
       { name: "Read", input: {}, from: 6, to: 7 }, { name: "mcp__x__apply_patch", input: {}, from: 8, to: 9 },
     ]);
     const finished = [{ from: 1, to: 2, checkout: false }, { from: 3, to: 4, checkout: true }, { from: 8, to: 9, checkout: false }];
-    expect(writeSpans(calls)).toEqual([...finished, { from: 5, to: Infinity, checkout: false }]);
+    expect(writeSpans(calls).map(({ from, to, checkout }) => ({ from, to, checkout }))).toEqual([...finished, { from: 5, to: Infinity, checkout: false }]);
+  });
+
+  it("keeps the files and folders each call named, as written", () => {
+    expect(writeSpans(events([bash("cd ~/w/out && screencapture -x ./shots/a.png", 1, 2)])))
+      .toEqual([{ from: 1, to: 2, checkout: false, files: ["./shots/a.png"], dirs: ["~/w/out", "./shots"] }]);
   });
 
   it("reads git's own word for a checkout, not one inside another word", () => {

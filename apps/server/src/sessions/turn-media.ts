@@ -74,24 +74,27 @@ function absolute(path: string, cwd: string | null, home: string): string | null
   return cwd ? resolve(cwd, expanded) : null;
 }
 
-/** Every folder a turn's events name, deduped: `input` from its tool inputs and replies, `output` from
- *  what its tools printed (a `mktemp -d` shows its folder only there). Relative ones are taken against `cwd`. */
-function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): { input: Set<string>; output: Set<string> } {
+/** `directoriesNamedIn(text)`, absolute. */
+function directoriesIn(text: string, cwd: string | null, home: string): string[] {
+  return directoriesNamedIn(text).flatMap((dir) => absolute(dir, cwd, home) ?? []);
+}
+
+/** Every folder a turn's events name, deduped: `input` from its tool inputs and replies, `said` from its
+ *  replies alone, `output` from what its tools printed (a `mktemp -d` shows its folder only there).
+ *  Relative ones are taken against `cwd`. */
+function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): { input: Set<string>; said: Set<string>; output: Set<string> } {
   const input = new Set<string>();
+  const said = new Set<string>();
   const output = new Set<string>();
   for (const e of events) {
-    const text = e.type === "tool_call" ? JSON.stringify(e.payload.input ?? null)
-      : e.type === "assistant_text" ? e.payload.text
-        : e.type === "tool_result" ? (typeof e.payload.content === "string" ? e.payload.content : JSON.stringify(e.payload.content ?? null))
-          : null;
-    if (!text) continue;
-    const into = e.type === "tool_result" ? output : input;
-    for (const dir of directoriesNamedIn(text)) {
-      const path = absolute(dir, cwd, home);
-      if (path) into.add(path);
+    if (e.type === "tool_call") for (const dir of directoriesIn(JSON.stringify(e.payload.input ?? null), cwd, home)) input.add(dir);
+    else if (e.type === "assistant_text") for (const dir of directoriesIn(e.payload.text, cwd, home)) { input.add(dir); said.add(dir); }
+    else if (e.type === "tool_result") {
+      const text = typeof e.payload.content === "string" ? e.payload.content : JSON.stringify(e.payload.content ?? null);
+      for (const dir of directoriesIn(text, cwd, home)) output.add(dir);
     }
   }
-  return { input, output };
+  return { input, said, output };
 }
 
 /** `path` resolved through symlinks (`/tmp` is `/private/tmp`) and off the Data volume's name; as
@@ -127,11 +130,6 @@ function filesNamed(events: readonly SessionEvent[], cwd: string | null, home: s
   return named;
 }
 
-/** Every file a turn's own tool inputs name (`screencapture -x /tmp/x/1.png`), resolved. */
-export async function filesNamedBy(events: readonly SessionEvent[], { cwd, home }: { cwd: string | null; home: string }): Promise<Set<string>> {
-  return new Set((await canonicalRealPaths(filesNamed(events, cwd, home))).values());
-}
-
 /**
  * The folders the turn could have left files in: its cwd and its space's folder (`own`), then every
  * directory its tool calls and replies named. Resolved, refused where they must be, and existing.
@@ -164,11 +162,13 @@ export async function turnSearchRoots(
 export type OtherTurn = { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[] };
 
 /** When one tool call that could have written a file ran (`to` is Infinity while it is still running),
- *  and whether it was a git checkout. */
-export type WriteSpan = { from: number; to: number; checkout: boolean };
+ *  whether it was a git checkout, and the files and folders its input named, as written. */
+export type WriteSpan = { from: number; to: number; checkout: boolean; files: string[]; dirs: string[] };
 
-/** ACP's kinds for a call that writes: what an agent whose tool names are sentences says instead. */
+/** ACP's kinds for a call that writes, and for one that only looks: what an agent whose tool names are
+ *  sentences says instead. */
 const WRITE_KINDS: ReadonlySet<string> = new Set(["edit", "execute"]);
+const READ_KINDS: ReadonlySet<string> = new Set(["read", "search", "fetch"]);
 
 /** A git command, in command position, that puts tracked files in the working tree. `git merge-base`,
  *  `git stash list`, `git restore --staged` and an `echo git pull` change nothing on disk. */
@@ -176,19 +176,22 @@ const CHECKOUT = /(?:^|[;&|(\n]|\b(?:then|do))\s*git\s+(?:(?:-[Cc]\s+(?:"[^"]*"|
 
 /**
  * The calls in `events` that could have written a file (an edit or a command, by any agent's name for
- * it, or any call but a read that names a picture or movie, as a simulator screenshot does), as spans,
- * errored or not. A call still running (or never finished) runs to Infinity from its start: wrongly
+ * it, or any call but a read, by name or ACP kind, that names a picture or movie, as a simulator
+ * screenshot does), as spans, errored or not. A call still running (or never finished) runs to Infinity from its start: wrongly
  * giving a peer a file only leaves it off a card, where wrongly taking it puts it on the wrong one.
  */
 export function writeSpans(events: readonly SessionEvent[]): WriteSpan[] {
-  const open = new Map<string, { from: number; checkout: boolean }>();
+  const open = new Map<string, Omit<WriteSpan, "to">>();
   const spans: WriteSpan[] = [];
   for (const e of events) {
     if (e.type === "tool_call") {
       const tool = bareToolName(e.payload.name);
-      const namesMedia = () => !READ_TOOL_NAMES.has(tool) && filesNamedIn(JSON.stringify(e.payload.input ?? null)).some(isPlayablePath);
-      if (EDIT_TOOL_NAMES.has(tool) || SHELL_TOOL_NAMES.has(tool) || WRITE_KINDS.has(e.payload.kind ?? "") || namesMedia()) {
-        open.set(e.payload.toolUseId, { from: e.ts, checkout: (SHELL_TOOL_NAMES.has(tool) || e.payload.kind === "execute") && CHECKOUT.test(shellCommandOf(e.payload.input)) });
+      const input = JSON.stringify(e.payload.input ?? null);
+      const files = filesNamedIn(input);
+      const looks = READ_TOOL_NAMES.has(tool) || READ_KINDS.has(e.payload.kind ?? "");
+      if (EDIT_TOOL_NAMES.has(tool) || SHELL_TOOL_NAMES.has(tool) || WRITE_KINDS.has(e.payload.kind ?? "") || (!looks && files.some(isPlayablePath))) {
+        const checkout = (SHELL_TOOL_NAMES.has(tool) || e.payload.kind === "execute") && CHECKOUT.test(shellCommandOf(e.payload.input));
+        open.set(e.payload.toolUseId, { from: e.ts, checkout, files, dirs: directoriesNamedIn(input) });
       }
     } else if (e.type === "tool_result") {
       const call = open.get(e.payload.toolUseId);
@@ -201,84 +204,94 @@ export function writeSpans(events: readonly SessionEvent[]): WriteSpan[] {
   return spans;
 }
 
-/** One other session's turn: the folders it named (with its cwd and space folder), the files its tool
- *  inputs named, and its `peer` writes. */
-export type TurnReach = { named: string[]; files: string[]; writes: WriteSpan[] };
+/** One turn, resolved: its cwd and space folder (`own`), the folders its replies named (`said`), every
+ *  folder it named (`named`, the others included), the files its tool inputs named, and its writes, with
+ *  the files and folders each call named resolved too. */
+export type TurnReach = { own: string[]; said: string[]; named: string[]; files: string[]; writes: WriteSpan[] };
 
-/** What other sessions' turns could have written to: each turn's own `TurnReach`, and `printed`, the
- *  folders only their tools' output showed. */
+/** What a set of turns could have written to: each turn's own `TurnReach`, and `printed`, the folders
+ *  only their tools' output showed. */
 export type Reach = { turns: TurnReach[]; printed: string[] };
 
-/** The `Reach` of every turn in `turns`. Each folder is resolved once however many turns name it. The
+/** The `Reach` of every turn in `turns`. Each path is resolved once however many turns name it. The
  *  disk and the home themselves say nothing about whose a file is. */
-export async function otherTurnsReach(turns: readonly OtherTurn[], home: string): Promise<Reach> {
-  const dirs = turns.map((turn) => {
-    const named = foldersNamed(turn.events, turn.cwd, home);
-    for (const own of [turn.cwd, turn.spaceFolder]) if (own) named.input.add(resolve(expandHome(own, home)));
-    return named;
+export async function turnsReach(turns: readonly OtherTurn[], home: string): Promise<Reach> {
+  const read = turns.map((turn) => {
+    const own = [turn.cwd, turn.spaceFolder].flatMap((folder) => (folder ? [resolve(expandHome(folder, home))] : []));
+    const writes = writeSpans(turn.events).map((span) => ({
+      ...span,
+      files: span.files.flatMap((file) => absolute(file, turn.cwd, home) ?? []),
+      dirs: span.dirs.flatMap((dir) => absolute(dir, turn.cwd, home) ?? []),
+    }));
+    return { own, writes, files: filesNamed(turn.events, turn.cwd, home), ...foldersNamed(turn.events, turn.cwd, home) };
   });
-  const files = turns.map((turn) => filesNamed(turn.events, turn.cwd, home));
-  const real = await canonicalRealPaths([...dirs.flatMap(({ input, output }) => [...input, ...output]), ...files.flat()]);
+  const real = await canonicalRealPaths(read.flatMap((t) => [
+    ...t.own, ...t.input, ...t.output, ...t.files, ...t.writes.flatMap((span) => [...span.files, ...span.dirs]),
+  ]));
   const h = realSync(home);
   const resolved = (paths: Iterable<string>) => [...new Set([...paths].map((dir) => real.get(dir)!))].filter((path) => !within(h, path));
   return {
-    turns: turns.map((turn, i) => ({
-      named: resolved(dirs[i]!.input), files: files[i]!.map((file) => real.get(file)!), writes: writeSpans(turn.events),
+    turns: read.map((t) => ({
+      own: resolved(t.own), said: resolved(t.said), named: resolved([...t.own, ...t.input]), files: t.files.map((file) => real.get(file)!),
+      writes: t.writes.map((span) => ({ ...span, files: span.files.map((file) => real.get(file)!), dirs: resolved(span.dirs) })),
     })),
-    printed: resolved(dirs.flatMap(({ output }) => [...output])),
+    printed: resolved(read.flatMap((t) => [...t.output])),
   };
 }
 
-/** Event times are whole milliseconds and an mtime is not: a file written in the millisecond a call's
- *  result came in is inside that call. */
-const covers = (spans: readonly WriteSpan[], mtime: number) => spans.some((s) => s.from <= Math.floor(mtime) && Math.floor(mtime) <= s.to);
-
 /**
- * Media the sweep found that this turn may call its own. A turn reaches a file through its own cwd or
- * space folder, a folder it named, or by naming the file itself, which is closest of all for a turn
- * whose write was running when the file was written and otherwise counts at the file's folder.
+ * Media the sweep found that this turn (`mine`) may call its own.
  *
- * Only the turns reaching a file whose write was running at its mtime (with no slack, since sessions
- * side by side nearly always have something running within a second of each other; for this turn,
- * only its finished calls) are in the running for it, so a turn that only looked (a Read, an `ls`, a
- * `file x.png`) never takes a file a writer reaches, however closely it named it. Among them the
- * closest wins, and so does a folder another turn only printed (an `ls` or `find` of it) when it is
- * the closer. Two as close is a tie, and a tie is on no card: a picture on another session's card is
- * worse than one on none. When no turn reaching it was writing, they
- * all rank by folder, but a turn whose own calls (`ownCalls`, unfinished ones too) were not running
- * then keeps a file outside its own folders only when no turn alongside was writing anything. And a
- * file written while a turn reaching it ran a git checkout (`git worktree add`, `git switch` and the
- * like) is a tracked file of the repo, not an output.
+ * A turn is writing a file when one of its write-capable calls was running at the file's mtime and
+ * reaches it: by naming the file itself, closest of all, or through a folder that call named, the
+ * turn's own cwd or space folder, or a folder its replies named. The mtime is rounded down, since event
+ * times are whole milliseconds, and there is no slack: sessions side by side nearly always have
+ * something running within a second of each other. For this turn only its finished calls count. A
+ * call that did not reach the file (a test run elsewhere, a Read of it after the fact) makes no turn its
+ * writer, so a turn that only looked (a Read, an `ls`, a `file x.png`) never takes a file a writer
+ * reaches, however closely it named it.
+ *
+ * When some turn reaching the file was writing it, only the writers are in the running, the closest
+ * wins, and two as close is a tie, which is on no card: a picture on another session's card is worse
+ * than one on none. When none was, every turn reaching it ranks by the folders it named and the files
+ * it named (each at the file's own folder), and so does a folder another turn only printed (an `ls` or
+ * `find` of it) when it is the closer; but a turn none of whose own calls reaching the file
+ * (`mine.writes`, unfinished ones too) was running then keeps a file outside its own folders only when
+ * no turn alongside was running anything. And a file written while a turn reaching it ran a git
+ * checkout (`git worktree add`, `git switch` and the like) is a tracked file of the repo, not an output.
  */
 export async function keepOwnMedia(
-  files: readonly MadeFile[], roots: readonly SweepRoot[], namedFiles: ReadonlySet<string>,
-  ownCalls: readonly WriteSpan[], reach: () => Promise<Reach>,
+  files: readonly MadeFile[], roots: readonly SweepRoot[], mine: TurnReach, reach: () => Promise<Reach>,
 ): Promise<MadeFile[]> {
   if (files.length === 0) return [];
-  const ownWrites = ownCalls.filter((s) => s.to !== Infinity);
+  const ownWrites = mine.writes.filter((s) => s.to !== Infinity);
   const closest = (path: string, dirs: readonly string[]) =>
     Math.max(-1, ...dirs.filter((dir) => within(path, dir)).map((dir) => dir.length));
   const mineAt = roots.map((r) => r.path);
   const ownAt = roots.filter((r) => r.own).map((r) => r.path);
   const theirs = await reach();
-  const theirFiles = theirs.turns.map((t) => new Set(t.files));
   const lost = new Set<string>();
   for (const f of files) {
-    const mtime = await stat(f.path).then((s) => s.mtimeMs, () => null);
-    const wrote = (writes: readonly WriteSpan[]) => mtime !== null && covers(writes, mtime);
-    const reaches = (dirs: readonly string[], named: ReadonlySet<string>, writes: readonly WriteSpan[]) => {
-      if (!named.has(f.path)) return closest(f.path, dirs);
-      return wrote(writes) ? Infinity : Math.max(closest(f.path, dirs), dirname(f.path).length);
+    const mtime = await stat(f.path).then((s) => Math.floor(s.mtimeMs), () => null);
+    const running = (spans: readonly WriteSpan[]) => (mtime === null ? [] : spans.filter((s) => s.from <= mtime && mtime <= s.to));
+    const writing = (spans: readonly WriteSpan[], own: readonly string[], said: readonly string[]) => {
+      const calls = running(spans);
+      if (calls.some((s) => s.files.includes(f.path))) return Infinity;
+      return calls.length === 0 ? -1 : closest(f.path, [...own, ...said, ...calls.flatMap((s) => s.dirs)]);
     };
-    const mine = { at: reaches(mineAt, namedFiles, ownWrites), writes: ownWrites };
-    const reaching = theirs.turns.map((t, i) => ({ at: reaches(t.named, theirFiles[i]!, t.writes), writes: t.writes })).filter((t) => t.at >= 0);
-    const checkedOut = mtime !== null && [ownWrites, ...reaching.map((t) => t.writes)].some((spans) => covers(spans.filter((s) => s.checkout), mtime));
-    const writers = [mine, ...reaching].filter((t) => wrote(t.writes));
-    const unclaimedIsMine = wrote(ownCalls) || closest(f.path, ownAt) >= 0 || !theirs.turns.some((t) => wrote(t.writes));
-    const candidates = writers.length > 0 ? writers : unclaimedIsMine ? [mine, ...reaching] : [];
-    const others = candidates.filter((t) => t !== mine);
-    const asClose = mine.at < closest(f.path, theirs.printed) || others.some((t) => t.at >= mine.at);
-    if (checkedOut || !candidates.includes(mine) || asClose) lost.add(f.path);
+    const looking = (dirs: readonly string[], named: readonly string[]) =>
+      (named.includes(f.path) ? Math.max(closest(f.path, dirs), dirname(f.path).length) : closest(f.path, dirs));
+    const me = { looks: looking(mineAt, mine.files), writes: writing(ownWrites, ownAt, mine.said), spans: ownWrites };
+    const reaching = theirs.turns.map((t) => ({ looks: looking(t.named, t.files), writes: writing(t.writes, t.own, t.said), spans: t.writes }))
+      .filter((t) => t.looks >= 0);
+    const checkedOut = [me, ...reaching].some((t) => running(t.spans).some((s) => s.checkout));
+    const writers = [me, ...reaching].filter((t) => t.writes >= 0);
+    const unclaimedIsMine = writing(mine.writes, ownAt, mine.said) >= 0 || closest(f.path, ownAt) >= 0 || !theirs.turns.some((t) => running(t.writes).length > 0);
+    const candidates = writers.length > 0 ? writers : unclaimedIsMine ? [me, ...reaching] : [];
+    const rank = (t: typeof me) => (writers.length > 0 ? t.writes : t.looks);
+    const printedCloser = writers.length === 0 && me.looks < closest(f.path, theirs.printed);
+    const asClose = printedCloser || candidates.some((t) => t !== me && rank(t) >= rank(me));
+    if (checkedOut || !candidates.includes(me) || asClose) lost.add(f.path);
   }
   return files.filter((f) => !lost.has(f.path));
 }

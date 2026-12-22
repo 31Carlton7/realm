@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { sessionEvent } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { filesNamedBy, keepOwnMedia, NAMED_ROOT_DEPTH, otherTurnsReach, OWN_ROOT_DEPTH, sweepTurnMedia, turnSearchRoots } from "./turn-media";
+import { keepOwnMedia, NAMED_ROOT_DEPTH, OWN_ROOT_DEPTH, sweepTurnMedia, turnSearchRoots, turnsReach, type TurnReach } from "./turn-media";
 
 /** Counts the `realpath` calls the module makes. */
 const realpathCalls = vi.hoisted(() => ({ n: 0 }));
@@ -65,8 +65,9 @@ describe("turnSearchRoots", () => {
 describe("keepOwnMedia", () => {
   const roots = [{ path: "/w/realm", depth: OWN_ROOT_DEPTH, own: true }, { path: "/shared", depth: NAMED_ROOT_DEPTH, own: false }];
   const files = ["/w/realm/out/a.png", "/shared/theirs/b.png", "/shared/mine/c.png"].map((path) => ({ path, size: 1 }));
+  const turn = (reach: Partial<TurnReach> = {}): TurnReach => ({ own: [], said: [], named: [], files: [], writes: [], ...reach });
   const kept = async (named: string[], { r = roots, printed = [] as string[], theirFiles = [] as string[] } = {}) =>
-    (await keepOwnMedia(files, r, new Set(), [], async () => ({ turns: [{ named, files: theirFiles, writes: [] }], printed }))).map((f) => f.path);
+    (await keepOwnMedia(files, r, turn(), async () => ({ turns: [turn({ named, files: theirFiles })], printed }))).map((f) => f.path);
 
   it("drops a file when another turn reaches it as closely and no write decides it, its own folder included (#1277)", async () => {
     // THE mutants: keeping everything (another space's screenshots listed), and skipping the own
@@ -90,15 +91,19 @@ describe("keepOwnMedia", () => {
     mkdirSync(join(dir, "mine"));
     writeFileSync(file, "x");
     utimesSync(file, 1_700_000_000, 1_700_000_000);
-    const keep = async (writes: { from: number; to: number; checkout: boolean }[]) => (await keepOwnMedia(
-      [{ path: file, size: 1 }], [{ path: dir, depth: NAMED_ROOT_DEPTH, own: false }], new Set([file]), writes,
-      async () => ({ turns: [{ named: [join(dir, "mine")], files: [], writes: [] }], printed: [] }),
+    const keep = async (writes: TurnReach["writes"]) => (await keepOwnMedia(
+      [{ path: file, size: 1 }], [{ path: dir, depth: NAMED_ROOT_DEPTH, own: false }], turn({ files: [file], writes }),
+      async () => ({ turns: [turn({ named: [join(dir, "mine")] })], printed: [] }),
     )).map((f) => f.path);
+    const running = { from: 1_700_000_000_000 - 1_000, to: 1_700_000_000_000 + 1_000, checkout: false };
     // THE mutant: the exact name not counted, so a writer ties with an `ls` of its folder and loses.
-    expect(await keep([{ from: 1_700_000_000_000 - 1_000, to: 1_700_000_000_000 + 1_000, checkout: false }])).toEqual([file]);
+    expect(await keep([{ ...running, files: [file], dirs: [] }])).toEqual([file]);
     // THE mutant: the exact name counted with no write running at the mtime, so a Read of the file
     // after the fact reaches it more closely than the folder the other turn named.
     expect(await keep([])).toEqual([]);
+    // THE mutant: the exact name counted when another call was the one running (a test run open while
+    // the turn later Read the file), so a looker with any command open takes the picture.
+    expect(await keep([{ ...running, files: [], dirs: [] }])).toEqual([]);
   });
 
   it("loses a file another turn's input named to that turn, when this turn reached only its folder", async () => {
@@ -121,27 +126,28 @@ describe("keepOwnMedia", () => {
   it("does not ask for other turns' reach when the sweep found nothing", async () => {
     const reach = vi.fn(async () => ({ turns: [], printed: [] }));
     // THE mutant: the peer scan run for every settle, though nothing was found.
-    expect(await keepOwnMedia([], roots, new Set(), [], reach)).toEqual([]);
+    expect(await keepOwnMedia([], roots, turn(), reach)).toEqual([]);
     expect(reach).not.toHaveBeenCalled();
   });
 });
 
-describe("filesNamedBy", () => {
+describe("turnsReach", () => {
   it("resolves the files a turn's tool inputs name, and not those only its replies or tools' output name", async () => {
     const home = realpathSync(tempDir("realm-home-"));
-    const named = await filesNamedBy([
+    const { turns: [turn] } = await turnsReach([{ cwd: "/w/realm", spaceFolder: null, events: [
       bash("screencapture -x ~/shots/1.png ./out/2.png"),
       sessionEvent("tool_result", { toolUseId: "t1", content: "/w/printed.png", isError: false }),
       sessionEvent("assistant_text", { messageId: "m1", text: "see /w/replied.png" }),
-    ], { cwd: "/w/realm", home });
-    expect([...named].sort()).toEqual([join(home, "shots/1.png"), "/w/realm/out/2.png"]);
+    ] }], home);
+    expect(turn!.files.sort()).toEqual([join(home, "shots/1.png"), "/w/realm/out/2.png"]);
+    // And the same for the call that named them, alongside the folders it named.
+    expect(turn!.writes.map((s) => [s.files.sort(), s.dirs.sort()])).toEqual([[[join(home, "shots/1.png"), "/w/realm/out/2.png"], [join(home, "shots"), "/w/realm/out"]]]);
+    expect(turn!.said).toEqual(["/w"]);
   });
-});
 
-describe("otherTurnsReach", () => {
   it("covers another turn's folders named in its commands, printed by its tools and in its cwd, but not the disk or the home", async () => {
     const home = realpathSync(tempDir("realm-home-"));
-    const reach = await otherTurnsReach([{
+    const reach = await turnsReach([{
       cwd: "/w/other", spaceFolder: home,
       events: [
         bash("cd / && ls ~ && screencapture -x /System/Volumes/Data/private/tmp/shots-1/a.png"),
@@ -159,7 +165,7 @@ describe("otherTurnsReach", () => {
       : sessionEvent("tool_result", { toolUseId: "t1", content: "/w/a/x.png", isError: false }));
     const turns = Array.from({ length: 8 }, () => ({ cwd: "/w/shared", spaceFolder: null, events }));
     realpathCalls.n = 0;
-    const reach = await otherTurnsReach(turns, home);
+    const reach = await turnsReach(turns, home);
     // THE mutants: one realpath per path per event per turn; one more for a folder both named and printed.
     expect(realpathCalls.n).toBe(4);
     expect(reach.turns.map((t) => t.named.sort())).toEqual(Array(8).fill(["/w/a", "/w/b", "/w/shared"]));
