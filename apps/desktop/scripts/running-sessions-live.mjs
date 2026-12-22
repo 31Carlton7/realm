@@ -266,9 +266,13 @@ try {
   // nearest it. A send outside every shown prompter belongs to a pane that is laid out but not shown.
   const clear = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
   const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
-  const shownDocks = await page.eval(BOXES(".composer-dock"));
-  const sends = (await page.eval(BOXES(".composer-dock .composer-send"))).filter((b) => shownDocks.some((d) => inside(b, d)));
-  const send_ = sends.sort((a, b) => (b.x + b.w) - (a.x + a.w))[0] ?? null;
+  // Measured afresh at each check: the prompter moves as the strip over it changes.
+  const sendNow = async () => {
+    const shown = await page.eval(BOXES(".composer-dock"));
+    const sends = (await page.eval(BOXES(".composer-dock .composer-send"))).filter((b) => shown.some((d) => inside(b, d)));
+    return sends.sort((a, b) => (b.x + b.w) - (a.x + a.w))[0] ?? null;
+  };
+  const send_ = await sendNow();
   row("the pill stands clear of the prompter's send button", send_ !== null && clear(counted.box, send_), { tray: counted.box, send: send_ });
   for (const pref of ["dark", "light"]) { await theme(pref); await shot(`pill-${pref}`, cornerClip((await tray()).box)); }
   await theme("dark");
@@ -283,8 +287,9 @@ try {
     realmSec?.rows.some((r) => r.title === "Review the tray PR" && r.why === "1 sub-agent" && !r.stop) && !JSON.stringify(open).includes("Audit the rail"), realmSec?.rows);
   row("each row carries a live clock", open.spaces.flatMap((x) => x.rows).every((r) => /^\d+(s|m)$/.test(r.time ?? "")), open.spaces.flatMap((x) => x.rows.map((r) => r.time)));
   const docks = await page.eval(BOXES(".composer-dock"));
-  row("open at the foot, it grows upward and clears the whole prompter", open.box.y + open.box.h <= H && send_ !== null && clear(open.box, send_)
-    && docks.length > 0 && docks.every((d) => clear(open.box, d)), { tray: open.box, send: send_, prompters: docks });
+  const sendOpen = await sendNow();
+  row("open at the foot, it grows upward and clears the whole prompter", open.box.y + open.box.h <= H && sendOpen !== null && clear(open.box, sendOpen)
+    && docks.length > 0 && docks.every((d) => clear(open.box, d)), { tray: open.box, send: sendOpen, prompters: docks });
   const rail = await page.eval(RAIL);
   row("both working spaces' rail tiles wear the mark", rail.length === 2 && rail.every((t) => t.working), rail);
   for (const pref of ["dark", "light"]) { await theme(pref); await shot(`open-bottom-right-${pref}`, cornerClip((await tray()).box)); }
