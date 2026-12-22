@@ -39,11 +39,10 @@ const row = (name, pass, observed) => {
 const HOLD = 10 * 60_000;
 const SCRIPT = [
   { on: "RS sidebar", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm test" }, result: "ok", holdMs: HOLD }, { kind: "text", text: "Done." }] },
-  // The lead starts one sub-agent and then holds a call of its own, so it is at work and has one at work.
+  // The lead starts one sub-agent and ends its own turn, so it rests while its sub-agent works.
   { on: "RS lead", emit: [
     { kind: "call", tool: "realm-agent__agent_start", input: { title: "Audit the rail", goal: "RS sub-agent works", constraints: { agentKind: "fake" } } },
-    { kind: "tool", name: "Bash", input: { command: "pnpm typecheck" }, result: "ok", holdMs: HOLD },
-    { kind: "text", text: "Done." },
+    { kind: "text", text: "Started a sub-agent." },
   ] },
   { on: "RS sub-agent works", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm lint" }, result: "ok", holdMs: HOLD }, { kind: "text", text: "Done." }] },
   // Ends on its own a short while in, so a row is seen to leave as its turn settles.
@@ -109,7 +108,7 @@ const httpPort = await freePort();
 const web = spawn("python3", ["-m", "http.server", String(httpPort), "--bind", "127.0.0.1"], { cwd: path.join(desktopRoot, "out/renderer"), stdio: "ignore" });
 process.on("exit", () => { web.kill(); fs.rmSync(path.dirname(scriptFile), { recursive: true, force: true }); });
 const rendererUrl = `http://127.0.0.1:${httpPort}/index.html`;
-await until(() => fetch(rendererUrl).then((r) => r.ok), 10_000, "the renderer over http");
+await until(async () => fetch(rendererUrl).then((r) => r.ok), 10_000, "the renderer over http");
 const app = await launchLiveApp({ name: "running-sessions", rendererUrl, env: { REALM_FAKE_SCRIPT: scriptFile } });
 const page = app.page;
 say(`scratch home ${app.home}; out ${OUT}`);
@@ -117,7 +116,10 @@ say(`scratch home ${app.home}; out ${OUT}`);
 try {
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
   await setupLiveSpace(page, "Realm");
-  await until(() => page.eval(FIND_STORE), 10_000, "the renderer's store");
+  await until(async () => page.eval(FIND_STORE), 10_000, "the renderer's store");
+  // Out of first run's Ready screen, whose column is the setup list, as sending its draft would — without
+  // sending it: that draft goes to the real Claude.
+  await page.eval(`(() => { window.__liveStore.setState({ onboardingSessionId: null }); return true; })()`);
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   const status = {};
@@ -136,10 +138,10 @@ try {
   const docs = await make(site.id, "Fix the docs build");
   await api.call("sessions.send", { id: sidebar, text: "RS sidebar", attachments: [] });
   await api.call("sessions.send", { id: lead, text: "RS lead", attachments: [] });
-  await until(() => opened !== null, 30_000, "the sub-agent");
+  await until(async () => opened !== null, 30_000, "the sub-agent");
   const child = opened;
   await api.call("sessions.send", { id: docs, text: "RS docs", attachments: [] });
-  await until(() => [sidebar, lead, docs, child].every((id) => status[id] === "running"), 30_000, "four at work");
+  await until(async () => [sidebar, docs, child].every((id) => status[id] === "running") && status[lead] === "idle", 30_000, "three at work, the lead resting");
   // Back on the first space, so Site is the space off screen.
   await page.eval(`window.__liveStore.getState().selectSpace(${JSON.stringify(realm.id)}).then(() => true)`);
 
@@ -147,6 +149,8 @@ try {
   row("Running lists the three at work across two spaces, longest-running first",
     three.map((r) => r.title).join("|") === "Ship the Running section|Review the sidebar PR|Fix the docs build", three);
   row("the sub-agent is a count on its lead, not a row", three[1].agents === "1" && !three.some((r) => r.title === "Audit the rail"), three[1]);
+  row("a resting lead is listed for its working sub-agent, with no Stop of its own", /waiting on its sub-agents/.test(three[1].label ?? "")
+    && !(await page.eval(`!!document.querySelector('section.sb-running button[aria-label="Stop Review the sidebar PR"]')`)), three[1]);
   row("only the space off screen is named", three.map((r) => r.where).join("|") === "||Site", three.map((r) => r.where));
   row("each row carries a live clock", three.every((r) => /^\d+(s|m)$/.test(r.time ?? "")), three.map((r) => r.time));
   const rail = await page.eval(RAIL);
@@ -181,7 +185,7 @@ try {
   await theme("dark");
 
   // The docs build ends on its own: its row goes, and Site, with nothing else at work, loses its mark.
-  await until(() => status[docs] === "idle", 90_000, "the docs turn to end");
+  await until(async () => status[docs] === "idle", 90_000, "the docs turn to end");
   const two = await until(async () => { const r = await page.eval(RUNNING); return r && r.length === 2 ? r : null; }, 10_000, "two rows");
   row("a turn that ends takes its row away", !two.some((r) => r.title === "Fix the docs build"), two.map((r) => r.title));
   const railAfter = await page.eval(RAIL);
@@ -190,25 +194,25 @@ try {
 
   // Stop on a row interrupts that session and nothing else.
   await page.eval(`(() => { const b = [...document.querySelectorAll('section.sb-running button')].find((x) => x.getAttribute('aria-label') === 'Stop Ship the Running section'); b.click(); return true; })()`);
-  await until(() => status[sidebar] === "idle", 20_000, "the stopped turn to settle");
+  await until(async () => status[sidebar] === "idle", 20_000, "the stopped turn to settle");
   const one = await until(async () => { const r = await page.eval(RUNNING); return r && r.length === 1 ? r : null; }, 10_000, "one row");
-  row("Stop interrupts that row's session only", one[0].title === "Review the sidebar PR" && status[lead] === "running", { rows: one, lead: status[lead] });
-
-  // The lead's own turn stopped while its sub-agent works: the lead stays, listed for its sub-agent.
-  await api.call("sessions.interrupt", { id: lead });
-  await until(() => status[lead] === "idle", 20_000, "the lead to settle");
-  await sleep(800);
-  const forChild = await page.eval(RUNNING);
-  row("a resting lead stays listed for its working sub-agent", forChild?.length === 1 && forChild[0].title === "Review the sidebar PR"
-    && /waiting on its sub-agents/.test(forChild[0].label ?? ""), forChild);
+  row("Stop interrupts that row's session only", one[0].title === "Review the sidebar PR" && status[child] === "running", { rows: one, child: status[child] });
 
   await api.call("sessions.interrupt", { id: child });
-  await until(() => status[child] !== "running", 20_000, "the sub-agent to settle");
+  await until(async () => status[child] !== "running", 20_000, "the sub-agent to settle");
   await until(async () => (await page.eval(RUNNING)) === null, 10_000, "the section to go");
   row("with nothing at work the section is gone", (await page.eval(RUNNING)) === null, null);
   api.close();
 } catch (err) {
   row("the run finished", false, String(err?.stack ?? err));
+  // What the window held when it gave up: the rows, and the store slices they are drawn from.
+  const dump = await page.eval(`(() => { const st = window.__liveStore?.getState(); return {
+    running: ${RUNNING.replace(/`/g, "\\`")},
+    status: st?.sessionStatus, space: st?.sessionSpace, active: st?.activeSpaceId, profile: st?.activeProfileId,
+    items: [...(st?.items ?? []), ...(st?.allItems ?? [])].filter((i) => i.kind === "session").map((i) => [i.refId, i.spaceId, i.title, i.archived]),
+    dispatched: Object.values(st?.allSessions ?? {}).map((x) => [x.id, x.dispatchedBy]) }; })()`).catch((e) => String(e));
+  say(`state at failure ${JSON.stringify(dump)}`);
+  await app.screenshot(path.join(OUT, "failure.png")).catch(() => {});
 } finally {
   await app.stop();
 }
