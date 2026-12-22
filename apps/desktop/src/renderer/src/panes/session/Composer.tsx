@@ -1458,11 +1458,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const dock = dockRef.current;
     const pane = firstSessionScroll.current?.parentElement;
     if (!lifted || !dock || !pane?.classList.contains("session-pane") || typeof ResizeObserver === "undefined") return;
-    /* The transcript runs on behind what floats over the card (the pills, the tray) and ends a fade's
-       depth past the card's top, so the pane needs the whole dock's height and the part of it above
-       the card apart. The card is watched as well as the dock, since it can shrink by what the tray
-       grows. The card is also as wide as the text column, which is measured rather than restated:
-       the column's width depends on the scroller's gutters, which the stylesheet cannot read. */
+    /* The card is watched as well as the dock: it can shrink by exactly what the tray grows, leaving
+       the dock's height alone. The column is measured rather than restated in CSS because its width
+       depends on the scroller's gutters, which the stylesheet cannot read. */
     const card = dock.querySelector<HTMLElement>(":scope > .composer");
     let column: Element | null = null;
     const observer = new ResizeObserver(() => reserveTranscriptSpace());
