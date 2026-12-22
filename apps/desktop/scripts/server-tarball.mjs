@@ -2,14 +2,16 @@
 // (lib/stage-server.mjs), the command line's bin/realm, and the official Node build the app's own
 // Electron runs, so a Linux computer with no Realm and no Node can run `realm serve`. For the Linux
 // machine it runs on, glibc only, like the deb and the AppImage. Assumes the server's dist is built.
-// Prints the tarball's size packed and unpacked and what takes the room, and adds them to the job
-// summary when GitHub Actions runs it.
+// The Agent SDK's `claude` is left out: setup installs its npm package on the computer instead, at the
+// version and integrity this writes to claude-linux-<arch>.json. Prints the tarball's size packed and
+// unpacked and what takes the room, and adds them to the job summary when GitHub Actions runs it.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { prunePackages } from "./lib/prune-musl.mjs";
 import { stageServer } from "./lib/stage-server.mjs";
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,6 +45,21 @@ rmSync(stage, { recursive: true, force: true });
 mkdirSync(join(top, "bin"), { recursive: true });
 
 stageServer(root, join(top, "server"), log);
+
+// `claude` is its own download, pinned by the npm integrity the lockfile recorded for the version staged.
+const claudePackage = `@anthropic-ai/claude-agent-sdk-linux-${arch}`;
+const pnpmDir = join(top, "server", "node_modules", ".pnpm");
+const claudeDir = readdirSync(pnpmDir).find((pkg) => pkg.startsWith(`${claudePackage.replace("/", "+")}@`));
+if (!claudeDir) throw new Error(`the staged server has no ${claudePackage}`);
+const claudeVersion = claudeDir.split("@").pop();
+const lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
+const integrity = lock.match(new RegExp(`'${claudePackage}@${claudeVersion}':\\n\\s+resolution: \\{integrity: (sha512-[^}]+)\\}`))?.[1];
+if (!integrity) throw new Error(`pnpm-lock.yaml records no integrity for ${claudePackage}@${claudeVersion}`);
+prunePackages(pnpmDir, (pkg) => pkg === claudeDir);
+const claudeManifest = join(release, `claude-linux-${arch}.json`);
+writeFileSync(claudeManifest, `${JSON.stringify({ [`linux-${arch}`]: { package: claudePackage, version: claudeVersion, integrity } }, null, 2)}\n`);
+log(`left out ${claudePackage}@${claudeVersion} (${integrity}), written to ${claudeManifest}`);
+
 // bin/realm finds server/ and node/ beside it.
 copyFileSync(join(root, "apps", "server", "bin", "realm"), join(top, "bin", "realm"));
 chmodSync(join(top, "bin", "realm"), 0o755);
@@ -79,7 +96,6 @@ const size = (path) => {
   return st.isDirectory() ? readdirSync(path).reduce((sum, entry) => sum + size(join(path, entry)), 0) : st.size;
 };
 const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
-const pnpmDir = join(top, "server", "node_modules", ".pnpm");
 const packages = readdirSync(pnpmDir).filter((pkg) => pkg !== "node_modules")
   .map((pkg) => ({ part: `node_modules: ${pkg.replace(/_.*$/, "")}`, bytes: size(join(pnpmDir, pkg)) }))
   .sort((a, b) => b.bytes - a.bytes);
