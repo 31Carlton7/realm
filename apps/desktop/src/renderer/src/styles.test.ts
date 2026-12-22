@@ -270,6 +270,22 @@ it("styles nothing under or beside a :not(:has()) match", () => {
   expect(RULES.flatMap(partsOf).filter(notHasBeforeCombinator)).toEqual([]);
 });
 
+/* A `:has()` before a combinator is only cheap when the rule ends on something with a name. Ending on a
+   bare tag or a structural pseudo-class (`svg`, `:last-child`), Chromium lays the pane out again after
+   every change in it: a keystroke in a teammate's long chat took 56 ms, against 24 in a new session. */
+it("ends no session pane rule past a :has() on an element without a class, id or attribute", () => {
+  const bareSubject = (sel: string): boolean => {
+    let depth = 0, cut = 0;
+    for (let i = 0; i < sel.length; i++) {
+      if (sel[i] === "(" || sel[i] === "[") depth++;
+      else if (sel[i] === ")" || sel[i] === "]") depth--;
+      else if (depth === 0 && /[\s>+~]/.test(sel[i]!)) cut = i + 1;
+    }
+    return sel.includes(".session-pane") && sel.slice(0, cut).includes(":has(") && !/[.#[]/.test(sel.slice(cut));
+  };
+  expect(RULES.flatMap(partsOf).filter(bareSubject)).toEqual([]);
+});
+
 it("keeps expanded images at full opacity when their expansion button is disabled", () => {
   expect(bodiesFor(".media-image:disabled").join(" ")).toMatch(/opacity:\s*1\s*;/);
 });
