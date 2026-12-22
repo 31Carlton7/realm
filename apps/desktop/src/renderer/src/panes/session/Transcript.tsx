@@ -384,9 +384,6 @@ function renderTranscriptItems(
   return rendered;
 }
 
-/** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
- *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
- *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
 /** Reply puts the keyboard in the opened sub-agent's own message field, once the viewer has drawn it. */
 function focusSubagentMessage(tries = 10) {
   requestAnimationFrame(() => {
@@ -396,6 +393,9 @@ function focusSubagentMessage(tries = 10) {
   });
 }
 
+/** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
+ *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
+ *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
 export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, workingLine = true, collectedReport, teammates = NO_TEAMMATES, onContinueOn, signInShown = false, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space, face = "chat", terminalHead = null }: {
   transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
