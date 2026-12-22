@@ -5,7 +5,7 @@ import { clip } from "../mcp/tool-result";
 import { namedPaths } from "../sessions/turn-deliverables";
 
 /** A verdict an author puts on its own first line. The card shows it ahead of the takeaway. */
-export const REPORT_VERDICT = /^\*\*(Passed|Done|[1-9][0-9]* to fix)\*\*[ \t]*\r?\n+/;
+const REPORT_VERDICT = /^\*\*(Passed|Done|[1-9][0-9]* to fix)\*\*[ \t]*\r?\n+/;
 const TAKEAWAY_MAX = 300;
 const SHORT_ANSWER = /^[ \t>#*_]*short answer[*_]*[ \t]*[:.-]?[ \t]*[*_]*[ \t]*/im;
 const PR_LINK = /https?:\/\/(?:www\.)?github\.com\/[^\s/()[\]<>]+\/[^\s/()[\]<>]+\/pull\/\d+/i;
