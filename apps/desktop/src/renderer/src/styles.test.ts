@@ -2845,6 +2845,13 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(bodiesFor(".composer-files[data-expanded]").join(" ")).toContain("flex-wrap: wrap");
   });
 
+  it("a square arrives and leaves on a plain fade under Reduce motion, the system's or the app's", () => {
+    // The app's setting is the same media query (main emulates it), so one block covers both.
+    const reduced = blocksAfter("@media (prefers-reduced-motion: reduce)").join(" ").replace(/\s+/g, " ");
+    expect(reduced).toContain(".composer-attach-item[data-enter] > .attach-tile { animation: rl-attach-in var(--dur-enter) var(--ease-fade) both !important; }");
+    expect(reduced).toContain(".composer-attach-item[data-leaving] > .attach-tile { animation: rl-attach-out var(--dur-exit) var(--ease-fade) forwards !important; }");
+  });
+
   it("a file with no picture is its mark and two lines of its name, inside the square", () => {
     const name = bodiesFor(".attach-name").join(" ");
     expect(name).toContain("-webkit-line-clamp: 2");

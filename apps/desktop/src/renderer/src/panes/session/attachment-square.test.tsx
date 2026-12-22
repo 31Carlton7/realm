@@ -52,6 +52,8 @@ describe("the attachment square", () => {
     const tile = square("/w/assets", "inode/directory");
     expect(tile.querySelector(".file-mark")!.getAttribute("data-mark")).toBe("folder");
     expect(tile.querySelector(".attach-name")!.textContent).toBe("assets");
+    // It cannot open, so the square itself carries the name the hidden label does not.
+    expect(tile.querySelector('.attach-open[role="img"]')!.getAttribute("aria-label")).toBe("assets");
     expect(thumbnail).not.toHaveBeenCalled();
   });
 
@@ -86,6 +88,7 @@ describe("the attachment square", () => {
   it("names the file and its fate in the tooltip", () => {
     const tile = square("/w/shot.png", "image/png", { name: "shot.png", detail: "1 B · Claude reads it" });
     expect(tile.querySelector(".attach-open")!.getAttribute("title")).toBe("shot.png — 1 B · Claude reads it");
+    expect(tile.querySelector(".attach-open")!.getAttribute("aria-description")).toBe("1 B · Claude reads it");
   });
 
   it("Remove is its own button beside the open control, reached by the keyboard", () => {
