@@ -49,15 +49,17 @@ export const SNAP_COVERAGE = 0.92;
  * tokens, restated here because the CLIP has to be computed in JS and the two must not drift.
  * `styles.test.ts` asserts the stylesheet still agrees with each of them.
  *
- * `PICTURE_RADIUS` is `SCREEN_RADIUS - SCREEN_PAD` and is not a free choice: design.md requires
- * nested radii to be concentric — an outer corner equals the inner one plus the padding between
- * them — so a picture inset 12px inside the frame's 25.6px corner takes 13.6, and any other number makes the two
- * curves visibly non-parallel at the corner.
+ * `PICTURE_RADIUS` is not a free choice: design.md requires nested radii to be concentric, and on
+ * the rungs an outer corner is the inner one plus the padding between them. The screen declares the
+ * squircle's own radius, 1.6 times its 16px rung, and `squirclePath` takes a rung, so a picture inset
+ * 12px takes 16 - 12 = 4. Taking 25.6 - 12 = 13.6 as a rung pinched the gap at the corner to 12 of
+ * its 15.6px.
  */
 export const SCREEN_INSET = 8;
 export const SCREEN_PAD = 12;
-export const SCREEN_RADIUS = 16 * 1.6;
-export const PICTURE_RADIUS = SCREEN_RADIUS - SCREEN_PAD;
+const SCREEN_RUNG = 16;
+export const SCREEN_RADIUS = SCREEN_RUNG * 1.6;
+export const PICTURE_RADIUS = SCREEN_RUNG - SCREEN_PAD;
 
 /**
  * Lay a framebuffer into a box.

@@ -233,7 +233,9 @@ const escape = async () => { for (let i = 0; i < 2; i++) { await page.send("Inpu
   await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await sleep(150); } };
 const click = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`);
 
-async function surfaces(api, ids) {
+/** Both modes see the session surfaces before any side pane opens: a pane left open narrows the
+ *  session past its prompter. */
+async function surfaces(api, ids, part) {
   const run = async (name, setup, teardown) => {
     try { if ((await setup()) === false) { console.log("SKIP", name); return; } await measure(name); }
     catch (err) { console.log("SURFACE-FAILED", name, String(err).slice(0, 200)); }
@@ -241,31 +243,34 @@ async function surfaces(api, ids) {
   };
   const openSession = async (id) => { await store(`openSession(${JSON.stringify(id)})`); await sleep(700); };
 
-  await run("session-transcript", () => openSession(ids.prose));
-  await run("session-wide", async () => { await shoot(`${TAG}-${mode}-session.png`); });
-  // The prompter's own menus, drawn in the app: each popup control under the card, one at a time.
-  const popups = await ev(`[...document.querySelectorAll('.composer-dock [aria-haspopup]')].filter((e) => e.checkVisibility()).length`);
-  for (let i = 0; i < popups; i++) {
-    await run(`prompter-menu-${i}`, () => ev(`(() => { const e = [...document.querySelectorAll('.composer-dock [aria-haspopup]')].filter((e) => e.checkVisibility())[${i}]; e?.click(); return !!e; })()`), escape);
+  if (part !== "panes") {
+    await run("session-transcript", () => openSession(ids.prose));
+    await run("session-wide", async () => { await shoot(`${TAG}-${mode}-session.png`); });
+    // The prompter's own menus, drawn in the app: each popup control under the card, one at a time.
+    const popups = await ev(`[...document.querySelectorAll('.composer-dock [aria-haspopup]')].filter((e) => e.checkVisibility()).length`);
+    for (let i = 0; i < popups; i++) {
+      await run(`prompter-menu-${i}`, () => ev(`(() => { const e = [...document.querySelectorAll('.composer-dock [aria-haspopup]')].filter((e) => e.checkVisibility())[${i}]; e?.click(); return !!e; })()`), escape);
+    }
+    await run("queue", async () => {
+      await openSession(ids.long);
+      await api.call("sessions.send", { id: ids.long, text: "CC long", attachments: [], mentions: [] });
+      await sleep(800);
+      await api.call("sessions.send", { id: ids.long, text: "And then tidy the migration notes.", attachments: [], mentions: [], delivery: "queue" });
+      await until(() => ev(`!!document.querySelector('.composer-queue-item')`), 8000, "queued row");
+    });
+    await run("approval", async () => {
+      await openSession(ids.ask);
+      await api.call("sessions.send", { id: ids.ask, text: "CC ask", attachments: [], mentions: [] });
+      await until(async () => (await api.call("sessions.get", { id: ids.ask })).status === "waiting_permission", 20_000, "approval");
+      await sleep(800);
+    });
+    await run("palette", () => store("setPaletteOpen(true)"), () => store("setPaletteOpen(false)"));
+    await run("whats-new", () => store(`openSheet({ kind: "whats-new" })`), escape);
+    await run("new-space-sheet", () => store(`openSheet({ kind: "new-space" })`), escape);
+    await run("toast", () => store(`toast({ text: "Removed notes.md.", action: { label: "Undo", run: () => {} } })`));
+    await run("viewer", () => store(`openViewer({ files: [{ path: ${JSON.stringify(pngFile)}, mime: "image/png", name: "board.png" }], index: 0 })`), () => store("closeViewer()"));
   }
-  await run("queue", async () => {
-    await openSession(ids.long);
-    await api.call("sessions.send", { id: ids.long, text: "CC long", attachments: [], mentions: [] });
-    await sleep(800);
-    await api.call("sessions.send", { id: ids.long, text: "And then tidy the migration notes.", attachments: [], mentions: [], delivery: "queue" });
-    await until(() => ev(`!!document.querySelector('.composer-queue-item')`), 8000, "queued row");
-  });
-  await run("approval", async () => {
-    await openSession(ids.ask);
-    await api.call("sessions.send", { id: ids.ask, text: "CC ask", attachments: [], mentions: [] });
-    await until(async () => (await api.call("sessions.get", { id: ids.ask })).status === "waiting_permission", 20_000, "approval");
-    await sleep(800);
-  });
-  await run("palette", () => store("setPaletteOpen(true)"), () => store("setPaletteOpen(false)"));
-  await run("whats-new", () => store(`openSheet({ kind: "whats-new" })`), escape);
-  await run("new-space-sheet", () => store(`openSheet({ kind: "new-space" })`), escape);
-  await run("toast", () => store(`toast({ text: "Removed notes.md.", action: { label: "Undo", run: () => {} } })`));
-  await run("viewer", () => store(`openViewer({ files: [{ path: ${JSON.stringify(pngFile)}, mime: "image/png", name: "board.png" }], index: 0 })`), () => store("closeViewer()"));
+  if (part === "session") return;
   await run("side-documents", async () => { await openSession(ids.prose); await store("openDocuments()"); await sleep(900); });
   await run("side-terminal", async () => { await store("newTerminal()"); await sleep(1200); });
   await run("side-browser", async () => { await store("newBrowser()"); await sleep(1200); });
@@ -306,14 +311,14 @@ try {
   await emulate();
   const ids = { space: space.id, prose: prose.id, long: long.id, ask: ask.id, env: prose.environmentId ?? null };
 
-  for (const m of ["light", "dark"]) {
+  for (const [part, m] of [["session", "light"], ["session", "dark"], ["panes", "light"], ["panes", "dark"]]) {
     mode = m;
     await api.call("settings.set", { key: "ui.theme", value: m });
     await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(m)}`), 10_000, `${m} mode`);
     await sleep(800);
-    await surfaces(api, ids);
+    await surfaces(api, ids, part);
     // The long turn and the approval are spent: fresh sessions for the dark pass.
-    if (m === "light") {
+    if (part === "session" && m === "light") {
       await api.call("sessions.respondPermission", { id: ids.ask, requestId: (await api.call("sessions.events", { id: ids.ask, afterSeq: 0, limit: 2000 }))
         .find((e) => e.event.type === "permission_request")?.event.payload.requestId, decision: "deny" }).catch(() => {});
       ids.long = (await make("Refactor the queue again")).id;

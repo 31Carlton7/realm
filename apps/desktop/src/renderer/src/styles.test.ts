@@ -5361,8 +5361,10 @@ describe("the machine pane's screen", () => {
     expect(screen).toContain(`padding: ${SCREEN_PAD}px`);
     expect(tokensCss).toContain(`--sidebar-inset: ${SCREEN_INSET}px;`);
     expect(screen).toContain("margin: var(--sidebar-inset)");
-    // Concentric, which is design.md's rule for a radius inside a radius and not a preference.
-    expect(PICTURE_RADIUS).toBe(SCREEN_RADIUS - SCREEN_PAD);
+    // Concentric, which is design.md's rule for a radius inside a radius and not a preference. The
+    // screen declares the squircle's radius (1.6 times its rung) and the picture's path takes a rung,
+    // so on the rungs: the frame's 16 less the padding.
+    expect(PICTURE_RADIUS).toBe(16 - SCREEN_PAD);
   });
 
   it("clips the picture with a path, never a border-radius", () => {
