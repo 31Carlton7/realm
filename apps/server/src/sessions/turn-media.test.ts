@@ -103,9 +103,10 @@ describe("keepOwnMedia", () => {
 
   it("asks for other turns' reach only when a file is neither under its own folders nor named by it (#1263)", async () => {
     const reach = vi.fn(async () => ({ named: ["/w/realm/out"], printed: [] }));
-    const shared = { path: "/shared/mine/c.png", size: 1 };
+    const ownFile = { path: "/w/realm/out/a.png", size: 1 };
+    const namedFile = { path: "/shared/mine/c.png", size: 1 };
     // THE mutant: the peer scan run for every sweep, the common case included.
-    expect(await keepOwnMedia([files[0], shared], roots, new Set([shared.path]), reach)).toEqual([files[0], shared]);
+    expect(await keepOwnMedia([ownFile, namedFile], roots, new Set([namedFile.path]), reach)).toEqual([ownFile, namedFile]);
     expect(reach).not.toHaveBeenCalled();
   });
 });
@@ -116,7 +117,7 @@ describe("filesNamedBy", () => {
     const named = await filesNamedBy([
       bash("screencapture -x ~/shots/1.png ./out/2.png"),
       sessionEvent("tool_result", { toolUseId: "t1", content: "/w/printed.png", isError: false }),
-      sessionEvent("assistant_text", { text: "see /w/replied.png" }),
+      sessionEvent("assistant_text", { messageId: "m1", text: "see /w/replied.png" }),
     ], { cwd: "/w/realm", home });
     expect([...named].sort()).toEqual([join(home, "shots/1.png"), "/w/realm/out/2.png"]);
   });
