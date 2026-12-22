@@ -138,6 +138,19 @@ describe("stick-to-bottom", () => {
     expect(scroller.top).toBe(5000);
   });
 
+  it("a long session opens at its newest message when its last turn grows before the stick's scroll is reported", async () => {
+    const ro = stageObserver();
+    const scroller = stageTranscript({ height: 4000, view: 600 });
+    await mountPane();
+    expect(scroller.top).toBe(4000);
+    // The stick's own scroll event is dispatched a frame later, after the newest turn has grown below
+    // the reader and before the column's ResizeObserver runs. The reader has not moved.
+    scroller.contentGrowsTo(6926);
+    fireEvent.scroll(document.querySelector(".transcript")!);
+    ro.contentGrew();
+    expect(scroller.top).toBe(6926);
+  });
+
   it("a reader the layout carries to the newest message is pinned there, so the next block raises no pill", async () => {
     const ro = stageObserver();
     const scroller = stageTranscript({ height: 4000, view: 600 });
