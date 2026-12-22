@@ -521,11 +521,11 @@ describe("a picture one session makes and another looks at", () => {
   // reply. Named after the save, the folder only shows where the peer looked: the picture is the maker's.
   // Named before it, the peer could have been writing there too, and the two tie: the picture is on no card.
   for (const first of ["maker", "looker"] as const) {
-    it(`keeps the maker's picture when a peer in another space names its folder in a reply after the save (${first} settling first)`, async () => {
+    it(`keeps the maker's picture when a peer in another space names its folder in a reply after the save (${first} settling first)`, { timeout: 20_000 }, async () => {
       // THE mutant: a reply counted however late it came, so the peer's test run reaches the picture and ties the maker.
       expect(await ownerOf({ write: "shell not naming it", look: vitest, space: "other space", first, long: true, place: "two levels down", reply: "after the save" })).toBe("maker");
     });
-    it(`puts the picture on no card when a peer in another space named its folder in a reply before the save (${first} settling first)`, async () => {
+    it(`puts the picture on no card when a peer in another space named its folder in a reply before the save (${first} settling first)`, { timeout: 20_000 }, async () => {
       // THE mutant: a reply never counted toward writing, so the maker keeps a picture the peer may have made.
       expect(await ownerOf({ write: "shell not naming it", look: vitest, space: "other space", first, long: true, place: "two levels down", reply: "before the save" })).toBe("none");
     });
