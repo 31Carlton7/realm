@@ -277,6 +277,39 @@ describe("the prompter stays centred while it docks", () => {
     expect(body).not.toMatch(/(?:^|;)\s*transform:/);
   });
 
+  /* The owner, 12-21: the transcript should stay sharp right down to the prompter and blur "right
+     behind it", not from above the Working pill and the tray, which smeared the turn's file cards. */
+  it("ends the transcript a fade's depth below the card's top, so the dissolve starts at the card", () => {
+    const wrap = bodiesFor('.session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]):has(> .composer-position > .composer-dock[data-layout="lifted"]) > .transcript-wrap').join(" ");
+    // Mutant: `calc(var(--composer-dock-height) + var(--composer-dock-inset) + 8px)` back, which stops
+    // the scroller above the floating stack and starts the dissolve there.
+    expect(wrap).toContain("margin-block-end: max(0px, calc(var(--composer-dock-height) - var(--composer-stack-height) + var(--composer-dock-inset) - var(--fade-h, 68px)));");
+    // What runs under the dock (the stack and the band behind the card) is handed back as padding, so
+    // the last line rests where it did: 8px over the dock's top, as the old margin left it.
+    expect(wrap).toContain("--transcript-tuck: calc(var(--composer-stack-height) + var(--fade-h, 68px) + 8px);");
+    // The band's depth is the one the scroller's mask and edge blur read: no rule sets another on it.
+    expect(RULES.filter((r) => partsOf(r).some((s) => /\.session-pane[^,]* \.transcript$/.test(s)) && /--fade-h:/.test(r.body))).toEqual([]);
+  });
+
+  it("hands the tuck back on every padding the session's transcript wears, and keeps New messages and the track clear of the dock", () => {
+    const paddings = RULES.filter((r) => partsOf(r).some((s) => /^\.session-pane.* \.transcript$/.test(s)) && /(?:^|;)\s*padding:/.test(r.body));
+    expect(paddings.length).toBeGreaterThanOrEqual(3);
+    // Mutant: any of them back at a bottom of 0, and in that layout the last line rests behind the card.
+    for (const r of paddings) expect(/(?:^|;)\s*padding:\s*([^;]+)/.exec(r.body)![1], partsOf(r).join(", ")).toMatch(/ var\(--transcript-tuck, 0px\)$/);
+    expect(bodiesFor(".session-pane .transcript").join(" ")).toContain("scroll-padding-block-end: var(--transcript-tuck, 0px)");
+    expect(bodiesFor(".new-msgs-pill").join(" ")).toContain("bottom: calc(10px + var(--transcript-tuck, 0px))");
+    expect(bodiesFor(".scroll-track").join(" ")).toContain("bottom: calc(var(--fade-top-h) + var(--transcript-tuck, 0px))");
+  });
+
+  it("makes the card the text column's width, and no wider than its own when a setting widens the text", () => {
+    // Mutants: `100% - 48px` alone (a few points inside the prose each side), or the column's width
+    // alone (a card that follows a widened column out to the pane's edges).
+    expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), var(--transcript-col-w, 100% - 48px))");
+    // The card's own surfaces that need the full pane keep it: quick chat and the media viewer.
+    expect(bodiesFor(".quick-chat .composer-dock").join(" ")).toContain("width: 100%");
+    expect(bodiesFor(".media-viewer .composer-dock").join(" ")).toContain("width: 100%");
+  });
+
   it("never transitions the dock's translate", () => {
     const dock = RULES.filter((r) => r.selectors.some((s) => /\.composer-dock(\[[^\]]*\])*$/.test(s)));
     const moving = dock.filter((r) => /(?:^|;)\s*transition(?:-property)?:[^;]*\b(?:all|translate)\b/.test(r.body));
@@ -518,7 +551,7 @@ describe("§6 motion table", () => {
     const compose = bodiesFor(".composer.subagent-view-compose").join(" ");
     expect(compose).toContain("flex-direction: row");
     expect(compose).not.toMatch(/border-radius|background|box-shadow|width/);
-    expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), 100% - 48px)");
+    expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), var(--transcript-col-w, 100% - 48px))");
     // The viewer is the session's ground (12-06) and paints none of its own, but its prompter stays
     // solid. Mutants: a fill back on the viewer; the prompter thinning to the window at a low pane.
     const viewer = bodiesFor(".subagent-view").join(" ");
@@ -1854,6 +1887,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       "--devtools-size",
       // How many files a turn's shelf lays across (MadeInTurn), measured from the row's width.
       "--made-cols",
+      // The session's text column, measured by the docked prompter (Composer.tsx) so the card is its
+      // width; the dock reads it with its old `100% - 48px` as the fallback.
+      "--transcript-col-w",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);

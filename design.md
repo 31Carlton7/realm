@@ -143,7 +143,9 @@ Treat a Realm screen as a field of work, not a stack of cards.
   (the owner, 12-05, on "Sending to"). Both are about the send rather than part of it, and as rows inside
   the card they were what the owner was not sold on (12-01: the borders, and how the top and bottom
   rows were arranged). In an empty session the greeting and the card are one block, centred a little
-  above the pane's middle, and the line under the card hangs below the block.
+  above the pane's middle, and the line under the card hangs below the block. The card is exactly as
+  wide as the text column, edge for edge with the prose (the owner, 12-21: "the prompter should be
+  just as wide as the text"); a setting that widens the text leaves the card at its own width, centred.
 - Attached files are one row of squares at the head of the card, every file the same square (the
   owner, 12-21: "square previews instead of pills"). When they do not fit, the row ends in a square
   that counts the rest and opens them in place on more rows, with Show less at the end. They never
@@ -456,6 +458,12 @@ Rules:
   radius grows in short steps, each cross-faded only into the next, because a sharp line faded
   straight into a 6px one is the same doubling. The transcript (under the pane bar and the prompter)
   and a page's column wear it; Low Power and Reduce Transparency drop it and keep the mask.
+  Under the prompter the band starts at the CARD's top edge and runs on behind the card, never at the
+  top of what floats over it (the pills, the tray): starting there smeared the turn's file cards above
+  a Working pill while nothing covered them (the owner, 12-21: "blur right behind it"). So the
+  transcript is sharp all the way down to the card and passes sharp under the floating pieces, which
+  stand on the card's own fill and blur, and the scroller's padding still brings the last line to
+  rest clear of all of them. The phone's composer follows the same rule (below).
 - Everything else is a plain surface. Menus, popovers, sheets, the palette, toasts and quick chat
   are an opaque `--canvas` with the floating lift; cards are their fill. Nothing scrolls under them,
   so a blur there has nothing to say. A scrim that dims what is behind a modal is a dim, not a

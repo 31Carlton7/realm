@@ -1241,7 +1241,7 @@ button.edit-file:hover { background: var(--fill-2); }
 .msg-transcript-summary { margin: 6px 0 0; font-size: var(--t-meta); font-style: italic; line-height: var(--t-meta-line);
   color: var(--ink-2); font-variant-numeric: tabular-nums;
   animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
-.new-msgs-pill { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-meta);
+.new-msgs-pill { position: absolute; left: 50%; bottom: calc(10px + var(--transcript-tuck, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-meta);
   background: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
 
 /* ── The scroll track (ScrollTrack.tsx) ───────────────────────────────────
@@ -1258,7 +1258,7 @@ button.edit-file:hover { background: var(--fill-2); }
    turn the reader SAVED is the one colour the track holds: the accent, the reader's own mark, as a
    selection is — a step under it at rest, so it reads beside the lit tick rather than over it. */
 .scroll-track { --track-x: clamp(3px, (100cqw - var(--prompter-w)) / 2 - 40px, 14px); --tick: var(--line-strong);
-  position: absolute; z-index: var(--z-local-floating); left: 0; top: var(--fade-top-h); bottom: var(--fade-top-h);
+  position: absolute; z-index: var(--z-local-floating); left: 0; top: var(--fade-top-h); bottom: calc(var(--fade-top-h) + var(--transcript-tuck, 0px));
   width: calc(var(--track-x) + 13px); pointer-events: none; }
 /* A rung heavier on the light face, for the divider's reason: black on near-white loses more of
    itself than white on near-black. On `--mark-strong` a resting tick measured 1.16:1 on the light
@@ -2233,13 +2233,15 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 
 .session-pane .transcript-wrap[data-delegation-review] { overflow: hidden; }
-.session-pane .transcript { position: absolute; inset: 0; padding: 36px 0 0; scrollbar-gutter: stable both-edges; }
+/* `--transcript-tuck` (prompter.css) is the run of the scroller that passes under the docked prompter:
+   padding there, and scroll padding, so nothing comes to rest or is scrolled into view behind it. */
+.session-pane .transcript { position: absolute; inset: 0; padding: 36px 0 var(--transcript-tuck, 0px); scroll-padding-block-end: var(--transcript-tuck, 0px); scrollbar-gutter: stable both-edges; }
 .session-pane .transcript::after { content: ""; display: block; height: 72px; }
 .session-pane .transcript-wrap[data-delegation-review]:not([data-delegation-waiting]) .transcript { --fade-top-h: 40px; }
 .session-pane[data-agents-beside] .transcript::after { display: none; }
 .session-pane .transcript-wrap[data-delegation-review] .transcript { padding-top: 28px; }
 .session-pane[data-agents-beside] { overflow: hidden; }
-.session-pane[data-agents-beside] .transcript { padding: 24px 28px 0; scrollbar-gutter: auto; }
+.session-pane[data-agents-beside] .transcript { padding: 24px 28px var(--transcript-tuck, 0px); scrollbar-gutter: auto; }
 .session-pane[data-agents-beside] .transcript[data-dissolve] { scrollbar-width: none; }
 .session-pane[data-agents-beside] .transcript-col { max-width: 100%; }
 .session-pane[data-agents-beside] .transcript .msg-user { max-width: 340px; padding-inline: 14px; }
@@ -2390,8 +2392,8 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .edit-counts { gap: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; }
 
 @container (max-width: 520px) {
-  .session-pane .transcript, .session-pane .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px 0; }
-  .session-pane[data-agents-beside] .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px 0; }
+  .session-pane .transcript, .session-pane .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px var(--transcript-tuck, 0px); }
+  .session-pane[data-agents-beside] .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px var(--transcript-tuck, 0px); }
   .session-pane .transcript-col { max-width: 100%; }
   .session-pane .transcript-col .msg-user { max-width: min(340px, 100%); padding-inline: 14px; }
   .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin-bottom: 12px; }
