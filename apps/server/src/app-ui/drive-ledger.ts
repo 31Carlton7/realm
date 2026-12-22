@@ -53,7 +53,8 @@ export function windowSender(
   principal: string,
 ): WindowSender {
   const driver = drivenBy ?? (principal === "local" ? d.ledger.driver() : null);
-  if (!driver) return { byPerson: true };
+  // Any claim at all, even one naming no session, means not the person.
+  if (driver === null) return { byPerson: true };
   const title = d.titleOf(driver) ?? "an agent";
   return {
     from: { sessionId: driver, title },
