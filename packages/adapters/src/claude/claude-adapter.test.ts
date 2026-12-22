@@ -1286,6 +1286,78 @@ describe("ClaudeAdapter", () => {
     await h.dispose();
   });
 
+  describe("a compaction asked for between turns", () => {
+    const result = (o: object = {}) => ({ type: "result", subtype: "success", session_id: "sess_1", uuid: "r", is_error: false, num_turns: 0, result: "", total_cost_usd: 1, usage: { input_tokens: 0, output_tokens: 0 }, modelUsage: {}, permission_denials: [], ...o });
+    const says = (id: string, text: string) => ({ type: "assistant", session_id: "sess_1", uuid: id, parent_tool_use_id: null, message: { id, role: "assistant", content: [{ type: "text", text }] } });
+    const init = fixture.find((m) => (m as { type: string }).type === "system");
+    /** The CLI as it answers `/compact`, recorded from 2.1.354: a handshake, the boundary and a result
+     *  when it finishes; "Compaction canceled." and a result when an interrupt reaches it first. */
+    const start = () => {
+      const wire: string[] = [];
+      let settle: (how: "done" | "cancelled") => void = () => {};
+      const query = ({ prompt }: { prompt: AsyncIterable<{ message: { content: { text: string }[] } }> }) => Object.assign((async function* () {
+        yield init;
+        for await (const m of prompt) {
+          const text = m.message.content[0]!.text;
+          wire.push(text);
+          if (text !== "/compact") { yield says(`m${wire.length}`, `answer to ${text}`); yield result({ num_turns: 1 }); continue; }
+          const how = await new Promise<string>((res) => { settle = res; });
+          yield init;
+          if (how === "done") yield { type: "system", subtype: "compact_boundary", session_id: "sess_1", uuid: "b", compact_metadata: { trigger: "manual", pre_tokens: 170_000, post_tokens: 9_000 } };
+          else yield says("c1", "Compaction canceled.");
+          yield result();
+        }
+      })(), { interrupt: async () => { wire.push("interrupt"); settle("cancelled"); } });
+      const h = new ClaudeAdapter({ query: query as never }).start({ cwd: "/tmp", mcpServers: [] });
+      const seen: SessionEvent[] = [];
+      void (async () => { for await (const e of h.events) seen.push(e); })();
+      const idles = () => seen.filter((e) => e.type === "status" && e.payload.status === "idle").length;
+      return { h, seen, wire, idles, finish: () => settle("done") };
+    };
+
+    it("says what came of it and nothing else, with no turn begun or ended", async () => {
+      const { h, seen, wire, idles, finish } = start();
+      expect(await h.compact!()).toBe(false); // nothing said yet, so nothing to summarise
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(types(seen)).toContain("usage"));
+      await vi.waitFor(() => expect(idles()).toBeGreaterThan(0));
+      seen.length = 0;
+      const compacted = h.compact!();
+      await vi.waitFor(() => expect(wire).toEqual(["hi", "/compact"]));
+      finish();
+      expect(await compacted).toBe(true);
+      expect(types(seen)).toEqual(["compacted", "usage"]);
+      await h.dispose();
+    });
+
+    it("gives way to a message, which is answered and settles on its own result", async () => {
+      const { h, seen, wire, idles } = start();
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBeGreaterThan(0));
+      const compacted = h.compact!();
+      await vi.waitFor(() => expect(wire).toContain("/compact"));
+      seen.length = 0;
+      await h.send({ text: "still there?", attachments: [] });
+      expect(await compacted).toBe(false);
+      await vi.waitFor(() => expect(idles()).toBe(1));
+      expect(wire).toEqual(["hi", "/compact", "interrupt", "still there?"]);
+      expect(seen.flatMap((e) => (e.type === "assistant_text" ? [e.payload.text] : e.type === "status" ? [e.payload.status] : [])))
+        .toEqual(["running", "answer to still there?", "idle"]);
+      const settle = seen.find((e) => e.type === "status" && e.payload.status === "idle");
+      expect(settle?.type === "status" && settle.payload.interrupted).toBeUndefined();
+      await h.dispose();
+    });
+
+    it("is over when the session is stopped under it", async () => {
+      const { h, idles } = start();
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBeGreaterThan(0));
+      const compacted = h.compact!();
+      const stopped = h.dispose();
+      expect(await Promise.race([compacted, stopped.then(() => "never answered")])).toBe(false);
+    });
+  });
+
   it("send after dispose emits a single error and nothing else", async () => {
     const a = new ClaudeAdapter({ query: fakeQuery({ hang: true }) as never });
     const h = a.start({ cwd: "/tmp", mcpServers: [] });
