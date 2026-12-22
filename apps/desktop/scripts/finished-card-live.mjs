@@ -9,7 +9,8 @@
  * one, a gone agent, and an old report with no takeaway line. Each card is measured and shot in One
  * light and Rosé Pine, wide and at a 420px pane, at rest and with a row under the pointer. The rows
  * check that hover moves nothing, that a new card does not move the transcript, that Tab reaches the
- * hidden actions, and that Read opens the report formatted and folding puts the scroll back.
+ * hidden actions, and that Read opens the report formatted and folding puts the scroll back. A long
+ * plan is shot tight where "Show full plan" meets the plan text, whose left edges must agree.
  * LIVE_FILM=1 records Read opening and folding. LIVE_TAG=before runs the same states on a build
  * without the card.
  */
@@ -146,6 +147,30 @@ async function append(key) {
     if (${js(key)} === "five") st.setState({ delegationGroups: { ...s.delegationGroups, [${js(lead)}]: [{ ...${js(groupOf(key))}, status: "retry" }] } });
     return seq; })()`);
 }
+const PLAN = ["Make long chats scroll smoothly.", "", ...Array.from({ length: 14 }, (_, i) => `${i + 1}. Cache the height of row group ${i + 1} by its id, and drop it when its text changes.`)].join("\n");
+async function appendPlan() {
+  await ev(`(() => { const s = ${STORE}.getState(); const seq = (s.transcripts[${js(lead)}]?.lastSeq ?? 0) + 1;
+    s.applySessionEvent({ sessionId: ${js(lead)}, seq, ephemeral: false, event: { type: "plan", ts: Date.now(), payload: { planId: "scroll", text: ${js(PLAN)} } } });
+    return seq; })()`);
+}
+const PLAN_CARD = `document.querySelector('.session-pane .plan-card')`;
+/** The left edge of the first text in `el`, where its glyphs start rather than where its box does. */
+const textLeft = (el) => `(() => { const w = document.createTreeWalker(${el}, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) if (n.nodeValue.trim()) {
+  const r = document.createRange(); const i = n.nodeValue.search(/\\S/); r.setStart(n, i); r.setEnd(n, i + 1); return Math.round(r.getBoundingClientRect().left * 10) / 10; } return null; })()`;
+
+async function shootPlanEdge(name) {
+  await ev(`(() => { ${PLAN_CARD}.scrollIntoView({ block: "center" }); document.activeElement?.blur(); return true; })()`);
+  await sleep(350);
+  await paintGround(); await stub();
+  const b = await ev(`(() => { const c = ${PLAN_CARD}.getBoundingClientRect(), m = ${PLAN_CARD}.querySelector(".plan-more").getBoundingClientRect();
+    return { x: c.left, y: m.top - 72, width: 360, height: c.bottom - m.top + 80 }; })()`);
+  const file = path.join(OUT, `${TAG}-${name}.png`);
+  const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { scale: 2, ...b } });
+  fs.writeFileSync(file, Buffer.from(data, "base64"));
+  console.log(`SHOT ${path.basename(file)}`);
+  await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+}
+
 const card = (key) => `document.querySelector('.session-pane .delegation-group[data-group="${groupId(key)}"]')`;
 
 async function shoot(name, key, pad = 16) {
@@ -258,6 +283,8 @@ try {
   await sleep(3000);
   for (const key of ["one", "pr", "three", "five", "gone", "old"]) await append(key);
   await until(() => ev(`document.querySelectorAll('.session-pane .delegation-group').length === 6`), 10_000, "six cards");
+  await appendPlan();
+  await until(() => ev(`!!${PLAN_CARD}?.querySelector(".plan-more")`), 10_000, "the plan's Show full plan");
   await sleep(600);
 
   await theme("light");
@@ -333,6 +360,9 @@ try {
       await shoot(`${tag}-one-reading`, "one");
       await fold("one");
     }
+    const edges = await ev(`({ more: ${textLeft(`${PLAN_CARD}.querySelector(".plan-more")`)}, plan: ${textLeft(`${PLAN_CARD}.querySelector(".plan-body")`)} })`);
+    row(`${tag}: "Show full plan" starts on the plan text's left edge`, edges.more !== null && Math.abs(edges.more - edges.plan) <= 1, edges);
+    await shootPlanEdge(`${tag}-plan-edge`);
     await narrow(true);
     for (const key of ["three", "five", "old"]) await shoot(`${tag}-420-${key}`, key);
     await narrow(false);
