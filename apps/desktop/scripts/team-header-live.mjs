@@ -97,6 +97,23 @@ async function shot(file, clip) {
   await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
   console.log(`SHOT ${TAG}-${file}`);
 }
+/** A capture of a row under the pointer. Any capture drops the real :hover (the page is resized to take it), so the row is also held in :hover through the inspector for the length of the shot. */
+async function hoverShot(file, name, measure = async () => null, clip) {
+  await hoverRow(name);
+  await sleep(500);
+  await ev(`(() => { const t = [...document.querySelectorAll('.sb-teammate')].find((e) => e.textContent.includes(${JSON.stringify(name)})); t.setAttribute('data-live-hover', ''); return true; })()`);
+  await page.send("DOM.enable", {});
+  await page.send("CSS.enable", {});
+  const { root } = await page.send("DOM.getDocument", { depth: 0 });
+  const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: "[data-live-hover]" });
+  await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["hover"] });
+  await sleep(500);
+  const seen = await measure();
+  await shot(file, clip);
+  await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+  await ev(`(() => { document.querySelector('[data-live-hover]')?.removeAttribute('data-live-hover'); return true; })()`);
+  return seen;
+}
 const COLUMN = { x: 0, y: 0, width: 700, height: 560, scale: 2 };
 
 const centre = (selector, text = "") => ev(`(() => {
@@ -196,9 +213,7 @@ try {
         actions: act ? getComputedStyle(act).opacity : null }; })()`);
     const atRest = await sageRow();
     await shot(`${L}-1b-needs-you-rest`, { x: 56, y: atRest.y - 8, width: 280, height: atRest.height + 16, scale: 4 });
-    await hoverRow("Sage");
-    const hovered = await sageRow();
-    await shot(`${L}-1c-needs-you-hover`, { x: 56, y: atRest.y - 8, width: 280, height: atRest.height + 16, scale: 4 });
+    const hovered = await hoverShot(`${L}-1c-needs-you-hover`, "Sage", sageRow, { x: 56, y: atRest.y - 8, width: 280, height: atRest.height + 16, scale: 4 });
     row(`${mode}: a teammate that needs you wears the amber dot at rest`, !!atRest.dot?.shown, atRest);
     if (!BEFORE) row(`${mode}: ...and keeps it under the pointer, beside its ···`, !!hovered.dot?.shown && hovered.actions === "1", hovered);
     await pointerTo({ x: 700, y: 700 });
@@ -255,11 +270,10 @@ try {
     await sleep(300);
     const rest = await ev(`(() => { const t = document.querySelectorAll('.sb-teammate')[1]; const title = t.querySelector('.item-title').getBoundingClientRect();
       const act = t.querySelector('.item-actions'); return { left: title.left, actions: act ? getComputedStyle(act).opacity : null }; })()`);
-    await hoverRow("Nova");
-    const hot = BEFORE ? null : await ev(`(() => { const t = document.querySelectorAll('.sb-teammate')[1]; const title = t.querySelector('.item-title').getBoundingClientRect();
+    const novaRow = () => ev(`(() => { const t = document.querySelectorAll('.sb-teammate')[1]; const title = t.querySelector('.item-title').getBoundingClientRect();
       const act = t.querySelector('.item-actions'); const b = act.querySelector('.item-act').getBoundingClientRect();
       return { left: title.left, actions: getComputedStyle(act).opacity, buttonW: b.width, buttonH: b.height }; })()`);
-    await shot(`${L}-5-row-hover`, COLUMN);
+    const hot = await hoverShot(`${L}-5-row-hover`, "Nova", BEFORE ? async () => null : novaRow, COLUMN);
     if (!BEFORE) {
       row(`${mode}: the row's ··· is hidden at rest and shows under the pointer`, rest.actions === "0" && hot.actions === "1", { rest, hot });
       row(`${mode}: the row's text does not move when the ··· appears`, Math.abs(rest.left - hot.left) < 0.5, { rest, hot });
