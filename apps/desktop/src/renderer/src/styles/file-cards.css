@@ -99,6 +99,8 @@
 .fc.icon.open[data-picture] { background: none; }
 .fc.icon.open[data-picture]:is(:hover, .hover) { background: var(--hover); }
 .fc.icon.open[data-picture] .sq { outline: var(--outline-focus); outline-offset: var(--focus-width); }
+/* Focused, the item's focus ring is the one ring: the open picture's gives way to it. */
+.fc.icon.open[data-picture] .fc-open:focus-visible .sq { outline: none; }
 .fc.icon.open .nm { color: var(--accent-ink); }
 .fc-more { display: flex; color: var(--ink-2); font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); }
 .fc-more .sq { background: var(--fill-1); }

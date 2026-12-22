@@ -7029,3 +7029,17 @@ describe("a space's tile", () => {
     }
   });
 });
+
+describe("a turn's shelf", () => {
+  it("breaks a long name anywhere inside its two lines", () => {
+    const name = bodiesFor(".fc.icon .nm").join(" ");
+    expect(name).toContain("overflow-wrap: anywhere");
+    expect(name).toContain("-webkit-line-clamp: 2");
+  });
+
+  it("draws one ring on an open picture that has the focus: the focus ring", () => {
+    expect(bodiesFor(".fc.icon.open[data-picture] .sq").join(" ")).toContain("outline: var(--outline-focus)");
+    expect(bodiesFor(".fc.opens:has(> .fc-open:focus-visible)").join(" ")).toContain("outline: var(--outline-focus)");
+    expect(bodiesFor(".fc.icon.open[data-picture] .fc-open:focus-visible .sq").join(" ")).toContain("outline: none");
+  });
+});
