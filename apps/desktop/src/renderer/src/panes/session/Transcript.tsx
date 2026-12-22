@@ -759,15 +759,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     });
   };
   /** Follow the content down, and record that this is where the reader chose to be. */
-  const stick = (el: HTMLElement) => {
-    // A card folding out gives back its height, and the turn closing under it (the reply's actions,
-    // the closing line) grows the column by less than that: chased now, a short chat scrolls up and
-    // back down as the card folds. Held, the clamp follows the fold to the bottom.
-    let folding = 0;
-    colRef.current?.querySelectorAll<HTMLElement>(":scope > .pending-request[data-leaving]").forEach((row) => { folding += row.offsetHeight; });
-    if (folding === 0 || el.scrollHeight - el.clientHeight - el.scrollTop > folding) el.scrollTop = el.scrollHeight;
-    pin({ top: el.scrollTop, atEnd: true });
-  };
+  const stick = (el: HTMLElement) => { el.scrollTop = el.scrollHeight; pin({ top: el.scrollTop, atEnd: true }); };
 
   const hasLandingRoom = () => parseFloat(tailRef.current?.style.height ?? "") > 0;
   /* The scroller's width as the observer below last saw it. A browser reports the scroll a resize

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PermissionCard, askedCommand } from "./PermissionCard";
 import { toolSummary } from "./tool-summary";
 import { Transcript } from "./Transcript";
@@ -583,63 +583,6 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     expect(decided).toEqual(["r1:allow"]);
     expect(wrapper()).toHaveAttribute("data-leaving");
     expect(wrapper()!.contains(document.activeElement)).toBe(false);
-  });
-
-  describe("while the turn closes under it", () => {
-    /** jsdom lays nothing out: stage the scroller (clamped, as a browser clamps), the card's height and
-     *  the column's ResizeObserver, which jsdom never fires. */
-    let height = 600, top = 0;
-    const view = 600;
-    const observers: ResizeObserverCallback[] = [];
-    const grows = (to: number) => { height = to; act(() => { for (const cb of observers) cb([], null as never); }); };
-    const scroller = (el: unknown) => el instanceof HTMLElement && el.classList.contains("transcript");
-    beforeEach(() => {
-      height = 600; top = 0; observers.length = 0;
-      Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return scroller(this) ? height : 0; } });
-      Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return scroller(this) ? view : 0; } });
-      Object.defineProperty(HTMLElement.prototype, "scrollTop", { configurable: true,
-        get() { return scroller(this) ? top : 0; },
-        set(v: number) { if (scroller(this)) top = Math.max(0, Math.min(v, height - view)); } });
-      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
-        return this.matches(".pending-request") ? 305 : 0;
-      });
-      vi.stubGlobal("ResizeObserver", class {
-        constructor(cb: ResizeObserverCallback) { observers.push(cb); }
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      });
-    });
-    afterEach(() => {
-      vi.unstubAllGlobals();
-      vi.restoreAllMocks();
-      for (const k of ["scrollHeight", "clientHeight", "scrollTop"]) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
-    });
-
-    it("holds a short chat still while the card's fold gives back the room the closing rows take", () => {
-      // THE MUTANT: the stick-to-bottom chases the closing rows, so the chat scrolls up 60px and the
-      // fold brings it back down.
-      const { settle } = mount();
-      fireEvent.click(option("Allow"));
-      height = 660;
-      settle([]);
-      grows(660);
-      expect(wrapper()).toHaveAttribute("data-leaving");
-      expect(top).toBe(0);
-    });
-
-    it("follows the bottom again once the card has gone, a new card included", async () => {
-      // THE MUTANT: the hold outlives the fold (or counts a live card), and the next request arrives
-      // under the prompter.
-      const { settle } = mount();
-      fireEvent.click(option("Allow"));
-      settle([]);
-      await waitFor(() => expect(wrapper()).toBeNull());
-      height = 900;
-      settle([{ ...ask, requestId: "r2" }]);
-      grows(900);
-      expect(top).toBe(300);
-    });
   });
 
   it("draws no exit in Terminal view, which prints a request as a terminal would", () => {
