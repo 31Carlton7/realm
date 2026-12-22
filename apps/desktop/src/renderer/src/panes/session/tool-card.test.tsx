@@ -415,6 +415,25 @@ describe("ToolGroup", () => {
     drawn.mockRestore();
   });
 
+  it("draws the same run again when the session's status or the turn's end changes", () => {
+    const drawn = vi.spyOn(groupModule, "summarizeToolRun");
+    const same = steps(run);
+    const { rerender } = render(<ToolGroup steps={same} sessionStatus="running" />);
+    drawn.mockClear();
+    rerender(<ToolGroup steps={same} sessionStatus="idle" />);
+    expect(drawn).toHaveBeenCalled();
+    drawn.mockClear();
+    rerender(<ToolGroup steps={same} sessionStatus="idle" endsTurn />);
+    expect(drawn).toHaveBeenCalled();
+    drawn.mockRestore();
+  });
+
+  it("tells a run apart by the calls nested under its steps", () => {
+    const [parent] = steps(run);
+    const child = steps([tool("t9", "Bash", { command: "inner" })]);
+    expect(groupModule.sameSteps([parent!], [{ ...parent!, nested: child }])).toBe(false);
+  });
+
   it("the collapsed row live-ticks off the run's first stamp while working, then freezes on first→last when settled", () => {
     vi.useFakeTimers();
     try {

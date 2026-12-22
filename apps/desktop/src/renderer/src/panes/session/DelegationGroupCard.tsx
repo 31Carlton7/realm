@@ -2,9 +2,9 @@ import type { DelegationGroup } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
+import { memo } from "react";
 import { OUTCOME_STATE, STATE_LABEL } from "../agents-tab/subagent-state";
 import { DelegationRoleGlyph } from "./DelegationRoleGlyph";
-import { memo } from "react";
 import { formatDuration } from "./tool-group";
 
 export function delegationGroupSize(count: number): string {

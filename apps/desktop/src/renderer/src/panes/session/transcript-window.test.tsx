@@ -127,6 +127,16 @@ describe("a long transcript draws its newest part", () => {
     expect(screen.getByText("sent from up here")).toBeTruthy();
   });
 
+  it("goes back to the newest window when the reader is sent to the bottom", () => {
+    const blocks = session(200, 10), props = { sessionStatus: "idle" as const, onDecide: () => {} };
+    const { rerender } = render(<Transcript transcript={model(blocks)} {...props} sends={0} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show earlier messages" }));
+    const rows = () => document.querySelectorAll(".msg-user-row").length;
+    expect(rows()).toBe((WINDOW_BLOCKS + EARLIER_BLOCKS) / 10);
+    act(() => { rerender(<Transcript transcript={model(blocks)} {...props} sends={1} />); });
+    expect(rows()).toBe(WINDOW_BLOCKS / 10);
+  });
+
   /* A long run that arrives while the window is held: the reader scrolled up once, or sent a prompt.
      Nothing let the hold go, so a thousand tool calls later every one of them was still drawn. */
   const longRun = (blocks: Block[]) => [...blocks, ...session(100, 10).map((b) => ({ ...b, ts: b.ts + 1e9 }))];
