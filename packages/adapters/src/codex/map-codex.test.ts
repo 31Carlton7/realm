@@ -428,3 +428,35 @@ describe("token usage, as Codex reports it", () => {
     expect(out[0]).toMatchObject({ type: "usage", payload: { inputTokens: 120, cacheReadTokens: 20, cacheWriteTokens: 0 } });
   });
 });
+
+describe("Codex's built-in web search", () => {
+  // Shapes recorded from codex 0.177.3 (`WebSearchItem` carries no `status` at all).
+  const started = { type: "webSearch", id: "ws_1", query: "", action: null, results: null };
+  const hit = { type: "text_result", domain: "smumustangs.com", ref_id: "turn9search0", title: "SMU Athletics to Launch Lacrosse", url: "https://smumustangs.com/news/lacrosse", snippet: "DALLAS (SMU) – SMU Athletics announced", thumbnail_url: "https://images.openai.com/x" };
+
+  it("settles a finished search as a success, named again with its query, its hits as text", () => {
+    const m = createCodexMapper();
+    expect(m.map("item/started", { item: started })).toEqual([expect.objectContaining({ type: "tool_call", payload: { toolUseId: "ws_1", name: "WebSearch", input: {}, parentToolUseId: null } })]);
+    const done = m.map("item/completed", { item: { ...started, query: "SMU lacrosse", action: { type: "search", query: "SMU lacrosse", queries: null }, results: [hit] } });
+    expect(types(done)).toEqual(["tool_call", "tool_result"]);
+    expect(done[0]).toMatchObject({ payload: { toolUseId: "ws_1", name: "WebSearch", input: { query: "SMU lacrosse" } } });
+    // THE regression: `status !== "completed"` on an item that has no status marked every search failed,
+    // and the default output dumped the item's JSON into the card.
+    expect(done[1]).toMatchObject({ payload: { toolUseId: "ws_1", isError: false, content: "SMU Athletics to Launch Lacrosse\nhttps://smumustangs.com/news/lacrosse\nDALLAS (SMU) – SMU Athletics announced" } });
+  });
+
+  it("names an opened page by its address", () => {
+    const m = createCodexMapper();
+    m.map("item/started", { item: started });
+    const done = m.map("item/completed", { item: { ...started, query: "https://example.com/job", action: { type: "openPage", url: "https://example.com/job" }, results: [] } });
+    expect(done[0]).toMatchObject({ payload: { name: "WebSearch", input: { url: "https://example.com/job" } } });
+    expect(done[1]).toMatchObject({ payload: { isError: false, content: "No results" } });
+  });
+
+  it("still closes a search the turn cut short as interrupted", () => {
+    const m = createCodexMapper();
+    m.map("item/started", { item: started });
+    const end = m.map("turn/completed", { turn: { status: "interrupted" } });
+    expect(end).toContainEqual(expect.objectContaining({ type: "tool_result", payload: expect.objectContaining({ toolUseId: "ws_1", isError: true }) }));
+  });
+});
