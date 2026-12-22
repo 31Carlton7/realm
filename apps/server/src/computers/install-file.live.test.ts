@@ -1,0 +1,102 @@
+// Runs on CI only (server-tarball.yml, job "Install file"): REALM_INSTALL_FILE_LIVE is the realm-server-linux
+// artifact's folder. Serves it from this process as a stand-in for the public address, at a base whose
+// downloads can be turned off (403), and installs the x64 tarball into bare containers with docker.
+import { execFileSync } from "node:child_process";
+import { createReadStream, existsSync, readdirSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { tempDir } from "@realm/test-utils";
+import { serverInstall } from "../../tsup.config";
+import { DOWNLOAD_PAUSED, installFileName, placeInstallFile } from "./install-file";
+
+const dir = process.env.REALM_INSTALL_FILE_LIVE;
+const dest = "/root/server.tar.gz";
+
+describe.skipIf(!dir)("installing Realm on a bare container", { timeout: 180_000 }, () => {
+  const version = dir ? /realm-server-(.+)-linux-x64\.tar\.gz/.exec(readdirSync(dir).join(" "))![1]! : "";
+  const name = installFileName(version, "x64");
+  let server: Server;
+  let base = "";
+  let downloadsOn = true;
+  const containers: string[] = [];
+
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      const file = req.url?.match(/^\/realm\/server\/([^/]+)\/([^/]+)$/);
+      if (!downloadsOn) { res.writeHead(403).end(); return; }
+      if (!file || file[1] !== version || !existsSync(join(dir!, file[2]!))) { res.writeHead(404).end(); return; }
+      res.writeHead(200);
+      createReadStream(join(dir!, file[2]!)).pipe(res);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${(server.address() as { port: number }).port}/realm`;
+  });
+  afterAll(() => {
+    server.close();
+    for (const c of containers) execFileSync("docker", ["rm", "-f", c]);
+  });
+
+  /** A container on the host's network, so it reaches the address above, and the step's two hooks into it. */
+  function computer(image: string) {
+    const id = execFileSync("docker", ["run", "-d", "--network", "host", image, "sleep", "600"], { encoding: "utf8" }).trim();
+    containers.push(id);
+    const sh = (script: string) => execFileSync("docker", ["exec", id, "sh", "-c", script], { encoding: "utf8" });
+    return {
+      sh,
+      run: async (script: string) => { try { sh(script); return 0; } catch (e) { return (e as { status: number }).status; } },
+      upload: async (path: string, to: string) => { execFileSync("docker", ["cp", path, `${id}:${to}`]); },
+    };
+  }
+
+  const expected = () => serverInstall(dir!, version).sha256[name]!;
+  const landed = (c: ReturnType<typeof computer>) => c.sh(`sha256sum ${dest} | cut -d' ' -f1`).trim();
+
+  it("bundles this artifact's SHA-256s and claude pins at build time", () => {
+    const install = serverInstall(dir!, version);
+    expect(Object.keys(install.sha256).sort()).toEqual([installFileName(version, "arm64"), name]);
+    expect(Object.keys(install.claude).sort()).toEqual(["linux-arm64", "linux-x64"]);
+  });
+
+  it("fetches from the address on a computer with curl", async () => {
+    downloadsOn = true;
+    const c = computer("buildpack-deps:bookworm-curl");
+    const cacheDir = tempDir("realm-live-cache-");
+    expect(await placeInstallFile({ version, arch: "x64", dest, sha256: expected(), base, cacheDir, ...c })).toEqual({ via: "computer" });
+    expect(landed(c)).toBe(expected());
+    expect(readdirSync(cacheDir)).toEqual([]);
+  });
+
+  it("takes the Mac's download on a bare computer with no curl or wget", async () => {
+    downloadsOn = true;
+    const c = computer("debian:12-slim");
+    const cacheDir = tempDir("realm-live-cache-");
+    expect(await placeInstallFile({ version, arch: "x64", dest, sha256: expected(), base, cacheDir, ...c })).toEqual({ via: "mac", from: "download" });
+    expect(landed(c)).toBe(expected());
+    expect(readdirSync(cacheDir)).toEqual([name]);
+  });
+
+  it("takes the Mac's cache when the address answers 403", async () => {
+    downloadsOn = false;
+    const c = computer("buildpack-deps:bookworm-curl");
+    const cacheDir = tempDir("realm-live-cache-");
+    execFileSync("cp", [join(dir!, name), join(cacheDir, name)]);
+    expect(await placeInstallFile({ version, arch: "x64", dest, sha256: expected(), base, cacheDir, ...c })).toEqual({ via: "mac", from: "cache" });
+    expect(landed(c)).toBe(expected());
+  });
+
+  it("says the download is paused when the address answers 403 and the cache is empty", async () => {
+    downloadsOn = false;
+    const c = computer("buildpack-deps:bookworm-curl");
+    await expect(placeInstallFile({ version, arch: "x64", dest, sha256: expected(), base, cacheDir: tempDir("realm-live-cache-"), ...c })).rejects.toThrow(DOWNLOAD_PAUSED);
+    expect(c.sh(`ls ${dest} ${dest}.part 2>/dev/null || true`).trim()).toBe("");
+  });
+
+  it("refuses a tarball whose bytes are not the bundled SHA-256, on the computer and on the Mac", async () => {
+    downloadsOn = true;
+    const c = computer("buildpack-deps:bookworm-curl");
+    const wrong = "0".repeat(64);
+    await expect(placeInstallFile({ version, arch: "x64", dest, sha256: wrong, base, cacheDir: tempDir("realm-live-cache-"), ...c })).rejects.toThrow(DOWNLOAD_PAUSED);
+    expect(c.sh(`ls ${dest} ${dest}.part 2>/dev/null || true`).trim()).toBe("");
+  });
+});
