@@ -5,7 +5,7 @@ import type { SessionStatus } from "@realm/contracts";
 import { Spinner } from "../../components/Spinner";
 import { useDissolve } from "../../components/ScrollFades";
 import { clip, pastVerb, editStat, editTarget, failureReason, mcpParts, prettyJson, readTarget, resultEditStat, statedExit, toolGlyph, toolSummary, toolVerb } from "./tool-summary";
-import { flattenRun, formatCallDuration, formatDuration, formatToolRun, isHarnessLaunch, isTeammateCall, summarizeToolRun, type ToolBlock, type ToolStep } from "./tool-group";
+import { flattenRun, formatCallDuration, formatDuration, formatToolRun, isHarnessLaunch, isTeammateCall, sameSteps, summarizeToolRun, type ToolBlock, type ToolStep } from "./tool-group";
 import { ErrorPanel, ToolInputBody, ToolPanelBody, ToolResultBody } from "./rich/ToolViews";
 import { DRAW_LIMIT, mediaWorkFor, resultCount, toolInputView, toolPanel, toolResultView } from "./rich/tool-view";
 import { GeneratingCanvas, ToolMedia } from "./media/MediaView";
@@ -378,8 +378,9 @@ function useWorkedFor(working: boolean, firstTs: number, settledMs: number): str
 
 /** A run of consecutive tool calls folded behind one line saying what it did, and while it works the
  *  call in flight. It opens itself while live, since collapsing live activity out of sight is the one
- *  thing this must not do, and a manual toggle then wins for good. */
-export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = false }: {
+ *  thing this must not do, and a manual toggle then wins for good. Memoized on what its steps say, so
+ *  an event elsewhere in the log draws and measures no settled run again. */
+export const ToolGroup = memo(function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = false }: {
   steps: readonly ToolStep[]; sessionStatus: SessionStatus;
   /** These steps are a sub-agent's, not a run of the agent's own calls. Sitting directly under a
    *  Task row, an unqualified "Worked for 42s" would read as that Task's own elapsed time. */
@@ -420,7 +421,7 @@ export function ToolGroup({ steps, sessionStatus, subagent = false, endsTurn = f
       {open && <ToolSteps steps={steps} sessionStatus={sessionStatus} />}
     </div>
   );
-}
+}, (a, b) => a.sessionStatus === b.sessionStatus && a.subagent === b.subagent && a.endsTurn === b.endsTurn && sameSteps(a.steps, b.steps));
 
 /** One call of a run. It plays its entrance only when this run has never drawn it before: a long run
  *  mounts a row again each time it scrolls back into the window, or when find draws the whole run, and

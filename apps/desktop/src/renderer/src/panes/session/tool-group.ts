@@ -76,6 +76,13 @@ export function flattenRun(nodes: readonly ToolTree[]): ToolBlock[] {
 /** A `ToolNode` marked with §6's enter flag, which only the renderer can decide. */
 export type ToolStep = { key: string; block: ToolBlock; enter: boolean; nested: readonly ToolStep[] };
 
+/** Whether two runs draw the same: `withEnter` builds new steps each render, over the same blocks. */
+export const sameSteps = (a: readonly ToolStep[], b: readonly ToolStep[]): boolean =>
+  a === b || (a.length === b.length && a.every((s, i) => {
+    const t = b[i]!;
+    return s.key === t.key && s.block === t.block && s.enter === t.enter && sameSteps(s.nested, t.nested);
+  }));
+
 /** One array, shared by every childless node. `withEnter` runs on each render, and handing each of
  *  a 300-call transcript its own fresh `[]` would fail ToolCard's memo on all of them. */
 const NO_STEPS: readonly ToolStep[] = [];
