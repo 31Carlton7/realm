@@ -28,7 +28,7 @@ import { AddSubAgent } from "./AddSubAgent";
 import { CHILD_ORIGINS } from "../session-labels";
 import { heroGreeting } from "./greeting";
 import { appendQuote, chipAround, chipSpans, continueList, deleteChipAt, highlightSegments, indentList, isChipKind, removeChip, stepOverChip, toggleList, type DraftEdit, type Segment } from "./draft-format";
-import { AttachmentTile } from "./AttachmentTile";
+import { AttachmentTile, MoreSquare, useOneRow } from "./AttachmentTile";
 import { DraftTabRow } from "./TabCards";
 import { ComposerQueue, type QueueActions } from "./ComposerQueue";
 import { sessionModelLabel } from "@realm/view";
@@ -199,13 +199,7 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   const row = useRef<HTMLUListElement>(null);
   const disclosure = useRef<HTMLLIElement>(null);
   const [expanded, setExpanded] = useState(false);
-  /* How many squares the one row holds before "+N". Null until the row is measured, and while it is,
-     no square asks for its picture: the first layout pass decides which squares are behind "+N",
-     and one of those must not send main after a thumbnail nobody can see. */
-  const [shown, setShown] = useState<number | null>(null);
-  const measured = shown ?? (typeof ResizeObserver === "undefined" ? attachments.length : 0);
-  const visible = expanded ? attachments.length : measured;
-  const hidden = Math.max(0, attachments.length - measured);
+  const { visible, hidden } = useOneRow(row, disclosure, attachments, expanded);
   /* Squares on their way out, each with the place it stood in: the file is gone from `attachments`. */
   const [leaving, setLeaving] = useState<readonly { file: PickedAttachment; at: number }[]>([]);
   const places = useRef(new Map<string, DOMRect>());
@@ -214,36 +208,6 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   const arriving = useRef(new Set<string>()).current;
   for (const a of attachments) if (!drawnAttachments.has(a.path)) arriving.add(a.path);
   useEffect(() => { for (const a of attachments) drawnAttachments.add(a.path); }, [attachments]);
-
-  useLayoutEffect(() => {
-    const list = row.current;
-    const more = disclosure.current;
-    if (!list || !more || typeof ResizeObserver === "undefined") return;
-    const items = [...list.children].filter((item) => item !== more && !item.hasAttribute("data-leaving"));
-    const measure = () => {
-      const { columnGap, paddingLeft, paddingRight } = getComputedStyle(list);
-      const gap = parseFloat(columnGap) || 0;
-      const available = list.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
-      if (available <= 0) return;
-      const widths = items.map((item) => item.getBoundingClientRect().width);
-      if (widths.reduce((sum, width) => sum + width, 0) + gap * (items.length - 1) <= available) {
-        setShown(items.length);
-        return;
-      }
-      let used = more.getBoundingClientRect().width;
-      const firstHidden = widths.findIndex((width) => {
-        used += width + gap;
-        return used > available;
-      });
-      setShown(firstHidden === -1 ? items.length : firstHidden);
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(list);
-    observer.observe(more);
-    for (const item of items) observer.observe(item);
-    measure();
-    return () => observer.disconnect();
-  }, [attachments]);
 
   /* Neighbours slide into the room a square leaves, and away from one that arrives, rather than
      jumping: each square starts where it stood and travels to its new place on the move rung. Under
@@ -298,13 +262,7 @@ function AttachmentRow({ kind, attachments, onRemove }: {
               onRemove={() => remove(a.path)} siblings={attachments} preview={gone || index < visible} />
           </li>
         ))}
-        <li ref={disclosure} className="attachment-disclosure" data-overflow={hidden === 0 || undefined}>
-          <button type="button" className="attachment-more" aria-expanded={expanded}
-            aria-label={expanded ? "Show fewer attachments" : `Show ${hidden} more attachments`}
-            onClick={() => setExpanded(!expanded)}>
-            {expanded ? "Show less" : `+${hidden}`}
-          </button>
-        </li>
+        <MoreSquare more={disclosure} hidden={hidden} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
       </ul>
       {attachmentSummary(kind, attachments).map((row) => (
         <p key={row.disposition} className="composer-attach-note" data-disposition={row.disposition}>

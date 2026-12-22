@@ -199,7 +199,7 @@
    being typed.
 
    Each message is laid out as the approved queued-message card draws it: the words in the card's own
-   ink, the files going with them as the prompter's chips, then one line with when it goes on the left
+   ink, the files going with them as the prompter's squares, then one line with when it goes on the left
    and Edit, Remove and Send now on the right. One message carries its own "Sends when this turn
    ends"; two or more share a head that says how many and in what order. Quiet by default — a queue
    is a held intention, not an alert. */
@@ -271,8 +271,12 @@
 .composer-queue-item .queue-runs { display: flex; min-width: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .composer-queue-item .queue-runs > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.composer-queue-item .queue-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.composer-queue-item .queue-file { display: flex; min-width: 0; }
+/* The files going with it: the prompter's squares at the prompter's size, on one row that ends in
+   "+N" and opens in place, as the prompter's row does. */
+.composer-queue-item .queue-files { position: relative; display: flex; flex-wrap: nowrap; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.composer-queue-item .queue-files[data-expanded] { flex-wrap: wrap; }
+.composer-queue-item .queue-files > li { display: flex; flex: none; }
+.composer-queue-item .queue-files > li[data-overflow] { position: absolute; inset: 0 auto auto 0; width: max-content; visibility: hidden; }
 
 /* The row's last line: its state on the left — when it goes, that it is held, or that it waits on
    results — and its actions on the right, always on screen: Edit, Remove and Send now are what a
@@ -334,79 +338,6 @@
   width: max-content;
   visibility: hidden;
 }
-.attachment-chip {
-  position: relative;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  max-width: 200px;
-  padding: 0 4px 0 8px;
-  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
-  color: var(--ink);
-  background: var(--fill-1);
-  box-shadow: var(--shadow-attachment-chip);
-  border-radius: var(--r-pill);
-  corner-shape: round;
-}
-.attachment-chip[data-image] { padding-left: 4px; }
-.attachment-chip[data-disposition="ignored"] { color: var(--orange); }
-.attachment-chip-file {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-}
-.attachment-chip[data-media] .attachment-chip-file { cursor: zoom-in; }
-.attachment-chip-glyph { flex: none; display: grid; place-items: center; color: var(--ink-3); }
-.attachment-chip-glyph[data-kind="code"] { color: var(--accent-ink); }
-.attachment-chip-glyph[data-kind="pdf"] { color: var(--red); }
-.attachment-chip-thumb {
-  position: relative;
-  width: 20px;
-  height: 20px;
-  flex: none;
-  border-radius: var(--r-pill);
-  background: #000 center / cover;
-  overflow: hidden;
-}
-.attachment-chip-thumb > img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.attachment-chip-thumb::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: var(--shadow-attachment-thumb);
-  pointer-events: none;
-}
-
-.attachment-chip-name {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: var(--t-weight-medium);
-}
-.attachment-chip-remove {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink-3);
-  border-radius: var(--r-pill);
-  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
-}
-.attachment-chip-remove:hover { background: var(--fill-2); color: var(--ink); }
 /* "+N" is one more square, so the row ends on the same shape it is made of; opened, it reads Show less. */
 .attachment-more {
   width: var(--attach-tile); height: var(--attach-tile); padding: 0; border: 0;
