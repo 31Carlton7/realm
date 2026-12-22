@@ -548,9 +548,12 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       // THE MUTANT: a stored index into the whole list, which goes stale when the card ahead of it unmounts.
       const { settle } = mountMany(asks);
       allow(rows()[0]!);
-      await pause(100);
+      // Well inside the first card's stay, so both are leaving at once, and far enough apart that the
+      // second outlives the first by a clear margin.
+      await pause(250);
+      expect(titles()).toEqual(["Run ls? (leaving)", "Run pwd?", "Run date?"]);
       allow(rows()[1]!);
-      await waitFor(() => expect(titles()).toEqual(["Run pwd? (leaving)", "Run date?"]), { timeout: 600, interval: 5 });
+      await waitFor(() => expect(titles()).toEqual(["Run pwd? (leaving)", "Run date?"]), { timeout: 800, interval: 5 });
       settle(asks.slice(2));
       expect(titles()).toEqual(["Run pwd? (leaving)", "Run date?"]);
     });
