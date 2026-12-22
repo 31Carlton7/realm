@@ -24,6 +24,7 @@ describe("reportTakeaway", () => {
     ["**Short answer:** yes, it ships today. The rest is polish.", "yes, it ships today."],
     ["Context first.\n\nShort answer: no. It needs a migration.", "no."],
     ["Intro.\n\n## Short answer\n\nThe cache is stale. Clear it.", "The cache is stale."],
+    ["I read every hover. Short answer: three rows darken. The list is below.", "three rows darken."],
   ])("reads the sentence after a Short answer label in an older report: %j", (text, takeaway) => {
     expect(reportTakeaway(text)).toBe(takeaway);
   });
