@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import { FakeAdapter, fakeStandIn, type FakeScript } from "@realm/adapters";
-import type { SessionEvent, StoredSessionEvent } from "@realm/contracts";
+import { executionSandboxSpaceKey, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { createApp, type App } from "../app";
 import { ItemsStore } from "../store/items";
 import { ProfilesStore } from "../store/profiles";
 import { ProjectsStore } from "../store/projects";
+import { SettingsStore } from "../store/settings";
 import { SpacesStore } from "../store/spaces";
 import { waitFor } from "../test-utils";
 
@@ -279,7 +280,7 @@ describe("space_skills_set", () => {
     expect(off).toMatchObject({ isError: false, content: expect.stringContaining(`Turned the skill browsing (browsing) off in "Realm"`) });
     const again = await ask(ids.caller.id, "space_skills_set", { skill: "browsing", enabled: false });
     expect(again.content).toContain("is already off");
-    expect((await ask(ids.caller.id, "space_skills_set", { skill: "browsing", enabled: true })).content).toContain("on in \"Realm\"");
+    expect((await ask(ids.caller.id, "space_skills_set", { skill: "browsing", enabled: true }, { card: "allow" })).content).toContain("on in \"Realm\"");
   });
 
   it("refuses in a turn the person did not start, a delegated child, another profile's space, and a skill that is not there", { timeout: 40_000 }, async () => {
@@ -327,5 +328,65 @@ describe("session_open in another space, project or agent", () => {
     expect((await childCalls(ids, "session_open", { spaceId: ids.infragrid.id })).result.content).toContain("refused: a delegated agent may not open sessions");
     expect(app.sessions.list(ids.foreign.id)).toEqual([]);
     expect(app.sessions.list(ids.infragrid.id)).toEqual([]);
+  });
+});
+
+/* What the security review of this batch found, each held shut. */
+describe("after the review", () => {
+  it("session_move will not carry a session into a space whose sandbox reaches further", { timeout: 30_000 }, async () => {
+    const ids = await boot();
+    new SettingsStore(app.db).set(executionSandboxSpaceKey(ids.realm.id), { posture: "workspace-write", network: false });
+    const target = session(ids.realm.id);
+    const r = await ask(ids.caller.id, "session_move", { sessionId: target.id, spaceId: ids.infragrid.id });
+    expect(r).toMatchObject({ isError: true, content: expect.stringContaining(`refused: "Infragrid" gives its agents more reach than "Realm"`) });
+    expect(cards(ids.caller.id)).toEqual([]);
+    expect(app.sessions.get(target.id).spaceId).toBe(ids.realm.id);
+  });
+
+  it("session_open will not open a session in a space whose sandbox reaches further, nor name one in a turn the person did not start", { timeout: 30_000 }, async () => {
+    const ids = await boot();
+    new SettingsStore(app.db).set(executionSandboxSpaceKey(ids.realm.id), { posture: "read-only", network: true });
+    expect((await ask(ids.caller.id, "session_open", { spaceId: ids.infragrid.id })).content).toContain(`gives its agents more reach than "Realm"`);
+    const other = session(ids.realm.id, "bypassPermissions");
+    expect((await ask(other.id, "session_open", { agent: "codex" }, { from: OTHER(ids) })).content).toContain("A session is opened in another space, project or agent only in a turn the person started");
+    expect(app.sessions.list(ids.infragrid.id)).toEqual([]);
+    expect(app.sessions.list(ids.realm.id).some((x) => x.dispatchedBy?.kind === "session_open")).toBe(false);
+  });
+
+  it("session_move reads the session again after the card, and moves none that started working while it was open", { timeout: 40_000 }, async () => {
+    const ids = await boot();
+    const target = session(ids.realm.id, "bypassPermissions");
+    const hold = `hold step ${++tags};`;
+    script.push({ on: hold, emit: [{ kind: "tool", name: "Bash", input: { command: "make" }, result: "ok", holdMs: 4_000 }] });
+    const n = results(ids.caller.id).length;
+    await say(ids.caller.id, scripted("session_move", { sessionId: target.id, spaceId: ids.infragrid.id }));
+    await waitFor(() => cards(ids.caller.id).length > 0, { timeout: 10_000 });
+    await say(target.id, hold);
+    await waitFor(() => app.sessions.get(target.id).status === "running", { timeout: 10_000 });
+    app.sessions.respondPermission(ids.caller.id, cards(ids.caller.id)[0]!.requestId, "allow");
+    await waitFor(() => results(ids.caller.id).length > n, { timeout: 10_000 });
+    expect(results(ids.caller.id)[n]).toMatchObject({ isError: true, content: expect.stringContaining("is working right now") });
+    expect(app.sessions.get(target.id).spaceId).toBe(ids.realm.id);
+  });
+
+  it("session_update leaves a delegated agent's session alone, and takes a title on one line only", { timeout: 40_000 }, async () => {
+    const ids = await boot();
+    const { child } = await childCalls(ids, "space_list", {});
+    const r = await ask(ids.caller.id, "session_update", { sessionId: child, archived: true });
+    expect(r).toMatchObject({ isError: true, content: expect.stringContaining("is a delegated agent's") });
+    expect(ids.items.findByRefId(child)?.archived).toBe(false);
+    const mine = session(ids.realm.id, "default", "claude", "Plain");
+    expect((await ask(ids.caller.id, "session_update", { sessionId: mine.id, title: "Approve\nthis" })).content).toContain("one line");
+    expect(ids.items.findByRefId(mine.id)?.title).toBe("Plain");
+  });
+
+  it("space_skills_set always asks before turning a skill on, Full access included, and not before turning one off", { timeout: 30_000 }, async () => {
+    const ids = await boot();
+    await ask(ids.caller.id, "space_skills_set", { skill: "browsing", enabled: false });
+    expect(cards(ids.caller.id)).toEqual([]);
+    const denied = await ask(ids.caller.id, "space_skills_set", { skill: "browsing", enabled: true }, { card: "deny" });
+    expect(denied.isError).toBe(true);
+    expect(cards(ids.caller.id).at(-1)?.title).toBe(`Turn the skill browsing on in "Realm"`);
+    expect((await ask(ids.caller.id, "space_skills_set", { skill: "browsing", enabled: true }, { card: "allow" })).isError).toBe(false);
   });
 });
