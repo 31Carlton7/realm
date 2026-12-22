@@ -87,10 +87,10 @@ describe("the prompter's row of squares", () => {
     vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => { run(0); return 0; });
     Element.prototype.getAnimations = () => [];
     try {
-      const { store } = await mount([shot(1)]);
+      const { store } = await mount([shot(1), shot(2)]);
       fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
-      await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
-      act(() => store.setState({ pendingAttachments: { se1: [shot(1)] } }));
+      await waitFor(() => expect(store.getState().pendingAttachments.se1).toEqual([shot(2)]));
+      act(() => store.setState({ pendingAttachments: { se1: [shot(2), shot(1)] } }));
       const again = await screen.findByRole("button", { name: "Remove shot-1.png" });
       expect(again.closest(".composer-attach-item")!.hasAttribute("data-leaving")).toBe(false);
     } finally {
