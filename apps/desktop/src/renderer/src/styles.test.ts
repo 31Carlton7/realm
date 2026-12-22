@@ -4679,11 +4679,19 @@ describe("§6 do-NOT-animate list", () => {
     expect(Number(hold.match(/export const FOLD_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-move"]);
     expect(Number(hold.match(/export const EXIT_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-exit"]);
     expect(Number(hold.match(/export const HOLD_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-press"]);
-    expect(out).toContain("transition: opacity var(--dur-exit) var(--ease-fade), translate var(--dur-exit) var(--ease-out)");
+    expect(out).toContain("transition: opacity var(--dur-exit) var(--ease-fade)");
+    // The sink is the inner card's: on the row it would carry the row's clip down over the next line.
+    expect(bodiesFor(leave).join(" ")).not.toMatch(/translate/);
+    const sink = bodiesFor(`${leave} > .permission-card`).join(" ");
+    expect(sink).toContain("translate: 0 calc(16px * var(--travel))");
+    expect(sink).toContain("transition: translate var(--dur-exit) var(--ease-out)");
+    expect(out).toContain("overflow: clip");
     expect(blockAfter("@keyframes rl-request-fold").replace(/\s+/g, " ")).toContain("from { height: var(--leave-h); } to { height: 0; padding-top: 0; }");
-    const held = bodiesFor(`${leave}[data-chosen]`).join(" ");
-    expect(held).toContain("animation-delay: var(--dur-press)");
-    expect(held).toContain("transition-delay: var(--dur-press)");
+    for (const target of [`${leave}[data-chosen]`, `${leave}[data-chosen] > .permission-card`]) {
+      const held = bodiesFor(target).join(" ");
+      expect(held).toContain("animation-delay: var(--dur-press)");
+      expect(held).toContain("transition-delay: var(--dur-press)");
+    }
     // Under Reduce motion the app's `animation: none` takes the fold; what is left is the fade.
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
     expect(reduced).toContain("*, *::before, *::after { animation: none !important; transition: none !important; }");
