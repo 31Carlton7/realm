@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import {
   bareToolName, directoriesNamedIn, EDIT_TOOL_NAMES, expandHome, filesNamedIn, isPlayablePath, READ_TOOL_NAMES, REALM_TOOL_CLASSES,
   SHELL_TOOL_NAMES, shellCommandOf, type SessionEvent,
@@ -74,24 +74,27 @@ function absolute(path: string, cwd: string | null, home: string): string | null
   return cwd ? resolve(cwd, expanded) : null;
 }
 
-/** Every folder a turn's events name, deduped: `input` from its tool inputs and replies, `output` from
- *  what its tools printed (a `mktemp -d` shows its folder only there). Relative ones are taken against `cwd`. */
-function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): { input: Set<string>; output: Set<string> } {
+/** `directoriesNamedIn(text)`, absolute. */
+function directoriesIn(text: string, cwd: string | null, home: string): string[] {
+  return directoriesNamedIn(text).flatMap((dir) => absolute(dir, cwd, home) ?? []);
+}
+
+/** Every folder a turn's events name, deduped: `input` from its tool inputs and replies, `said` from its
+ *  replies alone, `output` from what its tools printed (a `mktemp -d` shows its folder only there).
+ *  Relative ones are taken against `cwd`. */
+function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): { input: Set<string>; said: Set<string>; output: Set<string> } {
   const input = new Set<string>();
+  const said = new Set<string>();
   const output = new Set<string>();
   for (const e of events) {
-    const text = e.type === "tool_call" ? JSON.stringify(e.payload.input ?? null)
-      : e.type === "assistant_text" ? e.payload.text
-        : e.type === "tool_result" ? (typeof e.payload.content === "string" ? e.payload.content : JSON.stringify(e.payload.content ?? null))
-          : null;
-    if (!text) continue;
-    const into = e.type === "tool_result" ? output : input;
-    for (const dir of directoriesNamedIn(text)) {
-      const path = absolute(dir, cwd, home);
-      if (path) into.add(path);
+    if (e.type === "tool_call") for (const dir of directoriesIn(JSON.stringify(e.payload.input ?? null), cwd, home)) input.add(dir);
+    else if (e.type === "assistant_text") for (const dir of directoriesIn(e.payload.text, cwd, home)) { input.add(dir); said.add(dir); }
+    else if (e.type === "tool_result") {
+      const text = typeof e.payload.content === "string" ? e.payload.content : JSON.stringify(e.payload.content ?? null);
+      for (const dir of directoriesIn(text, cwd, home)) output.add(dir);
     }
   }
-  return { input, output };
+  return { input, said, output };
 }
 
 /** `path` resolved through symlinks (`/tmp` is `/private/tmp`) and off the Data volume's name; as
@@ -125,11 +128,6 @@ function filesNamed(events: readonly SessionEvent[], cwd: string | null, home: s
     }
   }
   return named;
-}
-
-/** Every file a turn's own tool inputs name (`screencapture -x /tmp/x/1.png`), resolved. */
-export async function filesNamedBy(events: readonly SessionEvent[], { cwd, home }: { cwd: string | null; home: string }): Promise<Set<string>> {
-  return new Set((await canonicalRealPaths(filesNamed(events, cwd, home))).values());
 }
 
 /**
@@ -238,35 +236,42 @@ export function writeSpans(events: readonly SessionEvent[], whose: "own" | "peer
       spans.push({ ...call, to: e.ts });
     }
   }
-  if (whose === "peer") for (const call of open.values()) spans.push({ ...call, to: Infinity });
+  for (const call of open.values()) spans.push({ ...call, to: Infinity });
   return spans;
 }
 
-/** One other session's turn: the folders it named (with its cwd and space folder), the files its tool
- *  inputs named, and its `peer` writes. */
-export type TurnReach = { named: string[]; files: string[]; writes: WriteSpan[] };
+/** One turn, resolved: its cwd and space folder (`own`), the folders its replies named (`said`), every
+ *  folder it named (`named`, the others included), the files its tool inputs named, and its writes, with
+ *  the files and folders each call named resolved too. */
+export type TurnReach = { own: string[]; said: string[]; named: string[]; files: string[]; writes: WriteSpan[] };
 
-/** What other sessions' turns could have written to: each turn's own `TurnReach`, and `printed`, the
- *  folders only their tools' output showed. */
+/** What a set of turns could have written to: each turn's own `TurnReach`, and `printed`, the folders
+ *  only their tools' output showed. */
 export type Reach = { turns: TurnReach[]; printed: string[] };
 
-/** The `Reach` of every turn in `turns`. Each folder is resolved once however many turns name it. The
+/** The `Reach` of every turn in `turns`. Each path is resolved once however many turns name it. The
  *  disk and the home themselves say nothing about whose a file is. */
-export async function otherTurnsReach(turns: readonly OtherTurn[], home: string): Promise<Reach> {
-  const dirs = turns.map((turn) => {
-    const named = foldersNamed(turn.events, turn.cwd, home);
-    for (const own of [turn.cwd, turn.spaceFolder]) if (own) named.input.add(resolve(expandHome(own, home)));
-    return named;
+export async function turnsReach(turns: readonly OtherTurn[], home: string): Promise<Reach> {
+  const read = turns.map((turn) => {
+    const own = [turn.cwd, turn.spaceFolder].flatMap((folder) => (folder ? [resolve(expandHome(folder, home))] : []));
+    const writes = writeSpans(turn.events).map((span) => ({
+      ...span,
+      files: span.files.flatMap((file) => absolute(file, turn.cwd, home) ?? []),
+      dirs: span.dirs.flatMap((dir) => absolute(dir, turn.cwd, home) ?? []),
+    }));
+    return { own, writes, files: filesNamed(turn.events, turn.cwd, home), ...foldersNamed(turn.events, turn.cwd, home) };
   });
-  const files = turns.map((turn) => filesNamed(turn.events, turn.cwd, home));
-  const real = await canonicalRealPaths([...dirs.flatMap(({ input, output }) => [...input, ...output]), ...files.flat()]);
+  const real = await canonicalRealPaths(read.flatMap((t) => [
+    ...t.own, ...t.input, ...t.output, ...t.files, ...t.writes.flatMap((span) => [...span.files, ...span.dirs]),
+  ]));
   const h = realSync(home);
   const resolved = (paths: Iterable<string>) => [...new Set([...paths].map((dir) => real.get(dir)!))].filter((path) => !within(h, path));
   return {
-    turns: turns.map((turn, i) => ({
-      named: resolved(dirs[i]!.input), files: files[i]!.map((file) => real.get(file)!), writes: writeSpans(turn.events, "peer"),
+    turns: read.map((t) => ({
+      own: resolved(t.own), said: resolved(t.said), named: resolved([...t.own, ...t.input]), files: t.files.map((file) => real.get(file)!),
+      writes: t.writes.map((span) => ({ ...span, files: span.files.map((file) => real.get(file)!), dirs: resolved(span.dirs) })),
     })),
-    printed: resolved(dirs.flatMap(({ output }) => [...output])),
+    printed: resolved(read.flatMap((t) => [...t.output])),
   };
 }
 
@@ -302,25 +307,37 @@ export function tieOwner(mtime: number | null, mine: readonly WriteSpan[], their
  * the repo, not an output.
  */
 export async function keepOwnMedia(
-  files: readonly MadeFile[], roots: readonly SweepRoot[], namedFiles: ReadonlySet<string>,
-  ownWrites: readonly WriteSpan[], reach: () => Promise<Reach>,
+  files: readonly MadeFile[], roots: readonly SweepRoot[], mine: TurnReach, reach: () => Promise<Reach>,
 ): Promise<MadeFile[]> {
   if (files.length === 0) return [];
+  const ownWrites = mine.writes.filter((s) => s.to !== Infinity);
   const closest = (path: string, dirs: readonly string[]) =>
     Math.max(-1, ...dirs.filter((dir) => within(path, dir)).map((dir) => dir.length));
-  const reaches = (path: string, dirs: readonly string[], named: ReadonlySet<string>) => named.has(path) ? Infinity : closest(path, dirs);
   const mineAt = roots.map((r) => r.path);
+  const ownAt = roots.filter((r) => r.own).map((r) => r.path);
   const theirs = await reach();
-  const theirFiles = theirs.turns.map((t) => new Set(t.files));
   const lost = new Set<string>();
   for (const f of files) {
-    const mine = reaches(f.path, mineAt, namedFiles);
-    const reaching = theirs.turns.map((t, i) => ({ at: reaches(f.path, t.named, theirFiles[i]!), writes: t.writes })).filter((t) => t.at >= 0);
-    const mtime = await stat(f.path).then((s) => s.mtimeMs, () => null);
-    const checkedOut = mtime !== null && [ownWrites, ...reaching.map((t) => t.writes)].some((spans) => covers(spans.filter((s) => s.checkout), mtime));
-    const theirsCloser = mine < closest(f.path, theirs.printed) || reaching.some((t) => t.at > mine);
-    const tied = reaching.filter((t) => t.at === mine).map((t) => t.writes);
-    if (checkedOut || theirsCloser || (tied.length > 0 && tieOwner(mtime, ownWrites, tied) !== "mine")) lost.add(f.path);
+    const mtime = await stat(f.path).then((s) => Math.floor(s.mtimeMs), () => null);
+    const running = (spans: readonly WriteSpan[]) => (mtime === null ? [] : spans.filter((s) => s.from <= mtime && mtime <= s.to));
+    const writing = (spans: readonly WriteSpan[], own: readonly string[], said: readonly string[]) => {
+      const calls = running(spans);
+      if (calls.some((s) => s.files.includes(f.path))) return Infinity;
+      return calls.length === 0 ? -1 : closest(f.path, [...own, ...said, ...calls.flatMap((s) => s.dirs)]);
+    };
+    const looking = (dirs: readonly string[], named: readonly string[]) =>
+      (named.includes(f.path) ? Math.max(closest(f.path, dirs), dirname(f.path).length) : closest(f.path, dirs));
+    const me = { looks: looking(mineAt, mine.files), writes: writing(ownWrites, ownAt, mine.said), spans: ownWrites };
+    const reaching = theirs.turns.map((t) => ({ looks: looking(t.named, t.files), writes: writing(t.writes, t.own, t.said), spans: t.writes }))
+      .filter((t) => t.looks >= 0);
+    const checkedOut = [me, ...reaching].some((t) => running(t.spans).some((s) => s.checkout));
+    const writers = [me, ...reaching].filter((t) => t.writes >= 0);
+    const unclaimedIsMine = writing(mine.writes, ownAt, mine.said) >= 0 || closest(f.path, ownAt) >= 0 || !theirs.turns.some((t) => running(t.writes).length > 0);
+    const candidates = writers.length > 0 ? writers : unclaimedIsMine ? [me, ...reaching] : [];
+    const rank = (t: typeof me) => (writers.length > 0 ? t.writes : t.looks);
+    const printedCloser = writers.length === 0 && me.looks < closest(f.path, theirs.printed);
+    const asClose = printedCloser || candidates.some((t) => t !== me && rank(t) >= rank(me));
+    if (checkedOut || !candidates.includes(me) || asClose) lost.add(f.path);
   }
   return files.filter((f) => !lost.has(f.path));
 }

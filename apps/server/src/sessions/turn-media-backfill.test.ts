@@ -113,6 +113,7 @@ describe("the media catch-up", () => {
     const ev = app.db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)");
     ev.run(writer.id, T + 500, "status", JSON.stringify({ status: "running" }));
     ev.run(writer.id, T + 600, "tool_call", JSON.stringify({ toolUseId: "w1", name: "Bash", input: { command: `screencapture -x ${decks}/shots/a.png` }, parentToolUseId: null }));
+    ev.run(writer.id, T + 5_000, "tool_result", JSON.stringify({ toolUseId: "w1", content: "", isError: false }));
     ev.run(writer.id, T + 15_000, "status", JSON.stringify({ status: "idle" }));
     app.db.prepare("UPDATE sessions SET updated_at = ? WHERE id = ?").run(NOW - DAY, writer.id);
     put(join(decks, "shots/a.png"), T + 4_000);
@@ -133,6 +134,7 @@ describe("the media catch-up", () => {
       .run(JSON.stringify({ toolUseId: `t${T}`, name: "Bash", input: { command: `cd ${decks} && node compose.mjs && ls ${decks}/shots` }, parentToolUseId: null }), session.id, T + 1_000);
     ev.run(writer.id, T + 500, "status", JSON.stringify({ status: "running" }));
     ev.run(writer.id, T + 600, "tool_call", JSON.stringify({ toolUseId: "w1", name: "Bash", input: { command: `screencapture -x ${decks}/shots/a.png` }, parentToolUseId: null }));
+    ev.run(writer.id, T + 5_000, "tool_result", JSON.stringify({ toolUseId: "w1", content: "", isError: false }));
     ev.run(writer.id, T + 15_000, "status", JSON.stringify({ status: "idle" }));
     app.db.prepare("UPDATE sessions SET updated_at = ? WHERE id = ?").run(NOW - DAY, writer.id);
     put(join(decks, "shots/a.png"), T + 4_000);
