@@ -431,15 +431,11 @@
   color: var(--ink-3); transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .composer-ref-remove:hover { background: var(--fill-2); color: var(--ink); }
 .composer-attach-item { display: contents; }
-/* Attachment tiles (composer + sent message). An attachment is SHOWN, not named: the tile is a
-   square well holding either the real thumbnail (a data: URL minted in main — see the
-   `attachment-thumbnail` handler, which renders PDFs and the rest through QuickLook) or the file
-   glyph when there is nothing to render. The NAME lives in the tip, one hover away — a row of chips
-   spelling out "Screenshot 2026-09-02 at 14.31.07.png" costs the width of four more files to say
-   what the picture says better. */
+/* Attachment squares (composer + sent message). A file is SHOWN: the square is a well holding the
+   real thumbnail (a data: URL minted in main — see the `attachment-thumbnail` handler, which renders
+   PDFs and the rest through QuickLook), or the file's mark and name when there is no picture. */
 /* Two elements, not one, and the split is load-bearing: `attach-art` clips the picture to the
-   rounded well, and the TILE must not clip, because the hover tip lives outside its box. Merging
-   them makes the tip invisible. */
+   rounded well, and the TILE must not clip, because the remove button's press reaches past it. */
 /* The tile names its own display rather than waiting to be blockified by an ancestor, because its
    two callers do not agree about that: the composer's <li> is `display: contents`, which makes the
    tile a direct flex item, while the transcript's <li> is an ordinary flex item and leaves it
@@ -501,12 +497,11 @@
 .attach-tile[data-disposition="ignored"] .attach-art { color: var(--orange); background: var(--orange-tint);
   box-shadow: var(--shadow-ignored-attachment-edge), var(--shadow-card-lift); }
 .attach-tile[data-disposition="ignored"] .attach-glyph { color: var(--orange); }
-/* The tip: the name the tile stopped spelling out. Above the tile, because the tile row sits at the
-   top of the composer card and the text the user is writing is below it. Nothing between here and
-   the window may clip — the tile does not (see `.attach-art`), and neither does `.composer`. */
+/* A tab card's tip (TabCards.tsx): its address and what will happen to it. A file's square names
+   itself in the app's tooltip instead. */
 /* `width: max-content` is load-bearing: an absolutely positioned box shrink-to-fits against its
-   CONTAINING BLOCK, which here is a 44px tile — so without it the tip wrapped a filename into a
-   76px-wide, 289px-tall column that ran off the top of the window. */
+   CONTAINING BLOCK, which here is a 44px card's height — so without it the tip wrapped an address
+   into a narrow column that ran off the top of the window. */
 .attach-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%) translateY(2px);
   z-index: var(--z-attachment-tooltip); display: flex; flex-direction: column; gap: 1px; width: max-content; max-width: 260px; padding: 5px 8px;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--tooltip-bg); color: var(--tooltip-fg);
