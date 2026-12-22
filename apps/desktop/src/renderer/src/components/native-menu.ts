@@ -47,22 +47,44 @@ export function menuLabelText(el: Element): string {
   return parts.join(" — ");
 }
 
-/** A Mac menu row's width beyond its label's: its icon slot, its padding and its submenu arrow. */
-const ROW_CHROME = 64;
-/** What a label of a menu row is taken to measure, a character at a time, at the system's menu type. */
-const CHARACTER = 7;
+/** What a Mac menu spends on padding beyond its widest label, as NSMenu.size measures it. */
+const ROW_CHROME = 42;
+/** What a menu spends on the icon column, when any row has an icon. */
+const ICON_SLOT = 22;
+/** What a menu spends on the arrow column, when any row opens a submenu. */
+const SUBMENU_ARROW = 31;
+/** What a label is taken to measure, a character at a time, at the system's menu type. */
+const CHARACTER = 6;
+/** The gap before a menu's shortcut column, and what each glyph of a shortcut takes (a key named in words counts as three). */
+const SHORTCUT_GAP = 20;
+const SHORTCUT_GLYPH = 12;
+
+/** How wide the OS draws a menu of these rows, in the points the OS draws in. */
+function menuWidth(rows: NativeMenuItem[]): number {
+  const labelled = rows.filter((r): r is Extract<NativeMenuItem, { label: string }> => "label" in r);
+  const label = Math.max(0, ...labelled.map((r) => r.label.length * CHARACTER));
+  const shortcut = Math.max(0, ...labelled.map((r) => {
+    if (!r.accelerator) return 0;
+    const keys = r.accelerator.split("+");
+    return SHORTCUT_GAP + SHORTCUT_GLYPH * (keys.length - 1 + (keys[keys.length - 1]!.length > 1 ? 3 : 1));
+  }));
+  return ROW_CHROME + label + shortcut
+    + (labelled.some((r) => r.icon) ? ICON_SLOT : 0)
+    + (labelled.some((r) => r.submenu) ? SUBMENU_ARROW : 0);
+}
 
 /**
  * Where an OS menu opens for a control, in the page's pixels. A Mac menu hangs from the top-left of
  * the point it is given and is only as wide as its rows, which the page cannot see; a control at a
  * column's right edge that asks for `align="right"` (the sidebar's ···) would have its menu run out
- * over the page beside it. So its right edge is set against the control's by the widest label.
+ * over the page beside it. So its right edge is set against the control's by the widest row. The OS
+ * draws the menu at its own size whatever the page's zoom, and main scales the point by the zoom, so
+ * the width is taken off in pixels that zoom back to the points it was measured in.
  */
-export function nativeMenuPoint(anchor: { left: number; right: number; bottom: number }, align: "left" | "right", rows: NativeMenuItem[]): { x: number; y: number } {
+export function nativeMenuPoint(anchor: { left: number; right: number; bottom: number }, align: "left" | "right", rows: NativeMenuItem[], zoom: number): { x: number; y: number } {
   const y = anchor.bottom + 4;
   if (align === "left") return { x: anchor.left, y };
-  const widest = Math.max(0, ...rows.map((r) => ("label" in r ? r.label.length + (r.submenu ? 2 : 0) : 0)));
-  return { x: Math.max(0, Math.round(anchor.right - (widest * CHARACTER + ROW_CHROME))), y };
+  return { x: Math.max(0, Math.round(anchor.right - menuWidth(rows) / zoom)), y };
 }
 
 const iconCache = new Map<string, Promise<string | undefined>>();

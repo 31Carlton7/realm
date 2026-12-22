@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { useDissolve } from "./ScrollFades";
 import { ListRow } from "./ListRow";
 import { Popover, usePopover } from "./Popover";
+import { currentZoom } from "../theme/zoom";
 import { acceleratorFor, menuLabelText, nativeMenuPoint, rasteriseIcon } from "./native-menu";
 
 export type MenuItem =
@@ -145,7 +146,7 @@ function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "le
       const spec = await describe(current, "");
       if (!live) return;
       const anchor = anchorRef?.current?.getBoundingClientRect();
-      const point = at ?? (anchor ? nativeMenuPoint(anchor, align, spec) : { x: 0, y: 0 });
+      const point = at ?? (anchor ? nativeMenuPoint(anchor, align, spec, currentZoom()) : { x: 0, y: 0 });
       showing = true;
       const picked = await window.realm.popupMenu!(spec, point);
       showing = false;
