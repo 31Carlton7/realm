@@ -12,6 +12,10 @@
   color: var(--ink); background: var(--canvas); box-shadow: var(--shadow-float);
   border-radius: var(--r-pill); corner-shape: round;
   --ink-2: var(--ink-2-base); --ink-3: var(--ink-3-base);
+  /* Too tall to stand clear of a prompter, it is held to the room left above it (RunningTray edgesAt). */
+  max-height: var(--tray-room, none);
+  /* It can stand over a pane's title bar, which drags the window: its own presses stay its own. */
+  -webkit-app-region: no-drag;
 }
 .running-tray[data-at-foot] { flex-direction: column-reverse; }
 .running-tray[data-open] { width: var(--tray-w); border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
@@ -24,7 +28,7 @@
 }
 
 .running-tray-head {
-  display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: 36px;
+  display: flex; flex: none; align-items: center; gap: var(--sp-2); min-width: 0; height: 36px;
   padding: 0 var(--sp-1) 0 var(--sp-3); border: 0; border-radius: var(--r-pill); corner-shape: round;
   background: none; color: var(--ink-2); text-align: start; cursor: grab; touch-action: none;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
@@ -139,3 +143,6 @@
   border: 1.5px dashed var(--line-strong); border-radius: var(--r-panel); corner-shape: var(--corner-lg);
 }
 .running-tray-target[data-on] { border-style: solid; border-color: var(--accent); background: var(--accent-tint); }
+
+/* Docked, the tray lies over the foot of the sidebar's list; the list scrolls its last rows clear of it. */
+#app-sidebar .space-body { padding-block-end: var(--tray-dock-h, 0px); }

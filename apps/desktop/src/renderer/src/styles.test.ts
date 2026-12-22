@@ -1930,8 +1930,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // the root from the glyph `Icon` draws, because a Pro build draws a different one.
       "--msg-token-team",
       // The Running tray's size (RunningTray.tsx): the person's width and list height, held to the
-      // range in script, and the sidebar's width less its inset while docked, measured off the column.
-      "--tray-w", "--tray-h", "--tray-dock-w",
+      // range in script, the sidebar's width less its inset while docked, measured off the column, the
+      // room left above a prompter, and the docked tray's height the sidebar's list scrolls clear of.
+      "--tray-w", "--tray-h", "--tray-dock-w", "--tray-room", "--tray-dock-h",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);

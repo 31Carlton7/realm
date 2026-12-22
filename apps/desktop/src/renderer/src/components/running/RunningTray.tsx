@@ -60,17 +60,19 @@ function useTrayPrefs(): [TrayPrefs | null, (patch: Partial<TrayPrefs>) => void]
   const run = useApp((s) => s.run);
   const [prefs, setPrefs] = useState<TrayPrefs | null>(null);
   const latest = useRef<TrayPrefs | null>(null);
+  // A setting that could not be read is not written over: the tray works on defaults this time round.
+  const readable = useRef(false);
   useEffect(() => {
     let live = true;
-    const take = (p: TrayPrefs) => { if (live) { latest.current = p; setPrefs(p); } };
-    load().then((raw) => take(parseTrayPrefs(raw)), () => take({ ...DEFAULT_TRAY_PREFS }));
+    const take = (p: TrayPrefs, read: boolean) => { if (live) { latest.current = p; readable.current = read; setPrefs(p); } };
+    load().then((raw) => take(parseTrayPrefs(raw), true), () => take({ ...DEFAULT_TRAY_PREFS }, false));
     return () => { live = false; };
   }, [load]);
   const update = useCallback((patch: Partial<TrayPrefs>) => {
     const next = { ...(latest.current ?? DEFAULT_TRAY_PREFS), ...patch };
     latest.current = next;
     setPrefs(next);
-    run(() => save(next));
+    if (readable.current) run(() => save(next));
   }, [run, save]);
   return [prefs, update];
 }
@@ -102,7 +104,8 @@ function useRunningClock(rows: readonly RunningRow[]): number {
   return now;
 }
 
-type Edges = { left?: number; right?: number; top?: number; bottom?: number; width?: number };
+/** Where the tray stands, and, when it is too tall to stand clear of a prompter, the room it has. */
+type Edges = { left?: number; right?: number; top?: number; bottom?: number; width?: number; room?: number };
 type Box = { x: number; y: number; width: number; height: number };
 const boxOf = (el: Element): Box => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -128,32 +131,53 @@ function edgesAt(place: TrayPlace, size: { width: number; height: number }, lift
   }
   const rail = document.querySelector(".app-rail")?.getBoundingClientRect();
   const left = (rail && rail.width > 0 ? rail.right : 0) + MARGIN;
+  // The top corners stand below the panes' title bars, which drag the window and hold their buttons.
   const main = document.querySelector(".main")?.getBoundingClientRect();
-  const top = (main ? main.top : 0) + MARGIN;
+  const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--frame-top")) || 0;
+  const top = (main ? main.top : 0) + bar + MARGIN;
   const side = place[1] === "r" ? { right: MARGIN } : { left };
   if (place[0] === "t") return { ...side, top };
   const x = place[1] === "r" ? win.width - MARGIN - size.width : left;
   const docks = lift ? [...document.querySelectorAll(LIFTS)].map(boxOf).filter((b) => b.width > 0 && b.height > 0) : [];
   const bottoms = [MARGIN, ...docks.map((d) => win.height - d.y + MARGIN)].sort((a, b) => a - b);
-  const bottom = bottoms.find((b) => {
-    const y = win.height - b - size.height;
-    return y >= top && !docks.some((d) => overlaps({ x, y, width: size.width, height: size.height }, d));
-  });
-  return { ...side, bottom: bottom ?? MARGIN };
+  const clear = (b: number, height: number) =>
+    !docks.some((d) => overlaps({ x, y: win.height - b - height, width: size.width, height }, d));
+  const bottom = bottoms.find((b) => win.height - b - size.height >= top && clear(b, size.height));
+  if (bottom !== undefined) return { ...side, bottom };
+  // Too tall to stand clear of the prompter: it stands above it all the same, and its list scrolls in
+  // the room left, so the send button is never under it.
+  const above = bottoms.find((b) => clear(b, win.height - b - top));
+  return above === undefined ? { ...side, bottom: MARGIN } : { ...side, bottom: above, room: win.height - above - top };
 }
 
 function applyEdges(el: HTMLElement, e: Edges) {
   for (const k of ["left", "right", "top", "bottom"] as const) el.style[k] = e[k] === undefined ? "" : `${e[k]}px`;
   if (e.width === undefined) el.style.removeProperty("--tray-dock-w");
   else el.style.setProperty("--tray-dock-w", `${e.width}px`);
+  if (e.room === undefined) el.style.removeProperty("--tray-room");
+  else el.style.setProperty("--tray-room", `${e.room}px`);
+}
+
+/** Docked, the tray lies over the foot of the sidebar's list, so the list gets that much more room to
+ *  scroll its last rows clear of it. */
+function padSidebar(height: number | null) {
+  const sb = document.getElementById("app-sidebar");
+  if (!sb) return;
+  if (height === null) sb.style.removeProperty("--tray-dock-h");
+  else sb.style.setProperty("--tray-dock-h", `${height}px`);
 }
 
 /** Glide from where the box was to where it is now, by transform alone (FLIP): position and size, from
  *  its own corner. Under Reduce motion the stylesheet takes every transition off, so it lands at once. */
 function glideFrom(el: HTMLElement, from: DOMRect) {
-  const to = el.getBoundingClientRect();
-  if (!to.width || !to.height || (from.x === to.x && from.y === to.y && from.width === to.width && from.height === to.height)) return;
+  // Measured where it lands: whatever transform the drag left on it comes off first, without a transition.
   el.style.transition = "none";
+  el.style.transform = "";
+  const to = el.getBoundingClientRect();
+  if (!to.width || !to.height || (from.x === to.x && from.y === to.y && from.width === to.width && from.height === to.height)) {
+    el.style.transition = "";
+    return;
+  }
   el.style.transformOrigin = "0 0";
   el.style.transform = `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})`;
   void el.offsetWidth;
@@ -189,17 +213,23 @@ function Tray({ rows, prefs, update, spaces }: {
   const layout = useCallback(() => {
     const el = tray.current;
     if (!el) return;
+    el.style.removeProperty("--tray-room");
     applyEdges(el, edgesAt(place, { width: el.offsetWidth, height: el.offsetHeight }, !pageOverlay));
+    padSidebar(place === "dock" ? el.offsetHeight + DOCK_INSET : null);
     const from = glide.current;
     glide.current = null;
     if (from) glideFrom(el, from);
   }, [place, pageOverlay]);
   useLayoutEffect(layout, [layout, open, rows.length]);
+  useEffect(() => () => padSidebar(null), []);
   useEffect(() => {
     const el = tray.current;
     if (!el) return;
     const onResize = () => { setWinHeight(window.innerHeight); layout(); };
     window.addEventListener("resize", onResize);
+    // A prompter that slides into place moves without a resize; where it comes to rest is what counts.
+    const onSettle = (e: TransitionEvent) => { if (e.target instanceof Element && e.target.matches(LIFTS)) layout(); };
+    document.addEventListener("transitionend", onSettle);
     // Its own size (a row joins, the clock widens the pill), the sidebar's (the dock and the left corners
     // stand on it) and a prompter's (a line typed grows it under the tray).
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => layout());
@@ -226,15 +256,17 @@ function Tray({ rows, prefs, update, spaces }: {
       frame = requestAnimationFrame(() => { frame = 0; if (track()) layout(); });
     });
     mo.observe(document.body, { childList: true, subtree: true });
-    return () => { window.removeEventListener("resize", onResize); ro?.disconnect(); mo.disconnect(); cancelAnimationFrame(frame); };
+    return () => { window.removeEventListener("resize", onResize); document.removeEventListener("transitionend", onSettle); ro?.disconnect(); mo.disconnect(); cancelAnimationFrame(frame); };
   }, [layout]);
 
   const moveTo = useCallback((next: TrayPlace, from: DOMRect | null) => {
     glide.current = from;
-    if (next !== prefs.place) update({ place: next });
-    else layout();
+    // Let go where it already stands, it settles back without a save, so a dock it stands in for while
+    // the sidebar is folded is still there when the sidebar comes back.
+    if (next === place) { layout(); return; }
+    update({ place: next });
     setSaid(next === "dock" ? "Docked at the foot of the sidebar" : `Moved to ${PLACE_WORDS[next]}`);
-  }, [layout, prefs.place, update]);
+  }, [layout, place, update]);
 
   // Dragging the head: the targets show while it is held, the one under the pointer filled in.
   const [held, setHeld] = useState<TrayPlace | null>(null);
@@ -258,21 +290,25 @@ function Tray({ rows, prefs, update, spaces }: {
         sb && { left: sb.x, right: sb.x + sb.width, top: sb.y, bottom: sb.y + sb.height });
       setHeld(target);
     };
-    const up = () => {
+    const end = (ev: PointerEvent) => {
       head.removeEventListener("pointermove", move);
-      head.removeEventListener("pointerup", up);
-      head.removeEventListener("pointercancel", up);
+      head.removeEventListener("pointerup", end);
+      head.removeEventListener("pointercancel", end);
       if (!dragged.current) return;
-      const from = el.getBoundingClientRect();
-      el.style.transform = "";
-      el.style.transition = "";
       el.removeAttribute("data-dragging");
       setHeld(null);
-      moveTo(target ?? place, from);
+      // A drag the system takes away (a gesture, the window losing the pointer) goes back where it was.
+      if (ev.type === "pointercancel") {
+        dragged.current = false;
+        el.style.transform = "";
+        el.style.transition = "";
+        return;
+      }
+      moveTo(target ?? place, el.getBoundingClientRect());
     };
     head.addEventListener("pointermove", move);
-    head.addEventListener("pointerup", up);
-    head.addEventListener("pointercancel", up);
+    head.addEventListener("pointerup", end);
+    head.addEventListener("pointercancel", end);
   };
   const onHeadKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (!e.key.startsWith("Arrow")) return;
@@ -285,11 +321,18 @@ function Tray({ rows, prefs, update, spaces }: {
   const sense = gripSense(place);
   const resizeBy = (dw: number, dh: number, from: { width: number; height: number }) =>
     clampTraySize(docked ? from.width : from.width + dw, from.height + dh, window.innerHeight);
+  // Only the axes that changed are kept, so a size held to a short window is not saved as the person's.
+  const saveSize = (next: { width: number; height: number }, was: { width: number; height: number }) => {
+    const patch: Partial<TrayPrefs> = {};
+    if (next.width !== was.width) patch.width = next.width;
+    if (next.height !== was.height) patch.height = next.height;
+    if (Object.keys(patch).length) update(patch);
+  };
   const onGripDown = (e: ReactPointerEvent<HTMLSpanElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
     const grip = e.currentTarget;
-    const from = { width: tray.current?.offsetWidth ?? size.width, height: list.current?.offsetHeight ?? size.height };
+    const from = size;
     const x0 = e.clientX, y0 = e.clientY;
     let last = from;
     grip.setPointerCapture(e.pointerId);
@@ -301,7 +344,7 @@ function Tray({ rows, prefs, update, spaces }: {
       grip.removeEventListener("pointercancel", up);
       grip.removeAttribute("data-dragging");
       setDragSize(null);
-      update(docked ? { height: last.height } : { width: last.width, height: last.height });
+      saveSize(last, from);
     };
     grip.addEventListener("pointermove", move);
     grip.addEventListener("pointerup", up);
@@ -313,8 +356,7 @@ function Tray({ rows, prefs, update, spaces }: {
     if (!d) return;
     e.preventDefault();
     // The arrows move the corner the grip is on, so the sense turns a step into growth or shrinkage.
-    const next = resizeBy(sense.x * d[0], sense.y * d[1], size);
-    update(docked ? { height: next.height } : { width: next.width, height: next.height });
+    saveSize(resizeBy(sense.x * d[0], sense.y * d[1], size), size);
   };
 
   // The spaces in the person's order; while one is dragged, the order it would land in.
@@ -429,6 +471,13 @@ function Tray({ rows, prefs, update, spaces }: {
     <>
       <section ref={tray} className="running-tray" aria-label="Running sessions" data-place={place}
         data-open={open || undefined} data-at-foot={atFoot || undefined}
+        onKeyDown={(e) => {
+          // Escape folds an open tray back to its pill and leaves the keyboard on the head.
+          if (e.key !== "Escape" || !open) return;
+          e.stopPropagation();
+          setOpen(false);
+          tray.current?.querySelector<HTMLElement>(".running-tray-head")?.focus();
+        }}
         style={{ "--tray-w": `${size.width}px`, "--tray-h": `${size.height}px` } as CSSProperties}>
         <button type="button" className="running-tray-head" aria-expanded={open} aria-controls={listId}
           aria-label={spoken} aria-describedby="running-tray-hint"
@@ -521,7 +570,7 @@ function TraySection({ space, spaceId, rows, shown, more, folded, usual, now, se
           aria-label={`${folded ? "Expand" : "Collapse"} ${name}`} onClick={onFold}>
           <Icon name="chevronDown" size={12} />
         </button>
-        <span className="running-tray-space-count" aria-label={plural(rows.length, "session")}>{rows.length}</span>
+        <span className="running-tray-space-count"><span aria-hidden="true">{rows.length}</span><span className="sr-only">{plural(rows.length, "session")}</span></span>
       </div>
       <ul id={bodyId} className="running-tray-rows" hidden={folded}>
         {!folded && shown.map((r) => <TrayRow key={r.session.id} row={r} spaceName={name} usual={usual} now={now} />)}
@@ -557,7 +606,14 @@ function TrayRow({ row, spaceName, usual, now }: { row: RunningRow; spaceName: s
       </button>
       {row.working && (
         <button type="button" className="running-tray-stop" aria-label={`Stop ${row.title}`} title="Stop this turn"
-          onClick={() => run(() => interruptSession(row.session.id))}>
+          onClick={(e) => {
+            // The row goes once its turn stops; the keyboard moves on to the row beside it, or the head.
+            const li = e.currentTarget.closest("li");
+            const next = (li?.nextElementSibling ?? li?.previousElementSibling)?.querySelector<HTMLElement>("button")
+              ?? e.currentTarget.closest(".running-tray")?.querySelector<HTMLElement>(".running-tray-head");
+            next?.focus();
+            run(() => interruptSession(row.session.id));
+          }}>
           <Icon name="stop" size={12} />
         </button>
       )}
