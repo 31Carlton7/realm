@@ -292,7 +292,7 @@ function AttachmentRow({ kind, attachments, onRemove }: {
     <>
       <ul ref={row} className="composer-attachments composer-files" data-expanded={expanded || undefined} aria-label="Attachments">
         {drawn.map(({ file: a, index, gone }) => (
-          <li key={a.path} className="composer-attach-item" data-overflow={(!gone && index >= visible) || undefined} data-enter={(!gone && arriving.has(a.path)) || undefined} data-leaving={gone || undefined} inert={gone}>
+          <li key={a.path} className="composer-attach-item" data-overflow={(!gone && index >= visible) || undefined} data-enter={arriving.has(a.path) || undefined} data-leaving={gone || undefined} inert={gone}>
             <AttachmentTile path={a.path} mime={a.mime} name={a.name} disposition={attachmentDisposition(kind, a.mime)}
               detail={`${isDirectoryMime(a.mime) ? "Folder" : formatAttachmentSize(a.size)} · ${attachmentNote(kind, a.mime)}`}
               onRemove={() => remove(a.path)} siblings={attachments} preview={gone || index < visible} />
