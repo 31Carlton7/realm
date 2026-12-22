@@ -17,7 +17,8 @@ export function toolSummary(name: string, input: Record<string, unknown>): strin
     case "Read": case "Write": case "Edit": case "MultiEdit": case "NotebookEdit": return str("file_path") ?? str("notebook_path") ?? "";
     case "Glob": case "Grep": return str("pattern") ?? "";
     case "WebFetch": return str("url") ?? "";
-    case "WebSearch": return str("query") ?? "";
+    // A search names its query; Codex's, which also opens pages, may name the page instead.
+    case "WebSearch": return str("query") ?? str("url") ?? "";
     case "Task": case "Agent": return str("description") ?? str("prompt") ?? "";
     case "TodoWrite": return "update todos";
     case "exec_command": return str("command") ?? "";

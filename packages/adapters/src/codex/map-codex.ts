@@ -9,7 +9,9 @@ function toolNameFor(item: Bag): string | null {
     case "commandExecution": return "exec_command";
     case "fileChange": return "apply_patch";
     case "mcpToolCall": return `${str(item.server) || "mcp"}.${str(item.tool) || "tool"}`;
-    case "dynamicToolCall": case "collabAgentToolCall": case "webSearch": return str(item.type);
+    // Claude's name, so the card, its summary and its icon are the ones a Claude search already has.
+    case "webSearch": return "WebSearch";
+    case "dynamicToolCall": case "collabAgentToolCall": return str(item.type);
     default: return null;
   }
 }
@@ -19,6 +21,7 @@ function toolInputFor(item: Bag): Record<string, unknown> {
     case "commandExecution": return { command: str(item.command), cwd: str(item.cwd) };
     case "fileChange": return { changes: item.changes ?? [] };
     case "mcpToolCall": return obj(item.arguments);
+    case "webSearch": return webSearchInput(item);
     default: { const { id: _id, type: _type, ...rest } = item; return rest; }
   }
 }
@@ -41,8 +44,39 @@ function toolOutputFor(item: Bag): string {
       if (err) return err;
       return typeof item.result === "string" ? item.result : JSON.stringify(item.result ?? null);
     }
+    case "webSearch": return webSearchOutput(item);
     default: return JSON.stringify(item);
   }
+}
+
+/** What a `webSearch` item looked for, as Claude's WebSearch/WebFetch input names it: the query, or
+ *  the page it opened or searched in. Codex starts the item with an empty query and no action and
+ *  fills both in on completion, which is why the call is named again then. */
+function webSearchInput(item: Bag): Record<string, unknown> {
+  const action = obj(item.action);
+  const url = str(action.url);
+  const pattern = str(action.pattern);
+  const queries = Array.isArray(action.queries) ? (action.queries as unknown[]).map(str).filter(Boolean) : [];
+  const query = str(action.query) || str(item.query) || queries[0] || "";
+  if (url) return { url, ...(pattern ? { prompt: `Find "${pattern}"` } : {}) };
+  return query ? { query } : {};
+}
+
+/** The results as text — title, address and snippet per hit — rather than the item's JSON. */
+function webSearchOutput(item: Bag): string {
+  const results = Array.isArray(item.results) ? (item.results as unknown[]).map(obj) : [];
+  const hits = results
+    .map((r) => [str(r.title), str(r.url), str(r.snippet)].filter(Boolean).join("\n"))
+    .filter(Boolean);
+  return hits.length ? hits.join("\n\n") : "No results";
+}
+
+/** Whether a finished tool item failed. Most items carry a `status`; `webSearch` has none at all
+ *  (`WebSearchItem` is `{id, query, action, results}`), and a search that reaches `item/completed`
+ *  has finished — one cut short never completes and is closed as interrupted on `turn/completed`. */
+function itemFailed(item: Bag): boolean {
+  if (str(item.type) === "webSearch") return false;
+  return str(item.status) !== "completed";
 }
 
 /** Codex's built-in image tool: the v2 `imageGeneration` ThreadItem, or the `Extension` form its own
@@ -181,7 +215,8 @@ export function createCodexMapper() {
           if (isImageGeneration(item)) { openTools.delete(id); return imageGenerationEvents(id, item); }
           if (openTools.has(id)) {
             openTools.delete(id);
-            out.push(sessionEvent("tool_result", { toolUseId: id, content: toolOutputFor(item), isError: str(item.status) !== "completed" }));
+            if (type === "webSearch") out.push(sessionEvent("tool_call", { toolUseId: id, name: "WebSearch", input: webSearchInput(item), parentToolUseId: null }));
+            out.push(sessionEvent("tool_result", { toolUseId: id, content: toolOutputFor(item), isError: itemFailed(item) }));
           }
           return out;
         }
