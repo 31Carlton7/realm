@@ -1,0 +1,42 @@
+{
+  "head": "086ccba5a676324161bebd32fa8181cd87fce188",
+  "rows": [
+    {
+      "name": "the session is on the scripted engine",
+      "pass": true,
+      "observed": null
+    },
+    {
+      "name": "light: before and after are the same shape (the whole tall picture)",
+      "pass": true,
+      "observed": [
+        {
+          "side": "before",
+          "w": 300,
+          "h": 1200
+        },
+        {
+          "side": "after",
+          "w": 128,
+          "h": 512
+        }
+      ]
+    },
+    {
+      "name": "dark: before and after are the same shape (the whole tall picture)",
+      "pass": true,
+      "observed": [
+        {
+          "side": "before",
+          "w": 300,
+          "h": 1200
+        },
+        {
+          "side": "after",
+          "w": 128,
+          "h": 512
+        }
+      ]
+    }
+  ]
+}
