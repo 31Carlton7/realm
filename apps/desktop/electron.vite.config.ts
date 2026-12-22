@@ -76,7 +76,7 @@ const whatsNew = { version: appVersion, notes: releaseNotes(changelog, appVersio
  *  pack's, under the same names, everywhere else (packages/ui/src/hugeicons.ts). The build says which,
  *  because a token that has lapsed fails nothing: pnpm skips a pack it can no longer fetch. */
 if (!hasHugeiconsPro()) console.warn("[hugeicons] the Pro pack is not installed; drawing the free pack (docs/dev/hugeicons.md)");
-/** A space's tile holds a Solid Rounded glyph, and only the Pro packs draw one. Without them the tiles
+/** A space's tile holds a Solid Standard glyph, and only the Pro packs draw one. Without them the tiles
  *  draw their outline (packages/ui/src/hugeicons-solid.ts), which a release must not ship unannounced. */
 if (!hasHugeiconsPro(HUGEICONS_PRO_SOLID) || !hasHugeiconsPro(HUGEICONS_PRO_SOLID_V4)) {
   console.warn("[hugeicons] the Pro solid pack is not installed; space tiles draw their outline glyph (docs/dev/hugeicons.md)");
