@@ -22,6 +22,10 @@
  * must match its patch at 100, and its contact sheet (`subagent-viewer-prompter.png`) is the viewer's
  * foot alone at all three.
  *
+ * Then, over a wallpaper (12-22), the machine tab in the side panel (its margin, its well with an
+ * empty state, and a new machine's connect form) against the Documents tab's two strips and the
+ * resolved `--canvas`, in One light and Rosé Pine dark at pane 0 and 60 (`wall-*.png`).
+ *
  * Each surface gets one contact sheet of its looks at 100 and at 0 (`<surface>.png`), and every row,
  * with the paint chain under each patch, goes to results.json, in LIVE_OUT_DIR / LIVE_OUT.
  *
@@ -262,6 +266,89 @@ async function measurePrompter(name, viewerExpr) {
   console.log(`SHOT ${name}-prompter.png`);
 }
 
+/** Points inside `surfaceExpr` whose topmost element passes `test` (a function of the hit, as source). */
+const pointsWhere = (surfaceExpr, test) => ev(`(() => {
+  const s = ${surfaceExpr}; if (!s) return null;
+  const r = s.getBoundingClientRect(), out = [], test = ${test};
+  for (let y = r.bottom - 6; y >= r.top + 6; y -= 8) for (let x = r.right - 6; x >= r.left + 6; x -= 8) {
+    const hit = document.elementFromPoint(x, y);
+    if (hit && s.contains(hit) && test(hit)) out.push({ x: Math.round(x), y: Math.round(y) });
+  }
+  return out.slice(0, 400); })()`);
+
+/** The side panel showing the tab of item `id`, picked from its strip. */
+async function showTab(id) {
+  await ev(`(() => { document.querySelector('#side-panel .pane-tab[data-id=${js(id)}] .pane-tab-label').click(); return true; })()`);
+  await until(() => ev(`!!document.querySelector('#side-panel .panel[data-item=${js(id)}]')`), 10_000, `the tab ${id}`);
+  await sleep(900);
+}
+
+/**
+ * Over a wallpaper (the owner, 12-22): the machine tab's margin, its well with the empty state in it,
+ * and a new machine's connect form are the canvas the session's wall is laid on, as the Documents
+ * tab's open files and document bar are, and no pixel of the desktop's stand-in shows through. One
+ * light and Rosé Pine dark, at pane 0 and 60. Both machines are tabs of the session's side panel.
+ */
+async function overAWall(sessionId) {
+  const ids = await ev(`(async () => { const s = ${STORE}.getState();
+    const docs = s.items.find((i) => i.kind === "documents").id, dialled = s.items.find((i) => i.kind === "machine").id;
+    await s.openInSidePane(${js(sessionId)}, dialled, { show: true });
+    await s.newMachine(null, { sessionId: ${js(sessionId)} });
+    const fresh = ${STORE}.getState().items.find((i) => i.kind === "machine" && i.id !== dialled).id;
+    await s.setBackground("rain-boulevard");
+    return { docs, dialled, fresh }; })()`);
+  await sleep(1500);
+  const looks = [{ name: "one-light", mode: "light", theme: "one" }, { name: "rosepine-dark", mode: "dark", theme: "rosepine" }];
+  // Drawn and read back, because a computed colour may come as `color(srgb …)` or `oklch(…)`.
+  const canvasRgb = () => ev(`(() => { const p = document.createElement("i"); p.style.background = "var(--canvas)"; document.body.append(p);
+    const c = getComputedStyle(p).backgroundColor; p.remove();
+    const x = document.createElement("canvas").getContext("2d"); x.fillStyle = c; x.fillRect(0, 0, 1, 1);
+    return [...x.getImageData(0, 0, 1, 1).data.slice(0, 3)]; })()`);
+  const hex = (rgba) => rgba ? "#" + rgba.slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("") : null;
+  const near = (a, b) => !!a && !!b && Math.max(...b.map((v, k) => Math.abs(v - a[k]))) <= 1;
+  const pane = VISIBLE("#side-panel .machine-pane");
+  const shots = [];
+  for (const look of looks) {
+    for (const alpha of [0, 60]) {
+      await setLook(look, alpha);
+      const canvas = await canvasRgb();
+      const label = `${look.mode}-${look.theme}-pane${alpha}`;
+      const shoot = async (surface) => { await stub(); const png = await capture();
+        fs.writeFileSync(path.join(OUT, `wall-${label}-${surface}.png`), Buffer.from(png, "base64")); return png; };
+
+      await showTab(ids.docs);
+      const docs = `(${VISIBLE("#side-panel .documents-pane")})`;
+      const docsPng = await shoot("documents");
+      const docTabs = await flatPatch(docsPng, (await candidates(`${docs}?.querySelector('.documents-tabs')`, 6))?.points ?? []);
+      const docHead = await flatPatch(docsPng, (await candidates(`${docs}?.querySelector('.documents-head')`, 6))?.points ?? []);
+
+      await showTab(ids.dialled);
+      const wellPng = await shoot("machine-well");
+      const margin = await flatPatch(wellPng, await pointsWhere(pane, `(e) => e.classList.contains("machine-pane")`) ?? []);
+      const well = await flatPatch(wellPng, await pointsWhere(pane, `(e) => e.classList.contains("machine-screen") || e.classList.contains("machine-empty")`) ?? []);
+      const strip = await flatPatch(wellPng, (await candidates(`document.querySelector('#side-panel .panel-bar')`, 4))?.points ?? []);
+      const marginPaints = margin ? await chainAt(margin.at.x, margin.at.y) : "no flat patch";
+      const wellPaints = well ? await chainAt(well.at.x, well.at.y) : "no flat patch";
+
+      await showTab(ids.fresh);
+      const formPng = await shoot("machine-connect");
+      const form = await flatPatch(formPng, (await candidates(pane, 16))?.points ?? []);
+
+      row(`over a wallpaper, ${look.name}, pane ${alpha}: the machine tab is the canvas the Documents strips stand on`,
+        [margin, well, form, docTabs, docHead].every((p) => near(p?.rgba, canvas)), {
+          canvas: hex(canvas), documentsOpenFiles: hex(docTabs?.rgba), documentsHead: hex(docHead?.rgba),
+          machineMargin: hex(margin?.rgba), machineWell: hex(well?.rgba), machineConnectForm: hex(form?.rgba), panelStrip: hex(strip?.rgba),
+          desktopStandIn: DESKTOP, marginPaints, wellPaints });
+      shots.push({ label: `${look.name} · pane ${alpha} · Documents`, png: docsPng }, { label: `${look.name} · pane ${alpha} · Machine`, png: wellPng },
+        { label: `${look.name} · pane ${alpha} · New machine`, png: formPng });
+    }
+  }
+  await contact(shots, "wall-machine-beside-documents.png", { cols: 3 });
+  console.log("SHOT wall-machine-beside-documents.png");
+  await ev(`(async () => { await ${STORE}.getState().setBackground("off"); return true; })()`);
+  await sleep(800);
+}
+
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
@@ -332,6 +419,7 @@ try {
   await until(() => ev(`!!${VISIBLE(".machine-screen")}`), 20_000, "the machine's well");
   await sleep(1500);
   await measure("machine-viewer", VISIBLE(".machine-screen"));
+  await overAWall(session.id);
 
   // ── The terminal docked to the session's foot, pinned ──
   await ev(`(async () => { const s = ${STORE}.getState(); await s.setTerminalDock("bottom"); await s.showSessionTerminal(${js(session.id)}); return true; })()`);
