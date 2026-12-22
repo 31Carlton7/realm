@@ -941,7 +941,7 @@
   white-space: nowrap;
 }
 .composer-dock[data-layout="lifted"] .composer-send > .stop-icon { position: absolute; }
-.composer-dock[data-layout="lifted"] .composer-send[data-state="send"] {
+.composer-dock[data-layout="lifted"] .composer-send[data-state="send"]:where(:not(:disabled)) {
   background: var(--accent-fill);
   color: var(--on-media);
 }

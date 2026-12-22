@@ -535,11 +535,9 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .session-pane[data-onboarding-ready] .composer-send {
   width: var(--h-md);
   height: var(--h-md);
-  background: var(--accent-fill);
-  color: var(--on-media);
 }
-.session-pane[data-onboarding-ready] .composer-send:hover:not(:disabled) { background: var(--accent-fill); }
-.session-pane[data-onboarding-ready] .composer-send:disabled { opacity: 0.6; }
+/* :where() keeps this at the weight it had, so motion.css's press fill still wins over it. */
+.session-pane[data-onboarding-ready] .composer-send:where(:not(:disabled)) { background: var(--accent-fill); color: var(--on-media); }
 .composer-position { display: contents; }
 .session-pane[data-onboarding-ready] > .onboarding-first-session {
   position: absolute;
