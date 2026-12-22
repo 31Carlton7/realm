@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PrRefSchema } from "./code-review";
 import { AgentKindSchema, IdSchema, SessionSchema } from "./entities";
 import { SessionEventSchema } from "./session-events";
 import { SkillIdSchema } from "./skills";
@@ -94,9 +95,26 @@ export const DelegationGroupSchema = z.object({
     title: z.string(),
     outcome: DelegationOutcomeSchema.nullable(),
     summary: z.string().nullable(),
+    /** One plain sentence with the result, after any verdict line. Absent from groups stored before it. */
+    takeaway: z.string().nullable().optional(),
+    /** The paths the report names in its realm-file block. */
+    files: z.array(z.string()).optional(),
+    /** The pull request the report links to; absent when it links none. Its status is `codeReview.watch`'s. */
+    pr: PrRefSchema.optional(),
+    /** From the child session's start to its settle; null while it runs. */
+    elapsedMs: z.number().int().nonnegative().nullable().optional(),
   })),
 });
 export type DelegationGroup = z.infer<typeof DelegationGroupSchema>;
+
+/** One member's whole report, fetched when someone opens it rather than sent with every group. */
+export const DelegationReportSchema = z.object({
+  text: z.string().nullable(),
+  takeaway: z.string().nullable(),
+  files: z.array(z.string()),
+  pr: PrRefSchema.optional(),
+});
+export type DelegationReport = z.infer<typeof DelegationReportSchema>;
 
 /**
  * A run the delegation engine is holding open for a parent session, as the renderer reads it.

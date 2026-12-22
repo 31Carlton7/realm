@@ -64,7 +64,7 @@ export function namedPath(line: string): string {
   return path.replace(/:\d+(?::\d+)?$/, "");
 }
 
-function namedPaths(text: string): string[] {
+export function namedPaths(text: string): string[] {
   const paths: string[] = [];
   for (const block of text.matchAll(/^ {0,3}```realm-file[ \t]*\r?\n([\s\S]*?)^ {0,3}```[ \t]*\r?$/gm)) {
     for (const line of block[1]!.split(/\r?\n/)) {

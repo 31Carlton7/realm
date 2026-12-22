@@ -796,6 +796,7 @@ export class SessionService {
   }
 
   deferredGroups(id: string) { return this.d.deferred?.groups(id) ?? []; }
+  deferredReport(id: string, groupId: string, childId: string) { return this.d.deferred?.report(id, groupId, childId) ?? null; }
 
   publishDelegationGroup(id: string, groupId: string): void {
     const group = this.d.deferred?.get(id, groupId);
