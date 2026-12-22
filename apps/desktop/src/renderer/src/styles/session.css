@@ -2114,6 +2114,9 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .delegation-group-mark { width: 16px; height: 16px; display: grid; place-items: center; flex: none; color: var(--ink-3); }
 .delegation-group-mark[data-state="done"] { color: var(--green); }
 .delegation-group-mark:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); }
+/* Stopped is a small stop inside a ring, as 67-B draws it; the icon set has no ringed stop. */
+.delegation-group-mark:is([data-state="stopped"], [data-state="cancelled"]) { width: 14px; height: 14px; margin: 0 1px; border: 1.5px solid; border-radius: 50%; }
+.delegation-group-mark:is([data-state="stopped"], [data-state="cancelled"]) svg { width: 8px; height: 8px; }
 .delegation-group-name {
   flex: 0 1 auto;
   min-width: 0;

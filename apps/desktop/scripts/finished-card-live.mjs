@@ -151,6 +151,7 @@ const card = (key) => `document.querySelector('.session-pane .delegation-group[d
 async function shoot(name, key, pad = 16) {
   await ev(`(() => { ${card(key)}?.scrollIntoView({ block: "center" }); return true; })()`);
   await sleep(350);
+  await ev(`(() => { document.activeElement?.blur(); return true; })()`);
   await paintGround(); await stub();
   const b = await ev(`(() => { const r = ${card(key)}?.getBoundingClientRect(); return r ? { x: Math.max(0, r.left - ${pad}), y: Math.max(0, r.top - ${pad}), width: r.width + ${pad * 2}, height: r.height + ${pad * 2} } : null; })()`);
   const file = path.join(OUT, `${TAG}-${name}.png`);
