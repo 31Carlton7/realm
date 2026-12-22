@@ -183,8 +183,8 @@ The author has not marked these, so this is not an accuracy score. It does show 
 - **Opus may say hard too often.** On seven messages it said hard and Sonnet said normal. If more than two of
   the seven are really normal, Opus fails the second limit in "Order of work".
 - **Difficulty alone moves few sessions for this person.** They open sessions with large tasks, so about four in
-  five would go to the hard list. For them, Auto helps mostly by choosing a plan with room and by routing
-  sub-agents.
+  five would go to the hard list. Most of their sub-agent briefs above were judged hard too. For them, Auto
+  helps mostly by choosing a plan with room.
 
 ## What you see
 
