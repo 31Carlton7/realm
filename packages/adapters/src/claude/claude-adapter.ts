@@ -289,6 +289,9 @@ const STDERR_TAIL_LINES = 50;
 /** What a delegated child is told when its plan goes back as its report. */
 const PLAN_HANDED_BACK = "Your plan has been handed, in full, to the session that started you, as your report. You stay in plan mode and cannot edit. End your turn now: do not call ExitPlanMode again and do not restate the plan.";
 const DISPOSE_TIMEOUT_MS = 3000;
+/** How long a message waits for a cancelled compaction's result before going anyway: the server's
+ *  bound for a stopped turn's settle (`interruptAndSettle`), for the same reason. */
+const COMPACTION_CANCEL_TIMEOUT_MS = 10_000;
 
 /**
  * The room the CLI gives its skill listing, in characters. Its own default is 1% of the model's
@@ -417,11 +420,36 @@ export class ClaudeAdapter implements AgentAdapter {
     let running = false;
     let nativeTaskTurn = false;
     /** The compaction Realm asked for between turns (`compact`), until the CLI's result for it. */
-    let compaction: { compacted: boolean; done: (compacted: boolean) => void } | null = null;
+    let compaction: { compacted: boolean; done: (compacted: boolean) => void; over: Promise<boolean> } | null = null;
     const endCompaction = () => { const c = compaction; compaction = null; c?.done(c.compacted); };
-    /** Cancelling takes the CLI milliseconds and leaves the conversation as it was, where finishing
-     *  can take a minute, so a message never waits for one. */
-    const cancelCompaction = async () => { if (compaction) try { await q?.interrupt(); } catch { /* the process is gone; the pump reports it */ } };
+    /** Messages held while a compaction is cancelled, sent in order once its result is in. */
+    let held: SDKUserMessage[] | null = null;
+    /** A cancel outlived the wait for it, so its result may still turn up inside the next turn. */
+    let cancelOwed = false;
+    /**
+     * Cancelling takes the CLI milliseconds and leaves the conversation as it was, where finishing
+     * can take a minute, so a message never waits for one. It does wait for the cancel's result:
+     * `interrupt()` resolves on the acknowledgement, and a message pushed before the result is lost
+     * with the compaction (`interruptAndSettle` in the server, for a turn). Messages that arrive
+     * meanwhile join the same wait, since a second interrupt could cancel the first one's turn.
+     */
+    const sendAfterCompaction = async (m: SDKUserMessage) => {
+      if (held) { held.push(m); return; }
+      const c = compaction;
+      if (!c) { input.push(m); return; }
+      held = [m];
+      try { await q?.interrupt(); } catch { /* the process is gone; the pump reports it */ }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([c.over, new Promise<void>((res) => { timer = setTimeout(res, COMPACTION_CANCEL_TIMEOUT_MS); })]);
+      clearTimeout(timer);
+      // Ended here rather than left set, or the pump would swallow the answer along with the cancel.
+      if (compaction === c) { cancelOwed = true; endCompaction(); }
+      const out = held;
+      held = null;
+      // Everything held was dropped by a stop, so nothing will produce the settle.
+      if (out.length === 0) { running = false; events.push(sessionEvent("status", { status: "idle", interrupted: true })); return; }
+      for (const x of out) input.push(x);
+    };
     const backgroundTasks = new Map<string, Pick<SessionEventPayload<"background_task">, "taskId" | "runId">>();
     let sawResult = false;
     let disposed = false;
@@ -849,6 +877,12 @@ export class ClaudeAdapter implements AgentAdapter {
         q = this.queryFn({ prompt: input, options });
         qSpawned();
         for await (const msg of q) {
+          // A late cancel's result is the one a compaction ends with: no turns. Any other result is the
+          // turn's own, and means the cancel's is not coming.
+          if (cancelOwed && msg.type === "result") {
+            cancelOwed = false;
+            if ((msg as { num_turns?: number }).num_turns === 0) continue;
+          }
           // A compaction is no turn: the handshake, notes and cancellation the CLI writes round it are
           // not said, and its result settles nothing, since a message may already be waiting behind it.
           if (compaction && msg.type !== "rate_limit_event") {
@@ -1022,15 +1056,16 @@ export class ClaudeAdapter implements AgentAdapter {
       nativeTaskTurnActive: () => nativeTaskTurn,
       compact: async () => {
         if (running || compaction || !sawResult || disposed || input.isClosed) return false;
-        const done = new Promise<boolean>((resolve) => { compaction = { compacted: false, done: resolve }; });
+        let done!: (compacted: boolean) => void;
+        const over = new Promise<boolean>((resolve) => { done = resolve; });
+        compaction = { compacted: false, done, over };
         input.push({ type: "user", message: { role: "user", content: [{ type: "text", text: "/compact" }] }, parent_tool_use_id: null, session_id: "" } as SDKUserMessage);
-        return done;
+        return over;
       },
       sendDelegationReports: async (text) => {
         if (disposed || input.isClosed || events.isClosed) throw new Error("session ended");
         beginTurn();
-        await cancelCompaction();
-        input.push({
+        await sendAfterCompaction({
           type: "user",
           message: { role: "user", content: [{ type: "text", text }] },
           parent_tool_use_id: null,
@@ -1039,7 +1074,7 @@ export class ClaudeAdapter implements AgentAdapter {
           origin: { kind: "task-notification" },
           client_composed: true,
           priority: "later",
-        });
+        } as SDKUserMessage);
       },
       send: async (m: UserMessage) => {
         if (disposed || input.isClosed) { events.push(sessionEvent("error", { message: "session ended" })); return; }
@@ -1048,7 +1083,6 @@ export class ClaudeAdapter implements AgentAdapter {
         catch (e) { events.push(sessionEvent("error", { message: `attachment error: ${(e as Error).message ?? String(e)}` })); return; }
         if (disposed || input.isClosed) { events.push(sessionEvent("error", { message: "session ended" })); return; }
         beginTurn();
-        await cancelCompaction();
         // A resolved @-mention (W4) becomes `/realm:<name>` at POSITION 0 — the only place the SDK
         // dispatches a slash command; mid-text it is literal characters. The rest of the message rides
         // as the command's argument. `name` is the frontmatter name, which is how the plugin registers
@@ -1068,10 +1102,13 @@ export class ClaudeAdapter implements AgentAdapter {
         // that up front, so this is the wire-level net.
         const content: Array<Record<string, unknown>> = [...(text ? [{ type: "text", text }] : []), ...images];
         if (content.length === 0) content.push({ type: "text", text: "(attached files)" });
-        input.push({ type: "user", message: { role: "user", content: content as never }, parent_tool_use_id: null, session_id: "" } as SDKUserMessage);
+        await sendAfterCompaction({ type: "user", message: { role: "user", content: content as never }, parent_tool_use_id: null, session_id: "" } as SDKUserMessage);
       },
       respondPermission: resolvePermission,
       interrupt: async () => {
+        // A message still held behind a compaction's cancel has not reached the CLI, so dropping it
+        // is the whole stop; another interrupt would only reach the compaction again.
+        if (held) { held.length = 0; return; }
         // Remembered until the result it produces arrives. The SDK reports a cancelled turn as an
         // ERROR result carrying its own diagnostic (`[ede_diagnostic] result_type=user …`), which is
         // true of the API call and useless to the person who pressed the button: they know why it
