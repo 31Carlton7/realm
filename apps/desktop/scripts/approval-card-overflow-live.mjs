@@ -67,6 +67,7 @@ const SCRIPT = [
   { on: "ACO his", emit: [acp(HIS)] },
   { on: "ACO path", emit: [acp(LONG)] },
   { on: "ACO script", emit: [acp(SCRIPT30)] },
+  { on: "ACO prose", emit: [{ kind: "tool", name: "Run step 1", title: "Run step 1", toolKind: "execute", input: { command: "echo 1", description: "Print the first step" }, needsPermission: true, asksInFullAccess: true, result: "ok" }] },
   { on: "ACO bash", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm test --filter onboarding", description: "Run the onboarding tests" }, needsPermission: true, asksInFullAccess: true, result: "ok" }] },
   { on: "ACO codex", emit: [{ kind: "tool", name: "exec_command", title: "Run this command?", input: { command: "cargo build --release", cwd: "/Users/ada/atlas" }, needsPermission: true, asksInFullAccess: true, result: "ok" }] },
 ];
@@ -157,6 +158,7 @@ try {
     sessions[key] = { id: session.id, title };
   }
   await start("notes", "Draft the release notes", "fake", null, "ACO notes", false);
+  await start("prose", "Run the first step", "fake", null, "ACO prose");
   await start("bash", "Run the onboarding tests", "claude", "claude-opus-5-5", "ACO bash");
   await start("codex", "Build the release binary", "codex", "gpt-6-luna", "ACO codex");
   await start("script", "Build every stub module", "fake", null, "ACO script");
@@ -166,7 +168,7 @@ try {
 
   const CASES = [
     ["his", "acp-his-command", HIS], ["path", "acp-300-char-path", LONG], ["script", "acp-30-line-script", SCRIPT30.split("\n")[0]],
-    ["bash", "claude-bash", "pnpm test --filter onboarding"], ["codex", "codex", "cargo build --release"],
+    ["prose", "acp-prose-title", "echo 1"], ["bash", "claude-bash", "pnpm test --filter onboarding"], ["codex", "codex", "cargo build --release"],
   ];
   for (const [mode, theme] of [["dark", "rosepine"], ["light", "one"]]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
@@ -185,6 +187,8 @@ try {
         await sleep(400);
         const seen = await overflow(".permission-card", text);
         row(`${mode} ${size} ${name}: nothing leaves the card`, seen && seen.out.length === 0, seen);
+        if (key === "prose") row(`${mode} ${size} ${name}: the agent's own title and description stay`, seen?.head === "Run step 1" && seen?.prints === 1 && await ev(`document.querySelector(".permission-card .cmd-meta")?.textContent.includes("Print the first step") ?? false`), seen);
+        if (key === "his" || key === "codex") row(`${mode} ${size} ${name}: the title is "Run this command?"`, seen?.head?.endsWith("Run this command?"), seen);
         if (key === "his" || key === "path") row(`${mode} ${size} ${name}: the command is printed once`, seen?.prints === 1, seen);
         await shot(`${TAG}-${mode}-${theme}-${name}-${size}.png`);
       }
