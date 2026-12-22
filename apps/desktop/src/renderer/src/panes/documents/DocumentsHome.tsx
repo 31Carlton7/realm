@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { LIBRARY_FILE_KINDS, LIBRARY_QUERY_MAX, chordsForCommand, displayKeyChord, type DocumentEntry, type DocumentKind, type LibraryEntry, type MeetingNotesList } from "@realm/contracts";
 import { useApp } from "../../state/store";
 import { rpc } from "../../rpc/client";
@@ -36,6 +36,11 @@ const SORT_ORDERS: Record<HomeSort, readonly [string, string]> = {
   name: ["A to Z", "Z to A"], kind: ["A to Z", "Z to A"], modified: ["Newest first", "Oldest first"], created: ["Newest first", "Oldest first"], size: ["Largest first", "Smallest first"],
 };
 const DATE_LABELS: Record<Exclude<HomeDate, "any">, string> = { today: "Today", week: "Last 7 days", month: "Last 30 days" };
+/** Which list the home shows beside a session: one at a time, under one switch. */
+type HomeSection = "session" | "library";
+/** The side each pane was last switched to, by its workspace and session, for as long as the window is up. */
+const sectionPicks = new Map<string, HomeSection>();
+export const forgetHomeSections = (): void => sectionPicks.clear();
 /** A folder of the space's checkout, by its path from the root, and how much is in it. */
 type Folder = { name: string; path: string; items: number | null };
 /** What one open folder holds: its folders, then its files. */
@@ -44,7 +49,9 @@ type Inside = { folder: string; forQuery: string; folders: Folder[]; files: Home
 type Trail = { stops: string[]; at: number };
 
 type Lists = {
-  forQuery: string; session: LibraryEntry[] | null; meetings: MeetingNotesList | null; library: LibraryEntry[]; checkout: string[] | null;
+  forQuery: string; forSession: string | null; session: LibraryEntry[] | null; meetings: MeetingNotesList | null; library: LibraryEntry[]; checkout: string[] | null;
+  /** How many files each list holds under the search, as the index counts them: a list is one page of its total. */
+  sessionTotal: number; libraryTotal: number;
   /** What the Library's own browse says about each file, by path: new, starred, first recorded, size. */
   facts: Map<string, FileFacts>;
   folders: Folder[];
@@ -116,6 +123,12 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
 
   const [query, setQuery] = useState("");
   const [browse, setBrowse] = useState<HomeBrowse>(() => recallHomeBrowse(spaceId) ?? DEFAULT_BROWSE);
+  const paneKey = `${documentsId}\n${sessionId ?? ""}`;
+  // Read each render, so a tab moved into another session's run shows that session's pick, not this one's.
+  const homeSection = sectionPicks.get(paneKey) ?? null;
+  const [, setPicks] = useState(0);
+  const switchName = useId();
+  const pickSection = (side: HomeSection) => { sectionPicks.set(paneKey, side); setPicks((n) => n + 1); };
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -151,7 +164,11 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   /* The Library is looked at when its home is: what was made since the last look is new, as the
      Library page counts it, and this look is the next one's "since". */
   const visit = useRef<{ profileId: string; opened: ReturnType<typeof openLibrary> } | null>(null);
-  const [lists, setLists] = useState<Lists | null>(null);
+  const [loaded, setLists] = useState<Lists | null>(null);
+  // Lists asked for another session (the tab moved into another session's run) are not this one's yet.
+  const lists = loaded?.forSession === sessionId ? loaded : null;
+  const listsNow = useRef(lists);
+  listsNow.current = lists;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [codePrompt, setCodePrompt] = useState<ReadonlySet<string> | null>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -168,6 +185,9 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
 
   const [foldersMade, setFoldersMade] = useState(0);
   const asking = useRef<Asking>({ ask: async () => {}, running: false, again: false });
+  /** Asks for the next page of one list, after the last row it holds, under the search it was listed for. */
+  const pageIn = useRef<(side: HomeSection) => void>(() => {});
+  const paging = useRef(false);
   useEffect(() => {
     const gen = ++generation.current;
     // Asked only about the files listed: a browse of the whole Library holds the server for seconds on a big one (#1214).
@@ -203,8 +223,29 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
       ]).then(async ([session, meetings, library, checkout, folders]) => {
         const facts = await factsOf([...session?.entries ?? [], ...library.entries]);
         if (generation.current !== gen) return;
-        setLists({ forQuery: q, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders });
+        setLists({
+          forQuery: q, forSession: sessionId, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders,
+          sessionTotal: session?.total ?? 0, libraryTotal: library.total,
+        });
       }).catch(() => { /* the lists keep what they last showed; the next beat asks again */ });
+    };
+    pageIn.current = (side) => {
+      const held = listsNow.current;
+      const last = (side === "session" ? held?.session : held?.library)?.at(-1);
+      if (!held || !last || paging.current || (side === "session" && !sessionId)) return;
+      paging.current = true;
+      const scope = side === "session" ? { sessionId } : { profileId };
+      libraryArtifacts({ ...scope, perFile: true, query: held.forQuery, limit: side === "session" ? SESSION_LIMIT : LIBRARY_LIMIT, before: { ts: last.ts, id: last.id } })
+        .then(async (page) => {
+          const facts = await factsOf(page.entries);
+          if (generation.current !== gen) return;
+          setLists((cur) => cur && cur.forQuery === held.forQuery ? {
+            ...cur, facts: new Map([...cur.facts, ...facts]),
+            ...(side === "session" ? { session: [...cur.session ?? [], ...page.entries], sessionTotal: page.total } : { library: [...cur.library, ...page.entries], libraryTotal: page.total }),
+          } : cur);
+        })
+        .catch(() => { /* the list keeps what it holds; the end coming into view again asks again */ })
+        .finally(() => { paging.current = false; });
     };
     // Rested, so a word typed or a burst of tool calls in one turn is one round of asking, and never two at once.
     const t = setTimeout(() => askOnce(asking.current), SEARCH_DEBOUNCE_MS);
@@ -256,7 +297,9 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     if (!lists) return null;
     const known = (files: HomeFile[]): HomeFile[] => files.map((f) => { const facts = lists.facts.get(f.path); return facts ? { ...f, facts } : f; });
     const session = lists.session ? known(homeFilesOf(lists.session, root, (e, place) => sessionDetail(e, place, e.path))) : null;
-    const shown = new Set((session ?? []).map(identityOf));
+    /* The switch shows one list at a time, so the Library lists every file it holds, the session's
+       too, and its count is the index's own. */
+    const shown = new Set<string>();
     const { root: folder, notes } = lists.meetings ?? { root: "", notes: [] };
     const named = notes.map((note) => meetingFileOf(note, folder, root)).filter((f) => !lists.forQuery || matchRun(f.name, lists.forQuery));
     const meetings = withoutShown(named, shown);
@@ -279,7 +322,15 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const folderFiles = useMemo(() => insideShown && shapeFiles(insideShown.files, browse), [insideShown, browse]);
   const folderFolders = insideShown && unnarrowed ? insideShown.folders : [];
 
-  const everyFile = inFolder ? folderFiles ?? [] : [...(shown?.session ?? []), ...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])];
+  /* Beside a session, one switch picks the list: This session when it has files, the Library when it
+     has none yet, and whichever was last picked in this pane after that. */
+  const [opensOn, setOpensOn] = useState<{ key: string; side: HomeSection } | null>(null);
+  if (lists?.session && lists.forQuery === "" && opensOn?.key !== paneKey) setOpensOn({ key: paneKey, side: lists.sessionTotal > 0 ? "session" : "library" });
+  const switched = !inFolder && lists !== null && lists.session !== null;
+  // A folder being named is drawn with the folders, on the Library side.
+  const side: HomeSection = switched && naming === null ? homeSection ?? (opensOn?.key === paneKey ? opensOn.side : "session") : "library";
+  const libraryFiles = [...(shown?.meetings ?? []), ...(shown?.library ?? []), ...(shown?.checkout ?? [])];
+  const everyFile = inFolder ? folderFiles ?? [] : side === "session" ? shown?.session ?? [] : libraryFiles;
   const attached = useMemo(() => new Set((pending ?? []).map((a) => a.path)), [pending]);
   const attach = (f: HomeFile) => (sessionId && f.abs ? {
     on: attached.has(f.abs),
@@ -373,12 +424,23 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   /* Folded, a grid keeps whole rows: as many cards as fill the rows the list's eight would, so a
      section never ends on one card alone (design.md, "A picture ends where its subject does"). */
   const folded = grid ? columns * Math.ceil(SECTION_ROWS / columns) : SECTION_ROWS;
-  const more = (id: string, files: HomeFile[], limit: number) => files.length > limit && (
-    <button type="button" className="btn-quiet docs-home-more" onClick={() => toggle(id)}>
-      {expanded.has(id) ? "Show fewer" : `Show all ${files.length}`}
-    </button>
-  );
-  const rowsOf = (id: string, files: HomeFile[], limit = folded) => {
+  /* A list shorter than its total ends in Show all, which opens every one of them here: the rows loaded
+     unfold, and while the index holds more, its next page is asked for as the list's end comes into view. */
+  const more = (id: string, files: HomeFile[], limit: number, total: number) => {
+    const side = id === "session" || id === "library" ? id : null;
+    const unloaded = side !== null && total > files.length;
+    if (!unloaded && files.length <= limit) return null;
+    const open = expanded.has(id);
+    return (
+      <>
+        {open && unloaded && <PageEnd key={files.length} onSeen={() => pageIn.current(side)} />}
+        <button type="button" className="btn-quiet docs-home-more" onClick={() => { toggle(id); if (!open && unloaded) pageIn.current(side); }}>
+          {open ? "Show fewer" : `Show all ${total.toLocaleString()}`}
+        </button>
+      </>
+    );
+  };
+  const rowsOf = (id: string, files: HomeFile[], limit = folded, total = files.length) => {
     const visible = expanded.has(id) ? files : files.slice(0, limit);
     const items = visible.map((f) => (
       <LibraryItem key={f.key} view={grid ? "grid" : "list"} entry={browseEntryOf(f)} onOpen={() => open(f)}
@@ -387,7 +449,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     return (
       <>
         <div className={grid ? "lib-grid" : "lib-rows"} role="list">{items}</div>
-        {more(id, files, limit)}
+        {more(id, files, limit, total)}
       </>
     );
   };
@@ -398,7 +460,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const head = (title: string, count: number | null, action?: ReactNode) => {
     const cols = !grid && firstHead;
     firstHead = false;
-    const n = count === null ? null : <span className="n">{count}</span>;
+    const n = count === null ? null : <span className="n">{count.toLocaleString()}</span>;
     return (
       <div className={cols ? "lib-h cols" : "lib-h"}>
         {cols ? <span className="lbl">{title}{n}{action}</span> : <>{title}{n}{action}</>}
@@ -409,7 +471,14 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
       </div>
     );
   };
-  const count = everyFile.length + (inFolder ? folderFolders.length : folders.length);
+  /* What each list holds, as the index counts it, never the page loaded of it. A filter is applied to
+     the page here, so a filtered list counts what it shows. */
+  const sessionTotal = !unnarrowed || !shown?.session ? shown?.session?.length ?? 0 : lists!.sessionTotal;
+  const libraryTotal = !unnarrowed || !shown ? shown?.library.length ?? 0 : lists!.libraryTotal;
+  /* Everything the Library side lists, folders included: one number for its switch label, the head's
+     count and the link a search shows from the other side. */
+  const libraryCount = libraryTotal + (shown?.meetings.length ?? 0) + (shown?.checkout?.length ?? 0) + folders.length;
+  const count = inFolder ? everyFile.length + folderFolders.length : side === "session" ? sessionTotal : libraryCount;
   const fresh = everyFile.filter((f) => f.facts?.isNew).length;
   const unfiltered = inFolder ? insideShown?.files ?? [] : [...(sections?.session ?? []), ...(sections?.meetings ?? []), ...(sections?.library ?? []), ...(sections?.checkout ?? [])];
   const unfilteredFolders = inFolder ? insideShown?.folders.length ?? 0 : lists?.folders.length ?? 0;
@@ -524,7 +593,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
             </span>
           ))}
         </nav>
-        <span className="meta">{nothing ? "Empty" : `${count} ${count === 1 ? "item" : "items"}${fresh > 0 ? ` · ${fresh} new` : ""}`}</span>
+        <span className="meta">{nothing ? "Empty" : `${count.toLocaleString()} ${count === 1 ? "item" : "items"}${fresh > 0 ? ` · ${fresh} new` : ""}`}</span>
         {!nothing && (
           <div className="desktop-search">
             <label className="search-glass"><Icon name="search" size={16} />
@@ -628,45 +697,71 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
         )}
         {!inFolder && shown && (
           <>
-            {browse.foldersOnTop && foldersGroup(folders)}
-            {shown.session && (!searching || shown.session.length > 0) && (
-              <section aria-label="This session">
-                {head("This session", shown.session.length)}
-                {shown.session.length > 0 ? rowsOf("session", shown.session) : (
-                  <p className="docs-home-note">
-                    {filtered ? "No file of this kind yet." : "Nothing yet. Files the agent writes or edits in this session, and files you attach to a message, appear here."}
-                  </p>
+            {switched && (
+              <fieldset className="seg docs-home-switch">
+                <legend className="visually-hidden">Show the files of</legend>
+                {([["session", "This session", "chat", sessionTotal], ["library", "Library", "libraryBook", libraryCount]] as const).map(([value, label, icon, n]) => (
+                  <label key={value} className="seg-opt" data-selected={side === value || undefined}>
+                    <input type="radio" name={switchName} value={value} checked={side === value} onChange={() => pickSection(value)} />
+                    <Icon name={icon} size={14} />{label}<span className="n">{n.toLocaleString()}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <div key={side} className="docs-home-side">
+              {side === "session" ? (
+                <section aria-label="This session">
+                  {shown.session && shown.session.length > 0 ? rowsOf("session", shown.session, folded, sessionTotal) : !searching && (
+                    <p className="docs-home-note">
+                      {filtered ? "No file of this kind yet." : "Nothing yet. Files the agent writes or edits in this session, and files you attach to a message, appear here."}
+                    </p>
+                  )}
+                </section>
+              ) : <>
+                {browse.foldersOnTop && foldersGroup(folders)}
+                {(!searching || shown.library.length > 0) && (
+                  <section aria-label="Library">
+                    {!switched && head("Library", libraryTotal, <button type="button" className="btn-quiet end" onClick={() => openDestinationPage("library-page")}>Open the Library</button>)}
+                    {shown.library.length > 0 ? rowsOf("library", shown.library, folded, libraryTotal) : (
+                      <p className="docs-home-note">
+                        {filtered ? "No file of this kind yet." : sessionId ? "Files from your other sessions appear here." : "Every file a session writes, and every file you attach, is kept here."}
+                      </p>
+                    )}
+                  </section>
                 )}
-              </section>
-            )}
-            {shown.meetings.length > 0 && (
-              <section aria-label="Meetings">{head("Meetings", shown.meetings.length)}{rowsOf("meetings", shown.meetings)}</section>
-            )}
-            {(!searching || shown.library.length > 0) && (
-              <section aria-label="Library">
-                {head("Library", shown.library.length, <button type="button" className="btn-quiet end" onClick={() => openDestinationPage("library-page")}>Open the Library</button>)}
-                {shown.library.length > 0 ? rowsOf("library", shown.library) : (
-                  <p className="docs-home-note">
-                    {filtered ? "No file of this kind yet." : sessionId ? "Files from your other sessions appear here." : "Every file a session writes, and every file you attach, is kept here."}
-                  </p>
+                {shown.meetings.length > 0 && (
+                  <section aria-label="Meetings">{head("Meetings", shown.meetings.length)}{rowsOf("meetings", shown.meetings)}</section>
                 )}
-              </section>
-            )}
-            {shown.checkout && shown.checkout.length > 0 && root && (
-              <section aria-label={`In ${folderName(root)}`}>{head(`In ${folderName(root)}`, shown.checkout.length)}{rowsOf("checkout", shown.checkout)}</section>
-            )}
-            {!browse.foldersOnTop && foldersGroup(folders)}
-            {searching && (creatable?.ok ? (
-              <div className="lib-rows" role="list">
-                <div className="li" role="listitem">
-                  <button type="button" className="library-open" aria-label={`Create ${creatable.name}`} onClick={() => onNewFile(creatable.name)} />
-                  <span className="ft"><Icon name="add" size={20} /></span>
-                  <span className="txt"><span className="nm">Create {creatable.name}</span><span className="meta">{creatable.says}</span></span>
+                {shown.checkout && shown.checkout.length > 0 && root && (
+                  <section aria-label={`In ${folderName(root)}`}>{head(`In ${folderName(root)}`, shown.checkout.length)}{rowsOf("checkout", shown.checkout)}</section>
+                )}
+                {!browse.foldersOnTop && foldersGroup(folders)}
+                {switched && (
+                  <div className="docs-home-foot">
+                    <button type="button" className="btn sm ghost" onClick={() => openDestinationPage("library-page")}>Open the Library<Icon name="chevronRight" size={14} /></button>
+                  </div>
+                )}
+              </>}
+              {searching && (creatable?.ok ? (
+                <div className="lib-rows" role="list">
+                  <div className="li" role="listitem">
+                    <button type="button" className="library-open" aria-label={`Create ${creatable.name}`} onClick={() => onNewFile(creatable.name)} />
+                    <span className="ft"><Icon name="add" size={20} /></span>
+                    <span className="txt"><span className="nm">Create {creatable.name}</span><span className="meta">{creatable.says}</span></span>
+                  </div>
                 </div>
-              </div>
-            ) : shown.library.length === 0 && (shown.session ?? []).length === 0 && shown.meetings.length === 0 && (shown.checkout ?? []).length === 0 && folders.length === 0 && (
-              <p className="docs-home-note docs-home-none">No file matches “{lists!.forQuery}”.</p>
-            ))}
+              ) : everyFile.length === 0 && (side === "session" || folders.length === 0) && (
+                <p className="docs-home-note docs-home-none">No file matches “{lists!.forQuery}”.</p>
+              ))}
+              {/* A search covers both lists: the one not shown says how much it found, and one click shows it. */}
+              {searching && switched && (side === "session" ? libraryCount > 0 : sessionTotal > 0) && (
+                <button type="button" className="btn-quiet docs-home-elsewhere" onClick={() => pickSection(side === "session" ? "library" : "session")}>
+                  {side === "session"
+                    ? `${libraryCount.toLocaleString()} in Library`
+                    : `${sessionTotal.toLocaleString()} in this session`}
+                </button>
+              )}
+            </div>
           </>
         )}
       </div>
@@ -747,4 +842,17 @@ function FolderDraft({ grid = false, onName }: { grid?: boolean; onName: (name: 
       <div className="txt">{field}</div>
     </div>
   );
+}
+
+/** The end of a list that holds more than it has loaded: coming into view, it asks for the next page. */
+function PageEnd({ onSeen }: { onSeen: () => void }) {
+  const end = useRef<HTMLDivElement>(null);
+  const seen = useRef(onSeen);
+  seen.current = onSeen;
+  useEffect(() => {
+    const observer = new IntersectionObserver((rows) => { if (rows.some((row) => row.isIntersecting)) seen.current(); });
+    observer.observe(end.current!);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={end} aria-hidden="true" />;
 }

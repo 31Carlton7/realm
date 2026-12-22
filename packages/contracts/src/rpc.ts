@@ -564,8 +564,8 @@ export const Methods = {
    * affordable for one session, not for two hundred (packages/contracts/src/library.ts).
    *
    * Keyset-paged on `(ts, id)`, never OFFSET: the index grows at the head while a user scrolls it,
-   * and an offset page over a growing list silently repeats and skips rows. `total` is the unfiltered
-   * count for this scope, so the page can tell "nothing here yet" from "nothing matches that".
+   * and an offset page over a growing list silently repeats and skips rows. `total` is how many the
+   * scope holds under the same type and name, of which the page is the first `limit`.
    */
   "library.artifacts": {
     params: LibraryQuerySchema,

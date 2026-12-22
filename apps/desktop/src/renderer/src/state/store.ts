@@ -223,8 +223,8 @@ export type Api = TeammatesApi & {
   /** `search.query` — deep search over ONE profile's transcripts, item titles, skills and memory
    *  (Plan 16 W2). Profile scoping is the server's; the client only names which profile it is in. */
   search(profileId: string, query: string): Promise<SearchResults>;
-  /** `library.artifacts` — one keyset page of the file index, plus the unfiltered count for the
-   *  scope. Read off the index, never folded out of transcripts (packages/contracts/src/library.ts). */
+  /** `library.artifacts` — one keyset page of the file index, plus how many the scope holds
+   *  under the same type and name. Read off the index, never folded out of transcripts (packages/contracts/src/library.ts). */
   libraryArtifacts(query: LibraryQuery): Promise<{ entries: LibraryEntry[]; total: number }>;
   openLibrary(profileId: string): Promise<{ seenSince: number | null }>;
   browseLibrary(query: LibraryBrowse): Promise<LibraryBrowseResult>;
