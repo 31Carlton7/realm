@@ -1042,6 +1042,9 @@ export const SETTING_LIBRARY_VIEW = "ui.libraryView";
 export const SETTING_DOCUMENTS_VIEW = "ui.documentsView";
 /** What each space's documents home is filtered to and sorted by, as one object keyed by space id. */
 export const SETTING_DOCUMENTS_BROWSE = "ui.documentsBrowse";
+/** Where the Running tray stands, its size, and how its spaces are ordered and folded, as
+ *  `components/running/tray-model.ts` reads it back. One key: the four are one layout, chosen together. */
+export const SETTING_RUNNING_TRAY = "ui.runningTray";
 /** The quick chat: which session it is, and where its window sits. One key, because the two are only
  *  ever read together — a position with no conversation to put in it is nothing. Named in
  *  `@realm/view`, because the server reads the session id from it to leave the quick chat out of
@@ -2172,6 +2175,10 @@ export type AppState = TeammatesSlice & {
   loadDocumentsBrowse(spaceId: string): Promise<unknown>;
   /** Remember what a space's documents home is filtered and sorted by. */
   saveDocumentsBrowse(spaceId: string, browse: unknown): Promise<void>;
+  /** The Running tray's layout as stored (`SETTING_RUNNING_TRAY`); null if never set. */
+  loadRunningTray(): Promise<unknown>;
+  /** Remember the Running tray's layout. */
+  saveRunningTray(prefs: unknown): Promise<void>;
   /** Set the sidebar's width, clamped to SIDEBAR_WIDTH and persisted on a debounce. */
   setSidebarWidth(px: number): Promise<void>;
   setSubmitKey(v: SubmitKey): Promise<void>;
@@ -6185,6 +6192,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const all = await api.getSetting(SETTING_DOCUMENTS_BROWSE);
         return typeof all === "object" && all !== null ? (all as Record<string, unknown>)[spaceId] ?? null : null;
       },
+      loadRunningTray() { return api.getSetting(SETTING_RUNNING_TRAY); },
+      async saveRunningTray(prefs) { await api.setSetting(SETTING_RUNNING_TRAY, prefs); },
       async saveDocumentsBrowse(spaceId, browse) {
         const all = await api.getSetting(SETTING_DOCUMENTS_BROWSE);
         await api.setSetting(SETTING_DOCUMENTS_BROWSE, { ...(typeof all === "object" && all !== null ? all : {}), [spaceId]: browse });
