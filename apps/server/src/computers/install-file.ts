@@ -30,16 +30,19 @@ export const serverCacheDir = (home: string = realmHome()) => join(home, "cache"
 const sha256Of = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 /** sh for the computer: fetch url to dest with curl or wget and check its SHA-256. Exits 0 only when dest
- *  is the right file, and leaves nothing behind otherwise. */
+ *  is the right file, and leaves nothing behind otherwise. A fetch that cannot connect in 15 s or finish in
+ *  10 minutes fails, so the step falls back to the Mac's copy instead of waiting. */
 export function fetchOnComputerScript(url: string, sha256: string, dest: string): string {
   const [u, d] = [shellQuote(url), shellQuote(dest)];
   return [
     "set -eu",
     `part=${d}.part`,
-    `if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 2 -o "$part" ${u}`,
-    `elif command -v wget >/dev/null 2>&1; then wget -q -O "$part" ${u}`,
+    `trap 'rm -f "$part"' EXIT`,
+    `limit=; command -v timeout >/dev/null 2>&1 && limit="timeout 600"`,
+    `if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 15 --max-time 600 --retry 2 -o "$part" ${u}`,
+    `elif command -v wget >/dev/null 2>&1; then $limit wget -q -T 15 -t 3 -O "$part" ${u}`,
     `else echo "neither curl nor wget is installed" >&2; exit 127; fi`,
-    `echo "${sha256}  $part" | sha256sum -c --status || { rm -f "$part"; echo "checksum mismatch" >&2; exit 1; }`,
+    `echo "${sha256}  $part" | sha256sum -c --status || { echo "checksum mismatch" >&2; exit 1; }`,
     `mv "$part" ${d}`,
   ].join("\n");
 }

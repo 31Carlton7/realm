@@ -13,6 +13,8 @@ import { DOWNLOAD_PAUSED, installFileName, placeInstallFile } from "./install-fi
 
 const dir = process.env.REALM_INSTALL_FILE_LIVE;
 const dest = "/root/server.tar.gz";
+/** Kills any one docker call, so a stuck container fails its test fast instead of holding the job. */
+const dockerTimeout = 120_000;
 
 describe.skipIf(!dir)("installing Realm on a bare container", { timeout: 180_000 }, () => {
   const version = dir ? readdirSync(dir).map((f) => /^realm-server-(.+)-linux-x64\.tar\.gz$/.exec(f)?.[1]).find(Boolean)! : "";
@@ -35,21 +37,25 @@ describe.skipIf(!dir)("installing Realm on a bare container", { timeout: 180_000
   });
   afterAll(() => {
     server.close();
-    for (const c of containers) execFileSync("docker", ["rm", "-f", c]);
+    for (const c of containers) execFileSync("docker", ["rm", "-f", c], { timeout: dockerTimeout });
   });
 
   /** A container on the host's network, so it reaches the address above, and the step's two hooks into it. */
   function computer(image: string) {
-    const id = execFileSync("docker", ["run", "-d", "--network", "host", image, "sleep", "600"], { encoding: "utf8" }).trim();
+    const id = execFileSync("docker", ["run", "-d", "--network", "host", image, "sleep", "600"], { encoding: "utf8", timeout: dockerTimeout }).trim();
     containers.push(id);
-    const sh = (script: string) => execFileSync("docker", ["exec", id, "sh", "-c", script], { encoding: "utf8" });
+    const sh = (script: string) => execFileSync("docker", ["exec", id, "sh", "-c", script], { encoding: "utf8", timeout: dockerTimeout });
     return {
       sh,
       // Async: the address is served from this process, so a blocking exec would never get an answer.
       run: async (script: string) => {
-        try { await promisify(execFile)("docker", ["exec", id, "sh", "-c", script]); return 0; } catch (e) { return (e as { code: number }).code; }
+        try { await promisify(execFile)("docker", ["exec", id, "sh", "-c", script], { timeout: dockerTimeout }); return 0; } catch (e) {
+          const { code, killed } = e as { code: unknown; killed?: boolean };
+          if (killed || typeof code !== "number") throw new Error(`docker exec on ${image} did not finish in ${dockerTimeout / 1000} s`, { cause: e });
+          return code;
+        }
       },
-      upload: async (path: string, to: string) => { execFileSync("docker", ["cp", path, `${id}:${to}`]); },
+      upload: async (path: string, to: string) => { execFileSync("docker", ["cp", path, `${id}:${to}`], { timeout: dockerTimeout }); },
     };
   }
 

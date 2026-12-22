@@ -102,6 +102,7 @@ describe("fetchOnComputerScript", () => {
     expect(check).toBeGreaterThan(0);
     expect(move).toBeGreaterThan(check);
     expect(script).toContain(`part='/home/realm/it'\\''s.tar.gz'.part`);
-    expect(script).toContain("curl -fsSL");
+    expect(script).toContain("curl -fsSL --connect-timeout 15 --max-time 600");
+    expect(script).toContain("wget -q -T 15");
   });
 });
