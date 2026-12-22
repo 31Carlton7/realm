@@ -241,7 +241,8 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
             </span>
           ) : (
             <span className="ft" data-kind={sheet ? "sheet" : entry.fileKind}>
-              {entry.fileKind === "other" && !sheet ? <FileMark path={entry.path} type={artifactTypeOf(entry.ext)} size={20} /> : <Icon name={glyph} size={20} />}
+              {entry.fileKind === "folder" ? <FileMark path={entry.path} folder size={20} />
+                : entry.fileKind === "other" && !sheet ? <FileMark path={entry.path} type={artifactTypeOf(entry.ext)} size={20} /> : <Icon name={glyph} size={20} />}
             </span>
           )}
           <div className="txt"><span className="nm">{entry.name}</span>

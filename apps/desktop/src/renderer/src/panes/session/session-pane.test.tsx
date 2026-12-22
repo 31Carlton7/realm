@@ -1551,7 +1551,7 @@ describe("prompter model picker", () => {
   it("lists the current agent's models first, then each agent with a list, then every other agent by name", async () => {
     await mountKindFresh("codex");
     openPicker();
-    expect(rowNames()).toEqual(["GPT-5.6", "Fable 5.2", "Fable 5.1", "Fable 5", "Opus 5.5", "Opus 5", "Sonnet 5.5", "Sonnet 5", "Haiku 5.5", "Haiku 4.5",
+    expect(rowNames()).toEqual(["GPT-5.6", "Fable 5.2", "Fable 5.1", "Fable 5", "Opus 5.6", "Opus 5.5", "Opus 5", "Sonnet 5.6", "Sonnet 5.5", "Sonnet 5", "Haiku 5.5", "Haiku 4.5",
       // DeepSeek's ACP server is booted with one model and enumerates nothing, so its two are curated
       // and keep their group. Every agent with nothing but its own default is one row, by name.
       "DeepSeek V4 Pro", "DeepSeek V4 Flash",
@@ -1559,7 +1559,7 @@ describe("prompter model picker", () => {
     const marks = screen.getAllByRole("option").map((n) => n.querySelector("[data-brand]")?.getAttribute("data-brand"));
     // Hermes' row is the one with no `data-brand`: Nous Research publishes no vector mark, so it
     // wears Realm's own caduceus from the Hugeicons set instead of a vendored brand path.
-    expect(marks).toEqual(["openai", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "deepseek", "deepseek",
+    expect(marks).toEqual(["openai", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "claude", "deepseek", "deepseek",
       "cursor", "antigravity", "gemini", "opencode", "githubCopilot", "goose", "qwen", "grok", "fx", "openhands", undefined]);
     expect(document.querySelector("[data-brand='qwen']")).toHaveAttribute("viewBox", "0 0 141.38 140");
     expect(document.querySelector("[data-brand='githubCopilot']")?.querySelectorAll("path")).toHaveLength(3);
@@ -1582,7 +1582,7 @@ describe("prompter model picker", () => {
     // see itself would have no row to pick its own model from.
     await mountFresh({ agentKind: "fake" });
     openPicker();
-    expect(rowNames()).toEqual(["Fake", "Fable 5.2", "Fable 5.1", "Fable 5", "Opus 5.5", "Opus 5", "Sonnet 5.5", "Sonnet 5", "Haiku 5.5", "Haiku 4.5",
+    expect(rowNames()).toEqual(["Fake", "Fable 5.2", "Fable 5.1", "Fable 5", "Opus 5.6", "Opus 5.5", "Opus 5", "Sonnet 5.6", "Sonnet 5.5", "Sonnet 5", "Haiku 5.5", "Haiku 4.5",
       "DeepSeek V4 Pro", "DeepSeek V4 Flash",
       "Codex", "Cursor", "Antigravity", "Gemini", "OpenCode", "GitHub Copilot", "goose", "Qwen Code", "Grok", "fx", "OpenHands", "Hermes"]);
     // Pinned to nothing: what runs is the agent's own default, and its row says so.
@@ -1661,7 +1661,7 @@ describe("prompter model picker", () => {
       openPicker();
       const search = screen.getByRole("combobox", { name: "Search models" });
       fireEvent.change(search, { target: { value: "opus" } }); // model name only
-      expect(rowNames()).toEqual(["Opus 5.5", "Opus 5"]);
+      expect(rowNames()).toEqual(["Opus 5.6", "Opus 5.5", "Opus 5"]);
       fireEvent.change(search, { target: { value: "cursor" } }); // agent name only
       expect(rowNames()).toEqual(["Composer"]);
       // Model *ids* are deliberately not searched: `claude-haiku-4-5` would make this match.
@@ -1829,7 +1829,8 @@ describe("prompter model picker", () => {
       fireEvent.keyDown(searchBox(), { key: "ArrowDown" });
       fireEvent.keyDown(searchBox(), { key: "ArrowDown" });
       fireEvent.keyDown(searchBox(), { key: "ArrowDown" });
-      fireEvent.keyDown(searchBox(), { key: "ArrowDown" }); // Claude Opus 5, the fifth row
+      fireEvent.keyDown(searchBox(), { key: "ArrowDown" });
+      fireEvent.keyDown(searchBox(), { key: "ArrowDown" }); // Claude Opus 5, the sixth row
       fireEvent.keyDown(searchBox(), { key: "Enter", altKey: true });
       await waitFor(() => expect(store.getState().modelFavorites).toEqual([canonicalModelKey("Claude Opus 5")]));
       expect(store.getState().sessions.se1?.model).toBeNull(); // ⌥↩ stars; it does not pick
@@ -1841,6 +1842,7 @@ describe("prompter model picker", () => {
       // whichever model slid into that slot, not the one the user was looking at.
       const { store } = await mountFresh();
       openPicker();
+      fireEvent.keyDown(searchBox(), { key: "ArrowDown" });
       fireEvent.keyDown(searchBox(), { key: "ArrowDown" });
       fireEvent.keyDown(searchBox(), { key: "ArrowDown" });
       fireEvent.keyDown(searchBox(), { key: "ArrowDown" });
