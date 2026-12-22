@@ -192,7 +192,8 @@ const PROBE = `(() => {
       let next = r.nextElementSibling;
       while (next && (next.getBoundingClientRect().height === 0 || next.matches('.pending-request[data-leaving]'))) next = next.nextElementSibling;
       return { row: Math.round(w.bottom * 10) / 10, card: card ? Math.round(Math.min(card.bottom, w.bottom) * 10) / 10 : null,
-        next: next ? Math.round(next.getBoundingClientRect().top * 10) / 10 : null, nextIs: next?.className?.split(' ')[0] ?? null, opacity: Number(getComputedStyle(r).opacity) };
+        // A permission row carries the column's gap as blank padding above its card, so its line starts below that.
+        next: next ? Math.round((next.getBoundingClientRect().top + parseFloat(getComputedStyle(next).paddingTop)) * 10) / 10 : null, nextIs: next?.className?.split(' ')[0] ?? null, opacity: Number(getComputedStyle(r).opacity) };
     });
     const s = { frame: p.frame, leaving: out };
     const last = p.frames.at(-1);
