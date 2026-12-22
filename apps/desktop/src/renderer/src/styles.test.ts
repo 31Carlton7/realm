@@ -4044,6 +4044,14 @@ describe("one card", () => {
     expect(RULES.some(({ selectors }) => selectors.includes(":root[data-squircle] .delegation-group"))).toBe(false);
   });
 
+  it("pulls Show full plan back by the quiet button's own padding, so its text meets the plan's edge", () => {
+    // THE MUTANTS: the offset removed (the text 7px in from the plan's), or left a literal that the
+    // page's larger quiet button no longer matches.
+    expect(bodiesFor(".plan-more").join(" ")).toContain("margin-left: calc(-1 * var(--btn-pad-x))");
+    expect(bodiesFor(".btn-quiet").join(" ")).toContain("padding: 0 var(--btn-pad-x)");
+    expect(bodiesFor(".page .btn-quiet").join(" ")).toContain("--btn-pad-x: 10px");
+  });
+
   it("reveals a result row's actions without moving anything, and keeps them in the tab order", () => {
     // THE MUTANTS: the actions hidden with display or visibility (out of the keyboard's reach), or set
     // in the row's flow, where showing them pushes the time and the takeaway.
