@@ -52,7 +52,7 @@ const tray = () => screen.getByRole("region", { name: "Running sessions" });
 const head = () => within(tray()).getByRole("button", { name: /^Running \d+ sessions/ });
 const openTray = () => { if (head().getAttribute("aria-expanded") !== "true") fireEvent.click(head()); };
 const spacesShown = () => [...tray().querySelectorAll(".running-tray-space")].map((el) => el.getAttribute("aria-label"));
-const titles = (name: string) => [...within(tray()).getByRole("region", { name }).querySelectorAll(".running-tray-title")].map((el) => el.textContent);
+const titles = (name: string) => [...within(tray()).getByRole("group", { name }).querySelectorAll(".running-tray-title")].map((el) => el.textContent);
 const stored = (api: { data: { settings: Record<string, unknown> } }) => api.data.settings[SETTING_RUNNING_TRAY] as Record<string, unknown>;
 
 describe("the Running tray", () => {

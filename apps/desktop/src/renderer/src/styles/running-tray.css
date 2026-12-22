@@ -102,7 +102,7 @@
 }
 .running-tray-time { min-width: 3ch; text-align: end; }
 /* Docked in the narrow column, the titles take the room the extras had. */
-.running-tray[data-place="dock"] .running-tray-why { display: none; }
+.running-tray[data-place="dock"] :is(.running-tray-why, .running-tray-meta-spaces) { display: none; }
 /* Stop is what the pointer or the keyboard reveals on a row: at once, over the clock's end of it. */
 .running-tray-stop {
   flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-inline-end: var(--sp-1-5); padding: 0; border: 0;
@@ -118,6 +118,7 @@
   border: 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: none; text-align: start;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
 }
+.running-tray-more > span { min-width: 0; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
 .running-tray-more:hover { background: var(--fill-2); color: var(--ink); }
 .running-tray-more:focus-visible { outline: var(--outline-focus); }
 .running-tray-open, .running-tray-more, .running-tray-fold, .running-tray-stop {

@@ -6,7 +6,7 @@ import type { RunningRow } from "../sidebar/model";
  * the foot", where the list grows upward and the head keeps its corner.
  */
 export type TrayPlace = "br" | "bl" | "tr" | "tl" | "dock";
-export const TRAY_PLACES: readonly TrayPlace[] = ["br", "bl", "tr", "tl", "dock"];
+const TRAY_PLACES: readonly TrayPlace[] = ["br", "bl", "tr", "tl", "dock"];
 
 /** The tray's size range. The height is the list's; past it the list scrolls. */
 export const TRAY_SIZE = { minWidth: 300, maxWidth: 560, defaultWidth: 380, minHeight: 120, defaultHeight: 340, maxShare: 0.7 } as const;

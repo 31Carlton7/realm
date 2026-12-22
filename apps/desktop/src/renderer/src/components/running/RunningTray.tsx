@@ -144,14 +144,24 @@ function edgesAt(place: TrayPlace, size: { width: number; height: number }, lift
     !docks.some((d) => overlaps({ x, y: win.height - b - height, width: size.width, height }, d));
   const bottom = bottoms.find((b) => win.height - b - size.height >= top && clear(b, size.height));
   if (bottom !== undefined) return { ...side, bottom };
-  // Too tall to stand clear of the prompter: it stands above it all the same, and its list scrolls in
-  // the room left, so the send button is never under it.
-  const above = bottoms.find((b) => clear(b, win.height - b - top));
-  return above === undefined ? { ...side, bottom: MARGIN } : { ...side, bottom: above, room: win.height - above - top };
+  // Too tall to stand clear of a prompter: it keeps the lowest foot with room for its head and a few
+  // rows (under a centred prompter, in its own corner), else the roomiest, and its list scrolls in
+  // that room, so the send button is never under it.
+  const rooms = bottoms.flatMap((b) => {
+    const foot = win.height - b;
+    const inX = docks.filter((d) => d.x < x + size.width && x < d.x + d.width);
+    if (inX.some((d) => d.y < foot && d.y + d.height > foot)) return [];
+    const ceiling = Math.max(top, ...inX.filter((d) => d.y + d.height <= foot).map((d) => d.y + d.height + MARGIN));
+    return [{ bottom: b, room: foot - ceiling }];
+  });
+  const roomy = rooms.find((r) => r.room >= TRAY_SIZE.minHeight) ?? rooms.sort((p, q) => q.room - p.room)[0];
+  return roomy ? { ...side, bottom: roomy.bottom, room: roomy.room } : { ...side, bottom: MARGIN };
 }
 
 function applyEdges(el: HTMLElement, e: Edges) {
   for (const k of ["left", "right", "top", "bottom"] as const) el.style[k] = e[k] === undefined ? "" : `${e[k]}px`;
+  // Never past the window's far edge: a wide tray at a left corner of a narrow window stops short of it.
+  el.style.maxWidth = e.left === undefined ? "" : `${window.innerWidth - e.left - MARGIN}px`;
   if (e.width === undefined) el.style.removeProperty("--tray-dock-w");
   else el.style.setProperty("--tray-dock-w", `${e.width}px`);
   if (e.room === undefined) el.style.removeProperty("--tray-room");
@@ -367,7 +377,8 @@ function Tray({ rows, prefs, update, spaces }: {
   const usual = useUsualAgents(rows);
   const longest = Math.max(...rows.map((r) => now - r.since));
   const title = `Running ${plural(rows.length, "session")}`;
-  const meta = `${plural(shownIds.length, "space")} · longest ${runningFor(longest)}`;
+  const spacesWord = `${plural(shownIds.length, "space")} · `;
+  const longestWord = `longest ${runningFor(longest)}`;
   // The head's name in minutes, so it does not change under a screen reader every second.
   const spoken = `${title}, ${plural(shownIds.length, "space")}, longest ${longest < 60_000 ? "under a minute" : runningFor(longest)}`;
 
@@ -486,7 +497,8 @@ function Tray({ rows, prefs, update, spaces }: {
           onClick={() => { if (dragged.current) { dragged.current = false; return; } setOpen(!open); }}>
           <Spinner size={12} />
           <strong>{title}</strong>
-          <span className="running-tray-meta">{meta}</span>
+          {/* Docked in the narrow column, the head keeps the clock and lets the spaces go. */}
+          <span className="running-tray-meta"><span className="running-tray-meta-spaces">{spacesWord}</span>{longestWord}</span>
           <span className="running-tray-chevron"><Icon name={chevron} size={16} /></span>
         </button>
         <span id="running-tray-hint" hidden>Arrow keys move the tray to a corner or the foot of the sidebar.</span>
@@ -504,7 +516,8 @@ function Tray({ rows, prefs, update, spaces }: {
         {open && (
           <span className="running-tray-resize" role="separator" tabIndex={0} aria-orientation="horizontal"
             aria-label="Resize the running sessions tray" aria-valuenow={size.height} aria-valuemin={TRAY_SIZE.minHeight}
-            aria-valuemax={Math.round(winHeight * TRAY_SIZE.maxShare)} title="Drag to resize"
+            aria-valuemax={Math.round(winHeight * TRAY_SIZE.maxShare)}
+            aria-valuetext={docked ? `${size.height} pixels tall` : `${size.width} by ${size.height} pixels`} title="Drag to resize"
             onPointerDown={onGripDown} onKeyDown={onGripKey} />
         )}
         {/* Said once per move, never per tick: the clocks are left out of every live region. */}
@@ -548,7 +561,7 @@ function TrayTargets({ held, sidebarOpen }: { held: TrayPlace; sidebarOpen: bool
 
 function TraySection({ space, spaceId, rows, shown, more, folded, usual, now, sectionRef, onFold, onGripKey, onGripDown }: {
   space: Space | undefined; spaceId: string; rows: RunningRow[]; shown: RunningRow[]; more: number; folded: boolean;
-  usual: AgentKind | null; now: number; sectionRef: (el: HTMLElement | null) => void; onFold: () => void;
+  usual: AgentKind | null; now: number; sectionRef: (el: HTMLDivElement | null) => void; onFold: () => void;
   onGripKey: (e: KeyboardEvent<HTMLButtonElement>) => void; onGripDown: (e: ReactPointerEvent<HTMLButtonElement>) => void;
 }) {
   const selectSpace = useApp((s) => s.selectSpace);
@@ -558,7 +571,8 @@ function TraySection({ space, spaceId, rows, shown, more, folded, usual, now, se
   const bodyId = `running-tray-space-${spaceId}`;
   const openSpace = () => run(() => selectSpace(spaceId));
   return (
-    <section ref={sectionRef} className="running-tray-space" aria-label={name} data-folded={folded || undefined}>
+    // A group, not a region: one landmark per space would crowd the page's landmark list.
+    <div ref={sectionRef} role="group" className="running-tray-space" aria-label={name} data-folded={folded || undefined}>
       <div className="running-tray-space-head">
         <button type="button" className="running-tray-grip" aria-label={`Reorder ${name}`} aria-keyshortcuts="ArrowUp ArrowDown"
           title="Drag, or use the arrow keys, to reorder" onKeyDown={onGripKey} onPointerDown={onGripDown}>
@@ -575,10 +589,10 @@ function TraySection({ space, spaceId, rows, shown, more, folded, usual, now, se
       <ul id={bodyId} className="running-tray-rows" hidden={folded}>
         {!folded && shown.map((r) => <TrayRow key={r.session.id} row={r} spaceName={name} usual={usual} now={now} />)}
         {!folded && more > 0 && (
-          <li><button type="button" className="running-tray-more" onClick={openSpace}>+{more} more in {name}</button></li>
+          <li><button type="button" className="running-tray-more" onClick={openSpace}><span>+{more} more in {name}</span></button></li>
         )}
       </ul>
-    </section>
+    </div>
   );
 }
 
