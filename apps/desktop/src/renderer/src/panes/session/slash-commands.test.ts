@@ -46,6 +46,13 @@ describe("slashQueryAt", () => {
     expect(slashQueryAt("/x", 0)).toBeNull();
   });
 
+  it("leaves the sentence's full stop or colon after the token out of it, past the caret", () => {
+    expect(slashQueryAt("run /desl. Then", 9)).toEqual({ start: 4, end: 9, query: "desl" });
+    expect(slashQueryAt("/pol: do x", 4)).toEqual({ start: 0, end: 4, query: "pol" });
+    // Inside a name they stay: a skill id has a dot, a nested command a colon.
+    expect(slashQueryAt("use /claude.ui-design now", 11)).toEqual({ start: 4, end: 21, query: "claude" });
+  });
+
   it("takes the WHOLE token even when the caret is inside it", () => {
     // Picking replaces start..end, so a completion in the middle of `/exp|ort` must not leave `ort`.
     expect(slashQueryAt("/export", 4)).toEqual({ start: 0, end: 7, query: "exp" });

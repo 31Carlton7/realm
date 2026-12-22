@@ -81,6 +81,9 @@ export function slashQueryAt(text: string, caret: number): { start: number; end:
   let end = start + 1;
   while (end < text.length && COMMAND_NAME_CHAR.test(text[end]!)) end++;
   if (text[end] === "/") return null;
+  // `.` and `:` belong inside a name (`claude.ui-design`, `git:commit`), but at its end past the caret
+  // they are the sentence's: picking in `/desl|. Then` must leave the full stop.
+  while (end > caret && end > start + 1 && /[.:]/.test(text[end - 1]!)) end--;
   // The caret has to be inside the token: the scan back from it found the token, so it is; once the
   // user has typed past it — "/export the thing" — they are writing a message, and the picker steps aside.
   return { start, end, query: text.slice(start + 1, caret) };
