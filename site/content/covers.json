@@ -2,6 +2,7 @@
   "order": ["cobalt", "glacier", "midnight", "periwinkle", "lagoon", "violet", "orchid", "jade", "teal", "aurora", "moss", "citrus", "sand", "copper", "ember", "crimson", "rose", "silver"],
   "extra": ["doorway"],
   "assign": {
+    "v3-0-10": "teal",
     "v3-0-9": "periwinkle",
     "v3-0-8": "midnight",
     "v3-0-7": "ember",
