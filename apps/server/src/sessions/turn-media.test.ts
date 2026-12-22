@@ -66,7 +66,7 @@ describe("keepOwnMedia", () => {
   const roots = [{ path: "/w/realm", depth: OWN_ROOT_DEPTH, own: true }, { path: "/shared", depth: NAMED_ROOT_DEPTH, own: false }];
   const files = ["/w/realm/out/a.png", "/shared/theirs/b.png", "/shared/mine/c.png"].map((path) => ({ path, size: 1 }));
   const kept = async (named: string[], { r = roots, printed = [] as string[], mine = new Set<string>() } = {}) =>
-    (await keepOwnMedia(files, r, mine, async () => ({ named, printed }))).map((f) => f.path);
+    (await keepOwnMedia(files, r, mine, [], async () => ({ turns: [{ named, writes: [] }], printed }))).map((f) => f.path);
 
   it("drops a file found through a named folder when another turn named a folder holding it as closely", async () => {
     // THE mutants: keeping everything (another space's screenshots listed), and filtering the own
@@ -102,11 +102,11 @@ describe("keepOwnMedia", () => {
   });
 
   it("asks for other turns' reach only when a file is neither under its own folders nor named by it (#1263)", async () => {
-    const reach = vi.fn(async () => ({ named: ["/w/realm/out"], printed: [] }));
+    const reach = vi.fn(async () => ({ turns: [{ named: ["/w/realm/out"], writes: [] }], printed: [] }));
     const ownFile = { path: "/w/realm/out/a.png", size: 1 };
     const namedFile = { path: "/shared/mine/c.png", size: 1 };
     // THE mutant: the peer scan run for every sweep, the common case included.
-    expect(await keepOwnMedia([ownFile, namedFile], roots, new Set([namedFile.path]), reach)).toEqual([ownFile, namedFile]);
+    expect(await keepOwnMedia([ownFile, namedFile], roots, new Set([namedFile.path]), [], reach)).toEqual([ownFile, namedFile]);
     expect(reach).not.toHaveBeenCalled();
   });
 });
@@ -134,7 +134,7 @@ describe("otherTurnsReach", () => {
       ],
     }], home);
     // THE mutant: reading only tool inputs, when a `mktemp -d` folder is named only in its output.
-    expect(reach.named.sort()).toEqual(["/private/tmp/shots-1", "/w/other"]);
+    expect(reach.turns[0]!.named.sort()).toEqual(["/private/tmp/shots-1", "/w/other"]);
     expect(reach.printed).toEqual(["/var/folders/xy/T/tmp.Ab12"]);
   });
 
@@ -147,7 +147,7 @@ describe("otherTurnsReach", () => {
     const reach = await otherTurnsReach(turns, home);
     // THE mutants: one realpath per folder per event per turn; one more for a folder both named and printed.
     expect(realpathCalls.n).toBe(3);
-    expect(reach.named.sort()).toEqual(["/w/a", "/w/b", "/w/shared"]);
+    expect(reach.turns.map((t) => t.named.sort())).toEqual(Array(8).fill(["/w/a", "/w/b", "/w/shared"]));
   });
 });
 
