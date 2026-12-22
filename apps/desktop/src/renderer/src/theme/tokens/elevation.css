@@ -1,5 +1,7 @@
 :root {
   --shadow-attachment-chip: inset 0 0 0 0.5px var(--line);
+  /* The remove disc's cut-out ring: the ground it stands on, so it reads over any picture. */
+  --shadow-attachment-remove: 0 0 0 1.5px var(--canvas);
   --shadow-attachment-thumb: inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
   --shadow-float: 0 0 0 0.5px rgb(0 0 0 / 0.5),
     0 10px 30px -12px rgb(0 0 0 / 0.3);
