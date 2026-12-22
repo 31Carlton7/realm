@@ -2104,6 +2104,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   border-radius: calc(var(--sq-lg) - var(--sq-md) + var(--sq-sm));
   corner-shape: superellipse(var(--sq-k));
   transition: background-color var(--dur-hover) var(--ease-out);
+  --acts-w: 0px;
 }
 .delegation-group[data-many] .delegation-group-member { padding: 8px 10px 8px 12px; }
 .delegation-group-member:is(:hover, :focus-within) { background: var(--fill-1); }
@@ -2182,7 +2183,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
  * them instead: clear under the buttons (--acts-w, set on the row as the pointer or focus arrives; the
  * line ends 4px short of the actions' edge) and back to full over the 16px before them. Nothing moves. */
 .delegation-group-member:is(:hover, :focus-within) > .delegation-group-line {
-  mask-image: linear-gradient(to left, transparent calc(var(--acts-w, 0px) - var(--sp-3)), #000 calc(var(--acts-w, 0px) + var(--sp-1)));
+  mask-image: linear-gradient(to left, transparent calc(var(--acts-w) - var(--sp-3)), #000 calc(var(--acts-w) + var(--sp-1)));
 }
 .delegation-group-icon,
 .delegation-group-act {
