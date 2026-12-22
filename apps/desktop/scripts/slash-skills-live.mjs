@@ -294,18 +294,18 @@ try {
   check("a / right after a picked skill opens the list again", second.label === "Skills", second.label);
   await key("Enter", "Enter", 13);
   check("two skills in a row", (await draftNow()) === "@kite-diagrams @ledger-tidy ", await draftNow());
-  await type("@kite-diagrams @ledger-tidy make the launch plan, then /");
+  await type("@kite-diagrams @ledger-tidy tidy the launch notes, then /");
   const mid = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "a mid-sentence /");
   log("mid-sentence", mid);
   check("mid-sentence the list offers only skills and All skills", mid.label === "Skills"
     && mid.rows.every((r) => r.dom.startsWith("slash-skill-") || r.dom === "slash-view-skills") && mid.commands.length === 0, mid.rows.map((r) => r.dom));
   await both("mid-sentence");
-  await type("@kite-diagrams @ledger-tidy make the launch plan, then /orbit");
+  await type("@kite-diagrams @ledger-tidy tidy the launch notes, then /orbit");
   const orbit = await until(async () => { const l = await list(); return l?.skills[0]?.id.includes("orbit-checklist") ? l : null; }, 10_000, "/orbit");
   await key("Enter", "Enter", 13);
   const orbitId = orbit.skills[0].id;
-  check("a mid-sentence pick replaces only its own token", (await draftNow()) === `@kite-diagrams @ledger-tidy make the launch plan, then @${orbitId} `, await draftNow());
-  const message = `@kite-diagrams @ledger-tidy make the launch plan, then @${orbitId} it`;
+  check("a mid-sentence pick replaces only its own token", (await draftNow()) === `@kite-diagrams @ledger-tidy tidy the launch notes, then @${orbitId} `, await draftNow());
+  const message = `@kite-diagrams @ledger-tidy tidy the launch notes, then @${orbitId} it`;
   await type(message);
   await key("Enter", "Enter", 13);
   await until(async () => (await draftNow()) === "", 5_000, "the three-skill message sent");
@@ -313,11 +313,12 @@ try {
     const evs = await api.call("sessions.events", { id: made.session.id });
     const text = JSON.stringify(evs);
     // The scripted agent answers `echo: <what it was sent>`, then `(skills: …)` for what it was handed.
-    const said = text.indexOf("echo: kite-diagrams ledger-tidy make the launch plan");
+    const said = text.indexOf("echo: kite-diagrams ledger-tidy tidy the launch notes");
     const at = said >= 0 ? text.indexOf("(skills: ", said) : -1;
     return at >= 0 ? text.slice(at, text.indexOf(")", at) + 1) : null;
   }, 20_000, "the agent's echo").catch(() => null);
-  log("skills-reached", { message, echo });
+  const said = echo ? [] : (await api.call("sessions.events", { id: made.session.id })).map((e) => e.event ?? e).filter((e) => /message|text/.test(e.type)).slice(-6);
+  log("skills-reached", { message, echo, ...(echo ? {} : { said }) });
   check("every skill picked reaches the agent, in the order written", echo === `(skills: kite-diagrams, ledger-tidy, ${orbitId})`, echo);
   for (const text of ["apple/banana", "see https://x.test/a", "open /Users/me"]) {
     await type(text);
