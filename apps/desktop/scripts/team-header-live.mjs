@@ -195,10 +195,10 @@ try {
       return { y: r.y, height: r.height, dot: dot ? { shown: !!d.width && getComputedStyle(trail).display !== 'none', x: d.x, w: d.width, colour: getComputedStyle(dot).backgroundColor } : null,
         actions: act ? getComputedStyle(act).opacity : null }; })()`);
     const atRest = await sageRow();
-    await shot(`${L}-1b-needs-you-rest`, { x: 0, y: atRest.y - 8, width: 300, height: atRest.height + 16, scale: 4 });
+    await shot(`${L}-1b-needs-you-rest`, { x: 56, y: atRest.y - 8, width: 280, height: atRest.height + 16, scale: 4 });
     await hoverRow("Sage");
     const hovered = await sageRow();
-    await shot(`${L}-1c-needs-you-hover`, { x: 0, y: atRest.y - 8, width: 300, height: atRest.height + 16, scale: 4 });
+    await shot(`${L}-1c-needs-you-hover`, { x: 56, y: atRest.y - 8, width: 280, height: atRest.height + 16, scale: 4 });
     row(`${mode}: a teammate that needs you wears the amber dot at rest`, !!atRest.dot?.shown, atRest);
     if (!BEFORE) row(`${mode}: ...and keeps it under the pointer, beside its ···`, !!hovered.dot?.shown && hovered.actions === "1", hovered);
     await pointerTo({ x: 700, y: 700 });
