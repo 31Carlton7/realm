@@ -341,7 +341,6 @@ export type RunningRow = {
   working: boolean;
   /** How many of its sub-agents are at work — said on this row, never as rows of their own. */
   agentsWorking: number;
-  scheduled: boolean;
 };
 
 /**
@@ -379,7 +378,7 @@ export function runningRows(s: SidebarState, turnSince: Readonly<Record<string, 
     const spaceId = spaceOfSession(s, rowSession);
     if (!mine.has(spaceId)) continue;
     const row = rows.get(rowId) ?? { session: rowSession, title: titles.get(rowId) || rowSession.title, spaceId, since: Infinity, working: false,
-      agentsWorking: 0, scheduled: rowSession.dispatchedBy?.kind === "run" };
+      agentsWorking: 0 };
     if (asAgent) {
       row.agentsWorking++;
       if (!row.working) row.since = Math.min(row.since, since);
