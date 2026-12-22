@@ -1,3 +1,4 @@
+import { freeSpans, type Rect } from "../../state/no-overlay";
 import type { RunningRow } from "../sidebar/model";
 
 /**
@@ -42,9 +43,26 @@ export function parseTrayPrefs(raw: unknown): TrayPrefs {
 }
 
 /** Where the tray stands while the sidebar is folded away (⌘B): docked has no column to stand in, so
- *  it takes the corner nearest the dock. The stored place is kept, and comes back with the column. */
-export function shownPlace(place: TrayPlace, sidebarOpen: boolean): TrayPlace {
-  return place === "dock" && !sidebarOpen ? "bl" : place;
+ *  it takes the corner nearest the dock. The stored place is kept, and comes back with the column.
+ *  `covered` is a corner browser views leave no clear stretch of (`slideClear`): a view paints over the
+ *  page, so the tray stands in the dock, which no view is ever under, and with the sidebar folded at the
+ *  foot of its side, where the view under it gives up a strip (`toastReserve`), as it does for a toast. */
+export function shownPlace(place: TrayPlace, sidebarOpen: boolean, covered = false): TrayPlace {
+  const want = place === "dock" && !sidebarOpen ? "bl" : place;
+  if (!covered || want === "dock") return want;
+  return sidebarOpen ? "dock" : `b${want[1]}` as TrayPlace;
+}
+
+/** Where along its edge a box `width` wide stands clear of the browser views across its band: the
+ *  free stretch nearest its corner, as the box's left edge between `lo` and `hi`. Null where no
+ *  stretch is wide enough. A view moves the tray sideways, as it moves the toasts, never up. */
+export function slideClear(side: "l" | "r", lo: number, hi: number, width: number, band: { top: number; bottom: number }, views: readonly Rect[], margin: number): number | null {
+  const blocked = views
+    .filter((v) => v.width > 0 && v.height > 0 && v.y < band.bottom && band.top < v.y + v.height)
+    .map((v) => [v.x - margin, v.x + v.width + margin] as const);
+  const fits = freeSpans(lo, hi, blocked).filter(([a, b]) => b - a >= width);
+  if (side === "r") { const last = fits.at(-1); return last ? last[1] - width : null; }
+  return fits[0]?.[0] ?? null;
 }
 
 /** Where an arrow key on the focused head moves the tray: to the neighbouring corner on that side, and

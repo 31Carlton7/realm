@@ -3604,9 +3604,9 @@ export type AppState = TeammatesSlice & {
   /** Put the element picker up for `sessionId`'s prompter, or with null take it down. What starts one is
    *  `startAppPick` (app-pick/), which refuses where a pick could not be the person's own. */
   setAppPick(sessionId: string | null): void;
-  /** `owner` keeps the toasts' and the approval stack's asks apart, so one letting go of the corner
-   *  doesn't take it from the other. */
-  setToastReserve(rect: Rect | null, owner?: "toasts" | "approvals"): void;
+  /** `owner` keeps the toasts', the approval stack's and the Running tray's asks apart, so one letting
+   *  go of the corner doesn't take it from another. */
+  setToastReserve(rect: Rect | null, owner?: "toasts" | "approvals" | "running-tray"): void;
 };
 
 /**

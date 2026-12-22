@@ -16,13 +16,19 @@
  *     in the corner it is let go over;
  *   - the grip's arrow keys resize it;
  *   - after a reload it comes back where it was, at its size, with its order and folded space;
+ *   - beside a browser view, whose native view would paint over it, it slides along the foot clear of
+ *     the view; with views across every pane it stands in at the dock; with the sidebar folded too,
+ *     the view under it gives up the strip it stands in (`toastReserve`), measured off main's bounds;
  *   - Stop on a row interrupts that session and nothing else; a turn that ends takes its row; with
- *     nothing at work the tray is gone; and the rail's tiles wear the working mark throughout.
+ *     nothing at work the tray is gone and gives the strip back; and the rail's tiles wear the working
+ *     mark throughout.
  *
- * It saves the pill, the open tray in the bottom-right and the docked tray, dark and light, and a
- * report (results.json, run.log) to LIVE_OUT (default: a temp folder).
+ * It saves the pill, the open tray in the bottom-right and the docked tray, dark and light, the tray
+ * beside a browser (the page's capture with the view's own drawn at its bounds, since a page capture
+ * has no native view in it), and a report (results.json, run.log) to LIVE_OUT (default: a temp folder).
  */
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -117,6 +123,10 @@ const TRAY = `(() => {
       more: sec.querySelector('.running-tray-more')?.textContent ?? null })),
   };
 })()`;
+/** Every box on screen matching a selector: a prompter in a pane that is not shown measures zero, and
+ *  a check that measured that one would compare the tray against nothing. */
+const BOXES = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].map((el) => el.getBoundingClientRect())
+  .filter((r) => r.width > 0 && r.height > 0).map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }))`;
 /** Which rail tiles wear the working mark, by their accessible name. */
 const RAIL = `[...document.querySelectorAll('.rail-space')].map((b) => ({ name: b.getAttribute('aria-label'), working: !!b.querySelector('.rail-working') }))`;
 /** The centre of the first element matching a selector, or of the button with this accessible name. */
@@ -131,7 +141,15 @@ const web = spawn("python3", ["-m", "http.server", String(httpPort), "--bind", "
 process.on("exit", () => { web.kill(); fs.rmSync(path.dirname(scriptFile), { recursive: true, force: true }); });
 const rendererUrl = `http://127.0.0.1:${httpPort}/index.html`;
 await until(async () => fetch(rendererUrl).then((r) => r.ok), 10_000, "the renderer over http");
-const app = await launchLiveApp({ name: "running-sessions", rendererUrl, env: { REALM_FAKE_SCRIPT: scriptFile } });
+// A page for the browser view, one flat colour so the composite shows exactly where the view ends.
+const site = createServer((_req, res) => {
+  res.setHeader("content-type", "text/html");
+  res.end(`<title>Launch page</title><body style="margin:0;height:100vh;background:#3d8bfd;color:#fff;font:600 28px system-ui;display:grid;place-items:center">Launch page</body>`);
+});
+await new Promise((r) => site.listen(0, "127.0.0.1", r));
+const pageUrl = `http://127.0.0.1:${site.address().port}/launch`;
+process.on("exit", () => site.close());
+const app = await launchLiveApp({ name: "running-sessions", rendererUrl, inspect: true, env: { REALM_FAKE_SCRIPT: scriptFile } });
 const page = app.page;
 say(`scratch home ${app.home}; out ${OUT}`);
 
@@ -167,6 +185,30 @@ const W = 1280, H = 800;
 const cornerClip = (b) => { const y = Math.max(0, b.y - 80); return { x: W - 760, y, width: 760, height: H - y }; };
 const dockClip = async (b) => { const sb = await page.eval(`(() => { const r = document.getElementById('app-sidebar').getBoundingClientRect(); return Math.round(r.right); })()`);
   const y = Math.max(0, b.y - 160); return { x: 0, y, width: sb + 24, height: H - y }; };
+/** The browser view's bounds and visibility as main placed it: the truth a page capture cannot show. */
+const viewBounds = () => app.main.eval(`(() => { const w = require("electron").BrowserWindow.getAllWindows().find((w) => w.isResizable());
+  const v = w.contentView.children.find((v) => v.webContents?.getURL() === ${JSON.stringify(pageUrl)});
+  return v ? { ...v.getBounds(), visible: v.getVisible() } : null; })()`);
+/** The page's capture with the view's own drawn over it at its bounds, clipped like `shot`. */
+const composite = async (name, clip) => {
+  await sleep(700);
+  const { data: pagePng } = await page.send("Page.captureScreenshot", { format: "png" });
+  const view = await app.main.eval(`(async () => { const w = require("electron").BrowserWindow.getAllWindows().find((w) => w.isResizable());
+    const v = w.contentView.children.find((v) => v.webContents?.getURL() === ${JSON.stringify(pageUrl)});
+    const b = v.getBounds(); const img = await v.webContents.capturePage();
+    return { bounds: b, png: img.toPNG().toString("base64") }; })()`);
+  const out = await page.eval(`(async () => {
+    const load = (b64) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = "data:image/png;base64," + b64; });
+    const shot = await load(${JSON.stringify(pagePng)}), view = await load(${JSON.stringify(view.png)});
+    const scale = shot.width / window.innerWidth, b = ${JSON.stringify(view.bounds)}, k = ${JSON.stringify(clip)};
+    const c = document.createElement("canvas"); c.width = k.width * scale; c.height = k.height * scale;
+    const g = c.getContext("2d"); g.translate(-k.x * scale, -k.y * scale); g.drawImage(shot, 0, 0);
+    g.drawImage(view, b.x * scale, b.y * scale, b.width * scale, b.height * scale);
+    return c.toDataURL("image/png").slice("data:image/png;base64,".length); })()`);
+  const file = path.join(OUT, `${name}.png`);
+  fs.writeFileSync(file, Buffer.from(out, "base64"));
+  say(`saved ${file}`);
+};
 const theme = (pref) => page.eval(`window.__liveStore.getState().setThemePref(${JSON.stringify(pref)}).then(() => true)`);
 
 /** The guard the brief asks for: nothing but the fake engine may ever be at work here. */
@@ -220,8 +262,10 @@ try {
   await guard("with everything at work");
   const counted = await until(async () => { const t = await tray(); return t?.title === "Running 6 sessions" ? t : null; }, 10_000, "the count");
   row("the pill counts the sessions and spaces at work, sub-agents on their leads", /^2 spaces · longest \d+s$/.test(counted.meta ?? ""), counted);
-  const send_ = await page.eval(`(() => { const b = document.querySelector('.composer-send'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
-  const clear = (a, b) => !b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  // The send button in the tray's corner: the prompter on screen whose right end is nearest it.
+  const sends = await page.eval(BOXES(".composer-send"));
+  const send_ = sends.sort((a, b) => (b.x + b.w) - (a.x + a.w))[0] ?? null;
+  const clear = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
   row("the pill stands clear of the prompter's send button", send_ !== null && clear(counted.box, send_), { tray: counted.box, send: send_ });
   for (const pref of ["dark", "light"]) { await theme(pref); await shot(`pill-${pref}`, cornerClip((await tray()).box)); }
   await theme("dark");
@@ -235,8 +279,9 @@ try {
   row("the sub-agent is a count on its lead, and the lead has no Stop of its own",
     realmSec?.rows.some((r) => r.title === "Review the tray PR" && r.why === "1 sub-agent" && !r.stop) && !JSON.stringify(open).includes("Audit the rail"), realmSec?.rows);
   row("each row carries a live clock", open.spaces.flatMap((x) => x.rows).every((r) => /^\d+(s|m)$/.test(r.time ?? "")), open.spaces.flatMap((x) => x.rows.map((r) => r.time)));
-  const dock_ = await page.eval(`(() => { const b = document.querySelector('.composer-dock'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
-  row("open at the foot, it grows upward and clears the whole prompter", open.box.y + open.box.h <= H && clear(open.box, send_) && clear(open.box, dock_), { tray: open.box, send: send_, prompter: dock_ });
+  const docks = await page.eval(BOXES(".composer-dock"));
+  row("open at the foot, it grows upward and clears the whole prompter", open.box.y + open.box.h <= H && send_ !== null && clear(open.box, send_)
+    && docks.length > 0 && docks.every((d) => clear(open.box, d)), { tray: open.box, send: send_, prompters: docks });
   const rail = await page.eval(RAIL);
   row("both working spaces' rail tiles wear the mark", rail.length === 2 && rail.every((t) => t.working), rail);
   for (const pref of ["dark", "light"]) { await theme(pref); await shot(`open-bottom-right-${pref}`, cornerClip((await tray()).box)); }
@@ -312,6 +357,44 @@ try {
     && reopened.spaces.map((x) => `${x.name}${x.folded ? "(folded)" : ""}`).join("|") === "Site(folded)|Realm",
     { place: back.place, listMax: reopened.listMax, spaces: reopened.spaces.map((x) => [x.name, x.folded]) });
 
+  // A browser beside the session: its native view paints over the page, so the tray steps off it.
+  await focus(`document.querySelector('.running-tray-head')`);
+  await key("ArrowRight");
+  await key("ArrowRight");
+  await page.eval(`document.activeElement?.blur()`);
+  row("Right twice from the dock brings it to the bottom-right corner", (await tray()).place === "br", (await tray()).place);
+  await page.eval(`window.__liveStore.getState().openLinkInBrowser(${JSON.stringify(pageUrl)}).then(() => true)`);
+  const viewRects = () => page.eval(`window.__liveStore.getState().browserRects.map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }))`);
+  const views = await until(async () => { const v = await viewRects(); return v.length ? v : null; }, 20_000, "the browser view");
+  await until(async () => (await viewBounds())?.visible, 20_000, "the view on screen");
+  await sleep(800);
+  const beside = await tray();
+  const besideDocks = await page.eval(BOXES(".composer-dock"));
+  row("beside a browser view it keeps the bottom-right, slid along the foot clear of the view and above the prompter",
+    beside.place === "br" && views.every((v) => clear(beside.box, v)) && besideDocks.length > 0 && besideDocks.every((d) => clear(beside.box, d)),
+    { tray: beside.box, views, prompters: besideDocks });
+  await composite("beside-browser-dark", { x: 0, y: 0, width: W, height: H });
+
+  // The session steps aside, so views run across every pane: the tray stands in at the dock.
+  await page.eval(`window.__liveStore.getState().toggleSessionPane().then(() => true)`);
+  const standIn = await until(async () => { const t = await tray(); return t?.place === "dock" ? t : null; }, 10_000, "the stand-in at the dock");
+  const fullViews = await viewRects();
+  row("with views across every pane it stands in at the dock, which no view is under",
+    fullViews.length > 0 && fullViews.every((v) => clear(standIn.box, v)), { tray: standIn.box, views: fullViews });
+
+  // And with the sidebar folded too there is nowhere clear: the view gives up the strip the tray stands in.
+  await page.eval(`window.__liveStore.getState().toggleSidebar().then(() => true)`);
+  const footed = await until(async () => { const t = await tray(); return t?.place === "br" ? t : null; }, 10_000, "the tray at the foot");
+  const yielded = await until(async () => { const b = await viewBounds(); return b && b.visible && b.y + b.height <= footed.box.y ? b : null; }, 10_000, "the view to give up the strip").catch(() => null);
+  const reserve = await page.eval(`window.__liveStore.getState().toastReserve`);
+  row("with the sidebar folded as well, it stands at the foot and the view under it ends above it", yielded !== null && reserve !== null,
+    { tray: footed.box, view: await viewBounds(), reserve });
+  await page.eval(`window.__liveStore.getState().toggleSidebar().then(() => true)`);
+  await page.eval(`window.__liveStore.getState().toggleSessionPane().then(() => true)`);
+  const backIn = await until(async () => { const t = await tray(); return t?.place === "br" ? t : null; }, 10_000, "the tray back in its corner");
+  row("with the session back beside the view, it is back in its corner and the reserve is let go",
+    (await viewRects()).every((v) => clear(backIn.box, v)) && (await page.eval(`window.__liveStore.getState().toastReserve`)) === null, backIn.box);
+
   // Stop with the pointer on one row: that session alone stops.
   const stopAt = await page.eval(`(() => { const row = [...document.querySelectorAll('.running-tray-row')].find((r) => r.querySelector('.running-tray-title')?.textContent === 'Ship the Running tray');
     const r = row.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
@@ -336,7 +419,7 @@ try {
   for (const id of [tests, notes, docs, child]) await api.call("sessions.interrupt", { id });
   await until(async () => [tests, notes, docs, child].every((id) => status[id] !== "running"), 30_000, "every turn to settle");
   await until(async () => (await tray()) === null, 10_000, "the tray to go");
-  row("with nothing at work the tray is gone", (await tray()) === null, null);
+  row("with nothing at work the tray is gone, holding no strip of a view", (await tray()) === null && (await page.eval(`window.__liveStore.getState().toastReserve`)) === null, null);
   const railAfter = await page.eval(RAIL);
   row("and no rail tile wears the mark", railAfter.every((t) => !t.working), railAfter);
   await guard("at the end");

@@ -2,7 +2,8 @@ import { Icon } from "@realm/ui";
 import { AGENT_META, type AgentKind, type Space } from "@realm/contracts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { useApp } from "../../state/store";
+import type { Rect } from "../../state/no-overlay";
+import { useApp, useBrowserRects } from "../../state/store";
 import { useDissolve } from "../ScrollFades";
 import { SpaceTile } from "../SpaceIcon";
 import { Spinner } from "../Spinner";
@@ -10,7 +11,7 @@ import { nextRunningTick, runningFor, runningRows, spaceUsualAgent, type Running
 import { listedSessionsOf, useSidebarState, useSpaceTint } from "../sidebar/use-sidebar-model";
 import {
   clampTraySize, DEFAULT_TRAY_PREFS, gripSense, moveSpace, parseTrayPrefs, placeAtPoint, placeByKey, rememberOrder,
-  shownPlace, TRAY_SIZE, traySpaces, type TrayPlace, type TrayPrefs,
+  shownPlace, slideClear, TRAY_SIZE, traySpaces, type TrayPlace, type TrayPrefs,
 } from "./tray-model";
 
 /** Off the window's edges and a prompter's top, as the toasts stand. */
@@ -104,8 +105,9 @@ function useRunningClock(rows: readonly RunningRow[]): number {
   return now;
 }
 
-/** Where the tray stands, and, when it is too tall to stand clear of a prompter, the room it has. */
-type Edges = { left?: number; right?: number; top?: number; bottom?: number; width?: number; room?: number };
+/** Where the tray stands, and, when it is too tall to stand clear of a prompter, the room it has.
+ *  `covered`: no spot at that corner is clear of the browser views, which would paint over it. */
+type Edges = { left?: number; right?: number; top?: number; bottom?: number; width?: number; room?: number; covered?: boolean };
 type Box = { x: number; y: number; width: number; height: number };
 const boxOf = (el: Element): Box => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -119,10 +121,11 @@ const sidebarBox = (): Box | null => {
 /**
  * Where a box of `size` stands at `place`, as the edges it is held by: a bottom place by its foot, so
  * the list grows upward and the head keeps its corner; a top one by its head. The left corners clear
- * the rail and the top ones the window's strip. At the foot, a prompter under the box lifts it to
- * stand above the prompter, so the send button in that corner is never covered.
+ * the rail and the top ones the window's strip. A browser view across its band moves it along its edge
+ * to the clear stretch nearest the corner. At the foot, a prompter under the box lifts it to stand
+ * above the prompter, so the send button in that corner is never covered.
  */
-function edgesAt(place: TrayPlace, size: { width: number; height: number }, lift: boolean): Edges {
+function edgesAt(place: TrayPlace, size: { width: number; height: number }, lift: boolean, views: readonly Rect[]): Edges {
   const win = { width: window.innerWidth, height: window.innerHeight };
   if (place === "dock") {
     const sb = sidebarBox();
@@ -136,14 +139,20 @@ function edgesAt(place: TrayPlace, size: { width: number; height: number }, lift
   const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--frame-top")) || 0;
   const top = (main ? main.top : 0) + bar + MARGIN;
   const side = place[1] === "r" ? { right: MARGIN } : { left };
-  if (place[0] === "t") return { ...side, top };
+  const at = (x: number) => place[1] === "r" ? { right: win.width - x - size.width } : { left: x };
+  const slid = (y: number) => slideClear(place[1] === "r" ? "r" : "l", left, win.width - MARGIN, size.width, { top: y, bottom: y + size.height }, views, MARGIN);
+  if (place[0] === "t") { const sx = slid(top); return sx === null ? { ...side, top, covered: true } : { ...at(sx), top }; }
   const x = place[1] === "r" ? win.width - MARGIN - size.width : left;
   const docks = lift ? [...document.querySelectorAll(LIFTS)].map(boxOf).filter((b) => b.width > 0 && b.height > 0) : [];
   const bottoms = [MARGIN, ...docks.map((d) => win.height - d.y + MARGIN)].sort((a, b) => a - b);
-  const clear = (b: number, height: number) =>
-    !docks.some((d) => overlaps({ x, y: win.height - b - height, width: size.width, height }, d));
-  const bottom = bottoms.find((b) => win.height - b - size.height >= top && clear(b, size.height));
-  if (bottom !== undefined) return { ...side, bottom };
+  const clear = (b: number, height: number, bx = x) =>
+    !docks.some((d) => overlaps({ x: bx, y: win.height - b - height, width: size.width, height }, d));
+  for (const b of bottoms) {
+    const y = win.height - b - size.height;
+    if (y < top) continue;
+    const sx = slid(y);
+    if (sx !== null && clear(b, size.height, sx)) return { ...at(sx), bottom: b };
+  }
   // Too tall to stand clear of a prompter: it keeps the lowest foot with room for its head and a few
   // rows (under a centred prompter, in its own corner), else the roomiest, and its list scrolls in
   // that room, so the send button is never under it.
@@ -155,7 +164,10 @@ function edgesAt(place: TrayPlace, size: { width: number; height: number }, lift
     return [{ bottom: b, room: foot - ceiling }];
   });
   const roomy = rooms.find((r) => r.room >= TRAY_SIZE.minHeight) ?? rooms.sort((p, q) => q.room - p.room)[0];
-  return roomy ? { ...side, bottom: roomy.bottom, room: roomy.room } : { ...side, bottom: MARGIN };
+  const foot = roomy ? { bottom: roomy.bottom, room: roomy.room } : { bottom: MARGIN };
+  const height = Math.min(size.height, foot.room ?? size.height);
+  const box = { x, y: win.height - foot.bottom - height, width: size.width, height };
+  return { ...side, ...foot, covered: views.some((v) => v.width > 0 && v.height > 0 && overlaps(box, v)) };
 }
 
 function applyEdges(el: HTMLElement, e: Edges) {
@@ -200,7 +212,12 @@ function Tray({ rows, prefs, update, spaces }: {
 }) {
   const sidebarOpen = useApp((s) => !s.sidebarCollapsed);
   const pageOverlay = useApp((s) => s.pageOverlay != null);
-  const place = shownPlace(prefs.place, sidebarOpen);
+  const views = useBrowserRects();
+  const setReserve = useApp((s) => s.setToastReserve);
+  // The corner the person chose, when browser views leave no clear spot there (`shownPlace`).
+  const [covered, setCovered] = useState(false);
+  const want = shownPlace(prefs.place, sidebarOpen);
+  const place = shownPlace(prefs.place, sidebarOpen, covered);
   const docked = place === "dock";
   const atFoot = place !== "tr" && place !== "tl";
   const [open, setOpen] = useState(false);
@@ -220,18 +237,33 @@ function Tray({ rows, prefs, update, spaces }: {
      with the pointer glides from where it was let go (`glide`); one made from the keyboard is a cut, as
      every keyboard action is. */
   const glide = useRef<DOMRect | null>(null);
+  /** Its size the last time it stood in a corner, to ask whether that corner is clear again while it
+   *  stands in for it at the dock, at the dock's width. */
+  const cornerSize = useRef<{ width: number; height: number } | null>(null);
   const layout = useCallback(() => {
     const el = tray.current;
     if (!el) return;
     el.style.removeProperty("--tray-room");
-    applyEdges(el, edgesAt(place, { width: el.offsetWidth, height: el.offsetHeight }, !pageOverlay));
+    const box = { width: el.offsetWidth, height: el.offsetHeight };
+    if (place !== "dock") cornerSize.current = box;
+    const stand = want !== "dock" && !!edgesAt(want, cornerSize.current ?? box, !pageOverlay, views).covered;
+    // Drawn again in its stand-in (or back in its corner), and laid out from there.
+    if (stand !== covered) { setCovered(stand); return; }
+    // Its stand-in ignores the views: the dock is never under one, and at the foot with no sidebar the
+    // view under it gives up the strip it stands in, for as long as the tray is there.
+    const edges = edgesAt(place, box, !pageOverlay, stand ? [] : views);
+    applyEdges(el, edges);
+    if (stand && place !== "dock") {
+      const r = el.getBoundingClientRect();
+      setReserve({ x: r.x - MARGIN, y: r.y - MARGIN, width: r.width + 2 * MARGIN, height: window.innerHeight - r.y + MARGIN }, "running-tray");
+    } else setReserve(null, "running-tray");
     padSidebar(place === "dock" ? el.offsetHeight + DOCK_INSET : null);
     const from = glide.current;
     glide.current = null;
     if (from) glideFrom(el, from);
-  }, [place, pageOverlay]);
+  }, [place, want, covered, pageOverlay, views, setReserve]);
   useLayoutEffect(layout, [layout, open, rows.length]);
-  useEffect(() => () => padSidebar(null), []);
+  useEffect(() => () => { padSidebar(null); setReserve(null, "running-tray"); }, [setReserve]);
   useEffect(() => {
     const el = tray.current;
     if (!el) return;
@@ -523,7 +555,7 @@ function Tray({ rows, prefs, update, spaces }: {
         {/* Said once per move, never per tick: the clocks are left out of every live region. */}
         <p className="sr-only" aria-live="polite">{said}</p>
       </section>
-      {held && <TrayTargets held={held} sidebarOpen={sidebarOpen} />}
+      {held && <TrayTargets held={held} sidebarOpen={sidebarOpen} views={views} />}
     </>
   );
 }
@@ -545,12 +577,12 @@ function useUsualAgents(rows: readonly RunningRow[]): Map<string, AgentKind | nu
 
 /** The places a held tray can be let go on, drawn while it is held, the one under the pointer filled
  *  in as macOS previews a window's snap. */
-function TrayTargets({ held, sidebarOpen }: { held: TrayPlace; sidebarOpen: boolean }) {
+function TrayTargets({ held, sidebarOpen, views }: { held: TrayPlace; sidebarOpen: boolean; views: readonly Rect[] }) {
   const places: TrayPlace[] = sidebarOpen ? ["br", "bl", "tr", "tl", "dock"] : ["br", "bl", "tr", "tl"];
   return createPortal(
     <div className="running-tray-targets" aria-hidden="true">
       {places.map((p) => {
-        const e = edgesAt(p, { width: 120, height: 44 }, false);
+        const e = edgesAt(p, { width: 120, height: 44 }, false, views);
         return <i key={p} className="running-tray-target" data-on={p === held || undefined}
           style={{ left: e.left, right: e.right, top: e.top, bottom: e.bottom, width: e.width }} />;
       })}

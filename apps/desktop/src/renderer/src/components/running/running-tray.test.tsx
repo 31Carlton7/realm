@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RunningTray } from "./RunningTray";
-import { placeByKey } from "./tray-model";
+import { placeByKey, shownPlace, slideClear } from "./tray-model";
 import { nextRunningTick, runningFor } from "../sidebar/model";
 import { SETTING_RUNNING_TRAY, StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, profile, session, space } from "../../state/store.test-fakes";
@@ -200,6 +200,20 @@ describe("the tray's places", () => {
     expect(placeByKey("bl", "ArrowLeft", false)).toBe("bl");
     expect(placeByKey("dock", "ArrowRight", true)).toBe("bl");
     expect(placeByKey("dock", "ArrowUp", true)).toBe("tl");
+  });
+
+  it("steps off a browser view along its edge, and stands in at the dock where no stretch is clear", () => {
+    // THE MUTANTS: a view outside the tray's band still pushes it; the right side takes the left-most
+    // stretch; a covered corner with a sidebar stays put under the view.
+    const view = { x: 700, y: 40, width: 580, height: 760 };
+    const band = { top: 600, bottom: 644 };
+    expect(slideClear("r", 66, 1264, 340, band, [view], 16)).toBe(344);
+    expect(slideClear("r", 66, 1264, 340, { top: 0, bottom: 30 }, [view], 16)).toBe(924);
+    expect(slideClear("l", 66, 1264, 340, band, [view], 16)).toBe(66);
+    expect(slideClear("r", 66, 1264, 340, band, [{ ...view, x: 300, width: 980 }], 16)).toBeNull();
+    expect(shownPlace("br", true, true)).toBe("dock");
+    expect(shownPlace("tl", false, true)).toBe("bl");
+    expect(shownPlace("dock", true, true)).toBe("dock");
   });
 });
 

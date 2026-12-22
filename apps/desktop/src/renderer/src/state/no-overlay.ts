@@ -152,7 +152,7 @@ export function listCap(room: { above: number; below: number }, placement: "down
 }
 
 /** `[lo, hi]` with every blocked span taken out of it, left to right. */
-function freeSpans(lo: number, hi: number, blocked: readonly (readonly [number, number])[]): [number, number][] {
+export function freeSpans(lo: number, hi: number, blocked: readonly (readonly [number, number])[]): [number, number][] {
   const out: [number, number][] = [];
   let cursor = lo;
   for (const [a, b] of [...blocked].sort((p, q) => p[0] - q[0])) {
