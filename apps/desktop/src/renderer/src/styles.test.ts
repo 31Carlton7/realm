@@ -3331,6 +3331,22 @@ describe("scrollbars", () => {
   });
 });
 
+/* The owner, 12-21: "a weird glow at the bottom" of a plan cut off in the sub-agent viewer. The fade
+   was a band painted in `--fill-1` over a card already painted `--fill-1`, so it hid nothing and laid a
+   lighter stripe of its own. A cut plan dissolves by the shared mask instead (PlanCard.tsx stamps
+   `data-dissolve="end"` on the clipped preview). */
+describe("a clipped plan fades its own text", () => {
+  it("by the dissolve's mask, at the preview's own depth", () => {
+    expect(bodiesFor(".plan-preview").join(" ")).toMatch(/--fade-h:\s*48px/);
+    expect(bodiesFor('[data-dissolve~="end"]').join(" ")).toContain("var(--fade-h");
+  });
+
+  it("with no overlay painting a fill over the plan", () => {
+    const overlays = RULES.flatMap((r) => r.selectors.filter((s) => /\.plan-[\w-]+.*::?(?:after|before)/.test(s) && /var\(--fill-/.test(r.body)));
+    expect(overlays).toEqual([]);
+  });
+});
+
 /* The owner, 10-05: "every scrollable surface in the entire app to have our signature blur". The
    dissolve is a mask a component asks for on its scroller (`useDissolve`, ScrollFades.tsx), so the
    stylesheet alone cannot say a scroller has it: what is checked is the MARKUP — every element that

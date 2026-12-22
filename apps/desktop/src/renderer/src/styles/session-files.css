@@ -13,17 +13,14 @@
 .plan-actions { margin-left: auto; display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .plan-card:hover .plan-actions, .plan-actions:focus-within { opacity: 1; transition-duration: var(--dur-instant); }
 /* The card is a preview. A plan runs long, and an unbounded one pushes the turn either side of it
-   off the screen; the cap is generous enough that a short plan is never clipped at all, and the
-   fade says there is more rather than ending on a cut mid-word. Expand opens the whole thing. */
-.plan-preview { position: relative; max-height: 320px; overflow: hidden; }
-.plan-preview::after {
-  content: ""; position: absolute; inset: auto 0 0 0; height: 48px; pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--fill-1));
-}
-/* Nothing to fade when nothing is cut off. `max-height` clips without telling anyone, so the card
-   measures its own preview and stamps `data-clipped`; without it the band would sit over the blank
-   half of every short plan. */
-.plan-preview:not([data-clipped])::after { display: none; }
+   off the screen; the cap is generous enough that a short plan is never clipped at all. Where it
+   does cut, the text dissolves (the scroller's mask, `[data-dissolve~="end"]`, which the card stamps
+   only when it measures a cut) rather than ending mid-word, and "Show full plan" opens the rest. A
+   band painted in the card's own fill would lay a second `--fill-1` over the first: a lighter stripe
+   that hides nothing. */
+.plan-preview { max-height: 320px; overflow: hidden; --fade-h: 48px; }
+/* `.btn-quiet` pads its label 7px; pulling the box back by that much puts the text on the plan text's left edge. */
+.plan-more { align-self: flex-start; margin-left: -7px; }
 /* The prose body is the plan's own markdown and carries its own headings and lists; it only needs
    its outer margins collapsed so the card's padding is the whole frame. */
 .plan-body > :first-child { margin-top: 0; }

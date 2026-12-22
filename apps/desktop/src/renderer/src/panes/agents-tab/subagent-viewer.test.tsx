@@ -7,6 +7,7 @@ import { forgetLookedFiles } from "../session/file-links";
 import { forgetAllScroll } from "../scroll-memory";
 import { reduceAll } from "../session/transcript-model";
 import { SessionPane } from "../session/SessionPane";
+import { SessionPlanSheet } from "../session/SessionSummary";
 import { AgentsTab } from "./AgentsTab";
 import { SubagentViewer } from "./SubagentViewer";
 
@@ -132,6 +133,33 @@ describe("a delegated sub-agent's viewer", () => {
     await store.getState().openAgentsTab("se1", { childId: "se2" });
     const working = await viewer("Write the tests");
     expect(within(working).queryByRole("region", { name: "What it reported" })).toBeNull();
+  });
+});
+
+describe("a sub-agent's plan in the viewer", () => {
+  const plan = sessionEvent("plan", { planId: "p1", text: "# Review the spec\n\nThe verdict, then the findings." });
+
+  it.each([["finished", "se3", "Write the migration"], ["live", "se2", "Write the tests"]] as const)(
+    "a %s child's plan opens in full, read from the CHILD's transcript", async (_, id, name) => {
+      const { store } = await mount({ shown: id, transcripts: { [id]: [plan] } });
+      const shown = await viewer(name);
+      fireEvent.click(within(shown).getByRole("button", { name: "Expand plan" }));
+      // The child's id, not the lead's: the lead's transcript holds no such plan, and the sheet would draw nothing.
+      expect(store.getState().sheet).toEqual({ kind: "session-plan", sessionId: id, planId: "p1" });
+      render(<StoreContext.Provider value={store}><SessionPlanSheet sessionId={id} planId="p1" /></StoreContext.Provider>);
+      expect(await screen.findByRole("dialog", { name: "Review the spec" })).toHaveTextContent("The verdict, then the findings.");
+    });
+
+  it("opens a finished child's plan read only, and a normal session's with Implement this plan", async () => {
+    // THE MUTANT: no read-only branch. Implement on a Done child sends it a message, resuming it around its lead.
+    const { store } = await mount({ shown: "se3", transcripts: { se3: [plan], se1: [plan] } });
+    const wrap = (id: string) => <StoreContext.Provider value={store}><SessionPlanSheet sessionId={id} planId="p1" /></StoreContext.Provider>;
+    const child = render(wrap("se3"));
+    expect(await screen.findByRole("dialog", { name: "Review the spec" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Implement this plan" })).toBeNull();
+    child.unmount();
+    render(wrap("se1"));
+    expect(await screen.findByRole("button", { name: "Implement this plan" })).toBeInTheDocument();
   });
 });
 

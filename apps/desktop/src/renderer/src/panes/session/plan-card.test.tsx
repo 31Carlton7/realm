@@ -88,6 +88,46 @@ describe("what a reader can do with a plan", () => {
   });
 });
 
+describe("a plan cut off by the card", () => {
+  /* jsdom lays nothing out, so the preview's measure is stood in for: `height` is how tall the plan
+     is, against the card's cap. */
+  const laidOut = (height: number) => {
+    const own = ["scrollHeight", "clientHeight"].map((k) => [k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)] as const);
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return this.classList.contains("plan-preview") ? height : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return this.classList.contains("plan-preview") ? Math.min(height, 320) : 0; } });
+    return () => { for (const [k, d] of own) { if (d) Object.defineProperty(HTMLElement.prototype, k, d); else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k]; } };
+  };
+  const PLAN: Block = { kind: "plan", planId: "p1", text: "# Ship it\n\nA long plan.", ts: 1 };
+
+  it("says there is more at rest, outside the actions that wait for the pointer, and opens the rest", () => {
+    const restore = laidOut(900);
+    const onExpandPlan = vi.fn();
+    render(<Transcript sessionStatus="idle" onDecide={() => {}} onExpandPlan={onExpandPlan} transcript={model([PLAN])} />);
+    const more = screen.getByRole("button", { name: "Show full plan" });
+    expect(more.closest(".plan-actions")).toBeNull();
+    fireEvent.click(more);
+    expect(onExpandPlan).toHaveBeenCalledWith("p1");
+    // The cut dissolves by the shared mask, so the text runs out over whatever the card is painted.
+    expect(document.querySelector(".plan-preview")).toHaveAttribute("data-dissolve", "end");
+    restore();
+  });
+
+  it("a short plan shows nothing new: no row and no fade", () => {
+    const restore = laidOut(120);
+    render(<Transcript sessionStatus="idle" onDecide={() => {}} onExpandPlan={() => {}} transcript={model([PLAN])} />);
+    expect(screen.queryByRole("button", { name: "Show full plan" })).toBeNull();
+    expect(document.querySelector(".plan-preview")).not.toHaveAttribute("data-dissolve");
+    restore();
+  });
+
+  it("offers no row where there is nowhere to open the plan", () => {
+    const restore = laidOut(900);
+    render(<Transcript sessionStatus="idle" onDecide={() => {}} transcript={model([PLAN])} />);
+    expect(screen.queryByRole("button", { name: "Show full plan" })).toBeNull();
+    restore();
+  });
+});
+
 describe("planning reads as planning", () => {
   it("names the live run Planning, instead of one of the sixteen playful verbs", () => {
     /* The complaint this answers: in Plan mode nothing on screen said the agent was PLANNING. It

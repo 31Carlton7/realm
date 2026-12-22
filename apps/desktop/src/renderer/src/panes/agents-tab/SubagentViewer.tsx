@@ -231,6 +231,7 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
   const probe = useApp((s) => s.agentProbe);
   const openSession = useApp((s) => s.openSession);
   const respondPermission = useApp((s) => s.respondPermission);
+  const openSheet = useApp((s) => s.openSheet);
   const run = useApp((s) => s.run);
   // A child nobody has opened has no transcript in this window yet; the viewer is what reads it, and
   // from then on its events stream into it as they would into a pane.
@@ -268,6 +269,7 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
         ? <Transcript transcript={transcript} sessionStatus={status} visible focused={false} cwd={child.session.cwd || null}
           mode={mode} requestsOwnEscape={false} brief={brief} scrollKey={subagentKey(id)}
           afterMessages={afterMessages} workingLine={false} collectedReport={report}
+          onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
           onDecide={(requestId, d, answers) => run(() => respondPermission(id, requestId, d, answers))} />
         : afterMessages}
     </Frame>
