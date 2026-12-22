@@ -193,6 +193,11 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-tab-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); text-align: left; }
 .pane-tab-label > svg { color: var(--ink-3); }
+/* The whole tab takes the label's click (#1241): the label's own layer fills the tab, so a press on its
+   padding or beside its speaker is a press on the label, and click, double-click to rename, a drag and
+   the caret's return stay the label's alone. The tab's controls stand above that layer. */
+.pane-tab-label::before { content: ""; position: absolute; inset: 0; }
+.pane-tab :is(.pane-tab-sound, .pane-tab-close, .pane-tab-confirm) { z-index: var(--z-local-control); }
 .panel-bar[data-subagents] .pane-tab-label { white-space: nowrap; }
 .pane-tab[data-active] .pane-tab-label > svg { color: var(--ink-2); }
 .pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-title {

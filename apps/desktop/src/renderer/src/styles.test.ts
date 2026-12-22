@@ -3465,6 +3465,24 @@ describe("a side pane's tab strip", () => {
     expect(bodiesFor(".pane-tab:not([data-active]) .pane-tab-close").join(" ")).toContain("right: 6px");
   });
 
+  it("lets the whole tab take its label's click on both strips, with the tab's controls above (#1241)", () => {
+    /* Only the label took a click: a tab's padding and the gap beside its speaker were dead, about 37px
+       of an 89px tab, and on a narrow tab its centre. THE MUTANTS: no layer, a layer the label holds
+       rather than the tab, or a control left under it. */
+    for (const [tab, label, controls] of [
+      [".pane-tab", ".pane-tab-label", ".pane-tab :is(.pane-tab-sound, .pane-tab-close, .pane-tab-confirm)"],
+      [".documents-tab", ".documents-tab-label", ".documents-tab-close"],
+    ] as const) {
+      const layer = bodiesFor(`${label}::before`).join(" ");
+      expect(layer, label).toContain('content: ""');
+      expect(layer, label).toContain("position: absolute");
+      expect(layer, label).toContain("inset: 0");
+      expect(bodiesFor(tab).join(" "), tab).toContain("position: relative");
+      expect(bodiesFor(label).join(" "), label).not.toMatch(/(?:^|;)\s*position:/);
+      expect(bodiesFor(controls).join(" "), controls).toContain("z-index: var(--z-local-control)");
+    }
+  });
+
   it("keeps every tab at its label's width up to one cap, in both strips, and scrolls rather than squeezing", () => {
     /* The owner, 12-21: a computer tab squeezed to "C…" and a Documents tab to "Docu…" while a long
        GitHub title kept its width. THE MUTANTS: the old `flex: 0 1 auto; min-width: 50px` squeeze, a
