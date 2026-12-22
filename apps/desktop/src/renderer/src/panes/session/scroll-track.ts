@@ -34,6 +34,13 @@ const OPENING_MAX = 240;
 const ON_SCREEN_PX = 24;
 
 const ELEMENT_TOKEN = /@\[([^\]\n]+)\]/g;
+/** What each message says on its card. A block is never written in place, so its words are read once,
+ *  not again for the whole log on every event of a turn. */
+const titles = new WeakMap<Block, string>(), openings = new WeakMap<Block, string | null>();
+const once = <T,>(cache: WeakMap<Block, T>, b: Block, read: () => T): T => {
+  if (!cache.has(b)) cache.set(b, read());
+  return cache.get(b)!;
+};
 const NOTHING_SAVED: ReadonlySet<number> = new Set();
 
 /** One line, its whitespace collapsed. */
@@ -103,13 +110,13 @@ export function trackPrompts(blocks: readonly Block[], editedBy: (runIndex: numb
     if (b.kind === "user") {
       settle();
       const seq = b.seq ?? null;
-      open = { key: blockKey(b, i + base), ts: b.ts, title: promptTitle(b), from: b.from?.title ?? null, reply: null, edited: 0, seq, saved: seq !== null && saved.has(seq) };
+      open = { key: blockKey(b, i + base), ts: b.ts, title: once(titles, b, () => promptTitle(b)), from: b.from?.title ?? null, reply: null, edited: 0, seq, saved: seq !== null && saved.has(seq) };
       failed = null;
       out.push(open);
       return;
     }
     if (!open) return;
-    if (b.kind === "assistant" && open.reply === null) open.reply = opening(b.text);
+    if (b.kind === "assistant" && open.reply === null) open.reply = once(openings, b, () => opening(b.text));
     else if (b.kind === "error" && failed === null) failed = firstLine(b.message) || null;
     else if (b.kind === "run") open.edited = Math.max(open.edited, editedBy(i));
   });

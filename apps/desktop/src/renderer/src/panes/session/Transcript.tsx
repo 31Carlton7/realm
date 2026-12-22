@@ -558,6 +558,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const start = floor === null ? auto : Math.max(0, Math.min(floor - base, auto));
   const startRef = useRef(start);
   startRef.current = start;
+  const autoRef = useRef(auto);
+  autoRef.current = auto;
   /* The staged window's fill: a step further up each frame after the one painted, as a transition,
      so a click or a keystroke meanwhile is not held behind it. A reader who scrolls up holds the
      window instead (`floor`), and reaching for more draws it as it always has. */
@@ -614,6 +616,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   onPathRef.current = onPath;
   const stablePath = useCallback((path: string, at: HTMLElement) => onPathRef.current?.(path, at), []);
   const messagePath = onPath ? stablePath : undefined;
+  // A finished sub-agent card's two handlers, held the same way and for the same reason.
+  const groupHandlers = useRef({ onOpenSubagent, onRetryReports });
+  groupHandlers.current = { onOpenSubagent, onRetryReports };
+  const openFromCard = useCallback((childId: string) => groupHandlers.current.onOpenSubagent?.(childId), []);
+  const retryFromCard = useCallback((groupId: string) => groupHandlers.current.onRetryReports?.(groupId), []);
   const sourcesByKey = useMemo(() => {
     const out = new Map<string, Source[]>();
     for (let i = start; i < transcript.blocks.length; i++) {
@@ -812,6 +819,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     const el = ref.current;
     if (el) stick(el); else atBottom.current = true;
     setPill(false);
+    // The window follows the newest blocks again, without waiting for the scroll to report itself.
+    setFloor(null);
   };
   /* A prompt picked on the scroll track. The reader has chosen where to be, so it is recorded as their
      own scroll would be — and recorded FIRST: a smooth scroll reports itself a frame at a time, and a
@@ -854,13 +863,18 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
 
     lastLocalPrompt.current = landing.prompt;
     restore.current = null;
-    if (floor === null && startRef.current > 0) setFloor(startRef.current + baseRef.current);
+    // Held where the newest blocks start, not where the reader had scrolled back to: every row they had
+    // reached for would otherwise be drawn, and gone through on each event, for the whole reply.
+    setFloor(autoRef.current > 0 ? autoRef.current + baseRef.current : null);
     setPill(false);
     stopLanding.current = landPrompt(el, row, () => landingTarget.current,
       (top) => writeLanding(el, top), () => { stopLanding.current = null; });
   }, [visible, landing?.prompt, landing?.key]);
 
   useLayoutEffect(() => cancelLanding, []);
+
+  // Rows dropped from above a landed prompt take its place in the scrollback with them.
+  useLayoutEffect(() => { if (visible && landedPrompt.current) syncLandingRoom(); }, [startKey]);
 
   const landingSettled = landedPrompt.current ? settled : null;
   useLayoutEffect(() => {
@@ -1036,7 +1050,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             case "delegation_report": return null;
             case "delegation_completed": {
               const retry = onRetryReports && delegationGroups.some((group) => group.id === b.group.id && group.status === "retry");
-              return <DelegationGroupCard key={key} group={b.group} onOpen={onOpenSubagent} onRetry={retry ? () => onRetryReports(b.group.id) : undefined} />;
+              return <DelegationGroupCard key={key} group={b.group} onOpen={onOpenSubagent && openFromCard} onRetry={retry ? retryFromCard : undefined} />;
             }
             case "user": if (brief && b.text === brief.text) return <div key={key} className="msg-brief" data-prompt={key} data-enter={enter || undefined}>{brief.node}</div>;
               // Another teammate's message is that teammate talking, so it stands on the agents' side

@@ -3,6 +3,7 @@ import { render, screen, fireEvent, cleanup, within, act } from "@testing-librar
 import { DrawnToolSteps, ToolCard, ToolCwd, ToolGroup, RESULT_CLAMP } from "./ToolCard";
 import { editStat, failureReason, mcpParts, statedExit, toolIcon, toolVerb } from "./tool-summary";
 import * as summaryModule from "./tool-summary";
+import * as groupModule from "./tool-group";
 import { GROUP_MIN, formatCallDuration, formatDuration, formatToolRun, groupTranscript, summarizeToolRun, withEnter, type ToolBlock, type ToolNode } from "./tool-group";
 import { stampLabel, stampTitle } from "./timestamps";
 import { Transcript } from "./Transcript";
@@ -398,6 +399,39 @@ describe("ToolGroup", () => {
     expect(row.querySelector(".tool-time")).toHaveTextContent("<1s"); // all three stamps are 0 — settled, sub-second
     expect(row).toHaveAttribute("title", "3 tools · 1 file · 2 commands");
     expect(cards()).toHaveLength(0);
+  });
+
+  it("draws a settled run again only when one of its steps changes, not on every event in the log", () => {
+    const drawn = vi.spyOn(groupModule, "summarizeToolRun");
+    const group = (blocks: ToolBlock[]) => <ToolGroup steps={steps(blocks)} sessionStatus="running" />;
+    const { rerender } = render(group(run));
+    drawn.mockClear();
+    // The transcript rebuilds the list on every event; the calls in it are the same ones.
+    rerender(group([...run]));
+    expect(drawn).not.toHaveBeenCalled();
+    rerender(group([...run, tool("t4", "Bash", { command: "delta-cmd" })]));
+    expect(drawn).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "4 tool calls" })).toBeTruthy();
+    drawn.mockRestore();
+  });
+
+  it("draws the same run again when the session's status or the turn's end changes", () => {
+    const drawn = vi.spyOn(groupModule, "summarizeToolRun");
+    const same = steps(run);
+    const { rerender } = render(<ToolGroup steps={same} sessionStatus="running" />);
+    drawn.mockClear();
+    rerender(<ToolGroup steps={same} sessionStatus="idle" />);
+    expect(drawn).toHaveBeenCalled();
+    drawn.mockClear();
+    rerender(<ToolGroup steps={same} sessionStatus="idle" endsTurn />);
+    expect(drawn).toHaveBeenCalled();
+    drawn.mockRestore();
+  });
+
+  it("tells a run apart by the calls nested under its steps", () => {
+    const [parent] = steps(run);
+    const child = steps([tool("t9", "Bash", { command: "inner" })]);
+    expect(groupModule.sameSteps([parent!], [{ ...parent!, nested: child }])).toBe(false);
   });
 
   it("the collapsed row live-ticks off the run's first stamp while working, then freezes on first→last when settled", () => {
