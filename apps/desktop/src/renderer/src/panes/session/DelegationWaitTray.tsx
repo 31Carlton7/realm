@@ -9,7 +9,7 @@ import { useApp } from "../../state/store";
 import { StateMark } from "../agents-tab/StateMark";
 import { isLive, OUTCOME_STATE, reportSummary, STATE_LABEL, type SubagentState } from "../agents-tab/subagent-state";
 import { delegationGroupSize } from "./DelegationGroupCard";
-import { memberTakeaway, withoutLabel } from "./delegation-takeaway";
+import { shownTakeaway } from "./delegation-takeaway";
 import type { SessionSubagent } from "./session-subagents";
 import { formatDuration } from "./tool-group";
 import { useElapsed } from "./use-elapsed";
@@ -98,7 +98,7 @@ function AgentRow({ leadId, member, child, name, now, onOpen }: {
   const said = useLastSaid(doing);
   const summary = member.summary ? reportSummary(member.summary) : "";
   const label = state === "working" || state === "queued" ? null : member.outcome === "gone" ? "Unavailable" : STATE_LABEL[state];
-  const takeaway = member.takeaway || member.summary ? withoutLabel(memberTakeaway(member), label) : "";
+  const takeaway = member.takeaway || member.summary ? shownTakeaway(member, label) : "";
   const step: PlainStep | null =
     state === "waiting" ? (doing?.icon === "lock" ? { text: doing.text } : plainStep(null, doing, said))
     : state === "done" ? (takeaway ? { text: takeaway } : null)

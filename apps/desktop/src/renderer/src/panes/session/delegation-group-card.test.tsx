@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render as mount, screen, waitFor, within } from "@testing-library/react";
 import type { DelegationGroup } from "@realm/contracts";
 import type { ReactNode } from "react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 import { DelegationGroupCard } from "./DelegationGroupCard";
-import { memberTakeaway, withoutLabel } from "./delegation-takeaway";
+import { memberTakeaway, shownTakeaway, withoutLabel } from "./delegation-takeaway";
 
 afterEach(cleanup);
 
@@ -62,7 +64,8 @@ it("says Failed and Stopped in words beside their marks, offers Retry only on a 
   expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
   fireEvent.click(within(rows[1]!).getByRole("button", { name: "Retry" }));
   expect(retry).toHaveBeenCalledWith("Startup time profile");
-  expect(within(rows[3]!).queryByRole("button", { name: "Open on the right" })).toBeNull();
+  expect(within(rows[3]!).queryByRole("button", { name: /^Open Gone agent/ })).toBeNull();
+  expect(within(rows[2]!).getByRole("button", { name: "Open Theme contrast check on the right" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Retry delivery" })).toBeVisible();
 });
 
@@ -70,7 +73,7 @@ it("keeps every hover action in the tab order, so the keyboard reaches what the 
   // THE MUTANT: the actions rendered only while hovered, out of the keyboard's reach.
   render(<DelegationGroupCard group={one} onOpen={() => {}} onReply={() => {}} loadReport={async () => null} />);
   const row = screen.getByRole("listitem");
-  for (const name of ["Reply to this agent", "Copy report", "Read", "Open on the right"]) {
+  for (const name of ["Reply to this agent", "Copy report", "Read", "Open Long chat scroll research on the right"]) {
     const button = within(row).getByRole("button", { name });
     expect(button.tabIndex).toBe(0);
   }
@@ -130,4 +133,26 @@ it("redraws when a member's takeaway, files or time change on a new group", () =
   expect(screen.getByText("Caching the heights fixes it.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Open fix.md" })).toBeVisible();
   expect(screen.getByText("1m 0s")).toBeVisible();
+});
+
+it("opens an older report's lowercase takeaway on a capital, and leaves a file name as written", () => {
+  // THE MUTANT: the capital dropped, so "it ships today." starts the row in lowercase.
+  expect(shownTakeaway({ ...one.members[0]!, takeaway: "it ships today." }, null)).toBe("It ships today.");
+  expect(shownTakeaway({ ...one.members[0]!, takeaway: "config.ts holds the flag." }, null)).toBe("config.ts holds the flag.");
+});
+
+it("clips the line under the hover actions, measured as the pointer arrives, and drops file names at side-panel width", () => {
+  // THE MUTANTS: the row never told how wide its actions are, so the line's clip covers nothing; the
+  // narrow rules gone, so a chip's name runs under Reply and Copy at 420px.
+  render(<DelegationGroupCard group={one} onOpen={() => {}} onReply={() => {}} loadReport={async () => null} />);
+  const row = screen.getByRole("listitem");
+  const acts = row.querySelector<HTMLElement>(".delegation-group-acts")!;
+  Object.defineProperty(acts, "offsetWidth", { configurable: true, value: 170 });
+  fireEvent.pointerEnter(row);
+  expect(row.style.getPropertyValue("--acts-w")).toBe("170px");
+  const css = readFileSync(join(__dirname, "../../styles/session.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  expect(css).toMatch(/\.delegation-group-member:is\(:hover, :focus-within\) > \.delegation-group-line \{\s*mask-image: linear-gradient\(to left, transparent calc\(var\(--acts-w/);
+  const narrow = /@container delegation-group \(max-width: 420px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+  expect(narrow).toMatch(/\.delegation-group-out:not\(\[data-pr\]\) \.delegation-group-out-name \{ display: none; \}/);
+  expect(narrow).toMatch(/\.delegation-group-name \{ flex-shrink: 0; max-width: 62%; \}/);
 });

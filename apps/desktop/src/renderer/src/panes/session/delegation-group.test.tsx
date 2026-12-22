@@ -178,9 +178,29 @@ it("shows completed reports with their outcome words on replay and opens a repor
   expect(within(tray).getByText("Examples are up to date.")).toBeVisible();
   expect(within(tray).getByText("One missing check.", { exact: false })).not.toHaveTextContent("The rest passed");
   const focused = store.getState().focusedLeafId;
-  fireEvent.click(within(tray).getAllByRole("button", { name: "Open on the right" })[0]!);
+  fireEvent.click(within(tray).getByRole("button", { name: "Open Check the tests on the right" }));
   await waitFor(() => expect(store.getState().agentsShown[lead.id]).toBe(child.id));
   expect(store.getState().focusedLeafId).toBe(focused);
+});
+
+it("adds Retry's line under the lead's typed draft rather than replacing it", async () => {
+  // THE MUTANT: Retry setting the draft to its own line alone, so what the person had typed is lost.
+  const { store } = await mount({ events: [prompt("Review the change"), finish] });
+  act(() => store.getState().setDraft(lead.id, "Also check the docs.  "));
+  fireEvent.click(within(screen.getByRole("region", { name: "Sub-agent reports" })).getByRole("button", { name: "Retry" }));
+  expect(store.getState().drafts[lead.id]).toBe('Also check the docs.\n\nStart "Check the tests" again: it failed before it reported.');
+});
+
+it("shows a server takeaway's markup as plain text on the card and in the tray, opening on a capital", async () => {
+  // THE MUTANT: memberTakeaway returning the server's takeaway raw, so backticks and asterisks show.
+  const marked: DelegationGroup = { ...waiting, members: [waiting.members[0]!, { sessionId: "docs", title: "Review the docs", outcome: "done",
+    summary: "Long report.", takeaway: "renamed the flag in `config.ts`, **all** tests pass." }] };
+  await mount({ groups: [marked], events: [prompt("Review the change"), sessionEvent("delegation_completed", { ...marked, status: "ready", completedAt: 1 })] });
+  const card = screen.getByRole("region", { name: "Sub-agent reports" });
+  expect(card.querySelector('[data-state="done"] .delegation-group-takeaway')?.textContent).toBe("Renamed the flag in config.ts, all tests pass.");
+  const stack = await screen.findByRole("region", { name: "Sub-agents" });
+  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  expect(stack.querySelector('[data-agent-id="docs"] .stack-agent-step')?.textContent).toBe("Done · Renamed the flag in config.ts, all tests pass.");
 });
 
 it("groups consecutive successful launches while keeping their tool rows and deferred wait reachable", async () => {

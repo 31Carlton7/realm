@@ -5,7 +5,7 @@ import { FileMark } from "../../components/file-icon";
 import { useCardStates } from "../../components/file-card/use-file-card";
 import { usePrLive } from "../code-review/pr-live";
 import { OUTCOME_STATE, STATE_LABEL } from "../agents-tab/subagent-state";
-import { memberTakeaway, memberVerdict, withoutLabel } from "./delegation-takeaway";
+import { memberVerdict, shownTakeaway } from "./delegation-takeaway";
 import { Markdown } from "./Markdown";
 import { formatDuration } from "./tool-group";
 
@@ -36,7 +36,7 @@ function kb(size: number | undefined): string | null {
 function Outputs({ member, small, onFile }: { member: Member; small: boolean; onFile?: GroupCardActions["onFile"] }) {
   const files = member.files ?? [];
   const { size } = useCardStates(small ? [] : files, false);
-  const { live } = usePrLive(member.pr ?? null, `delegation:${member.sessionId}`);
+  const { live } = usePrLive(small ? null : member.pr ?? null, `delegation:${member.sessionId}`);
   if (!files.length && !member.pr) return null;
   return (
     <span className="delegation-group-outs">
@@ -65,11 +65,16 @@ function MemberRow({ groupId, member, many, actions }: { groupId: string; member
   const failed = !gone && (state === "failed" || state === "timeout");
   const verdict = memberVerdict(member);
   const label = gone ? "Unavailable" : state === "done" ? verdict : STATE_LABEL[state];
-  const takeaway = withoutLabel(memberTakeaway(member), label);
+  const takeaway = shownTakeaway(member, label);
   const [report, setReport] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const scrollAt = useRef<{ el: HTMLElement; top: number } | null>(null);
   const row = useRef<HTMLDivElement>(null);
+  // The actions are laid over the line, so the line is clipped under however wide they are.
+  const fitActions = () => {
+    const acts = row.current?.querySelector<HTMLElement>(":scope > .delegation-group-acts");
+    if (acts) row.current!.style.setProperty("--acts-w", `${acts.offsetWidth}px`);
+  };
   const canRead = state === "done" && !!actions.loadReport;
   // A report the server cannot hand back (the agent was deleted, the connection dropped) still opens as the stored summary.
   const fullReport = async () => report ?? (await actions.loadReport?.(groupId, member.sessionId).catch(() => null))?.text ?? member.summary ?? "";
@@ -92,9 +97,10 @@ function MemberRow({ groupId, member, many, actions }: { groupId: string; member
   );
   const reply = actions.onReply && !gone ? quiet("Reply to this agent", "undo", () => actions.onReply!(member.sessionId)) : null;
   const copyButton = canRead ? quiet("Copy report", "copy", () => void copy()) : null;
-  const openButton = actions.onOpen && !gone ? quiet("Open on the right", "panelRight", () => actions.onOpen!(member.sessionId)) : null;
+  const openButton = actions.onOpen && !gone ? quiet(`Open ${member.title} on the right`, "panelRight", () => actions.onOpen!(member.sessionId)) : null;
   return (
-    <div role="listitem" ref={row} className="delegation-group-member" data-state={state} data-open={open || undefined}>
+    <div role="listitem" ref={row} className="delegation-group-member" data-state={state} data-open={open || undefined}
+      onPointerEnter={fitActions} onFocus={fitActions}>
       <div className="delegation-group-line">
         <span className="delegation-group-mark" data-state={state}><Icon name={MARK[state] ?? "checkCircle"} size={16} /></span>
         <span className="delegation-group-name" data-tip="clipped"><span data-tip-text>{member.title}</span></span>

@@ -2060,6 +2060,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   border-radius: var(--sq-lg);
   corner-shape: superellipse(var(--sq-k));
   background: var(--fill-1);
+  container: delegation-group / inline-size;
 }
 .delegation-group-head,
 .delegation-group-line,
@@ -2134,6 +2135,8 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   text-wrap: pretty;
 }
 .delegation-group[data-many] .delegation-group-takeaway { -webkit-line-clamp: 1; color: var(--ink-2); margin-top: 2px; }
+/* A failure's reason keeps its second line among many, so it is read on the card rather than behind Open. */
+.delegation-group[data-many] .delegation-group-member:is([data-state="failed"], [data-state="timeout"]) .delegation-group-takeaway { -webkit-line-clamp: 2; }
 .delegation-group-state { font-style: normal; font-weight: var(--t-weight-regular); color: var(--ink-2); }
 .delegation-group-state:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); }
 .delegation-group-state[data-state="warning"] { color: var(--orange); }
@@ -2175,6 +2178,12 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 .delegation-group-member:is(:hover, :focus-within) > .delegation-group-acts { opacity: 1; pointer-events: auto; }
 .delegation-group-member:is(:hover, :focus-within) > .delegation-group-line > [data-elapsed] { visibility: hidden; }
+/* The actions have no ground of their own, since the row's is see-through, so the line fades out under
+ * them instead: clear under the buttons (--acts-w, set on the row as the pointer or focus arrives; the
+ * line ends 4px short of the actions' edge) and back to full over the 16px before them. Nothing moves. */
+.delegation-group-member:is(:hover, :focus-within) > .delegation-group-line {
+  mask-image: linear-gradient(to left, transparent calc(var(--acts-w, 0px) - var(--sp-3)), #000 calc(var(--acts-w, 0px) + var(--sp-1)));
+}
 .delegation-group-icon,
 .delegation-group-act {
   display: inline-flex;
@@ -2208,6 +2217,13 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   color: var(--ink);
 }
 .delegation-group-bar { display: flex; gap: 4px; margin: 10px 0 2px 26px; }
+/* 67-B narrow: at side-panel width a file chip keeps its mark and drops its name, which stays its
+ * tooltip, and the agent's name keeps its room. */
+@container delegation-group (max-width: 420px) {
+  .delegation-group-line .delegation-group-out:not([data-pr]) { padding: 0 5px; }
+  .delegation-group-line .delegation-group-out:not([data-pr]) .delegation-group-out-name { display: none; }
+  .delegation-group-line .delegation-group-name { flex-shrink: 0; max-width: 62%; }
+}
 .delegation-group-retry {
   justify-content: space-between;
   height: 40px;
