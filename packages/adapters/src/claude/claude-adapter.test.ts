@@ -2019,8 +2019,20 @@ describe("@-mention resolution on the Claude wire (W4)", () => {
     const { handle, first } = captureFirstMessage();
     // name ≠ id on purpose: the plugin registers the skill under its FRONTMATTER name (proven live in
     // scripts/live-mention-check.ts), so a prepend built from the directory id would invoke nothing.
-    await handle.send({ text: "use mac to list reminders", attachments: [], skill: { id: "mac", name: "mac-skill", path: "/lib/skills/mac/SKILL.md" } });
+    await handle.send({ text: "use mac to list reminders", attachments: [], skills: [{ id: "mac", name: "mac-skill", path: "/lib/skills/mac/SKILL.md" }] });
     expect(textOf(await first)).toBe("/realm:mac-skill use mac to list reminders");
+    await handle.dispose();
+  });
+
+  it("dispatches the first of several skills and names the rest after the text, so none is dropped", async () => {
+    const { handle, first } = captureFirstMessage();
+    // A second `/realm:` mid-text would be literal characters, so the others are named for the Skill tool.
+    await handle.send({ text: "make this nicer", attachments: [], skills: [
+      { id: "design-review", name: "design-review", path: "/lib/skills/design-review/SKILL.md" },
+      { id: "polish", name: "polish", path: "/lib/skills/polish/SKILL.md" },
+      { id: "deslop", name: "deslop-code", path: "/lib/skills/deslop/SKILL.md" },
+    ] });
+    expect(textOf(await first)).toBe("/realm:design-review make this nicer\n\nAlso use the skills realm:polish, realm:deslop-code.");
     await handle.dispose();
   });
 
