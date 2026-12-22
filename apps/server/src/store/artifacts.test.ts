@@ -220,6 +220,9 @@ describe("ArtifactsStore", () => {
     const files = artifacts.list({ perFile: true });
     expect(files.map((a) => [a.name, a.ts])).toEqual([["report.md", 400], ["plan.md", 200]]);
     expect(artifacts.count(null, null, { perFile: true })).toBe(2);
+    // A page's total is out of what its search matches, not the whole scope.
+    expect(artifacts.count(null, null, { perFile: true, query: "plan" })).toBe(1);
+    expect(artifacts.count(null, null, { perFile: true, type: "document", query: "rep" })).toBe(1);
     /* The keyset runs over the collapsed list. THE mutant: the cursor inside the inner query, where
        it cuts the report's newest row off and its row at 300 comes back as the newest — the same
        file on the second page as on the first. */

@@ -292,12 +292,13 @@ export class ArtifactsStore {
       ORDER BY ts ${direction}, id ${direction} LIMIT ?`).all(...argsOf(sources), ...page, q.limit);
   }
 
-  /** How many rows the Library holds in a scope, for the page's own "nothing here yet" versus "nothing
-   *  matches" distinction — the same distinction the schedules page draws. Counted the way the list
-   *  is read: files, not events, when the list is one row per file. */
-  count(spaceId: string | null, profileId: string | null = null, { sessionId = null, perFile = false }: { sessionId?: string | null; perFile?: boolean } = {}): number {
+  /** How many rows the Library holds in a scope, narrowed by type and name as `list` is: the total a
+   *  page of it is out of. Counted the way the list is read: files, not events, when the list is one
+   *  row per file. */
+  count(spaceId: string | null, profileId: string | null = null, { sessionId = null, perFile = false, type = null, query = "" }: { sessionId?: string | null; perFile?: boolean; type?: ArtifactType | null; query?: string } = {}): number {
     const sources = sourcesFor({ spaceId, profileId, sessionId, kind: null });
     if (sources.length === 0) return 0;
+    for (const src of sources) narrow(src, { type, query });
     const r = this.db.prepare(`SELECT COUNT(${perFile ? "DISTINCT path" : "*"}) AS n FROM (${sources.map(sqlOf).join(" UNION ALL ")})`)
       .get(...argsOf(sources)) as { n: number };
     return r.n;

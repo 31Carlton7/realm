@@ -19,6 +19,7 @@ import { exited } from "../../components/popover-exit.test-fakes";
 import { MediaViewer } from "../../components/viewer/MediaViewer";
 import { resetCardPreviews } from "./card-preview";
 import { forgetHomeBrowses, recallHomeBrowse } from "./view-memory";
+import { forgetHomeSections } from "./DocumentsHome";
 import { cascaded } from "../../test-utils/cascade";
 
 /**
@@ -75,6 +76,8 @@ const namesIn = async (section: string) => {
   const region = await screen.findByRole("region", { name: section });
   return [...region.querySelectorAll(".nm")].map((n) => n.textContent);
 };
+/** Pick a side of the home's switch. */
+const showSide = async (side: "This session" | "Library") => { fireEvent.click(await screen.findByRole("radio", { name: new RegExp(`^${side}`) })); };
 const rowFor = (name: string) => [...document.querySelectorAll<HTMLButtonElement>(".library-open")].find((b) => b.closest("[data-entry]")?.querySelector(".nm")?.textContent === name)!;
 
 /* The code editor and the PDF reader are split out of the pane's chunk, and their first import is a
@@ -82,7 +85,7 @@ const rowFor = (name: string) => [...document.querySelectorAll<HTMLButtonElement
    and not the import (#622). The PDF test ends at its tab, with the reader still importing: left cold,
    pdf.js evaluates in the next test and holds the thread past its one-second wait. */
 beforeAll(() => Promise.all([import("./CodeEditor"), import("./PdfView")]), 60_000);
-beforeEach(() => { vi.useRealTimers(); });
+beforeEach(() => { vi.useRealTimers(); forgetHomeSections(); });
 afterEach(() => cleanup());
 
 describe("the documents home", () => {
@@ -155,14 +158,16 @@ describe("the documents home", () => {
       // The same file as the session's own plan, written by another session as an absolute path.
       art("a5", "other", `${ROOT}/notes/plan.md`, 40),
     ] });
-    // THE MUTANTS: the session filter dropped (the Library's old.md listed as this session's), the
-    // per-file collapse dropped (plan.md twice), or the cross-section dedupe dropped (plan.md again
-    // under Library because another session also wrote it).
+    // THE MUTANTS: the session filter dropped (the Library's old.md listed as this session's), or the
+    // per-file collapse dropped (plan.md twice).
     expect(await namesIn("This session")).toEqual(["plan.md", "brief.pdf"]);
-    expect(await namesIn("Library")).toEqual(["old.md"]);
     const session = screen.getByRole("region", { name: "This session" });
     expect([...session.querySelectorAll(".meta")].map((d) => d.textContent)).toEqual(["Markdown · from Pricing page", "PDF · from Pricing page"]);
-    expect(within(screen.getByRole("region", { name: "Library" })).getByText("from Onboarding copy")).toBeTruthy();
+    // One list at a time: the Library is the other side of the switch, and lists every file it holds.
+    expect(screen.queryByRole("region", { name: "Library" })).toBeNull();
+    await showSide("Library");
+    expect(await namesIn("Library")).toEqual(["plan.md", "brief.pdf", "old.md", "plan.md"]);
+    expect(within(screen.getByRole("region", { name: "Library" })).getAllByText("from Onboarding copy")).toHaveLength(2);
   });
 
   it("lists a file the person added under the Library, as Added — and one added from the page over it, at once", async () => {
@@ -194,9 +199,11 @@ describe("the documents home", () => {
 
   it("says, in a brand-new session, that the agent's files will appear here — and still lists the Library", async () => {
     await mount({ artifacts: [art("a4", "other", `${ROOT}/old.md`, 50)] });
+    // A session with no files yet opens on the Library.
+    expect(await namesIn("Library")).toEqual(["old.md"]);
+    await showSide("This session");
     const session = await screen.findByRole("region", { name: "This session" });
     expect(session.textContent).toContain("Files the agent writes or edits in this session, and files you attach to a message, appear here.");
-    expect(await namesIn("Library")).toEqual(["old.md"]);
   });
 
   it("opens a file inside the checkout as a tab of the pane", async () => {
@@ -326,7 +333,8 @@ describe("the documents home", () => {
       ext: "pdf", ts: 90, sessionTitle: null, agentKind: null };
     const memo: LibraryEntry = { ...scan, id: "f2", path: "/realm-home/library/p1/memo.md", name: "memo.md", ext: "md", ts: 80 };
     const { api, store } = await mount({ artifacts: [art("a1", "lead", "notes/plan.md", 100), scan, memo], addedProfiles: { f1: "p1", f2: "p1" } });
-    expect(await namesIn("Library")).toEqual(["scan.pdf", "memo.md"]);
+    await showSide("Library");
+    expect(await namesIn("Library")).toEqual(["plan.md", "scan.pdf", "memo.md"]);
     const labels = (menu: HTMLElement) => within(menu).getAllByRole("menuitem").map((b) => b.querySelector(".menu-label")!.textContent);
     fireEvent.contextMenu(rowFor("plan.md"));
     expect(labels(await screen.findByRole("menu", { name: "plan.md" }))).toEqual(["Open", "Reveal in Finder", "Copy path"]);
@@ -337,13 +345,13 @@ describe("the documents home", () => {
     await waitFor(() => expect(store.getState().pendingAttachments.lead?.map((a) => a.path)).toEqual(["/realm-home/library/p1/scan.pdf"]));
     fireEvent.contextMenu(rowFor("scan.pdf"));
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Remove from Library/ }));
-    await waitFor(async () => expect(await namesIn("Library")).toEqual(["memo.md"]));
+    await waitFor(async () => expect(await namesIn("Library")).toEqual(["plan.md", "memo.md"]));
     expect(api.calls).toContain("removeLibraryFiles:p1:/realm-home/library/p1/scan.pdf");
     expect(store.getState().pendingAttachments.lead).toEqual([]);
     // Delete on the row in focus does the same, and the keyboard moves on rather than falling to the page.
     rowFor("memo.md").focus();
     fireEvent.keyDown(rowFor("memo.md"), { key: "Backspace" });
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Library" })?.querySelector(".nm")).toBeFalsy());
+    await waitFor(async () => expect(await namesIn("Library")).toEqual(["plan.md"]));
     await waitFor(() => expect(document.activeElement).toBe(rowFor("plan.md")));
     // …onto the session's own file, which Delete leaves alone.
     fireEvent.keyDown(rowFor("plan.md"), { key: "Backspace" });
@@ -358,7 +366,8 @@ describe("the documents home", () => {
     const scan: LibraryEntry = { id: "f1", sessionId: null, spaceId: null, kind: "added", path: "/realm-home/library/p1/scan.pdf", name: "scan.pdf",
       ext: "pdf", ts: 90, sessionTitle: null, agentKind: null };
     await mount({ artifacts: [art("a1", "lead", "notes/plan.md", 100), scan], addedProfiles: { f1: "p1" } });
-    expect(await namesIn("Library")).toEqual(["scan.pdf"]);
+    await showSide("Library");
+    expect(await namesIn("Library")).toEqual(["plan.md", "scan.pdf"]);
     const labels = (menu: HTMLElement) => within(menu).getAllByRole("menuitem").map((b) => b.querySelector(".menu-label")!.textContent);
     fireEvent.contextMenu(rowFor("plan.md"));
     expect(labels(await screen.findByRole("menu", { name: "plan.md" }))).toEqual(["Open", "Reveal in Finder", "Download as PDF…", "Copy path"]);
@@ -394,12 +403,15 @@ describe("the documents home", () => {
     await screen.findByRole("region", { name: "This session" });
     const field = screen.getByRole("searchbox", { name: "Search files" });
     fireEvent.change(field, { target: { value: "plan" } });
-    // The checkout's own names, under the folder's name — minus the file this session already lists.
-    expect(await namesIn("In yooo")).toEqual(["planning.md"]);
+    // The side not shown says what it found, and one click shows it.
+    fireEvent.click(await screen.findByRole("button", { name: "2 in Library" }));
     expect(api.calls).toContain("libraryArtifacts:all:any:any:plan");
     expect(api.calls).toContain(`projectFiles:${ROOT}:plan`);
-    // A list with nothing that matches is not drawn at all while searching.
-    expect(screen.queryByRole("region", { name: "Library" })).toBeNull();
+    // The checkout's own names, under the folder's name, minus the file the Library already lists.
+    expect(await namesIn("In yooo")).toEqual(["planning.md"]);
+    expect(await namesIn("Library")).toEqual(["plan.md"]);
+    await showSide("This session");
+    await screen.findByRole("region", { name: "This session" });
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(api.calls).toContain("readDocument:docs1:notes/plan.md"));
   });
@@ -665,6 +677,8 @@ describe("the documents home's folders, opened in place", () => {
     // THE MUTANTS: a folder handed to the Finder, as it was; Back or Forward walking nowhere; the
     // crumb's Library leaving the folder on screen.
     await mount({ artifacts: [art("a1", "lead", "plan.md", 100)], entries: CHECKOUT, files: { "reports/q3.md": "# Q3" } });
+    // The space's folders are listed on the Library side of the switch.
+    await showSide("Library");
     const back = await screen.findByRole("button", { name: "Back" });
     const forward = screen.getByRole("button", { name: "Forward" });
     expect(back).toBeDisabled();
@@ -686,13 +700,15 @@ describe("the documents home's folders, opened in place", () => {
     expect(forward).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Library" }));
-    expect(await namesIn("This session")).toEqual(["plan.md"]);
+    expect(await namesIn("Library")).toEqual(["plan.md"]);
     expect(crumb()).toEqual(["Library"]);
   });
 
   it("opens a file from a folder as a tab of the pane", async () => {
     // THE MUTANT: the folder's rows drawn with no way to open them.
     const { api } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], files: { "reports/q3.md": "# Q3" } });
+    // The space's folders are listed on the Library side of the switch.
+    await showSide("Library");
     fireEvent.click(await screen.findByRole("button", { name: "reports" }));
     await namesIn("Files");
     fireEvent.click(rowFor("q3.md"));
@@ -702,6 +718,8 @@ describe("the documents home's folders, opened in place", () => {
   it("makes a new folder inside the folder on screen", async () => {
     // THE MUTANT: the folder made at the top of the checkout, whatever folder is open.
     const { api } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    // The space's folders are listed on the Library side of the switch.
+    await showSide("Library");
     fireEvent.click(await screen.findByRole("button", { name: "reports" }));
     await namesIn("Files");
     fireEvent.click(screen.getByRole("button", { name: "New folder" }));
@@ -723,6 +741,8 @@ describe("the documents home's folders, opened in place", () => {
     // THE MUTANT: a folder folded to the home's eight rows, which left nothing in it to scroll.
     const many = Array.from({ length: 20 }, (_, i) => file(`reports/r${String(i).padStart(2, "0")}.md`));
     await mount({ entries: { "": [dir("reports")], reports: many }, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    // The space's folders are listed on the Library side of the switch.
+    await showSide("Library");
     fireEvent.click(await screen.findByRole("button", { name: "reports" }));
     expect(await namesIn("Files")).toHaveLength(20);
     expect(screen.queryByRole("button", { name: "Show all 20" })).toBeNull();
@@ -730,6 +750,8 @@ describe("the documents home's folders, opened in place", () => {
 
   it("says a folder is empty rather than showing nothing", async () => {
     await mount({ entries: { "": [dir("empty")] }, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    // The space's folders are listed on the Library side of the switch.
+    await showSide("Library");
     fireEvent.click(await screen.findByRole("button", { name: "empty" }));
     expect(await screen.findByText("This folder is empty.")).toBeTruthy();
   });
@@ -799,5 +821,52 @@ describe("the documents home's asks of the server (#1214)", () => {
     }
     await act(() => new Promise((r) => setTimeout(r, 2500)));
     expect(browses(api.calls)).toBe(settled + 2);
+  });
+});
+
+describe("the documents home's switch between this session and the Library", () => {
+  const switchCounts = () => screen.getAllByRole("radio").map((r) => r.closest("label")!.textContent);
+
+  it("opens on this session when it has files, and keeps the side last picked in this pane", async () => {
+    // THE MUTANTS: always opening on one side, or forgetting the pick when the pane is drawn again.
+    await mount({ artifacts: [art("a1", "lead", "plan.md", 100), art("a4", "other", `${ROOT}/old.md`, 50)] });
+    expect(await namesIn("This session")).toEqual(["plan.md"]);
+    expect(screen.getByRole("radio", { name: /^This session/ })).toBeChecked();
+    await showSide("Library");
+    expect(await namesIn("Library")).toEqual(["plan.md", "old.md"]);
+    cleanup();
+    await mount({ artifacts: [art("a1", "lead", "plan.md", 100), art("a4", "other", `${ROOT}/old.md`, 50)] });
+    expect(await namesIn("Library")).toEqual(["plan.md", "old.md"]);
+    expect(screen.queryByRole("region", { name: "This session" })).toBeNull();
+  });
+
+  it("counts every file the index holds, not the page it loaded, and ends a short list in Show all", async () => {
+    // THE MUTANT: a count of the rows loaded, which stops at the page size of 60.
+    const artifacts = Array.from({ length: 75 }, (_, i) => art(`b${i}`, "other", `${ROOT}/f${i}.md`, 1000 - i));
+    await mount({ artifacts });
+    await namesIn("Library");
+    expect(switchCounts()).toEqual(["This session0", "Library75"]);
+    // Folded to its first rows, the list ends in the index's total; the rest are on the Library page.
+    expect(screen.getByRole("button", { name: "Show all 75" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Library" }).querySelectorAll(".nm")).toHaveLength(8);
+  });
+
+  it("says how many a search found on the side not shown, and switches to it", async () => {
+    // THE MUTANT: a search that only covers the side on screen, and a bare "No file matches".
+    await mount({ artifacts: [art("a1", "lead", "plan.md", 100), art("a4", "other", `${ROOT}/budget.md`, 50), art("a5", "other", `${ROOT}/budget-2.md`, 40)] });
+    await namesIn("This session");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search files" }), { target: { value: "budget" } });
+    expect(await screen.findByText("No file matches “budget”.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "2 in Library" }));
+    expect(await namesIn("Library")).toEqual(["budget.md", "budget-2.md"]);
+    expect(switchCounts()).toEqual(["This session0", "Library2"]);
+  });
+
+  it("draws no switch in a pane with no session: just the Library under its head", async () => {
+    // THE MUTANT: the switch drawn with a session side that has nothing to list.
+    await mount({ owned: false, artifacts: [art("a4", "other", `${ROOT}/old.md`, 50)] });
+    expect(await namesIn("Library")).toEqual(["old.md"]);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByRole("region", { name: "Library" }).querySelector(".lib-h")?.textContent).toContain("Library1");
   });
 });
