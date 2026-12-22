@@ -463,6 +463,18 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     await waitFor(() => expect(wrapper()).toBeNull());
   });
 
+  it("folds from the height it stands at as it starts to leave", () => {
+    // THE MUTANT: the fold given no height to start from, so the row snaps shut instead of folding.
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.matches(".pending-request") ? 305 : 0;
+    });
+    try {
+      mount();
+      fireEvent.click(option("Allow"));
+      expect(wrapper()!.style.getPropertyValue("--leave-h")).toBe("305px");
+    } finally { height.mockRestore(); }
+  });
+
   it("leaves the same way when it is answered elsewhere, without a held option", async () => {
     // THE MUTANT: only a card answered here leaves; one answered in the corner or the CLI is cut.
     const { decided, settle } = mount();
