@@ -9,7 +9,8 @@
  * folder row in the Library's index. It checks that a folder on the Documents home is one line with
  * no tile in rows and in cards, at the field rung, two to a row in cards and never the 56-tall card;
  * that the Library page's folder row wears the same mark with no fill; and that the chevron shows
- * under the pointer with nothing moving. Then it shoots rows and cards (the second folder hovered),
+ * under the pointer with nothing moving, and that the column labels sit on the first head over files,
+ * never on the Folders head. Then it shoots rows and cards (the second folder hovered),
  * wide and at the side panel's 420px, and the Library page's list, in One light and Rosé Pine dark.
  *
  * Run with LIVE_TAG=before on a build of main: only the shots are taken and nothing is checked.
@@ -199,6 +200,49 @@ try {
   await ev(`(() => { ${HOME}.querySelector('.docs-home-scroll')?.scrollTo(0, 0); return true; })()`);
   await hover(1);
   await capture("rows", HOME, ["wide", "420"]);
+  await hover(-1);
+
+  // 1b. The column labels name the files' columns, so they sit on the first head over files and never
+  // on the Folders head, whose counts would read as Modified values under them. Checked at the top of
+  // the Library side, in a folder holding a folder (Research, given Drafts here, after the rows above
+  // counted it), and in one holding none (Notes), wide and at 420px.
+  fs.mkdirSync(path.join(root, "Research", "Drafts"), { recursive: true });
+  fs.writeFileSync(path.join(root, "Research", "Drafts", "draft 01.md"), "# Draft 1\n");
+  const heads = () => ev(`[...(${HOME}?.querySelectorAll('section') ?? [])].filter((s) => s.querySelector(':scope > .lib-h'))
+    .map((s) => ({ section: s.getAttribute('aria-label'), cols: s.querySelector(':scope > .lib-h').classList.contains('cols'),
+      labels: [...s.querySelectorAll(':scope > .lib-h > .c')].map((c) => c.textContent) }))`);
+  const into = async (name) => {
+    await ev(`(() => { ${HOME}.querySelector('section[aria-label=Folders] .library-open[aria-label=${JSON.stringify(name)}]').click(); return true; })()`);
+    await until(() => ev(`!!${HOME}?.querySelector('section[aria-label=Files]')`), 15_000, `the files of ${name}`);
+    await sleep(500);
+  };
+  const up = async () => {
+    await ev(`(() => { [...${HOME}.querySelectorAll('.lib-crumb button')].find((b) => b.textContent === "Library").click(); return true; })()`);
+    await until(() => ev(`${FOLDER_ROWS}.length === ${FOLDERS.length}`), 15_000, "the top of the Library side");
+  };
+  const labelled = (hs, folders) => {
+    const first = hs.find((h) => h.section !== "Folders");
+    return hs.every((h) => h.section !== "Folders" || !h.cols) && (!first || (first.cols && first.labels.join() === "Made by,Modified"))
+      && hs.filter((h) => h.cols).length <= 1 && hs.some((h) => h.section === "Folders") === folders;
+  };
+  for (const width of ["wide", "420"]) {
+    await ev(`(() => { const h = ${HOME}; h.style.maxWidth = ${JSON.stringify(width === "420" ? "420px" : "")}; return true; })()`);
+    await sleep(400);
+    const top = await heads();
+    if (!BEFORE) row(`rows ${width}: on the Library side the Folders head has no column labels, and the first head over files has them`, labelled(top, true), top);
+    else console.log(`HEADS before top ${width}`, JSON.stringify(top));
+    await into("Research");
+    const withFolders = await heads();
+    if (!BEFORE) row(`rows ${width}: in a folder holding a folder, the labels sit on Files and not on Folders`, labelled(withFolders, true) && withFolders.find((h) => h.section === "Files")?.cols === true, withFolders);
+    else console.log(`HEADS before Research ${width}`, JSON.stringify(withFolders));
+    await up();
+    await into("Notes");
+    const noFolders = await heads();
+    if (!BEFORE) row(`rows ${width}: in a folder holding no folder, the labels sit on Files as on main`, labelled(noFolders, false) && noFolders[0]?.section === "Files" && noFolders[0].cols, noFolders);
+    else console.log(`HEADS before Notes ${width}`, JSON.stringify(noFolders));
+    await up();
+  }
+  await ev(`(() => { ${HOME}.style.maxWidth = ""; return true; })()`);
 
   // 2. Cards: the same lines, two to a row.
   await view("grid");
