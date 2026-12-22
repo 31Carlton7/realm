@@ -217,7 +217,7 @@ describe("the session file browser, laid out as cards", () => {
     open();
     await waitFor(() => expect(cardNames()).toEqual(["shot.png", "notes.md", "sheet"]));
     const folderPath = store.getState().spaces[0]!.folderPath;
-    await waitFor(() => expect(attachmentThumbnail).toHaveBeenCalledWith(`${folderPath}/shot.png`, "card"));
+    await waitFor(() => expect(attachmentThumbnail).toHaveBeenCalledWith(`${folderPath}/shot.png`, "card-top"));
     expect(attachmentThumbnail).toHaveBeenCalledTimes(1);
     const [shot, notes, sheet] = cards();
     await waitFor(() => expect(shot!.querySelector(":scope > img.library-tile-thumb")).not.toBeNull());
