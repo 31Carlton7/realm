@@ -32,6 +32,10 @@ describe("reportTakeaway", () => {
     expect(reportTakeaway("## Summary\n\n---\n```ts\nconst a = 1.\n```\n- I renamed the flag in config.ts. Tests pass.")).toBe("I renamed the flag in config.ts.");
   });
 
+  it("ends a sentence inside its own emphasis", () => {
+    expect(reportTakeaway("**1 to fix**\n\n**One missing check.** The rest passed.")).toBe("**One missing check.**");
+  });
+
   it("keeps a line with no sentence end whole, and clips a long one", () => {
     expect(reportTakeaway("All green")).toBe("All green");
     expect(reportTakeaway("x".repeat(400))).toHaveLength(300);

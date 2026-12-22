@@ -10,7 +10,8 @@ function firstSentence(text: string): string | null {
     if (inCode || !line || line.startsWith("#") || /^([-*_])\1{2,}$/.test(line)) continue;
     const plain = line.replace(/^(?:>\s*)+/, "").replace(/^(?:[-*+]|\d+[.)])\s+/, "");
     if (!plain) continue;
-    return /^.*?[.!?](?=\s|$)/.exec(plain)?.[0] ?? plain;
+    // A sentence may end inside its own emphasis: "**One missing check.** The rest passed."
+    return /^.*?[.!?][*_]*(?=\s|$)/.exec(plain)?.[0] ?? plain;
   }
   return null;
 }
