@@ -1,3 +1,4 @@
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { CtlError } from "./errors";
 import type { Exec } from "./tailscale";
@@ -114,6 +115,15 @@ async function must(exec: Exec, command: string, args: string[]): Promise<void> 
   if (r.code !== 0) throw new CtlError("SERVICE", `${command} ${args.join(" ")} failed: ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
 }
 
+/** The login name from the account database, for when USER and LOGNAME are both unset (a bare cron or systemd environment). */
+const osUsername = (): string => {
+  try {
+    return userInfo().username;
+  } catch {
+    return "";
+  }
+};
+
 const lingerOn = async (exec: Exec, user: string): Promise<boolean> => {
   const r = await exec("loginctl", ["show-user", user, "--property=Linger", "--value"]).catch(() => null);
   return r?.stdout.trim() === "yes";
@@ -140,7 +150,7 @@ export async function installService(d: ServiceDeps, s: ServiceSpec): Promise<{ 
     await must(d.exec, "systemctl", ["--user", "daemon-reload"]);
     await must(d.exec, "systemctl", ["--user", "enable", "--now", SYSTEMD_UNIT]);
     // A user's units stop when their last session ends, unless the user lingers.
-    const user = d.env.USER || d.env.LOGNAME || "";
+    const user = d.env.USER || d.env.LOGNAME || osUsername();
     const { linger, advice } = await enableLinger(d.exec, user);
     return { file, linger, advice };
   }

@@ -219,7 +219,13 @@ jobs:
           deb=$(ls apps/desktop/release/*.deb | head -1)
           depends=$(dpkg-deb -f "$deb" Depends)
           echo "Depends: $depends"
-          echo "$depends" | grep -Eq '(^|, )libasound2( \| libasound2t64)?(,|$)' || { echo "libasound2 is missing from the deb's Depends"; exit 1; }
+          expected='libgtk-3-0, libnotify4, libnss3, libxss1, libxtst6, xdg-utils, libatspi2.0-0, libuuid1, libsecret-1-0, libasound2 | libasound2t64'
+          if [ "$depends" != "$expected" ]; then
+            echo "The deb's Depends changed. Expected: $expected"
+            echo "Got:      $depends"
+            echo "If an electron-builder upgrade changed its defaults, update the list in electron-builder.yml and here."
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         if: env.INSTALLERS == 'true'

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { encode } from "uqr";
 import { connect } from "./client";
@@ -102,6 +103,12 @@ describe("realm service", () => {
     expect(r.linger).toBe("off");
     expect(r.advice).toContain("Interactive authentication required.");
     expect(r.advice).toContain("sudo loginctl enable-linger ada");
+  });
+
+  it("names the account's own user in the advice when USER and LOGNAME are empty", async () => {
+    const { exec } = fakeExec((cmd, args) => (args[0] === "show-user" ? { stdout: "no\n" } : cmd === "loginctl" || cmd === "sudo" ? { code: 1 } : {}));
+    const r = await installService({ platform: "linux", userHome: "/home/ada", env: {}, uid: 1000, exec, writeFile: () => {}, removeFile: () => true, mkdir: () => {} }, spec);
+    expect(r.advice).toContain(`sudo loginctl enable-linger ${userInfo().username}`);
   });
 
   it("refuses to install a listener the rules refuse, before writing anything", async () => {
