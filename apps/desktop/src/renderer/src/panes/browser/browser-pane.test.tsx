@@ -10,7 +10,7 @@ import { forgetIncognitoForTests, openedIncognito } from "./incognito";
 
 /** Savers started by the tests that check what a page saves; stopped after each test. */
 const pageSavers: (() => void)[] = [];
-import { SETTLE_MS, shouldShowView, isRealmItemDrag } from "./view-sync";
+import { shouldShowView, isRealmItemDrag } from "./view-sync";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, space } from "../../state/store.test-fakes";
 import { gridPreset } from "@realm/contracts";
@@ -184,8 +184,8 @@ const ICON = "data:image/x-icon;base64,AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQ";
 const browserItem = () => item("i1", "s1", { kind: "browser", refId: "b1", title: "Browser" });
 
 /**
- * What a pane test needs before it can render, in one place: fake timers for the mount settle and the
- * persist debounce, a stub ResizeObserver (jsdom has none), and a fixed rect — jsdom has no layout, so
+ * What a pane test needs before it can render, in one place: fake timers (and frames) for the bounds
+ * sync and the persist debounce, a stub ResizeObserver (jsdom has none), and a fixed rect — jsdom has no layout, so
  * without one the bounds sync reports zeros and `shouldShowView` is exercised against nothing.
  */
 function paneTestEnv(): void {
@@ -204,9 +204,9 @@ function paneTestEnv(): void {
   });
 }
 
-/** Flush the mount's async row/allowlist fetch + create, then the settle timer. */
+/** Flush the mount's async row/allowlist fetch + create, then the frame the bounds sync rides. */
 async function settle() {
-  await act(async () => { await vi.advanceTimersByTimeAsync(SETTLE_MS + 20); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(20); });
 }
 
 describe("BrowserPane", () => {
@@ -289,18 +289,34 @@ describe("BrowserPane", () => {
     expect(f.calls).not.toContain("nav:b1:back");
   });
 
-  it("bounds sync: hidden until settle + first page; visible with the placeholder rect after", async () => {
+  it("bounds sync: shown at the placeholder rect on the first frame after the view exists", async () => {
+    // THE mutant: a wait before the first show (the 180ms settle this replaced).
     const f = fakeBridges({ url: "https://example.com" });
     setBrowserBridgesForTests(f.bridges);
     render(<BrowserPane item={browserItem()} visible />);
-    // Before the settle window closes, any sync must say hidden.
-    await act(async () => { await vi.advanceTimersByTimeAsync(30); });
-    expect(f.bounds.every((b) => !b.visible)).toBe(true);
-    await settle();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(f.calls.some((c) => c.startsWith("create:b1:"))).toBe(true);
+    expect(f.bounds.some((b) => b.visible)).toBe(false); // nothing before layout's frame
+    await act(async () => { await vi.advanceTimersByTimeAsync(17); });
     const last = f.bounds.at(-1)!;
     expect(last.visible).toBe(true);
     expect(last.rect).toMatchObject({ x: 10, y: 40, width: 600, height: 400 });
     expect(last.id).toBe("b1");
+  });
+
+  it("a tab brought back shows its page on the next frame, hidden while it is away", async () => {
+    /* Every warm tab switch, space return and new tab went through this. THE mutants: the 180ms
+       re-show wait coming back, and the view left painting over the tab that replaced it. */
+    const f = fakeBridges({ url: "https://example.com" });
+    setBrowserBridgesForTests(f.bridges);
+    const { rerender } = render(<BrowserPane item={browserItem()} visible />);
+    await settle();
+    rerender(<BrowserPane item={browserItem()} visible={false} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(17); });
+    expect(f.bounds.at(-1)!.visible).toBe(false);
+    rerender(<BrowserPane item={browserItem()} visible />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(17); });
+    expect(f.bounds.at(-1)).toMatchObject({ visible: true, rect: { x: 10, y: 40, width: 600, height: 400 } });
   });
 
   it("follows the side panel's column every frame while it slides, in whole pixels, and stops when it lands", async () => {
@@ -696,11 +712,10 @@ describe("BrowserPane", () => {
 
 describe("shouldShowView", () => {
   it("requires every condition", () => {
-    const base = { paneVisible: true, pageOverlay: false, dragging: false, settled: true, hasUrl: true, ready: true, failed: false };
+    const base = { paneVisible: true, pageOverlay: false, dragging: false, hasUrl: true, ready: true, failed: false };
     expect(shouldShowView(base)).toBe(true);
     expect(shouldShowView({ ...base, paneVisible: false })).toBe(false);
     expect(shouldShowView({ ...base, dragging: true })).toBe(false);
-    expect(shouldShowView({ ...base, settled: false })).toBe(false);
     expect(shouldShowView({ ...base, hasUrl: false })).toBe(false);
     /* A native WebContentsView paints over ALL dom, so a page opened over the workspace cannot cover
        one — and a full-host overlay leaves no complement to snap a browser into, the way a sheet

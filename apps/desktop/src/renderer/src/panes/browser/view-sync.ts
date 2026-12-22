@@ -6,11 +6,6 @@ import { isRealmPaneDrag, REALM_ITEM_TYPE } from "../../components/drag-types";
  * through effect wiring in the component.
  */
 
-/** How long after mount the pane counts as "settling": the pane-slot's rl-settle enter animation
- *  (150ms translateY) moves the placeholder's rect, and bounds synced mid-tween would leave the
- *  native view parked where a frame of the animation was. Padded slightly past the animation. */
-export const SETTLE_MS = 180;
-
 export type ViewSyncFlags = {
   /** The pane sits in a visible leaf (PaneProps.visible). */
   paneVisible: boolean;
@@ -27,8 +22,6 @@ export type ViewSyncFlags = {
   /** A sidebar/pane item drag is in flight — drags are on the do-NOT-animate list, and the view
    *  hides outright rather than trailing the placeholder (research mitigation). */
   dragging: boolean;
-  /** Mount settle elapsed (see SETTLE_MS). */
-  settled: boolean;
   /** The view has something on it. Before the first navigation the pane shows its DOM empty state
    *  and the native view stays hidden — no about:blank flash over a themed pane. */
   hasUrl: boolean;
@@ -43,7 +36,7 @@ export type ViewSyncFlags = {
 
 /** THE visibility verdict, sent to main with every bounds sync. */
 export function shouldShowView(f: ViewSyncFlags): boolean {
-  return f.paneVisible && !f.pageOverlay && !f.dragging && f.settled && f.hasUrl && f.ready && !f.failed;
+  return f.paneVisible && !f.pageOverlay && !f.dragging && f.hasUrl && f.ready && !f.failed;
 }
 
 /** Is this drag one of ours? Existing items and the new-session row carry custom MIME types;
