@@ -1,0 +1,358 @@
+[
+  {
+    "name": "built from head",
+    "pass": true,
+    "observed": "2d187a0e7da05e30bca7ee41ffd39a72cbff78bc"
+  },
+  {
+    "name": "light-one: viewer long plan at rest",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  },
+  {
+    "name": "light-one: the cut fades by mask, with no band",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  },
+  {
+    "name": "light-one: viewer long plan under the pointer draws Expand",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "1"
+      }
+    }
+  },
+  {
+    "name": "light-one: Show full plan's text starts on the plan text's left edge",
+    "pass": true,
+    "observed": {
+      "moreText": 928,
+      "planText": 928,
+      "moreBox": 921
+    }
+  },
+  {
+    "name": "light-one: the viewer opens the child's plan in full",
+    "pass": true,
+    "observed": {
+      "title": "Review: the cloud machines spec",
+      "text": true
+    }
+  },
+  {
+    "name": "light-one: a Done sub-agent's plan sheet is read only",
+    "pass": true,
+    "observed": {
+      "foot": false,
+      "implement": false
+    }
+  },
+  {
+    "name": "light-one: a short plan shows no fade and no row",
+    "pass": true,
+    "observed": {
+      "clipped": false,
+      "dissolve": null,
+      "mask": "none",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": null,
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  },
+  {
+    "name": "light-one: the session's own plan card",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  },
+  {
+    "name": "dark-rosepine: viewer long plan at rest",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  },
+  {
+    "name": "dark-rosepine: the cut fades by mask, with no band",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  },
+  {
+    "name": "dark-rosepine: viewer long plan under the pointer draws Expand",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "1"
+      }
+    }
+  },
+  {
+    "name": "dark-rosepine: Show full plan's text starts on the plan text's left edge",
+    "pass": true,
+    "observed": {
+      "moreText": 928,
+      "planText": 928,
+      "moreBox": 921
+    }
+  },
+  {
+    "name": "dark-rosepine: the viewer opens the child's plan in full",
+    "pass": true,
+    "observed": {
+      "title": "Review: the cloud machines spec",
+      "text": true
+    }
+  },
+  {
+    "name": "dark-rosepine: a Done sub-agent's plan sheet is read only",
+    "pass": true,
+    "observed": {
+      "foot": false,
+      "implement": false
+    }
+  },
+  {
+    "name": "dark-rosepine: a short plan shows no fade and no row",
+    "pass": true,
+    "observed": {
+      "clipped": false,
+      "dissolve": null,
+      "mask": "none",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": null,
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  },
+  {
+    "name": "dark-rosepine: the session's own plan card",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  },
+  {
+    "name": "dark-catppuccin: viewer long plan at rest",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  },
+  {
+    "name": "dark-catppuccin: the cut fades by mask, with no band",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  },
+  {
+    "name": "dark-catppuccin: viewer long plan under the pointer draws Expand",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "1"
+      }
+    }
+  },
+  {
+    "name": "dark-catppuccin: Show full plan's text starts on the plan text's left edge",
+    "pass": true,
+    "observed": {
+      "moreText": 928,
+      "planText": 928,
+      "moreBox": 921
+    }
+  },
+  {
+    "name": "dark-catppuccin: the viewer opens the child's plan in full",
+    "pass": true,
+    "observed": {
+      "title": "Review: the cloud machines spec",
+      "text": true
+    }
+  },
+  {
+    "name": "dark-catppuccin: a Done sub-agent's plan sheet is read only",
+    "pass": true,
+    "observed": {
+      "foot": false,
+      "implement": false
+    }
+  },
+  {
+    "name": "dark-catppuccin: a short plan shows no fade and no row",
+    "pass": true,
+    "observed": {
+      "clipped": false,
+      "dissolve": null,
+      "mask": "none",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": null,
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  },
+  {
+    "name": "dark-catppuccin: the session's own plan card",
+    "pass": true,
+    "observed": {
+      "clipped": true,
+      "dissolve": "end",
+      "mask": "linear-gradient(rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 0px, rgb(0, 0, 0) calc(100% - 48px), rgba(0, 0, 0, 0))",
+      "afterContent": "none",
+      "afterBackground": "none",
+      "cardFill": "rgba(0, 0, 0, 0)",
+      "showFull": {
+        "opacity": "1",
+        "inActions": false
+      },
+      "expand": {
+        "opacity": "0"
+      }
+    }
+  }
+]
