@@ -131,7 +131,7 @@ describe("picking", () => {
     const { picked } = mount();
     fireEvent.keyDown(search(), { key: "ArrowDown" });
     fireEvent.keyDown(search(), { key: "Enter" });
-    expect(picked).toEqual([["claude", "claude-sonnet-5-5"]]); // the row after Opus 5
+    expect(picked).toEqual([["claude", "claude-sonnet-5-6"]]); // the row after Opus 5
     await exited();
     expect(dialog()).not.toHaveClass("leave");
   });
@@ -192,7 +192,7 @@ describe("picking", () => {
     expect(document.activeElement).toBe(field);
     expect([field.selectionStart, field.selectionEnd]).toEqual([0, "sonnet".length]);
     // …and the list is the one that was picked from, until the next keystroke.
-    expect(screen.getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Claude Sonnet 5.5", "Claude Sonnet 5"]);
+    expect(screen.getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual(["Claude Sonnet 5.6", "Claude Sonnet 5.5", "Claude Sonnet 5"]);
   });
 
   it("holds the list still when a pick moves the session to another harness", () => {

@@ -234,16 +234,23 @@ function AttachmentRow({ kind, attachments, onRemove }: {
 
   /* A square leaves the way it came, faster, and the row closes over it once it has gone. The file
      leaves the draft at once, so a Send during the exit cannot carry it: only its square stays
-     behind, in its old place, until the exit has played. */
+     behind, in its old place, until the exit has played. The last square takes the row with it: the
+     row folds away on the square's exit rung, so the words below rise with it rather than jump.
+     Under Reduce motion `--travel` is 0 and the square only fades. */
   const remove = (path: string) => {
-    const tile = row.current?.querySelector<HTMLElement>(`.attach-tile[data-path="${CSS.escape(path)}"]`);
+    const list = row.current;
+    const tile = list?.querySelector<HTMLElement>(`.attach-tile[data-path="${CSS.escape(path)}"]`);
     const at = attachments.findIndex((a) => a.path === path);
     onRemove(path);
-    if (!tile || at === -1 || typeof tile.getAnimations !== "function") return;
+    if (!list || !tile || at === -1 || typeof tile.getAnimations !== "function") return;
     setLeaving((was) => [...was, { file: attachments[at]!, at }]);
     const gone = () => setLeaving((was) => was.filter((l) => l.file.path !== path));
+    if (attachments.length === 1 && parseFloat(getComputedStyle(list).getPropertyValue("--travel")) > 0) {
+      list.style.setProperty("--fold-from", `${list.getBoundingClientRect().height}px`);
+      list.setAttribute("data-folding", "");
+    }
     requestAnimationFrame(() => {
-      void Promise.all(tile.getAnimations().map((a) => a.finished)).catch(() => {}).finally(gone);
+      void Promise.all([...tile.getAnimations(), ...list.getAnimations()].map((a) => a.finished)).catch(() => {}).finally(gone);
     });
   };
 
@@ -251,6 +258,11 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   for (const l of leaving) {
     if (!attachments.some((a) => a.path === l.file.path)) drawn.splice(Math.min(l.at, drawn.length), 0, { file: l.file, index: l.at, gone: true });
   }
+  /* A file attached again while the row folds away stops the fold; a row that has folded away opens
+     closed, with only the files new to the window arriving. */
+  useLayoutEffect(() => { if (attachments.length > 0) row.current?.removeAttribute("data-folding"); }, [attachments]);
+  useEffect(() => { if (drawn.length === 0) { setExpanded(false); arriving.clear(); } }, [drawn.length, arriving]);
+  if (drawn.length === 0) return null;
 
   return (
     <>
@@ -1525,7 +1537,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       <div className="composer" data-mode={mode} data-dropping={drop.dropping || itemDrop.dropping || undefined} data-listening={dictate.live ? true : undefined} {...bothDrops}>
         {compact && <LimitRow limits={planLimits} />}
         {compact && queue}
-        {attachments.length > 0 && <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} />}
+        <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} />
         <DraftTabRow tabs={tabs} onRemove={onRemoveTab ?? (() => {})} />
         <SessionRefRow refs={sessionRefs} onRemove={onRemoveSessionRef ?? (() => {})} />
         {/* A mention whose skill vanished after typing (W4): warning tone, same row language as the

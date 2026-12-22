@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { sessionEvent } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { filesNamedBy, keepOwnMedia, NAMED_ROOT_DEPTH, otherTurnsReach, OWN_ROOT_DEPTH, sweepTurnMedia, toolEffect, turnSearchRoots } from "./turn-media";
+import { keepOwnMedia, NAMED_ROOT_DEPTH, OWN_ROOT_DEPTH, sweepTurnMedia, toolEffect, turnSearchRoots, turnsReach, type TurnReach } from "./turn-media";
 
 /** Counts the `realpath` calls the module makes. */
 const realpathCalls = vi.hoisted(() => ({ n: 0 }));
@@ -95,7 +95,7 @@ describe("keepOwnMedia", () => {
       [{ path: file, size: 1 }], [{ path: dir, depth: NAMED_ROOT_DEPTH, own: false }], turn({ files: [file], writes }),
       async () => ({ turns: [turn({ named: [join(dir, "mine")] })], printed: [] }),
     )).map((f) => f.path);
-    const running = { from: 1_700_000_000_000 - 1_000, to: 1_700_000_000_000 + 1_000, checkout: false };
+    const running = { from: 1_700_000_000_000 - 1_000, to: 1_700_000_000_000 + 1_000, checkout: false, unknown: false };
     // THE mutant: the exact name not counted, so a writer ties with an `ls` of its folder and loses.
     expect(await keep([{ ...running, files: [file], dirs: [] }])).toEqual([file]);
     // THE mutant: the exact name counted with no write running at the mtime, so a Read of the file
@@ -131,34 +131,7 @@ describe("keepOwnMedia", () => {
   });
 });
 
-describe("toolEffect", () => {
-  it("knows Realm's tools that save a file by the names Claude and Codex give them", () => {
-    // THE mutant: only the shell and edit tools counted, so a saved simulator screenshot loses its tie to an `ls`.
-    for (const name of ["mcp__realm__realm-simulator__simulator_screenshot", "realm.realm-simulator__simulator_screenshot"]) {
-      expect(toolEffect(name, undefined, { simulatorId: "s", save: true })).toBe("writes");
-      expect(toolEffect(name, undefined, { simulatorId: "s" })).toBe("looks");
-    }
-    for (const name of ["mcp__realm__realm-browser__browser_download", "realm.realm-memory__memory_write_file", "mcp__realm__realm-computer__computer_do", "image_generation"]) {
-      expect(toolEffect(name, undefined, {})).toBe("writes");
-    }
-  });
-
-  it("says a tool only looks when it is one Realm knows reads, and unknown otherwise", () => {
-    for (const name of ["mcp__realm__realm-browser__browser_screenshot", "realm.realm-computer__computer_snapshot", "mcp__realm__realm-agent__agent_wait", "Read", "WebSearch"]) {
-      expect(toolEffect(name, undefined, {})).toBe("looks");
-    }
-    // THE mutant: any tool that is not a shell or an edit taken as a reader, so its picture goes to whoever ran `ls`.
-    for (const name of ["mcp__charts__render_chart", "realm.realm-new__new_tool", "Task", "dynamicToolCall"]) {
-      expect(toolEffect(name, undefined, {})).toBe("unknown");
-    }
-    expect(toolEffect("Run the script", "execute", {})).toBe("writes");
-    expect(toolEffect("Move shot.png", "move", {})).toBe("writes");
-    expect(toolEffect("Read notes.md", "read", {})).toBe("looks");
-    expect(toolEffect("Do something", "other", {})).toBe("unknown");
-  });
-});
-
-describe("filesNamedBy", () => {
+describe("turnsReach", () => {
   it("resolves the files a turn's tool inputs name, and not those only its replies or tools' output name", async () => {
     const home = realpathSync(tempDir("realm-home-"));
     const { turns: [turn] } = await turnsReach([{ cwd: "/w/realm", spaceFolder: null, events: [
@@ -259,5 +232,45 @@ describe("sweepTurnMedia", () => {
     // Each read of the clock moves it on a second: the budget runs out partway through the walk.
     const { files } = await sweepTurnMedia([{ path: dir, depth: 2 }], { ...window, now: () => (clock += 400) });
     expect(files.length).toBeLessThan(2);
+  });
+});
+
+describe("toolEffect", () => {
+  it("knows Realm's tools that save a file by the names Claude and Codex give them", () => {
+    // THE mutant: only the shell and edit tools counted, so a saved simulator screenshot loses its tie to an `ls`.
+    for (const name of ["mcp__realm__realm-simulator__simulator_screenshot", "realm.realm-simulator__simulator_screenshot"]) {
+      expect(toolEffect(name, undefined, { simulatorId: "s", save: true })).toBe("writes");
+      expect(toolEffect(name, undefined, { simulatorId: "s" })).toBe("looks");
+    }
+    for (const name of ["mcp__realm__realm-browser__browser_download", "realm.realm-memory__memory_write_file", "mcp__realm__realm-computer__computer_do", "image_generation"]) {
+      expect(toolEffect(name, undefined, {})).toBe("writes");
+    }
+  });
+
+  it("says a tool only looks when it is one Realm knows reads, and unknown otherwise", () => {
+    for (const name of ["mcp__realm__realm-browser__browser_screenshot", "realm.realm-computer__computer_snapshot", "mcp__realm__realm-agent__agent_wait", "Read", "WebSearch"]) {
+      expect(toolEffect(name, undefined, {})).toBe("looks");
+    }
+    // THE mutant: any tool that is not a shell or an edit taken as a reader, so its picture goes to whoever ran `ls`.
+    for (const name of ["mcp__charts__render_chart", "realm.realm-new__new_tool", "Task", "dynamicToolCall"]) {
+      expect(toolEffect(name, undefined, {})).toBe("unknown");
+    }
+    expect(toolEffect("Run the script", "execute", {})).toBe("writes");
+    expect(toolEffect("Move shot.png", "move", {})).toBe("writes");
+    expect(toolEffect("Read notes.md", "read", {})).toBe("looks");
+    expect(toolEffect("Do something", "other", {})).toBe("unknown");
+  });
+
+  it("calls a shell command made only of looking programs a look, and anything else a possible writer", () => {
+    const shell = (command: string) => toolEffect("Bash", undefined, { command });
+    for (const command of ["file chart.png", "ls -la out | head -3", "cd out && stat chart.png; wc -c chart.png", "sips -g pixelWidth chart.png", "mdls chart.png", "open chart.png", "exiftool chart.png"]) {
+      expect(shell(command)).toBe("looks");
+    }
+    // THE mutants: a redirect, a copy, a script, an unknown program, a sips edit, a find -exec, a substitution.
+    for (const command of ["file chart.png > out.txt", "cp chart.png b.png", "node render.mjs", "screencapture -x chart.png", "file chart.png && node r.mjs",
+      "sips -s format jpeg chart.png --out b.jpg", "find . -name '*.png' -exec rm {} ;", "cat $(node r.mjs)", "exiftool -all= chart.png", "ls | tee list.txt"]) {
+      expect(shell(command)).toBe("writes");
+    }
+    expect(toolEffect("Run it", "execute", { command: "file chart.png" })).toBe("looks");
   });
 });

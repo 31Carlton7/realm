@@ -227,7 +227,7 @@ describe("the media a turn left on disk", () => {
 
   it("keeps a sub-agent's screenshots when its coordinator named their folder in agent_start", async () => {
     const made = await writerBesideLooker("coord", (dir) => ({
-      name: "mcp__realm__agent_start", input: { goal: `Take two screenshots into ${dir}/ and report back.` }, result: "started",
+      name: "mcp__realm__realm-agent__agent_start", input: { goal: `Take two screenshots into ${dir}/ and report back.` }, result: "started",
     }));
     expect(made.writer.sort()).toEqual([join(made.dir, "1.png"), join(made.dir, "2.png")]);
     expect(made.looker).toEqual([]);

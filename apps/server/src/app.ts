@@ -850,7 +850,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *  unset (test harnesses configure the fake once); `timeouts` shrinks the settle budget. */
   agentRun?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perTurnMs: number; pollMs: number; graceMs?: number }; maxDepth?: number; caps?: { perParent?: number; total?: number } };
   /** How long a teammate's clock turn may run before it is stopped (`TEAMMATE_CLOCK_TURN_MS`), shortened by suites. */
-  teammates?: { clockTurnMs?: number };
+  teammates?: { clockTurnMs?: number; idleCompactMs?: number };
   /** How long the quick chat's spare engine waits before it is stopped (`QUICK_CHAT_WARM_MS`), shortened by suites. */
   quickChat?: { warmMs?: number };
   /** Plan 13 W3: the same knobs for the reviewer recipe. `fallbackKind` (the reviewer's kind when the
@@ -1629,6 +1629,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     teammateHome: {
       contextFor: (id) => team?.contextFor(id), seen: (session) => team?.seen(session),
       compactWindowFor: (id) => team?.compactWindowFor(id),
+      ...(opts.teammates?.idleCompactMs === undefined ? {} : { idleCompactMs: opts.teammates.idleCompactMs }),
       afterCompaction: (id) => team?.afterCompaction(delegationEngine.runsOf(id)),
     },
     // The session-event rail, fanned out: the notifications feed AND the durable-run supervisor read

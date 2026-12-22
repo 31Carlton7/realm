@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAUDE_LISTING_ENV, CLAUDE_MCP_OUTPUT_TOKENS, ClaudeAdapter, claudeAllowedTools, claudeModels, claudeAskTools, claudeMcpServers, claudeSdkPermissionMode, effortByModel, fastModeByModel, streamWindowId } from "./claude-adapter";
 import { HIDDEN_ANSWER, type SessionEvent } from "@realm/contracts";
 import { GATEWAY_TOOL_TIMEOUT_MS, RestartRequiredError, type StartOptions } from "../types";
+import { AsyncQueue } from "../event-queue";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"; import { join, dirname } from "node:path"; import { fileURLToPath } from "node:url";
 import { tempDir } from "@realm/test-utils";
 const fixture = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "turn.json"), "utf8")) as unknown[];
@@ -1286,6 +1287,399 @@ describe("ClaudeAdapter", () => {
     await h.dispose();
   });
 
+  describe("a compaction asked for between turns", () => {
+    const result = (o: object = {}) => ({ type: "result", subtype: "success", session_id: "sess_1", uuid: "r", is_error: false, num_turns: 0, result: "", total_cost_usd: 1, usage: { input_tokens: 0, output_tokens: 0 }, modelUsage: {}, permission_denials: [], ...o });
+    const says = (id: string, text: string) => ({ type: "assistant", session_id: "sess_1", uuid: id, parent_tool_use_id: null, message: { id, role: "assistant", content: [{ type: "text", text }] } });
+    const init = fixture.find((m) => (m as { type: string }).type === "system");
+    /** The CLI as it answers `/compact`, recorded from 2.1.354: a handshake, the boundary and a result
+     *  when it finishes; "Compaction canceled." and a result when an interrupt reaches it first.
+     *  "lost" is a cancel whose result never comes. `echo`: the answer carries the message's uuid back
+     *  as `user_message_uuid`, as the CLI's does. */
+    const start = (o: { holdResult?: boolean; ack?: Promise<void>; echo?: boolean } = {}) => {
+      const wire: string[] = [];
+      let settle: (how: "done" | "cancelled" | "lost" | "died") => void = () => {};
+      const query = ({ prompt }: { prompt: AsyncIterable<{ uuid?: string; message: { content: { text: string }[] } }> }) => Object.assign((async function* () {
+        yield init;
+        for await (const m of prompt) {
+          const text = m.message.content[0]!.text;
+          wire.push(text);
+          const echoed = o.echo && m.uuid ? { user_message_uuid: m.uuid } : {};
+          if (text !== "/compact") { yield { ...says(`m${wire.length}`, `answer to ${text}`), ...echoed }; yield result({ num_turns: 1, ...echoed }); continue; }
+          const how = await new Promise<string>((res) => { settle = res; });
+          if (how === "died") throw new Error("the CLI went away");
+          yield init;
+          if (how === "done") yield { type: "system", subtype: "compact_boundary", session_id: "sess_1", uuid: "b", compact_metadata: { trigger: "manual", pre_tokens: 170_000, post_tokens: 9_000 } };
+          else yield says("c1", "Compaction canceled.");
+          if (how !== "lost") yield result();
+        }
+      })(), { interrupt: async () => { wire.push("interrupt"); if (!o.holdResult) settle("cancelled"); await o.ack; } });
+      const h = new ClaudeAdapter({ query: query as never }).start({ cwd: "/tmp", mcpServers: [] });
+      const seen: SessionEvent[] = [];
+      void (async () => { for await (const e of h.events) seen.push(e); })();
+      const idles = () => seen.filter((e) => e.type === "status" && e.payload.status === "idle").length;
+      return { h, seen, wire, idles, finish: () => settle("done"), cancelled: () => settle("cancelled"), lose: () => settle("lost"), die: () => settle("died") };
+    };
+    /** What the chat shows of a turn: its text and its status changes, a stop marked. */
+    const shown = (seen: SessionEvent[]) => seen.flatMap((e) => e.type === "assistant_text" ? [e.payload.text]
+      : e.type === "status" ? [e.payload.status === "idle" && e.payload.interrupted ? "stopped" : e.payload.status] : []);
+    /** Sends a message to a compaction being cancelled and runs the clock past the wait for it. */
+    const sendPastTheWait = async (h: ReturnType<typeof start>["h"], text: string) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const sent = h.send({ text, attachments: [] });
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(5_000);
+        await sent;
+      } finally { vi.useRealTimers(); }
+    };
+
+    for (const echo of [true, false]) {
+      describe(echo ? "on a CLI that echoes the message's uuid" : "on a CLI that echoes nothing", () => {
+        it("answers a message whose cancelled compaction never ends, and settles once", async () => {
+          const { h, seen, wire, idles, lose } = start({ holdResult: true, echo });
+          await h.send({ text: "hi", attachments: [] });
+          await vi.waitFor(() => expect(idles()).toBe(1));
+          const compacted = h.compact!();
+          await vi.waitFor(() => expect(wire).toContain("/compact"));
+          seen.length = 0;
+          await sendPastTheWait(h, "one");
+          lose();
+          await vi.waitFor(() => expect(idles()).toBe(1));
+          expect(wire).toEqual(["hi", "/compact", "interrupt", "one"]);
+          expect(await compacted).toBe(false);
+          // Without the echo nothing tells the compaction's last words from the answer's.
+          expect(shown(seen)).toEqual(echo ? ["running", "answer to one", "idle"] : ["running", "Compaction canceled.", "answer to one", "idle"]);
+          await h.dispose();
+        });
+
+        it("answers a message sent before a late cancelled result, and settles on its own", async () => {
+          const { h, seen, wire, idles, cancelled } = start({ holdResult: true, echo });
+          await h.send({ text: "hi", attachments: [] });
+          await vi.waitFor(() => expect(idles()).toBe(1));
+          const compacted = h.compact!();
+          await vi.waitFor(() => expect(wire).toContain("/compact"));
+          seen.length = 0;
+          await sendPastTheWait(h, "one");
+          cancelled();
+          expect(await compacted).toBe(false);
+          await vi.waitFor(() => expect(idles()).toBe(1));
+          await new Promise((res) => setTimeout(res, 20));
+          expect(wire).toEqual(["hi", "/compact", "interrupt", "one"]);
+          expect(shown(seen)).toEqual(["running", "answer to one", "idle"]);
+          await h.dispose();
+        });
+      });
+    }
+
+    it("drops what is still waiting when the turn is stopped, and settles it as stopped", async () => {
+      const { h, seen, wire, idles, cancelled } = start({ holdResult: true });
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBe(1));
+      void h.compact!();
+      await vi.waitFor(() => expect(wire).toContain("/compact"));
+      seen.length = 0;
+      const sent = h.send({ text: "one", attachments: [] });
+      const report = h.sendDelegationReports!("the report");
+      await vi.waitFor(() => expect(wire).toContain("interrupt"));
+      await h.interrupt();
+      await vi.waitFor(() => expect(shown(seen)).toEqual(["running", "running", "stopped"]));
+      cancelled();
+      await Promise.all([sent, report]);
+      await new Promise((res) => setTimeout(res, 20));
+      expect(wire).toEqual(["hi", "/compact", "interrupt"]);
+      // The next message is not one the stop was about.
+      await h.send({ text: "two", attachments: [] });
+      await vi.waitFor(() => expect(wire).toEqual(["hi", "/compact", "interrupt", "two"]));
+      await vi.waitFor(() => expect(shown(seen).at(-1)).toBe("idle"));
+      expect(shown(seen)).toEqual(["running", "running", "stopped", "running", "answer to two", "idle"]);
+      await h.dispose();
+    });
+
+    describe("a Stop on a message sent past a cancel that outlived the wait", () => {
+      /** A CLI whose `/compact` keeps going through the cancel's interrupt: its result is lost, or it
+       *  ends with one on the next interrupt. "/cost" is a local command, whose result has no turns
+       *  and echoes nothing. "slow" is answered, then ends on an interrupt, `answerAfter` ms later or
+       *  once `answer` is in. */
+      const lateCli = (o: { summary: "lost" | "stops"; answer?: Promise<void>; answerAfter?: number }) => {
+        const wire: string[] = [];
+        let stopped: () => void = () => {};
+        const interrupted = () => new Promise<void>((res) => { stopped = res; });
+        const query = ({ prompt }: { prompt: AsyncIterable<{ message: { content: { text: string }[] } }> }) => Object.assign((async function* () {
+          yield init;
+          for await (const m of prompt) {
+            const text = m.message.content[0]!.text;
+            wire.push(text);
+            if (text === "/compact") {
+              await interrupted();
+              if (o.summary === "stops") await interrupted();
+              yield says("c1", "Compaction canceled.");
+              if (o.summary === "stops") yield result();
+            } else if (text === "/cost") {
+              yield result();
+            } else {
+              yield says(`m${wire.length}`, `answer to ${text}`);
+              if (text !== "slow") { yield result({ num_turns: 1 }); continue; }
+              await interrupted();
+              await new Promise((res) => setTimeout(res, o.answerAfter ?? 0));
+              await o.answer;
+              yield result({ subtype: "error_during_execution", is_error: true, num_turns: 1 });
+            }
+          }
+        })(), { interrupt: async () => { wire.push("interrupt"); const s = stopped; stopped = () => {}; s(); } });
+        const h = new ClaudeAdapter({ query: query as never }).start({ cwd: "/tmp", mcpServers: [] });
+        const seen: SessionEvent[] = [];
+        void (async () => { for await (const e of h.events) seen.push(e); })();
+        return { h, seen, wire };
+      };
+      /** A summary being cancelled past the wait, with `text` sent after it. */
+      const pastTheWait = async (o: Parameters<typeof lateCli>[0], text: string) => {
+        const cli = lateCli(o);
+        await cli.h.send({ text: "hi", attachments: [] });
+        await vi.waitFor(() => expect(shown(cli.seen)).toEqual(["running", "answer to hi", "idle"]));
+        const compacted = cli.h.compact!();
+        await vi.waitFor(() => expect(cli.wire.filter((t) => t === "/compact")).toHaveLength(1));
+        cli.seen.length = 0;
+        await sendPastTheWait(cli.h, text);
+        await new Promise((res) => setTimeout(res, 20));
+        return { ...cli, compacted };
+      };
+      const stopPastTheWait = async (h: ReturnType<typeof lateCli>["h"], presses = 1) => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+          const stops = Array.from({ length: presses }, () => h.interrupt());
+          for (let i = 0; i < 20; i++) await Promise.resolve();
+          await vi.advanceTimersByTimeAsync(10_000);
+          await Promise.all(stops);
+        } finally { vi.useRealTimers(); }
+        await new Promise((res) => setTimeout(res, 20));
+      };
+
+      it("frees a chat whose answer was taken for the summary's end, and the next message is answered", async () => {
+        const { h, seen, wire } = await pastTheWait({ summary: "lost" }, "/cost");
+        expect(shown(seen)).toEqual(["running"]);
+        await stopPastTheWait(h, 2);
+        expect(shown(seen)).toEqual(["running", "stopped"]);
+        // The quiet chat is summarised again, and cancelled the same way: a turn of its own to free.
+        void h.compact!();
+        await vi.waitFor(() => expect(wire.filter((t) => t === "/compact")).toHaveLength(2));
+        await sendPastTheWait(h, "/cost");
+        await stopPastTheWait(h);
+        expect(shown(seen)).toEqual(["running", "stopped", "running", "stopped"]);
+        await h.interrupt(); // on an idle chat, which the next turn must not read as its own
+        await h.send({ text: "two", attachments: [] });
+        await vi.waitFor(() => expect(shown(seen)).toEqual(["running", "stopped", "running", "stopped", "running", "answer to two", "idle"]));
+        expect(wire).toEqual(["hi", "/compact", "interrupt", "/cost", "interrupt", "interrupt", "/compact", "interrupt", "/cost", "interrupt", "interrupt", "two"]);
+        await h.dispose();
+      });
+
+      it("settles once, on the CLI's answer to the interrupt", async () => {
+        const { h, seen, wire } = await pastTheWait({ summary: "lost", answerAfter: 4_000 }, "slow");
+        await stopPastTheWait(h);
+        expect(shown(seen)).toEqual(["running", "answer to slow", "stopped"]);
+        expect(wire).toEqual(["hi", "/compact", "interrupt", "slow", "interrupt"]);
+        // A later summary cancelled the same way is a turn of its own, which a Stop still frees.
+        void h.compact!();
+        await vi.waitFor(() => expect(wire.filter((t) => t === "/compact")).toHaveLength(2));
+        await sendPastTheWait(h, "/cost");
+        await stopPastTheWait(h);
+        expect(shown(seen).slice(-2)).toEqual(["running", "stopped"]);
+        await h.dispose();
+      });
+
+      it("reaches the answer when the Stop lands on the summary", async () => {
+        const { h, seen, wire } = await pastTheWait({ summary: "stops" }, "slow");
+        expect(shown(seen)).toEqual(["running"]);
+        await stopPastTheWait(h);
+        expect(shown(seen)).toEqual(["running", "answer to slow", "stopped"]);
+        // The CLI reads "slow" only once the summary is over: the Stop's interrupt ended that, and a second one the answer.
+        expect(wire).toEqual(["hi", "/compact", "interrupt", "interrupt", "slow", "interrupt"]);
+        await h.dispose();
+      });
+
+      it("leaves the next message alone when the stopped turn's result comes after the Stop gave up on it", async () => {
+        let answer!: () => void;
+        const { h, seen, compacted } = await pastTheWait({ summary: "lost", answer: new Promise<void>((res) => { answer = res; }) }, "slow");
+        await stopPastTheWait(h);
+        expect(shown(seen)).toEqual(["running", "stopped"]);
+        expect(await compacted).toBe(false);
+        answer();
+        await vi.waitFor(() => expect(shown(seen)).toEqual(["running", "stopped", "idle"]));
+        await h.send({ text: "two", attachments: [] });
+        await vi.waitFor(() => expect(shown(seen)).toEqual(["running", "stopped", "idle", "running", "answer to two", "idle"]));
+        await h.dispose();
+      });
+    });
+
+    it("keeps messages in the order they came, one arriving as the wait ends included", async () => {
+      const { h, wire, idles, cancelled } = start({ holdResult: true });
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBe(1));
+      void h.compact!();
+      await vi.waitFor(() => expect(wire).toContain("/compact"));
+      const first = h.send({ text: "one", attachments: [] });
+      await vi.waitFor(() => expect(wire).toContain("interrupt"));
+      const report = h.sendDelegationReports!("the report");
+      cancelled();
+      const last = h.send({ text: "two", attachments: [] });
+      await Promise.all([first, report, last]);
+      await vi.waitFor(() => expect(wire).toHaveLength(6));
+      expect(wire).toEqual(["hi", "/compact", "interrupt", "one", "the report", "two"]);
+      await h.dispose();
+    });
+
+    it("says what came of it and nothing else, with no turn begun or ended", async () => {
+      const { h, seen, wire, idles, finish } = start();
+      expect(await h.compact!()).toBe(false); // nothing said yet, so nothing to summarise
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(types(seen)).toContain("usage"));
+      await vi.waitFor(() => expect(idles()).toBeGreaterThan(0));
+      seen.length = 0;
+      const compacted = h.compact!();
+      await vi.waitFor(() => expect(wire).toEqual(["hi", "/compact"]));
+      finish();
+      expect(await compacted).toBe(true);
+      expect(types(seen)).toEqual(["compacted", "usage"]);
+      await h.dispose();
+    });
+
+    it("gives way to a message, which is answered and settles on its own result", async () => {
+      const { h, seen, wire, idles } = start();
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBeGreaterThan(0));
+      const compacted = h.compact!();
+      await vi.waitFor(() => expect(wire).toContain("/compact"));
+      seen.length = 0;
+      await h.send({ text: "still there?", attachments: [] });
+      expect(await compacted).toBe(false);
+      await vi.waitFor(() => expect(idles()).toBe(1));
+      expect(wire).toEqual(["hi", "/compact", "interrupt", "still there?"]);
+      expect(seen.flatMap((e) => (e.type === "assistant_text" ? [e.payload.text] : e.type === "status" ? [e.payload.status] : [])))
+        .toEqual(["running", "answer to still there?", "idle"]);
+      const settle = seen.find((e) => e.type === "status" && e.payload.status === "idle");
+      expect(settle?.type === "status" && settle.payload.interrupted).toBeUndefined();
+      await h.dispose();
+    });
+
+    it("holds every message until the cancelled result is in, on one interrupt", async () => {
+      // `q.interrupt()` resolves on the CLI's acknowledgement; the cancelled result comes after it,
+      // and a message written between the two is lost.
+      const { h, wire, idles, cancelled } = start({ holdResult: true });
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBe(1));
+      const pushed = vi.spyOn(AsyncQueue.prototype, "push");
+      const written = () => pushed.mock.calls.flatMap(([m]) => { const u = m as { type?: string; message?: { content: { text: string }[] } }; return u.type === "user" && u.message ? [u.message.content[0]!.text] : []; });
+      try {
+        void h.compact!();
+        await vi.waitFor(() => expect(wire).toContain("/compact"));
+        const first = h.send({ text: "one", attachments: [] });
+        await vi.waitFor(() => expect(wire).toContain("interrupt"));
+        const second = h.send({ text: "two", attachments: [] });
+        await new Promise((res) => setTimeout(res, 20));
+        expect(written()).toEqual(["/compact"]);
+        cancelled();
+        await Promise.all([first, second]);
+        await vi.waitFor(() => expect(idles()).toBe(3));
+        expect(wire).toEqual(["hi", "/compact", "interrupt", "one", "two"]);
+      } finally { pushed.mockRestore(); }
+      await h.dispose();
+    });
+
+    it("holds a message until the interrupt is answered, when the summary finishes first", async () => {
+      // An interrupt still on its way would stop the message's own turn.
+      let answer!: () => void;
+      const { h, wire, idles, finish } = start({ holdResult: true, ack: new Promise((res) => { answer = res; }) });
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBe(1));
+      const compacted = h.compact!();
+      await vi.waitFor(() => expect(wire).toContain("/compact"));
+      const sent = h.send({ text: "one", attachments: [] });
+      await vi.waitFor(() => expect(wire).toContain("interrupt"));
+      finish();
+      expect(await compacted).toBe(true);
+      await new Promise((res) => setTimeout(res, 20));
+      expect(wire).not.toContain("one");
+      answer();
+      await sent;
+      await vi.waitFor(() => expect(idles()).toBe(2));
+      expect(wire).toEqual(["hi", "/compact", "interrupt", "one"]);
+      await h.dispose();
+    });
+
+    it("sends the message anyway when the cancelled result never comes", async () => {
+      const { h, wire, idles, cancelled } = start({ holdResult: true });
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBe(1));
+      void h.compact!();
+      await vi.waitFor(() => expect(wire).toContain("/compact"));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const sent = h.send({ text: "one", attachments: [] }).then(() => "sent");
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(await Promise.race([sent, new Promise((res) => setImmediate(() => res("held")))])).toBe("sent");
+      } finally { vi.useRealTimers(); }
+      cancelled();
+      await vi.waitFor(() => expect(wire).toEqual(["hi", "/compact", "interrupt", "one"]));
+      await h.dispose();
+    });
+
+    it("refuses a report whose session ends while it waits", async () => {
+      const { h, wire, idles } = start({ holdResult: true });
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBe(1));
+      void h.compact!();
+      await vi.waitFor(() => expect(wire).toContain("/compact"));
+      const report = expect(h.sendDelegationReports!("the report")).rejects.toThrow("session ended");
+      await vi.waitFor(() => expect(wire).toContain("interrupt"));
+      await Promise.all([report, h.dispose()]);
+    });
+
+    it("gives way to a sub-agent's report as it does to a message", async () => {
+      const { h, wire, idles } = start();
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBe(1));
+      const compacted = h.compact!();
+      await vi.waitFor(() => expect(wire).toContain("/compact"));
+      await h.sendDelegationReports!("the report");
+      expect(await compacted).toBe(false);
+      await vi.waitFor(() => expect(idles()).toBe(2));
+      expect(wire).toEqual(["hi", "/compact", "interrupt", "the report"]);
+      await h.dispose();
+    });
+
+    it("is refused while a turn runs", async () => {
+      const { h, wire, idles } = start();
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBe(1));
+      const sent = h.send({ text: "again", attachments: [] });
+      await sent;
+      expect(await Promise.race([h.compact!(), new Promise((res) => setTimeout(() => res("asked"), 50))])).toBe(false);
+      await vi.waitFor(() => expect(idles()).toBe(2));
+      expect(wire).toEqual(["hi", "again"]);
+      await h.dispose();
+    });
+
+    it("is over when the CLI dies under it", async () => {
+      const { h, wire, idles, die } = start();
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBe(1));
+      const compacted = h.compact!();
+      await vi.waitFor(() => expect(wire).toContain("/compact"));
+      die();
+      expect(await Promise.race([compacted, new Promise((res) => setTimeout(() => res("never answered"), 500))])).toBe(false);
+      await h.dispose();
+    });
+
+    it("is over when the session is stopped under it", async () => {
+      const { h, idles } = start();
+      await h.send({ text: "hi", attachments: [] });
+      await vi.waitFor(() => expect(idles()).toBeGreaterThan(0));
+      const compacted = h.compact!();
+      const stopped = h.dispose();
+      expect(await Promise.race([compacted, stopped.then(() => "never answered")])).toBe(false);
+    });
+  });
+
   it("send after dispose emits a single error and nothing else", async () => {
     const a = new ClaudeAdapter({ query: fakeQuery({ hang: true }) as never });
     const h = a.start({ cwd: "/tmp", mcpServers: [] });
@@ -1328,7 +1722,11 @@ describe("ClaudeAdapter", () => {
     await h.send({ text: "hi", attachments: [] });
     await new Promise<void>((res) => { const t = setInterval(() => { if (types(seen).includes("permission_request")) { clearInterval(t); res(); } }, 5); });
     const before = seen.length;
-    await h.interrupt();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await h.interrupt(); // at once: only a turn past a late compaction waits on its result
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
     expect(calls).toEqual(["interrupt"]);
     const after = seen.slice(before);
     expect(after.some((e) => e.type === "permission_response" && e.payload.decision === "deny")).toBe(true);

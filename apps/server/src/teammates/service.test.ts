@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import { FakeAdapter, type AgentAdapter, type AgentHandle, type FakeScript, type StartOptions } from "@realm/adapters";
-import { DEFAULT_MODEL_LABEL, TEAMMATE_HOME_COMPACT_WINDOW, UpdateTeammateSchema, type AgentModel, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
+import { DEFAULT_MODEL_LABEL, TEAMMATE_HOME_COMPACT_WINDOW, UpdateTeammateSchema, sessionEvent, type AgentModel, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { createApp, type App } from "../app";
 import { ProfilesStore } from "../store/profiles";
 import { SpacesStore } from "../store/spaces";
@@ -60,11 +60,11 @@ class RecordingAdapter extends FakeAdapter {
   override start(opts: StartOptions): AgentHandle { this.starts.push(opts); return super.start(opts); }
 }
 
-async function boot(extra: { clockTurnMs?: number; maxDepth?: number; fake?: FakeAdapter } = {}) {
+async function boot(extra: { clockTurnMs?: number; idleCompactMs?: number; maxDepth?: number; fake?: FakeAdapter } = {}) {
   const home = tempDir("realm-teammates-");
   const fake = extra.fake ?? new FakeAdapter({ script: SCRIPT, delayMs: 2 });
   app = await createApp({ home, port: 0, adapters: { fake, claude: fake }, agentRun: { fallbackKind: "fake", ...(extra.maxDepth ? { maxDepth: extra.maxDepth } : {}) },
-    ...(extra.clockTurnMs ? { teammates: { clockTurnMs: extra.clockTurnMs } } : {}) });
+    teammates: { ...(extra.clockTurnMs ? { clockTurnMs: extra.clockTurnMs } : {}), ...(extra.idleCompactMs ? { idleCompactMs: extra.idleCompactMs } : {}) } });
   const profile = new ProfilesStore(app.db).create({ name: "P", icon: "x", color: "#000" });
   const space = new SpacesStore(app.db, home).create({ profileId: profile.id, name: "Realm", icon: "folder" });
   const make = (name: string, extra: Record<string, unknown> = {}) =>
@@ -686,5 +686,71 @@ describe("a teammate's chat is compacted short of the model's window", () => {
     const { cto } = await started();
     app.team.archive(cto.id, true);
     expect(app.team.compactWindowFor(cto.homeSessionId!)).toBeUndefined();
+  });
+});
+
+/** The scripted agent, able to compact when asked, and saying how full its context is. */
+class CompactingAdapter extends FakeAdapter {
+  asked = 0;
+  finish: (compacted: boolean) => void = () => {};
+  override start(opts: StartOptions): AgentHandle {
+    return { ...super.start(opts), compact: () => { this.asked += 1; return new Promise<boolean>((resolve) => { this.finish = resolve; }); } };
+  }
+}
+
+describe("a teammate's chat, once it goes quiet", () => {
+  const QUIET = 60;
+  const started = async (tokens: number) => {
+    const fake = new CompactingAdapter({ script: SCRIPT, delayMs: 2 });
+    const { make } = await boot({ fake, idleCompactMs: QUIET });
+    const cto = make("CTO"), home = cto.homeSessionId!;
+    const say = (ev: SessionEvent) => (app.sessions as unknown as { onEvent(id: string, ev: SessionEvent): void }).onEvent(home, ev);
+    await app.team.message(cto.id, "hello there");
+    await waitFor(() => app.sessions.get(home).status === "idle" && events(home).some((e) => e.type === "assistant_text"));
+    say(sessionEvent("usage", { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 1, contextTokens: tokens, contextWindow: 250_000 }));
+    return { fake, cto, home, say };
+  };
+  const wait = (ms: number) => new Promise((res) => setTimeout(res, ms));
+
+  it("is summarised when it is filling up, once, and reads as idle and read while it is", async () => {
+    const { fake, home, say } = await started(170_000);
+    app.sessions.markSeen(home, app.sessions.get(home).lastEventSeq);
+    await waitFor(() => fake.asked === 1);
+    expect(app.sessions.get(home).status).toBe("idle");
+    // The engine is at work, whatever its row says.
+    expect(app.sessions.idleEngines()).not.toContain(home);
+    say(sessionEvent("compacted", { trigger: "manual", preTokens: 170_000, postTokens: 9_000 }));
+    say(sessionEvent("usage", { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0, contextTokens: 9_000, contextWindow: 250_000 }));
+    expect(app.sessions.get(home).seenSeq).toBe(app.sessions.get(home).lastEventSeq);
+    fake.finish(true);
+    await waitFor(() => app.sessions.idleEngines().includes(home));
+    await wait(QUIET * 3);
+    expect(fake.asked).toBe(1);
+  });
+
+  it("stays unread when it was", async () => {
+    const { home, say } = await started(1_000);
+    say(sessionEvent("compacted", { trigger: "manual", preTokens: 170_000 }));
+    expect(app.sessions.get(home).seenSeq).toBeLessThan(app.sessions.get(home).lastEventSeq);
+  });
+
+  it("is left alone while there is room in it", async () => {
+    const { fake } = await started(150_000);
+    await wait(QUIET * 4);
+    expect(fake.asked).toBe(0);
+  });
+
+  it("is left alone while it is working, and once its teammate is archived", async () => {
+    const { fake, cto, home } = await started(1_000);
+    await app.team.message(cto.id, "slow work");
+    await waitFor(() => app.sessions.get(home).status === "running");
+    (app.sessions as unknown as { contextUse: Map<string, unknown> }).contextUse.set(home, { tokens: 170_000, window: 250_000 });
+    await wait(QUIET * 3);
+    expect(app.sessions.get(home).status).toBe("running");
+    expect(fake.asked).toBe(0);
+    await waitFor(() => app.sessions.get(home).status === "idle");
+    app.team.archive(cto.id, true);
+    await wait(QUIET * 3);
+    expect(fake.asked).toBe(0);
   });
 });

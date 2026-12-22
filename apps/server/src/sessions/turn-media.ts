@@ -162,8 +162,9 @@ export async function turnSearchRoots(
 export type OtherTurn = { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[] };
 
 /** When one tool call that could have written a file ran (`to` is Infinity while it is still running),
- *  whether it was a git checkout, and whether it was a tool Realm cannot say writes or not. */
-export type WriteSpan = { from: number; to: number; checkout: boolean; unknown: boolean };
+ *  whether it was a git checkout, whether it was a tool Realm cannot say writes or not, and the files and
+ *  folders its input named, as written. */
+export type WriteSpan = { from: number; to: number; checkout: boolean; unknown: boolean; files: string[]; dirs: string[] };
 
 /** ACP's kinds for a call that writes, and for one that only looks: what an agent whose tool names are
  *  sentences says instead. */
@@ -190,6 +191,30 @@ const REALM_FILE_WRITERS: ReadonlySet<string> = new Set([
  *  `mcp__realm__realm-browser__browser_download`, Codex's `realm.realm-browser__browser_download`. */
 const REALM_TOOL = /(?:^|__|\.)(realm-[\w-]+__\w+)$/;
 
+/** Programs that only look at a file or list a folder. */
+const LOOK_PROGRAMS: ReadonlySet<string> = new Set([
+  "file", "ls", "cat", "head", "tail", "stat", "open", "mdls", "identify", "wc", "du", "less", "more", "grep", "rg",
+  "ffprobe", "mediainfo", "exiftool", "sips", "find",
+]);
+
+/** Whether a shell command is made only of programs that look (`file x.png`, `ls | head`, `cd d && stat x`),
+ *  with no redirect to a file, no command substitution, and no flag that makes `sips`, `exiftool` or
+ *  `find` write or run something: a looker that names a picture is a looker. Anything else keeps the
+ *  command a possible writer. */
+export function onlyLooks(command: string): boolean {
+  if (/[<>`]|\$\(/.test(command.replace(/\b\d?>&\d\b/g, ""))) return false;
+  const parts = command.split(/&&|\|\||[;|\n]/).map((part) => part.trim()).filter(Boolean);
+  return parts.length > 0 && parts.every((part) => {
+    const [program, ...args] = part.split(/\s+/);
+    if (program === "cd") return true;
+    if (!LOOK_PROGRAMS.has(program!)) return false;
+    if (program === "sips") return args.includes("-g") || args.includes("--getProperty");
+    if (program === "exiftool") return !args.some((a) => /^-[\w]*=|^-(?:overwrite_original|o)\b/.test(a));
+    if (program === "find") return !args.some((a) => /^-(?:exec|execdir|delete|ok|okdir|fprint\w*)$/.test(a));
+    return true;
+  });
+}
+
 /**
  * What a tool call can do to a file on disk: write one, only look, or something Realm cannot say (a
  * tool from another MCP server, a sub-agent, an ACP call of kind `other`). `kind` is ACP's word for
@@ -202,9 +227,11 @@ export function toolEffect(name: string, kind: string | undefined, input: unknow
     if (REALM_FILE_WRITERS.has(realm)) return "writes";
     return realm in REALM_TOOL_CLASSES ? "looks" : "unknown";
   }
-  if (kind) return WRITE_KINDS.has(kind) ? "writes" : LOOK_KINDS.has(kind) ? "looks" : "unknown";
   const tool = bareToolName(name);
-  if (EDIT_TOOL_NAMES.has(tool) || SHELL_TOOL_NAMES.has(tool) || tool === IMAGE_TOOL) return "writes";
+  const shell = SHELL_TOOL_NAMES.has(tool) || kind === "execute";
+  if (shell && onlyLooks(shellCommandOf(input as Record<string, unknown>))) return "looks";
+  if (kind) return WRITE_KINDS.has(kind) ? "writes" : LOOK_KINDS.has(kind) ? "looks" : "unknown";
+  if (EDIT_TOOL_NAMES.has(tool) || shell || tool === IMAGE_TOOL) return "writes";
   return READ_TOOL_NAMES.has(tool) || LOOK_TOOL_NAMES.has(tool) ? "looks" : "unknown";
 }
 
@@ -215,20 +242,23 @@ const CHECKOUT = /(?:^|[;&|(\n]|\b(?:then|do))\s*git\s+(?:(?:-[Cc]\s+(?:"[^"]*"|
 /**
  * The calls in `events` that wrote a file or might have (every call `toolEffect` does not say only
  * looks), as spans, errored or not. A call reported again under the same id (Codex's image tool, once
- * as it starts and once with its path) runs from the first. For the turn being settled (`own`) only a
- * call with its result in counts, since one without has not shown when it stopped. For a turn
- * alongside (`peer`) one still running counts from its start: wrongly giving a peer a file only leaves
- * it off a card, where wrongly taking it puts it on the wrong one.
+ * as it starts and once with its path) runs from the first. A call still running (or never finished)
+ * runs to Infinity from its start: wrongly giving a peer a file only leaves it off a card, where
+ * wrongly taking it puts it on the wrong one.
  */
-export function writeSpans(events: readonly SessionEvent[], whose: "own" | "peer"): WriteSpan[] {
+export function writeSpans(events: readonly SessionEvent[]): WriteSpan[] {
   const open = new Map<string, Omit<WriteSpan, "to">>();
   const spans: WriteSpan[] = [];
   for (const e of events) {
     if (e.type === "tool_call") {
       const effect = toolEffect(e.payload.name, e.payload.kind, e.payload.input);
       if (effect === "looks" || open.has(e.payload.toolUseId)) continue;
+      const input = JSON.stringify(e.payload.input ?? null);
       const shell = SHELL_TOOL_NAMES.has(bareToolName(e.payload.name)) || e.payload.kind === "execute";
-      open.set(e.payload.toolUseId, { from: e.ts, checkout: shell && CHECKOUT.test(shellCommandOf(e.payload.input)), unknown: effect === "unknown" });
+      open.set(e.payload.toolUseId, {
+        from: e.ts, checkout: shell && CHECKOUT.test(shellCommandOf(e.payload.input)), unknown: effect === "unknown",
+        files: filesNamedIn(input), dirs: directoriesNamedIn(input),
+      });
     } else if (e.type === "tool_result") {
       const call = open.get(e.payload.toolUseId);
       if (!call) continue;
@@ -275,36 +305,27 @@ export async function turnsReach(turns: readonly OtherTurn[], home: string): Pro
   };
 }
 
-/** Event times are whole milliseconds and an mtime is not: a file written in the millisecond a call's
- *  result came in is inside that call. */
-const runningAt = (s: WriteSpan, mtime: number) => s.from <= Math.floor(mtime) && Math.floor(mtime) <= s.to;
-const covers = (spans: readonly WriteSpan[], mtime: number) => spans.some((s) => runningAt(s, mtime));
-
 /**
- * Whose a file is that this turn and the turns in `theirs` reach equally closely: the one turn among
- * them whose write was running at its `mtime`, with no slack, since sessions side by side nearly
- * always have something running within a second of each other. Two such turns, or none, is a tie, and
- * so is any turn running a tool Realm cannot say writes: a tied file is on no turn's card.
- */
-export function tieOwner(mtime: number | null, mine: readonly WriteSpan[], theirs: readonly (readonly WriteSpan[])[]): "mine" | "theirs" | "tie" {
-  if (mtime === null) return "tie";
-  const running = [mine, ...theirs].map((spans) => spans.filter((s) => runningAt(s, mtime)));
-  if (running.some((spans) => spans.some((s) => s.unknown))) return "tie";
-  const wrote = running.flatMap((spans, i) => (spans.length > 0 ? [i] : []));
-  if (wrote.length !== 1) return "tie";
-  return wrote[0] === 0 ? "mine" : "theirs";
-}
-
-/**
- * Media the sweep found that this turn may call its own. A turn reaches a file through its own cwd or
- * space folder, a folder it named, or by naming the file itself, which is closest of all. A file no
- * other session's turn alongside reaches (`reach`) is this turn's. One another turn reaches more
- * closely is that turn's, and so is one in a folder another turn only printed (an `ls` or `find` of
- * it) when that folder is the closer. One another turn reaches as closely goes to whichever turn
- * `tieOwner` says was writing it (this turn's `ownWrites` against theirs), and a tie is on no card:
- * a picture on another session's card is worse than one on none. And a file written while a turn
- * reaching it ran a git checkout (`git worktree add`, `git switch` and the like) is a tracked file of
- * the repo, not an output.
+ * Media the sweep found that this turn (`mine`) may call its own.
+ *
+ * A turn is writing a file when one of its write-capable calls was running at the file's mtime and
+ * reaches it: by naming the file itself, closest of all, or through a folder that call named, the
+ * turn's own cwd or space folder, or a folder its replies named. The mtime is rounded down, since event
+ * times are whole milliseconds, and there is no slack: sessions side by side nearly always have
+ * something running within a second of each other. For this turn only its finished calls count. A
+ * call that did not reach the file (a test run elsewhere, a Read of it after the fact) makes no turn its
+ * writer, so a turn that only looked (a Read, an `ls`, a `file x.png`) never takes a file a writer
+ * reaches, however closely it named it.
+ *
+ * When some turn reaching the file was writing it, only the writers are in the running, the closest
+ * wins, and two as close is a tie, which is on no card: a picture on another session's card is worse
+ * than one on none. When none was, every turn reaching it ranks by the folders it named and the files
+ * it named (each at the file's own folder), and so does a folder another turn only printed (an `ls` or
+ * `find` of it) when it is the closer; but a turn none of whose own calls reaching the file
+ * (`mine.writes`, unfinished ones too) was running then keeps a file outside its own folders only when
+ * no turn alongside was running anything. A turn running a tool Realm cannot say writes or not (`unknown`) at that moment, that
+ * did not name the file, leaves it on no card. And a file written while a turn reaching it ran a git
+ * checkout (`git worktree add`, `git switch` and the like) is a tracked file of the repo, not an output.
  */
 export async function keepOwnMedia(
   files: readonly MadeFile[], roots: readonly SweepRoot[], mine: TurnReach, reach: () => Promise<Reach>,
@@ -331,13 +352,14 @@ export async function keepOwnMedia(
     const reaching = theirs.turns.map((t) => ({ looks: looking(t.named, t.files), writes: writing(t.writes, t.own, t.said), spans: t.writes }))
       .filter((t) => t.looks >= 0);
     const checkedOut = [me, ...reaching].some((t) => running(t.spans).some((s) => s.checkout));
+    const unsure = [me, ...reaching].some((t) => running(t.spans).some((s) => s.unknown && !s.files.includes(f.path)));
     const writers = [me, ...reaching].filter((t) => t.writes >= 0);
     const unclaimedIsMine = writing(mine.writes, ownAt, mine.said) >= 0 || closest(f.path, ownAt) >= 0 || !theirs.turns.some((t) => running(t.writes).length > 0);
     const candidates = writers.length > 0 ? writers : unclaimedIsMine ? [me, ...reaching] : [];
     const rank = (t: typeof me) => (writers.length > 0 ? t.writes : t.looks);
     const printedCloser = writers.length === 0 && me.looks < closest(f.path, theirs.printed);
     const asClose = printedCloser || candidates.some((t) => t !== me && rank(t) >= rank(me));
-    if (checkedOut || !candidates.includes(me) || asClose) lost.add(f.path);
+    if (checkedOut || unsure || !candidates.includes(me) || asClose) lost.add(f.path);
   }
   return files.filter((f) => !lost.has(f.path));
 }

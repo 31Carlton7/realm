@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import type { AgentKind, MidTurnMode, PlanLimits, QueuedPrompt, Session } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
+import { resetThumbnailCache } from "../../components/use-thumbnail";
 import { SessionPane } from "./SessionPane";
 import { reduceAll } from "./transcript-model";
 
@@ -131,6 +132,20 @@ describe("the prompter's queue", () => {
     expect(behind()).toBe(0);
     expect(row.hasAttribute("data-expanded")).toBe(true);
     expect(screen.getByRole("button", { name: "Show fewer attachments" }).textContent).toBe("Show less");
+  });
+
+  it("asks for no picture of a queued file behind \"+N\" until the row opens", async () => {
+    // THE MUTANT: every square asking for its thumbnail, the ones behind "+N" included.
+    resetThumbnailCache();
+    const thumbnail = vi.fn(async (_path: string) => null);
+    vi.stubGlobal("realm", { attachmentThumbnail: thumbnail });
+    const attachments = Array.from({ length: 6 }, (_, i) => ({ path: `/tmp/shot-${i}.png`, mime: "image/png" }));
+    layOutQueueRow();
+    await mount([prompt("q1", "look", { attachments })]);
+    await screen.findByRole("button", { name: "Show 3 more attachments" });
+    await waitFor(() => expect(thumbnail.mock.calls.map((c) => c[0]).sort()).toEqual(["/tmp/shot-0.png", "/tmp/shot-1.png", "/tmp/shot-2.png"]));
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 more attachments" }));
+    await waitFor(() => expect(thumbnail).toHaveBeenCalledTimes(6));
   });
 
   it("says so rather than showing an empty row for an attachment-only message", async () => {

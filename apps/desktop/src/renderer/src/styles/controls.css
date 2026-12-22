@@ -280,6 +280,14 @@
    painter drew where a box-shadow would follow the square box. The tip and the remove button are
    the control's siblings, so the filter lifts the file and nothing else. */
 :root[data-squircle] .attach-open { filter: var(--rl-object-lift-filter); }
+/* The picture's edge on the painted curve: the painter's ring alone, over the picture. A box-shadow
+   would trace the square box the well's clip cuts away at the corners. */
+:root[data-squircle] .attach-tile[data-image] .attach-art::before {
+  border-radius: 0; box-shadow: none;
+  background: paint(rl-squircle);
+  --sq-fill: transparent; --sq-light: none; --sq-ring: var(--picture-outline); --sq-ring-w: var(--hairline-w); --sq-ring-open: none;
+  --sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md);
+}
 /* The card is not painted — its fill changes under the pointer, which a worklet fill cannot follow — so
    its shadow is its own box-shadow, and the filter would lay a second one under it. */
 :root[data-squircle] .attach-tile[data-layout="card"] .attach-open { filter: none; }
