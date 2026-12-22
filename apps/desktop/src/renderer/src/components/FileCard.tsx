@@ -107,7 +107,7 @@ export function FileCard({ path, name, type, title, onOpen, children }: {
   const card = useRef<HTMLButtonElement>(null);
   const wantsPicture = type !== "folder" && THUMBNAIL_TYPES.has(type);
   const seen = useSeen(card, wantsPicture);
-  const thumb = useThumbnail(wantsPicture ? path : null, "card", seen);
+  const thumb = useThumbnail(wantsPicture ? path : null, "card-top", seen);
   return (
     // A card is a file the way a Finder icon is: Space shows it in Quick Look, and it drags out.
     <button ref={card} type="button" className="library-tile" title={title} onClick={onOpen}

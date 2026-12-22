@@ -212,7 +212,7 @@ contextBridge.exposeInMainWorld("realm", {
   /** A downscaled data: URL for an image attachment, or null for anything that is not a readable
    *  image. The renderer cannot read the file itself, and CSP forbids `file://` — this is the only
    *  way an attachment is ever seen rather than merely named. */
-  attachmentThumbnail: (path: string, size?: "tile" | "shelf" | "card"): Promise<string | null> => ipcRenderer.invoke("attachment-thumbnail", path, size),
+  attachmentThumbnail: (path: string, size?: "tile" | "shelf" | "card" | "card-top"): Promise<string | null> => ipcRenderer.invoke("attachment-thumbnail", path, size),
   /** Hand an attachment to the app the user reads that type in. For the files Realm cannot draw —
    *  a PDF, a spreadsheet, source — where the alternative is a tile that does nothing. Refused in
    *  main for an extension its mime table does not know; see `openablePath`. */

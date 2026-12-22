@@ -21,8 +21,9 @@ const cache = new Map<string, string | null>();
 const inflight = new Map<string, Promise<string | null>>();
 
 /** Which producer to ask. `tile` is a mark beside a name; `shelf` fills a turn's 72px square;
- *  `card` fills the Library's preview area; `preview` is meant to be read. */
-export type ThumbnailSize = "tile" | "shelf" | "card" | "preview";
+ *  `card` fills the Library's preview area, and `card-top` a tile that shows a picture's top;
+ *  `preview` is meant to be read. */
+export type ThumbnailSize = "tile" | "shelf" | "card" | "card-top" | "preview";
 
 /** How many times each path has been forgotten, so a picture already on screen asks again. */
 const epochs = new Map<string, number>();

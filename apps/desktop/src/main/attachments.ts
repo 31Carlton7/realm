@@ -114,6 +114,56 @@ export async function quickLookThumbnail(home: string, path: string, sizePx: num
   }
 }
 
+/** Where a square cell shows a picture from: its middle, or its top (the session's Documents tiles,
+ *  `object-position: top`). The cut has to keep the part the cell shows. */
+export type ThumbnailCrop = "centre" | "top";
+
+/** The named thumbnail sizes the renderer may ask for. Names rather than a pixel count, so a page
+ *  cannot ask for a poster per tile. */
+export type ThumbnailSize = "tile" | "shelf" | "card" | "card-top";
+
+/** A mark beside a name. */
+const THUMB_PX = 96;
+/** A turn's shelf: a 72px square on a 2× display. The 96px mark smears there. */
+const SHELF_PX = 144;
+/** The Library's card: a picture that fills a ~200px-wide preview on a 2× display. */
+const CARD_PX = 400;
+
+/** The pixel size and crop behind each named size; anything unknown is a tile. */
+export function thumbnailSize(size: unknown): { px: number; crop: ThumbnailCrop } {
+  if (size === "shelf") return { px: SHELF_PX, crop: "centre" };
+  if (size === "card") return { px: CARD_PX, crop: "centre" };
+  if (size === "card-top") return { px: CARD_PX, crop: "top" };
+  return { px: THUMB_PX, crop: "centre" };
+}
+
+/** No thumbnail is longer than twice its short side. Scaled by its short side alone, a 1440x20000
+ *  full-page capture made a 400x5556 card, and the renderer keeps every picture it is sent. */
+const MAX_THUMB_ASPECT = 2;
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+/**
+ * How a picture becomes a thumbnail that covers a `sizePx` cell: the part of it to keep, and the
+ * scale to mint that part at, so its SHORT side is `sizePx`. Scaled by its height, a phone screenshot
+ * came back 66px wide and was blown up to fill a 144px square. Either answer may be null: a picture
+ * within 2:1 is kept whole, and one already no bigger than the cell is never scaled up.
+ */
+export function thumbnailCut({ width, height }: { width: number; height: number }, sizePx: number, crop: ThumbnailCrop):
+  { area: Rect | null; resize: { width: number } | { height: number } | null } {
+  let area: Rect | null = null;
+  if (height > width * MAX_THUMB_ASPECT) {
+    const h = width * MAX_THUMB_ASPECT;
+    area = { x: 0, y: crop === "top" ? 0 : Math.floor((height - h) / 2), width, height: h };
+  } else if (width > height * MAX_THUMB_ASPECT) {
+    const w = height * MAX_THUMB_ASPECT;
+    area = { x: Math.floor((width - w) / 2), y: 0, width: w, height };
+  }
+  const kept = area ?? { width, height };
+  if (Math.min(kept.width, kept.height) <= sizePx) return { area, resize: null };
+  return { area, resize: kept.width < kept.height ? { width: sizePx } : { height: sizePx } };
+}
+
 /**
  * A picture of a file, at whatever size the caller has room for.
  *
@@ -132,20 +182,22 @@ export async function quickLookThumbnail(home: string, path: string, sizePx: num
  * Either producer answering null is normal, not an error: the caller draws its file glyph, which is
  * also what makes a deleted or moved path degrade quietly.
  */
-/** Scale a picture so its SHORT side is `sizePx`: a square crops it from the middle, and a phone
- *  screenshot scaled by its height came back 66px wide and was blown up to fill a 144px square. */
-export function coverResize({ width, height }: { width: number; height: number }, sizePx: number): { width: number } | { height: number } {
-  return width < height ? { width: sizePx } : { height: sizePx };
-}
-
-export async function fileThumbnail(home: string | null, path: unknown, sizePx: number): Promise<string | null> {
+export async function fileThumbnail(home: string | null, path: unknown, sizePx: number, crop?: ThumbnailCrop): Promise<string | null> {
   try {
     if (typeof path !== "string") return null;
     if (isImageMime(mimeForPath(path))) {
       const img = nativeImage.createFromPath(path);
       // An empty decode is not necessarily "not an image" — an HEIC or an SVG lands here too, and
       // QuickLook renders both — so a failed decode falls through rather than giving up.
-      if (!img.isEmpty()) return img.resize(coverResize(img.getSize(), sizePx)).toDataURL();
+      if (!img.isEmpty()) {
+        if (crop === undefined) {
+          // A preview is read whole, so it is scaled by its height and never cut.
+          return (img.getSize().height > sizePx ? img.resize({ height: sizePx }) : img).toDataURL();
+        }
+        const { area, resize } = thumbnailCut(img.getSize(), sizePx, crop);
+        const kept = area ? img.crop(area) : img;
+        return (resize ? kept.resize(resize) : kept).toDataURL();
+      }
     }
     if (!home) return null; // QuickLook needs a scratch directory, and that lives under home
     // An extension Realm's mime table does not know is one macOS is unlikely to have a generator
