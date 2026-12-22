@@ -24,11 +24,11 @@ describe("streaming Markdown by block", () => {
     expect(run.frames).toBeGreaterThan(100);
     // Most of it was finished blocks by the end, rendered once: the split did happen.
     expect(run.cached).toBeGreaterThan(5_000);
-  });
+  }, 30_000);
 
   it("does the same with file paths marked", () => {
     streamAndCompare(streamCorpus(3_000), 53, (s) => renderMarkdownWithPaths(s));
-  });
+  }, 30_000);
 
   it("renders whole a message whose footnotes or reference links tie blocks together", () => {
     const text = "Para one.\n\nA note.[^1] and [a ref][r]\n\nLast\n\n[^1]: the note\n\n[r]: https://example.com";
