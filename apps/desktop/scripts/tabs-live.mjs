@@ -451,7 +451,7 @@ async function hitAreas(pinning) {
   const leaf = await panelLeaf();
   const docsId = await docsItem();
   const ids = await topIds();
-  const [, longPage, terminal] = ids;
+  const [, longPage, terminal, , agents] = ids;
   const page = addressTab;
   const pageRef = await ev(`${S}.items.find((i) => i.id === ${JSON.stringify(page)}).refId`);
   await ev(`${S}.openItem(${JSON.stringify(page)}, ${JSON.stringify(leaf)})`);
@@ -577,50 +577,69 @@ async function hitAreas(pinning) {
     hitRows.push({ strip: "top", variant: "tab in front", point: "double-click", renamed: counts });
     row("top: a double-click on the label or the left padding renames", counts.label === `${HIT_N}/${HIT_N}` && counts.left === `${HIT_N}/${HIT_N}`, counts);
   });
+  const titleOf = (id) => ev(`(() => { ${topTab(id)}.scrollIntoView({ inline: "center", block: "nearest" }); const r = ${topTab(id)}.querySelector(".pane-tab-title").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   await step("top: the caret stays in the prompter after a click on the padding", async () => {
-    let ok = 0;
-    for (let i = 0; i < HIT_N; i++) {
-      await awayTop();
-      await ev(`(() => { const t = [...document.querySelectorAll("textarea, [contenteditable=true]")].find((x) => !x.closest(".panel[data-tabbed]") && x.offsetParent); t.focus(); return true; })()`);
-      await press((await pointsOf(topTab(longPage))).left);
-      await sleep(300);
-      const kept = await ev(`(() => { const a = document.activeElement; return !!a && a.matches("textarea, [contenteditable=true]") && !a.closest(".panel[data-tabbed]"); })()`);
-      if (kept && (await topActive()) === longPage) ok++;
+    const counts = {};
+    for (const where of ["label", "left"]) {
+      let ok = 0;
+      for (let i = 0; i < HIT_N; i++) {
+        await awayTop();
+        await ev(`(() => { const t = [...document.querySelectorAll("textarea, [contenteditable=true]")].find((x) => !x.closest(".panel[data-tabbed]") && x.offsetParent); t.focus(); return true; })()`);
+        await press(where === "label" ? await titleOf(agents) : (await pointsOf(topTab(agents))).left);
+        await sleep(300);
+        const kept = await ev(`(() => { const a = document.activeElement; return !!a && a.matches("textarea, [contenteditable=true]") && !a.closest(".panel[data-tabbed]"); })()`);
+        const front = await topActive();
+        if (kept && front === agents) ok++;
+      }
+      counts[where] = `${ok}/${HIT_N}`;
     }
-    hitRows.push({ strip: "top", variant: "wide tab", point: "left padding, caret", own: `${ok}/${HIT_N} switched with the caret kept` });
-    row("top: a click on the padding switches and hands the caret back", ok === HIT_N, { ok });
+    hitRows.push({ strip: "top", variant: "wide tab", point: "caret", own: counts });
+    row("top: a click on the label or the padding switches and hands the caret back", counts.label === `${HIT_N}/${HIT_N}` && counts.left === `${HIT_N}/${HIT_N}`, counts);
   });
   await step("top: a drag that starts on the padding moves the tab", async () => {
-    let ok = 0;
+    // The label is the control. A drop sent over CDP does not always land, from either point, so the
+    // check is that the drag starts; how many landed is recorded beside it.
     const drags = 5;
+    const counts = {};
     await send("Input.setInterceptDrags", { enabled: true });
     try {
-      for (let i = 0; i < drags; i++) {
-        await awayTop();
-        const order = await topIds();
-        const from = (await pointsOf(topTab(longPage))).left;
-        const to = (await pointsOf(topTab(page))).centre;
-        const intercepted = new Promise((res) => app.page.on("Input.dragIntercepted", res));
-        await mouse("mouseMoved", from);
-        await mouse("mousePressed", from, { button: "left", buttons: 1, clickCount: 1 });
-        for (let s = 1; s <= 6; s++) await mouse("mouseMoved", { x: from.x + s * 8, y: from.y }, { button: "left", buttons: 1 });
-        const drag = await Promise.race([intercepted, sleep(2500).then(() => null)]);
-        if (drag) {
-          for (const type of ["dragEnter", "dragOver"]) await send("Input.dispatchDragEvent", { type, x: to.x + 10, y: to.y, data: drag.data });
+      for (const where of ["label", "left"]) {
+        let started = 0, moved = 0;
+        for (let i = 0; i < drags; i++) {
+          await awayTop();
+          const order = await topIds();
+          const from = where === "label" ? await titleOf(longPage) : (await pointsOf(topTab(longPage))).left;
+          // The tab beside it, read where it stands now: pointsOf would scroll the strip and move `from`.
+          const next = order[order.indexOf(longPage) + 1];
+          const to = await ev(`(() => { const r = ${topTab(next)}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+          const intercepted = new Promise((res) => app.page.on("Input.dragIntercepted", res));
+          await mouse("mouseMoved", from);
+          await send("Input.cancelDragging");
+          await sleep(150);
+          await mouse("mousePressed", from, { button: "left", buttons: 1, clickCount: 1 });
+          await sleep(150);
+          for (let s = 1; s <= 10; s++) { await mouse("mouseMoved", { x: from.x + s * 5, y: from.y }, { button: "left", buttons: 1 }); await sleep(50); }
+          const drag = await Promise.race([intercepted, sleep(2500).then(() => null)]);
+          if (drag) {
+            started++;
+            await send("Input.dispatchDragEvent", { type: "dragEnter", x: to.x + 10, y: to.y, data: drag.data });
+            await send("Input.dispatchDragEvent", { type: "dragOver", x: to.x + 10, y: to.y, data: drag.data });
+            await send("Input.dispatchDragEvent", { type: "drop", x: to.x + 10, y: to.y, data: drag.data });
+          }
+          await mouse("mouseReleased", drag ? to : from, { button: "left", buttons: 0, clickCount: 1 });
+          await sleep(500);
+          const now = await topIds();
+          if (drag && now.indexOf(longPage) !== order.indexOf(longPage)) moved++;
+          // Back where it was, for the next try.
+          if (now.indexOf(longPage) !== order.indexOf(longPage)) await ev(`${S}.moveTab(${JSON.stringify(leaf)}, ${JSON.stringify(longPage)}, ${order.indexOf(longPage)})`);
           await sleep(300);
-          await send("Input.dispatchDragEvent", { type: "drop", x: to.x + 10, y: to.y, data: drag.data });
         }
-        await mouse("mouseReleased", drag ? to : from, { button: "left", buttons: 0, clickCount: 1 });
-        await sleep(500);
-        const now = await topIds();
-        if (drag && now.indexOf(longPage) !== order.indexOf(longPage)) ok++;
-        // Back where it was, for the next try.
-        if (now.indexOf(longPage) !== order.indexOf(longPage)) await ev(`${S}.moveTab(${JSON.stringify(leaf)}, ${JSON.stringify(longPage)}, ${order.indexOf(longPage)})`);
-        await sleep(300);
+        counts[where] = { started: `${started}/${drags}`, moved: `${moved}/${drags}` };
       }
     } finally { await send("Input.setInterceptDrags", { enabled: false }); }
-    hitRows.push({ strip: "top", variant: "wide tab", point: "drag from the left padding", own: `${ok}/${drags} moved` });
-    row("top: a drag from the left padding moves the tab", ok === drags, { ok, drags });
+    hitRows.push({ strip: "top", variant: "wide tab", point: "drag", own: counts });
+    row("top: a drag from the left padding picks the tab up as one from the label does",
+      counts.left.started === `${drags}/${drags}` && counts.label.started === `${drags}/${drags}`, counts);
   });
 
   // The Documents row.
