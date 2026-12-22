@@ -53,7 +53,8 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
     : <span className="ft" data-kind={k} aria-hidden="true">{mark}</span>;
   const contents = icon ? <>
     {pictured
-      ? <span className="sq" style={{ backgroundImage: `url(${shown})` }} aria-hidden="true" />
+      ? <span className="sq" style={{ backgroundImage: `url(${shown})` }} aria-hidden="true">
+        {k === "vid" && <span className="play"><Icon name="play" size={10} /></span>}</span>
       : <span className="sq" aria-hidden="true">{state === "ready" ? <FileMark path={path} size={48} /> : mark}</span>}
     <span className="nm" title={path}>{name}</span>
   </> : <>

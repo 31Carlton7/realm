@@ -237,6 +237,16 @@ describe("MadeInTurn", () => {
     expect(mark!.classList.contains("open")).toBe(false);
     expect(mark!.hasAttribute("data-picture")).toBe(false);
   });
+  it("marks a video's picture with the play badge, and a still with none", async () => {
+    resetThumbnailCache();
+    (window as unknown as { realm: unknown }).realm = { files: { stat }, attachmentThumbnail: vi.fn(async () => "data:image/png;base64,AAAA") };
+    onDisk.add("/w/teaser.mp4").add("/w/shot.png");
+    const { container } = render(<MadeInTurn deliverables={turn([f("/w/teaser.mp4", "video"), f("/w/shot.png", "image")])} onOpen={() => {}} />);
+    await waitFor(() => expect(container.querySelectorAll(".fc.icon[data-picture]")).toHaveLength(2));
+    const [video, still] = container.querySelectorAll(".fc.icon");
+    expect(video!.querySelector(".sq .play svg")).not.toBeNull();
+    expect(still!.querySelector(".play")).toBeNull();
+  });
   it("puts a file the reply named ahead of a larger one", () => {
     const { container } = render(<MadeInTurn deliverables={turn([f("/w/big.mp4", "video"), { ...f("/w/named.pdf", "pdf"), named: true }])} onOpen={() => {}} />);
     expect(container.querySelector(".fc .nm")?.textContent).toBe("named.pdf");

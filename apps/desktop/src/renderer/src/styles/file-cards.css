@@ -5,6 +5,9 @@
 .fcs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-4); max-width: 400px; }
 .fc {
   --file-thumb-ground: #222;
+  /* The Library list's video badge (library.css), worn by a video on the shelf. */
+  --file-media-ink: #fff;
+  --file-video-badge-ground: rgb(0 0 0 / 0.45);
   --fc-pad: 10px var(--sp-3) 10px 10px;
   min-width: 0; width: 100%; display: flex; align-items: center; gap: var(--sp-3); min-height: 64px;
   padding: var(--fc-pad); color: var(--ink); text-decoration: none; text-align: left; position: relative;
@@ -81,6 +84,11 @@
   background: center / cover; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
 }
 .fc.icon[data-picture] .sq { background-color: var(--file-thumb-ground); }
+.fc.icon .sq .play {
+  width: 18px; height: 18px; border-radius: var(--r-pill); display: grid; place-items: center;
+  color: var(--file-media-ink); background: var(--file-video-badge-ground); backdrop-filter: blur(8px);
+}
+.fc.icon .sq .play svg path { fill: currentColor; }
 .fc.icon .nm {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%;
   white-space: normal; overflow-wrap: anywhere; text-align: center;
