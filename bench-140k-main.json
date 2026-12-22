@@ -1,0 +1,157 @@
+{
+  "rows": 140000,
+  "sessions": 300,
+  "node": "v22.23.2",
+  "libraryBrowse": {
+    "total": 140000,
+    "entries": 60,
+    "handlerMs": 497.55,
+    "countMs": 159.55,
+    "plans": [
+      {
+        "sql": " SELECT * FROM ( SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.path ORDER BY r.ts DESC, r.id DESC) AS newest FROM (SELECT a.id AS id, a.session_id AS session_id",
+        "plan": [
+          "CO-ROUTINE (subquery-4)",
+          "CO-ROUTINE (subquery-6)",
+          "CO-ROUTINE r",
+          "COMPOUND QUERY",
+          "LEFT-MOST SUBQUERY",
+          "SCAN s",
+          "LIST SUBQUERY 1",
+          "SCAN spaces",
+          "CREATE BLOOM FILTER",
+          "SEARCH a USING INDEX artifacts_session (session_id=?)",
+          "UNION ALL",
+          "SEARCH f USING INDEX library_files_digest (profile_id=?)",
+          "SCAN r",
+          "USE TEMP B-TREE FOR ORDER BY",
+          "SCAN (subquery-6)",
+          "SCAN (subquery-4)",
+          "USE TEMP B-TREE FOR ORDER BY"
+        ]
+      },
+      {
+        "sql": "SELECT COUNT(DISTINCT path) AS n FROM (SELECT a.id AS id, a.session_id AS session_id, a.kind AS kind, a.path AS path, a.name AS name, a.ext AS ext, a.ts AS ts, ",
+        "plan": [
+          "CO-ROUTINE (subquery-3)",
+          "COMPOUND QUERY",
+          "LEFT-MOST SUBQUERY",
+          "SCAN s",
+          "LIST SUBQUERY 1",
+          "SCAN spaces",
+          "CREATE BLOOM FILTER",
+          "SEARCH a USING INDEX artifacts_session (session_id=?)",
+          "UNION ALL",
+          "SEARCH f USING INDEX library_files_digest (profile_id=?)",
+          "USE TEMP B-TREE FOR count(DISTINCT)",
+          "SCAN (subquery-3)"
+        ]
+      }
+    ]
+  },
+  "librarySearch": {
+    "total": 140000,
+    "entries": 60,
+    "handlerMs": 286.05,
+    "countMs": 170.26,
+    "plans": [
+      {
+        "sql": " SELECT * FROM ( SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.path ORDER BY r.ts DESC, r.id DESC) AS newest FROM (SELECT a.id AS id, a.session_id AS session_id",
+        "plan": [
+          "CO-ROUTINE (subquery-4)",
+          "CO-ROUTINE (subquery-6)",
+          "CO-ROUTINE r",
+          "COMPOUND QUERY",
+          "LEFT-MOST SUBQUERY",
+          "SCAN s",
+          "LIST SUBQUERY 1",
+          "SCAN spaces",
+          "CREATE BLOOM FILTER",
+          "SEARCH a USING INDEX artifacts_session (session_id=?)",
+          "UNION ALL",
+          "SEARCH f USING INDEX library_files_digest (profile_id=?)",
+          "SCAN r",
+          "USE TEMP B-TREE FOR ORDER BY",
+          "SCAN (subquery-6)",
+          "SCAN (subquery-4)",
+          "USE TEMP B-TREE FOR ORDER BY"
+        ]
+      },
+      {
+        "sql": "SELECT COUNT(DISTINCT path) AS n FROM (SELECT a.id AS id, a.session_id AS session_id, a.kind AS kind, a.path AS path, a.name AS name, a.ext AS ext, a.ts AS ts, ",
+        "plan": [
+          "CO-ROUTINE (subquery-3)",
+          "COMPOUND QUERY",
+          "LEFT-MOST SUBQUERY",
+          "SCAN s",
+          "LIST SUBQUERY 1",
+          "SCAN spaces",
+          "CREATE BLOOM FILTER",
+          "SEARCH a USING INDEX artifacts_session (session_id=?)",
+          "UNION ALL",
+          "SEARCH f USING INDEX library_files_digest (profile_id=?)",
+          "USE TEMP B-TREE FOR count(DISTINCT)",
+          "SCAN (subquery-3)"
+        ]
+      }
+    ]
+  },
+  "sessionBrowse": {
+    "total": 467,
+    "entries": 100,
+    "handlerMs": 1.55,
+    "countMs": 0.39,
+    "plans": [
+      {
+        "sql": " SELECT * FROM ( SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.path ORDER BY r.ts DESC, r.id DESC) AS newest FROM (SELECT a.id AS id, a.session_id AS session_id",
+        "plan": [
+          "CO-ROUTINE (subquery-2)",
+          "CO-ROUTINE (subquery-4)",
+          "SEARCH s USING INDEX sqlite_autoindex_sessions_1 (id=?)",
+          "SEARCH a USING INDEX artifacts_session (session_id=?)",
+          "USE TEMP B-TREE FOR ORDER BY",
+          "SCAN (subquery-4)",
+          "SCAN (subquery-2)",
+          "USE TEMP B-TREE FOR ORDER BY"
+        ]
+      },
+      {
+        "sql": "SELECT COUNT(DISTINCT path) AS n FROM (SELECT a.id AS id, a.session_id AS session_id, a.kind AS kind, a.path AS path, a.name AS name, a.ext AS ext, a.ts AS ts, ",
+        "plan": [
+          "USE TEMP B-TREE FOR count(DISTINCT)",
+          "SEARCH s USING COVERING INDEX sqlite_autoindex_sessions_1 (id=?)",
+          "SEARCH a USING INDEX artifacts_session (session_id=?)"
+        ]
+      }
+    ]
+  },
+  "sessionSearch": {
+    "total": 467,
+    "entries": 0,
+    "handlerMs": 0.75,
+    "countMs": 0.4,
+    "plans": [
+      {
+        "sql": " SELECT * FROM ( SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.path ORDER BY r.ts DESC, r.id DESC) AS newest FROM (SELECT a.id AS id, a.session_id AS session_id",
+        "plan": [
+          "CO-ROUTINE (subquery-2)",
+          "CO-ROUTINE (subquery-4)",
+          "SEARCH s USING INDEX sqlite_autoindex_sessions_1 (id=?)",
+          "SEARCH a USING INDEX artifacts_session (session_id=?)",
+          "USE TEMP B-TREE FOR ORDER BY",
+          "SCAN (subquery-4)",
+          "SCAN (subquery-2)",
+          "USE TEMP B-TREE FOR ORDER BY"
+        ]
+      },
+      {
+        "sql": "SELECT COUNT(DISTINCT path) AS n FROM (SELECT a.id AS id, a.session_id AS session_id, a.kind AS kind, a.path AS path, a.name AS name, a.ext AS ext, a.ts AS ts, ",
+        "plan": [
+          "USE TEMP B-TREE FOR count(DISTINCT)",
+          "SEARCH s USING COVERING INDEX sqlite_autoindex_sessions_1 (id=?)",
+          "SEARCH a USING INDEX artifacts_session (session_id=?)"
+        ]
+      }
+    ]
+  }
+}

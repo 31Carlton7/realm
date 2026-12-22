@@ -1,0 +1,23 @@
+{
+  "head": "a36e08283bf56367fed7d347a73c3fb08e18de5f",
+  "tag": "before",
+  "rows": [],
+  "shots": [
+    "before-light-one-session-wide.png",
+    "before-light-one-session-420.png",
+    "before-dark-rosepine-session-wide.png",
+    "before-dark-rosepine-session-420.png",
+    "before-light-one-library-wide.png",
+    "before-light-one-library-420.png",
+    "before-dark-rosepine-library-wide.png",
+    "before-dark-rosepine-library-420.png",
+    "before-light-one-search-wide.png",
+    "before-light-one-search-420.png",
+    "before-dark-rosepine-search-wide.png",
+    "before-dark-rosepine-search-420.png",
+    "before-light-one-no-session-wide.png",
+    "before-light-one-no-session-420.png",
+    "before-dark-rosepine-no-session-wide.png",
+    "before-dark-rosepine-no-session-420.png"
+  ]
+}
