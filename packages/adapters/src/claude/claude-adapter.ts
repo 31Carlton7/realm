@@ -1137,10 +1137,12 @@ export class ClaudeAdapter implements AgentAdapter {
         // dispatches a slash command; mid-text it is literal characters. The rest of the message rides
         // as the command's argument. `name` is the frontmatter name, which is how the plugin registers
         // the skill (a prepend built from the directory id would target nothing when the two differ).
-        // Only one command dispatches, so a second or third skill is named after the text, by the name
-        // the plugin registers it under, for Claude to load with its Skill tool.
+        // Only one command dispatches, so a second or third skill is named after the text by the name
+        // the plugin registers it under, with its SKILL.md beside it: a skill whose frontmatter turns
+        // off model invocation cannot be loaded through the Skill tool, but its file can always be read.
         const [lead, ...also] = m.skills ?? [];
-        const named = also.length === 0 ? "" : `\n\nAlso use ${also.length === 1 ? "the skill" : "the skills"} ${also.map((k) => `realm:${k.name}`).join(", ")}.`;
+        const named = also.length === 0 ? ""
+          : `\n\nAlso use ${also.length === 1 ? "this skill" : "these skills"}, reading each one's instructions first: ${also.map((k) => `realm:${k.name} (${k.path})`).join(", ")}.`;
         const prompt = lead ? `/realm:${lead.name} ${m.text}${named}` : m.text;
         /* The file list rides at the END of the text, after the user's own words and after the slash
            command's argument — a `/realm:name` only dispatches from position 0, and the list is the

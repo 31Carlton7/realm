@@ -2032,7 +2032,8 @@ describe("@-mention resolution on the Claude wire (W4)", () => {
       { id: "polish", name: "polish", path: "/lib/skills/polish/SKILL.md" },
       { id: "deslop", name: "deslop-code", path: "/lib/skills/deslop/SKILL.md" },
     ] });
-    expect(textOf(await first)).toBe("/realm:design-review make this nicer\n\nAlso use the skills realm:polish, realm:deslop-code.");
+    expect(textOf(await first)).toBe("/realm:design-review make this nicer\n\nAlso use these skills, reading each one's instructions first: "
+      + "realm:polish (/lib/skills/polish/SKILL.md), realm:deslop-code (/lib/skills/deslop/SKILL.md).");
     await handle.dispose();
   });
 
