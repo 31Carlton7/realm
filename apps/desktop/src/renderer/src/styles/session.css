@@ -1180,7 +1180,6 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .teammate-call .tool-row > svg { flex: none; }
 .teammate-call-handle { flex: none; font-size: var(--t-meta); color: var(--ink-3); white-space: nowrap; }
 
-.plan-implement-with { gap: 5px; }
 /* The settled twin of .msg-working: the same verb in the past tense, with the wait it cost. Quieter
    than the live label — it is scrollback now, not the thing to watch — and tabular so a column of
    these down a long session does not jitter as the digits change. */
@@ -2075,97 +2074,186 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .delegation-starts[open] > summary .delegation-disclosure { transform: rotate(90deg); }
 
 
+/* The result card (67-subagent-finished B): the tray's grammar, one ground, thin dividers, no fills inside. */
 .delegation-group {
   min-width: 0;
-  padding: 6px;
+  padding: 4px;
   margin: 4px 0 18px;
   border-radius: var(--sq-lg);
   corner-shape: superellipse(var(--sq-k));
   background: var(--fill-1);
+  container: delegation-group / inline-size;
 }
 .delegation-group-head,
-.delegation-group-name,
+.delegation-group-line,
 .delegation-group-retry {
   display: flex;
   align-items: center;
-  gap: 8px;
   min-width: 0;
 }
 .delegation-group-head {
-  height: 36px;
+  gap: 8px;
+  height: 34px;
   padding: 0 10px 0 12px;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
   color: var(--ink-2);
 }
 .delegation-group-head strong { color: var(--ink); font-weight: var(--t-weight-medium); }
-.delegation-group-time { margin-left: auto; color: var(--ink-3); }
-.delegation-group-members { list-style: none; margin: 0; padding: 0; }
-.delegation-group-member {
-  display: flex;
-  gap: 10px;
-  padding: 9px 10px 9px 12px;
-  border-radius: var(--sq-md);
-  corner-shape: superellipse(var(--sq-k));
+.delegation-group-head .delegation-group-time { margin-left: auto; }
+.delegation-group-time {
+  flex: none;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.delegation-group-member + .delegation-group-member { margin-top: 2px; }
-.delegation-group-text { flex: 1; min-width: 0; }
+.delegation-group-members > * + *,
+.delegation-group-retry { position: relative; margin-top: 1px; }
+.delegation-group-members > * + *::before,
+.delegation-group-retry::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--line);
+}
+.delegation-group-member {
+  position: relative;
+  padding: 10px 10px 10px 12px;
+  /* Concentric with the card across its 4px padding: 1.6 x (20 - 4), and --sq-md less --sq-sm is 1.6 x 4. */
+  border-radius: calc(var(--sq-lg) - var(--sq-md) + var(--sq-sm));
+  corner-shape: superellipse(var(--sq-k));
+  transition: background-color var(--dur-hover) var(--ease-out);
+  --acts-w: 0px;
+}
+.delegation-group[data-many] .delegation-group-member { padding: 8px 10px 8px 12px; }
+.delegation-group-member:is(:hover, :focus-within) { background: var(--fill-1); }
+.delegation-group-line { gap: 10px; height: 24px; }
+.delegation-group-mark { width: 16px; height: 16px; display: grid; place-items: center; flex: none; color: var(--ink-3); }
+.delegation-group-mark[data-state="done"] { color: var(--green); }
+.delegation-group-mark:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); }
+/* Stopped is a small stop inside a ring, as 67-B draws it; the icon set has no ringed stop. */
+.delegation-group-mark:is([data-state="stopped"], [data-state="cancelled"]) { width: 14px; height: 14px; margin: 0 1px; border: 1.5px solid; border-radius: var(--r-pill); }
+.delegation-group-mark:is([data-state="stopped"], [data-state="cancelled"]) svg { width: 8px; height: 8px; }
 .delegation-group-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
   color: var(--ink);
 }
-.delegation-group-name [data-tip] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.delegation-group-state {
+.delegation-group-gap { flex: 1; }
+.delegation-group-takeaway {
+  margin: 4px 0 0 26px;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-wrap: pretty;
+}
+.delegation-group[data-many] .delegation-group-takeaway { -webkit-line-clamp: 1; color: var(--ink-2); margin-top: 2px; }
+/* A failure's reason keeps its second line among many, so it is read on the card rather than behind Open. */
+.delegation-group[data-many] .delegation-group-member:is([data-state="failed"], [data-state="timeout"]) .delegation-group-takeaway { -webkit-line-clamp: 2; }
+.delegation-group-state { font-style: normal; font-weight: var(--t-weight-regular); color: var(--ink-2); }
+.delegation-group-state:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); }
+.delegation-group-state[data-state="warning"] { color: var(--orange); }
+.delegation-group-outs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 26px; min-width: 0; }
+.delegation-group-line .delegation-group-outs { margin: 0 0 0 4px; flex: 0 1 auto; flex-wrap: nowrap; overflow: hidden; }
+.delegation-group-out {
+  height: 28px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  flex: none;
-  height: 20px;
-  padding: 0 7px;
-  font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui);
-  border-radius: var(--r-pill);
-  color: var(--ink-2);
-  background: var(--fill-2);
-}
-.delegation-group-report {
+  gap: 6px;
+  padding: 0 8px 0 6px;
+  min-width: 0;
+  border: 0;
+  border-radius: var(--sq-sm);
+  corner-shape: superellipse(var(--sq-k));
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
-  color: var(--ink-2);
-  margin-top: var(--sp-1);
-  overflow-wrap: break-word;
-}
-.delegation-group-report strong { color: var(--ink); font-weight: var(--t-weight-medium); }
-.delegation-group-report code {
-  display: inline-block;
-  max-width: 100%;
-  font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-mono);
-  line-height: 1;
-  padding: 2px 5px;
-  border-radius: var(--r-xs);
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
   background: var(--fill-2);
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
-.delegation-group-report code { display: inline-block; max-width: 100%; }
-.delegation-group-report code { letter-spacing: normal; }
-.delegation-group-done { color: var(--green); }
-.delegation-group-state[data-state="done"] { color: var(--green); background: var(--green-tint); }
-.delegation-group-state:is([data-state="warning"], [data-state="waiting"]) { color: var(--orange); background: var(--orange-tint); }
-.delegation-group-state:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); background: var(--red-tint); }
-.delegation-group-end { display: flex; align-items: flex-start; }
-.delegation-group-open {
+.delegation-group-out:hover { background: var(--fill-3); }
+.delegation-group-line .delegation-group-out { height: 24px; }
+.delegation-group-out-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.delegation-group-out-meta { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.delegation-group-out-pr { color: var(--green); }
+/* What the pointer or the keyboard reveals stands over the time, so nothing moves; hidden, it stays in the tab order. */
+.delegation-group-acts {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 8px;
+  opacity: 0;
+  pointer-events: none;
+}
+.delegation-group-member:is(:hover, :focus-within) > .delegation-group-acts { opacity: 1; pointer-events: auto; }
+.delegation-group-member:is(:hover, :focus-within) > .delegation-group-line > [data-elapsed] { visibility: hidden; }
+/* The actions have no ground of their own, since the row's is see-through, so the line fades out under
+ * them instead: clear under the buttons (--acts-w, set on the row as the pointer or focus arrives; the
+ * line ends 4px short of the actions' edge) and back to full over the 16px before them. Nothing moves. */
+.delegation-group-member:is(:hover, :focus-within) > .delegation-group-line {
+  mask-image: linear-gradient(to left, transparent calc(var(--acts-w) - var(--sp-3)), #000 calc(var(--acts-w) + var(--sp-1)));
+}
+.delegation-group-icon,
+.delegation-group-act {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   height: 28px;
-  padding: 0 8px;
-  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui);
-  color: var(--ink-2);
-  background: none;
   border: 0;
-  white-space: nowrap;
   border-radius: var(--sq-sm);
   corner-shape: superellipse(var(--sq-k));
+  color: var(--ink-2);
+  background: none;
+  white-space: nowrap;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
-.delegation-group-open:hover { background: var(--fill-2); }
-.delegation-group-retry { justify-content: space-between; color: var(--ink-2); }
+.delegation-group-icon { width: 28px; }
+.delegation-group-act { padding: 0 10px; font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.delegation-group-icon:hover,
+.delegation-group-act:hover { background: var(--fill-2); color: var(--ink); }
+.delegation-group-chev { transition: transform var(--dur-hover) var(--ease-out); }
+.delegation-group-member[data-open] .delegation-group-chev { transform: rotate(90deg); }
+/* Read opens on the drawer's move and folds on the shorter exit. */
+.delegation-group-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-exit) var(--ease-out); }
+.delegation-group-fold > div { min-height: 0; overflow: hidden; }
+.delegation-group-member[data-open] > .delegation-group-fold { grid-template-rows: 1fr; transition: grid-template-rows var(--dur-move) var(--ease-drawer); }
+.delegation-group-report {
+  margin: 12px 0 2px 26px;
+  padding-top: 12px;
+  border-top: var(--hairline-w) solid var(--line);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
+  color: var(--ink);
+}
+.delegation-group-bar { display: flex; gap: 4px; margin: 10px 0 2px 26px; }
+/* 67-B narrow: at side-panel width a file chip keeps its mark and drops its name, which stays its
+ * tooltip, and the agent's name keeps its room. */
+@container delegation-group (max-width: 420px) {
+  .delegation-group-line .delegation-group-out:not([data-pr]) { padding: 0 5px; }
+  .delegation-group-line .delegation-group-out:not([data-pr]) .delegation-group-out-name { display: none; }
+  .delegation-group-line .delegation-group-name { flex-shrink: 0; max-width: 62%; }
+}
+.delegation-group-retry {
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 6px 0 12px;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+  color: var(--ink-2);
+}
 
 .session-pane .transcript-wrap[data-delegation-review] { overflow: hidden; }
 .session-pane .transcript { position: absolute; inset: 0; padding: 36px 0 0; scrollbar-gutter: stable both-edges; }

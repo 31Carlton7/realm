@@ -199,6 +199,36 @@ describe("the prompter's blurs over a picture", () => {
    below was fixed (the owner, 11-18: "bring back the squircle borders on the prompter"). The card,
    the band above it and the strip below are one object, so they wear one corner: the painter's, at
    the prompter's rung. */
+/* design.md: a shape seated in another's corner keeps one gap round the whole corner, so a control
+   at the corner stands as far in from the side as from the foot. concentric-live.mjs measures both. */
+describe("controls seated in the prompter's corners", () => {
+  const px = (v: string) => Number(/^(-?[\d.]+)px$/.exec(v.trim())?.[1] ?? NaN);
+  it("seats the attach button as far in from the card's side as from its foot", () => {
+    // THE mutant: the button back on the bar's 8px side inset, 2px shy of its 10px from the foot.
+    const bar = /padding:\s*([^;]+);/.exec(bodiesFor('.composer-dock[data-layout="lifted"] .composer-bar').join(" "))![1]!.split(/\s+/).map(px);
+    const attach = bodiesFor('.composer-dock[data-layout="lifted"] .composer-opts .composer-attach').join(" ");
+    const size = px(/height:\s*([^;]+);/.exec(attach)![1]!);
+    const row = px(/--h-md:\s*([^;]+);/.exec(tokensCss)![1]!);
+    const margin = px(/margin-inline-start:\s*([^;]+);/.exec(attach)?.[1] ?? "0px");
+    const [, side, foot] = bar as [number, number, number];
+    expect(side + margin).toBe(foot + (row - size) / 2);
+  });
+
+  it("seats the strip's chips over a picture as capsules, one gap in from its ends", () => {
+    // THE mutants: the strip's 10px ends back, or a chip on the squircle inside the capsule strip.
+    const STRIP = '.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip';
+    const strip = bodiesFor(STRIP).join(" ");
+    expect(strip).toContain("border-radius: var(--r-pill)");
+    const height = px(/--composer-foot-height:\s*([^;]+);/.exec(bodiesFor('.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"]').join(" "))![1]!);
+    const chip = px(/height:\s*([^;]+);/.exec(bodiesFor(".composer-understrip .ghost-chip").join(" "))![1]!);
+    const ends = /padding:\s*0 ([^;]+);/.exec(strip)?.[1];
+    expect(px(ends ?? "NaN")).toBe((height - chip) / 2);
+    const seated = bodiesFor(`${STRIP} .ghost-chip`).join(" ");
+    expect(seated).toContain("border-radius: var(--r-pill)");
+    expect(seated).toContain("corner-shape: round");
+  });
+});
+
 describe("the prompter's squircle edge", () => {
   const BAND = [".composer-goal", ".composer-todos", ".composer-overstrip"];
   const PROMPTER = /\.composer(-goal|-todos|-overstrip)?\b(?!-)/;
@@ -1723,6 +1753,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
+      // The height the prompter's row of squares stood at when its last square left (Composer.tsx's
+      // AttachmentRow), set inline for the fold to start from.
+      "--fold-from",
       // The tour's segment fill (components/whats-new-stages.tsx): how much of a chapter has played, set inline.
       "--progress",
       // A space page's head tile (SpacePage.tsx): the space's colour, set inline beside `color`
@@ -2896,6 +2929,29 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(bodiesFor(".composer-queue-item .queue-files > li[data-overflow]").join(" ")).toContain("visibility: hidden");
   });
 
+  /* A picture's edge (design.md: images get a one-device-pixel inset outline) is what keeps a white
+     page apart from a light card. THE mutants: the edge dropped, or drawn as a box-shadow on the
+     painted well, where it traces the square box the well's clip cuts at the corners. */
+  it("draws a picture's square with the picture edge, on the painted curve under the squircle", () => {
+    const edge = bodiesFor(".attach-tile[data-image] .attach-art::before").join(" ");
+    expect(edge).toContain("box-shadow: var(--shadow-picture-edge)");
+    expect(edge).toContain("position: absolute; inset: 0");
+    const painted = bodiesFor(":root[data-squircle] .attach-tile[data-image] .attach-art::before").join(" ");
+    expect(painted).toContain("background: paint(rl-squircle)");
+    expect(painted).toContain("box-shadow: none");
+    expect(painted).toContain("--sq-fill: transparent");
+    expect(painted).toContain("--sq-ring: var(--picture-outline); --sq-ring-w: var(--hairline-w)");
+    expect(painted).toContain("--sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md)");
+  });
+
+  /* THE mutants: the row folding on a rung of its own, or to a height other than none. */
+  it("folds the row away with its last square, on the square's exit rung", () => {
+    expect(bodiesFor(".composer-files[data-folding]").join(" ")).toContain("animation: rl-attach-row-out var(--dur-exit) var(--ease-out) forwards");
+    expect(bodiesFor(".composer-attach-item[data-leaving] > .attach-tile").join(" ")).toContain("var(--dur-exit) var(--ease-out)");
+    const fold = css.slice(css.indexOf("@keyframes rl-attach-row-out"));
+    expect(fold.slice(0, fold.indexOf("} }") + 3).replace(/\s+/g, " ")).toContain("from { height: var(--fold-from); } to { height: 0; padding-top: 0; }");
+  });
+
   it("a square arrives and leaves on a plain fade under Reduce motion, the system's or the app's", () => {
     // The app's setting is the same media query (main emulates it), so one block covers both.
     const reduced = blocksAfter("@media (prefers-reduced-motion: reduce)").join(" ").replace(/\s+/g, " ");
@@ -3414,6 +3470,30 @@ describe("a clipped plan fades its own text", () => {
   it("with no overlay painting a fill over the plan", () => {
     const overlays = RULES.flatMap((r) => r.selectors.filter((s) => /\.plan-[\w-]+.*::?(?:after|before)/.test(s) && /var\(--fill-/.test(r.body)));
     expect(overlays).toEqual([]);
+  });
+});
+
+/* Two faults on the plan card in 3.0.9 and 3.0.10: the preview clipped "10." to ".0.", and Implement
+   with drew its glyph above its words. */
+describe("the plan card's head and numbered steps", () => {
+  it("widens a plan step's hang by a digit at 10 and at 100, so the preview's clip never cuts a number", () => {
+    // THE MUTANTS: the rule gone (3.0.10's ".0." and ".1."), a threshold off by one, or the markers
+    // proportional, which leaves "11." and "10." ending at different edges.
+    const step = bodiesFor(".plan-body ol > li").join(" ");
+    expect(step).toContain("margin-left: calc((clamp(0, sibling-count() - 9, 1) + clamp(0, sibling-count() - 99, 1)) * 1ch)");
+    expect(bodiesFor(".plan-body ol > li::marker").join(" ")).toContain("font-variant-numeric: tabular-nums");
+  });
+
+  it("sets Implement with on one line at the head's icon buttons' height", () => {
+    // THE MUTANTS: block layout (its glyph above its words, as in 3.0.10), wrapping allowed, or the
+    // quiet button's 22px left beside the 28px icon buttons.
+    const button = bodiesFor(".plan-implement-with").join(" ");
+    expect(button).toContain("display: inline-flex");
+    expect(button).toContain("align-items: center");
+    expect(button).toContain("gap: var(--sp-1-5)");
+    expect(button).toContain("white-space: nowrap");
+    expect(button).toContain("--btn-h: var(--h-sm)");
+    expect(bodiesFor(".icon-btn").join(" ")).toContain("--btn-h: var(--h-sm)");
   });
 });
 
@@ -4085,14 +4165,22 @@ describe("one card", () => {
     expect(RULES.some(({ selectors }) => selectors.includes(":root[data-squircle] .delegation-group"))).toBe(false);
   });
 
-  it("keeps result summary code inside the line below the title", () => {
-    expect(bodiesFor(".delegation-group-report").join(" ")).toContain("margin-top: var(--sp-1)");
-    const chip = bodiesFor(".delegation-group-report code").join(" ");
-    expect(chip).toContain("display: inline-block");
-    expect(chip).toContain("max-width: 100%");
-    expect(chip).toContain("font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-mono)");
-    expect(chip).toContain("line-height: 1;");
-    expect(chip).toContain("padding: 2px 5px");
+  it("pulls Show full plan back by the quiet button's own padding, so its text meets the plan's edge", () => {
+    // THE MUTANTS: the offset removed (the text 7px in from the plan's), or left a literal that the
+    // page's larger quiet button no longer matches.
+    expect(bodiesFor(".plan-more").join(" ")).toContain("margin-left: calc(-1 * var(--btn-pad-x))");
+    expect(bodiesFor(".btn-quiet").join(" ")).toContain("padding: 0 var(--btn-pad-x)");
+    expect(bodiesFor(".page .btn-quiet").join(" ")).toContain("--btn-pad-x: 10px");
+  });
+
+  it("reveals a result row's actions without moving anything, and keeps them in the tab order", () => {
+    // THE MUTANTS: the actions hidden with display or visibility (out of the keyboard's reach), or set
+    // in the row's flow, where showing them pushes the time and the takeaway.
+    const acts = bodiesFor(".delegation-group-acts").join(" ");
+    expect(acts).toContain("position: absolute");
+    expect(acts).toContain("opacity: 0");
+    expect(acts).not.toMatch(/display: none|visibility: hidden/);
+    expect(bodiesFor(".delegation-group-member:is(:hover, :focus-within) > .delegation-group-acts").join(" ")).toContain("opacity: 1");
   });
 
   it("keeps the sub-agent list flat and draws the curve only on interaction", () => {

@@ -1013,7 +1013,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const before = q.before ?? null;
       const after = before === null ? matching
         : matching.filter((a) => a.ts < before.ts || (a.ts === before.ts && a.id < before.id));
-      const total = collapse(scoped).length;
+      const total = matching.length;
       return { entries: after.slice(0, q.limit ?? LIBRARY_PAGE_SIZE), total };
     },
     openLibrary: async (profileId) => {

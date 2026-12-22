@@ -8,6 +8,7 @@ import { AttachmentTile } from "./AttachmentTile";
 import { UserTabs } from "./TabCards";
 import { fileMark } from "./mention-sources";
 import { CommandCopy } from "../../components/CommandCopy";
+import { rpc } from "../../rpc/client";
 import { useAppStoreMaybe, type AppState, type PermissionDecision } from "../../state/store";
 import { useOpenViewer } from "../../components/viewer/open";
 import { Markdown } from "./Markdown";
@@ -22,7 +23,7 @@ import { AnsweredQuestion } from "./QuestionCard";
 import { ToolChanges } from "./rich/ToolViews";
 import { DrawnToolSteps, ToolCard, ToolCwd, ToolGroup, ToolWaiting, SubagentToolLedger } from "./ToolCard";
 import { isDelegationLine, LeadSessionContext } from "./DelegationLine";
-import { DelegationGroupCard, delegationGroupSize } from "./DelegationGroupCard";
+import { DelegationGroupCard, delegationGroupSize, type GroupCardActions } from "./DelegationGroupCard";
 import { DelegationWaitInline, DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
 import { NO_HANDLES, TeammateMentions, teammateHandles } from "./teammate-mentions";
@@ -386,6 +387,15 @@ function renderTranscriptItems(
   return rendered;
 }
 
+/** Reply puts the keyboard in the opened sub-agent's own message field, once the viewer has drawn it. */
+function focusSubagentMessage(tries = 10) {
+  requestAnimationFrame(() => {
+    const field = document.querySelector<HTMLInputElement>(".subagent-view-compose input");
+    if (field) field.focus();
+    else if (tries > 0) focusSubagentMessage(tries - 1);
+  });
+}
+
 /** Scrolling message list. Follows the bottom while the reader is near it; otherwise offers a "new messages" pill.
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
@@ -643,6 +653,21 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   groupHandlers.current = { onOpenSubagent, onRetryReports };
   const openFromCard = useCallback((childId: string) => groupHandlers.current.onOpenSubagent?.(childId), []);
   const retryFromCard = useCallback((groupId: string) => groupHandlers.current.onRetryReports?.(groupId), []);
+  const appStore = useAppStoreMaybe();
+  const cardActions = useMemo((): GroupCardActions => ({
+    onOpen: (childId) => groupHandlers.current.onOpenSubagent?.(childId),
+    onReply: (childId) => {
+      groupHandlers.current.onOpenSubagent?.(childId);
+      focusSubagentMessage();
+    },
+    onRetryMember: sessionId && appStore ? (title) => {
+      const draft = appStore.getState().drafts[sessionId] ?? "";
+      const ask = `Start "${title}" again: it failed before it reported.`;
+      appStore.getState().setDraft(sessionId, draft.trim() ? `${draft.trimEnd()}\n\n${ask}` : ask);
+    } : undefined,
+    loadReport: sessionId ? async (groupId, childId) => (await rpc().call("delegation.report", { sessionId, groupId, childId })).report : undefined,
+    onFile: stablePath,
+  }), [sessionId, appStore, stablePath]);
   const sourcesByKey = useMemo(() => {
     const out = new Map<string, Source[]>();
     for (let i = start; i < transcript.blocks.length; i++) {
@@ -1073,7 +1098,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
             case "delegation_report": return null;
             case "delegation_completed": {
               const retry = onRetryReports && delegationGroups.some((group) => group.id === b.group.id && group.status === "retry");
-              return <DelegationGroupCard key={key} group={b.group} onOpen={onOpenSubagent && openFromCard} onRetry={retry ? retryFromCard : undefined} />;
+              return <DelegationGroupCard key={key} group={b.group} {...cardActions} onOpen={onOpenSubagent && openFromCard}
+                onReply={onOpenSubagent && cardActions.onReply} onFile={onPath && stablePath} onRetry={retry ? retryFromCard : undefined} />;
             }
             case "user": if (brief && b.text === brief.text) return <div key={key} className="msg-brief" data-prompt={key} data-enter={enter || undefined}>{brief.node}</div>;
               // Another teammate's message is that teammate talking, so it stands on the agents' side

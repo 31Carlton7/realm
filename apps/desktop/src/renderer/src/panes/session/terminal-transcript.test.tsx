@@ -169,8 +169,10 @@ describe("Terminal view prints nothing a terminal would not", () => {
   it("prints a group of finished sub-agents as one line and a line each, each opening its sub-agent", () => {
     const opened: string[] = [];
     render(<Transcript face="terminal" onDecide={() => {}} sessionStatus="idle" onOpenSubagent={(id) => opened.push(id)} transcript={model([{ kind: "delegation_completed", ts: 0,
-      group: { id: "g1", elapsedMs: 42_000, members: [{ sessionId: "c1", title: "Survey the docs", outcome: "done" }, { sessionId: "c2", title: "Rename the flag", outcome: "failed" }] } as never }])} />);
-    expect(lines()).toEqual(["Sub-agents(2 reports)42s", "⎿Survey the docs · Done", "Rename the flag · Failed"]);
+      group: { id: "g1", elapsedMs: 42_000, members: [{ sessionId: "c1", title: "Survey the docs", outcome: "done", summary: "Done. The docs are current. Long detail.", takeaway: "Done. The docs are current." },
+        { sessionId: "c2", title: "Rename the flag", outcome: "failed" }] } as never }])} />);
+    // THE MUTANT: the takeaway left out of the terminal line, or its "Done." printed beside the Done label.
+    expect(lines()).toEqual(["Sub-agents(2 reports)42s", "⎿Survey the docs · Done · The docs are current.", "Rename the flag · Failed"]);
     expect(document.querySelector(".delegation-group")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Rename the flag/ }));
     expect(opened).toEqual(["c2"]);

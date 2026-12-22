@@ -149,6 +149,67 @@ describe("removing a square", () => {
     await waitFor(() => expect(document.querySelector(".attach-tile[data-path='/x/shot-1.png']")).toBeNull());
   });
 
+  it("draws a file attached again during its exit once, and sends it once", async () => {
+    // THE MUTANT: the leaving copy drawn even when the file is back, two squares for one file.
+    holdExits();
+    const { store, api } = await mount([shot(1), shot(2)]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    await waitFor(() => expect(store.getState().pendingAttachments.se1).toEqual([shot(2)]));
+    act(() => store.setState({ pendingAttachments: { se1: [shot(2), shot(1)] } }));
+    const squares = document.querySelectorAll(".attach-tile[data-path='/x/shot-1.png']");
+    expect(squares).toHaveLength(1);
+    expect(squares[0]!.closest(".composer-attach-item")!.hasAttribute("data-leaving")).toBe(false);
+    fireEvent.change(screen.getByRole("textbox", { name: /message/i }), { target: { value: "look" } });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: /message/i }), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect((api.sent[0]!.attachments ?? []).map((a) => a.path).sort()).toEqual(["/x/shot-1.png", "/x/shot-2.png"]);
+    await act(async () => { finish(); });
+  });
+
+  /* The row reads `--travel` from the stylesheet, which jsdom does not apply: the row's computed
+     style is given it. */
+  function travel(value: number) {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => {
+      const cs = real(el);
+      if (!el.classList.contains("composer-files")) return cs;
+      return new Proxy(cs, { get: (t, k) => k === "getPropertyValue" ? (n: string) => n === "--travel" ? String(value) : t.getPropertyValue(n) : Reflect.get(t, k) });
+    });
+  }
+
+  it("takes the row away with its last square, folding it from the height it stood at", async () => {
+    // THE MUTANT: the row dropped the moment its last file leaves the draft, with no exit.
+    holdExits();
+    travel(1);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const h = this.classList.contains("composer-files") ? 78 : 0;
+      return { width: 0, height: h, left: 0, top: 0, right: 0, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const { store } = await mount([shot(1)]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
+    const row = document.querySelector<HTMLElement>(".composer-files")!;
+    expect(row.querySelector(".composer-attach-item[data-leaving]")).not.toBeNull();
+    expect(row.hasAttribute("data-folding")).toBe(true);
+    expect(row.style.getPropertyValue("--fold-from")).toBe("78px");
+    // A file attached again stops the fold.
+    act(() => store.setState({ pendingAttachments: { se1: [shot(2)] } }));
+    expect(document.querySelector(".composer-files")!.hasAttribute("data-folding")).toBe(false);
+    await act(async () => { finish(); });
+  });
+
+  it("under Reduce motion the last square only fades, and the row goes when it has", async () => {
+    holdExits();
+    travel(0);
+    const { store } = await mount([shot(1)]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
+    expect(document.querySelector(".composer-files .composer-attach-item[data-leaving]")).not.toBeNull();
+    expect(document.querySelector(".composer-files")!.hasAttribute("data-folding")).toBe(false);
+    await act(async () => { finish(); });
+    await waitFor(() => expect(document.querySelector(".composer-files")).toBeNull());
+  });
+
   it("does not let a leaving square push the last file behind +N", async () => {
     layOut();
     holdExits();

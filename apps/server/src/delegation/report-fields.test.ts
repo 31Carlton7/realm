@@ -24,12 +24,24 @@ describe("reportTakeaway", () => {
     ["**Short answer:** yes, it ships today. The rest is polish.", "yes, it ships today."],
     ["Context first.\n\nShort answer: no. It needs a migration.", "no."],
     ["Intro.\n\n## Short answer\n\nThe cache is stale. Clear it.", "The cache is stale."],
+    ["I read every hover. Short answer: three rows darken. The list is below.", "three rows darken."],
   ])("reads the sentence after a Short answer label in an older report: %j", (text, takeaway) => {
+    expect(reportTakeaway(text)).toBe(takeaway);
+  });
+
+  it.each([
+    ["## Short answers\n\n1. Yes, the cache is stale.", "Yes, the cache is stale."],
+    ["It works. Short answers to your questions follow.", "It works."],
+  ])("reads no label inside a longer word: %j", (text, takeaway) => {
     expect(reportTakeaway(text)).toBe(takeaway);
   });
 
   it("falls back to an older report's first sentence, past headings, rules, code and list markers", () => {
     expect(reportTakeaway("## Summary\n\n---\n```ts\nconst a = 1.\n```\n- I renamed the flag in config.ts. Tests pass.")).toBe("I renamed the flag in config.ts.");
+  });
+
+  it("ends a sentence inside its own emphasis", () => {
+    expect(reportTakeaway("**1 to fix**\n\n**One missing check.** The rest passed.")).toBe("**One missing check.**");
   });
 
   it("keeps a line with no sentence end whole, and clips a long one", () => {

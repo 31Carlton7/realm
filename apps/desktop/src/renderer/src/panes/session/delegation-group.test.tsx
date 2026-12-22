@@ -85,6 +85,17 @@ it("loads the live group into the stack over the prompter, updates member state,
   expect(within(stack).getByText("The test runner could not start.")).toBeVisible();
 });
 
+it("shows a finished row's takeaway in the tray, without a Done. the label already says", async () => {
+  // THE MUTANT: the row keeps reading the summary, or keeps the report's leading "Done." beside the Done label.
+  const done: DelegationGroup = { ...waiting, members: [waiting.members[0]!, { sessionId: "docs", title: "Review the docs", outcome: "done",
+    summary: "Done. The guard passes, and here is a long preamble.", takeaway: "Done. The guard passes." }] };
+  await mount({ groups: [done], events: [prompt("Review the change")] });
+  const stack = await screen.findByRole("region", { name: "Sub-agents" });
+  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  const row = stack.querySelector('[data-agent-id="docs"] .stack-agent-step')!;
+  expect(row.textContent).toBe("Done · The guard passes.");
+});
+
 it.each([
   ["Security review", "delegationSecurity"], ["Audit dependency usage", "delegationSecurity"], ["Check AUTH", "delegationSecurity"],
   ["Review test coverage", "testTube"], ["Spec check", "testTube"],
@@ -143,7 +154,7 @@ it("queues a composer draft against its group and gives it a Queued row with the
   await waitFor(() => expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull());
 });
 
-it("shows completed reports with outcome pills on replay and opens a report in the lead's Agents tab", async () => {
+it("shows completed reports with their outcome words on replay and opens a report in the lead's Agents tab", async () => {
   const { store } = await mount({ events: [
     prompt("Review the change"),
     sessionEvent("delegation_completed", { ...completed, members: [
@@ -160,15 +171,36 @@ it("shows completed reports with outcome pills on replay and opens a report in t
   expect(tray).toContainElement(title);
   expect(screen.queryByText("Private instructions for the report turn")).toBeNull();
   expect(screen.getByText("Sent during the wait, ran when the results landed")).toBeVisible();
-  expect(within(tray).getByText("The test runner could not start.")).toBeVisible();
+  expect(within(tray).getByText(/The test runner could not start\./)).toBeVisible();
   expect(within(tray).getByText("Failed")).toHaveAttribute("data-state", "failed");
-  expect(within(tray).getByText("Done")).toHaveAttribute("data-state", "done");
   expect(within(tray).getByText("1 to fix")).toHaveAttribute("data-state", "warning");
-  expect(within(tray).getByText("Examples", { selector: "strong" })).toBeVisible();
+  // An old group has no takeaway: the card falls back to the summary's first sentence, as plain text.
+  expect(within(tray).getByText("Examples are up to date.")).toBeVisible();
+  expect(within(tray).getByText("One missing check.", { exact: false })).not.toHaveTextContent("The rest passed");
   const focused = store.getState().focusedLeafId;
-  fireEvent.click(within(tray).getByRole("button", { name: "Open Check the tests" }));
+  fireEvent.click(within(tray).getByRole("button", { name: "Open Check the tests on the right" }));
   await waitFor(() => expect(store.getState().agentsShown[lead.id]).toBe(child.id));
   expect(store.getState().focusedLeafId).toBe(focused);
+});
+
+it("adds Retry's line under the lead's typed draft rather than replacing it", async () => {
+  // THE MUTANT: Retry setting the draft to its own line alone, so what the person had typed is lost.
+  const { store } = await mount({ events: [prompt("Review the change"), finish] });
+  act(() => store.getState().setDraft(lead.id, "Also check the docs.  "));
+  fireEvent.click(within(screen.getByRole("region", { name: "Sub-agent reports" })).getByRole("button", { name: "Retry" }));
+  expect(store.getState().drafts[lead.id]).toBe('Also check the docs.\n\nStart "Check the tests" again: it failed before it reported.');
+});
+
+it("shows a server takeaway's markup as plain text on the card and in the tray, opening on a capital", async () => {
+  // THE MUTANT: memberTakeaway returning the server's takeaway raw, so backticks and asterisks show.
+  const marked: DelegationGroup = { ...waiting, members: [waiting.members[0]!, { sessionId: "docs", title: "Review the docs", outcome: "done",
+    summary: "Long report.", takeaway: "renamed the flag in `config.ts`, **all** tests pass." }] };
+  await mount({ groups: [marked], events: [prompt("Review the change"), sessionEvent("delegation_completed", { ...marked, status: "ready", completedAt: 1 })] });
+  const card = screen.getByRole("region", { name: "Sub-agent reports" });
+  expect(card.querySelector('[data-state="done"] .delegation-group-takeaway')?.textContent).toBe("Renamed the flag in config.ts, all tests pass.");
+  const stack = await screen.findByRole("region", { name: "Sub-agents" });
+  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  expect(stack.querySelector('[data-agent-id="docs"] .stack-agent-step')?.textContent).toBe("Done · Renamed the flag in config.ts, all tests pass.");
 });
 
 it("groups consecutive successful launches while keeping their tool rows and deferred wait reachable", async () => {

@@ -866,7 +866,7 @@ export function registerMethods(d: Deps): void {
 
   // The Library's file browser. One indexed range scan and a count; no transcript is read, which is
   // the whole point of the `artifacts` index existing (see migration v25).
-  reg("library.artifacts", (p) => ({ entries: d.artifacts.list(p), total: d.artifacts.count(p.spaceId, p.profileId ?? null, { sessionId: p.sessionId ?? null, perFile: p.perFile }) }));
+  reg("library.artifacts", (p) => ({ entries: d.artifacts.list(p), total: d.artifacts.count(p.spaceId, p.profileId ?? null, { sessionId: p.sessionId ?? null, perFile: p.perFile, type: p.type ?? null, query: p.query ?? "" }) }));
   reg("library.open", (p) => ({ seenSince: d.artifacts.open(p.profileId) }));
   reg("library.browse", (p) => d.artifacts.browse(p));
   reg("library.star", (p) => ({ starred: d.artifacts.star(p) }));
