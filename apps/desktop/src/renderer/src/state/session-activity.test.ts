@@ -10,6 +10,11 @@ describe("activityOf", () => {
       .toEqual({ text: "src/store.ts", icon: "artifact", ts: 7, fileAction: "Editing" });
   });
 
+  it("carries the call's own description of itself beside its summary", () => {
+    expect(activityOf(sessionEvent("tool_call", { toolUseId: "t", name: "Bash", input: { command: "gh pr checks 12", description: "Wait for CI checks" }, parentToolUseId: null }, 2)))
+      .toEqual({ text: "gh pr checks 12", icon: "terminal", ts: 2, description: "Wait for CI checks" });
+  });
+
   it("names a simulator call by its step or its tool, never by the pane's id", () => {
     const name = "mcp__realm__realm-simulator__simulator_screenshot";
     expect(activityOf(sessionEvent("tool_call", { toolUseId: "t", name, input: { simulatorId: "01M8F4C5A1M26Z535YNGDEJ73J" }, parentToolUseId: null }, 1))?.text)

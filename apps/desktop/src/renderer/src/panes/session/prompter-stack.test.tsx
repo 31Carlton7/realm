@@ -130,6 +130,13 @@ describe("the sheet", () => {
     expect(stack().querySelectorAll("[data-agent-id]")).toHaveLength(8);
   });
 
+  it(`folds at exactly ${ENDED_FOLD_AT} rows`, () => {
+    const ids = Array.from({ length: ENDED_FOLD_AT }, (_, i) => `r${i}`);
+    mount({ groups: [group(...ids.map((id) => member(id)))], subagents: ids.map((id, i) => child(id, i === 0 ? "done" : "working")) });
+    expect(stack().querySelectorAll("[data-agent-id]")).toHaveLength(ENDED_FOLD_AT - 1);
+    expect(within(stack()).getByRole("button", { name: "Show 1 ended" })).toBeInTheDocument();
+  });
+
   it(`keeps every row up below ${ENDED_FOLD_AT}`, () => {
     mount({ groups: [group(member("a"), member("b"))], subagents: [child("a", "working"), child("b", "done")] });
     expect(stack().querySelectorAll("[data-agent-id]")).toHaveLength(2);

@@ -5470,6 +5470,8 @@ describe("what stacks over the prompter, and its drop state", () => {
     expect(bodiesFor(".prompter-stack .composer-queue-item + .composer-queue-item").join(" ")).toContain("border-top: var(--hairline-w) solid var(--line)");
     expect(bodiesFor('.stack-agent[data-state="waiting"] .stack-agent-step em').join(" ")).toContain("color: var(--yellow)");
     expect(bodiesFor(".prompter-stack-you").join(" ")).toContain("color: var(--yellow)");
+    // A held message's well is filled everywhere else, so the stack has to take that fill back off.
+    expect(bodiesFor(".prompter-stack .composer-queue-item[data-held] .queue-item-body").join(" ")).toContain("background: none");
   });
 
   it("nests the switch and the rows concentric in the sheet's corner", () => {

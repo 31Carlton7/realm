@@ -148,6 +148,9 @@ const LIGHT: Ramp = {
 };
 
 
+/** The hue a theme with no yellow of its own takes its yellow at. */
+const YELLOW_HUE = 90;
+
 /** The contrast every derived colour is held to, and the roles they belong to. These are WCAG
  *  numbers, not Realm's: the shipped palette clears all of them with room — every tier, `--ink-3`
  *  included, now clears 4.5:1 on every ground in both modes — and holding a vendored palette to
@@ -155,9 +158,6 @@ const LIGHT: Ramp = {
  *  `ink3` stays low for exactly that reason: it was set when Realm's own light hint tier measured
  *  2.43:1, which it no longer does, but a vendored palette's hint colour is that palette's, and the
  *  ramp's exponent lifts a derived hint tier far above this floor wherever the seed allows. */
-/** The hue a theme with no yellow of its own takes its yellow at. */
-const YELLOW_HUE = 90;
-
 export const CONTRAST_FLOOR = {
   /** Primary UI text on every ground it lands on. WCAG AA for body copy. */
   ink: 4.5,
