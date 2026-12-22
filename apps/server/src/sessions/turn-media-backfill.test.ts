@@ -143,4 +143,26 @@ describe("the media catch-up", () => {
     expect((await madeOf(c, writer.id))[0].event.payload.files.map((f: Any) => f.path)).toEqual([join(decks, "shots/a.png")]);
     c.close();
   });
+
+  it("gives a picture both turns reach through the same folder to the turn whose command was running when it was written (#1274)", async () => {
+    const { c, p, session, decks } = await seeded();
+    const other = (await c.call("spaces.create", { profileId: p.id, name: "Other" })).result;
+    const { session: lister } = (await c.call("sessions.create", { spaceId: other.id, agentKind: "fake" })).result;
+    const ev = app.db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)");
+    // The deck turn's command, started at T + 1 s, finishes at T + 2 s.
+    app.db.prepare("UPDATE session_events SET type = 'tool_result', payload_json = ? WHERE session_id = ? AND type = 'assistant_text' AND ts = ?")
+      .run(JSON.stringify({ toolUseId: `t${T}`, content: "made", isError: false }), session.id, T + 2_000);
+    ev.run(lister.id, T + 500, "status", JSON.stringify({ status: "running" }));
+    ev.run(lister.id, T + 600, "tool_call", JSON.stringify({ toolUseId: "l1", name: "Bash", input: { command: `ls ${decks}` }, parentToolUseId: null }));
+    ev.run(lister.id, T + 700, "tool_result", JSON.stringify({ toolUseId: "l1", content: "v1", isError: false }));
+    ev.run(lister.id, T + 15_000, "status", JSON.stringify({ status: "idle" }));
+    app.db.prepare("UPDATE sessions SET updated_at = ? WHERE id = ?").run(NOW - DAY, lister.id);
+    put(join(decks, "v1/01.png"), T + 1_500);
+    // THE mutant: the catch-up not handing the turn's own writes to the tie-break; both turns named the
+    // deck folder, so neither would keep the picture.
+    expect(await app.sessions.backfillTurnMedia({ now: NOW })).toBe(1);
+    expect((await madeOf(c, session.id))[0].event.payload.files.map((f: Any) => f.path)).toEqual([join(decks, "v1/01.png")]);
+    expect(await madeOf(c, lister.id)).toEqual([]);
+    c.close();
+  });
 });

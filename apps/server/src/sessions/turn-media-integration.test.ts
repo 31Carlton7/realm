@@ -41,6 +41,8 @@ const shared = join(scratch, "shared/decks");
  *  under it, the other only names the parent (#1259). */
 const tmpRoot = join(scratch, "tmp");
 const shots = join(tmpRoot, "shots-a1b2");
+/** A folder two sessions in different spaces both name, one rendering into it and one listing it (#1274). */
+const tied = join(scratch, "tied/renders");
 /** The same folder by its Data-volume name, which `realpath` does not fold into the short one. */
 const firmlinked = join("/System/Volumes/Data", scratch, "firm");
 
@@ -55,6 +57,8 @@ const script: { on: string; emit: Any[] }[] = [
   { on: "peek", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `ls ${tmpRoot}` }, needsPermission: true, result: "shots-a1b2" }] },
   { on: "volume-save", emit: [{ kind: "tool" as const, name: "Write", input: { file_path: join(scratch, "firm/sub/claimed.png"), content: "x" }, needsPermission: true, result: "ok" }] },
   { on: "volume-list", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `ls ${firmlinked}` }, needsPermission: true, result: "sub" }] },
+  { on: "render-tied", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `node render.mjs --out ${tied}` }, needsPermission: true, result: "ok" }] },
+  { on: "list-tied", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `ls ${tied}` }, needsPermission: true, result: "" }] },
   { on: "write", emit: [{ kind: "tool" as const, name: "Write", input: { file_path: join(shared, "sub/claimed.png"), content: "x" }, needsPermission: true, result: "ok" }] },
 ];
 
@@ -221,6 +225,27 @@ describe("the media a turn left on disk", () => {
     }));
     expect(made.writer.sort()).toEqual([join(made.dir, "1.png"), join(made.dir, "2.png")]);
     expect(made.looker).toEqual([]);
+  });
+
+  it("gives a file two turns name the same folder for to the one whose command was running when it was written (#1274)", async () => {
+    const { c, sp } = await boot();
+    const other = (await c.call("spaces.create", { profileId: sp.profileId, name: "Other" })).result;
+    const { session: maker } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    const { session: lister } = (await c.call("sessions.create", { spaceId: other.id, agentKind: "fake" })).result;
+    mkdirSync(tied, { recursive: true });
+    const rendering = await openTurn(c, maker.id, "render-tied");
+    const listing = await openTurn(c, lister.id, "list-tied");
+    await c.call("sessions.respondPermission", { id: lister.id, requestId: listing.event.payload.requestId, decision: "allow" });
+    await idle(c, lister.id);
+    await new Promise((r) => setTimeout(r, 50));
+    writeFileSync(join(tied, "chart.png"), "png");
+    await c.call("sessions.respondPermission", { id: maker.id, requestId: rendering.event.payload.requestId, decision: "allow" });
+    await idle(c, maker.id);
+    // THE mutant: the turn's own writes not handed to the tie-break, so the file is on neither card again.
+    await waitFor(async () => (await eventsOf(c, maker.id)).some((e) => e.event.type === "files_made"));
+    expect(await filesOf(c, maker.id)).toEqual(["chart.png"]);
+    expect(await filesOf(c, lister.id)).toEqual([]);
+    c.close();
   });
 
   it.runIf(process.platform === "darwin")("matches another session's indexed picture when this turn named its folder by the Data volume's path (#1259)", async () => {
