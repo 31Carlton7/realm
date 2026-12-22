@@ -289,6 +289,8 @@ const STDERR_TAIL_LINES = 50;
 /** What a delegated child is told when its plan goes back as its report. */
 const PLAN_HANDED_BACK = "Your plan has been handed, in full, to the session that started you, as your report. You stay in plan mode and cannot edit. End your turn now: do not call ExitPlanMode again and do not restate the plan.";
 const DISPOSE_TIMEOUT_MS = 3000;
+/** How long a message waits for a compaction it cancelled to say it is over. */
+const CANCEL_COMPACTION_TIMEOUT_MS = 5_000;
 
 /**
  * The room the CLI gives its skill listing, in characters. Its own default is 1% of the model's
@@ -416,6 +418,25 @@ export class ClaudeAdapter implements AgentAdapter {
     const askTools = claudeAskTools(opts.mcpServers);
     let running = false;
     let nativeTaskTurn = false;
+    /** The compaction Realm asked for between turns (`compact`), until the CLI's result for it. */
+    let compaction: { compacted: boolean; over: Promise<boolean>; done: (compacted: boolean) => void; cancelled?: Promise<void> } | null = null;
+    const endCompaction = () => { const c = compaction; compaction = null; c?.done(c.compacted); };
+    /** Cancelling takes the CLI milliseconds and leaves the conversation as it was, where finishing
+     *  can take a minute, so a message never waits for one. It does wait for both the interrupt's
+     *  answer and the compaction's own result: sent before the result, it is lost with the cancelled
+     *  work, and sent before the answer, it can be what the interrupt stops. One interrupt however
+     *  many messages arrive, and bounded, so a CLI that never says costs a pause and not the message. */
+    const cancelCompaction = async () => {
+      const c = compaction;
+      if (!c) return;
+      c.cancelled ??= (async () => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const interrupted = (async () => { try { await q?.interrupt(); } catch { /* the process is gone; the pump reports it */ } })();
+        await Promise.race([Promise.all([interrupted, c.over]), new Promise<void>((res) => { timer = setTimeout(res, CANCEL_COMPACTION_TIMEOUT_MS); })]);
+        clearTimeout(timer);
+      })();
+      await c.cancelled;
+    };
     const backgroundTasks = new Map<string, Pick<SessionEventPayload<"background_task">, "taskId" | "runId">>();
     let sawResult = false;
     let disposed = false;
@@ -843,6 +864,17 @@ export class ClaudeAdapter implements AgentAdapter {
         q = this.queryFn({ prompt: input, options });
         qSpawned();
         for await (const msg of q) {
+          // A compaction is no turn: the handshake, notes and cancellation the CLI writes round it are
+          // not said, and its result settles nothing, since a message may already be waiting behind it.
+          if (compaction && msg.type !== "rate_limit_event") {
+            for (const e of mapper.map(msg)) {
+              if (e.type === "compacted") compaction.compacted = true;
+              if (e.type === "usage") void reportContextUsage(e.payload);
+              if (e.type === "compacted" || e.type === "usage" || e.type === "background_task") events.push(e);
+            }
+            if (msg.type === "result") endCompaction();
+            continue;
+          }
           if (msg.type === "system" && (msg as { subtype?: string }).subtype === "init") {
             for (const e of mapper.map(msg)) events.push(e);
             // Whether fast mode is even offerable is the HARNESS's answer, not a table here: model
@@ -952,6 +984,7 @@ export class ClaudeAdapter implements AgentAdapter {
         // The SDK rejects iteration with "Claude Code process aborted by user" when our abortController fires in dispose(); not an error.
         if (!disposed && !abort.signal.aborted) failure = (e as Error).message ?? String(e);
       } finally {
+        endCompaction();
         qSpawned(); // a pump that never got a query must still release anyone waiting on qUp
         denyAllPending();
         if (failure !== null) {
@@ -1002,9 +1035,19 @@ export class ClaudeAdapter implements AgentAdapter {
        *  the next turn — see the mapper's freeze. */
       chainCursor: () => mapper.chain(),
       nativeTaskTurnActive: () => nativeTaskTurn,
+      compact: async () => {
+        if (running || compaction || !sawResult || disposed || input.isClosed) return false;
+        let done!: (compacted: boolean) => void;
+        const over = new Promise<boolean>((resolve) => { done = resolve; });
+        compaction = { compacted: false, over, done };
+        input.push({ type: "user", message: { role: "user", content: [{ type: "text", text: "/compact" }] }, parent_tool_use_id: null, session_id: "" } as SDKUserMessage);
+        return over;
+      },
       sendDelegationReports: async (text) => {
         if (disposed || input.isClosed || events.isClosed) throw new Error("session ended");
         beginTurn();
+        await cancelCompaction();
+        if (disposed || input.isClosed) throw new Error("session ended");
         input.push({
           type: "user",
           message: { role: "user", content: [{ type: "text", text }] },
@@ -1023,6 +1066,7 @@ export class ClaudeAdapter implements AgentAdapter {
         catch (e) { events.push(sessionEvent("error", { message: `attachment error: ${(e as Error).message ?? String(e)}` })); return; }
         if (disposed || input.isClosed) { events.push(sessionEvent("error", { message: "session ended" })); return; }
         beginTurn();
+        await cancelCompaction();
         // A resolved @-mention (W4) becomes `/realm:<name>` at POSITION 0 — the only place the SDK
         // dispatches a slash command; mid-text it is literal characters. The rest of the message rides
         // as the command's argument. `name` is the frontmatter name, which is how the plugin registers
@@ -1100,6 +1144,7 @@ export class ClaudeAdapter implements AgentAdapter {
       dispose: async () => {
         if (disposed) return;
         disposed = true;
+        endCompaction();
         denyAllPending();
         input.close();
         abort.abort();

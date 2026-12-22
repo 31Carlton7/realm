@@ -151,6 +151,13 @@ export interface AgentHandle {
   send(message: UserMessage): Promise<void>;
   /** Deliver a Realm-authored report through the harness's synthetic turn input. */
   sendDelegationReports?(text: string): Promise<void>;
+  /**
+   * Replace the conversation so far with a summary of it, between turns: no `status`, so the session
+   * reads as idle throughout, and only what came of it is reported (`compacted`, `usage`). A message
+   * sent meanwhile cancels it and is answered from the whole conversation. Resolves with whether it
+   * compacted. Absent on an engine that compacts only by itself.
+   */
+  compact?(): Promise<boolean>;
   /** True from a harness-owned task wake until its result, including before its status is pumped. */
   nativeTaskTurnActive?(): boolean;
   /** `answers` is carried only by a question (`permission_request.ask`): question id -> what was chosen
