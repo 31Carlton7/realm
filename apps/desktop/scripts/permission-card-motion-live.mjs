@@ -166,7 +166,10 @@ const sample = (ms) => ev(`(async () => { const seen = []; const t0 = performanc
       chosen: card?.querySelector('[data-chosen]')?.getAttribute('aria-label') ?? null,
       h: card ? Math.round(card.getBoundingClientRect().height) : 0, opacity: card ? Number(getComputedStyle(card).opacity) : null,
       fromBottom: sc ? Math.round(sc.scrollHeight - sc.clientHeight - sc.scrollTop) : null,
-      lastBottom: last ? Math.round(last.getBoundingClientRect().bottom) : null });
+      lastBottom: last ? Math.round(last.getBoundingClientRect().bottom) : null,
+      top: sc ? Math.round(sc.scrollTop) : null, height: sc ? sc.scrollHeight : null, landing: !!sc?.hasAttribute('data-landing'),
+      tail: sc?.lastElementChild?.matches('[aria-hidden="true"]') ? sc.lastElementChild.style.height || null : null,
+      working: !!sc?.querySelector('.msg-working') });
     await new Promise((r) => requestAnimationFrame(r)); }
   return seen; })()`);
 /** The largest step the last message made between two frames: a cut card moves it by its whole height at once. */
