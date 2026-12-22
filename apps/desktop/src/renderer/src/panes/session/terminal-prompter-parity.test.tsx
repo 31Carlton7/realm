@@ -90,6 +90,39 @@ it("opens a bare / on the same menu as Chat view, and an exact command still tak
   expect(plan).toHaveBeenCalledWith("");
 });
 
+it("opens / at the start of any word with only skills, as Chat view does, and never inside a word", async () => {
+  const plan = vi.fn(), onToggleSkill = vi.fn();
+  const commands: SlashCommand[] = [{ id: "plan", label: "Plan", hint: "Plan before changing anything", icon: "plan", run: plan }];
+  const { field, type, store, onSend } = await mount({ slashCommands: commands, allSkills: [skillRow("design-review"), skillRow("polish"), skillRow("deslop", { enabled: false })], onToggleSkill });
+  const names = () => within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent);
+  for (const text of ["apple/banana", "look in src/renderer", "and/or", "1/2", "see https://x", "open /Users"]) {
+    type(text);
+    expect(screen.queryByRole("listbox")).toBeNull();
+  }
+  // Mid-sentence: skills and All skills, no settings and no commands.
+  type("fix this /");
+  expect(screen.getByRole("listbox", { name: "Skills" })).toBeTruthy();
+  expect(names()).toEqual(["❯@design-reviewdoes design-review", "@polishdoes polish", "All skills ›"]);
+  type("fix this /pol");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(store.getState().drafts.se1).toBe("fix this @polish ");
+  // Right away, another — one that is off is switched on as it is picked.
+  type("fix this @polish /desl");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(store.getState().drafts.se1).toBe("fix this @polish @deslop ");
+  expect(onToggleSkill).toHaveBeenCalledWith("deslop", true);
+  // A token in the middle of the text: only it is replaced.
+  type("ok /design then go", 10);
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(store.getState().drafts.se1).toBe("ok @design-review then go");
+  // A command's name mid-sentence is not on the list, and Enter sends it as text.
+  type("then /plan");
+  expect(screen.queryByRole("listbox")).toBeNull();
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(plan).not.toHaveBeenCalled();
+  expect(onSend).toHaveBeenCalledWith("then /plan");
+});
+
 it("lists / commands under the prompt, steps them with the arrows, runs the pick and closes on Escape", async () => {
   const plan = vi.fn(), exp = vi.fn();
   const commands: SlashCommand[] = [

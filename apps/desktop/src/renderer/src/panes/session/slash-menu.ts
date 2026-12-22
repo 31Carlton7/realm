@@ -92,19 +92,45 @@ function allSkillSections(index: readonly SlashSkillEntry[], query: string): Sla
   return slashSkillGroups(index, query, Infinity).groups.map((g) => ({ key: `skills:${g.key}`, label: g.label, rows: g.skills.map(skillRow) }));
 }
 
-export function buildSlashMenu({ view, query, index, recentIds, commands, controls }: {
+/**
+ * `skillsOnly` is a `/` in the middle of the draft (`slashQueryAt`'s `start` > 0): only skills, and
+ * All skills, are offered there. Commands and the session's settings act on the whole message, and the
+ * agents dispatch a command only from its start, so mid-sentence they are not on the list at all. A
+ * mid-sentence token that matches no skill gets an empty menu, which the prompters take as closed: a
+ * `/` there is as likely to be a path as a skill, and an empty list would only stand in the way.
+ */
+export function buildSlashMenu({ view, query, index, recentIds, commands, controls, skillsOnly = false }: {
   view: SlashView;
   query: string;
   index: readonly SlashSkillEntry[];
   recentIds: readonly string[];
   commands: readonly SlashCommand[];
   controls: readonly SlashControl[];
+  skillsOnly?: boolean;
 }): SlashMenu {
   const make = (v: SlashView, sections: SlashSection[], lit: number, label: string, more = 0): SlashMenu => {
     const kept = sections.filter((s) => s.rows.length > 0);
     return { view: v, sections: kept, rows: kept.flatMap((s) => s.rows), lit, more, label };
   };
   const back = (label: string): SlashRow => ({ kind: "back", dom: "slash-back", label });
+
+  if (skillsOnly) {
+    const q = query.trim();
+    if (view === "skills") {
+      const sections = allSkillSections(index, q);
+      return sections.length === 0 ? make(view, [], -1, "All skills")
+        : make(view, [{ key: "back", label: null, rows: [back("All skills")] }, ...sections], 1, "All skills");
+    }
+    if (q) {
+      const skills = slashSkillGroups(index, q);
+      const sections = skills.groups.map((g) => ({ key: `skills:${g.key}`, label: g.label, rows: g.skills.map(skillRow) }));
+      const label = skills.more > 0 ? `Skills, ${skills.more} more not shown; keep typing to narrow` : "Skills";
+      return make("root", sections, skills.named && skills.shown.length > 0 ? 0 : -1, label, skills.more);
+    }
+    const recent = slashRecentSkills(index, recentIds);
+    return make("root", [{ key: "skills", label: "Skills", rows: index.length > 0
+      ? [...recent.map(skillRow), { kind: "view", dom: "slash-view-skills", view: "skills", label: "All skills" }] : [] }], index.length > 0 ? 0 : -1, "Skills");
+  }
 
   // A setting's choices are not searched: typing there leaves them for the ranked list, so a command
   // typed in full still takes Enter rather than picking whichever choice was lit.

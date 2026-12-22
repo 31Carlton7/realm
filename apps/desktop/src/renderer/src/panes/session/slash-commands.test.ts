@@ -7,13 +7,43 @@ const cmd = (id: string, label: string): SlashCommand =>
   ({ id, label, hint: "", icon: "add", run: () => {} });
 
 describe("slashQueryAt", () => {
-  it("opens only at the very start of the draft", () => {
+  it("opens at the start of the draft", () => {
     expect(slashQueryAt("/exp", 4)).toEqual({ start: 0, end: 4, query: "exp" });
-    // The whole reason for the stricter rule: a slash is a path separator, a division sign and half
-    // of every URL. A picker that opened inside these would fire constantly mid-sentence.
-    expect(slashQueryAt("look in src/renderer", 14)).toBeNull();
-    expect(slashQueryAt("and/or", 5)).toBeNull();
-    expect(slashQueryAt("see https://x.test/a", 20)).toBeNull();
+  });
+
+  it("opens at the start of any word: after a space, a tab or a newline", () => {
+    expect(slashQueryAt("fix this /ui", 12)).toEqual({ start: 9, end: 12, query: "ui" });
+    expect(slashQueryAt("fix this /", 10)).toEqual({ start: 9, end: 10, query: "" });
+    expect(slashQueryAt("first line\n/pol", 15)).toEqual({ start: 11, end: 15, query: "pol" });
+    expect(slashQueryAt("a\t/b", 4)).toEqual({ start: 2, end: 4, query: "b" });
+    // Two in a row: the caret's own token, not the first one.
+    expect(slashQueryAt("@design-review /pol", 19)).toEqual({ start: 15, end: 19, query: "pol" });
+  });
+
+  it("never opens on a slash inside a word: a path, a URL, a fraction, and/or", () => {
+    // A slash is a path separator, a division sign and half of every URL. A picker that opened inside
+    // these would fire constantly mid-sentence.
+    expect(slashQueryAt("apple/banana", 12)).toBeNull();
+    expect(slashQueryAt("apple/", 6)).toBeNull();
+    expect(slashQueryAt("look in src/renderer", 20)).toBeNull();
+    expect(slashQueryAt("and/or", 6)).toBeNull();
+    expect(slashQueryAt("half is 1/2", 11)).toBeNull();
+    expect(slashQueryAt("see https://x", 13)).toBeNull();
+    expect(slashQueryAt("see https://", 12)).toBeNull();
+    expect(slashQueryAt("see https:/", 11)).toBeNull();
+  });
+
+  it("steps aside on a path that starts at a word: the token runs straight into another slash", () => {
+    expect(slashQueryAt("open /Users/me/x", 16)).toBeNull();
+    expect(slashQueryAt("open /Users/me", 11)).toBeNull();
+    expect(slashQueryAt("/src/renderer", 4)).toBeNull();
+  });
+
+  it("finds the token with the caret inside it, mid-sentence too", () => {
+    expect(slashQueryAt("then /deslop it", 8)).toEqual({ start: 5, end: 12, query: "de" });
+    // The caret before the slash is not in the token.
+    expect(slashQueryAt("then /deslop it", 5)).toBeNull();
+    expect(slashQueryAt("/x", 0)).toBeNull();
   });
 
   it("takes the WHOLE token even when the caret is inside it", () => {
@@ -41,6 +71,12 @@ describe("slashCallIn", () => {
   it("finds an argument-taking command whatever case it was typed in", () => {
     const review = { ...cmd("Git:Review", "Git:Review"), takesArgument: true };
     expect(slashCallIn("/git:review src/app.ts", [review])).toEqual({ command: review, rest: "src/app.ts" });
+  });
+
+  it("never finds a command named mid-sentence: Enter sends it as text", () => {
+    const goal = { ...cmd("goal", "Goal"), takesArgument: true };
+    expect(slashCallIn("please /goal ship it", [goal])).toBeNull();
+    expect(slashCallIn("line\n/goal ship it", [goal])).toBeNull();
   });
 });
 
