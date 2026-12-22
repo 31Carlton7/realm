@@ -104,6 +104,8 @@ const ARGS = ["--disable-renderer-backgrounding", "--disable-background-timer-th
 let app = await launchLiveApp({ name: "tabs", inspect: true, keep: true, timeoutMs: 60_000, args: ARGS,
   env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1" } });
 console.log("PORTS", JSON.stringify(app.ports));
+/** The first launch's folder, kept for the relaunch to boot its home again; removed at the end either way. */
+const firstScratch = app.scratch;
 // Stopped from outside (a timeout around the run): close the app and its server before going.
 process.once("SIGTERM", () => { app.stop().finally(() => process.exit(143)); setTimeout(() => process.exit(143), 10_000).unref(); });
 const ev = (expr) => deadline(app.page.eval(expr), STEP_MS, expr.replace(/\s+/g, " ").slice(0, 90));
@@ -426,7 +428,7 @@ try {
 
   if (pinning) {
     // Relaunch on the same home: the pins come back with the strips.
-    const home = app.home, kept1 = app.scratch, was = daemonState(home)?.pid;
+    const home = app.home, was = daemonState(home)?.pid;
     await app.stop();
     await stopDaemons(home);
     await step("after a relaunch of the same home, both strips' pins are still there", async () => {
@@ -458,11 +460,13 @@ try {
       await shot("dark-rosepine-relaunch-pins", await stripsClip());
       await shot("dark-rosepine-relaunch-window");
     });
-    fs.rmSync(kept1, { recursive: true, force: true });
   }
 } finally {
   api?.close?.();
   await app.stop();
+  // The relaunch ran its server on the first home, which its own stop does not look in.
+  await stopDaemons(path.join(firstScratch, "home"));
+  fs.rmSync(firstScratch, { recursive: true, force: true });
   fs.rmSync(fakeHome, { recursive: true, force: true });
   // Whatever socket is still open does not keep the run, or the suite lock, waiting.
   setTimeout(() => process.exit(), 3_000).unref();
