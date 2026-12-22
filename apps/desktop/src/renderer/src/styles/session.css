@@ -2197,7 +2197,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 /* The hover row takes the room the message already leaves under its last line, and reserves only the
    rest: the last block's own margin and the row's gap go, and the row stands in their place. */
 .session-pane .msg-actions[data-hover] { margin: calc(-1 * var(--msg-row-gap, 0px)) 0 0 -6px; }
-.session-pane .msg-assistant-row:has(> .msg-actions[data-hover]) > .msg-assistant > :last-child > :last-child { margin-bottom: 0; }
+.session-pane .msg-assistant-row[data-hover-actions] > .msg-assistant > :last-child > :last-child { margin-bottom: 0; }
 .session-pane .msg-user-meta > .msg-actions[data-hover] { margin: 0 -6px 0 0; }
 /* An earlier turn's Copy and Quote ride the line that closes it, at its start with the time at its
    end. The buttons overhang the line's own padding, so the line keeps main's height. */
