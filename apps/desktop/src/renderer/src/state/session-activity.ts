@@ -3,7 +3,12 @@ import type { IconName } from "@realm/ui";
 import { clip, toolIcon, toolSummary, toolVerb } from "../panes/session/tool-summary";
 
 /** The last thing a session was seen doing: one line, and the glyph that says what kind of doing. */
-export type SessionActivity = { text: string; icon: IconName; ts: number; fileAction?: "Reading" | "Editing" | "Writing" };
+export type SessionActivity = {
+  text: string; icon: IconName; ts: number; fileAction?: "Reading" | "Editing" | "Writing";
+  /** The call's own account of itself, where its tool takes one (Claude's Bash sends "Wait for CI
+   *  checks"): what a row says in words before it falls back to the command. */
+  description?: string;
+};
 
 /**
  * What one session event says the agent is DOING, or null when it says nothing about that.
@@ -34,7 +39,9 @@ export function activityOf(event: SessionEvent): SessionActivity | null {
     case "tool_call": {
       const { name, input, kind } = event.payload;
       const summary = toolSummary(name, input);
-      const activity = line(toolIcon(name), summary || name);
+      const said = typeof input["description"] === "string" ? clip(input["description"]) : "";
+      const line0 = line(toolIcon(name), summary || name);
+      const activity = line0 && said ? { ...line0, description: said } : line0;
       if (!activity || !summary || activity.icon !== "artifact") return activity;
       const verb = toolVerb(name, kind);
       if (verb === "Read") return { ...activity, fileAction: "Reading" };

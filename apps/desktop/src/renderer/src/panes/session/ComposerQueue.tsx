@@ -2,8 +2,6 @@ import { steerNote, type AgentKind, type QueuedPrompt, type QueueTurn } from "@r
 import { Icon } from "@realm/ui";
 import { formatEffort } from "@realm/view";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { createPortal } from "react-dom";
-import { Menu } from "../../components/Menu";
 import type { SubmitKey } from "../../state/store";
 import { AttachmentTile } from "./AttachmentTile";
 import { prefersReducedMotion } from "../../reduced-motion";
@@ -51,6 +49,22 @@ const LEAVE_MS = 180;
 /** The drag's own type, so the prompter's file and item drops (which read theirs) let it pass. */
 const DRAG_TYPE = "application/x-realm-queued";
 
+/** When the queue goes, in the words its head uses: one message, or the order several go in. */
+export function queueWhen(ordinaryCount: number, running: boolean): string {
+  return ordinaryCount <= 1
+    ? (running ? "sends when this turn ends" : "sends when the next turn ends")
+    : (running ? "in order, as each turn ends" : "in order, from the next turn's end");
+}
+
+/** A message's place in the queue, as its well says it: "Next", then "2nd", "3rd"… */
+export function queuePlace(i: number): string {
+  if (i === 0) return "Next";
+  const n = i + 1;
+  const tens = n % 100;
+  const end = tens >= 11 && tens <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th";
+  return `${n}${end}`;
+}
+
 /**
  * The rows that just left, kept a moment so they fold away rather than vanish — a Send now that made
  * the row blink out reads as a click that lost the message. Each is put back at the index it left
@@ -80,29 +94,6 @@ function useLeaving(queued: QueuedPrompt[]): { q: QueuedPrompt; leaving: boolean
   return rows;
 }
 
-function DeferredPromptPill({ prompt, onEdit, onRelease, onDrop }: {
-  prompt: QueuedPrompt;
-  onEdit: () => void;
-  onRelease: () => void;
-  onDrop: () => void;
-}) {
-  const anchor = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  return (
-    <section className="deferred-prompt-pill" aria-label="Queued messages" data-queued-id={prompt.id}>
-      <Icon name="clock" size={14} />
-      <button ref={anchor} type="button" className="deferred-prompt-text" aria-haspopup="menu"
-        aria-expanded={open} aria-label={`Queued message: ${prompt.text}`} title={prompt.text}
-        onClick={() => setOpen(!open)}>{prompt.text}</button>
-      <span className="deferred-prompt-when">Runs when results land</span>
-      <button type="button" className="deferred-prompt-remove" aria-label={`Remove queued message: ${prompt.text}`}
-        title="Remove" onClick={onDrop}><Icon name="close" size={12} /></button>
-      {open && <Menu anchorRef={anchor} placement="up" label="Queued message actions" onClose={() => setOpen(false)}
-        items={[{ label: "Edit", onSelect: onEdit }, { label: "Send now", onSelect: onRelease }]} />}
-    </section>
-  );
-}
-
 /**
  * The messages waiting for this turn to end, oldest first — a card above the prompter. One message
  * says when it goes on its own last line; two or more get a head that says how many and in what order.
@@ -125,10 +116,12 @@ function DeferredPromptPill({ prompt, onEdit, onRelease, onDrop }: {
  * A message is edited in place, as plain text: an element chip shows as its `@[label]` token, and
  * taking the token out drops the chip (the server's `keepLiveChips`), exactly as in the prompter.
  */
-export function ComposerQueue({ kind, queued, running, submitKey, actions, run = null, pendingMove = null, deferredPillHost }: {
+export function ComposerQueue({ kind, queued, running, submitKey, actions, run = null, pendingMove = null, variant = "card" }: {
   kind: AgentKind; queued: QueuedPrompt[]; running: boolean; submitKey: SubmitKey; actions: QueueActions;
   run?: SessionRun | null;
-  deferredPillHost?: HTMLElement | null;
+  /** "stack": the Queued tab of the prompter's stack, which says how many and in what order in its own
+   *  head, so the list has no head and no fold, and each well says its place. */
+  variant?: "card" | "stack";
   /** A move waiting for this turn to end ("Move after this turn"): said first, since it happens at
    *  the turn's end before anything queued goes, and called off from here. */
   pendingMove?: { to: string; onCancel: () => void } | null;
@@ -167,11 +160,10 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
   const ordinaryCount = queued.filter((q) => !q.afterGroupId).length;
   const note = steerNote(kind);
   // A row being edited here is never folded out of sight.
-  const folded = n >= QUEUE_FOLD_AT && !unfolded && !editing;
+  const stack = variant === "stack";
+  const folded = !stack && n >= QUEUE_FOLD_AT && !unfolded && !editing;
   const heldCount = queued.filter((q) => q.held).length + (editing && !queued.find((q) => q.id === editing.id)?.held ? 1 : 0);
-  const when = ordinaryCount <= 1
-    ? (running ? "sends when this turn ends" : "sends when the next turn ends")
-    : (running ? "in order, as each turn ends" : "in order, from the next turn's end");
+  const when = queueWhen(ordinaryCount, running);
   const lone = n === 1 && !pendingMove;
   const loneWhen = running ? "Sends when this turn ends" : "Sends when the next turn ends";
 
@@ -248,13 +240,6 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
     actions.onMove(moving, before);
   };
 
-  const single = queued.length === 1 && rows.length === 1 ? queued[0] : undefined;
-  if (deferredPillHost && single?.afterGroupId && single.deferredStatus === "waiting" && !single.held
-    && !editing && !pendingMove && single.text.trim() && single.attachments.length === 0 && !(run && runsOnLabel(single, run))) {
-    return createPortal(<DeferredPromptPill key={single.id} prompt={single} onEdit={() => void begin(single)}
-      onRelease={() => actions.onRelease(single.id)} onDrop={() => actions.onDrop(single.id)} />, deferredPillHost);
-  }
-
   const head = (
     <div className="queue-head">
       <Icon name="clock" size={12} className="queue-head-glyph" />
@@ -278,9 +263,9 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
   );
 
   return (
-    <section className="composer-queue" aria-label="Queued messages" data-count={n} data-folded={folded || undefined}>
+    <section className="composer-queue" aria-label="Queued messages" data-count={n} data-folded={folded || undefined} data-variant={stack ? "stack" : undefined}>
       {moveLine}
-      {!lone && head}
+      {!lone && !stack && head}
       {!folded && (
         <ol className="queue-list" id={listId} data-dragging={dragging ? "" : undefined}>
           {rows.map(({ q, leaving }) => {
@@ -355,6 +340,8 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
                         <span className="queue-status"><Icon name="clock" size={12} />{deferredLabel}</span>
                       ) : lone ? (
                         <span className="queue-status queue-when"><Icon name="clock" size={12} />{loneWhen}</span>
+                      ) : stack ? (
+                        <span className="queue-status queue-place"><Icon name="clock" size={12} />{queuePlace(i)}</span>
                       ) : null}
                       <div className="queue-actions">
                         {reorderable && (

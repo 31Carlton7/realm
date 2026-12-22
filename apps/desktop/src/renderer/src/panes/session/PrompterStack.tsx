@@ -1,0 +1,208 @@
+import type { DelegationGroup, QueuedPrompt } from "@realm/contracts";
+import { Icon } from "@realm/ui";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDissolve } from "../../components/ScrollFades";
+import { Spinner } from "../../components/Spinner";
+import { rollup } from "../agents-tab/subagent-state";
+import { queueWhen } from "./ComposerQueue";
+import { delegationGroupSize } from "./DelegationGroupCard";
+import { memberState, SubagentList, waitMembers } from "./DelegationWaitTray";
+import type { SessionSubagent } from "./session-subagents";
+import { formatDuration } from "./tool-group";
+import { useElapsed } from "./use-elapsed";
+
+export type StackTab = "agents" | "queued";
+
+/** A sub-agent that newly needs you opens the stack on its row. The captain's suggestion, not yet
+ *  confirmed by the owner: false leaves the stack folded until it is opened by hand. */
+export const AUTO_OPEN_ON_REQUEST = true;
+
+/** The tab the stack opens on: the sub-agents while one needs you, else the tab last used in this
+ *  session, else whichever has something in it. */
+export function openingTab({ needsYou, last, agents, queued }: {
+  needsYou: boolean; last: StackTab | undefined; agents: boolean; queued: boolean;
+}): StackTab {
+  if (needsYou && agents) return "agents";
+  if (last === "queued" && queued) return "queued";
+  if (last === "agents" && agents) return "agents";
+  return agents ? "agents" : "queued";
+}
+
+/** The requests in `waiting` the stack has not seen yet. A sub-agent that asks again after its last
+ *  answer is a new request: it left `waiting` in between. */
+export function newRequests(seen: ReadonlySet<string>, waiting: readonly string[]): string[] {
+  return waiting.filter((id) => !seen.has(id));
+}
+
+/** The tab each session was last left on, kept while the window is. */
+const lastTab = new Map<string, StackTab>();
+
+/** `--dur-exit`: how long the stack stays to sink behind the card once it has nothing left. */
+const EXIT_MS = 140;
+
+/** "1 needs you · 1 running · 1 done", the request in its state's tone. Each part carries the dot
+ *  before it (`lead` gives the first one too), so a narrow line can drop parts with their dots. */
+function Rollup({ text, lead = false }: { text: string; lead?: boolean }) {
+  return (
+    <span className="prompter-stack-roll">
+      {text.split(" · ").map((part, i) => (
+        <span key={part} className={/ needs? you$/.test(part) ? "prompter-stack-you" : undefined}>
+          {(i > 0 || lead) && <span className="prompter-stack-sep" aria-hidden="true">{i > 0 ? " · " : "· "}</span>}{part}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * What stacks over the prompter: the messages queued for this turn's end and the sub-agents the
+ * session waits on. Folded, one line counts both; opened, a sheet in the card's own colour with a tab
+ * for each kind, or just the list when there is one kind.
+ */
+export function PrompterStack({ sessionId, queued, running, queue, groups, subagents, onOpenSubagent }: {
+  sessionId: string;
+  queued: readonly QueuedPrompt[];
+  running: boolean;
+  /** The Queued tab's list (`ComposerQueue` in its stack variant). */
+  queue: ReactNode;
+  /** The waits open on this session; none while the Agents tab beside it shows them. */
+  groups: readonly DelegationGroup[];
+  subagents?: readonly SessionSubagent[];
+  onOpenSubagent?: (childId: string) => void;
+}) {
+  const members = useMemo(() => waitMembers(groups), [groups]);
+  const states = members.map((member) => memberState(member, subagents?.find((agent) => agent.id === member.sessionId)));
+  const waitingKey = members.filter((_, i) => states[i] === "waiting").map((member) => member.sessionId).join(" ");
+  const agents = members.length > 0;
+  const hasQueued = queued.length > 0;
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<StackTab>("agents");
+  const shownTab: StackTab = tab === "agents" && !agents ? "queued" : tab === "queued" && !hasQueued ? "agents" : tab;
+  const pick = (next: StackTab) => { lastTab.set(sessionId, next); setTab(next); };
+  const unfold = () => {
+    setTab(openingTab({ needsYou: waitingKey !== "", last: lastTab.get(sessionId), agents, queued: hasQueued }));
+    setOpen(true);
+  };
+
+  // What was already waiting when the stack mounted is not news; only a request after that opens it.
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const waiting = waitingKey === "" ? [] : waitingKey.split(" ");
+    const fresh = seen.current ? newRequests(seen.current, waiting) : [];
+    seen.current = new Set(waiting);
+    if (AUTO_OPEN_ON_REQUEST && fresh.length > 0) {
+      setTab("agents");
+      setOpen(true);
+    }
+  }, [waitingKey]);
+
+  const startedAt = agents ? Math.min(...groups.map((group) => group.startedAt)) : 0;
+  const elapsed = useElapsed(startedAt, agents);
+  const time = agents ? formatDuration(elapsed) : null;
+  const roll = rollup(states);
+  const queuedWords = `${queued.length} queued`;
+  const agentWords = delegationGroupSize(members.length);
+  const when = queueWhen(queued.filter((q) => !q.afterGroupId).length, running);
+
+  // The last line drawn, kept so an emptied stack can sink behind the card rather than vanish.
+  const empty = !agents && !hasQueued;
+  // Set in the render that empties it, so the queue inside is still mounted to see its last row go.
+  const [leaving, setLeaving] = useState(false);
+  const [wasEmpty, setWasEmpty] = useState(empty);
+  if (wasEmpty !== empty) {
+    setWasEmpty(empty);
+    setLeaving(empty);
+  }
+  const last = useRef({ queuedWords, agentWords, roll, time, agents, hasQueued });
+  if (!empty) last.current = { queuedWords, agentWords, roll, time, agents, hasQueued };
+  useEffect(() => {
+    if (!leaving) return;
+    const t = setTimeout(() => setLeaving(false), EXIT_MS);
+    return () => clearTimeout(t);
+  }, [leaving]);
+  useEffect(() => { if (empty) setOpen(false); }, [empty]);
+
+  const agentsId = useId();
+  const queuedId = useId();
+  const ids = { agents: agentsId, queued: queuedId };
+  const seg = useRef<HTMLDivElement>(null);
+  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const chosen = seg.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    setThumb(chosen ? { x: chosen.offsetLeft, w: chosen.offsetWidth } : null);
+  }, [shownTab, open, members.length, queued.length]);
+  const body = useRef<HTMLDivElement>(null);
+  useDissolve(body);
+
+  if (empty && !leaving) return null;
+  const line = empty ? last.current : { queuedWords, agentWords, roll, time, agents, hasQueued };
+  const both = line.agents && line.hasQueued;
+  const one: StackTab = line.agents ? "agents" : "queued";
+  const head = both ? (
+    <div ref={seg} className="seg prompter-stack-seg" role="tablist" aria-label="What is waiting">
+      {thumb && <span className="prompter-stack-thumb" aria-hidden="true" style={{ translate: `${thumb.x}px 0`, width: thumb.w }} />}
+      {(["agents", "queued"] as const).map((kind) => (
+        <button key={kind} type="button" role="tab" className="seg-opt" aria-selected={shownTab === kind}
+          aria-controls={ids[kind]} data-selected={shownTab === kind || undefined} onClick={() => pick(kind)}>
+          {kind === "agents" ? "Sub-agents" : "Queued"}
+          <span className="prompter-stack-n">{kind === "agents" ? members.length : queued.length}</span>
+        </button>
+      ))}
+    </div>
+  ) : (
+    <span className="prompter-stack-title">
+      {one === "agents" ? <Spinner size={14} /> : <Icon name="clock" size={14} />}
+      <b>{one === "agents" ? line.agentWords : line.queuedWords}</b>
+    </span>
+  );
+  const tabShown = both ? shownTab : one;
+
+  return (
+    <section className="prompter-stack" aria-label={both ? "Sub-agents and queued messages" : one === "agents" ? "Sub-agents" : "Queued"}
+      data-open={(open && !empty) || undefined} data-leaving={empty || undefined} data-tab={tabShown}>
+      <div className="prompter-stack-sheet" inert={!open || empty || undefined}>
+        <div className="prompter-stack-sheet-in">
+          <div className="prompter-stack-head">
+            {head}
+            <span className="prompter-stack-meta">
+              {tabShown === "agents" ? <Rollup text={line.roll} /> : when}
+            </span>
+            {tabShown === "agents" && line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
+            <button type="button" className="prompter-stack-fold" aria-expanded={open} aria-label="Fold" title="Fold"
+              onClick={() => setOpen(false)}>
+              <Icon name="chevronDown" size={16} />
+            </button>
+          </div>
+          <div ref={body} className="prompter-stack-body">
+            {agents && (
+              <div id={ids.agents} role={both ? "tabpanel" : undefined} className="prompter-stack-panel" hidden={tabShown !== "agents"}>
+                <SubagentList leadId={sessionId} members={members} subagents={subagents} now={startedAt + elapsed} onOpen={onOpenSubagent} />
+              </div>
+            )}
+            <div id={ids.queued} role={both ? "tabpanel" : undefined} className="prompter-stack-panel" hidden={tabShown !== "queued"}>
+              {queue}
+            </div>
+          </div>
+        </div>
+      </div>
+      {(!open || empty) && (
+        <button type="button" className="prompter-stack-line" aria-expanded={false} onClick={unfold}
+          aria-label={[line.hasQueued && line.queuedWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ")}>
+          {line.hasQueued && (
+            <span className="prompter-stack-part"><Icon name="clock" size={14} /><b>{line.queuedWords}</b></span>
+          )}
+          {both && <span className="prompter-stack-rule" aria-hidden="true" />}
+          {line.agents && (
+            <span className="prompter-stack-part prompter-stack-agents">
+              <Spinner size={14} /><b>{line.agentWords}</b><Rollup text={line.roll} lead />
+            </span>
+          )}
+          <span className="prompter-stack-end">
+            {line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
+            <Icon name="chevronUp" size={16} />
+          </span>
+        </button>
+      )}
+    </section>
+  );
+}

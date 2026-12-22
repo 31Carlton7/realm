@@ -85,7 +85,7 @@ describe("a blob that is not a theme is refused, and told why", () => {
     const r = importTheme(doc({ seed: { ...one, extra: "#ffffff", nested: { a: 1 } } }), "dark");
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(Object.keys(r.doc.seed).sort()).toEqual(["accent", "bg", "green", "ink", "orange", "red", "syntax"]);
+    expect(Object.keys(r.doc.seed).sort()).toEqual(["accent", "bg", "green", "ink", "orange", "red", "syntax", "yellow"]);
     expect(Object.keys(r.doc.seed.syntax).sort()).toEqual(["attr", "comment", "keyword", "number", "string", "title", "type"]);
   });
 

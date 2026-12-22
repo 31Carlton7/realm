@@ -130,6 +130,13 @@ it("keeps the reading tier at 4.5:1 on every ground in the default faces", () =>
   }
 });
 
+it("writes Needs you in a yellow that reads as words on the prompter in Realm's own faces", () => {
+  for (const mode of ["dark", "light"] as const) {
+    const v = deriveVars(REALM_SEED[mode], mode);
+    expect(contrast(parse(v["--yellow"]!), parse(v["--prompter-ground"]!)), mode).toBeGreaterThanOrEqual(CONTRAST_FLOOR.ink);
+  }
+});
+
 describe(`every theme clears the floor (ink ${CONTRAST_FLOOR.ink}:1, ink-2 ${CONTRAST_FLOOR.ink2}:1, syntax ${CONTRAST_FLOOR.syntax}:1)`, () => {
   it.each(faces().filter(({ theme }) => theme.name !== "realm").map(({ theme, mode }) => [`${theme.label} ${mode}`, theme.name, mode] as const))(
     "%s", (_label, name, mode) => {
@@ -149,6 +156,8 @@ describe(`every theme clears the floor (ink ${CONTRAST_FLOOR.ink}:1, ink-2 ${CON
         expect(onSurface(token), token).toBeGreaterThanOrEqual(CONTRAST_FLOOR.chrome);
       }
       expect(onSurface("--accent-ink"), "--accent-ink").toBeGreaterThanOrEqual(CONTRAST_FLOOR.accentInk);
+      // "Needs you" is words, so its yellow is held to the ink's floor on the prompter's ground.
+      expect(onSurface("--yellow"), "--yellow").toBeGreaterThanOrEqual(CONTRAST_FLOOR.ink);
       const accent = parse(v["--accent-fill"]!);
       for (const delta of [0, Number(v["--accent-hover-delta"]), Number(v["--accent-press-delta"])]) {
         expect(contrast(parse(v["--on-accent"]!), { ...accent, l: accent.l + delta })).toBeGreaterThanOrEqual(CONTRAST_FLOOR.onAccent);

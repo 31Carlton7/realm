@@ -1,0 +1,337 @@
+/**
+ * Live check and captures for what stacks over the prompter: the queued messages and the sub-agents
+ * the session waits on, folded to one line that opens into two tabs.
+ *
+ *   pnpm build && node apps/desktop/scripts/prompter-stack-live.mjs
+ *
+ * The built app, hidden, on a scratch home with the scripted agent. One session is opened, then its
+ * queue and its wait are written into the store in each mix (queued only, sub-agents only, both, many),
+ * with one sub-agent needing the person. Each mix is shot folded and open on each tab, in One light and
+ * Rosé Pine, wide and at a 420px pane, with a queued row under the pointer. The rows are measured: no
+ * fill in any state, a hairline between them, and "Needs you" in the theme's yellow, whose contrast on
+ * the stack's fill is logged. LIVE_FILM=1 records fold, open, the tab switch and an agent newly asking.
+ * LIVE_TAG=before runs the same states on a build without the stack.
+ */
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+
+const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-prompter-stack-live");
+const TAG = process.env.LIVE_TAG ?? "after";
+const BEFORE = TAG === "before";
+const FILM = process.env.LIVE_FILM === "1";
+fs.mkdirSync(OUT, { recursive: true });
+
+const rows = [];
+const row = (name, pass, observed) => {
+  rows.push({ name, pass, observed });
+  if (!pass && !BEFORE) process.exitCode = 1;
+  console.log(`${pass ? "PASS" : "FAIL"} ${name} ${JSON.stringify(observed)}`);
+  fs.writeFileSync(path.join(OUT, `${TAG}-results.json`), JSON.stringify(rows, null, 2));
+};
+
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id !== undefined) pending.get(String(msg.id))?.(msg);
+  });
+  return {
+    ready: new Promise((res) => ws.addEventListener("open", res)),
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      ws.send(JSON.stringify({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-prompter-stack-home-"));
+const W = 1440, H = 900;
+const app = await launchLiveApp({
+  name: "prompter-stack", inspect: true, timeoutMs: 60_000,
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1" },
+});
+console.log("PORTS", JSON.stringify(app.ports));
+const { page, main } = app;
+const ev = (expr) => page.eval(expr);
+const js = (v) => JSON.stringify(v);
+
+const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+
+const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (.*?Mac(?:Book)?(?: Pro| Air)?)/, "MacBook Pro")
+    .replace(/\\/Users\\/[^/\\s]+/g, "/Users/ada").replace(/\\/home\\/[^/\\s]+/g, "/Users/ada");
+  const g = document.querySelector(".hero-greeting em"); if (g) g.textContent = "Ada";
+  return true; })()`);
+const paintGround = () => ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
+
+async function emulate() {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+  await ev(`(() => { const r = document.documentElement; r.removeAttribute("data-window-inactive");
+    new MutationObserver(() => r.removeAttribute("data-window-inactive")).observe(r, { attributes: true, attributeFilter: ["data-window-inactive"] }); return true; })()`);
+}
+
+const THEMES = { light: ["light", "one"], rosepine: ["dark", "rosepine"] };
+let api;
+async function theme(which) {
+  const [mode, name] = THEMES[which];
+  await api.call("settings.set", { key: `ui.themeName.${mode}`, value: name });
+  await api.call("settings.set", { key: "ui.theme", value: mode });
+  await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(name)}`), 10_000, which);
+  await sleep(800);
+}
+
+/* The prompter and what stacks over it, cropped to the dock with room above for an open sheet. */
+async function crop(name) {
+  await paintGround(); await stub();
+  const b = await ev(`(() => { const d = [...document.querySelectorAll(".composer-dock")].find((e) => e.getBoundingClientRect().width > 0); const r = d?.getBoundingClientRect();
+    if (!r) return null; const top = Math.max(0, r.top - 24); return { x: Math.max(0, r.left - 12), y: top, width: Math.min(${W}, r.width + 24), height: r.bottom + 12 - top }; })()`);
+  const file = path.join(OUT, `${TAG}-${name}.png`);
+  if (b) await app.screenshot(file, b);
+  await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+  console.log(`SHOT ${path.basename(file)}`);
+}
+
+/* ── Seeding: the queue and the wait, written into the store the way the server's events leave them ── */
+let lead;
+const NAMES = ["Lint the theme tokens", "Port the folded line", "Check the light contrast", "Write the release note", "Shoot the narrow pane",
+  "Audit the hover states", "Trim the motion tokens", "Measure the sheet height"];
+const STEPS = [
+  { text: "pnpm vitest run styles.test.ts", icon: "terminal", description: "Run the style guards" },
+  { text: "apps/desktop/src/renderer/src/styles/prompter.css", icon: "artifact", fileAction: "Editing" },
+  { text: "Reading the contrast floor before changing the yellow.", icon: "bot" },
+];
+const QUEUED = ["Once the tests pass, open the PR against main and wait for CI.", "Then shoot the folded line in One light and Rosé Pine.",
+  "Check the narrow pane at 420px, nothing may clip mid-glyph.", "Write the Not covered section last.", "Ping me when the shots are up."];
+
+/** `agents`: a state per row ("waiting", "running", "done", "failed"). */
+async function seed({ queued = 0, agents = [] }) {
+  await ev(`(() => { const st = ${STORE}; const s = st.getState(); const lead = ${js(lead)}; const now = Date.now();
+    const row = s.sessions[lead];
+    const agents = ${js(agents)};
+    const ids = agents.map((_, i) => "01JSTACKCH1LD000000000000" + "ABCDEFGHJK"[i]);
+    const queue = Array.from({ length: ${queued} }, (_, i) => ({ id: "q" + i, text: ${js(QUEUED)}[i], attachments: [], ts: now - (5 - i) * 1000, held: false }));
+    const outcome = { waiting: null, running: null, done: "done", failed: "failed" };
+    const members = agents.map((state, i) => ({ sessionId: ids[i], title: "atlas - " + ${js(NAMES)}[i], outcome: outcome[state],
+      summary: state === "done" ? "Done. The guard passes and the shots are in the folder." : state === "failed" ? "The build ran out of memory." : null }));
+    const children = agents.map((state, i) => ({ session: { ...row, id: ids[i], title: members[i].title, parentSessionId: lead }, goal: ${js(NAMES)}[i],
+      startedAt: now - (9 - i) * 61_000, settledAt: outcome[state] ? now - 20_000 : null, outcome: outcome[state], report: members[i].summary, activity: null }));
+    const status = { ...s.sessionStatus }; const activity = { ...s.sessionActivity };
+    agents.forEach((state, i) => { status[ids[i]] = state === "waiting" ? "waiting_permission" : state === "running" ? "running" : "idle";
+      activity[ids[i]] = state === "waiting" ? { text: "Allow Bash: git push origin realm/stack", icon: "lock", ts: now } : { ...${js(STEPS)}[i % 3], ts: now }; });
+    const groups = agents.length ? [{ id: "01JSTACKGR0UP000000000000A", status: "waiting", startedAt: now - 9 * 61_000, completedAt: null, elapsedMs: 0, members }] : [];
+    st.setState({ sessionQueues: { ...s.sessionQueues, [lead]: queue }, delegationGroups: { ...s.delegationGroups, [lead]: groups },
+      subagents: { ...s.subagents, [lead]: children }, sessionStatus: status, sessionActivity: activity,
+      delegatedRuns: { ...s.delegatedRuns, [lead]: ids.map((id, i) => ({ sessionId: id, startedAt: children[i].startedAt, detached: false, owned: true })) } });
+    return true; })()`);
+  await sleep(700);
+}
+
+const stackState = () => ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0); if (!s) return null;
+  const line = s.querySelector(".prompter-stack-line");
+  return { open: s.hasAttribute("data-open"), tab: s.dataset.tab, line: line?.textContent ?? null, tabs: [...s.querySelectorAll('[role="tab"]')].map((t) => t.textContent),
+    selected: s.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? null, height: Math.round(s.getBoundingClientRect().height) }; })()`);
+async function unfold() {
+  await ev(`(() => { [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0)?.click(); return true; })()`);
+  await sleep(700);
+}
+async function fold() {
+  await ev(`(() => { [...document.querySelectorAll(".prompter-stack-fold")].find((e) => e.getBoundingClientRect().width > 0)?.click(); return true; })()`);
+  await sleep(500);
+}
+async function pickTab(name) {
+  await ev(`(() => { [...document.querySelectorAll('.prompter-stack [role="tab"]')].find((t) => t.textContent.startsWith(${js(name)}))?.click(); return true; })()`);
+  await sleep(500);
+}
+
+/* Every row's own fill, the line between rows, and the needs-you ink against the stack's fill. */
+const measureRows = () => ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0); if (!s) return null;
+  const rows = [...s.querySelectorAll(".stack-agent:not([hidden]), .composer-queue-item")].filter((r) => r.getBoundingClientRect().height > 0);
+  const fills = rows.map((r) => { const body = r.querySelector(".queue-item-body") ?? r; return [getComputedStyle(r).backgroundColor, getComputedStyle(body).backgroundColor]; })
+    .flat().filter((c) => c !== "rgba(0, 0, 0, 0)" && c !== "transparent");
+  const lines = rows.map((r) => getComputedStyle(r).borderTopWidth + " " + getComputedStyle(r).borderTopStyle);
+  const you = s.querySelector('.stack-agent[data-state="waiting"] .stack-agent-step em, .prompter-stack-you');
+  return { rows: rows.length, fills, lines, you: you ? { text: you.textContent, color: getComputedStyle(you).color } : null,
+    fill: getComputedStyle(s).backgroundColor, ground: getComputedStyle(document.documentElement).getPropertyValue("--prompter-ground").trim(),
+    yellow: getComputedStyle(document.documentElement).getPropertyValue("--yellow").trim() }; })()`);
+
+/* WCAG contrast of two CSS colours, both resolved by the page itself through a canvas. */
+const contrastOf = (fg, bg) => ev(`(() => { const c = document.createElement("canvas"); c.width = c.height = 1; const x = c.getContext("2d", { willReadFrequently: true });
+  const px = (col) => { x.clearRect(0, 0, 1, 1); x.fillStyle = "#000"; x.fillStyle = col; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; };
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const L = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const a = L(px(${js(fg)})), b = L(px(${js(bg)})); return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100; })()`);
+
+async function narrow(on) {
+  if (on) await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:420px !important;max-width:420px !important}"; document.head.append(s); return true; })()`);
+  else await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
+  await sleep(600);
+}
+
+const MIXES = {
+  queued: { queued: 3 },
+  agents: { agents: ["running", "waiting", "done", "running"] },
+  both: { queued: 3, agents: ["running", "waiting", "done", "running"] },
+  many: { queued: 5, agents: ["running", "done", "waiting", "running", "failed", "running", "done", "running"] },
+};
+
+async function shootMix(t, width, mix) {
+  await seed(MIXES[mix]);
+  const tag = `${THEMES[t][0]}-${THEMES[t][1]}-${width}-${mix}`;
+  if (!BEFORE) {
+    // A waiting agent the stack has not seen since it mounted is a new request, and opens it on the sub-agents.
+    const s = await stackState();
+    if (s?.open) {
+      row(`${tag}: a new request opened the stack on the sub-agents`, MIXES[mix].agents?.includes("waiting") && s.tab === "agents", s);
+      await fold();
+    } else row(`${tag}: folded by default`, !!s, s);
+  }
+  await crop(`${tag}-folded`);
+  if (BEFORE) {
+    // The 3.0 trays have their own folds; what is drawn without a click is the before.
+    return;
+  }
+  await unfold();
+  const opened = await stackState();
+  const tabs = mix === "both" || mix === "many" ? ["Sub-agents", "Queued"] : [null];
+  for (const name of tabs) {
+    if (name) await pickTab(name);
+    const m = await measureRows();
+    const label = name ? name.toLowerCase().replace("-", "") : mix;
+    row(`${tag} open on ${label}: no row has a fill (${m?.rows} rows)`, m && m.fills.length === 0, m);
+    row(`${tag} open on ${label}: a hairline between rows, none above the first`, m && m.rows > 0 && m.lines[0].startsWith("0px") && m.lines.slice(1).every((l) => l.startsWith("1px solid") || l.startsWith("0.5px solid")), m?.lines);
+    if (m?.you) {
+      const onFill = await contrastOf(m.you.color, m.fill);
+      const onGround = await contrastOf(m.you.color, m.ground);
+      row(`${tag} open on ${label}: "${m.you.text}" in --yellow (${m.yellow}); ${onFill}:1 on the stack's fill, ${onGround}:1 on --prompter-ground`, onFill >= (THEMES[t][0] === "light" ? 4.5 : 3) || onGround >= 4.5, { you: m.you, fill: m.fill, onFill, onGround });
+    }
+    await crop(`${tag}-open-${label}`);
+  }
+  if (mix === "agents" || mix === "both") row(`${tag}: opens on the sub-agents while one needs you`, opened?.tab === "agents", opened);
+  if (mix === "both") {
+    await pickTab("Queued");
+    const hit = await ev(`(() => { const r = [...document.querySelectorAll(".prompter-stack .composer-queue-item")].find((e) => e.getBoundingClientRect().height > 0)?.querySelector(".queue-text")?.getBoundingClientRect(); return r ? { x: r.x + 20, y: r.y + r.height / 2 } : null; })()`);
+    if (hit) {
+      for (let i = 0; i < 6 && !(await ev(`!!document.querySelector(".prompter-stack .composer-queue-item:hover")`)); i++) {
+        await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: hit.x + (i % 2), y: hit.y });
+        await sleep(250);
+      }
+      await sleep(400);
+      const m = await measureRows();
+      const hovered = await ev(`!!document.querySelector(".prompter-stack .composer-queue-item:hover")`);
+      row(`${tag}: a hovered queued row takes no fill (hovered: ${hovered})`, hovered && m.fills.length === 0, m);
+      await crop(`${tag}-open-queued-hover`);
+      await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+    }
+  }
+  if (mix === "many") {
+    const cap = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-sheet-in")].find((e) => e.getBoundingClientRect().height > 0); const p = s?.closest(".session-pane");
+      return s ? { sheet: Math.round(s.getBoundingClientRect().height), pane: Math.round(p.getBoundingClientRect().height), ended: document.querySelector(".stack-show-ended")?.textContent ?? null } : null; })()`);
+    row(`${tag}: the open sheet stays within min(300px, 40% of the pane) (${cap?.sheet}px of ${cap?.pane}px)`, cap && cap.sheet <= Math.min(300, cap.pane * 0.4) + 1, cap);
+  }
+  await fold();
+  const f = await stackState();
+  row(`${tag}: folds back to the line`, f && !f.open, f);
+  if (mix !== "queued") row(`${tag}: the folded line says who needs you`, /1 needs you/.test(f?.line ?? ""), f?.line);
+}
+
+async function film() {
+  const frames = [];
+  const t0 = Date.now();
+  page.on("Page.screencastFrame", (f) => { frames.push(f); page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
+  await seed({ queued: 2, agents: ["running", "running", "done"] });
+  await paintGround(); await stub();
+  await page.send("Page.startScreencast", { format: "jpeg", quality: 80, everyNthFrame: 1 });
+  await sleep(600);
+  await unfold(); await sleep(500);
+  await pickTab("Queued"); await sleep(500);
+  await pickTab("Sub-agents"); await sleep(500);
+  await fold(); await sleep(600);
+  // A sub-agent newly needs the person: the stack opens on its own, on the sub-agents.
+  await ev(`(() => { const st = ${STORE}; const s = st.getState(); const id = "01JSTACKCH1LD000000000000B";
+    st.setState({ sessionStatus: { ...s.sessionStatus, [id]: "waiting_permission" }, sessionActivity: { ...s.sessionActivity, [id]: { text: "Allow Bash: git push origin realm/stack", icon: "lock", ts: Date.now() } } }); return true; })()`);
+  await stub();
+  await sleep(900);
+  const auto = await stackState();
+  row("film: a sub-agent newly needing you opens the stack on the sub-agents", auto?.open && auto.tab === "agents", auto);
+  // A queued message is sent: it leaves the list.
+  await pickTab("Queued"); await sleep(400);
+  await ev(`(() => { const st = ${STORE}; const s = st.getState(); st.setState({ sessionQueues: { ...s.sessionQueues, [${js(lead)}]: s.sessionQueues[${js(lead)}].slice(1) } }); return true; })()`);
+  await sleep(700);
+  await fold(); await sleep(700);
+  await page.send("Page.stopScreencast");
+  const dir = path.join(OUT, "frames");
+  fs.mkdirSync(dir, { recursive: true });
+  frames.forEach((f, i) => fs.writeFileSync(path.join(dir, `f${String(i).padStart(3, "0")}.jpg`), Buffer.from(f.data, "base64")));
+  console.log(`FILM ${frames.length} frames over ${Date.now() - t0}ms`);
+  const mp4 = path.join(OUT, `${TAG}-prompter-stack.mp4`);
+  execFileSync("ffmpeg", ["-v", "error", "-framerate", "30", "-i", path.join(dir, "f%03d.jpg"), "-vf", "scale=1440:-2,format=yuv420p", "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart", "-y", mp4]);
+  execFileSync("ffmpeg", ["-v", "error", "-i", path.join(dir, "f%03d.jpg"), "-vf", `select='not(mod(n\\,${Math.max(1, Math.floor(frames.length / 12))}))',scale=480:-2,tile=4x3:padding=8:margin=8:color=white`, "-frames:v", "1", "-y", path.join(OUT, `${TAG}-prompter-stack-sheet.png`)]);
+  execFileSync("ffmpeg", ["-v", "error", "-i", mp4, "-vf", "fps=15,scale=900:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse", "-y", path.join(OUT, `${TAG}-prompter-stack.gif`)]);
+}
+
+try {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+  await setupLiveSpace(page, "Atlas");
+  api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui.background": "rain-boulevard", "ui.groundAlpha": 55, "ui.paneAlpha": 0,
+    "ui.backgroundOriginal": false, "ui.lowPower": false, "ui.fonts": { ui: "system", uiWeight: "medium", code: "bundled" }, "ui.sidebarWidth": 280 };
+  for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+  await page.send("Page.reload", {});
+  await until(() => ev(`!!document.querySelector('.app')`), 30_000, "the app after the reload");
+  await emulate();
+  await ev(`window.realm.motion.set("off")`);
+  await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 10_000, "motion on");
+
+  const [space] = await api.call("spaces.list", {});
+  await api.call("agents.probe", { force: false });
+  const title = "Stack";
+  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title, permissionMode: "default" });
+  lead = session.id;
+  await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes(${js(title)}))`), 20_000, "the session's row");
+  await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)})).click(); return true; })()`);
+  await sleep(800);
+  await api.call("sessions.send", { id: lead, text: "Build the stack.", attachments: [], mentions: [] });
+  await sleep(2500);
+
+  for (const t of ["light", "rosepine"]) {
+    await theme(t);
+    for (const width of ["wide", "narrow"]) {
+      await narrow(width === "narrow");
+      for (const mix of Object.keys(MIXES)) await shootMix(t, width, mix);
+      if (width === "narrow" && !BEFORE) {
+        await seed(MIXES.many);
+        const clip = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0); const r = s?.querySelector(".prompter-stack-roll");
+          return s ? { over: s.scrollWidth > s.clientWidth + 1, you: r?.textContent ?? null, cut: !!r && r.scrollWidth > r.clientWidth + 1 } : null; })()`);
+        row(`${t} narrow: the folded line fits its width`, clip && !clip.over, clip);
+        row(`${t} narrow: "needs you" is whole on the folded line`, clip && !clip.cut && /needs you/.test(clip.you ?? ""), clip);
+      }
+    }
+    await narrow(false);
+  }
+  if (FILM && !BEFORE) {
+    await theme("rosepine");
+    await film();
+  }
+} catch (err) {
+  row("the check ran to the end", false, String(err?.stack ?? err));
+  await app.screenshot(path.join(OUT, `${TAG}-failure.png`)).catch(() => {});
+} finally {
+  api?.close();
+  await app.stop();
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+}

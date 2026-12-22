@@ -15,6 +15,9 @@ import { accentProperties, neutralOverlays } from "./palette-colours";
  *
  *  Codex's light default: surface #ffffff, ink #1a1c1f, contrast 45, and the accent of the signed-in
  *  ChatGPT account — blue-400 #3a83f7 for the default account colour, whose text tier is blue-500. */
+/** Codex states no yellow; this is its warning orange's family at the hue, dark enough for words. */
+const CODEX_YELLOW = "#8f6a00";
+
 export const CODEX_LIGHT_SEED: ThemeSeed = {
   bg: "#ffffff", ink: "#1a1c1f", accent: "#3a83f7",
   // Codex's --color-text-success / -warning / -danger.
@@ -137,6 +140,7 @@ export function deriveCodex(seed: ThemeSeed, level: number): Record<string, stri
     "--green-tint": tint(seed.green),
     "--orange": out(rgb(seed.orange)),
     "--orange-tint": tint(seed.orange),
+    "--yellow": out(rgb(seed.yellow ?? CODEX_YELLOW)),
     "--red": red,
     "--red-tint": tint(seed.red),
 

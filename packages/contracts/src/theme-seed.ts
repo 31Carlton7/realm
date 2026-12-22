@@ -45,6 +45,9 @@ export type ThemeSeed = {
   green: string;
   orange: string;
   red: string;
+  /** The theme's own yellow, the ink "Needs you" is written in. Without it the yellow is the
+   *  orange's lightness and chroma at a yellow hue. */
+  yellow?: string;
   syntax: SyntaxSeed;
   /** The skill chip's colour, for a theme whose upstream gives skills a hue of their own. Without
    *  it a skill chip wears the accent, as every other chip does. */
@@ -59,6 +62,7 @@ export const SyntaxSeedSchema = z.object({
 export const ThemeSeedSchema = z.object({
   bg: z.string(), ink: z.string(), accent: z.string(),
   green: z.string(), orange: z.string(), red: z.string(), syntax: SyntaxSeedSchema,
+  yellow: z.string().optional(),
   skill: z.string().optional(),
 });
 

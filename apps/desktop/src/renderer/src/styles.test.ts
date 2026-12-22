@@ -1517,7 +1517,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     ]);
     // The seek time over a video's own picture (32-video-pane): glass because the picture is behind it.
     const overVideo = new Set([".video-scrub-hover"]);
-    const wait = new Set([".composer-wait .delegation-wait", ".composer-wait .deferred-prompt-pill"]);
+    // What stacks over the prompter takes the card's own blur (the owner, 12-21).
+    const wait = new Set(['.composer-dock[data-layout="lifted"] .prompter-stack']);
     // The ready step's prompter over the artwork. The setup panel and its pill are opaque (12-05).
     const onboardingArt = new Set([".session-pane[data-onboarding-ready] .composer"]);
     // The card that stands in the prompter's place while its agent cannot run wears the prompter's face.
@@ -3317,6 +3318,7 @@ describe("scrollbars", () => {
 describe("every scroller dissolves", () => {
   /** Scrollers that do not, each with why. */
   const EXCEPTIONS: Record<string, string> = {
+    ".delegation-wait-members": "the transcript peek's list, drawn by SubagentList under a class handed in, its ref passed to useDissolve",
     // Lines that scroll sideways. A line of code, a diff, a command or a formula is read to its last
     // character, which is exactly where a dissolve sits; the scrollbar already says there is more.
     ".md pre": "a fenced block's code lines, scrolling sideways",
@@ -5504,14 +5506,73 @@ describe("the machine pane's screen", () => {
 
 /* The prompter's mode is a word on its row and a wash on its card, and nothing round it. THE MUTANTS:
    a ring in the mode's colour back on the card, its focus, or the strips stacked on it. */
-describe("the prompter's wait tray and drop state", () => {
-  it("gives the tray its own fill, never the prompter's surface", () => {
-    // The owner, 12-04: the tray keeps the colour it had in 3.0.0, a step apart from the card under it.
-    const tray = RULES.filter((r) => partsOf(r).some((sel) => /\.delegation-wait(?![\w-])/.test(sel)));
-    for (const r of tray) expect(r.body, partsOf(r).join(", ")).not.toContain("--composer-surface");
-    expect(bodiesFor(".delegation-wait").join(" ")).toContain("background: var(--fill-1)");
-    expect(bodiesFor(':root[data-mode="light"] .delegation-wait').join(" ")).toContain("background: color-mix(in srgb, var(--page) 92%, transparent)");
-    expect(bodiesFor(".composer-wait .delegation-wait").join(" ")).toContain("backdrop-filter: blur(24px) saturate(1.4)");
+describe("what stacks over the prompter, and its drop state", () => {
+  it("lays what stacks over the card on the card's own ground, blur and lift", () => {
+    // The owner, 12-21: the prompter's exact colour, replacing 12-04's fill a step apart.
+    const stack = bodiesFor('.composer-dock[data-layout="lifted"] .prompter-stack').join(" ");
+    expect(stack).toContain("background: var(--composer-surface)");
+    expect(stack).toContain("backdrop-filter: var(--composer-picture-blur, var(--composer-blur))");
+    expect(stack).toContain("box-shadow: var(--shadow-raised)");
+  });
+
+  it("gives the stack's rows no fill in any state, a hairline between them, and Needs you in yellow alone", () => {
+    // The owner, 12-21: "use a line divider between each of these", no background on queued or sub-agent rows.
+    // The rows themselves: a selector whose last part is the row or its body, in any state.
+    const rows = RULES.filter((r) => partsOf(r).some((sel) => /(^|\s)\.stack-agent(\[[^\]]*\]|:[\w-]+)*$|\.prompter-stack .*\.(composer-queue-item|queue-item-body)(\[[^\]]*\]|:[\w-]+)*$/.test(sel)));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r.body, partsOf(r).join(", ")).not.toMatch(/background(?:-color)?:(?!\s*none\b)/);
+    expect(bodiesFor(".stack-agent + .stack-agent").join(" ")).toContain("border-top: var(--hairline-w) solid var(--line)");
+    expect(bodiesFor(".prompter-stack .composer-queue-item + .composer-queue-item").join(" ")).toContain("border-top: var(--hairline-w) solid var(--line)");
+    expect(bodiesFor('.stack-agent[data-state="waiting"] .stack-agent-step em').join(" ")).toContain("color: var(--yellow)");
+    expect(bodiesFor(".prompter-stack-you").join(" ")).toContain("color: var(--yellow)");
+    // A held message's well is filled everywhere else, so the stack has to take that fill back off.
+    expect(bodiesFor(".prompter-stack .composer-queue-item[data-held] .queue-item-body").join(" ")).toContain("background: none");
+  });
+
+  it("nests the switch and the rows concentric in the sheet's corner", () => {
+    const px = (token: string) => Number(new RegExp(`${token}:\\s*(\\d+)px;`).exec(tokensCss)?.[1]);
+    const sheet = bodiesFor('.composer-dock[data-layout="lifted"] .prompter-stack').join(" ");
+    expect(sheet).toContain("border-radius: var(--r-lg) var(--r-lg) 0 0");
+    const inset = px(/padding: var\((--sp-[\d-]+)\)/.exec(sheet)![1]!);
+    // The track on the menu-row rung, the sheet's corner less the sheet's padding.
+    expect(bodiesFor(".seg").join(" ")).toContain("border-radius: var(--r-md)");
+    expect(px("--r-lg") - inset).toBe(px("--r-md"));
+    // The segment (the thumb) on the control rung, the track's corner less the track's padding.
+    const seg = bodiesFor(".prompter-stack-seg.seg").join(" ");
+    const pad = px(/--seg-pad: var\((--sp-[\d-]+)\)/.exec(seg)![1]!);
+    expect(bodiesFor(".prompter-stack-thumb").join(" ")).toContain("border-radius: var(--r-sm)");
+    expect(px("--r-md") - pad).toBe(px("--r-sm"));
+    // The chosen tab's count stays readable on the thumb.
+    expect(bodiesFor('.prompter-stack-seg .seg-opt[aria-selected="true"] .prompter-stack-n').join(" ")).toContain("color: var(--ink-2)");
+    // A sub-agent row's open arrow sits its row's inset in, on the rung under the row's.
+    const row = bodiesFor(".stack-agent").join(" ");
+    const rowPad = px(/padding: 0 var\((--sp-[\d-]+)\)/.exec(row)![1]!);
+    expect(bodiesFor(".stack-agent-open").join(" ")).toContain("border-radius: var(--r-sm)");
+    expect(Number(/height: (\d+)px/.exec(row)![1]) - px("--h-md")).toBe(2 * rowPad);
+  });
+
+  it("caps the open sheet at the lesser of 40% of the pane and 300px, the list scrolling inside it", () => {
+    // THE MUTANT: the cap on the list alone: the head scrolls away with it, or the sheet grows past the pane.
+    expect(bodiesFor(".prompter-stack-sheet-in").join(" ")).toContain("max-height: min(300px, 40cqh)");
+    expect(bodiesFor(".prompter-stack-body").join(" ")).toMatch(/overflow(-y)?: auto/);
+  });
+
+  it("keeps \"needs you\" whole on a narrow folded line by dropping the time and the marks first", () => {
+    // THE MUTANTS: the time or the marks kept at 440px, and the yellow part squeezed to an ellipsis beside it.
+    const narrow = css.slice(css.indexOf("@container (max-width: 440px)"));
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-time \{ display: none; \}/);
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-part > :is\(svg, \.spinner\) \{ display: none; \}/);
+  });
+
+  it("only fades under Reduce motion: the stack, its sheet and a row's mark", () => {
+    // THE MUTANT: the rise kept under Reduce motion — the stack still travels up from behind the card.
+    const reduce = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)]
+      .map((m) => m[1]!).find((block) => block.includes(".prompter-stack"));
+    expect(reduce).toBeDefined();
+    const animations = [...reduce!.matchAll(/animation:\s*([\w-]+)/g)].map((m) => m[1]);
+    expect(animations.length).toBeGreaterThanOrEqual(3);
+    for (const name of animations) expect(name).toMatch(/^rl-fade-(in|out)$/);
+    for (const sel of ['.prompter-stack[data-leaving]', ".prompter-stack-body", ".stack-agent-mark"]) expect(reduce).toContain(sel);
   });
 
   it("marks a drop with a hairline and no glow: no blurred or spread shadow, no thick ring", () => {

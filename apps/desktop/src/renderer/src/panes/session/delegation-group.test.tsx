@@ -47,30 +47,32 @@ async function mount({ groups = [], events = [], progress }: {
 
 afterEach(cleanup);
 
-it("loads the live group, updates member state, and keeps ordinary send available", async () => {
+it("loads the live group into the stack over the prompter, updates member state, and keeps ordinary send available", async () => {
   const { api, store } = await mount({ groups: [waiting], events: [prompt("Review the change")] });
-  const tray = await screen.findByRole("region", { name: "Waiting on 2 sub-agents" });
-  expect(within(tray).getByText("1 of 2 done")).toBeVisible();
-  expect(within(tray).getAllByRole("listitem")).toHaveLength(2);
-  expect(within(tray).getByText("Working")).toBeVisible();
-  expect(within(tray).getByText("Examples are up to date.")).toBeVisible();
+  const stack = await screen.findByRole("region", { name: "Sub-agents" });
+  // Folded to its one line by default, the sheet out of reach.
+  expect(stack).not.toHaveAttribute("data-open");
+  expect(stack.querySelector(".prompter-stack-line")).toHaveAccessibleName(/^2 sub-agents · 1 running · 1 done, 1m \d+s$/);
   const transcript = screen.getByRole("log", { name: "Transcript" });
-  expect(transcript).not.toContainElement(tray);
-  const wait = tray.closest(".composer-wait");
-  expect(wait?.parentElement).toHaveAttribute("data-layout", "lifted");
-  expect(wait?.nextElementSibling).toHaveClass("composer");
+  expect(transcript).not.toContainElement(stack);
+  expect(stack.parentElement).toHaveAttribute("data-layout", "lifted");
+  expect(stack.nextElementSibling).toHaveClass("composer");
 
   act(() => store.setState({ sessionStatus: { [lead.id]: "running", [child.id]: "running" } }));
-  expect(wait?.previousElementSibling).toHaveClass("composer-overstrip");
-  expect(wait?.previousElementSibling).toHaveTextContent("Working");
+  expect(stack.previousElementSibling).toHaveClass("composer-overstrip");
+  expect(stack.previousElementSibling).toHaveTextContent("Working");
 
-  fireEvent.click(within(tray).getByRole("button", { name: "Collapse to a pill" }));
-  expect(within(tray).queryByRole("list")).toBeNull();
-  fireEvent.click(within(tray).getByRole("button", { name: "Expand sub-agents" }));
-  expect(within(tray).getByRole("list")).toBeVisible();
+  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  expect(stack).toHaveAttribute("data-open");
+  expect(within(stack).getAllByRole("listitem")).toHaveLength(2);
+  expect(within(stack).getByText("Examples are up to date.")).toBeVisible();
+  fireEvent.click(within(stack).getByRole("button", { name: "Fold" }));
+  expect(stack).not.toHaveAttribute("data-open");
 
+  // A sub-agent asking for him opens the stack on its own, its row on top.
   act(() => store.setState({ sessionStatus: { [lead.id]: "idle", [child.id]: "waiting_permission" } }));
-  expect(within(tray).getByText("Needs you")).toBeVisible();
+  expect(stack).toHaveAttribute("data-open");
+  expect(within(stack).getAllByRole("listitem")[0]).toHaveTextContent("Needs you");
 
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "What else did you find?" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -80,7 +82,7 @@ it("loads the live group, updates member state, and keeps ordinary send availabl
   act(() => store.getState().applyDelegationChanged({
     sessionId: lead.id, running: [], group: { ...waiting, members: completed.members },
   }));
-  expect(within(tray).getByText("The test runner could not start.")).toBeVisible();
+  expect(within(stack).getByText("The test runner could not start.")).toBeVisible();
 });
 
 it.each([
@@ -93,48 +95,22 @@ it.each([
   expect(delegationRoleIcon(title)).toBe(icon);
 });
 
-it("shows reported progress and updates it from the unopened child's plan", async () => {
-  const { store } = await mount({ groups: [waiting], progress: { seq: 1, done: 1, total: 4 } });
-  const bar = await screen.findByRole("progressbar", { name: child.title });
-  expect(bar.firstElementChild).toHaveStyle({ width: "25%" });
-  expect(bar).toHaveAttribute("aria-valuenow", "1");
-  expect(bar).toHaveAttribute("aria-valuemax", "4");
-
-  const events = [
-    sessionEvent("plan", { planId: "child-plan", steps: [
-      { text: "Find the tests", status: "completed" },
-      { text: "Run the tests", status: "completed" },
-      { text: "Summarize gaps", status: "in_progress" },
-      { text: "Send the report", status: "pending" },
-    ] }, 1),
-    sessionEvent("tool_call", { toolUseId: "read", name: "Read", input: { file_path: "tests.ts" }, parentToolUseId: null }, 3),
-  ];
-  act(() => events.forEach((event, i) => {
-    store.getState().applySessionEvent({ sessionId: child.id, seq: i + 2, ephemeral: false, event });
-  }));
-  expect(bar.firstElementChild).toHaveStyle({ width: "50%" });
-  expect(bar).toHaveAttribute("aria-valuenow", "2");
-
-  act(() => store.getState().applySessionEvent({ sessionId: child.id, seq: 4, ephemeral: false,
-    event: sessionEvent("tool_call", { toolUseId: "clear", name: "TodoWrite", input: { todos: [] }, parentToolUseId: null }, 4),
-  }));
-  expect(bar).not.toHaveAttribute("aria-valuenow");
-  expect(bar.firstElementChild).toHaveClass("delegation-wait-indeterminate");
+it("says what a running sub-agent is doing from its latest tool call, by the call's own description first", async () => {
+  // THE MUTANT: the description ignored, so the row reads the raw command where the agent said why.
+  const { store } = await mount({ groups: [waiting] });
+  const row = (await screen.findByRole("region", { name: "Sub-agents" })).querySelector(`[data-agent-id="${child.id}"]`)!;
+  const step = () => row.querySelector(".stack-agent-step")?.textContent ?? "";
+  act(() => store.getState().applySessionEvent({ sessionId: child.id, seq: 1, ephemeral: false,
+    event: sessionEvent("tool_call", { toolUseId: "read", name: "Read", input: { file_path: "tests.ts" }, parentToolUseId: null }, 1) }));
+  expect(step()).toContain("tests.ts");
+  act(() => store.getState().applySessionEvent({ sessionId: child.id, seq: 2, ephemeral: false,
+    event: sessionEvent("tool_call", { toolUseId: "run", name: "Bash", input: { command: "pnpm vitest run", description: "Run the unit tests" }, parentToolUseId: null }, 2) }));
+  expect(step()).toBe("Run the unit tests");
 });
 
-it("paints a running track without reporting a percentage when the child has no checklist", async () => {
-  await mount({ groups: [waiting] });
-  const bar = await screen.findByRole("progressbar", { name: child.title });
-  expect(bar).not.toHaveAttribute("aria-valuenow");
-  expect(bar).not.toHaveAttribute("aria-valuemax");
-  expect(bar.firstElementChild).toHaveClass("delegation-wait-indeterminate");
-  const finished = screen.getByText("Examples are up to date.").closest("li")!;
-  expect(finished.querySelector('.delegation-wait-track > i')).toBeInTheDocument();
-});
-
-it("queues a composer draft against its group and gives the queued row the deferred actions", async () => {
+it("queues a composer draft against its group and gives it a Queued row with the queue's own actions", async () => {
   const { api, store } = await mount({ groups: [waiting], events: [prompt("Review the change")] });
-  await screen.findByRole("region", { name: "Waiting on 2 sub-agents" });
+  await screen.findByRole("region", { name: "Sub-agents" });
   const draft = screen.getByRole("textbox", { name: "Message" });
   act(() => store.setState({ pendingAttachments: { [lead.id]: [{ path: "/report.txt", mime: "text/plain", name: "report.txt", size: 128 }] } }));
   fireEvent.change(draft, { target: { value: "Write the findings down" } });
@@ -148,24 +124,23 @@ it("queues a composer draft against its group and gives the queued row the defer
     id: "follow-up", text: "Write the findings down", attachments: [], ts: 1, held: false, afterGroupId: waiting.id, deferredStatus: "waiting",
   });
   act(() => store.getState().applySessionQueue(lead.id, [...api.queuedPrompts]));
-  const queue = screen.getByRole("region", { name: "Queued messages" });
-  expect(queue.closest(".composer-wait")).toBeInTheDocument();
+  const stack = screen.getByRole("region", { name: "Sub-agents and queued messages" });
+  fireEvent.click(stack.querySelector(".prompter-stack-line")!);
+  fireEvent.click(within(stack).getByRole("tab", { name: /Queued/ }));
+  const queue = within(stack).getByRole("region", { name: "Queued messages" });
   expect(within(queue).getByText("Runs when results land")).toBeVisible();
   expect(within(queue).queryByText(/when the next turn ends/)).toBeNull();
-  fireEvent.click(within(queue).getByRole("button", { name: /Queued message:/ }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+  fireEvent.click(within(queue).getByRole("button", { name: "Edit queued message: Write the findings down" }));
   const edit = await screen.findByRole("textbox", { name: "Edit queued message 1" });
   fireEvent.change(edit, { target: { value: "Summarize the findings" } });
   fireEvent.keyDown(edit, { key: "Enter" });
   expect(api.calls).toContain(`editQueued:${lead.id}:follow-up=Summarize the findings`);
-  const pill = screen.getByRole("region", { name: "Queued messages" });
-  fireEvent.click(within(pill).getByRole("button", { name: /Queued message:/ }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Send now" }));
-  fireEvent.click(within(pill).getByRole("button", { name: /Remove queued message/ }));
+  fireEvent.click(within(queue).getByRole("button", { name: "Send now" }));
+  fireEvent.click(within(queue).getByRole("button", { name: /Remove queued message/ }));
   expect(api.calls).toContain(`releaseQueued:${lead.id}:follow-up`);
   expect(api.calls).toContain(`dequeue:${lead.id}:follow-up`);
   act(() => store.getState().applySessionQueue(lead.id, []));
-  expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull();
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull());
 });
 
 it("shows completed reports with outcome pills on replay and opens a report in the lead's Agents tab", async () => {

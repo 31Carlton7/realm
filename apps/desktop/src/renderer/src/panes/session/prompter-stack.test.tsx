@@ -1,0 +1,265 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { DelegationGroup, QueuedPrompt } from "@realm/contracts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { StoreContext, createAppStore } from "../../state/store";
+import { fakeApi } from "../../state/store.test-fakes";
+import type { SessionActivity } from "../../state/session-activity";
+import type { SubagentState } from "../agents-tab/subagent-state";
+import { ENDED_FOLD_AT, plainStep, settleMoves, stackOrder, stripSharedPrefix } from "./DelegationWaitTray";
+import { AUTO_OPEN_ON_REQUEST, PrompterStack, newRequests, openingTab } from "./PrompterStack";
+import type { SessionSubagent } from "./session-subagents";
+
+/**
+ * What stacks over the prompter, on its own: the folded line, the sheet and its two tabs, which tab
+ * it opens on, and the one rule that opens it unasked. The queue's own row actions are proven where
+ * the queue is mounted in a real pane (composer-queue.test.tsx), inside this stack.
+ */
+const queuedOne = (id: string): QueuedPrompt => ({ id, text: id, attachments: [], ts: 1, held: false });
+const member = (sessionId: string, title = sessionId): DelegationGroup["members"][number] =>
+  ({ sessionId, title, outcome: null, summary: null });
+const group = (...members: DelegationGroup["members"]): DelegationGroup =>
+  ({ id: "g", status: "waiting", startedAt: Date.now() - 65_000, completedAt: null, elapsedMs: 0, members });
+const child = (id: string, state: SubagentState) => ({ id, state }) as unknown as SessionSubagent;
+
+let sessionN = 0;
+function mount(props: { queued?: QueuedPrompt[]; groups?: DelegationGroup[]; subagents?: SessionSubagent[]; onOpenSubagent?: (id: string) => void }) {
+  const store = createAppStore(fakeApi({}));
+  const sessionId = `stack-${++sessionN}`;
+  const tree = (p: typeof props) => (
+    <StoreContext.Provider value={store}>
+      <PrompterStack sessionId={sessionId} queued={p.queued ?? []} running groups={p.groups ?? []} subagents={p.subagents}
+        onOpenSubagent={p.onOpenSubagent} queue={<ul className="the-queue"><li>queued rows</li></ul>} />
+    </StoreContext.Provider>
+  );
+  const view = render(tree(props));
+  return { rerender: (next: typeof props) => view.rerender(tree(next)) };
+}
+const stack = () => document.querySelector<HTMLElement>(".prompter-stack")!;
+const line = () => document.querySelector<HTMLButtonElement>(".prompter-stack-line");
+const isOpen = () => stack().hasAttribute("data-open");
+
+afterEach(cleanup);
+
+describe("the folded line", () => {
+  it("is where the stack starts, the sheet inert behind it", () => {
+    // THE MUTANT: `useState(true)` — the sheet open over the transcript before anything asked for it.
+    mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
+    expect(isOpen()).toBe(false);
+    expect(line()).not.toBeNull();
+    expect(stack().querySelector(".prompter-stack-sheet")).toHaveAttribute("inert");
+  });
+
+  it("counts only the queue when only messages wait", () => {
+    mount({ queued: [queuedOne("a"), queuedOne("b")] });
+    expect(line()).toHaveAccessibleName("2 queued");
+    expect(line()!.querySelector(".prompter-stack-rule")).toBeNull();
+  });
+
+  it("counts only the sub-agents, with their states, when only they wait", () => {
+    mount({ groups: [group(member("x"), member("y"), member("z"))], subagents: [child("x", "waiting"), child("y", "working"), child("z", "done")] });
+    expect(line()).toHaveAccessibleName(/^3 sub-agents · 1 needs you · 1 running · 1 done, 1m \d+s$/);
+    // Needs you is the yellow part; the rest of the rollup is not.
+    expect(line()!.querySelector(".prompter-stack-you")).toHaveTextContent("1 needs you");
+    // A space on both sides of every dot between the states, as the words are drawn.
+    expect(line()!.querySelector(".prompter-stack-roll")!.textContent).toBe("· 1 needs you · 1 running · 1 done");
+  });
+
+  it("puts both on one line with a rule between them", () => {
+    // THE MUTANT: the queue dropped from the line once agents are there too.
+    mount({ queued: [queuedOne("a"), queuedOne("b")], groups: [group(member("x"))] });
+    expect(line()).toHaveAccessibleName(/^2 queued, 1 sub-agent · 1 running, 1m \d+s$/);
+    expect(line()!.querySelector(".prompter-stack-rule")).not.toBeNull();
+  });
+
+  it("previews no message and draws no cluster of icons", () => {
+    // THE MUTANTS: the queue's old "Next: …" back on the line, or a glyph per agent.
+    mount({ queued: [queuedOne("first message")], groups: [group(member("x"), member("y"))] });
+    expect(line()!.textContent).not.toMatch(/Next|first message/);
+    expect(line()!.querySelectorAll("svg").length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("the sheet", () => {
+  it("has a tab for each kind, each with its count, when both wait", () => {
+    mount({ queued: [queuedOne("a"), queuedOne("b")], groups: [group(member("x"))] });
+    fireEvent.click(line()!);
+    const tabs = within(stack()).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Sub-agents1", "Queued2"]);
+    expect(stack().querySelector(".seg.prompter-stack-seg")).not.toBeNull();
+  });
+
+  it("has no switch with one kind, only a plain head", () => {
+    // THE MUTANT: a switch of one segment.
+    mount({ queued: [queuedOne("a")] });
+    fireEvent.click(line()!);
+    expect(within(stack()).queryByRole("tablist")).toBeNull();
+    expect(stack().querySelector(".prompter-stack-title")).toHaveTextContent("1 queued");
+  });
+
+  it("switches lists and folds back to the line", () => {
+    mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
+    fireEvent.click(line()!);
+    fireEvent.click(within(stack()).getByRole("tab", { name: /Queued/ }));
+    expect(stack().querySelector(".the-queue")!.closest(".prompter-stack-panel")).not.toHaveAttribute("hidden");
+    expect(stack().querySelector(".stack-agents")!.closest(".prompter-stack-panel")).toHaveAttribute("hidden");
+    fireEvent.click(within(stack()).getByRole("button", { name: "Fold" }));
+    expect(isOpen()).toBe(false);
+  });
+
+  it("opens a sub-agent from its row's arrow", () => {
+    const onOpen = vi.fn();
+    mount({ groups: [group(member("child-1", "Check the tests"))], onOpenSubagent: onOpen });
+    fireEvent.click(line()!);
+    fireEvent.click(within(stack()).getByRole("button", { name: "Open Check the tests" }));
+    expect(onOpen).toHaveBeenCalledWith("child-1");
+  });
+
+  it("puts the sub-agent that needs you first, then the running, then the ended", () => {
+    mount({
+      groups: [group(member("done"), member("run"), member("ask"), member("fail"))],
+      subagents: [child("done", "done"), child("run", "working"), child("ask", "waiting"), child("fail", "failed")],
+    });
+    expect([...stack().querySelectorAll("[data-agent-id]")].map((row) => row.getAttribute("data-agent-id"))).toEqual(["ask", "run", "done", "fail"]);
+  });
+
+  it(`folds the ended behind "Show N ended" from ${ENDED_FOLD_AT} rows`, () => {
+    // THE MUTANT: ended rows always shown — a long wait's finished agents push the live ones out of the cap.
+    const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const ended = new Set(["f", "g", "h"]);
+    mount({ groups: [group(...ids.map((id) => member(id)))], subagents: ids.map((id) => child(id, ended.has(id) ? "done" : "working")) });
+    expect(stack().querySelectorAll("[data-agent-id]")).toHaveLength(5);
+    fireEvent.click(within(stack()).getByRole("button", { name: "Show 3 ended" }));
+    expect(stack().querySelectorAll("[data-agent-id]")).toHaveLength(8);
+  });
+
+  it(`folds at exactly ${ENDED_FOLD_AT} rows`, () => {
+    const ids = Array.from({ length: ENDED_FOLD_AT }, (_, i) => `r${i}`);
+    mount({ groups: [group(...ids.map((id) => member(id)))], subagents: ids.map((id, i) => child(id, i === 0 ? "done" : "working")) });
+    expect(stack().querySelectorAll("[data-agent-id]")).toHaveLength(ENDED_FOLD_AT - 1);
+    expect(within(stack()).getByRole("button", { name: "Show 1 ended" })).toBeInTheDocument();
+  });
+
+  it(`keeps every row up below ${ENDED_FOLD_AT}`, () => {
+    mount({ groups: [group(member("a"), member("b"))], subagents: [child("a", "working"), child("b", "done")] });
+    expect(stack().querySelectorAll("[data-agent-id]")).toHaveLength(2);
+    expect(within(stack()).queryByRole("button", { name: /Show \d+ ended/ })).toBeNull();
+  });
+});
+
+describe("which tab the stack opens on", () => {
+  it("opens on the sub-agents while one needs you, whatever was last used", () => {
+    expect(openingTab({ needsYou: true, last: "queued", agents: true, queued: true })).toBe("agents");
+  });
+
+  it("else on the tab last used in this session", () => {
+    // THE MUTANT: the remembered tab ignored, so every opening snaps back to the sub-agents.
+    expect(openingTab({ needsYou: false, last: "queued", agents: true, queued: true })).toBe("queued");
+    expect(openingTab({ needsYou: false, last: "agents", agents: true, queued: true })).toBe("agents");
+  });
+
+  it("else on whichever tab has something in it", () => {
+    expect(openingTab({ needsYou: false, last: undefined, agents: false, queued: true })).toBe("queued");
+    expect(openingTab({ needsYou: false, last: "agents", agents: false, queued: true })).toBe("queued");
+    expect(openingTab({ needsYou: false, last: undefined, agents: true, queued: false })).toBe("agents");
+    // Both have something and nothing was used yet: the sub-agents, the tab that comes first.
+    expect(openingTab({ needsYou: false, last: undefined, agents: true, queued: true })).toBe("agents");
+  });
+
+  it("remembers the tab picked, for the next opening in the same session", () => {
+    mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
+    fireEvent.click(line()!);
+    fireEvent.click(within(stack()).getByRole("tab", { name: /Queued/ }));
+    fireEvent.click(within(stack()).getByRole("button", { name: "Fold" }));
+    fireEvent.click(line()!);
+    expect(within(stack()).getByRole("tab", { name: /Queued/ })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("opening on its own when a sub-agent asks", () => {
+  it("is one switch", () => {
+    expect(AUTO_OPEN_ON_REQUEST).toBe(true);
+  });
+
+  it("names only the requests not seen before", () => {
+    expect(newRequests(new Set(["a"]), ["a", "b"])).toEqual(["b"]);
+    expect(newRequests(new Set(["a", "b"]), ["a"])).toEqual([]);
+  });
+
+  it("opens on a new request, on the sub-agents, and not for one already waiting when it mounted", () => {
+    // THE MUTANT: the request seeded as unseen — every pane switch to a waiting session pops the sheet.
+    const queued = [queuedOne("q")];
+    const groups = [group(member("x"), member("y"))];
+    const { rerender } = mount({ queued, groups, subagents: [child("x", "waiting"), child("y", "working")] });
+    expect(isOpen()).toBe(false);
+    rerender({ queued, groups, subagents: [child("x", "waiting"), child("y", "waiting")] });
+    expect(isOpen()).toBe(true);
+    expect(within(stack()).getByRole("tab", { name: /Sub-agents/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("stays folded after a manual fold until the next new request", () => {
+    // THE MUTANT: auto-open keyed on "anything waiting" — the sheet reopens on every render after a fold.
+    const groups = [group(member("x"), member("y"), member("z"))];
+    const { rerender } = mount({ groups, subagents: [child("x", "working"), child("y", "working"), child("z", "working")] });
+    rerender({ groups, subagents: [child("x", "waiting"), child("y", "working"), child("z", "working")] });
+    expect(isOpen()).toBe(true);
+    fireEvent.click(within(stack()).getByRole("button", { name: "Fold" }));
+    rerender({ groups, subagents: [child("x", "waiting"), child("y", "done"), child("z", "working")] });
+    expect(isOpen()).toBe(false);
+    rerender({ groups, subagents: [child("x", "waiting"), child("y", "done"), child("z", "waiting")] });
+    expect(isOpen()).toBe(true);
+  });
+});
+
+describe("leaving", () => {
+  it("sinks away rather than vanishing when the last thing goes", async () => {
+    const { rerender } = mount({ queued: [queuedOne("a")] });
+    rerender({ queued: [] });
+    expect(stack()).toHaveAttribute("data-leaving");
+    await act(async () => { await new Promise((res) => setTimeout(res, 200)); });
+    expect(document.querySelector(".prompter-stack")).toBeNull();
+  });
+});
+
+describe("a row's name and step", () => {
+  it("drops the handle every title shares, and keeps one only some carry", () => {
+    // THE MUTANT: the prefix stripped from the rows that share it while one row does not.
+    expect(stripSharedPrefix(["ops - Check the tests", "ops - Review the docs"])).toEqual(["Check the tests", "Review the docs"]);
+    expect(stripSharedPrefix(["ops - Check the tests", "Review the docs"])).toEqual(["ops - Check the tests", "Review the docs"]);
+    expect(stripSharedPrefix(["ops - Check", "dev - Review"])).toEqual(["ops - Check", "dev - Review"]);
+  });
+
+  const act0 = (over: Partial<SessionActivity>): SessionActivity => ({ icon: "terminal", text: "pnpm vitest run", ...over }) as SessionActivity;
+
+  it("says the plan item under way before anything else", () => {
+    expect(plainStep("Running the tests", act0({ description: "Run the unit tests" }), "Looking now")).toEqual({ text: "Running the tests" });
+  });
+
+  it("else the call's own description", () => {
+    expect(plainStep(null, act0({ description: "Run the unit tests" }), "Looking now")).toEqual({ text: "Run the unit tests" });
+  });
+
+  it("else the last thing the agent said", () => {
+    expect(plainStep(null, act0({}), "Looking now")).toEqual({ text: "Looking now" });
+    expect(plainStep(null, act0({ icon: "bot", text: "Reading the spec" }), null)).toEqual({ text: "Reading the spec" });
+  });
+
+  it("and only then the command, in mono", () => {
+    // THE MUTANT: the command shown in the row's own face, reading as prose.
+    expect(plainStep(null, act0({}), null)).toEqual({ text: "pnpm vitest run", mono: true });
+    expect(plainStep(null, null, null)).toBeNull();
+  });
+});
+
+describe("the row order and the settle", () => {
+  it("ranks needs-you, then running, then ended, keeping start order within each", () => {
+    const states: Record<string, SubagentState> = { a: "done", b: "working", c: "waiting", d: "queued", e: "stopped" };
+    expect(stackOrder(Object.keys(states), (id) => states[id]!)).toEqual(["c", "b", "d", "a", "e"]);
+  });
+
+  it("moves a row whose state moved it, and nothing under Reduce motion", () => {
+    const before = new Map([["a", { top: 0, state: "working" }], ["b", { top: 40, state: "working" }]]);
+    const after = new Map([["b", { top: 0, state: "working" }], ["a", { top: 40, state: "done" }]]);
+    expect(settleMoves(before, after, false)).toEqual([{ id: "a", dy: -40 }]);
+    expect(settleMoves(before, after, true)).toEqual([]);
+  });
+});
