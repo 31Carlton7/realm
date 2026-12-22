@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_MEDIA_CANDIDATES, directoriesNamedIn, isAudioMime, isPlayablePath, isVideoMime, mediaCandidatesIn, mediaKindFor,
+  MAX_MEDIA_CANDIDATES, directoriesNamedIn, filesNamedIn, isAudioMime, isPlayablePath, isVideoMime, mediaCandidatesIn, mediaKindFor,
   documentImageSrc, mediaUrl, pathFromMediaUrl, spaceImageFromMediaUrl,
 } from "./media";
 
@@ -153,6 +153,13 @@ describe("directoriesNamedIn", () => {
 
   it("dedupes, and keeps paths as written", () => {
     expect(directoriesNamedIn("/a/b/x.png /a/b/y.png")).toEqual(["/a/b"]);
+  });
+});
+
+describe("filesNamedIn", () => {
+  it("names each file path once, as written, without the folders or the sentence's full stop", () => {
+    // THE mutant: folders counted as files, so an `ls` of a folder would claim everything in it.
+    expect(filesNamedIn("cd ~/out && screencapture -x ~/out/1.png /tmp/s/2.png. ls /tmp/s/ ~/out/1.png")).toEqual(["~/out/1.png", "/tmp/s/2.png"]);
   });
 });
 
