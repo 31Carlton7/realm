@@ -203,6 +203,7 @@ try {
   // 2. Cards: the same lines, two to a row.
   await view("grid");
   await until(() => ev(`${FOLDER_ROWS}.length === ${FOLDERS.length}`), 15_000, "the folders in cards");
+  await hover(-1);
   ls = await lines();
   if (!BEFORE) {
     row("cards: every folder is a line with the folder mark and no tile", ls.every((l) => !l.tile && l.mark === "folder" && l.cls === "li folder"), ls.map((l) => ({ name: l.name, tile: l.tile, mark: l.mark })));
