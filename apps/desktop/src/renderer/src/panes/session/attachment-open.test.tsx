@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { sessionEvent, type MediaFile } from "@realm/contracts";
-import { Icon } from "@realm/ui";
 import { AttachmentTile } from "./AttachmentTile";
 import { Transcript } from "./Transcript";
 import { reduceAll } from "./transcript-model";
@@ -37,19 +36,6 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const viewer = () => document.querySelector(".media-viewer");
 
-/** The path data a given glyph actually draws. `Icon` gives non-brand marks no name in the DOM, so
- *  the only honest way to assert WHICH glyph is on screen is to render the expected one and compare
- *  what it draws — which also catches a rename of the icon that a name string would not. */
-function glyphPaths(node: Element | null): string {
-  return [...(node?.querySelectorAll("path") ?? [])].map((p) => p.getAttribute("d")).join("|");
-}
-function referenceGlyph(name: string): string {
-  const { container, unmount } = render(<Icon name={name} size={18} />);
-  const d = glyphPaths(container.querySelector("svg"));
-  unmount();
-  return d;
-}
-
 describe("a folder attached to a session", () => {
 
   it("is a folder even when its name says it is a picture", async () => {
@@ -57,7 +43,7 @@ describe("a folder attached to a session", () => {
     // real thing to call a folder, and it would be drawn as an image that cannot load.
     stubBridge();
     const { container } = render(<AttachmentTile path="/x/photos.png" mime="inode/directory" />);
-    expect(glyphPaths(container.querySelector(".attach-glyph"))).toBe(referenceGlyph("folder"));
+    expect(container.querySelector(".attach-glyph")!.getAttribute("data-mark")).toBe("folder");
     expect(container.querySelector(".attach-ext")).toBeNull(); // and no "png" badge on a folder
   });
 

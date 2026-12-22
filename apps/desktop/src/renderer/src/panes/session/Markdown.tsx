@@ -1,9 +1,9 @@
 import DOMPurify from "dompurify";
 import { brandMarks, iconSvg, type BrandName } from "@realm/ui";
-import { LINK_SERVICE_META, describeLink, sessionIdFromLink, type LinkService, type MediaFile } from "@realm/contracts";
+import { LINK_SERVICE_META, SESSION_LINK_PREFIX, describeLink, sessionIdFromLink, type LinkService, type MediaFile } from "@realm/contracts";
 import { marked } from "marked";
 import markedFootnote from "marked-footnote";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { grammarFor, highlightToHtml } from "./rich/highlight";
 import { mathExtension } from "./rich/math";
@@ -14,6 +14,7 @@ import { useOpenViewer } from "../../components/viewer/open";
 import { useAppStoreMaybe } from "../../state/store";
 import { useMediaByCandidate } from "./media/use-media";
 import { markPaths } from "./file-paths";
+import { TeammateMentions, markTeammates } from "./teammate-mentions";
 import { markFileRefs, useFileLinks, type FileLinkContext } from "./file-links";
 import { NO_ARRIVALS, arrivalLength, markArrivals, noteArrival, type Arrivals } from "./arrival-fade";
 import { blockFenceAttrs, parkUiBlock, useUiBlockPortals } from "./rich/ui-block-md";
@@ -44,6 +45,23 @@ marked.use({
   },
 });
 marked.use(mathExtension);
+/* marked's autolinker only knows `http` and `www`, so a teammate's bare `realm://session/<id>` was
+ * left as text and the path marker then drew its `/session/<id>` as a file. It becomes the same link
+ * `[Session](realm://session/<id>)` is; `markSessionLinks` below draws both. */
+marked.use({
+  extensions: [{
+    name: "sessionAddress",
+    level: "inline",
+    start: (src: string) => src.indexOf(SESSION_LINK_PREFIX),
+    tokenizer(src: string) {
+      // Inside a link's own label marked's autolinker stays out, and so does this.
+      if (this.lexer.state.inLink) return undefined;
+      const raw = /^realm:\/\/session\/[0-9A-Za-z]+/.exec(src)?.[0];
+      if (!raw || !sessionIdFromLink(raw)) return undefined;
+      return { type: "link", raw, href: raw, title: null, text: "Session", tokens: [{ type: "text", raw: "Session", text: "Session" }] };
+    },
+  }],
+});
 /* Local `![](…)` and `[](…)` become parked placeholders the component below fills with a real
  * player. AFTER the math extension so a formula is never mistaken for a path. */
 marked.use(mediaExtension);
@@ -267,14 +285,15 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
   const withPaths = onPath !== undefined;
   // KaTeX and highlight.js load after boot; when they land, prose rendered without them renders again.
   const libs = useRichLibs();
+  const handles = useContext(TeammateMentions);
   const checkpoint = useRef<StreamCheckpoint | null>(null);
   const html = useMemo(() => {
-    const render = (source: string) => (withPaths ? renderMarkdownWithPaths(source, cite) : renderMarkdown(source, cite));
+    const render = (source: string) => markTeammates(withPaths ? renderMarkdownWithPaths(source, cite) : renderMarkdown(source, cite), handles);
     if (!streaming) { checkpoint.current = null; return render(text); }
-    const out = renderStreaming(text, render, `${withPaths}|${libs}|${cite.join(" ")}`, checkpoint.current);
+    const out = renderStreaming(text, render, `${withPaths}|${libs}|${cite.join(" ")}|${[...handles.keys()].join(" ")}`, checkpoint.current);
     checkpoint.current = out.checkpoint;
     return out.html;
-  }, [text, cite, withPaths, libs, streaming]);
+  }, [text, cite, withPaths, libs, streaming, handles]);
   const body = useRef<HTMLDivElement>(null);
   const media = useMediaPortals(body, html);
   const blocks = useUiBlockPortals(body, html);
@@ -290,7 +309,16 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
   const timers = useRef(new Map<Element, ReturnType<typeof setTimeout>>());
   useEffect(() => () => { for (const t of timers.current.values()) clearTimeout(t); }, []);
   const store = useAppStoreMaybe();
+  const openTeammate = (at: EventTarget): boolean => {
+    const id = at instanceof Element ? at.closest("[data-teammate]")?.getAttribute("data-teammate") : null;
+    const st = store?.getState();
+    if (!id || !st) return false;
+    const home = Object.values(st.teammates).flat().find((t) => t.id === id)?.homeSessionId;
+    st.run(() => (home ? st.peekSession(home) : st.openTeammate(id)));
+    return true;
+  };
   const onClick = (e: ReactMouseEvent) => {
+    if (openTeammate(e.target)) return;
     // A footnote's link is a jump within this message. Left to the anchor, its `target="_blank"` would
     // hand `#footnote-1` to the OS browser, and every message's notes share the same ids anyway.
     const note = e.target instanceof Element ? e.target.closest<HTMLElement>("a[data-footnote-ref], a[data-footnote-backref]") : null;
@@ -345,6 +373,7 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
           files.onOpen(file.getAttribute("data-file") ?? "", line ? Number(line) : null);
           return;
         }
+        if (e.key === "Enter" && openTeammate(e.target)) { e.preventDefault(); return; }
         const el = e.target instanceof Element ? e.target.closest<HTMLElement>("code.md-path") : null;
         if (!el || !onPath) return;
         e.preventDefault();

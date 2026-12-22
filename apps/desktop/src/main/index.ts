@@ -39,7 +39,7 @@ import { readFileRange, readTextFile } from "./read-text";
 import {
   addBackgrounds, backgroundImageUrl, backgroundLoopFile, listBackgrounds, removeBackground, setBackgroundPoster, updateBackground, type FirstFrame, type Reencode,
 } from "./backgrounds";
-import { compressIconIfNeeded, describeFiles, existingPath, fileThumbnail, openablePath, quickLookThumbnail, saveTempAttachment, statFile, sweepTempFilesAtLaunch, type PickedFile } from "./attachments";
+import { compressIconIfNeeded, describeFiles, existingPath, fileThumbnail, openablePath, quickLookThumbnail, saveTempAttachment, statFile, sweepTempFilesAtLaunch, thumbnailSize, type PickedFile } from "./attachments";
 import { shareImage } from "./share-images";
 import { clearBrowserPartition, clearServiceWorkers, coverJpeg, createBrowserPane, governBrowserDownloads, shareSiteCookies, type BrowserPane, type DownloadPolicy } from "./browser-pane";
 import { labelAppProcesses, type AppProcessLabel } from "./app-metrics";
@@ -2615,12 +2615,10 @@ ipcMain.handle("apps:icons", (_e, paths: unknown) =>
  *  `img-src 'self' data:` — so `file://` is refused even in a packaged build. A data: URL minted here
  *  is the one channel that needs neither a protocol handler nor a CSP hole.
  *  `fileThumbnail` owns both producers and the choice between them; see attachments.ts. */
-const THUMB_PX = 96;
-/** The Library's card: a picture that fills a ~200px-wide preview on a 2× display. Named sizes
- *  rather than a pixel count from the renderer, so a page cannot ask for a poster per tile. */
-const CARD_PX = 400;
-ipcMain.handle("attachment-thumbnail", (_e, path: string, size?: unknown): Promise<string | null> =>
-  fileThumbnail(realmHome, path, size === "card" ? CARD_PX : THUMB_PX));
+ipcMain.handle("attachment-thumbnail", (_e, path: string, size?: unknown): Promise<string | null> => {
+  const { px, crop } = thumbnailSize(size);
+  return fileThumbnail(realmHome, path, px, crop);
+});
 
 /** Opening an attachment the app cannot draw itself. A PDF, a CSV, a `.ts` — `realm-media://` will
  *  never serve one and no element could render it, so the honest answer is the app the user already

@@ -20,9 +20,10 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 const cache = new Map<string, string | null>();
 const inflight = new Map<string, Promise<string | null>>();
 
-/** Which producer to ask. `tile` is a mark beside a name; `card` fills the Library's preview area;
+/** Which producer to ask. `tile` is a mark beside a name; `shelf` fills a turn's 72px square;
+ *  `card` fills the Library's preview area, and `card-top` a tile that shows a picture's top;
  *  `preview` is meant to be read. */
-export type ThumbnailSize = "tile" | "card" | "preview";
+export type ThumbnailSize = "tile" | "shelf" | "card" | "card-top" | "preview";
 
 /** How many times each path has been forgotten, so a picture already on screen asks again. */
 const epochs = new Map<string, number>();
@@ -61,8 +62,8 @@ function load(path: string, size: ThumbnailSize): Promise<string | null> {
   // loads before it) a missing picture must degrade to the file glyph, never take the caller down.
   const ask = size === "preview"
     ? window.realm?.files?.preview?.(path)
-    : size === "card" ? window.realm?.attachmentThumbnail?.(path, "card")
-    : window.realm?.attachmentThumbnail?.(path);
+    : size === "tile" ? window.realm?.attachmentThumbnail?.(path)
+    : window.realm?.attachmentThumbnail?.(path, size);
   // An answer to a question asked before the path was forgotten is about the file as it was then.
   const asked = epochs.get(path) ?? 0;
   const p = (ask ?? Promise.resolve(null))

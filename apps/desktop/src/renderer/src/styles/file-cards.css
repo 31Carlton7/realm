@@ -5,6 +5,9 @@
 .fcs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-4); max-width: 400px; }
 .fc {
   --file-thumb-ground: #222;
+  /* The Library list's video badge (library.css), worn by a video on the shelf. */
+  --file-media-ink: #fff;
+  --file-video-badge-ground: rgb(0 0 0 / 0.45);
   --fc-pad: 10px var(--sp-3) 10px 10px;
   min-width: 0; width: 100%; display: flex; align-items: center; gap: var(--sp-3); min-height: 64px;
   padding: var(--fc-pad); color: var(--ink); text-decoration: none; text-align: left; position: relative;
@@ -55,27 +58,53 @@
 .fc.writing .spinner { color: var(--accent-ink); }
 .fc-more:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 
-.made { --overflow-width: 72px; margin: var(--sp-4) 0 var(--sp-3); }
+/* Made in this turn: a shelf of icons (65-session-files.html, B). Each file is a 72px square, a picture
+   cropped to it or the file's own mark with no tile, its name centred under on two lines; as many as
+   fit one row at the column's width (`shelfCols` in file-card-model.ts reads the same cell and gap),
+   then +N in the last cell. Under the pointer the item lifts on a tint; the open one takes the accent:
+   a ring outside a picture's edge, since a wash cannot show on a picture, or the wash on a mark, and
+   the name in accent ink. */
+.made { --shelf-sq: 72px; margin: var(--sp-4) 0 var(--sp-3); }
 .made-h { display: flex; align-items: center; gap: var(--sp-2); min-height: 24px; margin-bottom: var(--sp-1-5); }
 .made-h h2 { margin: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink); }
 .made-h .cnt { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .made-h .spc { margin-left: auto; }
-.made-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
-.made-row[data-more] { grid-template-columns: repeat(3, minmax(0, 1fr)) var(--overflow-width); }
-.made-row.extra { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-inline-end: calc(var(--overflow-width) + var(--sp-2)); margin-top: var(--sp-2); }
+.made-row { display: grid; grid-template-columns: repeat(var(--made-cols), minmax(0, 1fr)); gap: var(--sp-3) var(--sp-1-5); }
+.made-row.extra { margin-top: var(--sp-3); }
 .made-row[hidden] { display: none; }
-.made-row .fc { --fc-pad: var(--sp-2); gap: var(--sp-2); min-height: 56px; }
-.made-row .fc .ft { width: 40px; height: 40px; }
-.made-row .fc .nm { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); }
-.fc-more {
-  padding: var(--sp-2); border: 0; color: var(--ink-2); background: var(--fill-1);
-  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium);
-  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+.fc.icon, .fc-more {
+  --fc-pad: var(--sp-1-5) var(--sp-0-5) var(--sp-2);
+  flex-direction: column; align-items: center; gap: var(--sp-1-5); min-height: 0; padding: var(--fc-pad);
+  border: 0; background: none; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
 }
-.fc-more:hover { background: var(--fill-2); color: var(--ink); }
-@media (max-width: 540px) {
-  .made-row, .made-row[data-more], .made-row.extra { grid-template-columns: minmax(0, 1fr); padding-inline-end: 0; }
+.fc.icon.opens { padding: 0; }
+.fc.icon .fc-open { flex-direction: column; align-items: center; }
+.fc.icon .sq, .fc-more .sq {
+  width: var(--shelf-sq); height: var(--shelf-sq); flex: none; display: grid; place-items: center; color: var(--ink-2);
+  background: center / cover; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
 }
+.fc.icon[data-picture] .sq { background-color: var(--file-thumb-ground); }
+.fc.icon .sq .play {
+  width: 18px; height: 18px; border-radius: var(--r-pill); display: grid; place-items: center;
+  color: var(--file-media-ink); background: var(--file-video-badge-ground);
+}
+.fc.icon .sq .play svg path { fill: currentColor; }
+.fc.icon .nm {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%;
+  white-space: normal; overflow-wrap: anywhere; text-align: center;
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-weight: var(--t-weight-medium);
+}
+.fc.icon.opens:not(.open):is(:hover, .hover) { background: var(--hover); }
+.fc.icon.open { background: var(--accent-tint); }
+.fc.icon.open[data-picture] { background: none; }
+.fc.icon.open[data-picture]:is(:hover, .hover) { background: var(--hover); }
+.fc.icon.open[data-picture] .sq { outline: var(--outline-focus); outline-offset: var(--focus-width); }
+/* Focused, the item's focus ring is the one ring: the open picture's gives way to it. */
+.fc.icon.open[data-picture] .fc-open:focus-visible .sq { outline: none; }
+.fc.icon.open .nm { color: var(--accent-ink); }
+.fc-more { display: flex; color: var(--ink-2); font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); }
+.fc-more .sq { background: var(--fill-1); }
+.fc-more:hover { background: var(--hover); color: var(--ink); }
 /* A fence that stays code (still streaming, or nowhere to open it): its paths, as written. */
 .md-filecards:not([data-drawn]) { white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--t-small); color: var(--ink-2); }
 .md-filecards:not([data-drawn]) { letter-spacing: normal; }
