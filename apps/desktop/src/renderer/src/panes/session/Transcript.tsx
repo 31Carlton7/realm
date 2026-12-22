@@ -749,8 +749,14 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const stick = (el: HTMLElement) => { el.scrollTop = el.scrollHeight; pin({ top: el.scrollTop, atEnd: true }); };
 
   const hasLandingRoom = () => parseFloat(tailRef.current?.style.height ?? "") > 0;
+  /* The scroller's width as the observer below last saw it. A browser reports the scroll a resize
+     causes before it runs the resize observers, so a scroll arriving at any other width is the layout
+     moving the reader, not the reader moving: a file opening beside the chat narrows the pane, and
+     the reflow would otherwise read as the reader leaving the bottom. The observer settles it. */
+  const seenWidth = useRef(0);
   const onScroll = () => {
     const el = ref.current; if (!el || stopLanding.current || restore.current !== null) return;
+    if (el.clientWidth !== seenWidth.current) return;
     if (el.scrollTop === landingTop.current) return;
     const mark = markOf(el);
     if (hasLandingRoom()) mark.atEnd = false;
@@ -959,10 +965,13 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      this the reader is left looking at the top of a video whose controls are under the prompter.
      Only while already at the bottom — a reader who has scrolled up must not be yanked down. */
   useLayoutEffect(() => {
-    const col = colRef.current;
-    if (!col) return;
+    const col = colRef.current, scroller = ref.current;
+    if (!col || !scroller) return;
+    seenWidth.current = scroller.clientWidth;
     const ro = new ResizeObserver(() => {
-      const el = ref.current; if (!el || !visibleRef.current) return;
+      const el = ref.current; if (!el) return;
+      seenWidth.current = el.clientWidth;
+      if (!visibleRef.current) return;
       if (landedPrompt.current && syncLandingRoom() === null && restore.current === null) clearLandingRoom();
       // A restore still owed takes the column growing as its cue: this observer fires exactly when
       // the media that was missing at mount lands, which is the frame the offset finally fits in.
@@ -971,6 +980,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
       if (atBottom.current) stick(el);
     });
     ro.observe(col);
+    ro.observe(scroller);
     return () => ro.disconnect();
   }, []);
 

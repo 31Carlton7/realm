@@ -21,12 +21,14 @@ function stageTranscript({ height, view, clamp = false }: { height: number; view
    *  is ABOUT the clamp — a restore into a column whose media has not landed yet. */
   clamp?: boolean }) {
   let top = height;
+  let width = 800;
   /** Every write of the scroller's offset: in a real browser each one is a forced layout, which is
    *  what a hidden pane must not pay for. */
   let writes = 0;
   const mine = (el: unknown) => el instanceof HTMLElement && el.classList.contains("transcript");
   Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return mine(this) ? height : 0; } });
   Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return mine(this) ? view : 0; } });
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return mine(this) ? width : 0; } });
   Object.defineProperty(HTMLElement.prototype, "scrollTop", {
     configurable: true,
     get() { return mine(this) ? top : 0; },
@@ -44,6 +46,12 @@ function stageTranscript({ height, view, clamp = false }: { height: number; view
     /** The log's media strips landing, several frames after its text (use-media resolves them
      *  through main). Until they do, the column is short and cannot hold a deep offset. */
     contentGrowsTo(h: number) { height = h; },
+    /** A file opening beside the chat: the pane narrows, the column reflows taller, and the browser
+     *  reports a scroll for it before the column's ResizeObserver has run. */
+    paneNarrowsTo(w: number, h: number) {
+      width = w; height = h;
+      fireEvent.scroll(document.querySelector(".transcript")!);
+    },
   };
 }
 
@@ -65,7 +73,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   forgetAllScroll();
-  for (const k of ["scrollHeight", "clientHeight", "scrollTop"]) {
+  for (const k of ["scrollHeight", "clientHeight", "clientWidth", "scrollTop"]) {
     delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
   }
 });
@@ -111,6 +119,37 @@ describe("stick-to-bottom", () => {
     expect(scroller.top).toBe(1200);
   });
 
+  it("a reader at the newest message stays there when a file opens beside the chat", async () => {
+    const ro = stageObserver();
+    const scroller = stageTranscript({ height: 4000, view: 600 });
+    await mountPane();
+    expect(scroller.top).toBe(4000);
+    scroller.paneNarrowsTo(500, 5000);
+    ro.contentGrew();
+    expect(scroller.top).toBe(5000);
+  });
+
+  it("a reader who had scrolled up is left where they were when a file opens beside the chat", async () => {
+    const ro = stageObserver();
+    const scroller = stageTranscript({ height: 4000, view: 600 });
+    await mountPane();
+    scroller.readerScrollsTo(1200);
+    scroller.paneNarrowsTo(500, 5000);
+    ro.contentGrew();
+    expect(scroller.top).toBe(1200);
+  });
+
+  it("the reader's own scroll after the pane settles still leaves the bottom", async () => {
+    const ro = stageObserver();
+    const scroller = stageTranscript({ height: 4000, view: 600 });
+    const { store } = await mountPane();
+    scroller.paneNarrowsTo(500, 5000);
+    ro.contentGrew();
+    scroller.readerScrollsTo(1200);
+    arrives(store, "and here is more of it");
+    await waitFor(() => expect(screen.getByRole("button", { name: /New messages/ })).toBeInTheDocument());
+    expect(scroller.top).toBe(1200);
+  });
 });
 
 describe("sending from the session pane", () => {
