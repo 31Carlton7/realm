@@ -465,7 +465,7 @@
 .attach-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: var(--sp-1); padding: 0 var(--sp-1); }
 .attach-name { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  overflow-wrap: anywhere; text-align: center;
+  word-break: break-all; text-align: center;
   font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--ink-2); }
 /* Under the pointer the square lightens a step, picture or mark alike: a tint of the ink over its
    face, inside its curve, and no edge, lift or glass. */

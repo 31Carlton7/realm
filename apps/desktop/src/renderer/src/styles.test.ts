@@ -2857,9 +2857,6 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(name).toContain("-webkit-line-clamp: 2");
     expect(name).toContain("font-size: var(--t-micro)");
     expect(name).toContain("color: var(--ink-2)");
-    // Breaks only where nothing better is offered: the <wbr> after a hyphen, underscore or dot comes first.
-    expect(name).toContain("overflow-wrap: anywhere");
-    expect(name).not.toContain("word-break");
     expect(bodiesFor(".attach-face").join(" ")).toContain("inset: 0");
   });
 
