@@ -286,6 +286,8 @@ export function runsInFullAccess(toolName: string, input: Record<string, unknown
 const CLAUDE_ASKER = { kind: "agent", name: "Claude", agent: "claude" } as const;
 
 const STDERR_TAIL_LINES = 50;
+/** What a delegated child is told when its plan goes back as its report. */
+const PLAN_HANDED_BACK = "Your plan has been handed, in full, to the session that started you, as your report. You stay in plan mode and cannot edit. End your turn now: do not call ExitPlanMode again and do not restate the plan.";
 const DISPOSE_TIMEOUT_MS = 3000;
 
 /**
@@ -469,6 +471,10 @@ export class ClaudeAdapter implements AgentAdapter {
       // Already cancelled: the abort has fired, and the listener below would never hear it, so a card
       // drawn now could never be cleared.
       if (o.signal.aborted) return { behavior: "deny", message: "aborted" };
+      // A plan a delegation is waiting on is the child's report, and the session that started it
+      // decides what to do with it. Refused, so the child stays in Plan and cannot edit, and no card
+      // is drawn: there is no one at this session to press Implement.
+      if (toolName === "ExitPlanMode" && opts.handsBackPlan?.()) return { behavior: "deny", message: PLAN_HANDED_BACK };
       if (fullAccessAllows(permissionMode, { toolName, input: toolInput })) {
         opts.onLog?.(fullAccessLogLine(toolInput, o.decisionReason ?? "the CLI asked"));
         events.push(sessionEvent("permission_response", { requestId: newId(), decision: "allow", fullAccess: { toolName, title: o.title ?? `Allow ${toolName}?`, ...(o.toolUseID ? { toolUseId: o.toolUseID } : {}) } }));
