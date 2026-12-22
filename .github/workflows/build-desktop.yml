@@ -208,6 +208,19 @@ jobs:
         if: env.INSTALLERS != 'true'
         run: pnpm --filter @realm/desktop dist:dir
 
+      # The deb leaves libasound2 out of its Depends unless electron-builder.yml lists it, and a computer
+      # with no sound stack then cannot start the app. Pull requests build no installer, so one is made here.
+      - name: Check the deb's Depends
+        if: runner.os == 'Linux'
+        run: |
+          if [ "$INSTALLERS" != 'true' ]; then
+            pnpm --filter @realm/desktop exec node scripts/pack.mjs --linux deb --publish never
+          fi
+          deb=$(ls apps/desktop/release/*.deb | head -1)
+          depends=$(dpkg-deb -f "$deb" Depends)
+          echo "Depends: $depends"
+          echo "$depends" | grep -Eq '(^|, )libasound2( \| libasound2t64)?(,|$)' || { echo "libasound2 is missing from the deb's Depends"; exit 1; }
+
       - uses: actions/upload-artifact@v4
         if: env.INSTALLERS == 'true'
         with:

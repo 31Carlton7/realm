@@ -4,7 +4,7 @@ import { encode } from "uqr";
 import { connect } from "./client";
 import { runCtl, type CtlIo } from "./commands";
 import { terminalQr } from "./qr";
-import { launchdPlist, LAUNCHD_LABEL, systemdUnit, type ServiceSpec } from "./service";
+import { installService, launchdPlist, LAUNCHD_LABEL, systemdUnit, type ServiceSpec } from "./service";
 import { tailnetName, tailscaleServe, type Exec } from "./tailscale";
 
 /** An exec that records what it was asked to run and answers from a script of replies. */
@@ -63,8 +63,8 @@ async function service(platform: string, argv: string[], reply?: Parameters<type
 }
 
 describe("realm service", () => {
-  it("installs a systemd user unit and starts it, saying how to keep it up after logout", async () => {
-    const r = await service("linux", ["install", "--listen", "127.0.0.1:7420"], (cmd) => (cmd === "loginctl" ? { stdout: "no\n" } : {}));
+  it("installs a systemd user unit and starts it, with linger already on", async () => {
+    const r = await service("linux", ["install", "--listen", "127.0.0.1:7420"], (cmd) => (cmd === "loginctl" ? { stdout: "yes\n" } : {}));
     expect(r.code).toBe(0);
     const file = "/home/ada/.config/systemd/user/realm.service";
     expect(r.json.argv).toEqual(["/opt/node/bin/node", "/srv/realm/dist/realm.js", "serve", "--home", "/home/ada/Realm", "--listen", "127.0.0.1:7420"]);
@@ -74,6 +74,34 @@ describe("realm service", () => {
       ["systemctl", "--user", "enable", "--now", "realm.service"],
       ["loginctl", "show-user", "ada", "--property=Linger", "--value"],
     ]);
+    expect(r.json.linger).toBe("on");
+  });
+
+  it("turns linger on when it is off, and says so", async () => {
+    const r = await service("linux", ["install"], (cmd, args) => (args[0] === "show-user" ? { stdout: "no\n" } : {}));
+    expect(r.code).toBe(0);
+    expect(r.ran.slice(-2)).toEqual([["loginctl", "show-user", "ada", "--property=Linger", "--value"], ["loginctl", "enable-linger", "ada"]]);
+    expect(r.json.linger).toBe("on");
+  });
+
+  it("falls back to passwordless sudo for linger", async () => {
+    const r = await service("linux", ["install"], (cmd, args) => (args[0] === "show-user" ? { stdout: "no\n" } : cmd === "loginctl" ? { code: 1, stderr: "Interactive authentication required." } : {}));
+    expect(r.ran.slice(-1)).toEqual([["sudo", "-n", "loginctl", "enable-linger", "ada"]]);
+    expect(r.json.linger).toBe("on");
+  });
+
+  it("reports linger off, with the reason and the command to run, when nothing turns it on", async () => {
+    const r = await service("linux", ["install"], (cmd, args) => (args[0] === "show-user" ? { stdout: "no\n" } : cmd === "loginctl" || cmd === "sudo" ? { code: 1, stderr: "Interactive authentication required." } : {}));
+    expect(r.code).toBe(0);
+    expect(r.json.linger).toBe("off");
+  });
+
+  it("names the failure and the command to run in the advice", async () => {
+    const { exec } = fakeExec((cmd, args) => (args[0] === "show-user" ? { stdout: "no\n" } : cmd === "loginctl" || cmd === "sudo" ? { code: 1, stderr: "Interactive authentication required." } : {}));
+    const r = await installService({ platform: "linux", userHome: "/home/ada", env: { USER: "ada" }, uid: 1000, exec, writeFile: () => {}, removeFile: () => true, mkdir: () => {} }, spec);
+    expect(r.linger).toBe("off");
+    expect(r.advice).toContain("Interactive authentication required.");
+    expect(r.advice).toContain("sudo loginctl enable-linger ada");
   });
 
   it("refuses to install a listener the rules refuse, before writing anything", async () => {
