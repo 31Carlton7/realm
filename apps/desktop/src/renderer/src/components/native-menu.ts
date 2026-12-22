@@ -47,6 +47,24 @@ export function menuLabelText(el: Element): string {
   return parts.join(" — ");
 }
 
+/** A Mac menu row's width beyond its label's: its icon slot, its padding and its submenu arrow. */
+const ROW_CHROME = 64;
+/** What a label of a menu row is taken to measure, a character at a time, at the system's menu type. */
+const CHARACTER = 7;
+
+/**
+ * Where an OS menu opens for a control, in the page's pixels. A Mac menu hangs from the top-left of
+ * the point it is given and is only as wide as its rows, which the page cannot see; a control at a
+ * column's right edge that asks for `align="right"` (the sidebar's ···) would have its menu run out
+ * over the page beside it. So its right edge is set against the control's by the widest label.
+ */
+export function nativeMenuPoint(anchor: { left: number; right: number; bottom: number }, align: "left" | "right", rows: NativeMenuItem[]): { x: number; y: number } {
+  const y = anchor.bottom + 4;
+  if (align === "left") return { x: anchor.left, y };
+  const widest = Math.max(0, ...rows.map((r) => ("label" in r ? r.label.length + (r.submenu ? 2 : 0) : 0)));
+  return { x: Math.max(0, Math.round(anchor.right - (widest * CHARACTER + ROW_CHROME))), y };
+}
+
 const iconCache = new Map<string, Promise<string | undefined>>();
 
 /**

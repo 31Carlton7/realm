@@ -170,6 +170,24 @@ describe("Menu as an OS menu", () => {
     expect(del).toHaveBeenCalledOnce();
   });
 
+  it("hangs a right-aligned control's menu from the control's right edge, not its left", async () => {
+    // THE MUTANT: the point taken from the anchor's left whatever `align` says, as before.
+    const bridge = install([]);
+    const anchor = document.createElement("button");
+    document.body.appendChild(anchor);
+    anchor.getBoundingClientRect = () => ({ left: 250, bottom: 30, top: 0, right: 274, width: 24, height: 30, x: 250, y: 0, toJSON: () => ({}) });
+    render(<Menu align="right" items={[{ label: "Team settings", onSelect: () => {} }, { kind: "submenu", label: "Edit teammate", items: [{ label: "Lead", onSelect: () => {} }] }]}
+      onClose={() => {}} anchorRef={{ current: anchor }} />);
+    await waitFor(() => expect(bridge.popupMenu).toHaveBeenCalledOnce());
+    const { x, y } = bridge.popupMenu.mock.calls[0]![1] as { x: number; y: number };
+    // The widest label is "Edit teammate" plus its arrow: the menu ends where the control does.
+    expect(y).toBe(34);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x).toBeLessThan(250 - 100);
+    expect(x).toBeGreaterThan(274 - 300);
+    anchor.remove();
+  });
+
   it("anchors under its control, and takes the OS menu down if its owner goes first", async () => {
     let settle: (v: string | null) => void = () => {};
     const bridge = install([]);

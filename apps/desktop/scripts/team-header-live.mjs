@@ -137,8 +137,8 @@ const closeSheet = async () => {
 };
 const menuLabels = (sel) => ev(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((r) => r.querySelector(".menu-label, .list-row-label")?.textContent ?? r.textContent.trim())`);
 const headButton = () => centre(".sb-team .sb-section-head > .icon-btn", "");
-/** What an OS menu is guessed to measure, and the room it may overhang by: a Mac menu is as wide as its longest row plus its icon and padding. */
-const MENU_WIDTH = 190, SLACK = 0;
+/** Where an OS menu asked for at that point is taken to end: a Mac menu is as wide as its longest row plus its icon and padding (7 per letter, 64 over). */
+const menuEnds = (asked) => asked.at.x + Math.max(...asked.rows.map((r) => r.length)) * 7 + 64;
 const rowCentre = (name) => centre(".sb-teammate .item-row", name);
 
 let api;
@@ -218,7 +218,7 @@ try {
       const [asked] = await popups();
       const btnRect = await ev(`(() => { const r = document.querySelector('.sb-team .sb-section-head > .icon-btn').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom }; })()`);
       row(`${mode}: the header's OS menu is asked for the three rows`, JSON.stringify(asked.rows) === JSON.stringify(["Add a teammate", "Edit teammate", "Team settings"]), asked.rows);
-      row(`${mode}: the header's OS menu opens inside the sidebar's width (point, button, sidebar)`, asked.at.x + MENU_WIDTH <= sidebar.right + SLACK, { at: asked.at, btnRect, sidebar, MENU_WIDTH });
+      row(`${mode}: the header's OS menu opens inside the sidebar's width (point, button, sidebar)`, menuEnds(asked) <= btnRect.right + 14 && asked.at.x < btnRect.left, { at: asked.at, btnRect, sidebar, menuEnds: menuEnds(asked) });
       await main.eval(`(() => { globalThis.__popups = []; return true; })()`);
       await closeMenus();
     } else if (!BEFORE) {
@@ -273,7 +273,7 @@ try {
         const [asked] = await popups();
         const btnRect = await ev(`(() => { const r = document.querySelectorAll('.sb-teammate')[1].querySelector('.item-act').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom }; })()`);
         row(`${mode}: the row's OS menu holds the same rows as its right-click`, asked.rows.length > 3, asked.rows);
-        row(`${mode}: the row's OS menu opens inside the sidebar's width (point, button, sidebar)`, asked.at.x + MENU_WIDTH <= sidebar.right + SLACK, { at: asked.at, btnRect, sidebar, MENU_WIDTH });
+        row(`${mode}: the row's OS menu opens inside the sidebar's width (point, button, sidebar)`, menuEnds(asked) <= btnRect.right + 14 && asked.at.x < btnRect.left, { at: asked.at, btnRect, sidebar, menuEnds: menuEnds(asked) });
         await main.eval(`(() => { globalThis.__popups = []; return true; })()`);
         await closeMenus();
         continue;
