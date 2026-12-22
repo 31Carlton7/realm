@@ -7,7 +7,7 @@ import { askCard, refuseUnlessPersonTurn, type AgentWriteGateDeps, type AgentWri
 import type { BrowserPermissionBroker } from "../browsers/permissions";
 import type { RpcServer } from "../rpc/server";
 import type { WorkspaceToolGroup } from "./agent-tools";
-import { callerSpace, refuseIfDelegated, spaceInProfile, type WriteScopeDeps } from "./write-scope";
+import { PLAIN_LINE, callerSpace, refuseIfDelegated, spaceInProfile, type WriteScopeDeps } from "./write-scope";
 
 /**
  * `space_update` and `space_skills_set`: a space's name, icon and colour, as its settings sheet
@@ -20,6 +20,11 @@ import { callerSpace, refuseIfDelegated, spaceInProfile, type WriteScopeDeps } f
  * out of this tool on purpose: a profile is the boundary every workspace tool is scoped by, so an
  * agent that could move a space across it could hand a space's sessions and memory to another part
  * of the person's life. The strict schema refuses `profileId` as an unknown key.
+ *
+ * Turning a skill ON always shows its card, Full access included. A skill is instructions and scripts
+ * every agent of the space is handed from its next start, and one may pre-approve tools for them, so
+ * an agent that could switch one on unseen could hand every later session more than it was given.
+ * Turning one off only takes something away.
  */
 export type SpaceManageDeps = AgentWriteGateDeps & WriteScopeDeps & {
   spaces: WriteScopeDeps["spaces"] & {
@@ -38,8 +43,8 @@ const SPACE_ID = { spaceId: { type: "string", description: "a space of this prof
 
 const UpdateArgs = z.object({
   spaceId: z.string().min(1).optional(),
-  name: z.string().trim().min(1).max(120).optional(),
-  icon: z.string().refine((i) => (SPACE_ICONS as readonly string[]).includes(i) || /^emoji:.+/.test(i), { message: "one of the space icon names, or emoji:<emoji>" }).optional(),
+  name: z.string().trim().min(1).max(120).regex(PLAIN_LINE, "one line, no control characters").optional(),
+  icon: z.string().refine((i) => (SPACE_ICONS as readonly string[]).includes(i) || /^emoji:\S{1,16}$/u.test(i), { message: "one of the space icon names, or emoji:<emoji>" }).optional(),
   color: HexColorSchema.optional(),
 }).strict().refine((a) => a.name !== undefined || a.icon !== undefined || a.color !== undefined, { message: "give name, icon, color, or any of them" });
 const SkillsArgs = z.object({
@@ -67,7 +72,7 @@ const TOOLS: Tool[] = [
   {
     name: "space_skills_set",
     description:
-      "Turn a skill on or off in a space, as its Skills page does: a skill that is on is handed to the space's agents from their next start. Give `skill` (its id or its name, as realm_capabilities lists the space's skills) and `enabled`. Defaults to the space you run in; give `spaceId` for another of this profile. It only switches a skill that is already there; it cannot add, edit or remove one. Only in a turn the user started; asks the user first unless you are in Full access, and always for a space other than yours.",
+      "Turn a skill on or off in a space, as its Skills page does: a skill that is on is handed to the space's agents from their next start. Give `skill` (its id or its name, as realm_capabilities lists the space's skills) and `enabled`. Defaults to the space you run in; give `spaceId` for another of this profile. It only switches a skill that is already there; it cannot add, edit or remove one. Only in a turn the user started; asks the user first unless you are in Full access, and always to turn a skill on or to change a space other than yours.",
     inputSchema: {
       type: "object",
       properties: {
@@ -125,6 +130,8 @@ async function update(d: SpaceManageDeps, ctx: ProviderCallContext, raw: unknown
     always: space.id !== mine.id,
   });
   if (denied) return denied;
+  // Still this profile's: a space moved to another profile while the card was open is not this agent's.
+  const again = spaceInProfile(d, mine, space.id); if ("error" in again) return again.error;
   const after = d.spaces.update({ id: space.id, ...(name !== undefined ? { name } : {}), ...(icon !== undefined ? { icon } : {}), ...(color !== undefined ? { color } : {}) });
   d.rpc.broadcast("spaces.changed", {});
   return ok(`The space "${after.name}" (spaceId ${after.id}) now has ${changes.join(", ")}. It was named "${space.name}", icon ${space.icon}, colour ${space.color}; space_update with those puts it back.`);
@@ -147,9 +154,10 @@ async function skillsSet(d: SpaceManageDeps, ctx: ProviderCallContext, raw: unkn
   const denied = await askCard(d.broker, ctx.sessionId, {
     toolKey: "space_skills_set", title: `Turn the skill ${skill.name} ${enabled ? "on" : "off"} in "${space.name}"`,
     input: { spaceId: space.id, skill: skill.id, enabled },
-    always: space.id !== mine.id,
+    always: enabled || space.id !== mine.id,
   });
   if (denied) return denied;
+  const again = spaceInProfile(d, mine, space.id); if ("error" in again) return again.error;
   d.skills.setEnabled(space.id, skill.id, enabled);
   d.rpc.broadcast("skills.changed", { spaceId: space.id });
   return ok(`Turned the skill ${skill.name} (${skill.id}) ${enabled ? "on" : "off"} in "${space.name}". Its agents ${enabled ? "get" : "lose"} it from their next start; space_skills_set with enabled ${!enabled} undoes it.`);

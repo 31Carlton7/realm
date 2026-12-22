@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { AGENT_META, AgentKindSchema, findLeafOfItem, parseStoredView, viewSettingKey, type AgentKind, type Project, type Session, type Space } from "@realm/contracts";
+import { AGENT_META, AgentKindSchema, findLeafOfItem, parseStoredView, viewSettingKey, type AgentKind, type ExecutionSandboxPrefs, type Project, type Session, type Space } from "@realm/contracts";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
 import type { BrowserPermissionBroker } from "../browsers/permissions";
@@ -9,7 +9,8 @@ import type { RpcServer } from "../rpc/server";
 import type { ItemsStore } from "../store/items";
 import type { SendMessage } from "../sessions/service";
 import type { WorkspaceToolGroup } from "./agent-tools";
-import { askCard } from "../mcp/agent-gate";
+import { askCard, refuseUnlessPersonTurn } from "../mcp/agent-gate";
+import { sandboxLoosens } from "./write-scope";
 
 /**
  * `session_open`: a new session the USER will work in, put on screen beside the agent that asked.
@@ -35,14 +36,21 @@ import { askCard } from "../mcp/agent-gate";
  * space of the caller's profile, never another profile's), `projectId` (a project of that space), and
  * `agent` (which agent runs it). A session opened in another space has no pane beside the caller to
  * go in, so it lands in that space's sidebar, and its card is shown always, Full access included: the
- * person is not looking at the space it lands in.
+ * person is not looking at the space it lands in. Naming any of the three is done only in a turn the
+ * person started (`agent-gate.ts`), and never into a space whose sandbox gives its agents more reach
+ * than the caller's (`sandboxLoosens`).
  */
 export type SessionOpenDeps = {
   sessions: {
     get(id: string): Session;
     create(input: { spaceId: string; agentKind: AgentKind; projectId: string | null; environmentId?: string; model: string | null; effort: string | null; permissionMode: string; title: string; dispatchedBy: { sessionId: string; kind: "session_open" } }): { session: Session; itemId: string };
     send(id: string, msg: SendMessage): Promise<void>;
+    personStartedTurn(sessionId: string): boolean;
   };
+  /** Who started the caller's turn, in words, for the refusal that names it. */
+  turnOrigin(sessionId: string): string;
+  /** Each space's sandbox, which a session opened elsewhere must not loosen. */
+  sandbox: { prefsFor(spaceId: string): { prefs: ExecutionSandboxPrefs } };
   items: Pick<ItemsStore, "findByRefId">;
   spaces: { get(id: string): Space | null };
   projects: { get(id: string): Project | null };
@@ -118,12 +126,34 @@ async function open(d: SessionOpenDeps, ctx: ProviderCallContext, raw: unknown, 
   const place = where(d, caller, args.value.spaceId, args.value.projectId);
   if ("error" in place) return err(place.error);
   const { space, project, own, elsewhere } = place;
+  if (args.value.spaceId !== undefined || args.value.projectId !== undefined || agent !== undefined) {
+    const notTheirs = refuseUnlessPersonTurn(d, ctx.sessionId, { rule: "A session is opened in another space, project or agent", where: "this chat", nothing: "Nothing was opened." });
+    if (notTheirs) return notTheirs;
+  }
+  if (elsewhere) {
+    const mine = d.spaces.get(caller.spaceId)!;
+    const looser = sandboxLoosens(d.sandbox, mine, space);
+    if (looser) return err(`${looser} Nothing was opened.`);
+  }
+  // Counted now, before anything is awaited, so calls made at once cannot all see room for one more.
+  // A call that then opens nothing gives its place back.
+  opened.set(ctx.sessionId, { turn, count: used + 1 });
+  const giveBack = () => { const t = opened.get(ctx.sessionId); if (t && t.turn === turn) opened.set(ctx.sessionId, { turn, count: Math.max(0, t.count - 1) }); };
+  const result = await openIn(d, ctx, caller, { prompt, beside, model, agent, space, project, own, elsewhere });
+  if (result.isError && !result.opened) giveBack();
+  return result.answer;
+}
+
+async function openIn(d: SessionOpenDeps, ctx: ProviderCallContext, caller: Session,
+  o: { prompt: string | undefined; beside: "right" | "below"; model: string | undefined; agent: AgentKind | undefined; space: Space; project: Project | null; own: boolean; elsewhere: boolean }):
+  Promise<{ answer: CallToolResult; isError: boolean; opened: boolean }> {
+  const { prompt, beside, model, agent, space, project, own, elsewhere } = o;
+  const no = (answer: CallToolResult) => ({ answer, isError: true, opened: false });
 
   const placed = await d.placeModel(caller, model, agent);
-  if (!placed.ok) return err(placed.message);
+  if (!placed.ok) return no(err(placed.message));
   const { kind, model: modelId, label } = placed.choice;
-  if (agent && kind !== agent) return err(`refused: "${model}" runs on ${AGENT_META[kind].label}, not ${AGENT_META[agent].label}. Name one of ${AGENT_META[agent].label}'s models, or leave agent out.`);
-  const permissionMode = capMode(d.defaultMode(kind), caller.permissionMode);
+  if (agent && kind !== agent) return no(err(`refused: "${model}" runs on ${AGENT_META[kind].label}, not ${AGENT_META[agent].label}. Name one of ${AGENT_META[agent].label}'s models, or leave agent out.`));
   const edge = beside === "below" ? "bottom" : "right";
 
   const on = `${AGENT_META[kind].label} · ${label}`;
@@ -134,7 +164,9 @@ async function open(d: SessionOpenDeps, ctx: ProviderCallContext, raw: unknown, 
     input: { ...(prompt ? { prompt } : {}), ...(model ? { model } : {}), ...(agent ? { agent } : {}), ...(elsewhere ? { space: space.name } : {}), ...(project ? { project: project.name } : {}), beside },
     always: elsewhere,
   });
-  if (denied) return denied;
+  if (denied) return no(denied);
+  // The mode as it is once the person has answered: lowered while the card was open, it is the lower.
+  const permissionMode = capMode(d.defaultMode(kind), d.sessions.get(ctx.sessionId).permissionMode);
 
   let created;
   try {
@@ -143,10 +175,9 @@ async function open(d: SessionOpenDeps, ctx: ProviderCallContext, raw: unknown, 
       permissionMode, title: prompt ? firstLine(prompt) : "", dispatchedBy: { sessionId: ctx.sessionId, kind: "session_open" },
     });
   } catch (e) {
-    return err(`could not open the session: ${e instanceof Error ? e.message : String(e)}`);
+    return no(err(`could not open the session: ${e instanceof Error ? e.message : String(e)}`));
   }
   const { session, itemId } = created;
-  opened.set(ctx.sessionId, { turn, count: used + 1 });
   // Only a session in the caller's space has a pane of the caller's to open beside; one elsewhere is a
   // row in that space's sidebar, which `create` has already told the window about.
   if (!elsewhere) d.rpc.broadcast("session.openRequested", { spaceId: space.id, sessionId: session.id, itemId, openedBy: ctx.sessionId, edge });
@@ -155,12 +186,12 @@ async function open(d: SessionOpenDeps, ctx: ProviderCallContext, raw: unknown, 
     try {
       await d.sessions.send(session.id, { text: prompt, attachments: [], from: { sessionId: caller.id, title: caller.title } });
     } catch (e) {
-      return err(`opened session ${session.id}, but its first message did not go: ${e instanceof Error ? e.message : String(e)}. The user can type it there.`);
+      return { answer: err(`opened session ${session.id}, but its first message did not go: ${e instanceof Error ? e.message : String(e)}. The user can type it there.`), isError: true, opened: true };
     }
   }
   const landed = elsewhere ? `in the space "${space.name}" (spaceId ${space.id}), in its sidebar — the user opens it there` : callerOnScreen(d, ctx, caller) ? `in a pane ${beside === "below" ? "below" : "beside"} yours` : "in the sidebar — your session is not on screen, so its pane waits there for the user";
   const mode = permissionMode === caller.permissionMode ? "" : ` It starts in ${permissionMode} mode, the user's default for a new session.`;
-  return ok(`Opened session ${session.id} (${on}) ${landed}.${prompt ? " It has your prompt and is working on it." : " It is empty, waiting for the user."}${mode} It will not report back to you; session_read reads its transcript.`);
+  return { answer: ok(`Opened session ${session.id} (${on}) ${landed}.${prompt ? " It has your prompt and is working on it." : " It is empty, waiting for the user."}${mode} It will not report back to you; session_read reads its transcript.`), isError: false, opened: true };
 }
 
 /**

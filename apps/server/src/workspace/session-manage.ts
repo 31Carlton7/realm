@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { AGENT_META, AGENT_TAKES_EFFORT, EFFORT_LEVELS, type AgentKind, type Item, type Session, type Space } from "@realm/contracts";
+import { AGENT_META, AGENT_TAKES_EFFORT, EFFORT_LEVELS, type AgentKind, type ExecutionSandboxPrefs, type Item, type Session, type Space } from "@realm/contracts";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { err, ok, parseArgs } from "../mcp/tool-result";
 import { askCard, refuseUnlessPersonTurn, type AgentWriteGateDeps, type AgentWriteRule } from "../mcp/agent-gate";
@@ -8,7 +8,7 @@ import type { BrowserPermissionBroker } from "../browsers/permissions";
 import type { ModelResolution } from "../delegation/models";
 import type { RpcServer } from "../rpc/server";
 import type { WorkspaceToolGroup } from "./agent-tools";
-import { callerSpace, refuseIfDelegated, sessionInProfile, spaceInProfile, type WriteScopeDeps } from "./write-scope";
+import { PLAIN_LINE, callerSpace, refuseIfDelegated, sandboxLoosens, sessionInProfile, spaceInProfile, type WriteScopeDeps } from "./write-scope";
 
 /**
  * `session_move`, `session_update` and `session_set_model`: what the sidebar's "Move to space…",
@@ -33,7 +33,14 @@ import { callerSpace, refuseIfDelegated, sessionInProfile, spaceInProfile, type 
  * and an agent that could set it could widen its own reach on one approval of what looked like a
  * model change (`cli-methods.ts` keeps `sessions.setOptions` off the CLI token for the same reason).
  * A teammate's sessions belong to the teammate and change through the `realm-team` tools. A session
- * that is working is not moved: its agent is mid-turn in the old space.
+ * that is working is not moved: its agent is mid-turn in the old space. Nor is one carried into a
+ * space whose sandbox gives its agents more reach (`sandboxLoosens`).
+ *
+ * ## After the card
+ *
+ * A card can wait for minutes, and what it asked about can change while it does: the session starts a
+ * turn, moves, switches agent. So each tool reads its target again once the card is answered, and
+ * refuses when what the person approved is no longer what would happen.
  */
 export type SessionManageDeps = AgentWriteGateDeps & WriteScopeDeps & {
   service: {
@@ -45,6 +52,8 @@ export type SessionManageDeps = AgentWriteGateDeps & WriteScopeDeps & {
   updateItem(p: { id: string; title?: string; archived?: boolean }): Item;
   /** A model named the way a person would, among one agent's models (`AgentRunService.placeModel`). */
   placeModel(session: Session, model: string | undefined, agentKind: AgentKind): Promise<ModelResolution>;
+  /** Each space's sandbox, which a move must not loosen. */
+  sandbox: { prefsFor(spaceId: string): { prefs: ExecutionSandboxPrefs } };
   broker: Pick<BrowserPermissionBroker, "gate">;
   rpc: Pick<RpcServer, "broadcast">;
 };
@@ -54,7 +63,7 @@ const SESSION_ID = { sessionId: { type: "string", description: "the session's id
 const MoveArgs = z.object({ sessionId: z.string().min(1), spaceId: z.string().min(1) }).strict();
 const UpdateArgs = z.object({
   sessionId: z.string().min(1).optional(),
-  title: z.string().trim().min(1).max(200).optional(),
+  title: z.string().trim().min(1).max(200).regex(PLAIN_LINE, "one line, no control characters").optional(),
   archived: z.boolean().optional(),
 }).strict().refine((a) => a.title !== undefined || a.archived !== undefined, { message: "give title, archived, or both" });
 const SetModelArgs = z.object({
@@ -143,7 +152,19 @@ function notAgentsToChange(d: SessionManageDeps, s: Session, nothing: string): C
 }
 
 const where = (r: Resolved): string => (r.targetSpace.id === r.mine.id ? "" : ` in the space "${r.targetSpace.name}"`);
-const named = (s: Session): string => `"${s.title}"`;
+/** A session by the name the person sees: its sidebar row's, which a rename changes, else its own. */
+const namer = (d: SessionManageDeps) => (s: Session): string => `"${d.items.findByRefId(s.id)?.title || s.title}"`;
+const BUSY = new Set(["running", "waiting_permission", "moving"]);
+
+/** The target as it is now, refused when the card's answer no longer describes it. */
+function stillSo(d: SessionManageDeps, r: Resolved, nothing: string, also?: (now: Session) => string | null): { now: Session } | { error: CallToolResult } {
+  const now = d.sessions.get(r.target.id);
+  const space = now ? d.spaces.get(now.spaceId) : null;
+  if (!now || !space || space.profileId !== r.mine.profileId || now.spaceId !== r.target.spaceId)
+    return { error: err(`session ${r.target.id} moved or went while the card was open, so the change you were asked about no longer applies. ${nothing}`) };
+  const why = also?.(now);
+  return why ? { error: err(`${why} ${nothing}`) } : { now };
+}
 
 async function move(d: SessionManageDeps, ctx: ProviderCallContext, raw: unknown): Promise<CallToolResult> {
   const args = parseArgs(MoveArgs, raw); if ("error" in args) return args.error;
@@ -151,17 +172,24 @@ async function move(d: SessionManageDeps, ctx: ProviderCallContext, raw: unknown
   const r = resolve(d, ctx, args.value.sessionId, { rule: "Sessions are moved", where: "this chat", nothing }); if ("error" in r) return r.error;
   const dest = spaceInProfile(d, r.mine, args.value.spaceId); if ("error" in dest) return dest.error;
   const { target, targetSpace: from } = r;
+  const named = namer(d);
   const to = dest.space;
   if (from.id === to.id) return ok(`Session ${named(target)} is already in "${to.name}". Nothing moved.`);
   const theirs = notAgentsToChange(d, target, nothing); if (theirs) return theirs;
-  if (target.status === "running" || target.status === "waiting_permission" || target.status === "moving")
-    return err(`refused: session ${named(target)} is working right now${target.id === ctx.sessionId ? " (it is this one)" : ""}, and a session moves only between turns. Ask the user to move it from the sidebar's Move to space…, or try again once it has finished. ${nothing}`);
+  const busy = (s: Session) => BUSY.has(s.status)
+    ? `refused: session ${named(s)} is working right now${s.id === ctx.sessionId ? " (it is this one)" : ""}, and a session moves only between turns. Ask the user to move it from the sidebar's Move to space…, or try again once it has finished.`
+    : null;
+  const working = busy(target); if (working) return err(`${working} ${nothing}`);
+  const looser = sandboxLoosens(d.sandbox, from, to); if (looser) return err(`${looser} ${nothing}`);
 
   const denied = await askCard(d.broker, ctx.sessionId, {
     toolKey: "session_move", title: `Move the session ${named(target)} from "${from.name}" to "${to.name}"`,
     input: { sessionId: target.id, session: target.title, from: from.name, to: to.name }, always: true,
   });
   if (denied) return denied;
+  const again = stillSo(d, r, nothing, busy); if ("error" in again) return again.error;
+  const destNow = spaceInProfile(d, r.mine, to.id); if ("error" in destNow) return destNow.error;
+  const looserNow = sandboxLoosens(d.sandbox, from, destNow.space); if (looserNow) return err(`${looserNow} ${nothing}`);
   // The service broadcasts to both spaces and points a live agent's tools at the new space.
   d.service.moveToSpace(target.id, to.id);
   return ok(`Moved ${named(target)} (session ${target.id}) from "${from.name}" to "${to.name}". Its transcript and checkout went with it; session_move with spaceId ${from.id} moves it back.`);
@@ -172,7 +200,7 @@ async function update(d: SessionManageDeps, ctx: ProviderCallContext, raw: unkno
   const nothing = "Nothing changed.";
   const r = resolve(d, ctx, args.value.sessionId, { rule: "Sessions are renamed or archived", where: "this chat", nothing }); if ("error" in r) return r.error;
   const { target } = r;
-  if (target.teammateId !== null) return notAgentsToChange(d, target, nothing)!;
+  const theirs = notAgentsToChange(d, target, nothing); if (theirs) return theirs;
   const item = d.items.findByRefId(target.id);
   if (!item || item.kind !== "session") return err(`session ${target.id} has no row in the sidebar to rename or archive. ${nothing}`);
   const { title, archived } = args.value;
@@ -188,6 +216,7 @@ async function update(d: SessionManageDeps, ctx: ProviderCallContext, raw: unkno
     always: r.targetSpace.id !== r.mine.id,
   });
   if (denied) return denied;
+  const again = stillSo(d, r, nothing); if ("error" in again) return again.error;
   const after = d.updateItem({ id: item.id, ...(title !== undefined ? { title } : {}), ...(archived !== undefined ? { archived } : {}) });
   const undo = [title !== undefined && title !== item.title ? `title "${item.title}"` : null, archived !== undefined && archived !== item.archived ? `archived: ${item.archived}` : null].filter(Boolean).join(" and ");
   return ok(`Session "${after.title}" (${target.id})${where(r)}: ${changes.join(" and ")} — done. To undo, call session_update with ${undo}.`);
@@ -201,6 +230,7 @@ async function setModel(d: SessionManageDeps, ctx: ProviderCallContext, raw: unk
   const args = parseArgs(SetModelArgs, raw); if ("error" in args) return args.error;
   const r = resolve(d, ctx, args.value.sessionId, { rule: "A session's model is changed", where: "this chat", nothing }); if ("error" in r) return r.error;
   const { target } = r;
+  const named = namer(d);
   const theirs = notAgentsToChange(d, target, nothing); if (theirs) return theirs;
   const kind = target.agentKind;
   const agent = AGENT_META[kind].label;
@@ -230,6 +260,9 @@ async function setModel(d: SessionManageDeps, ctx: ProviderCallContext, raw: unk
     always: r.targetSpace.id !== r.mine.id,
   });
   if (denied) return denied;
+  // A model id is one agent's: written onto a session switched to another meanwhile, it names nothing.
+  const again = stillSo(d, r, nothing, (now) => (now.agentKind === kind ? null : `session ${named(now)} was switched to ${AGENT_META[now.agentKind].label} while the card was open.`));
+  if ("error" in again) return again.error;
   const before = { model: target.model, effort: target.effort, fastMode: target.fastMode };
   await d.service.setOptions(target.id, o);
   d.rpc.broadcast("items.changed", { spaceId: target.spaceId });

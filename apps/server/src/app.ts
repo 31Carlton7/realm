@@ -1842,7 +1842,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
       placeModel: (caller, model, agentKind) => agentRunsFinal.placeModel(caller, model, agentKind),
       delegated: delegatedChild,
-      turnOf,
+      turnOf, sandbox,
+      turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
     }),
     createSessionManageTools({
       sessions: gateSessions, spaces, items, broker: browserBroker, rpc, delegated: delegatedChild,
@@ -1850,6 +1851,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
       updateItem: (p) => updateItem({ items, rpc, memoryLearning: memoryLearner, summaries }, p),
       placeModel: (session, model, agentKind) => agentRunsFinal.placeModel(session, model, agentKind),
+      sandbox,
     }),
     createSpaceManageTools({
       sessions: gateSessions, spaces, skills, broker: browserBroker, rpc, delegated: delegatedChild,

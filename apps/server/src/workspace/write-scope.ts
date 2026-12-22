@@ -1,5 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { Session, Space } from "@realm/contracts";
+import type { ExecutionSandboxPrefs, Session, Space } from "@realm/contracts";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { err } from "../mcp/tool-result";
 
@@ -50,3 +50,24 @@ export function sessionInProfile(d: WriteScopeDeps, mine: Space, sessionId: stri
     return { error: err(`there is no session ${sessionId} in this profile; sessions_list shows each one's id. Nothing changed.`) };
   return { session, space };
 }
+
+/** Each posture's reach: an agent in a higher one may write or run more of the Mac. */
+const POSTURE_REACH: Record<ExecutionSandboxPrefs["posture"], number> = { "read-only": 0, "workspace-write": 1, off: 2 };
+
+/**
+ * Why an agent may not carry work from `from` into `to`, or null. A space is a sandbox boundary as
+ * well as a list: an agent that started in a space confined to its folder, or kept off the network,
+ * must not land in one that is not on an agent's say-so, since the card asks about a space, not a
+ * sandbox. The person can still move it from the sidebar, where the space's settings are in view.
+ */
+export function sandboxLoosens(sandbox: { prefsFor(spaceId: string): { prefs: ExecutionSandboxPrefs } }, from: Space, to: Space): string | null {
+  const a = sandbox.prefsFor(from.id).prefs, b = sandbox.prefsFor(to.id).prefs;
+  const posture = POSTURE_REACH[b.posture] > POSTURE_REACH[a.posture];
+  const network = b.network && !a.network;
+  if (!posture && !network) return null;
+  const what = [posture ? `its sandbox is ${b.posture} where "${from.name}"'s is ${a.posture}` : null, network ? `it reaches the network where "${from.name}" does not` : null].filter(Boolean).join(", and ");
+  return `refused: "${to.name}" gives its agents more reach than "${from.name}" (${what}), so an agent may not carry work there. Ask the person to do it from the sidebar.`;
+}
+
+/** No line breaks or other control characters: a name ends up in a card title and the sidebar. */
+export const PLAIN_LINE = /^[^\p{Cc}]*$/u;
