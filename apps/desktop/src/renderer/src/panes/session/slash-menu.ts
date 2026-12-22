@@ -97,7 +97,9 @@ function allSkillSections(index: readonly SlashSkillEntry[], query: string): Sla
  * All skills, are offered there. Commands and the session's settings act on the whole message, and the
  * agents dispatch a command only from its start, so mid-sentence they are not on the list at all. A
  * mid-sentence token that matches no skill gets an empty menu, which the prompters take as closed: a
- * `/` there is as likely to be a path as a skill, and an empty list would only stand in the way.
+ * `/` there is as likely to be a path as a skill, and an empty list would only stand in the way. For
+ * the same reason the list lights a row by itself there only when what was typed starts a skill's
+ * name: `list files in /` or `the route /api` and Enter still send, and an arrow still chooses.
  */
 export function buildSlashMenu({ view, query, index, recentIds, commands, controls, skillsOnly = false }: {
   view: SlashView;
@@ -125,11 +127,11 @@ export function buildSlashMenu({ view, query, index, recentIds, commands, contro
       const skills = slashSkillGroups(index, q);
       const sections = skills.groups.map((g) => ({ key: `skills:${g.key}`, label: g.label, rows: g.skills.map(skillRow) }));
       const label = skills.more > 0 ? `Skills, ${skills.more} more not shown; keep typing to narrow` : "Skills";
-      return make("root", sections, skills.named && skills.shown.length > 0 ? 0 : -1, label, skills.more);
+      return make("root", sections, skills.prefixed && skills.shown.length > 0 ? 0 : -1, label, skills.more);
     }
     const recent = slashRecentSkills(index, recentIds);
     return make("root", [{ key: "skills", label: "Skills", rows: index.length > 0
-      ? [...recent.map(skillRow), { kind: "view", dom: "slash-view-skills", view: "skills", label: "All skills" }] : [] }], index.length > 0 ? 0 : -1, "Skills");
+      ? [...recent.map(skillRow), { kind: "view", dom: "slash-view-skills", view: "skills", label: "All skills" }] : [] }], -1, "Skills");
   }
 
   // A setting's choices are not searched: typing there leaves them for the ranked list, so a command

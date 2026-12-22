@@ -102,7 +102,8 @@ it("opens / at the start of any word with only skills, as Chat view does, and ne
   // Mid-sentence: skills and All skills, no settings and no commands.
   type("fix this /");
   expect(screen.getByRole("listbox", { name: "Skills" })).toBeTruthy();
-  expect(names()).toEqual(["❯@design-reviewdoes design-review", "@polishdoes polish", "All skills ›"]);
+  // Unlit, so Enter on `list files in /` still sends.
+  expect(names()).toEqual(["@design-reviewdoes design-review", "@polishdoes polish", "All skills ›"]);
   type("fix this /pol");
   fireEvent.keyDown(field, { key: "Enter" });
   expect(store.getState().drafts.se1).toBe("fix this @polish ");
@@ -112,9 +113,13 @@ it("opens / at the start of any word with only skills, as Chat view does, and ne
   expect(store.getState().drafts.se1).toBe("fix this @polish @deslop ");
   expect(onToggleSkill).toHaveBeenCalledWith("deslop", true);
   // A token in the middle of the text: only it is replaced.
-  type("ok /design then go", 10);
+  type("ok /design then go", 9);
   fireEvent.keyDown(field, { key: "Enter" });
   expect(store.getState().drafts.se1).toBe("ok @design-review then go");
+  // A line break after the token is kept.
+  type("- fix /pol\n- then ship", 10);
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(store.getState().drafts.se1).toBe("- fix @polish \n- then ship");
   // A command's name mid-sentence is not on the list, and Enter sends it as text.
   type("then /plan");
   expect(screen.queryByRole("listbox")).toBeNull();

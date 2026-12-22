@@ -975,7 +975,25 @@ describe("the prompter's / commands", () => {
     expect(document.querySelector(".slash-picker")).toBeNull();
     type("a /dep /");
     expect(document.querySelector(".slash-picker")).not.toBeNull();
+    // A bare `/` mid-sentence opens unlit, so Enter still sends; an arrow chooses.
+    expect(box()).not.toHaveAttribute("aria-activedescendant");
+    fireEvent.keyDown(box(), { key: "ArrowDown" });
     expect(box()).toHaveAttribute("aria-activedescendant", "slash-skill-deploy");
+  });
+
+  it("lights a mid-sentence row only when what was typed starts a skill's name, and keeps the line break after a pick", async () => {
+    const { api } = await mountSkills([skillRow("claude-api"), skillRow("polish")]);
+    // `api` is inside `claude-api`, not at its start: listed, unlit, and Enter sends.
+    type("fix the route /api");
+    expect(labels()).toEqual(["claude-api"]);
+    expect(box()).not.toHaveAttribute("aria-activedescendant");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]!.text).toBe("fix the route /api");
+    fireEvent.change(box(), { target: { value: "- fix /pol\n- then ship", selectionStart: 10, selectionEnd: 10 } });
+    expect(box()).toHaveAttribute("aria-activedescendant", "slash-skill-polish");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(box()).toHaveValue("- fix @polish \n- then ship");
   });
 
   it("leads with the skills last sent in this space", async () => {

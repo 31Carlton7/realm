@@ -1183,7 +1183,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     // Only the token is replaced, wherever it sits; the space after it is what lets a `/` typed next
     // open the list again for another skill.
     const head = draft.slice(0, slashToken.start) + `@${skill.id} `;
-    onDraftChange(head + draft.slice(slashToken.end).replace(/^\s+/, ""));
+    // Spaces only: a newline after the token is the person's line break, not padding.
+    onDraftChange(head + draft.slice(slashToken.end).replace(/^[ \t]+/, ""));
     pendingSel.current = { start: head.length, end: head.length };
   };
   /** The row at `i` chosen: a skill or a command is picked, a level opens, a setting acts. */

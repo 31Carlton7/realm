@@ -226,7 +226,8 @@ export function TerminalPrompter({
     if (!slashToken) return;
     if (!skill.enabled) onToggleSkill?.(skill.id, true);
     const head = draft.slice(0, slashToken.start) + `@${skill.id} `;
-    onDraftChange(head + draft.slice(slashToken.end).replace(/^\s+/, ""));
+    // Spaces only: a newline after the token is the person's line break, not padding.
+    onDraftChange(head + draft.slice(slashToken.end).replace(/^[ \t]+/, ""));
     pendingCaret.current = head.length;
   }
   /** Take the `/` token out of the draft, keeping anything typed after it. */
