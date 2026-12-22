@@ -628,6 +628,17 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(top).toBe(0);
     });
 
+    it("still follows growth the fold cannot give back", () => {
+      // THE MUTANT: the hold taken for as long as any card leaves, so a reply longer than the card
+      // grows out of sight under the prompter.
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      height = 1000;
+      settle([]);
+      grows(1000);
+      expect(top).toBe(400);
+    });
+
     it("follows the bottom again once the card has gone, a new card included", async () => {
       // THE MUTANT: the hold outlives the fold (or counts a live card), and the next request arrives
       // under the prompter.
