@@ -54,7 +54,7 @@ function rpc(port, token) {
 
 /* The stub files: eight as the mockup draws them, four more for the twelve-file turn. */
 const EIGHT = ["launch-shot.png", "Q3 plan.md", "spec.pdf", "usage-chart.png", "pricing.csv", "onboard.ts", "hero-dusk.png", "demo-cut.mp4"];
-const TWELVE = [...EIGHT, "poster-wide.jpg", "api.json", "metrics.tsv", "readme.txt"];
+const TWELVE = [...EIGHT, "poster-wide.jpg", "api.json", "metrics.tsv", "phone-screen.png"];
 const THREE = ["launch-shot.png", "spec.pdf", "onboard.ts"];
 const TURNS = [["SHELF3", "t3", THREE], ["SHELF8", "t8", EIGHT], ["SHELF12", "t12", TWELVE]];
 
@@ -63,6 +63,8 @@ const PICTURES = {
   "usage-chart.png": "gradients=s=800x800:c0=0xf7f5ef:c1=0x2f6fe0:c2=0xe07a3a:n=3:seed=9",
   "hero-dusk.png": "gradients=s=1200x800:c0=0xf0a868:c1=0x6b4a8e:c2=0x241a3c:n=3:seed=2",
   "poster-wide.jpg": "gradients=s=1600x600:c0=0x0e3b5c:c1=0x48a0d8:n=2:seed=7",
+  // A phone screenshot's shape, with sharp edges to judge the thumbnail by.
+  "phone-screen.png": "testsrc2=s=1206x2622",
 };
 const PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 const TEXT = {
@@ -173,8 +175,8 @@ try {
       const mark = [...ms[1].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('Q3 plan.md'));
       const pic = [...ms[2].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('hero-dusk.png'));
       return { markBg: getComputedStyle(mark).backgroundColor, markInk: getComputedStyle(mark.querySelector('.nm')).color,
-        picRing: getComputedStyle(pic.querySelector('.sq')).boxShadow, picPictured: pic.hasAttribute('data-picture') }; })()`);
-    row("the open mark takes the wash and the open picture the ring", open.markBg !== "rgba(0, 0, 0, 0)" && open.picPictured && open.picRing.split(/,\s*(?=[a-z]+\()/).length === 3, open);
+        picRing: getComputedStyle(pic.querySelector('.sq')).outlineStyle, picPictured: pic.hasAttribute('data-picture') }; })()`);
+    row("the open mark takes the wash and the open picture the ring", open.markBg !== "rgba(0, 0, 0, 0)" && open.picPictured && open.picRing === "solid", open);
   }
 
   const shoot = async (label) => {

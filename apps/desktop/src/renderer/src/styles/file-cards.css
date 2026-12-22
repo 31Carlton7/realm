@@ -61,7 +61,7 @@
    then +N in the last cell. Under the pointer the item lifts on a tint; the open one takes the accent:
    a ring outside a picture's edge, since a wash cannot show on a picture, or the wash on a mark, and
    the name in accent ink. */
-.made { --shelf-sq: 72px; --shelf-open-ring: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent); margin: var(--sp-4) 0 var(--sp-3); }
+.made { --shelf-sq: 72px; margin: var(--sp-4) 0 var(--sp-3); }
 .made-h { display: flex; align-items: center; gap: var(--sp-2); min-height: 24px; margin-bottom: var(--sp-1-5); }
 .made-h h2 { margin: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--ink); }
 .made-h .cnt { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
@@ -80,7 +80,7 @@
   width: var(--shelf-sq); height: var(--shelf-sq); flex: none; display: grid; place-items: center; color: var(--ink-2);
   background: center / cover; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
 }
-.fc.icon[data-picture] .sq { background-color: var(--file-thumb-ground); box-shadow: var(--shadow-picture-edge); }
+.fc.icon[data-picture] .sq { background-color: var(--file-thumb-ground); }
 .fc.icon .nm {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%;
   white-space: normal; text-align: center;
@@ -90,7 +90,7 @@
 .fc.icon.open { background: var(--accent-tint); }
 .fc.icon.open[data-picture] { background: none; }
 .fc.icon.open[data-picture]:is(:hover, .hover) { background: var(--hover); }
-.fc.icon.open[data-picture] .sq { box-shadow: var(--shadow-picture-edge), var(--shelf-open-ring); }
+.fc.icon.open[data-picture] .sq { outline: var(--outline-focus); outline-offset: var(--focus-width); }
 .fc.icon.open .nm { color: var(--accent-ink); }
 .fc-more { display: flex; color: var(--ink-2); font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); }
 .fc-more .sq { background: var(--fill-1); }

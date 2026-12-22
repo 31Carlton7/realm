@@ -132,6 +132,12 @@ export async function quickLookThumbnail(home: string, path: string, sizePx: num
  * Either producer answering null is normal, not an error: the caller draws its file glyph, which is
  * also what makes a deleted or moved path degrade quietly.
  */
+/** Scale a picture so its SHORT side is `sizePx`: a square crops it from the middle, and a phone
+ *  screenshot scaled by its height came back 66px wide and was blown up to fill a 144px square. */
+export function coverResize({ width, height }: { width: number; height: number }, sizePx: number): { width: number } | { height: number } {
+  return width < height ? { width: sizePx } : { height: sizePx };
+}
+
 export async function fileThumbnail(home: string | null, path: unknown, sizePx: number): Promise<string | null> {
   try {
     if (typeof path !== "string") return null;
@@ -139,7 +145,7 @@ export async function fileThumbnail(home: string | null, path: unknown, sizePx: 
       const img = nativeImage.createFromPath(path);
       // An empty decode is not necessarily "not an image" — an HEIC or an SVG lands here too, and
       // QuickLook renders both — so a failed decode falls through rather than giving up.
-      if (!img.isEmpty()) return img.resize({ height: sizePx }).toDataURL();
+      if (!img.isEmpty()) return img.resize(coverResize(img.getSize(), sizePx)).toDataURL();
     }
     if (!home) return null; // QuickLook needs a scratch directory, and that lives under home
     // An extension Realm's mime table does not know is one macOS is unlikely to have a generator
