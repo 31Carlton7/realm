@@ -514,6 +514,48 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     expect(wrapper()).not.toHaveAttribute("inert");
   });
 
+  describe("two requests at once", () => {
+    const asks: PendingPermission[] = [
+      { requestId: "a", toolName: "Bash", input: { command: "ls" }, title: "Run ls?" },
+      { requestId: "b", toolName: "Bash", input: { command: "pwd" }, title: "Run pwd?" },
+      { requestId: "c", toolName: "Bash", input: { command: "date" }, title: "Run date?" },
+    ];
+    const mountMany = (pending: PendingPermission[], focused = false) => {
+      const decided: string[] = [];
+      const draw = (list: PendingPermission[]) => <Transcript transcript={model(list)} sessionStatus={list.length ? "waiting_permission" : "running"} focused={focused}
+        onDecide={(id, d) => { decided.push(`${id}:${d}`); }} />;
+      const view = render(draw([]));
+      view.rerender(draw(pending));
+      return { decided, settle: (list: PendingPermission[]) => view.rerender(draw(list)) };
+    };
+    const rows = () => [...document.querySelectorAll<HTMLElement>(".transcript-col > .pending-request")];
+    const titles = () => rows().map((r) => `${r.querySelector(".permission-head")!.textContent}${r.hasAttribute("data-leaving") ? " (leaving)" : ""}`);
+    const allow = (row: HTMLElement) => fireEvent.click(within(row).getByRole("button", { name: "Allow", hidden: true }));
+
+    it("keeps their places when both are answered before the first has gone", async () => {
+      // THE MUTANT: a leaving card placed by where it stood among the live ones only, so the second
+      // answer puts both at the top and the first card's element moves, restarting its fold.
+      mountMany(asks.slice(0, 2));
+      const [a, b] = rows();
+      allow(a!);
+      allow(b!);
+      expect(titles()).toEqual(["Run ls? (leaving)", "Run pwd? (leaving)"]);
+      expect(rows()).toEqual([a, b]);
+      await waitFor(() => expect(rows()).toHaveLength(0));
+    });
+
+    it("keeps a leaving card above a live one after the card ahead of it has gone", async () => {
+      // THE MUTANT: a stored index into the whole list, which goes stale when the card ahead of it unmounts.
+      const { settle } = mountMany(asks);
+      allow(rows()[0]!);
+      await pause(100);
+      allow(rows()[1]!);
+      await waitFor(() => expect(titles()).toEqual(["Run pwd? (leaving)", "Run date?"]), { timeout: 600, interval: 5 });
+      settle(asks.slice(2));
+      expect(titles()).toEqual(["Run pwd? (leaving)", "Run date?"]);
+    });
+  });
+
   it("draws no exit in Terminal view, which prints a request as a terminal would", () => {
     // THE MUTANT: the line a terminal prints kept on screen, fading, after its answer.
     const { decided, settle } = mount(undefined, "terminal");

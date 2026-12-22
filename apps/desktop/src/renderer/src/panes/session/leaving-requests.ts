@@ -11,7 +11,8 @@ export const FOLD_MS = 320;
 /** How long the pressed option holds before its card leaves: `--dur-press`. */
 export const HOLD_MS = 120;
 
-type Leaving = { permission: PendingPermission; chosen: boolean; index: number; until: number };
+/** A request as it was last shown: live, or on its way out until `until`. */
+type Row = { permission: PendingPermission; leaving: boolean; chosen: boolean; until: number };
 export type ShownRequest = { permission: PendingPermission; leaving: boolean; chosen: boolean };
 
 const NO_IDS: ReadonlySet<string> = new Set();
@@ -32,28 +33,38 @@ export function useLeavingRequests(requests: readonly PendingPermission[], leave
   const live = useMemo(() => (chosen.size === 0 ? requests : requests.filter((p) => !chosen.has(idOf(p)))), [requests, chosen]);
 
   // Worked out while rendering, so the card that leaves is the element that was there, in the state
-  // it was pressed in.
-  const [seen, setSeen] = useState(live);
-  const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
-  if (!sameIds(seen, live)) {
-    setSeen(live);
+  // it was pressed in. Each card keeps its place in the list as last shown, leaving ones included, so
+  // two answered in quick succession leave where they stood rather than trading places.
+  const [rows, setRows] = useState<readonly Row[]>(() => live.map((permission) => ({ permission, leaving: false, chosen: false, until: 0 })));
+  const liveRows = rows.filter((r) => !r.leaving).map((r) => r.permission);
+  if (!sameIds(liveRows, live)) {
     const ids = new Set(live.map(idOf));
-    const gone = seen.filter((p) => !ids.has(idOf(p)) && leaves(p));
-    if (gone.length > 0 || leaving.some((l) => ids.has(idOf(l.permission)))) {
-      const now = Date.now(), stays = prefersReducedMotion() ? EXIT_MS : FOLD_MS;
-      setLeaving((cur) => [
-        ...cur.filter((l) => !ids.has(idOf(l.permission))),
-        ...gone.map((p) => {
-          const pressed = chosen.has(idOf(p));
-          return { permission: p, chosen: pressed, index: seen.indexOf(p), until: now + stays + (pressed ? HOLD_MS : 0) };
-        }),
-      ]);
+    const now = Date.now(), stays = prefersReducedMotion() ? EXIT_MS : FOLD_MS;
+    const next: Row[] = [];
+    for (const r of rows) {
+      // A card whose send failed is still waiting, and comes back where it stood.
+      if (ids.has(idOf(r.permission))) next.push({ ...r, leaving: false });
+      else if (r.leaving) next.push(r);
+      else if (leaves(r.permission)) {
+        const pressed = chosen.has(idOf(r.permission));
+        next.push({ permission: r.permission, leaving: true, chosen: pressed, until: now + stays + (pressed ? HOLD_MS : 0) });
+      }
     }
+    // A new request goes in after the live one before it, or ahead of the first live one.
+    live.forEach((p, i) => {
+      if (next.some((r) => idOf(r.permission) === idOf(p))) return;
+      const at = i > 0 ? next.findIndex((r) => idOf(r.permission) === idOf(live[i - 1]!)) + 1 : next.findIndex((r) => !r.leaving);
+      next.splice(at < 0 ? next.length : at, 0, { permission: p, leaving: false, chosen: false, until: 0 });
+    });
+    // The live slots take the requests in their own order, so this list and `live` always agree.
+    let k = 0;
+    setRows(next.map((r) => (r.leaving ? r : { permission: live[k++]!, leaving: false, chosen: false, until: 0 })));
   }
+  const leaving = useMemo(() => rows.filter((r) => r.leaving), [rows]);
   useEffect(() => {
     if (leaving.length === 0) return;
     const next = Math.min(...leaving.map((l) => l.until));
-    const t = setTimeout(() => { const now = Date.now(); setLeaving((cur) => cur.filter((l) => l.until > now)); }, Math.max(0, next - Date.now()));
+    const t = setTimeout(() => { const now = Date.now(); setRows((cur) => cur.filter((r) => !r.leaving || r.until > now)); }, Math.max(0, next - Date.now()));
     return () => clearTimeout(t);
   }, [leaving]);
   useEffect(() => {
@@ -63,8 +74,9 @@ export function useLeavingRequests(requests: readonly PendingPermission[], leave
     if ([...chosen].some((id) => !keep.has(id))) setChosen((cur) => new Set([...cur].filter((id) => keep.has(id))));
   }, [requests, leaving, chosen]);
 
-  const shown: ShownRequest[] = live.map((permission) => ({ permission, leaving: false, chosen: false }));
-  for (const l of leaving) shown.splice(Math.min(l.index, shown.length), 0, { permission: l.permission, leaving: true, chosen: l.chosen });
+  // A live card is drawn from this render's request, which may be a newer object with the same id.
+  const byId = new Map(live.map((p) => [idOf(p), p]));
+  const shown: ShownRequest[] = rows.map((r) => ({ permission: r.leaving ? r.permission : byId.get(idOf(r.permission)) ?? r.permission, leaving: r.leaving, chosen: r.chosen }));
 
   const choose = (requestId: string) => setChosen((cur) => new Set(cur).add(requestId));
   const unchoose = (requestId: string) => setChosen((cur) => { const next = new Set(cur); next.delete(requestId); return next; });
