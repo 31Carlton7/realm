@@ -245,7 +245,7 @@ input.sb-space-name { flex: 1; }
 /* Running (Running.tsx): Needs you's sibling. Its head counts the rows at the column's far end, over
    the clocks, in the age's quiet figures; a row's space is its tile's glyph in its colour and its name. */
 .sb-running > .group-label { padding-right: var(--item-end-padding, 10px); }
-.sb-running-count { margin-left: auto; font: var(--t-weight-regular) var(--t-meta)/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.sb-running-count { margin-left: auto; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink-3); }
 .sb-running-where { display: flex; align-items: center; gap: var(--sp-1); max-width: 112px; }
 .sb-running-space, .sb-running-agent { flex: none; display: grid; place-items: center; }
 .sb-running-agent { color: var(--ink-3); }
