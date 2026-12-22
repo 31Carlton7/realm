@@ -5,7 +5,8 @@ import { readStyles, readTokens } from "../test-utils/read-styles";
 /* The owner, 12-05: "I don't want any more transparent elements in the app for now", glass included.
    The sidebar's column, the browser pane with its strip, and the edges beside them (the side panel's
    edge and the frame's rim) stand on a ground that cannot show the desktop, whatever the translucency
-   sliders say and whichever look is on. The rail is not one of them and keeps the chrome's ground. */
+   sliders say and whichever look is on. The chrome round the panes (the rail, the title row and the
+   side panel's tabs) joined them on 12-21. */
 
 const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 const tokens = readTokens().replace(/\/\*[\s\S]*?\*\//g, "");
@@ -116,17 +117,15 @@ describe("opaque surfaces, for now (12-05)", () => {
     }
   });
 
-  it("the panel's strip over the Documents pane stands on an opaque ground", () => {
-    // THE MUTANTS: the strip's ground back on `--chrome-ground` or `transparent`, or the strip left
-    // unpainted over the title row's see-through chrome. The open files' row and the document's bar
-    // under it stand on the session's ground (`session-ground.test.ts`).
-    const showing = ".panel:has(.pane-slot:not([hidden]) .documents-pane)";
-    const grounds = RULES.filter((r) => r.selectors.includes(showing)).flatMap((r) => declared(r.body, "--tabs-ground"));
-    expect(grounds).toHaveLength(1);
-    expect(backgroundIsOpaque(grounds[0]!), `--tabs-ground: ${grounds[0]}`).toEqual([]);
-    const rules = RULES.filter((r) => r.selectors.includes(`${showing} > .panel-bar`));
-    expect(rules.flatMap((r) => declared(r.body, "background"))).toEqual(["var(--tabs-ground)"]);
-    for (const r of rules) expect(r.body).not.toMatch(/backdrop-filter/);
+  it("the title row is one opaque ground, whatever the side panel shows", () => {
+    // The owner, 12-21: the session's half of the row read see-through beside the side panel's half
+    // over Documents, which stood on the page. THE MUTANTS: the chrome back on a see-through ground;
+    // any pane's bar in the row, or the side panel's over Documents, painting a ground of its own.
+    expect(tokenIsOpaque("--chrome-ground")).toEqual({ ok: true, why: [] });
+    expect(rulesFor(".app::before").flatMap((r) => declared(r.body, "background"))).toEqual(["var(--chrome-ground)"]);
+    const bars = RULES.filter((r) => r.selectors.some((s) => s.includes(".panel") && s.endsWith("> .panel-bar") && !s.includes(":not([data-window-top])")));
+    expect(bars.length).toBeGreaterThan(0);
+    for (const r of bars) expect([...declared(r.body, "background"), ...declared(r.body, "background-color")], r.selectors.join(", ")).toEqual([]);
     for (const r of rulesFor(".documents-tab")) expect(r.body, r.selectors.join(", ")).not.toMatch(/backdrop-filter/);
   });
 
