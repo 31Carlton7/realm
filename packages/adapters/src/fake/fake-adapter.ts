@@ -210,6 +210,11 @@ export class FakeAdapter implements AgentAdapter {
         } else {
           const toolUseId = newId();
           q.push(sessionEvent("tool_call", { toolUseId, name: st.name, input: st.input, parentToolUseId: null }));
+          // Refused without a card, as Claude's adapter refuses a plan a delegation is waiting on.
+          if (st.name === "ExitPlanMode" && opts.handsBackPlan?.()) {
+            q.push(sessionEvent("tool_result", { toolUseId, content: "Your plan has been handed back as your report.", isError: true }));
+            continue;
+          }
           if (st.needsPermission && (st.asksInFullAccess || !(mode === "bypassPermissions" && st.name !== "AskUserQuestion"))) {
             const requestId = newId();
             const ask = st.name === "AskUserQuestion" ? askCardFromAskUserQuestion(st.input, FAKE_ASKER) : null;

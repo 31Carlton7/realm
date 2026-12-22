@@ -193,6 +193,33 @@ it("keeps a user steer out of a report turn reserved before its checkpoint", asy
   await waitFor(() => prompts(server, lead).at(-1)?.text === "User steer");
 });
 
+it("reports a child that was waiting at a plan when Realm restarted as finished, with the plan", async () => {
+  const plan = `# Plan\n\n${"A step the lead needs. ".repeat(100)}`;
+  const planning: FakeScript = [{ on: "Accomplish this goal:\n\nAlpha brief", emit: [
+    { kind: "plan", planId: "toolu_plan", text: plan },
+    { kind: "tool", name: "ExitPlanMode", input: { plan }, needsPermission: true, result: "approved" },
+  ] }];
+  // The build before this one put every plan to the person, and the child sat at that card.
+  class EarlierBuild extends FakeAdapter {
+    override start(...[o, ultracode]: Parameters<FakeAdapter["start"]>) { return super.start({ ...o, handsBackPlan: undefined }, ultracode); }
+  }
+  const home = tempDir("realm-deferred-");
+  app = await createApp({ home, port: 0, adapters: { fake: new EarlierBuild({ script: planning }) }, agentRun: { fallbackKind: "fake", timeouts: { baseMs: 5000, perTurnMs: 0, pollMs: 15 } } });
+  const profile = await app.rpc.call("profiles.create", { name: "Work" }) as { id: string };
+  const space = await app.rpc.call("spaces.create", { profileId: profile.id, name: "Work" }) as { id: string };
+  const { session } = await app.rpc.call("sessions.create", { spaceId: space.id, agentKind: "fake" }) as { session: { id: string } };
+  const lead = session.id;
+  const { childId, groupId } = await add(app, lead);
+  expect(lastCard(app, childId)).toBeTruthy();
+
+  const reboot = await restart(home, [{ on: reports, emit: [pause] }]);
+  await waitFor(() => reboot.sessions.get(lead).status === "waiting_permission");
+  expect(completions(reboot, lead)).toMatchObject([{ id: groupId, members: [{ sessionId: childId, outcome: "done" }] }]);
+  expect(prompts(reboot, lead)[0]?.text).toContain(plan);
+  expect(prompts(reboot, lead)[0]?.text).not.toContain("Realm restarted while it was working");
+  expect(reboot.sessions.get(childId).status).toBe("idle");
+});
+
 it("restores partial reports and the whole deferred prompt and keeps ambiguous sends for explicit retry", async () => {
   const { server, lead, home } = await boot();
   const { childId, groupId } = await add(server, lead);
