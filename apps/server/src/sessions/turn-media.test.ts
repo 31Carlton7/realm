@@ -90,7 +90,7 @@ describe("otherTurnsReach", () => {
         sessionEvent("tool_result", { toolUseId: "t1", content: "/var/folders/xy/T/tmp.Ab12/\n", isError: false }),
       ],
     }], home);
-    // THE mutant: reading only tool inputs — a `mktemp -d` folder is named only in its output.
+    // THE mutant: reading only tool inputs, when a `mktemp -d` folder is named only in its output.
     expect(reach.sort()).toEqual(["/private/tmp/shots-1", "/var/folders/xy/T/tmp.Ab12", "/w/other"]);
   });
 });
