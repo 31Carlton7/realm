@@ -5,9 +5,10 @@
  * gap round the whole corner. This walks the app's surfaces in One light and Rosé Pine dark, and for
  * every visible element with a corner finds the nearest ancestor that paints a rounded edge (a fill,
  * a shadow, a border or the squircle painter). Where the element is seated in that ancestor's corner
- * (both insets 12px or less and inside the ancestor's curve, both corners 4px or more) it traces both corners as they are drawn (the painter's curve, a `corner-shape`
- * superellipse or a circle, each clamped as the box clamps it) and measures the gap from the inner
- * arc to the outer outline along the whole arc.
+ * (both insets 12px or less and inside the ancestor's curve, both corners 4px or more) it traces both
+ * corners as they are drawn (the painter's curve, a `corner-shape` superellipse or a circle, each
+ * clamped as the box clamps it) and measures the gap from the inner arc to the outer outline along
+ * the whole arc.
  *
  * A pair is flagged when its insets differ by more than 1px, when the inner corner is more than 1px
  * off the one the gap asks for, or when the two corners are different curves. Every pair goes to

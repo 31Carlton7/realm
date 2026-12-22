@@ -52,8 +52,7 @@ export const SNAP_COVERAGE = 0.92;
  * `PICTURE_RADIUS` is not a free choice: design.md requires nested radii to be concentric, and on
  * the rungs an outer corner is the inner one plus the padding between them. The screen declares the
  * squircle's own radius, 1.6 times its 16px rung, and `squirclePath` takes a rung, so a picture inset
- * 12px takes 16 - 12 = 4. Taking 25.6 - 12 = 13.6 as a rung pinched the gap at the corner to 12 of
- * its 15.6px.
+ * 12px takes 16 - 12 = 4.
  */
 export const SCREEN_INSET = 8;
 export const SCREEN_PAD = 12;

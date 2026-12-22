@@ -90,4 +90,3 @@ export function judge(pair) {
     curves: `${curveOf(inner)} in ${curveOf(outer)}`, gmin: +profile.lo.toFixed(2), gmax: +profile.hi.toFixed(2), spread: +profile.spread.toFixed(2),
     even: profile.spread <= 0.5, reasons, flagged: reasons.length > 0 };
 }
-
