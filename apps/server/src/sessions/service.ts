@@ -39,7 +39,7 @@ import type { AlwaysScope, AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
 import { DeltaBatcher } from "./delta-batcher";
 import {
-  canonicalRealPath, filesNamedBy, keepOwnMedia, MTIME_SLACK_MS, otherTurnsReach, sweepTurnMedia, turnSearchRoots, type MadeFile, type OtherTurn,
+  canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, turnsReach, type MadeFile, type OtherTurn,
 } from "./turn-media";
 import { turnDeliverables } from "./turn-deliverables";
 import type { SettledTurn } from "../goals/service";
@@ -2702,23 +2702,25 @@ export class SessionService {
    *
    * What the turn already indexed itself (a Write, an attachment) is not repeated, and a file another
    * session has indexed since this turn began is that session's: two sessions working in one folder
-   * must not both claim the same render. Nor is one, found only through a folder the turn named, that
-   * another session's turn running alongside could have written (`keepOwnMedia`): that turn may not
-   * have settled, so nothing of it is indexed yet. A nicety like `recordTurnChanges`, and fails the same way.
+   * must not both claim the same render. Nor is one that another session's turn running alongside
+   * reaches too, its own folder included, unless this turn's own write was the one running when it was
+   * written (`keepOwnMedia`): that turn may not have settled, so nothing of it is indexed yet. A nicety
+   * like `recordTurnChanges`, and fails the same way.
    */
   private async recordTurnMedia(s: Session, events: SessionEvent[], own: ReadonlySet<string>, startedAt: number, settledAt: number): Promise<MadeFile[]> {
     const id = s.id;
     try {
       const home = this.d.userHome ?? homedir();
-      const roots = await turnSearchRoots({ cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null, events, home });
+      const spaceFolder = this.d.spaces.get(s.spaceId)?.folderPath ?? null;
+      const roots = await turnSearchRoots({ cwd: s.cwd, spaceFolder, events, home });
       const found = await sweepTurnMedia(roots, { from: startedAt, to: settledAt, max: TURN_MEDIA_MAX });
       if (found.total === 0 || this.closing) return [];
       // What every other session has indexed since the turn began: a range on `artifacts_recent`, a
       // handful of rows, rather than one lookup per picture on a column with no index.
       const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND session_id <> ?")
         .all(startedAt - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => canonicalRealPath(r.path))));
-      const named = await filesNamedBy(events, { cwd: s.cwd, home });
-      const kept = await keepOwnMedia(found.files, roots, named, () => otherTurnsReach(this.turnsAlongside(id, startedAt), home));
+      const { turns: [reach] } = await turnsReach([{ cwd: s.cwd, spaceFolder, events }], home);
+      const kept = await keepOwnMedia(found.files, roots, reach!, () => turnsReach(this.turnsAlongside(id, startedAt), home));
       const media = kept.filter((file) => !elsewhere.has(file.path));
       const mine = new Set(await Promise.all([...own].map(canonicalRealPath)));
       const files = media.filter((f) => !mine.has(f.path));
@@ -2733,9 +2735,10 @@ export class SessionService {
     }
   }
 
-  /** Every other session's turn that ran while this one did, from `since` to now: in flight, or settled
-   *  since. Each carries its events from the start of the turn it was in at `since`, so a loop started
-   *  before this turn began is still in its reach. */
+  /** Every other session's turn that ran while this one did, from `since` (less the sweep's slack) to
+   *  now: in flight, or settled since. Each carries its events from the start of the turn it was in at
+   *  that moment, so a loop started before this turn began is still in its reach, and so is a turn that
+   *  settled just before this one began, whose files this one's sweep finds too. */
   private turnsAlongside(id: string, since: number): OtherTurn[] {
     const turns: OtherTurn[] = [];
     const lastSettle = this.d.db.prepare(`SELECT MAX(seq) AS seq FROM session_events WHERE session_id = ? AND type = 'status' AND ts < ?
@@ -2744,7 +2747,7 @@ export class SessionService {
       if (o.id === id) continue;
       const live = o.status === "running" || o.status === "waiting_permission";
       if (!live && o.updatedAt < since - MTIME_SLACK_MS) continue;
-      const before = lastSettle.get(o.id, since) as { seq: number | null };
+      const before = lastSettle.get(o.id, since - MTIME_SLACK_MS) as { seq: number | null };
       const events = this.d.events.listAfter(o.id, before.seq ?? 0, 5000).map((e) => e.event);
       turns.push({ cwd: o.cwd, spaceFolder: this.d.spaces.get(o.spaceId)?.folderPath ?? null, events });
     }
@@ -2833,15 +2836,16 @@ export class SessionService {
       try {
         const home = this.d.userHome ?? homedir();
         const events = turn.events.map((e) => e.event);
-        const roots = await turnSearchRoots({ cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null, events, home });
+        const spaceFolder = this.d.spaces.get(s.spaceId)?.folderPath ?? null;
+        const roots = await turnSearchRoots({ cwd: s.cwd, spaceFolder, events, home });
         const found = await sweepTurnMedia(roots, { from: turn.start.ts, to: turn.settledAt, max: TURN_MEDIA_MAX });
         if (found.total === 0) continue;
         const alongside = () => turns.flatMap((t) => {
-          const o = t.sessionId !== s.id && t.start.ts <= turn.settledAt && t.settledAt >= turn.start.ts ? this.d.sessions.get(t.sessionId) : null;
+          const o = t.sessionId !== s.id && t.start.ts <= turn.settledAt && t.settledAt >= turn.start.ts - MTIME_SLACK_MS ? this.d.sessions.get(t.sessionId) : null;
           return o ? [{ cwd: o.cwd, spaceFolder: this.d.spaces.get(o.spaceId)?.folderPath ?? null, events: t.events.map((e) => e.event) }] : [];
         });
-        const named = await filesNamedBy(events, { cwd: s.cwd, home });
-        const kept = await keepOwnMedia(found.files, roots, named, () => otherTurnsReach(alongside(), home));
+        const { turns: [reach] } = await turnsReach([{ cwd: s.cwd, spaceFolder, events }], home);
+        const kept = await keepOwnMedia(found.files, roots, reach!, () => turnsReach(alongside(), home));
         const own = new Set(await Promise.all(turn.events.flatMap((e) =>
           artifactsFromEvent({ sessionId: s.id, spaceId: s.spaceId, seq: e.seq, ts: e.event.ts, type: e.event.type, payload: e.event.payload }).map((a) => canonicalRealPath(a.path)))));
         const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND ts <= ? AND session_id <> ?")
