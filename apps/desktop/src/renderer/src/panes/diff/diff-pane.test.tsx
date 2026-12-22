@@ -177,12 +177,17 @@ describe("DiffPane", () => {
   it("draws a changed picture as the last commit's beside the one on disk, and never asks for its patch", async () => {
     const before = "data:image/png;base64,QkVGT1JF";
     const after = "data:image/png;base64,QUZURVI=";
-    window.realm = { ...window.realm, attachmentThumbnail: vi.fn(async () => after) } as typeof window.realm;
+    const preview = vi.fn(async () => after);
+    const cut = vi.fn(async () => "data:image/png;base64,Q1VU");
+    window.realm = { ...window.realm, attachmentThumbnail: cut, files: { ...window.realm?.files, preview } } as typeof window.realm;
     const { api } = await mount({ headImages: { [`${CWD}|shots/logo.png`]: before } },
       { [CWD]: summary([file("shots/logo.png", { binary: true, additions: 0, deletions: 0 })]) });
     const row = rowFor("shots/logo.png");
     await waitFor(() => expect(row.querySelector(".diff-thumb[data-side='after']")).toHaveAttribute("src", after));
     expect(row.querySelector(".diff-thumb[data-side='before']")).toHaveAttribute("src", before);
+    // The after side is the whole picture, like the before side: a cut size would show a tall one's middle only.
+    expect(preview).toHaveBeenCalledWith(expect.stringMatching(/shots\/logo\.png$/));
+    expect(cut).not.toHaveBeenCalled();
     expect(api.calls).toContain(`headImage:${CWD}|shots/logo.png`);
     // A picture is looked at, not read as lines: no chevron, no patch, no "binary".
     expect(within(row).queryByRole("button", { name: /lines that changed/ })).toBeNull();
@@ -194,7 +199,7 @@ describe("DiffPane", () => {
   it("draws a picture the agent redrew as it is now, not as an earlier look at the same path left it", async () => {
     resetThumbnailCache();
     let drawn = "data:image/png;base64,T0xE"; // what the file looked like the first time it was shown
-    window.realm = { ...window.realm, attachmentThumbnail: vi.fn(async () => drawn) } as typeof window.realm;
+    window.realm = { ...window.realm, files: { ...window.realm?.files, preview: vi.fn(async () => drawn) } } as typeof window.realm;
     const { api, store } = await mount({}, { [CWD]: summary([file("hero.png", { binary: true })]) });
     const after = () => rowFor("hero.png").querySelector(".diff-thumb[data-side='after']");
     await waitFor(() => expect(after()).toHaveAttribute("src", "data:image/png;base64,T0xE"));
