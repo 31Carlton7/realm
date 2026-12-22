@@ -1530,6 +1530,16 @@ export type AppState = TeammatesSlice & {
    */
   sessionActivityAt: Record<string, number>;
   /**
+   * When each live session's current TURN began, by session id: the sidebar's Running clock.
+   *
+   * Not `sessionUpdatedAt`, which moves on every status change: a turn that stops on a permission and
+   * goes on once it is answered is still one turn, and its clock must not start again at the answer.
+   * Stamped as a session starts working from rest, kept through `waiting_permission`, and dropped when
+   * the turn settles. A session already working when the window read the list has no moment heard
+   * here, so it is seeded from its row's `updatedAt` — the server writes that as the status moves.
+   */
+  sessionTurnSince: Record<string, number>;
+  /**
    * How far each session's log has been written (`last`) and read (`seen`), exactly, as this window has
    * heard: every persisted event moves `last`, every read mark moves `seen`.
    *
@@ -3651,6 +3661,14 @@ export function hasLeafIn(l: Layout, leafId: string): boolean {
   return l.type === "leaf" ? l.id === leafId : l.children.some((c) => hasLeafIn(c, leafId));
 }
 
+/** Keep `turns` in step with a session row read from the server (`AppState.sessionTurnSince`): a
+ *  working session keeps the moment its turn was heard to start, or takes its row's `updatedAt` when
+ *  none was; a session at rest has no turn. */
+function turnSinceOf(turns: Record<string, number>, row: Pick<SessionListRow, "id" | "status" | "updatedAt">): void {
+  if (row.status === "running" || row.status === "waiting_permission") turns[row.id] ??= row.updatedAt;
+  else delete turns[row.id];
+}
+
 /** The one status a space's strip button wears, from all its sessions. Priority: a permission is a
  *  question for the user (most urgent), an error needs eyes, running is just progress (U-H3). */
 export function spaceBadge(
@@ -5434,7 +5452,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       cloud: null, cloudRestarts: {},
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
-      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
+      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionTurnSince: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
@@ -7043,14 +7061,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const sessionSpace = { ...get().sessionSpace };
         const sessionUpdatedAt = { ...get().sessionUpdatedAt };
         const sessionActivityAt = { ...get().sessionActivityAt };
+        const sessionTurnSince = { ...get().sessionTurnSince };
         const rows: Record<string, Session> = {};
         for (const [, list] of fresh) {
           for (const se of list) {
             rows[se.id] = se; sessions[se.id] = se; sessionStatus[se.id] = se.status; sessionSpace[se.id] = se.spaceId; sessionUpdatedAt[se.id] = se.updatedAt;
             sessionActivityAt[se.id] = Math.max(sessionActivityAt[se.id] ?? 0, se.activityAt);
+            turnSinceOf(sessionTurnSince, se);
           }
         }
-        set({ sessions: keepHeldSessions(sessions), sessionStatus, sessionSpace, sessionUpdatedAt, sessionActivityAt, allSessions: { ...get().allSessions, ...rows } });
+        set({ sessions: keepHeldSessions(sessions), sessionStatus, sessionSpace, sessionUpdatedAt, sessionActivityAt, sessionTurnSince, allSessions: { ...get().allSessions, ...rows } });
       },
       listAllSessions(profileId = null) { return api.listAllSessions(profileId); },
       async refreshAllSessions() {
@@ -7060,11 +7080,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const sessionSpace: Record<string, string> = {}; const sessionStatus: Record<string, SessionStatus> = {};
         const sessionUpdatedAt: Record<string, number> = {}; const allSessions: Record<string, SessionListRow> = {};
         const sessionActivityAt: Record<string, number> = {};
+        const held = get().sessionTurnSince; const sessionTurnSince: Record<string, number> = {};
         for (const s of all) {
           sessionSpace[s.id] = s.spaceId; sessionStatus[s.id] = s.status; sessionUpdatedAt[s.id] = s.updatedAt; allSessions[s.id] = s;
           sessionActivityAt[s.id] = Math.max(get().sessionActivityAt[s.id] ?? 0, s.activityAt);
+          if (held[s.id] !== undefined) sessionTurnSince[s.id] = held[s.id]!;
+          turnSinceOf(sessionTurnSince, s);
         }
-        set({ sessionSpace, sessionStatus, sessionUpdatedAt, sessionActivityAt, allSessions });
+        set({ sessionSpace, sessionStatus, sessionUpdatedAt, sessionActivityAt, sessionTurnSince, allSessions });
       },
       async loadSession(id) {
         const held = get().sessions[id];
@@ -7312,6 +7335,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            `Date.now()` beside the server's own `updatedAt` is not two clocks: realm-server is a
            process on this machine, so both read the same one. */
         if (prev !== status) set({ sessionUpdatedAt: { ...get().sessionUpdatedAt, [sessionId]: Date.now() } });
+        // The Running clock: a turn starts when a session leaves rest for work, and a permission met on
+        // the way is part of the same turn. Anything else ends it.
+        const live = status === "running" || status === "waiting_permission";
+        if (status === "running" && prev !== "running" && prev !== "waiting_permission") {
+          set({ sessionTurnSince: { ...get().sessionTurnSince, [sessionId]: Date.now() } });
+        } else if (!live && sessionId in get().sessionTurnSince) {
+          const { [sessionId]: _done, ...sessionTurnSince } = get().sessionTurnSince;
+          set({ sessionTurnSince });
+        }
         /* A turn ending is the conversation moving, even a turn that said nothing: the server stamps
            the settle (`SessionService.onEvent`), and this is the same moment heard here. Any other
            change — the idle a resume passes through on being opened — leaves the row where it is. */
