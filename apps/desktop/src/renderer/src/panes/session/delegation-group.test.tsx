@@ -85,6 +85,17 @@ it("loads the live group into the stack over the prompter, updates member state,
   expect(within(stack).getByText("The test runner could not start.")).toBeVisible();
 });
 
+it("shows a finished row's takeaway in the tray, without a Done. the label already says", async () => {
+  // THE MUTANT: the row keeps reading the summary, or keeps the report's leading "Done." beside the Done label.
+  const done: DelegationGroup = { ...waiting, members: [waiting.members[0]!, { sessionId: "docs", title: "Review the docs", outcome: "done",
+    summary: "Done. The guard passes, and here is a long preamble.", takeaway: "Done. The guard passes." }] };
+  await mount({ groups: [done], events: [prompt("Review the change")] });
+  const stack = await screen.findByRole("region", { name: "Sub-agents" });
+  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
+  const row = stack.querySelector('[data-agent-id="docs"] .stack-agent-step')!;
+  expect(row.textContent).toBe("Done · The guard passes.");
+});
+
 it.each([
   ["Security review", "delegationSecurity"], ["Audit dependency usage", "delegationSecurity"], ["Check AUTH", "delegationSecurity"],
   ["Review test coverage", "testTube"], ["Spec check", "testTube"],

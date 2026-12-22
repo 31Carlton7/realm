@@ -110,3 +110,14 @@ it("copies the whole report, not the clipped summary", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Copy report" }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith("The whole report."));
 });
+
+it("redraws when a member's takeaway, files or time change on a new group", () => {
+  // THE MUTANT: the memo given a comparator that ignores the group, so a re-sent group keeps the old card.
+  const store = createAppStore(fakeApi());
+  const { rerender } = mount(<StoreContext.Provider value={store}><DelegationGroupCard group={one} /></StoreContext.Provider>);
+  const next: DelegationGroup = { ...one, members: [{ ...one.members[0]!, takeaway: "Caching the heights fixes it.", files: ["/w/fix.md"], elapsedMs: 60_000 }] };
+  rerender(<StoreContext.Provider value={store}><DelegationGroupCard group={next} /></StoreContext.Provider>);
+  expect(screen.getByText("Caching the heights fixes it.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Open fix.md" })).toBeVisible();
+  expect(screen.getByText("1m 0s")).toBeVisible();
+});
