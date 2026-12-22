@@ -2,6 +2,7 @@ import { sessionEvent } from "@realm/contracts";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { EGG_RUN_LABELS, PLAN_RUN_LABEL, RUN_LABELS, runLabelFor } from "./run-label";
+import { ADDITIONAL_EGG_RUN_LABELS, ADDITIONAL_RUN_LABELS } from "./run-label-copy";
 import { stampLabel } from "./timestamps";
 import { Transcript } from "./Transcript";
 import { reduceAll, type Block, type Transcript as TranscriptModel } from "./transcript-model";
@@ -167,7 +168,60 @@ describe("the friends the switch lets in", () => {
 const model = (blocks: Block[], run: TranscriptModel["run"] = null): TranscriptModel =>
   ({ blocks, run, pendingPermissions: [], usage: { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 }, init: null, feedback: {}, summary: null, promptHint: null });
 
+describe("the pool of 180 labels the second version adds", () => {
+  it("ships the approved counts and a few exact pairs", () => {
+    // run-labels-draft.md: 156 regular and 24 Easter egg rows. A dropped, merged or retyped row fails here.
+    expect(ADDITIONAL_RUN_LABELS).toHaveLength(156);
+    expect(ADDITIONAL_EGG_RUN_LABELS).toHaveLength(24);
+    expect(ADDITIONAL_RUN_LABELS[0]).toEqual({ present: "Turning the knobs", past: "Turned the knobs" });
+    expect(ADDITIONAL_RUN_LABELS).toContainEqual({ present: "Getting a grip", past: "Got a grip" });
+    expect(ADDITIONAL_RUN_LABELS).toContainEqual({ present: "Letting it steep", past: "Let it steep" });
+    expect(ADDITIONAL_RUN_LABELS.at(-1)).toEqual({ present: "Puzzling it out", past: "Puzzled it out" });
+    expect(ADDITIONAL_EGG_RUN_LABELS.at(-1)).toEqual({ present: "Wringing out a cloud", past: "Wrung out a cloud" });
+  });
+
+  it("gives every label a past tense that keeps the tail of its present", () => {
+    for (const l of [...ADDITIONAL_RUN_LABELS, ...ADDITIONAL_EGG_RUN_LABELS]) {
+      expect(l.past, l.present).not.toBe(l.present);
+      expect(l.past.split(" ").slice(1), l.present).toEqual(l.present.split(" ").slice(1));
+    }
+  });
+
+  it("draws a new run from the new pool, and a pool-1 run from the old one", () => {
+    const fresh = runLabelFor(NAMED_SEED, undefined, false, [], 2);
+    const old = runLabelFor(NAMED_SEED, undefined, false, [], 1);
+    expect(old).toEqual({ present: "Herding cats", past: "Herded cats" });
+    expect([...RUN_LABELS, ...ADDITIONAL_RUN_LABELS]).toContainEqual(fresh);
+    // Across a spread of starts the new pool reaches the added labels, and pool 1 never does.
+    const starts = Array.from({ length: 200 }, (_, i) => NAMED_SEED + i * 7_919);
+    expect(starts.some((t) => ADDITIONAL_RUN_LABELS.includes(runLabelFor(t, undefined, false, [], 2)))).toBe(true);
+    expect(starts.some((t) => ADDITIONAL_RUN_LABELS.includes(runLabelFor(t, undefined, false, [], 1)))).toBe(false);
+  });
+
+  it("falls back to the first pool for a version this build does not know", () => {
+    expect(runLabelFor(NAMED_SEED, undefined, false, [], 99)).toEqual(runLabelFor(NAMED_SEED, undefined, false, [], 1));
+  });
+});
+
 describe("what the transcript says about the run", () => {
+
+  it("shows a run recorded under the first pool the label and tense it always had", () => {
+    const transcript = reduceAll([
+      sessionEvent("status", { status: "running", runLabelPool: 1 }, NAMED_SEED),
+      sessionEvent("status", { status: "idle" }, NAMED_SEED + 4_000),
+    ]);
+    render(<Transcript transcript={transcript} sessionStatus="idle" onDecide={() => {}} />);
+    expect(screen.getByText("Herded cats for 4s")).toBeTruthy();
+  });
+
+  it("shows a run recorded under the second pool its new label while working and its past tense when done", () => {
+    const start = sessionEvent("status", { status: "running", runLabelPool: 2 }, NAMED_SEED);
+    const label = runLabelFor(NAMED_SEED, undefined, false, [], 2);
+    const { rerender } = render(<Transcript transcript={reduceAll([start])} sessionStatus="running" onDecide={() => {}} />);
+    expect(screen.getByText(`${label.present}…`)).toBeTruthy();
+    rerender(<Transcript transcript={reduceAll([start, sessionEvent("status", { status: "idle" }, NAMED_SEED + 4_000)])} sessionStatus="idle" onDecide={() => {}} />);
+    expect(screen.getByText(`${label.past} for 4s`)).toBeTruthy();
+  });
 
   it.each([[false, "Herded cats for 4s"], [true, "Plotted for 4s"]] as const)(
     "keeps the exact settled label in a log without a pool version (eggs %s)",
