@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { sessionEvent } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { filesNamedBy, keepOwnMedia, NAMED_ROOT_DEPTH, otherTurnsReach, OWN_ROOT_DEPTH, sweepTurnMedia, turnSearchRoots } from "./turn-media";
+import { filesNamedBy, keepOwnMedia, NAMED_ROOT_DEPTH, otherTurnsReach, OWN_ROOT_DEPTH, sweepTurnMedia, toolEffect, turnSearchRoots } from "./turn-media";
 
 /** Counts the `realpath` calls the module makes. */
 const realpathCalls = vi.hoisted(() => ({ n: 0 }));
@@ -112,6 +112,32 @@ describe("keepOwnMedia", () => {
     // THE mutant: the peer scan run for every settle, though nothing was found.
     expect(await keepOwnMedia([], roots, new Set(), [], reach)).toEqual([]);
     expect(reach).not.toHaveBeenCalled();
+  });
+});
+
+describe("toolEffect", () => {
+  it("knows Realm's tools that save a file by the names Claude and Codex give them", () => {
+    // THE mutant: only the shell and edit tools counted, so a saved simulator screenshot loses its tie to an `ls`.
+    for (const name of ["mcp__realm__realm-simulator__simulator_screenshot", "realm.realm-simulator__simulator_screenshot"]) {
+      expect(toolEffect(name, undefined, { simulatorId: "s", save: true })).toBe("writes");
+      expect(toolEffect(name, undefined, { simulatorId: "s" })).toBe("looks");
+    }
+    for (const name of ["mcp__realm__realm-browser__browser_download", "realm.realm-memory__memory_write_file", "mcp__realm__realm-computer__computer_do", "image_generation"]) {
+      expect(toolEffect(name, undefined, {})).toBe("writes");
+    }
+  });
+
+  it("says a tool only looks when it is one Realm knows reads, and unknown otherwise", () => {
+    for (const name of ["mcp__realm__realm-browser__browser_screenshot", "realm.realm-computer__computer_snapshot", "mcp__realm__realm-agent__agent_wait", "Read", "WebSearch"]) {
+      expect(toolEffect(name, undefined, {})).toBe("looks");
+    }
+    // THE mutant: any tool that is not a shell or an edit taken as a reader, so its picture goes to whoever ran `ls`.
+    for (const name of ["mcp__charts__render_chart", "realm.realm-new__new_tool", "Task", "dynamicToolCall"]) {
+      expect(toolEffect(name, undefined, {})).toBe("unknown");
+    }
+    expect(toolEffect("Run the script", "execute", {})).toBe("writes");
+    expect(toolEffect("Read notes.md", "read", {})).toBe("looks");
+    expect(toolEffect("Do something", "other", {})).toBe("unknown");
   });
 });
 

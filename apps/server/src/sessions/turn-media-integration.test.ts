@@ -62,6 +62,8 @@ const script: { on: string; emit: Any[] }[] = [
   { on: "render-here", emit: [{ kind: "tool" as const, name: "Bash", input: { command: "node render.mjs" }, needsPermission: true, result: "ok" }] },
   { on: "ls-here", emit: [{ kind: "tool" as const, name: "Bash", input: { command: "ls && file chart-two.png" }, needsPermission: true, result: "chart-two.png" }] },
   { on: "file-here", emit: [{ kind: "tool" as const, name: "Bash", input: { command: "file chart-two.png" }, needsPermission: true, result: "PNG image data" }] },
+  { on: "shot-here", emit: [{ kind: "tool" as const, name: "mcp__realm__realm-simulator__simulator_screenshot", input: { simulatorId: "s", save: true }, needsPermission: true, result: "saved" }] },
+  { on: "chart-here", emit: [{ kind: "tool" as const, name: "mcp__charts__render_chart", input: { title: "Q3" }, needsPermission: true, result: "ok" }] },
   { on: "write", emit: [{ kind: "tool" as const, name: "Write", input: { file_path: join(shared, "sub/claimed.png"), content: "x" }, needsPermission: true, result: "ok" }] },
 ];
 
@@ -273,6 +275,39 @@ describe("the media a turn left on disk", () => {
         await waitFor(async () => (await eventsOf(c, maker.id)).some((e) => e.event.type === "files_made"));
         await new Promise((r) => setTimeout(r, 100));
         expect(await filesOf(c, maker.id)).toEqual(["chart-two.png"]);
+        expect(await filesOf(c, reader.id)).toEqual([]);
+        c.close();
+      });
+    }
+  }
+
+  // The maker saves the picture with one of Realm's own tools, or with one Realm does not know, and
+  // never names it; the reader only lists the folder. A known writer keeps its picture; an unknown
+  // one leaves it on no card, even when the reader's `ls` was running as it landed.
+  for (const { make, readerEarly, maker: makerFiles } of [
+    { make: "shot-here", readerEarly: false, maker: ["chart-two.png"] },
+    { make: "chart-here", readerEarly: true, maker: [] },
+  ]) {
+    for (const readerFirst of [true, false]) {
+      it(`does not give the reader a picture the maker saved with ${make === "shot-here" ? "a Realm screenshot" : "a tool Realm does not know"} (${readerFirst ? "reader" : "maker"} settles first)`, async () => {
+        const { c, sp } = await boot();
+        const { session: maker } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+        const { session: reader } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+        const making = await openTurn(c, maker.id, make);
+        const reading = readerEarly ? await openTurn(c, reader.id, "ls-here") : null;
+        writeFileSync(join(sp.folderPath, "chart-two.png"), "png");
+        const read = reading ?? await openTurn(c, reader.id, "ls-here");
+        const settle = async (id: string, request: Any) => {
+          await c.call("sessions.respondPermission", { id, requestId: request.event.payload.requestId, decision: "allow" });
+          await idle(c, id);
+        };
+        // THE mutants: only shell and edit tools counted as writers, so the screenshot is a tie no one
+        // wins; and an unknown tool taken as a reader, so the reader's `ls` takes the chart.
+        if (readerFirst) { await settle(reader.id, read); await settle(maker.id, making); }
+        else { await settle(maker.id, making); await settle(reader.id, read); }
+        if (makerFiles.length > 0) await waitFor(async () => (await eventsOf(c, maker.id)).some((e) => e.event.type === "files_made"));
+        await new Promise((r) => setTimeout(r, 300));
+        expect(await filesOf(c, maker.id)).toEqual(makerFiles);
         expect(await filesOf(c, reader.id)).toEqual([]);
         c.close();
       });

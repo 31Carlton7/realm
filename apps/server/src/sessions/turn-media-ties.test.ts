@@ -21,12 +21,12 @@ const SETTLE = START + 60_000;
 const MTIME = START + 30_000;
 const OUT = "work/app/out";
 
-type Call = { name: string; input: Record<string, unknown>; from: number; to: number | null; kind?: string; isError?: boolean };
+type Call = { name: string; input: Record<string, unknown>; from: number; to: number | null; kind?: string; isError?: boolean; id?: string };
 let ids = 0;
 function events(calls: Call[], named = `~/${OUT}/`): SessionEvent[] {
   const out: SessionEvent[] = [sessionEvent("assistant_text", { messageId: "m", text: `Shots go in ${named}` }, START)];
   for (const c of calls) {
-    const toolUseId = `t${++ids}`;
+    const toolUseId = c.id ?? `t${++ids}`;
     out.push(sessionEvent("tool_call", { toolUseId, name: c.name, input: c.input, parentToolUseId: null, ...(c.kind ? { kind: c.kind } : {}) }, c.from));
     if (c.to !== null) out.push(sessionEvent("tool_result", { toolUseId, content: "", isError: c.isError ?? false }, c.to));
   }
@@ -160,6 +160,27 @@ const RULES: Fixture[] = [
     owners: [] },
   { case: "a session's own folder no other turn reaches is still its own",
     turns: [{ who: "maker", cwd: OUT, calls: [] }, { who: "peer", calls: [bash("node x.mjs", MTIME - 1, MTIME + 1)], named: "~/work/elsewhere/" }], owners: ["maker"] },
+  { case: "a Realm simulator screenshot saved into the folder is a write",
+    turns: [{ who: "maker", calls: [{ name: "mcp__realm__realm-simulator__simulator_screenshot", input: { simulatorId: "s", save: true }, from: MTIME - 1_000, to: MTIME + 1_000 }] },
+      { who: "looker", calls: [] }], owners: ["maker"] },
+  { case: "so is the same tool called from Codex, and a browser download",
+    turns: [{ who: "maker", calls: [{ name: "realm.realm-simulator__simulator_screenshot", input: { simulatorId: "s", save: true }, from: MTIME - 1_000, to: MTIME },
+      { name: "mcp__realm__realm-browser__browser_download", input: { browserId: "b", ref: 4 }, from: MTIME, to: MTIME + 1_000 }] },
+      { who: "looker", calls: [] }], owners: ["maker"] },
+  { case: "a Realm screenshot the agent only looked at is not a write",
+    turns: [{ who: "looker", calls: [{ name: "mcp__realm__realm-browser__browser_screenshot", input: { browserId: "b" }, from: MTIME - 1_000, to: MTIME },
+      { name: "mcp__realm__realm-computer__computer_snapshot", input: { screenshot: true }, from: MTIME, to: MTIME + 1_000 }] },
+      { who: "maker", calls: [writer()] }], owners: ["maker"] },
+  { case: "a tool Realm does not know, running at the mtime, leaves the file on no card rather than the other turn's",
+    turns: [{ who: "maker", calls: [{ name: "mcp__charts__render_chart", input: { title: "Q3" }, from: MTIME - 1_000, to: MTIME + 1_000 }] },
+      { who: "looker", calls: [bash("sleep 10; ls ~/work/app/out", MTIME - 5_000, MTIME + 5_000)] }], owners: [] },
+  { case: "an ACP call of kind other is a tool Realm does not know",
+    turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [{ name: "Do something", input: {}, from: MTIME - 1, to: MTIME + 1, kind: "other" }] }],
+    owners: [] },
+  { case: "Codex's image tool is a write, from the call that started it",
+    turns: [{ who: "maker", calls: [{ name: "image_generation", input: {}, from: MTIME - 5_000, to: null, id: "gen" },
+      { name: "image_generation", input: { path: "/x/ig.png" }, from: MTIME + 1_000, to: MTIME + 1_000, id: "gen" }] },
+      { who: "looker", calls: [] }], owners: ["maker"] },
   { case: "closer folder from #1263 still wins over the tie-break",
     file: `${OUT}/shots/chart.png`,
     turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [], named: `~/${OUT}/shots/` }], owners: ["peer"] },
@@ -179,15 +200,17 @@ describe("a file two parallel turns tie on (#1274)", () => {
 });
 
 describe("writeSpans", () => {
-  it("keeps finished write-capable calls, and marks git checkouts", () => {
+  it("keeps finished calls that wrote or might have, marking git checkouts and the tools Realm does not know", () => {
     const calls = events([
       bash("node a.mjs", 1, 2), bash("git worktree add ../w", 3, 4), bash("sleep 9", 5, null),
       { name: "Read", input: {}, from: 6, to: 7 }, { name: "mcp__x__apply_patch", input: {}, from: 8, to: 9 },
+      { name: "mcp__charts__render_chart", input: {}, from: 10, to: 11 },
     ]);
-    const finished = [{ from: 1, to: 2, checkout: false }, { from: 3, to: 4, checkout: true }, { from: 8, to: 9, checkout: false }];
+    const finished = [{ from: 1, to: 2, checkout: false, unknown: false }, { from: 3, to: 4, checkout: true, unknown: false },
+      { from: 8, to: 9, checkout: false, unknown: false }, { from: 10, to: 11, checkout: false, unknown: true }];
     expect(writeSpans(calls, "own")).toEqual(finished);
     // A peer's call still running counts from its start.
-    expect(writeSpans(calls, "peer")).toEqual([...finished, { from: 5, to: Infinity, checkout: false }]);
+    expect(writeSpans(calls, "peer")).toEqual([...finished, { from: 5, to: Infinity, checkout: false, unknown: false }]);
   });
 
   it("reads git's own word for a checkout, not one inside another word", () => {
@@ -204,7 +227,7 @@ describe("writeSpans", () => {
 });
 
 describe("tieOwner", () => {
-  const at = (from: number, to: number) => ({ from, to, checkout: false });
+  const at = (from: number, to: number, unknown = false) => ({ from, to, checkout: false, unknown });
   it("gives the file to the one turn whose write covered its mtime, and leaves every other case a tie", () => {
     expect(tieOwner(5, [at(1, 9)], [[at(1, 4)]])).toBe("mine");
     expect(tieOwner(5, [], [[], [at(5, 5)]])).toBe("theirs");
@@ -212,5 +235,12 @@ describe("tieOwner", () => {
     expect(tieOwner(5, [], [[at(1, 9)], [at(1, 9)]])).toBe("tie");
     expect(tieOwner(5, [], [[]])).toBe("tie");
     expect(tieOwner(null, [at(1, 9)], [[]])).toBe("tie");
+  });
+
+  it("leaves it a tie when a tool Realm does not know was running at the mtime, in either turn", () => {
+    expect(tieOwner(5, [at(1, 9)], [[at(4, 6, true)]])).toBe("tie");
+    expect(tieOwner(5, [at(4, 6, true)], [[at(1, 9)]])).toBe("tie");
+    // One that had finished says nothing.
+    expect(tieOwner(5, [at(1, 9)], [[at(1, 4, true)]])).toBe("mine");
   });
 });
