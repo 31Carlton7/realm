@@ -174,6 +174,9 @@ const RULES: Fixture[] = [
   { case: "a tool Realm does not know, running at the mtime, leaves the file on no card rather than the other turn's",
     turns: [{ who: "maker", calls: [{ name: "mcp__charts__render_chart", input: { title: "Q3" }, from: MTIME - 1_000, to: MTIME + 1_000 }] },
       { who: "looker", calls: [bash("sleep 10; ls ~/work/app/out", MTIME - 5_000, MTIME + 5_000)] }], owners: [] },
+  { case: "nor on its own card, when it was the only call running",
+    turns: [{ who: "maker", calls: [{ name: "mcp__charts__render_chart", input: { title: "Q3" }, from: MTIME - 1_000, to: MTIME + 1_000 }] },
+      { who: "looker", calls: [] }], owners: [] },
   { case: "an ACP call of kind other is a tool Realm does not know",
     turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [{ name: "Do something", input: {}, from: MTIME - 1, to: MTIME + 1, kind: "other" }] }],
     owners: [] },
@@ -240,6 +243,9 @@ describe("tieOwner", () => {
   it("leaves it a tie when a tool Realm does not know was running at the mtime, in either turn", () => {
     expect(tieOwner(5, [at(1, 9)], [[at(4, 6, true)]])).toBe("tie");
     expect(tieOwner(5, [at(4, 6, true)], [[at(1, 9)]])).toBe("tie");
+    // THE mutant: an unknown tool taken as a write, so the turn running it alone takes the file.
+    expect(tieOwner(5, [at(1, 9, true)], [[]])).toBe("tie");
+    expect(tieOwner(5, [], [[at(1, 9, true)]])).toBe("tie");
     // One that had finished says nothing.
     expect(tieOwner(5, [at(1, 9)], [[at(1, 4, true)]])).toBe("mine");
   });
