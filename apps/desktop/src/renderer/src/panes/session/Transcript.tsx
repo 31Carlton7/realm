@@ -589,9 +589,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const permissions = sessionStatus === "waiting_permission" ? transcript.pendingPermissions : [];
   // A permission card leaves rather than cutting out, answered here or anywhere else. Terminal view
   // prints its requests as a terminal would, and a terminal draws no exit.
-  const { shown: requests, choose, unchoose } = useLeavingRequests(permissions, (p) => face === "chat" && isPermissionCard(p));
+  const leaves = (p: PendingPermission) => face === "chat" && isPermissionCard(p);
+  const { shown: requests, choose, unchoose } = useLeavingRequests(permissions, leaves);
   const answer = (p: PendingPermission, ...decision: [d: PermissionDecision, answers?: AskAnswers]) => {
-    if (face === "chat" && isPermissionCard(p)) choose(p.requestId);
+    if (leaves(p)) choose(p.requestId);
     const sent = onDecide(p.requestId, ...decision);
     if (sent instanceof Promise) sent.catch(() => unchoose(p.requestId));
   };

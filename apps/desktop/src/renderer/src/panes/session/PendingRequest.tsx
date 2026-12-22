@@ -1,3 +1,4 @@
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { AGENT_META, type AskAnswers, type Asker, type Session, type Teammate } from "@realm/contracts";
 import type { PermissionDecision } from "../../state/store";
 import { PermissionCard } from "./PermissionCard";
@@ -5,7 +6,6 @@ import { PlanDecision, isPlanDecision } from "./PlanCard";
 import { QuestionCard, askCardFor } from "./QuestionCard";
 import type { PendingPermission } from "./transcript-model";
 import { useOnScreenMark } from "../../state/requests-on-screen";
-import { useCallback, useLayoutEffect, useRef } from "react";
 
 /** Who a session's permission request comes from: the teammate whose session it is, else its agent. */
 export function sessionAsker(session: Pick<Session, "agentKind" | "teammateId">, teammates: readonly Teammate[] = []): Asker {
@@ -67,7 +67,7 @@ export function PendingRequest({ permission, asker, onDecide, autoFocus = false,
   // The wrapper is what the transcript column animates in (`.transcript-col > [data-enter]`) and out.
   return (
     <div ref={ref} className="pending-request" data-enter={enter || undefined}
-      data-kind={!card && !isPlanDecision(permission) ? "permission" : undefined}
+      data-kind={isPermissionCard(permission) ? "permission" : undefined}
       data-leaving={leaving ? "" : undefined} data-chosen={leaving && chosen ? "" : undefined} inert={leaving} aria-hidden={leaving || undefined}>
       {drawn}
     </div>
