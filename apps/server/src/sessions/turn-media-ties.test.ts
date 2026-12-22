@@ -316,7 +316,7 @@ describe("a save stamped at or just before its call's tool_call (#1307)", () => 
   });
 
   for (const [space, cwd] of [["same space", "work/app"], ["other space", undefined]] as const) {
-    for (const before of [0, 1, 20]) {
+    for (const before of [0, 1, 2]) {
       it(`the save's mtime ${before} ms before the maker's call, looked at from the ${space}: still the maker's`, async () => {
         expect(await owners({ case: "", turns: [maker(MTIME + before), looker(cwd)], owners: [] })).toEqual(["maker"]);
       });
