@@ -197,14 +197,15 @@ async function setMode(api, mode) {
 }
 
 /** In the page: the luminance across a picture square's left edge, from a capture of it. */
-const EDGE = (data, pad, scale) => `(async () => {
+const EDGE = (data, pad, cssWidth) => `(async () => {
   const img = new Image(); img.src = "data:image/png;base64,${data}"; await img.decode();
+  const scale = img.width / ${cssWidth};
   const c = new OffscreenCanvas(img.width, img.height); const g = c.getContext("2d"); g.drawImage(img, 0, 0);
   const y = Math.round(img.height / 2);
   const L = (x) => { const [r, gg, b] = g.getImageData(Math.round(x), y, 1, 1).data; const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(gg) + 0.0722 * f(b); };
-  const card = L((${pad} - 4) * ${scale});
-  let edge = 1, at = 0; for (let x = (${pad} - 1) * ${scale}; x <= (${pad} + 2) * ${scale}; x++) { const l = L(x); if (l < edge) { edge = l; at = x; } }
-  const page = L((${pad} + 4) * ${scale});
+  const card = L((${pad} - 4) * scale);
+  let edge = 1; for (let x = (${pad} - 1) * scale; x <= (${pad} + 2) * scale; x++) edge = Math.min(edge, L(x));
+  const page = L((${pad} + 4) * scale);
   const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   return { card: +card.toFixed(4), edge: +edge.toFixed(4), page: +page.toFixed(4), edgeVsCard: +ratio(edge, card).toFixed(3), pageVsCard: +ratio(page, card).toFixed(3) };
 })()`;
@@ -216,8 +217,9 @@ async function pdfSquare(api, scope, surface) {
     const b = await boxOf(sel);
     if (!b) { row(`${mode}: ${surface}: the PDF square`, false, "no square"); continue; }
     const pad = 12;
-    const data = await shot(`${TAG}-${mode}-${theme}-${surface}-pdf.png`, around(b, pad), 4);
-    const edge = await ev(EDGE(data, pad, 4));
+    const clip = around(b, pad);
+    const data = await shot(`${TAG}-${mode}-${theme}-${surface}-pdf.png`, clip, 4);
+    const edge = await ev(EDGE(data, pad, clip.width));
     const pictured = await ev(`!!document.querySelector(${js(`${sel} img.attach-thumb`)})`);
     row(`${mode}: ${surface}: the PDF square's edge against the card`, mode !== "light" || edge.edgeVsCard >= 1.1, { pictured, ...edge });
     await shot(`${TAG}-${mode}-${theme}-${surface}.png`, around(await boxOf(`${scope} .composer`) ?? b, 20));
@@ -284,7 +286,7 @@ try {
   /* 3. A file attached again while its square leaves: one square, and the draft holds it once. */
   await attach(empty, [SHOTS[0], SHOTS[1]]);
   await sleep(2500);
-  await ev(`(() => { document.querySelector(${js(`.session-pane .attach-tile[data-path=${js(SHOTS[0])}] .attach-remove`)}).click(); return true; })()`);
+  await ev(`(() => { [...document.querySelectorAll('.session-pane .composer')].find((e) => e.checkVisibility()).querySelector(${js(`.attach-tile[data-path=${js(SHOTS[0])}] .attach-remove`)}).click(); return true; })()`);
   await sleep(30);
   await attach(empty, [SHOTS[0]]);
   const count = () => ev(`({ squares: document.querySelectorAll(${js(`.session-pane .attach-tile[data-path=${js(SHOTS[0])}]`)}).length,
@@ -302,11 +304,11 @@ try {
     await attach(empty, [PNG]);
     await sleep(2500);
     const samples = await ev(`new Promise((done) => {
-      const card = document.querySelector('.session-pane .composer'); const out = []; const t0 = performance.now();
-      const tick = () => { const r = card.getBoundingClientRect(); const files = document.querySelector('.session-pane .composer-files');
+      const card = [...document.querySelectorAll('.session-pane .composer')].find((e) => e.checkVisibility()); const out = []; const t0 = performance.now();
+      const tick = () => { const r = card.getBoundingClientRect(); const files = card.querySelector('.composer-files');
         out.push({ t: Math.round(performance.now() - t0), card: +r.height.toFixed(2), row: files ? +files.getBoundingClientRect().height.toFixed(2) : null });
         if (performance.now() - t0 < 600) requestAnimationFrame(tick); else done(out); };
-      requestAnimationFrame(() => { document.querySelector('.session-pane .attach-remove').click(); requestAnimationFrame(tick); });
+      requestAnimationFrame(() => { card.querySelector('.attach-remove').click(); requestAnimationFrame(tick); });
     })`);
     const steps = samples.slice(1).map((s, i) => +(samples[i].card - s.card).toFixed(2));
     const total = samples[0].card - samples.at(-1).card;
@@ -325,10 +327,11 @@ try {
     await attach(empty, [PNG]);
     await sleep(2500);
     const card = await boxOf(".session-pane .composer");
-    await ev(`new Promise((done) => { document.querySelector('.session-pane .attach-remove').click();
+    await ev(`new Promise((done) => { [...document.querySelectorAll('.session-pane .composer')].find((e) => e.checkVisibility()).querySelector('.attach-remove').click();
       setTimeout(() => { for (const a of document.getAnimations()) a.pause(); done(true); }, 50); })`);
     await sleep(100);
-    const held = await ev(`(() => { const f = document.querySelector('.session-pane .composer-files'); const t = document.querySelector('.session-pane [data-leaving] .attach-tile');
+    const held = await ev(`(() => { const c = [...document.querySelectorAll('.session-pane .composer')].find((e) => e.checkVisibility());
+      const f = c?.querySelector('.composer-files'); const t = c?.querySelector('[data-leaving] .attach-tile');
       return { row: f ? f.getBoundingClientRect().height : null, square: t ? getComputedStyle(t).opacity : null }; })()`);
     row(`${mode}: a frame held mid-exit`, true, held);
     await shot(`${TAG}-${mode}-${theme}-last-square-exit.png`, around(card, 24));
