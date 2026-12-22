@@ -21,9 +21,12 @@
  *      match opens unlit, so Enter sends. A skill row looks the same there as in the bare menu.
  *   5. Enter on a skill that is off puts `@<id> ` in the draft and turns it on for the space; once a
  *      message naming it is sent, a bare `/` leads with it.
- *   6. A command typed in full still takes Enter.
+ *   6. A `/` at the start of any word: two skills picked in a row and a third mid-sentence, then
+ *      sent, and every one of them reaches the agent (the scripted agent's echo names the skills it
+ *      was handed). Mid-sentence the list offers only skills. `apple/banana` opens nothing.
+ *   7. A command typed in full still takes Enter.
  *
- * Pictures in dark and light (bare, All skills, Model picker, typed) and the run's JSON go to LIVE_OUT
+ * Pictures in dark and light (bare, All skills, Model picker, typed, mid-sentence) and the run's JSON go to LIVE_OUT
  * (default: the system temp dir).
  */
 import fs from "node:fs";
@@ -280,7 +283,50 @@ try {
   const after = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "the menu after a send");
   check("a bare / now leads with the skill just sent", after.rows[0]?.dom === "slash-skill-claude.harbor-plans", after.rows.slice(0, 3));
 
-  // ── 6. A command typed in full ────────────────────────────────────────────────────────────
+  // ── 6. A / at the start of any word: several skills, mid-sentence ─────────────────────────
+  const draftNow = () => page.eval(`__live.input().value`);
+  await type("/kite");
+  await until(async () => (await list())?.active === "slash-skill-kite-diagrams", 10_000, "kite-diagrams lit");
+  await key("Enter", "Enter", 13);
+  check("the first skill goes in with a space after it", (await draftNow()) === "@kite-diagrams ", await draftNow());
+  await type("@kite-diagrams /ledg");
+  const second = await until(async () => { const l = await list(); return l?.active === "slash-skill-ledger-tidy" ? l : null; }, 10_000, "a second / right after the first");
+  check("a / right after a picked skill opens the list again", second.label === "Skills", second.label);
+  await key("Enter", "Enter", 13);
+  check("two skills in a row", (await draftNow()) === "@kite-diagrams @ledger-tidy ", await draftNow());
+  await type("@kite-diagrams @ledger-tidy make the launch plan, then /");
+  const mid = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "a mid-sentence /");
+  log("mid-sentence", mid);
+  check("mid-sentence the list offers only skills and All skills", mid.label === "Skills"
+    && mid.rows.every((r) => r.dom.startsWith("slash-skill-") || r.dom === "slash-view-skills") && mid.commands.length === 0, mid.rows.map((r) => r.dom));
+  await both("mid-sentence");
+  await type("@kite-diagrams @ledger-tidy make the launch plan, then /orbit");
+  const orbit = await until(async () => { const l = await list(); return l?.skills[0]?.id.includes("orbit-checklist") ? l : null; }, 10_000, "/orbit");
+  await key("Enter", "Enter", 13);
+  const orbitId = orbit.skills[0].id;
+  check("a mid-sentence pick replaces only its own token", (await draftNow()) === `@kite-diagrams @ledger-tidy make the launch plan, then @${orbitId} `, await draftNow());
+  const message = `@kite-diagrams @ledger-tidy make the launch plan, then @${orbitId} it`;
+  await type(message);
+  await key("Enter", "Enter", 13);
+  await until(async () => (await draftNow()) === "", 5_000, "the three-skill message sent");
+  const echo = await until(async () => {
+    const evs = await api.call("sessions.events", { id: made.session.id });
+    const text = JSON.stringify(evs);
+    // The scripted agent answers `echo: <what it was sent>`, then `(skills: …)` for what it was handed.
+    const said = text.indexOf("echo: kite-diagrams ledger-tidy make the launch plan");
+    const at = said >= 0 ? text.indexOf("(skills: ", said) : -1;
+    return at >= 0 ? text.slice(at, text.indexOf(")", at) + 1) : null;
+  }, 20_000, "the agent's echo").catch(() => null);
+  log("skills-reached", { message, echo });
+  check("every skill picked reaches the agent, in the order written", echo === `(skills: kite-diagrams, ledger-tidy, ${orbitId})`, echo);
+  for (const text of ["apple/banana", "see https://x.test/a", "open /Users/me"]) {
+    await type(text);
+    await sleep(300);
+    check(`no list inside a word: ${text}`, (await list()) === null);
+  }
+  await type("");
+
+  // ── 7. A command typed in full ────────────────────────────────────────────────────────────
   await type("/plan");
   await until(async () => (await list())?.active === "slash-plan", 5_000, "/plan lit");
   await key("Enter", "Enter", 13);
