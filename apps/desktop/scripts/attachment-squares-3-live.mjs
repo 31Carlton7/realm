@@ -332,7 +332,7 @@ try {
     await sleep(2500);
     const card = await boxOf(".session-pane .composer");
     await ev(`new Promise((done) => { [...document.querySelectorAll('.session-pane .composer')].find((e) => e.checkVisibility()).querySelector('.attach-remove').click();
-      setTimeout(() => { for (const a of document.getAnimations()) a.pause(); done(true); }, 50); })`);
+      requestAnimationFrame(() => requestAnimationFrame(() => { for (const a of document.getAnimations()) a.pause(); done(true); })); })`);
     await sleep(100);
     const held = await ev(`(() => { const c = [...document.querySelectorAll('.session-pane .composer')].find((e) => e.checkVisibility());
       const f = c?.querySelector('.composer-files'); const t = c?.querySelector('[data-leaving] .attach-tile');
