@@ -12,6 +12,9 @@
    something to READ first, and three glyphs at full strength beside its title compete with it. */
 .plan-actions { margin-left: auto; display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .plan-card:hover .plan-actions, .plan-actions:focus-within { opacity: 1; transition-duration: var(--dur-instant); }
+/* Its glyph and words on one line at the icon buttons' height, as every quiet button with a glyph is. */
+.plan-implement-with { --btn-h: var(--h-sm); display: inline-flex; align-items: center; gap: var(--sp-1-5); white-space: nowrap; }
+.plan-implement-with > svg { flex: none; }
 /* The card is a preview. A plan runs long, and an unbounded one pushes the turn either side of it
    off the screen; the cap is generous enough that a short plan is never clipped at all. Where it
    does cut, the text dissolves (the scroller's mask, `[data-dissolve~="end"]`, which the card stamps
@@ -25,6 +28,12 @@
    its outer margins collapsed so the card's padding is the whole frame. */
 .plan-body > :first-child { margin-top: 0; }
 .plan-body > :last-child { margin-bottom: 0; }
+/* A step's number hangs left of its text, and the preview clips there (its overflow and the
+   dissolve's mask), so the list's 20px holds "9." but cut "10." to ".0.". Each digit past the first
+   widens the hang by one digit, so the text moves only for a list that runs to 10 or 100, and the
+   numbers' right edges stay in one column. */
+.plan-body ol > li { margin-left: calc((clamp(0, sibling-count() - 9, 1) + clamp(0, sibling-count() - 99, 1)) * 1ch); }
+.plan-body ol > li::marker { font-variant-numeric: tabular-nums; }
 
 /* The answer to a plan, not a permission on one: two named outcomes, no "always". Sits directly
    under the plan block it answers, so it carries no copy of the plan. */
