@@ -161,6 +161,12 @@ describe("opaque surfaces, for now (12-05)", () => {
     expect(tokenIsOpaque("--canvas").why).toEqual([]);
   });
 
+  it("the squircle palette is painted on the canvas, not a tint", () => {
+    // THE MUTANT: `--sq-fill` back on `--fill-1`, 5 % of the ink, which the transcript reads through.
+    const fills = rulesFor(".palette").filter((r) => r.selectors.includes(":root[data-squircle] .palette")).flatMap((r) => declared(r.body, "--sq-fill"));
+    expect(fills).toEqual(["var(--canvas)"]);
+  });
+
   it("the tooltip and toasts stand on opaque grounds", () => {
     expectSolid(".tooltip", true);
     expectSolid(".toast", true);

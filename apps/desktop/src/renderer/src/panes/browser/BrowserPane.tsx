@@ -20,7 +20,7 @@ import { useDesignRuns } from "./design/use-design-runs";
 import { rpc } from "../../rpc/client";
 import { formatDuration } from "../session/tool-group";
 import { sessionForPick } from "./pick-target";
-import { SETTLE_MS, isRealmItemDrag, shouldShowView } from "./view-sync";
+import { isRealmItemDrag, shouldShowView } from "./view-sync";
 import { useDevTools } from "./devtools-dock";
 import { holdLinkSkin } from "./link-skin";
 import { DevToolsSplit } from "./DevToolsSplit";
@@ -452,8 +452,6 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   );
   /** The live bounds-sync, published by the effect below so a visibility change can poke it. */
   const syncRef = useRef<(() => void) | null>(null);
-  /** The same effect's settle, for a tab coming back on screen: its slot replays the enter tween. */
-  const resettleRef = useRef<(() => void) | null>(null);
 
   const url = state?.url ?? initialUrl ?? "";
   const hasUrl = url !== "";
@@ -543,7 +541,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     const el = hostRef.current!;
     let disposed = false;
     let created = false;
-    const flags = { dragging: false, settled: false, hasUrl: false, ready: false, failed: false };
+    const flags = { dragging: false, hasUrl: false, ready: false, failed: false };
 
     /* The side panel this pane is in, if it is: sliding away or back, the column's width runs a
        transition while the pane holds its own width, so the pane moves without resizing and no
@@ -565,24 +563,22 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         const dtBounds = yieldViewTo({ x: dt.x, y: dt.y, width: dt.width, height: dt.height }, reserveRef.current);
         devtoolsRef.current!.toggleAttribute("data-yielded", dtBounds.height < dt.height);
         host.setDevToolsBounds(browserId, dtBounds, window.devicePixelRatio,
-          visibleRef.current && !hidden && !flags.dragging && flags.settled);
+          visibleRef.current && !hidden && !flags.dragging);
       }
       const bounds = yieldViewTo({ x: r.x, y: r.y, width: r.width, height: r.height }, reserveRef.current);
       // The strip given up shows the pane's ground rather than the placeholder's page white (styles.css).
       el.toggleAttribute("data-yielded", bounds.height < r.height);
       host.setBounds(browserId, bounds, window.devicePixelRatio,
         shouldShowView({ paneVisible: visibleRef.current, pageOverlay: hidden,
-          dragging: flags.dragging, settled: flags.settled, hasUrl: flags.hasUrl, ready: flags.ready, failed: flags.failed }),
+          dragging: flags.dragging, hasUrl: flags.hasUrl, ready: flags.ready, failed: flags.failed }),
         // The pane itself, whatever covers it for the moment: what main's idle discard counts from.
         visibleRef.current && !otherSpaceRef.current);
-      // W2's no-overlay registration: the rect the native view paints (or will paint — transient
-      // hides like drags and the mount settle KEEP the rect registered, because the view returns to
-      // exactly this rect and a surface placed "over" it during the blink would be covered the
-      // moment it comes back). Cleared when the pane has no page or is in a hidden leaf.
-      /* The rect the view paints, for the no-overlay machinery. A drag or the mount settle KEEP the
-         rect (the view returns to it), but a page overlay does NOT: nothing is floating over the
-         host while a full-host page is up, and leaving a rect registered would have sheets opened
-         from that page dodging a view that is hidden. */
+      /* W2's no-overlay registration: the rect the native view paints (or will paint). A drag KEEPS
+         the rect, because the view returns to exactly this rect and a surface placed "over" it
+         during the blink would be covered the moment it comes back. A page overlay does NOT:
+         nothing is floating over the host while a full-host page is up, and leaving a rect
+         registered would have sheets opened from that page dodging a view that is hidden. Cleared
+         when the pane has no page or is in a hidden leaf. */
       // With DevTools docked the native area is both views, and the gutter between them.
       const painted = dt
         ? { x: Math.min(r.x, dt.x), y: Math.min(r.y, dt.y), width: Math.max(r.right, dt.right) - Math.min(r.x, dt.x), height: Math.max(r.bottom, dt.bottom) - Math.min(r.y, dt.y) }
@@ -625,21 +621,6 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     };
     column?.addEventListener("transitionrun", onColumnRun);
 
-    // The pane-slot enter animation (rl-settle) is moving the placeholder for the first ~150ms;
-    // the view appears once the layout has actually settled, not mid-tween.
-    let settleTimer = setTimeout(() => { flags.settled = true; schedule(); }, SETTLE_MS);
-    /* …and again whenever the tab comes back on screen, since its slot replays the tween from 4px
-       low. A transform moves the box without resizing it, so no observer would ever say it had
-       landed: synced mid-tween, the view stayed 4px under its pane (measured, splits-live.mjs). */
-    resettleRef.current = () => {
-      clearTimeout(settleTimer);
-      flags.settled = false;
-      sync();
-      settleTimer = setTimeout(() => { flags.settled = true; schedule(); }, SETTLE_MS);
-    };
-    const slot = el.closest(".pane-slot");
-    slot?.addEventListener("animationend", schedule);
-
     cancelViewRelease(browserId); // a remount adopts the still-live view
     void (async () => {
       try {
@@ -672,10 +653,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       column?.removeEventListener("transitionrun", onColumnRun);
       cancelAnimationFrame(follow);
       syncRef.current = null;
-      resettleRef.current = null;
-      slot?.removeEventListener("animationend", schedule);
       cancelAnimationFrame(raf);
-      clearTimeout(settleTimer);
       window.removeEventListener("dragstart", onDragStart);
       window.removeEventListener("dragend", onDragEnd);
       window.removeEventListener("drop", onDragEnd);
@@ -705,9 +683,10 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
    * Settings over a browser left the native view painting over the page, and a pane moved into a
    * hidden leaf would have done the same. The toasts' reserve rides the same line for the same reason:
    * it changes the bounds without changing the pane. Shown again — a tab chosen, the side panel
-   * brought back — the pane settles before its view does, as it does when it mounts.
+   * brought back — the view comes back on the next frame, at a rect that is already final: its slot
+   * has no entrance to wait out (motion.css), since a native view cannot follow a CSS transform.
    */
-  useEffect(() => { syncRef.current?.(); }, [pageOverlay, otherSpace, toastReserve]);
+  useEffect(() => { syncRef.current?.(); }, [visible, pageOverlay, otherSpace, toastReserve]);
   // Not on `showsPage`: the still is the page as it stood when the modal opened.
   useEffect(() => {
     if (!modalOpen) {
@@ -738,7 +717,6 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [devtools.open, devtools.layout.side]);
-  useEffect(() => { if (visible) resettleRef.current?.(); else syncRef.current?.(); }, [visible]);
 
   // An empty pane's natural target is the address bar (like a fresh browser tab).
   useEffect(() => {

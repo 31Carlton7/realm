@@ -52,7 +52,7 @@ export type CloudHostEndpoint = z.infer<typeof CloudHostEndpointSchema>;
 /** The regions Blaxel offers self-service sandboxes in (docs.blaxel.ai/Infrastructure/Regions). */
 export const BLAXEL_REGIONS = ["us-pdx-1", "us-was-1", "eu-lon-1", "eu-fra-1"] as const;
 
-/** Sandbox memory sizes in MB that Realm offers. Blaxel gives a sandbox one CPU for every 2 GB. */
+/** Sandbox memory sizes in MB that Realm offers. Blaxel's docs give 8 GB 4 CPUs and 16 GB 6 CPUs, and no count for the other sizes. */
 export const BLAXEL_MEMORY_MB = [2048, 4096, 8192, 16384, 32768] as const;
 
 /** Blaxel's public sandbox images (docs.blaxel.ai/Sandboxes/Templates). Any other image the workspace

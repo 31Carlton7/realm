@@ -75,6 +75,12 @@ export type StartOptions = {
   autoCompactWindow?: number;
   /** What to tell the agent straight after it compacts its conversation, if anything. Claude only. */
   afterCompaction?: () => string | undefined;
+  /**
+   * Whether a plan the agent finishes now goes back to whoever is waiting on this session instead of
+   * to the person: true while a delegation waits on its report. Asked at each plan, because that can
+   * change mid-session. Claude only, the one engine whose plan waits on an approval.
+   */
+  handsBackPlan?: () => boolean;
   /** Since Plan 9 W3, `apps/server` always sends exactly ONE entry: the gateway's own `http` endpoint —
    *  enablement or not, `fake` included (its adapter simply never reads it). Only tests pass `[]`. */
   mcpServers: McpServerConfig[];
