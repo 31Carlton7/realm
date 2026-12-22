@@ -36,17 +36,18 @@ const bash = (command: string, from: number, to: number | null): Call => ({ name
 /** A call that writes the file: running from 2 s before MTIME to 2 s after. */
 const writer = (command = "node shoot.mjs --out ~/work/app/out") => bash(command, MTIME - 2_000, MTIME + 2_000);
 
-type Turn = { who: string; calls: Call[]; named?: string };
-type Fixture = { case: string; file?: string; turns: Turn[]; owners: string[] };
+/** `cwd` is under the home, as `OUT` is; by default each turn has a folder of its own. */
+type Turn = { who: string; calls: Call[]; named?: string; cwd?: string };
+type Fixture = { case: string; file?: string; mtime?: number; turns: Turn[]; owners: string[] };
 
-async function owners({ file = `${OUT}/chart.png`, turns }: Fixture): Promise<string[]> {
+async function owners({ file = `${OUT}/chart.png`, mtime = MTIME, turns }: Fixture): Promise<string[]> {
   const home = realpathSync(tempDir("realm-ties-"));
   const path = join(home, file);
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, "x");
-  utimesSync(path, MTIME / 1000, MTIME / 1000);
+  utimesSync(path, mtime / 1000, mtime / 1000);
   const all = turns.map((t) => {
-    const cwd = join(home, "sessions", t.who);
+    const cwd = join(home, t.cwd ?? join("sessions", t.who));
     mkdirSync(cwd, { recursive: true });
     return { who: t.who, cwd, spaceFolder: null, events: events(t.calls, t.named) };
   });
@@ -56,7 +57,7 @@ async function owners({ file = `${OUT}/chart.png`, turns }: Fixture): Promise<st
     const { files } = await sweepTurnMedia(roots, { from: START, to: SETTLE, max: 50 });
     const named = await filesNamedBy(turn.events, { cwd: turn.cwd, home });
     const alongside = all.filter((o) => o !== turn);
-    const kept = await keepOwnMedia(files, roots, named, writeSpans(turn.events), () => otherTurnsReach(alongside, home));
+    const kept = await keepOwnMedia(files, roots, named, writeSpans(turn.events, "own"), () => otherTurnsReach(alongside, home));
     if (kept.some((f) => f.path === path)) keepers.push(turn.who);
   }
   return keepers;
@@ -90,8 +91,8 @@ const SAMPLE_TIES: Fixture[] = [
     owners: [] },
   { case: "listed turn's proof script wrote it",
     turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [] }], owners: ["listed"] },
-  { case: "listed turn's rig capture wrote it; the peer's Bash was still running when it settled",
-    turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [bash("tail -f log", MTIME - 5_000, null)] }], owners: ["listed"] },
+  { case: "listed turn's rig capture wrote it, but the peer's Bash was still open: it could have been the writer, so a tie",
+    turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [bash("tail -f log", MTIME - 5_000, null)] }], owners: [] },
   { case: "listed turn's git worktree add (with -C) put it there",
     turns: [{ who: "listed", calls: [writer("git -C ~/work/repo worktree add ~/work/app")] }, { who: "peer", calls: [] }], owners: [] },
   { case: "the user's own screenshot: no turn's call was running",
@@ -140,6 +141,25 @@ const RULES: Fixture[] = [
   { case: "an ACP call of kind execute counts, under any name",
     turns: [{ who: "listed", calls: [{ name: "Run the shoot script", input: {}, from: MTIME - 1, to: MTIME + 1, kind: "execute" }] }, { who: "peer", calls: [] }],
     owners: ["listed"] },
+  { case: "a file written in the millisecond its writer's result came in is inside that call",
+    mtime: MTIME + 0.29, turns: [{ who: "listed", calls: [bash("node shoot.mjs", MTIME - 5_000, MTIME)] }, { who: "peer", calls: [] }], owners: ["listed"] },
+  { case: "a looker's unrelated command does not beat a writer whose call is still open",
+    turns: [{ who: "looker", calls: [bash("pnpm vitest run", MTIME - 5_000, MTIME + 5_000)] },
+      { who: "maker", calls: [bash("node shoot.mjs --out ~/work/app/out", MTIME - 10_000, null)] }], owners: [] },
+  { case: "a turn that named the file itself is closer than one that named its folder, whatever tool it wrote with",
+    turns: [{ who: "maker", calls: [{ name: "mcp__realm__realm-simulator__simulator_screenshot", input: { path: `~/${OUT}/chart.png` }, from: MTIME - 1_000, to: MTIME + 1_000 }] },
+      { who: "looker", calls: [bash("sleep 10; ls ~/work/app/out", MTIME - 5_000, MTIME + 5_000)] }], owners: ["maker"] },
+  { case: "two turns naming the file itself go to the one writing it",
+    turns: [{ who: "maker", calls: [writer("screencapture -x ~/work/app/out/chart.png")] },
+      { who: "looker", calls: [bash("file ~/work/app/out/chart.png", MTIME + 1_000, MTIME + 2_000)] }], owners: ["maker"] },
+  { case: "two sessions working in one space folder: the one that only listed it, after the write, never takes it (#1277)",
+    turns: [{ who: "maker", cwd: OUT, calls: [writer("node shoot.mjs")] }, { who: "reader", cwd: OUT, calls: [bash("ls && file chart.png", MTIME + 1_000, MTIME + 2_000)] }],
+    owners: ["maker"] },
+  { case: "two sessions in one space folder, the writer's call still open: the reader still does not take it (#1277)",
+    turns: [{ who: "maker", cwd: OUT, calls: [bash("node shoot.mjs", MTIME - 2_000, null)] }, { who: "reader", cwd: OUT, calls: [bash("ls", MTIME + 1_000, MTIME + 2_000)] }],
+    owners: [] },
+  { case: "a session's own folder no other turn reaches is still its own",
+    turns: [{ who: "maker", cwd: OUT, calls: [] }, { who: "peer", calls: [bash("node x.mjs", MTIME - 1, MTIME + 1)], named: "~/work/elsewhere/" }], owners: ["maker"] },
   { case: "closer folder from #1263 still wins over the tie-break",
     file: `${OUT}/shots/chart.png`,
     turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [], named: `~/${OUT}/shots/` }], owners: ["peer"] },
@@ -160,19 +180,26 @@ describe("a file two parallel turns tie on (#1274)", () => {
 
 describe("writeSpans", () => {
   it("keeps finished write-capable calls, and marks git checkouts", () => {
-    const spans = writeSpans(events([
+    const calls = events([
       bash("node a.mjs", 1, 2), bash("git worktree add ../w", 3, 4), bash("sleep 9", 5, null),
       { name: "Read", input: {}, from: 6, to: 7 }, { name: "mcp__x__apply_patch", input: {}, from: 8, to: 9 },
-    ]));
-    expect(spans).toEqual([{ from: 1, to: 2, checkout: false }, { from: 3, to: 4, checkout: true }, { from: 8, to: 9, checkout: false }]);
+    ]);
+    const finished = [{ from: 1, to: 2, checkout: false }, { from: 3, to: 4, checkout: true }, { from: 8, to: 9, checkout: false }];
+    expect(writeSpans(calls, "own")).toEqual(finished);
+    // A peer's call still running counts from its start.
+    expect(writeSpans(calls, "peer")).toEqual([...finished, { from: 5, to: Infinity, checkout: false }]);
   });
 
   it("reads git's own word for a checkout, not one inside another word", () => {
-    const checkouts = (command: string) => writeSpans(events([bash(command, 1, 2)]))[0]!.checkout;
-    expect(["git checkout x", "git -C ../r switch main", "git restore a.png", "git clone u", "gh pr checkout 12", "git stash pop"].map(checkouts))
-      .toEqual([true, true, true, true, true, true]);
-    expect(["git status", "git log --oneline", "node checkout.mjs", "git add -p", "echo digit switch"].map(checkouts))
-      .toEqual([false, false, false, false, false]);
+    const checkouts = (command: string) => writeSpans(events([bash(command, 1, 2)]), "own")[0]!.checkout;
+    const yes = ["git checkout x", "cd r && git -C ../r switch main", "git restore a.png", "git clone u", "gh pr checkout 12", "git stash",
+      "git stash pop", "git -c core.x=1 checkout y", "git --no-pager switch z", 'git -C "/a b" checkout y', "git reset --hard", "git pull; ls"];
+    expect(yes.filter((c) => !checkouts(c))).toEqual([]);
+    const no = ["git status", "git log --oneline", "node checkout.mjs", "git add -p", "echo digit switch", "git merge-base a b",
+      "git checkout-index -a", "git stash list", "git restore --staged a.png", "echo git pull", "git reset HEAD~1"];
+    expect(no.filter(checkouts)).toEqual([]);
+    // Only a command is read: a Write whose content mentions git is not a checkout.
+    expect(writeSpans(events([{ name: "Write", input: { file_path: "/x/a.md", content: "run git pull" }, from: 1, to: 2 }]), "own")[0]!.checkout).toBe(false);
   });
 });
 

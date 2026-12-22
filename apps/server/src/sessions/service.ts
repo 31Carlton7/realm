@@ -2653,10 +2653,9 @@ export class SessionService {
    *
    * What the turn already indexed itself (a Write, an attachment) is not repeated, and a file another
    * session has indexed since this turn began is that session's: two sessions working in one folder
-   * must not both claim the same render. Nor is one, found only through a folder the turn named, that
-   * another session's turn running alongside could have written, unless this turn's own write was the
-   * one running when it was written (`keepOwnMedia`): that turn may not have settled, so nothing of it
-   * is indexed yet. A nicety like `recordTurnChanges`, and fails the same way.
+   * must not both claim the same render. Nor is one that another session's turn running alongside
+   * reaches too, its own folder included, unless this turn's own write was the one running when it was
+   * written (`keepOwnMedia`): that turn may not have settled, so nothing of it is indexed yet. A nicety like `recordTurnChanges`, and fails the same way.
    */
   private async recordTurnMedia(s: Session, events: SessionEvent[], own: ReadonlySet<string>, startedAt: number, settledAt: number): Promise<MadeFile[]> {
     const id = s.id;
@@ -2670,7 +2669,7 @@ export class SessionService {
       const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND session_id <> ?")
         .all(startedAt - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => canonicalRealPath(r.path))));
       const named = await filesNamedBy(events, { cwd: s.cwd, home });
-      const kept = await keepOwnMedia(found.files, roots, named, writeSpans(events), () => otherTurnsReach(this.turnsAlongside(id, startedAt), home));
+      const kept = await keepOwnMedia(found.files, roots, named, writeSpans(events, "own"), () => otherTurnsReach(this.turnsAlongside(id, startedAt), home));
       const media = kept.filter((file) => !elsewhere.has(file.path));
       const mine = new Set(await Promise.all([...own].map(canonicalRealPath)));
       const files = media.filter((f) => !mine.has(f.path));
@@ -2793,7 +2792,7 @@ export class SessionService {
           return o ? [{ cwd: o.cwd, spaceFolder: this.d.spaces.get(o.spaceId)?.folderPath ?? null, events: t.events.map((e) => e.event) }] : [];
         });
         const named = await filesNamedBy(events, { cwd: s.cwd, home });
-        const kept = await keepOwnMedia(found.files, roots, named, writeSpans(events), () => otherTurnsReach(alongside(), home));
+        const kept = await keepOwnMedia(found.files, roots, named, writeSpans(events, "own"), () => otherTurnsReach(alongside(), home));
         const own = new Set(await Promise.all(turn.events.flatMap((e) =>
           artifactsFromEvent({ sessionId: s.id, spaceId: s.spaceId, seq: e.seq, ts: e.event.ts, type: e.event.type, payload: e.event.payload }).map((a) => canonicalRealPath(a.path)))));
         const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND ts <= ? AND session_id <> ?")
