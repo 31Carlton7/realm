@@ -167,28 +167,17 @@ describe("a themed palette's sidebar wears the theme", () => {
   });
 });
 
-/* The window's chrome — the title row, the rail, the frame's rim and a side pane's tab strip — under a
-   themed palette. At the sidebar's own alpha a hue reads as the system's grey material (reported
-   12-04, Catppuccin with the sidebar at 55): the ring is where a theme is seen first, and it carries
-   glyphs, not reading, so it keeps the theme's hue at any slider value. */
-describe("a themed palette's chrome wears the theme", () => {
-  const rule = /:root\[data-theme\]:not\(\[data-theme="realm"\]\):not\(\[data-theme="codex"\]\) \{\s*--chrome-ground: color-mix\(in srgb, var\(--page\) (.+), transparent\);/.exec(tokensCss);
-  const floor = (expr: string, v: number) => at(expr.replace(/\bmax\(/g, "Math.max("), v);
-
-  it("is Realm's own sidebar ground for Realm's palettes", () => {
-    expect(tokensCss).toMatch(/:root \{[^}]*--chrome-ground: var\(--sidebar-ground\);/);
-  });
-
-  it("holds a themed palette's page at 92% or more however thin the sidebar is, and opaque at the top", () => {
-    // THE mutants: the rule dropped (the ring back on the sidebar's alpha), or its floor removed.
-    expect(rule).not.toBeNull();
-    for (const v of [0, 55, DEFAULT_GROUND_ALPHA]) expect(floor(rule![1]!, v)).toBeGreaterThanOrEqual(92);
-    expect(floor(rule![1]!, 100)).toBeCloseTo(100, 1);
-  });
-
-  it("goes opaque under Reduce Transparency", () => {
-    const block = /@media \(prefers-reduced-transparency: reduce\) \{([\s\S]*?)\n\}/.exec(tokensCss)?.[1] ?? "";
-    expect(block).toContain(':root[data-theme]:not([data-theme="realm"]):not([data-theme="codex"]) { --chrome-ground: var(--page); }');
+/* The window's chrome — the title row, the rail, the frame's rim and a side pane's tab strip — is
+   opaque for now, in every palette, as the sidebar's column is (12-05). It was the sidebar's ground,
+   held at 92% or more under a themed palette so a hue would not read as the material's grey (12-04);
+   beside it the side panel's strip over Documents stood on the page, and the row came out two colours
+   at the seam between them (the owner, 12-21: "the left side of this strip should match the right
+   one and be a solid color"). The page is the theme's own colour, so the hue is kept in full. */
+describe("the window's chrome is the page, solid, in every palette", () => {
+  it("is the page in Realm's palettes and every theme", () => {
+    // THE mutants: the ring back on `--sidebar-ground`, or a themed rule thinning it again.
+    expect(tokensCss).toMatch(/:root \{[^}]*--chrome-ground: var\(--page\);/);
+    expect([...tokensCss.matchAll(/--chrome-ground:\s*([^;]+);/g)].map((m) => m[1])).toEqual(["var(--page)"]);
   });
 });
 
