@@ -2616,11 +2616,13 @@ ipcMain.handle("apps:icons", (_e, paths: unknown) =>
  *  is the one channel that needs neither a protocol handler nor a CSP hole.
  *  `fileThumbnail` owns both producers and the choice between them; see attachments.ts. */
 const THUMB_PX = 96;
+/** A turn's shelf: a 72px square on a 2× display. The 96px mark smears there. */
+const SHELF_PX = 144;
 /** The Library's card: a picture that fills a ~200px-wide preview on a 2× display. Named sizes
  *  rather than a pixel count from the renderer, so a page cannot ask for a poster per tile. */
 const CARD_PX = 400;
 ipcMain.handle("attachment-thumbnail", (_e, path: string, size?: unknown): Promise<string | null> =>
-  fileThumbnail(realmHome, path, size === "card" ? CARD_PX : THUMB_PX));
+  fileThumbnail(realmHome, path, size === "card" ? CARD_PX : size === "shelf" ? SHELF_PX : THUMB_PX));
 
 /** Opening an attachment the app cannot draw itself. A PDF, a CSV, a `.ts` — `realm-media://` will
  *  never serve one and no element could render it, so the honest answer is the app the user already

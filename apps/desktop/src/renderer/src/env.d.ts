@@ -172,7 +172,7 @@ interface Window {
     pickThemeFile(): Promise<string | null>;
     /** Downscaled data: URL for an image attachment; null for anything not a readable image. `tile`
      *  (the default) is a 96px mark beside a name; `card` is the Library's preview. */
-    attachmentThumbnail(path: string, size?: "tile" | "card"): Promise<string | null>;
+    attachmentThumbnail(path: string, size?: "tile" | "shelf" | "card"): Promise<string | null>;
     /** Hand an attachment to the app the user reads that type in — the files Realm cannot draw.
      *  Optional for the same reason `media` is: without the bridge the tile stays a picture. */
     openAttachment?(path: string): Promise<void>;

@@ -151,7 +151,7 @@
    token streams do not interpolate. It rides these two rules rather than a third of its own so a
    control's fill has ONE timing however the fill is drawn; on the rows that never paint it names a
    property that never changes, which costs nothing. */
-.item-row, .item-close, .item-shelf, .item-disclose, .item-act, .icon-btn, .btn, .sp-btn, .btn-quiet, .fc-more, .ghost-chip, .tool-row, .tool-group-row, .tool-copy, .msg-action,
+.item-row, .item-close, .item-shelf, .item-disclose, .item-act, .icon-btn, .btn, .sp-btn, .btn-quiet, .fc-more, .fc.icon, .ghost-chip, .tool-row, .tool-group-row, .tool-copy, .msg-action,
 .delegation-row, .delegation-item, .rail-btn, .panel-crumb,
 .space-card, .palette-opt, .permission-option, .menu [role^="menuitem"],
 .question-option, .question-skip {
