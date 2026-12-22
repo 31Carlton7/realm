@@ -274,7 +274,7 @@ function CloudAddSheet({ provider, onClose, onConfirm }: { provider: CloudAddPro
       </>}>
       <div className="confirm-stack">
         <p className="confirm-line">{copy.line}</p>
-        <p className="confirm-body">{copy.body}</p>
+        <p className="confirm-body">{copy.body} Realm can't run sessions on it yet.</p>
       </div>
     </Sheet>
   );
