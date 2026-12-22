@@ -359,6 +359,7 @@ describe("a picture one session makes and another looks at", () => {
     "file by path": (file: string) => ({ name: "Bash", input: { command: `file ${file}` } }),
     "ls of the folder": (file: string) => ({ name: "Bash", input: { command: `ls ${join(file, "..")}` } }),
     "Glob of the folder": (file: string) => ({ name: "Glob", input: { pattern: "*.png", path: join(file, "..") } }),
+    "find that prints it": (file: string) => ({ name: "Bash", input: { command: "find . -name '*.png'" }, result: file }),
   };
   /** Where the picture sits: in the maker's folder, below it, in a build folder no card shows (`out`), or
    *  outside it, where only a name reaches it. A looker that names a folder below the maker's is closer to
@@ -370,24 +371,35 @@ describe("a picture one session makes and another looks at", () => {
     "in its out folder": (cwd: string) => join(cwd, "out"),
     "outside the maker's folder": () => join(scratch, "outside", `p${++n}`),
   };
+  /** When the looker's turn runs: after the write, with an unrelated test run of its own already open
+   *  over the write, or only once the maker's turn has settled (within the sweep's slack of it). */
+  const timings = ["after the write", "with a test run open over the write", "after the maker settled"] as const;
   type Cell = {
-    write: keyof typeof writes; look: keyof typeof looks; space: "same space" | "other space"; first: "maker" | "looker"; place: keyof typeof places;
+    write: keyof typeof writes; look: keyof typeof looks; space: "same space" | "other space"; first: "maker" | "looker";
+    place: keyof typeof places; timing: (typeof timings)[number];
   };
   const cells: Cell[] = [];
-  for (const place of Object.keys(places) as Cell["place"][]) {
-    for (const write of Object.keys(writes) as Cell["write"][]) {
-      for (const look of Object.keys(looks) as Cell["look"][]) {
-        for (const space of ["same space", "other space"] as const) {
-          for (const first of ["maker", "looker"] as const) cells.push({ write, look, space, first, place });
+  for (const timing of timings) {
+    for (const place of Object.keys(places) as Cell["place"][]) {
+      for (const write of Object.keys(writes) as Cell["write"][]) {
+        for (const look of Object.keys(looks) as Cell["look"][]) {
+          for (const space of ["same space", "other space"] as const) {
+            for (const first of ["maker", "looker"] as const) {
+              if (timing !== "after the maker settled" || first === "maker") cells.push({ write, look, space, first, place, timing });
+            }
+          }
         }
       }
     }
   }
   let n = 0;
 
+  const vitest = () => ({ name: "Bash", input: { command: "pnpm vitest run" } });
   /** Runs one cell and returns whose card the picture is on. With `long`, the looker's call is already
    *  running when the picture is written. `makerCwd` and `lookerCwd` put a session in a worktree. */
-  type Run = Omit<Cell, "look" | "place"> & { look: Any; place?: Cell["place"]; long?: boolean; makerCwd?: () => string; lookerCwd?: () => string };
+  type Run = Omit<Cell, "look" | "place" | "timing"> & {
+    look: Any; place?: Cell["place"]; timing?: Cell["timing"]; long?: boolean; makerCwd?: () => string; lookerCwd?: () => string;
+  };
   async function ownerOf(cell: Run): Promise<string> {
     const { c, sp } = await boot();
     const other = (await c.call("spaces.create", { profileId: sp.profileId, name: "Other" })).result;
@@ -403,17 +415,25 @@ describe("a picture one session makes and another looks at", () => {
     mkdirSync(folder, { recursive: true });
     const file = join(folder, "chart.png");
     const id = ++n;
+    const testRun = cell.timing === "with a test run open over the write";
     script.push({ on: `cell${id}m`, emit: [{ kind: "tool", needsPermission: true, result: "ok", ...writes[cell.write](file) }] });
-    script.push({ on: `cell${id}l`, emit: [{ kind: "tool", needsPermission: true, result: "", ...cell.look(file) }] });
+    script.push({ on: `cell${id}l`, emit: testRun
+      ? [{ kind: "tool", needsPermission: true, result: "", ...vitest() }, { kind: "tool", result: "", ...cell.look(file) }]
+      : [{ kind: "tool", needsPermission: true, result: "", ...cell.look(file) }] });
     const settle = async (sessionId: string, request: Any) => {
       await c.call("sessions.respondPermission", { id: sessionId, requestId: request.event.payload.requestId, decision: "allow" });
       await idle(c, sessionId);
     };
-    const looking = cell.long ? await openTurn(c, looker.id, `cell${id}l`) : null;
+    const looking = cell.long || testRun ? await openTurn(c, looker.id, `cell${id}l`) : null;
     const making = await openTurn(c, maker.id, `cell${id}m`);
     writeFileSync(file, "png");
-    const turns = [[maker.id, making], [looker.id, looking ?? await openTurn(c, looker.id, `cell${id}l`)]] as const;
-    for (const [sessionId, request] of cell.first === "maker" ? turns : [...turns].reverse()) await settle(sessionId, request);
+    if (cell.timing === "after the maker settled") {
+      await settle(maker.id, making);
+      await settle(looker.id, await openTurn(c, looker.id, `cell${id}l`));
+    } else {
+      const turns = [[maker.id, making], [looker.id, looking ?? await openTurn(c, looker.id, `cell${id}l`)]] as const;
+      for (const [sessionId, request] of cell.first === "maker" ? turns : [...turns].reverse()) await settle(sessionId, request);
+    }
     await new Promise((r) => setTimeout(r, 300));
     // A Write is on its session's card through the Library; a picture the sweep found, through `files_made`,
     // which the Library leaves out for a file outside the session's space.
@@ -426,19 +446,23 @@ describe("a picture one session makes and another looks at", () => {
 
   for (const cell of cells) {
     // A build folder's files are on a card only when the command named them, and nothing of a maker whose
-    // command never named the picture reaches it outside its folder.
+    // command never named the picture reaches it outside its folder. A looker in the maker's own folder
+    // with a command running over the write could have written the picture too, so one the maker's
+    // command did not name is on no card.
+    const inSharedFolder = cell.space === "same space" && cell.place !== "outside the maker's folder";
     const unseen = cell.place === "in its out folder" ? cell.write !== "shell naming it"
-      : cell.place === "outside the maker's folder" && cell.write === "shell not naming it";
+      : cell.write === "shell not naming it" && (cell.place === "outside the maker's folder" || (inSharedFolder && cell.timing === "with a test run open over the write"));
     const owner = unseen ? "none" : "maker";
     const where = cell.place === "in the maker's folder" ? "" : `, ${cell.place}`;
-    it(`${cell.write}, looked at by ${cell.look} from the ${cell.space}, ${cell.first} settling first${where}: ${owner}`, async () => {
+    const when = cell.timing === "after the write" ? "" : `, ${cell.timing}`;
+    const order = cell.timing === "after the maker settled" ? "" : `, ${cell.first} settling first`;
+    it(`${cell.write}, looked at by ${cell.look} from the ${cell.space}${order}${where}${when}: ${owner}`, async () => {
       expect(await ownerOf({ ...cell, look: looks[cell.look] })).toBe(owner);
     });
   }
 
   // A peer with a long shell call running over the write, in a folder that does not hold the picture,
   // takes no part in it: one in another space, and one in the maker's own space but another worktree.
-  const vitest = () => ({ name: "Bash", input: { command: "pnpm vitest run" } });
   it("keeps the maker's picture beside a long shell call in an unrelated folder of another space", async () => {
     expect(await ownerOf({ write: "shell not naming it", look: vitest, space: "other space", first: "maker", long: true, lookerCwd: () => join(scratch, "elsewhere", `w${++n}`) })).toBe("maker");
   });
