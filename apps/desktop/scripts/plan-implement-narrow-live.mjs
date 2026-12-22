@@ -5,8 +5,9 @@
  *
  * The built app, hidden, on a scratch HOME and REALM_HOME, with the scripted agent standing in for
  * every engine. One session is opened and a plan is written into its log the way the server's `plan`
- * event leaves it. The chat is narrowed by setting the session pane's width (as finished-card-live
- * does), corrected until the plan head measures the width wanted.
+ * event leaves it. The chat is narrowed by setting the width of the session pane that holds the card
+ * (finished-card-live's style tag, scoped to that pane), corrected until the plan head measures the
+ * width wanted.
  *
  * At text sizes 14, 12 and 18 (Realm's own setting, `ui.fonts.uiSize`, not zoom):
  *   - each container threshold, `calc(152px + 10em)` and `calc(148px + 3em)` of the head, read at
@@ -110,7 +111,8 @@ const fontSize = () => ev(`parseFloat(getComputedStyle(${HEAD}).fontSize)`);
 
 /** Realm's text size setting; the head's font follows it, which is what the em thresholds read. */
 async function textSize(size) {
-  await api.call("settings.set", { key: "ui.fonts", value: { ui: "system", uiWeight: "medium", code: "bundled", uiSize: size } });
+  // ui.fonts is not one of the settings an open window follows, so set it through the window's store.
+  await ev(`(async () => { await ${STORE}.getState().setFonts({ uiSize: ${size} }); return true; })()`);
   for (let i = 0; i < 25 && (await fontSize()) !== size; i++) await sleep(200);
   await sleep(400);
   return fontSize();
@@ -124,19 +126,22 @@ async function appendPlan() {
     return seq; })()`);
 }
 
-/** Narrows the chat until the plan head is `target` px wide (null: back to the normal width). */
+/** Narrows the chat until the plan head is `target` px wide (null: back to the normal width). Warm
+ *  panes stay mounted and hidden, so the pane narrowed is the one holding the card, marked by an
+ *  attribute the style tag selects. */
 async function headWidth(target) {
   if (target === null) {
-    await ev(`(() => { document.getElementById("plan-narrow")?.remove(); return true; })()`);
+    await ev(`(() => { document.getElementById("plan-narrow")?.remove(); ${CARD}.closest(".session-pane").removeAttribute("data-plan-narrow"); return true; })()`);
     await sleep(400);
     return ev(`${HEAD}.getBoundingClientRect().width`);
   }
-  let pane = await ev(`document.querySelector('.session-pane').getBoundingClientRect().width`);
+  await ev(`(() => { ${CARD}.closest(".session-pane").setAttribute("data-plan-narrow", ""); return true; })()`);
+  let pane = await ev(`${CARD}.closest(".session-pane").getBoundingClientRect().width`);
   let got = await ev(`${HEAD}.getBoundingClientRect().width`);
-  for (let i = 0; i < 6 && Math.abs(got - target) > 0.25; i++) {
+  for (let i = 0; i < 8 && Math.abs(got - target) > 0.25; i++) {
     pane += target - got;
     await ev(`(() => { let s = document.getElementById("plan-narrow"); if (!s) { s = document.createElement("style"); s.id = "plan-narrow"; document.head.append(s); }
-      s.textContent = ".session-pane{width:${pane}px !important;max-width:${pane}px !important;min-width:0 !important}"; return true; })()`);
+      s.textContent = ".session-pane[data-plan-narrow]{width:${pane}px !important;max-width:${pane}px !important;min-width:0 !important;flex:none !important}"; return true; })()`);
     await sleep(300);
     got = await ev(`${HEAD}.getBoundingClientRect().width`);
   }
