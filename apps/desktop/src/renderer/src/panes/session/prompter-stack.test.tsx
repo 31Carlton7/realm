@@ -152,6 +152,8 @@ describe("which tab the stack opens on", () => {
     expect(openingTab({ needsYou: false, last: undefined, agents: false, queued: true })).toBe("queued");
     expect(openingTab({ needsYou: false, last: "agents", agents: false, queued: true })).toBe("queued");
     expect(openingTab({ needsYou: false, last: undefined, agents: true, queued: false })).toBe("agents");
+    // Both have something and nothing was used yet: the sub-agents, the tab that comes first.
+    expect(openingTab({ needsYou: false, last: undefined, agents: true, queued: true })).toBe("agents");
   });
 
   it("remembers the tab picked, for the next opening in the same session", () => {
