@@ -176,7 +176,7 @@ describe("the pool of 180 labels the second version adds", () => {
     expect(ADDITIONAL_RUN_LABELS[0]).toEqual({ present: "Turning the knobs", past: "Turned the knobs" });
     expect(ADDITIONAL_RUN_LABELS).toContainEqual({ present: "Getting a grip", past: "Got a grip" });
     expect(ADDITIONAL_RUN_LABELS).toContainEqual({ present: "Letting it steep", past: "Let it steep" });
-    expect(ADDITIONAL_RUN_LABELS.at(-1)).toEqual({ present: "Puzzling it out", past: "Puzzled it out" });
+    expect(ADDITIONAL_RUN_LABELS.at(-1)).toEqual({ present: "Getting warmer", past: "Got warmer" });
     expect(ADDITIONAL_EGG_RUN_LABELS.at(-1)).toEqual({ present: "Wringing out a cloud", past: "Wrung out a cloud" });
   });
 
