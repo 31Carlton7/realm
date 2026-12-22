@@ -1180,7 +1180,6 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .teammate-call .tool-row > svg { flex: none; }
 .teammate-call-handle { flex: none; font-size: var(--t-meta); color: var(--ink-3); white-space: nowrap; }
 
-.plan-implement-with { gap: 5px; }
 /* The settled twin of .msg-working: the same verb in the past tense, with the wait it cost. Quieter
    than the live label — it is scrollback now, not the thing to watch — and tabular so a column of
    these down a long session does not jitter as the digits change. */

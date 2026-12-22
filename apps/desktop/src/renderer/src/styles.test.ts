@@ -3455,6 +3455,30 @@ describe("a clipped plan fades its own text", () => {
   });
 });
 
+/* Two faults on the plan card in 3.0.9 and 3.0.10: the preview clipped "10." to ".0.", and Implement
+   with drew its glyph above its words. */
+describe("the plan card's head and numbered steps", () => {
+  it("widens a plan step's hang by a digit at 10 and at 100, so the preview's clip never cuts a number", () => {
+    // THE MUTANTS: the rule gone (3.0.10's ".0." and ".1."), a threshold off by one, or the markers
+    // proportional, which leaves "11." and "10." ending at different edges.
+    const step = bodiesFor(".plan-body ol > li").join(" ");
+    expect(step).toContain("margin-left: calc((clamp(0, sibling-count() - 9, 1) + clamp(0, sibling-count() - 99, 1)) * 1ch)");
+    expect(bodiesFor(".plan-body ol > li::marker").join(" ")).toContain("font-variant-numeric: tabular-nums");
+  });
+
+  it("sets Implement with on one line at the head's icon buttons' height", () => {
+    // THE MUTANTS: block layout (its glyph above its words, as in 3.0.10), wrapping allowed, or the
+    // quiet button's 22px left beside the 28px icon buttons.
+    const button = bodiesFor(".plan-implement-with").join(" ");
+    expect(button).toContain("display: inline-flex");
+    expect(button).toContain("align-items: center");
+    expect(button).toContain("gap: var(--sp-1-5)");
+    expect(button).toContain("white-space: nowrap");
+    expect(button).toContain("--btn-h: var(--h-sm)");
+    expect(bodiesFor(".icon-btn").join(" ")).toContain("--btn-h: var(--h-sm)");
+  });
+});
+
 /* The owner, 10-05: "every scrollable surface in the entire app to have our signature blur". The
    dissolve is a mask a component asks for on its scroller (`useDissolve`, ScrollFades.tsx), so the
    stylesheet alone cannot say a scroller has it: what is checked is the MARKUP — every element that
