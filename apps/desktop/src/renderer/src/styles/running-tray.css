@@ -16,7 +16,11 @@
   max-height: var(--tray-room, none);
   /* It can stand over a pane's title bar, which drags the window: its own presses stay its own. */
   -webkit-app-region: no-drag;
+  /* One lead column for every row's glyph, the space's 16px tile wide, so the head's title, a space's
+     name, a session's title and "+N more" all start on one edge. A 12px spinner is centred in it. */
+  --tray-lead: 16px;
 }
+.running-tray .spinner { margin-inline: var(--sp-0-5); }
 .running-tray[data-at-foot] { flex-direction: column-reverse; }
 .running-tray[data-open] { width: var(--tray-w); border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
 /* Docked, it takes the sidebar's width, open or not, and the card's corner: a capsule as wide as the
@@ -40,7 +44,7 @@
 /* The count stays whole; the spaces and the longest turn give way first, down to nothing in the dock. */
 .running-tray-meta { flex: 0 1 auto; min-width: 0; overflow: clip; text-overflow: ellipsis; white-space: nowrap;
   color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.running-tray-chevron { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-inline-start: auto; color: var(--ink-2); }
+.running-tray-chevron { flex: none; display: grid; place-items: center; width: var(--h-sm); height: var(--h-sm); margin-inline-start: auto; color: var(--ink-2); }
 
 .running-tray-list { min-height: 0; max-height: min(var(--tray-h), 70vh); overflow: auto; overscroll-behavior: contain; }
 .running-tray-list[hidden] { display: none; }
@@ -51,12 +55,12 @@
   .running-tray-space:not([data-lifting]) { transition: transform var(--dur-move) var(--spring-smooth); }
 }
 .running-tray-space-head {
-  display: flex; align-items: center; gap: var(--sp-1-5); height: 32px; padding: 0 var(--sp-2) 0 var(--sp-3);
+  display: flex; align-items: center; gap: var(--sp-2); height: var(--h-md); padding: 0 var(--sp-2) 0 var(--sp-3);
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
 }
 /* The space's tile is its grip: under the pointer or the keyboard the tile turns into the grip glyph. */
 .running-tray-grip {
-  position: relative; flex: none; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0;
+  position: relative; flex: none; display: grid; place-items: center; width: var(--tray-lead); height: var(--tray-lead); padding: 0; border: 0;
   border-radius: var(--r-xs); background: none; color: var(--ink-2); cursor: grab; touch-action: none;
 }
 .running-tray-grip > * { grid-area: 1 / 1; }
@@ -72,7 +76,7 @@
 }
 .running-tray-space-name:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .running-tray-fold {
-  flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0;
+  flex: none; display: grid; place-items: center; width: var(--h-xs); height: var(--h-xs); padding: 0; border: 0;
   border-radius: var(--r-xs); background: none; color: var(--ink-3);
 }
 .running-tray-fold:hover { background: var(--fill-2); color: var(--ink-2); }
@@ -80,6 +84,11 @@
 .running-tray-space-count { margin-inline-start: auto; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui);
   font-variant-numeric: tabular-nums; color: var(--ink-3); }
 :is(.running-tray-grip, .running-tray-space-name, .running-tray-fold, .running-tray-resize):focus-visible { outline: var(--outline-focus); }
+/* The small controls reach toward the press floor (--hit-min) through an overhang that stays inside
+   their own gaps: the head's full height, and half the gap to each neighbour. */
+.running-tray-fold { position: relative; }
+.running-tray-fold::after { content: ""; position: absolute; inset: calc((var(--h-xs) - var(--h-md)) / 2) calc(-1 * var(--sp-1)); }
+.running-tray-grip::after { content: ""; position: absolute; inset: calc((var(--tray-lead) - var(--h-md)) / 2) calc(-1 * var(--sp-1)); }
 
 .running-tray-rows { list-style: none; margin: 0; padding: 0 0 var(--sp-1); }
 .running-tray-rows[hidden] { display: none; }
@@ -89,7 +98,7 @@
 }
 .running-tray-row:is(:hover, :focus-within) { background: var(--fill-2); }
 .running-tray-open {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 100%;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); height: 100%;
   padding: 0 var(--sp-2) 0 var(--sp-3); border: 0; border-radius: inherit; corner-shape: inherit; background: none; text-align: start;
   font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
 }
@@ -105,23 +114,24 @@
 .running-tray[data-place="dock"] :is(.running-tray-why, .running-tray-meta-words) { display: none; }
 /* Stop is what the pointer or the keyboard reveals on a row: at once, over the clock's end of it. */
 .running-tray-stop {
-  flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-inline-end: var(--sp-1-5); padding: 0; border: 0;
+  flex: none; display: grid; place-items: center; width: var(--h-sm); height: var(--h-sm); margin-inline-end: var(--sp-1-5); padding: 0; border: 0;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: none; color: var(--ink-2);
   position: absolute; inset-inline-end: 0; opacity: 0;
 }
+.running-tray-stop::after { content: ""; position: absolute; inset: calc((var(--h-sm) - var(--hit-min)) / 2); }
 .running-tray-row:is(:hover, :focus-within) .running-tray-stop { opacity: 1; }
 .running-tray-row:is(:hover, :focus-within):has(.running-tray-stop) .running-tray-time { visibility: hidden; }
 .running-tray-stop:hover { background: var(--fill-3); color: var(--ink); }
 .running-tray-stop:focus-visible { outline: var(--outline-focus); }
 .running-tray-more {
-  display: flex; align-items: center; width: 100%; height: 32px; padding: 0 var(--sp-2) 0 calc(var(--sp-3) + 12px + 10px);
+  display: flex; align-items: center; width: 100%; height: var(--h-md); padding: 0 var(--sp-2) 0 calc(var(--sp-3) + var(--tray-lead) + var(--sp-2));
   border: 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: none; text-align: start;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
 }
 .running-tray-more > span { min-width: 0; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
 .running-tray-more:hover { background: var(--fill-2); color: var(--ink); }
 .running-tray-more:focus-visible { outline: var(--outline-focus); }
-.running-tray-open, .running-tray-more, .running-tray-fold, .running-tray-stop {
+.running-tray-row, .running-tray-open, .running-tray-more, .running-tray-fold, .running-tray-stop {
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 

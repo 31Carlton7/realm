@@ -262,10 +262,13 @@ try {
   await guard("with everything at work");
   const counted = await until(async () => { const t = await tray(); return t?.title === "Running 6 sessions" ? t : null; }, 10_000, "the count");
   row("the pill counts the sessions and spaces at work, sub-agents on their leads", /^2 spaces · longest \d+s$/.test(counted.meta ?? ""), counted);
-  // The send button in the tray's corner: the prompter on screen whose right end is nearest it.
-  const sends = await page.eval(BOXES(".composer-send"));
-  const send_ = sends.sort((a, b) => (b.x + b.w) - (a.x + a.w))[0] ?? null;
+  // The send button in the tray's corner: the one inside a prompter on screen whose right end is
+  // nearest it. A send outside every shown prompter belongs to a pane that is laid out but not shown.
   const clear = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+  const shownDocks = await page.eval(BOXES(".composer-dock"));
+  const sends = (await page.eval(BOXES(".composer-dock .composer-send"))).filter((b) => shownDocks.some((d) => inside(b, d)));
+  const send_ = sends.sort((a, b) => (b.x + b.w) - (a.x + a.w))[0] ?? null;
   row("the pill stands clear of the prompter's send button", send_ !== null && clear(counted.box, send_), { tray: counted.box, send: send_ });
   for (const pref of ["dark", "light"]) { await theme(pref); await shot(`pill-${pref}`, cornerClip((await tray()).box)); }
   await theme("dark");
@@ -275,7 +278,7 @@ try {
   const open = await until(async () => { const t = await tray(); return t?.open && t.spaces.length ? t : null; }, 5_000, "the open tray");
   const realmSec = open.spaces.find((x) => x.name === "Realm"), siteSec = open.spaces.find((x) => x.name === "Site");
   row("a click opens it on its spaces, longest at work first", open.spaces.map((x) => x.name).join("|") === "Realm|Site", open.spaces.map((x) => x.name));
-  row("two sessions a space, the rest in one row", realmSec?.rows.length === 2 && realmSec.more === "+2 more in Realm" && realmSec.count === "4" && siteSec?.rows.length === 2 && siteSec.more === null, open.spaces);
+  row("two sessions a space, the rest in one row, and no count while its rows are listed", realmSec?.rows.length === 2 && realmSec.more === "+2 more in Realm" && realmSec.count === undefined && siteSec?.rows.length === 2 && siteSec.more === null, open.spaces);
   row("the sub-agent is a count on its lead, and the lead has no Stop of its own",
     realmSec?.rows.some((r) => r.title === "Review the tray PR" && r.why === "1 sub-agent" && !r.stop) && !JSON.stringify(open).includes("Audit the rail"), realmSec?.rows);
   row("each row carries a live clock", open.spaces.flatMap((x) => x.rows).every((r) => /^\d+(s|m)$/.test(r.time ?? "")), open.spaces.flatMap((x) => x.rows.map((r) => r.time)));

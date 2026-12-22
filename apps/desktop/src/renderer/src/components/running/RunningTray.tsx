@@ -189,19 +189,22 @@ function padSidebar(height: number | null) {
   else sb.style.setProperty("--tray-dock-h", `${height}px`);
 }
 
-/** Glide from where the box was to where it is now, by transform alone (FLIP): position and size, from
- *  its own corner. Under Reduce motion the stylesheet takes every transition off, so it lands at once. */
-function glideFrom(el: HTMLElement, from: DOMRect) {
+/** Glide from where the box was to where it is now, by translate alone (FLIP), from the corner it is held
+ *  by: its foot at the window's foot or in the dock, its right edge on the right. It lands at its new
+ *  size and slides in; a scale across a change of width (a pill docking) would squash its words for the
+ *  whole glide. Under Reduce motion the stylesheet takes every transition off, so it lands at once. */
+function glideFrom(el: HTMLElement, from: DOMRect, place: TrayPlace) {
   // Measured where it lands: whatever transform the drag left on it comes off first, without a transition.
   el.style.transition = "none";
   el.style.transform = "";
   const to = el.getBoundingClientRect();
-  if (!to.width || !to.height || (from.x === to.x && from.y === to.y && from.width === to.width && from.height === to.height)) {
+  const dx = place[1] === "r" ? from.right - to.right : from.left - to.left;
+  const dy = place[0] === "t" ? from.top - to.top : from.bottom - to.bottom;
+  if (!to.width || !to.height || (dx === 0 && dy === 0)) {
     el.style.transition = "";
     return;
   }
-  el.style.transformOrigin = "0 0";
-  el.style.transform = `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+  el.style.transform = `translate(${dx}px, ${dy}px)`;
   void el.offsetWidth;
   el.style.transition = "";
   el.style.transform = "";
@@ -229,8 +232,7 @@ function Tray({ rows, prefs, update, spaces }: {
 
   // The size: the person's, held to the range and to this window, or the default.
   const [winHeight, setWinHeight] = useState(() => window.innerHeight);
-  const [dragSize, setDragSize] = useState<{ width: number; height: number } | null>(null);
-  const size = dragSize ?? clampTraySize(prefs.width ?? TRAY_SIZE.defaultWidth, prefs.height ?? TRAY_SIZE.defaultHeight, winHeight);
+  const size = clampTraySize(prefs.width ?? TRAY_SIZE.defaultWidth, prefs.height ?? TRAY_SIZE.defaultHeight, winHeight);
 
   /* Placement is written to the element rather than rendered: it is measured off the window (the rail,
      the sidebar, a prompter under it) and off the tray's own size, which only layout knows. A move made
@@ -260,7 +262,7 @@ function Tray({ rows, prefs, update, spaces }: {
     padSidebar(place === "dock" ? el.offsetHeight + DOCK_INSET : null);
     const from = glide.current;
     glide.current = null;
-    if (from) glideFrom(el, from);
+    if (from) glideFrom(el, from, place);
   }, [place, want, covered, pageOverlay, views, setReserve]);
   useLayoutEffect(layout, [layout, open, rows.length]);
   useEffect(() => () => { padSidebar(null); setReserve(null, "running-tray"); }, [setReserve]);
@@ -379,13 +381,18 @@ function Tray({ rows, prefs, update, spaces }: {
     let last = from;
     grip.setPointerCapture(e.pointerId);
     grip.toggleAttribute("data-dragging", true);
-    const move = (ev: PointerEvent) => { last = resizeBy(sense.x * (ev.clientX - x0), sense.y * (ev.clientY - y0), from); setDragSize(last); };
+    // Written to the element while the grip is held, not rendered: a render a frame would redraw every
+    // row to move one corner. The size is rendered once, from the prefs, when it is let go.
+    const move = (ev: PointerEvent) => {
+      last = resizeBy(sense.x * (ev.clientX - x0), sense.y * (ev.clientY - y0), from);
+      tray.current?.style.setProperty("--tray-w", `${last.width}px`);
+      tray.current?.style.setProperty("--tray-h", `${last.height}px`);
+    };
     const up = () => {
       grip.removeEventListener("pointermove", move);
       grip.removeEventListener("pointerup", up);
       grip.removeEventListener("pointercancel", up);
       grip.removeAttribute("data-dragging");
-      setDragSize(null);
       saveSize(last, from);
     };
     grip.addEventListener("pointermove", move);
@@ -524,7 +531,7 @@ function Tray({ rows, prefs, update, spaces }: {
         style={{ "--tray-w": `${size.width}px`, "--tray-h": `${size.height}px` } as CSSProperties}>
         <button type="button" className="running-tray-head" aria-expanded={open} aria-controls={listId}
           aria-label={spoken} aria-describedby="running-tray-hint"
-          title={open ? "Collapse to a pill. Drag, or use the arrow keys, to move it." : "Show running sessions. Drag, or use the arrow keys, to move it."}
+          title={open ? "Hide the list. Drag, or use the arrow keys, to move it." : "Show running sessions. Drag, or use the arrow keys, to move it."}
           onPointerDown={onHeadDown} onKeyDown={onHeadKey}
           onClick={() => { if (dragged.current) { dragged.current = false; return; } setOpen(!open); }}>
           <Spinner size={12} />
@@ -616,7 +623,9 @@ function TraySection({ space, spaceId, rows, shown, more, folded, usual, now, se
           aria-label={`${folded ? "Expand" : "Collapse"} ${name}`} onClick={onFold}>
           <Icon name="chevronDown" size={12} />
         </button>
-        <span className="running-tray-space-count"><span aria-hidden="true">{rows.length}</span><span className="sr-only">{plural(rows.length, "session")}</span></span>
+        {/* Folded, the count is all that is left of the space; open, its rows and "+N more" say it, and a
+            number in the clocks' column read as one more clock. */}
+        {folded && <span className="running-tray-space-count"><span aria-hidden="true">{rows.length}</span><span className="sr-only">{plural(rows.length, "session")}</span></span>}
       </div>
       <ul id={bodyId} className="running-tray-rows" hidden={folded}>
         {!folded && shown.map((r) => <TrayRow key={r.session.id} row={r} spaceName={name} usual={usual} now={now} />)}
