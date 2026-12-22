@@ -1,10 +1,11 @@
 // Runs on CI only (server-tarball.yml, job "Install file"): REALM_INSTALL_FILE_LIVE is the realm-server-linux
 // artifact's folder. Serves it from this process as a stand-in for the public address, at a base whose
 // downloads can be turned off (403), and installs the x64 tarball into bare containers with docker.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createReadStream, existsSync, readdirSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import { serverInstall } from "../../tsup.config";
@@ -44,7 +45,10 @@ describe.skipIf(!dir)("installing Realm on a bare container", { timeout: 180_000
     const sh = (script: string) => execFileSync("docker", ["exec", id, "sh", "-c", script], { encoding: "utf8" });
     return {
       sh,
-      run: async (script: string) => { try { sh(script); return 0; } catch (e) { return (e as { status: number }).status; } },
+      // Async: the address is served from this process, so a blocking exec would never get an answer.
+      run: async (script: string) => {
+        try { await promisify(execFile)("docker", ["exec", id, "sh", "-c", script]); return 0; } catch (e) { return (e as { code: number }).code; }
+      },
       upload: async (path: string, to: string) => { execFileSync("docker", ["cp", path, `${id}:${to}`]); },
     };
   }
