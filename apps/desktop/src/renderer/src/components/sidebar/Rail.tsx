@@ -142,7 +142,7 @@ function RailSpaces() {
     for (const r of needsYouOf(state)) counts.set(r.spaceId, (counts.get(r.spaceId) ?? 0) + 1);
     return counts;
   }, [state]);
-  // The spaces with a row under Running, so a tile says so while the sidebar is folded away.
+  // The spaces with a session in the Running tray, so a tile says so wherever the tray stands.
   const turnSince = useApp((s) => s.sessionTurnSince);
   const working = useMemo(() => new Set(runningRows(state, turnSince).map((r) => r.spaceId)), [state, turnSince]);
   const [dragId, setDragId] = useState<string | null>(null);
