@@ -71,7 +71,8 @@ function MemberRow({ groupId, member, many, actions }: { groupId: string; member
   const scrollAt = useRef<{ el: HTMLElement; top: number } | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const canRead = state === "done" && !!actions.loadReport;
-  const fullReport = async () => report ?? (await actions.loadReport?.(groupId, member.sessionId))?.text ?? member.summary ?? "";
+  // A report the server cannot hand back (the agent was deleted, the connection dropped) still opens as the stored summary.
+  const fullReport = async () => report ?? (await actions.loadReport?.(groupId, member.sessionId).catch(() => null))?.text ?? member.summary ?? "";
   const copy = async () => { void navigator.clipboard.writeText(await fullReport()); };
   const toggle = async () => {
     const scroller = row.current?.closest<HTMLElement>(".transcript") ?? null;

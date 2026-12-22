@@ -102,6 +102,14 @@ it("opens the whole report in place as formatted Markdown, with Reply, Copy and 
   expect(container.querySelector(".delegation-group-drawer")).toBeNull();
 });
 
+it("opens the stored summary when the whole report cannot be fetched", async () => {
+  // THE MUTANT: a rejected fetch left uncaught, so Read does nothing.
+  render(<DelegationGroupCard group={one} loadReport={() => Promise.reject(new Error("delegation.report: gone"))} />);
+  fireEvent.click(screen.getByRole("button", { name: "Read" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Read" })).toHaveAttribute("aria-expanded", "true"));
+  expect(document.querySelector(".delegation-group-drawer h2")).toHaveTextContent("What I measured");
+});
+
 it("copies the whole report, not the clipped summary", async () => {
   // THE MUTANT: Copy writing `summary`.
   const writeText = vi.fn(async () => {});
