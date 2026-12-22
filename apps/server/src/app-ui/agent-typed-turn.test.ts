@@ -129,8 +129,7 @@ describe("a message an agent typed into another session through Realm's window",
 
     // A drive into the target, then, once it is over, the person writes in the target themselves.
     await driveAsAgent(driver.id, spaceId);
-    await waitFor(() => app!.sessions.get(target).status === "idle" && userMessages(target).length === 1, 10_000);
-    await new Promise((r) => setTimeout(r, 1_600)); // past the ledger's grace
+    await waitFor(() => app!.sessions.get(target).status === "idle" && userMessages(target).length === 1, { timeout: 10_000 });
     await host.call("sessions.send", { id: target, text: "slow work", attachments: [] });
     await waitFor(() => app!.sessions.get(target).status === "running");
     expect(app!.sessions.personStartedTurn(target)).toBe(true);

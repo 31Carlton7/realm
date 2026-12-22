@@ -5,37 +5,28 @@ import type { SendMessage } from "../sessions/service";
  * decided to be the person's or a driving agent's.
  *
  * The window marks what it sends while an agent drives it (`drivenBy`, see `APP_DRIVE_GLOBAL` in
- * contracts). This ledger is the second lock, which needs nothing from the window: every `app_act`
- * is bracketed here, and a window message that arrives while one is in flight, or within
- * `DRIVE_GRACE_MS` of its end, is the driving agent's even if the window did not say so. The grace is
- * kept short on purpose: it is the time for the send that an act's Enter set off to reach the server,
- * and a person sending inside it would be counted as the agent (the safe side, but still wrong).
+ * contracts), and main refuses to act on a window that did not take the mark, so that mark is the
+ * attribution. This ledger is a second lock that needs nothing from the window: a window message that
+ * arrives while an `app_act` is in flight is the acting agent's even if the window did not say so.
+ *
+ * Only while in flight, with no grace after. A grace long enough to matter took the person's own
+ * message, typed a second after an agent's act ended, for the agent's (found by the live check); the
+ * window's lease, which ends on the person's own input, is what covers the time after an act.
  */
-export const DRIVE_GRACE_MS = 1_500;
-
 export class AppDriveLedger {
   private readonly inFlight = new Map<number, string>();
-  private last: { sessionId: string; endedAt: number } | null = null;
   private seq = 0;
-
-  constructor(private readonly now: () => number = Date.now) {}
 
   /** An act on the window by `sessionId` starts; the returned function ends it. */
   begin(sessionId: string): () => void {
     const id = ++this.seq;
     this.inFlight.set(id, sessionId);
-    return () => {
-      if (!this.inFlight.delete(id)) return;
-      this.last = { sessionId, endedAt: this.now() };
-    };
+    return () => { this.inFlight.delete(id); };
   }
 
-  /** The session driving the window now, or whose act ended under `DRIVE_GRACE_MS` ago. */
+  /** The session whose act on the window is in flight now, if any. */
   driver(): string | null {
-    const acting = [...this.inFlight.values()].at(-1);
-    if (acting) return acting;
-    if (this.last && this.now() - this.last.endedAt <= DRIVE_GRACE_MS) return this.last.sessionId;
-    return null;
+    return [...this.inFlight.values()].at(-1) ?? null;
   }
 }
 
