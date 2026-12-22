@@ -51,7 +51,7 @@ function Outputs({ member, small, onFile }: { member: Member; small: boolean; on
       {member.pr && (
         <a className="delegation-group-out" data-pr href={`https://github.com/${member.pr.owner}/${member.pr.repo}/pull/${member.pr.number}`}
           target="_blank" rel="noreferrer" title={live?.title ?? `Pull request #${member.pr.number}`}>
-          <Icon name="pull-request" size={15} className="delegation-group-out-pr" />
+          <Icon name="pull-request" size={16} className="delegation-group-out-pr" />
           <span className="delegation-group-out-name">#{member.pr.number}{!small && live?.title ? ` ${live.title}` : ""}</span>
         </a>
       )}
@@ -88,7 +88,7 @@ function MemberRow({ groupId, member, many, actions }: { groupId: string; member
     setOpen(true);
   };
   const quiet = (name: string, icon: IconName, onClick: () => void): ReactNode => (
-    <button type="button" className="delegation-group-icon" aria-label={name} title={name} onClick={onClick}><Icon name={icon} size={15} /></button>
+    <button type="button" className="delegation-group-icon" aria-label={name} title={name} onClick={onClick}><Icon name={icon} size={14} /></button>
   );
   const reply = actions.onReply && !gone ? quiet("Reply to this agent", "undo", () => actions.onReply!(member.sessionId)) : null;
   const copyButton = canRead ? quiet("Copy report", "copy", () => void copy()) : null;
@@ -128,9 +128,9 @@ function MemberRow({ groupId, member, many, actions }: { groupId: string; member
             <div className="delegation-group-drawer">
               <Markdown text={report} className="delegation-group-report" />
               <div className="delegation-group-bar">
-                {actions.onReply && <button type="button" className="delegation-group-act" onClick={() => actions.onReply!(member.sessionId)}><Icon name="undo" size={15} />Reply</button>}
-                <button type="button" className="delegation-group-act" onClick={() => void copy()}><Icon name="copy" size={15} />Copy report</button>
-                {actions.onOpen && <button type="button" className="delegation-group-act" onClick={() => actions.onOpen!(member.sessionId)}><Icon name="panelRight" size={15} />Open on the right</button>}
+                {actions.onReply && <button type="button" className="delegation-group-act" onClick={() => actions.onReply!(member.sessionId)}><Icon name="undo" size={14} />Reply</button>}
+                <button type="button" className="delegation-group-act" onClick={() => void copy()}><Icon name="copy" size={14} />Copy report</button>
+                {actions.onOpen && <button type="button" className="delegation-group-act" onClick={() => actions.onOpen!(member.sessionId)}><Icon name="panelRight" size={14} />Open on the right</button>}
               </div>
             </div>
           )}
