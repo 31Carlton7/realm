@@ -1,0 +1,258 @@
+{
+  "head": "01851fa3c1cd8dcab35eb24d0f0134650d7c7878",
+  "rows": [
+    {
+      "name": "light: a teammate that needs you wears the amber dot at rest",
+      "pass": true,
+      "observed": {
+        "y": 293,
+        "height": 28,
+        "dot": {
+          "shown": true,
+          "x": 302,
+          "w": 8,
+          "colour": "oklch(0.554 0.1156 76.94)"
+        },
+        "actions": "0"
+      }
+    },
+    {
+      "name": "light: ...and keeps it under the pointer, beside its \u00b7\u00b7\u00b7",
+      "pass": true,
+      "observed": {
+        "y": 293,
+        "height": 28,
+        "dot": {
+          "shown": true,
+          "x": 278,
+          "w": 8,
+          "colour": "oklch(0.554 0.1156 76.94)"
+        },
+        "actions": "1"
+      }
+    },
+    {
+      "name": "light: the header's OS menu is asked for the three rows",
+      "pass": true,
+      "observed": [
+        "Add a teammate",
+        "Edit teammate",
+        "Team settings"
+      ]
+    },
+    {
+      "name": "light: the header's OS menu opens inside the sidebar's width (point, button, sidebar)",
+      "pass": true,
+      "observed": {
+        "at": {
+          "x": 151,
+          "y": 197
+        },
+        "btnRect": {
+          "left": 292,
+          "right": 320,
+          "bottom": 193
+        },
+        "sidebar": {
+          "left": 53,
+          "right": 333
+        },
+        "menuEnds": 313
+      }
+    },
+    {
+      "name": "light: the row's \u00b7\u00b7\u00b7 is hidden at rest and shows under the pointer",
+      "pass": true,
+      "observed": {
+        "rest": {
+          "left": 101,
+          "actions": "0"
+        },
+        "hot": {
+          "left": 101,
+          "actions": "1",
+          "buttonW": 22,
+          "buttonH": 22
+        }
+      }
+    },
+    {
+      "name": "light: the row's text does not move when the \u00b7\u00b7\u00b7 appears",
+      "pass": true,
+      "observed": {
+        "rest": {
+          "left": 101,
+          "actions": "0"
+        },
+        "hot": {
+          "left": 101,
+          "actions": "1",
+          "buttonW": 22,
+          "buttonH": 22
+        }
+      }
+    },
+    {
+      "name": "light: the row's OS menu holds the same rows as its right-click",
+      "pass": true,
+      "observed": [
+        "Pin",
+        "-",
+        "Edit\u2026",
+        "Computer",
+        "Make Lead",
+        "-",
+        "Archive"
+      ]
+    },
+    {
+      "name": "light: the row's OS menu opens inside the sidebar's width (point, button, sidebar)",
+      "pass": true,
+      "observed": {
+        "at": {
+          "x": 189,
+          "y": 258
+        },
+        "btnRect": {
+          "left": 294,
+          "right": 316,
+          "bottom": 254
+        },
+        "sidebar": {
+          "left": 53,
+          "right": 333
+        },
+        "menuEnds": 316
+      }
+    },
+    {
+      "name": "dark: a teammate that needs you wears the amber dot at rest",
+      "pass": true,
+      "observed": {
+        "y": 293,
+        "height": 28,
+        "dot": {
+          "shown": true,
+          "x": 302,
+          "w": 8,
+          "colour": "oklch(0.843 0.11 74.6)"
+        },
+        "actions": "0"
+      }
+    },
+    {
+      "name": "dark: ...and keeps it under the pointer, beside its \u00b7\u00b7\u00b7",
+      "pass": true,
+      "observed": {
+        "y": 293,
+        "height": 28,
+        "dot": {
+          "shown": true,
+          "x": 278,
+          "w": 8,
+          "colour": "oklch(0.843 0.11 74.6)"
+        },
+        "actions": "1"
+      }
+    },
+    {
+      "name": "dark: the header's OS menu is asked for the three rows",
+      "pass": true,
+      "observed": [
+        "Add a teammate",
+        "Edit teammate",
+        "Team settings"
+      ]
+    },
+    {
+      "name": "dark: the header's OS menu opens inside the sidebar's width (point, button, sidebar)",
+      "pass": true,
+      "observed": {
+        "at": {
+          "x": 151,
+          "y": 197
+        },
+        "btnRect": {
+          "left": 292,
+          "right": 320,
+          "bottom": 193
+        },
+        "sidebar": {
+          "left": 53,
+          "right": 333
+        },
+        "menuEnds": 313
+      }
+    },
+    {
+      "name": "dark: the row's \u00b7\u00b7\u00b7 is hidden at rest and shows under the pointer",
+      "pass": true,
+      "observed": {
+        "rest": {
+          "left": 101,
+          "actions": "0"
+        },
+        "hot": {
+          "left": 101,
+          "actions": "1",
+          "buttonW": 22,
+          "buttonH": 22
+        }
+      }
+    },
+    {
+      "name": "dark: the row's text does not move when the \u00b7\u00b7\u00b7 appears",
+      "pass": true,
+      "observed": {
+        "rest": {
+          "left": 101,
+          "actions": "0"
+        },
+        "hot": {
+          "left": 101,
+          "actions": "1",
+          "buttonW": 22,
+          "buttonH": 22
+        }
+      }
+    },
+    {
+      "name": "dark: the row's OS menu holds the same rows as its right-click",
+      "pass": true,
+      "observed": [
+        "Pin",
+        "-",
+        "Edit\u2026",
+        "Computer",
+        "Make Lead",
+        "-",
+        "Archive"
+      ]
+    },
+    {
+      "name": "dark: the row's OS menu opens inside the sidebar's width (point, button, sidebar)",
+      "pass": true,
+      "observed": {
+        "at": {
+          "x": 189,
+          "y": 258
+        },
+        "btnRect": {
+          "left": 294,
+          "right": 316,
+          "bottom": 254
+        },
+        "sidebar": {
+          "left": 53,
+          "right": 333
+        },
+        "menuEnds": 316
+      }
+    },
+    {
+      "name": "a click on the row opens its chat",
+      "pass": true,
+      "observed": {}
+    }
+  ]
+}

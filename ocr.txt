@@ -1,0 +1,6 @@
+dark-rosepine-1b-needs-you-rest.png	Sage
+dark-rosepine-1c-needs-you-hover.png	Sage
+dark-rosepine-5-row-hover.png	Atlas > | New session | Atlas | Needs you | Sage | Team | Lead | Nova | Iris | .. | Sage | Sessions | New session | now | ... | now | now | Ask anything, @ for fil | Ask each time | This Mac v | Atlas
+light-one-1b-needs-you-rest.png	Sage
+light-one-1c-needs-you-hover.png	Sage | ...
+light-one-5-row-hover.png	Atlas › New session | now | now | 1 | + | < | Atlas | Needs you | Sage | Team | Lead | Nova | Iris | Sage | Sessions | • New session | now | Ask anything, @ for fil | + • Ask each time | This Mac v | Atlas
