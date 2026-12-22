@@ -4067,14 +4067,22 @@ describe("one card", () => {
     expect(RULES.some(({ selectors }) => selectors.includes(":root[data-squircle] .delegation-group"))).toBe(false);
   });
 
-  it("keeps result summary code inside the line below the title", () => {
-    expect(bodiesFor(".delegation-group-report").join(" ")).toContain("margin-top: var(--sp-1)");
-    const chip = bodiesFor(".delegation-group-report code").join(" ");
-    expect(chip).toContain("display: inline-block");
-    expect(chip).toContain("max-width: 100%");
-    expect(chip).toContain("font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-mono)");
-    expect(chip).toContain("line-height: 1;");
-    expect(chip).toContain("padding: 2px 5px");
+  it("pulls Show full plan back by the quiet button's own padding, so its text meets the plan's edge", () => {
+    // THE MUTANTS: the offset removed (the text 7px in from the plan's), or left a literal that the
+    // page's larger quiet button no longer matches.
+    expect(bodiesFor(".plan-more").join(" ")).toContain("margin-left: calc(-1 * var(--btn-pad-x))");
+    expect(bodiesFor(".btn-quiet").join(" ")).toContain("padding: 0 var(--btn-pad-x)");
+    expect(bodiesFor(".page .btn-quiet").join(" ")).toContain("--btn-pad-x: 10px");
+  });
+
+  it("reveals a result row's actions without moving anything, and keeps them in the tab order", () => {
+    // THE MUTANTS: the actions hidden with display or visibility (out of the keyboard's reach), or set
+    // in the row's flow, where showing them pushes the time and the takeaway.
+    const acts = bodiesFor(".delegation-group-acts").join(" ");
+    expect(acts).toContain("position: absolute");
+    expect(acts).toContain("opacity: 0");
+    expect(acts).not.toMatch(/display: none|visibility: hidden/);
+    expect(bodiesFor(".delegation-group-member:is(:hover, :focus-within) > .delegation-group-acts").join(" ")).toContain("opacity: 1");
   });
 
   it("keeps the sub-agent list flat and draws the curve only on interaction", () => {
