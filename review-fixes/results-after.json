@@ -1,0 +1,277 @@
+{
+  "head": "2f74e8f54b1f2b39c047699c87beed64aac70f27",
+  "tag": "after",
+  "rows": [
+    {
+      "name": "a session with files opens on This session",
+      "pass": true,
+      "observed": "This session"
+    },
+    {
+      "name": "This session's count is the server's total",
+      "pass": true,
+      "observed": {
+        "shown": "8",
+        "total": 8
+      }
+    },
+    {
+      "name": "Library's count is the server's total (plus the space's folder), not the page of 60",
+      "pass": true,
+      "observed": {
+        "shown": "214",
+        "total": 213,
+        "folders": 1
+      }
+    },
+    {
+      "name": "a list as long as its total has no Show all",
+      "pass": true,
+      "observed": {
+        "showAll": [],
+        "rows": 8
+      }
+    },
+    {
+      "name": "picking Library shows the Library side",
+      "pass": true,
+      "observed": {
+        "side": "Library",
+        "sections": [
+          "Folders",
+          "Library"
+        ]
+      }
+    },
+    {
+      "name": "the Library ends in Show all N with N the server's total",
+      "pass": true,
+      "observed": {
+        "showAll": [
+          "Show all 213"
+        ],
+        "total": 213
+      }
+    },
+    {
+      "name": "the switch's box is the same on either side",
+      "pass": true,
+      "observed": {
+        "session": [
+          894,
+          135,
+          537,
+          32
+        ],
+        "library": [
+          894,
+          135,
+          537,
+          32
+        ]
+      }
+    },
+    {
+      "name": "the pick is remembered after closing and reopening the pane",
+      "pass": true,
+      "observed": "Library"
+    },
+    {
+      "name": "a search with matches only in the Library says so on This session",
+      "pass": true,
+      "observed": {
+        "side": "This session",
+        "elsewhere": "5 in Library",
+        "indexTotal": 2
+      }
+    },
+    {
+      "name": "clicking N in Library switches to the Library",
+      "pass": true,
+      "observed": {
+        "side": "Library",
+        "rows": 5
+      }
+    },
+    {
+      "name": "during a search the link, the switch's Library label and the head's count are one number",
+      "pass": true,
+      "observed": {
+        "link": 5,
+        "label": 5,
+        "meta": 5,
+        "rows": 5
+      }
+    },
+    {
+      "name": "on the Library side a search names what this session holds",
+      "pass": true,
+      "observed": {
+        "elsewhere": "3 in this session",
+        "total": 3
+      }
+    },
+    {
+      "name": "clicking N in this session switches back",
+      "pass": true,
+      "observed": {
+        "side": "This session",
+        "rows": 3
+      }
+    },
+    {
+      "name": "with Reduce motion the list only fades: opacity, no transform",
+      "pass": true,
+      "observed": {
+        "anims": [
+          {
+            "name": "rl-fade-in",
+            "props": [
+              "opacity"
+            ]
+          }
+        ],
+        "transformed": 0
+      }
+    },
+    {
+      "name": "a session with more files than a page counts them all",
+      "pass": true,
+      "observed": {
+        "shown": "130",
+        "total": 130
+      }
+    },
+    {
+      "name": "and ends in Show all N",
+      "pass": true,
+      "observed": {
+        "side": "This session",
+        "showAll": [
+          "Show all 130"
+        ]
+      }
+    },
+    {
+      "name": "the switch spans the rows, and the words under the list start where the note's and the rows' marks do",
+      "pass": true,
+      "observed": {
+        "switch": [
+          894,
+          1431
+        ],
+        "row": [
+          894,
+          1431
+        ],
+        "elsewhere": 908,
+        "noMatches": 908,
+        "showAll": 908,
+        "mark": 908
+      }
+    },
+    {
+      "name": "a session with no files opens on the Library",
+      "pass": true,
+      "observed": {
+        "side": "Library",
+        "n": "0"
+      }
+    },
+    {
+      "name": "a pane with no session has no switch and the Library under its head",
+      "pass": true,
+      "observed": {
+        "switch": null,
+        "head": [
+          "FoldersMade byModified",
+          "Library213Open the Library"
+        ]
+      }
+    },
+    {
+      "name": "Show all on This session shows that session's every file in place",
+      "pass": true,
+      "observed": {
+        "rows": 130,
+        "total": 130,
+        "side": "This session",
+        "foreign": 0,
+        "page": null
+      }
+    },
+    {
+      "name": "Show all under a search shows every match in place, the search still on",
+      "pass": true,
+      "observed": {
+        "rows": 73,
+        "total": 73,
+        "query": "reading"
+      }
+    }
+  ],
+  "align": {
+    "search": {
+      "switch": [
+        894,
+        1431
+      ],
+      "row": null,
+      "mark": null,
+      "rowName": null,
+      "more": null,
+      "elsewhere": 908,
+      "none": 908,
+      "note": null
+    },
+    "session": {
+      "switch": [
+        894,
+        1431
+      ],
+      "row": [
+        894,
+        1431
+      ],
+      "mark": [
+        908,
+        948
+      ],
+      "rowName": 960,
+      "more": 908,
+      "elsewhere": null,
+      "none": null,
+      "note": null
+    }
+  },
+  "shots": [
+    "after-light-one-session-wide.png",
+    "after-light-one-session-420.png",
+    "after-dark-rosepine-session-wide.png",
+    "after-dark-rosepine-session-420.png",
+    "after-light-one-library-wide.png",
+    "after-light-one-library-420.png",
+    "after-dark-rosepine-library-wide.png",
+    "after-dark-rosepine-library-420.png",
+    "after-light-one-search-wide.png",
+    "after-light-one-search-420.png",
+    "after-dark-rosepine-search-wide.png",
+    "after-dark-rosepine-search-420.png",
+    "after-light-one-search-library-wide.png",
+    "after-light-one-search-library-420.png",
+    "after-dark-rosepine-search-library-wide.png",
+    "after-dark-rosepine-search-library-420.png",
+    "after-light-one-no-session-wide.png",
+    "after-light-one-no-session-420.png",
+    "after-dark-rosepine-no-session-wide.png",
+    "after-dark-rosepine-no-session-420.png",
+    "after-light-one-showall-pre-wide.png",
+    "after-light-one-showall-pre-420.png",
+    "after-dark-rosepine-showall-pre-wide.png",
+    "after-dark-rosepine-showall-pre-420.png",
+    "after-light-one-showall-wide.png",
+    "after-light-one-showall-420.png",
+    "after-dark-rosepine-showall-wide.png",
+    "after-dark-rosepine-showall-420.png"
+  ]
+}
