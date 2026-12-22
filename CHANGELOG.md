@@ -7,10 +7,11 @@
 
 ### Fixed
 
-- "Made in this turn" and the Library could list pictures that a session in another space was saving at the same moment. A turn that only looked at a folder no longer lists what another session is saving in it. Pictures already listed in the wrong place are not removed.
+- "Made in this turn" and the Library could list pictures that a session in another space was saving at the same moment. A session in another space that only listed a folder no longer gets the pictures being saved in it. Sessions that share a space or a git folder can still get each other's pictures, and so can a session that opens the exact picture or names it in its reply. A fix for those is coming. Pictures already listed in the wrong place are not removed.
 - The strip across the top of the window showed two colours, see-through over the session and solid over the side panel. It is one solid colour now. The Sidebar translucency setting no longer changes anything you can see.
 - A sub-agent that ended on a plan sat in Needs you, waiting for an approval nobody was there to give, and the session that started it never got an answer. Its plan now goes straight back to that session.
 - A long plan in the sub-agent viewer was cut off under a pale band, with no way to open it. It now fades out cleanly, and "Show full plan" opens all of it.
+- In a plan with ten or more steps, the card cut the first digit off the step numbers, and "Implement with…" wrapped onto two lines in a narrow chat. The numbers show whole now, and the button stays on one line.
 - With a very large Library and a Documents tab open, Realm could freeze for a few seconds at a time, over and over. That loop is gone, and typing, clicks and switching spaces no longer wait behind it. A short pause when a space first opens remains. Thanks to @yawbtng for reporting it.
 - A web search in a Codex session showed as failed, with raw JSON on its card, even when it had worked. It now shows as finished, with what was searched and the results. Thanks to @yawbtng for the fix.
 - The ⌘K palette was see-through, so the chat and wallpaper behind it made it hard to read. It has a solid background now. Thanks to @yawbtng for the fix.
