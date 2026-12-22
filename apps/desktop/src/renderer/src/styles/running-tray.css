@@ -1,0 +1,141 @@
+/* The Running tray (components/running/RunningTray.tsx): every session at work, across the profile's
+   spaces, floating over the window. Its anatomy is the sub-agent bar's (`.delegation-wait`, prompter.css):
+   a 36px head of the accent spinner, a medium title, the quiet count and a chevron, and 40px rows. It
+   floats over whatever is under it, so it stands on the opaque canvas with the floating lift, as a menu
+   or a toast does, rather than the bar's see-through fill.
+   Where it stands is written by the component (left/right/top/bottom); this says its shape. At the
+   window's foot and in the sidebar the head keeps its place and the list grows upward. */
+.running-tray {
+  position: fixed; z-index: var(--z-running-tray);
+  display: flex; flex-direction: column; min-width: 0; max-width: calc(100vw - 2 * var(--sp-4));
+  width: fit-content; padding: var(--sp-1) var(--sp-1-5);
+  color: var(--ink); background: var(--canvas); box-shadow: var(--shadow-float);
+  border-radius: var(--r-pill); corner-shape: round;
+  --ink-2: var(--ink-2-base); --ink-3: var(--ink-3-base);
+}
+.running-tray[data-at-foot] { flex-direction: column-reverse; }
+.running-tray[data-open] { width: var(--tray-w); border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
+/* Docked, it takes the sidebar's width, open or not, and the card's corner: a capsule as wide as the
+   column reads as a field. */
+.running-tray[data-place="dock"] { width: var(--tray-dock-w); border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
+@media (prefers-reduced-motion: no-preference) {
+  /* The glide a drop or a drag ends on (glideFrom): transform only, on the move token's spring. */
+  .running-tray:not([data-dragging]) { transition: transform var(--dur-move) var(--spring-smooth); }
+}
+
+.running-tray-head {
+  display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: 36px;
+  padding: 0 var(--sp-1) 0 var(--sp-3); border: 0; border-radius: var(--r-pill); corner-shape: round;
+  background: none; color: var(--ink-2); text-align: start; cursor: grab; touch-action: none;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+}
+.running-tray[data-dragging] .running-tray-head { cursor: grabbing; }
+.running-tray-head:focus-visible { outline: var(--outline-focus); }
+.running-tray-head .spinner { flex: none; color: var(--accent); }
+.running-tray-head strong { flex: none; font-weight: var(--t-weight-medium); color: var(--ink); white-space: nowrap; }
+/* The count stays whole; the spaces and the longest turn give way first, down to nothing in the dock. */
+.running-tray-meta { flex: 0 1 auto; min-width: 0; overflow: clip; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.running-tray-chevron { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-inline-start: auto; color: var(--ink-2); }
+
+.running-tray-list { min-height: 0; max-height: min(var(--tray-h), 70vh); overflow: auto; overscroll-behavior: contain; }
+.running-tray-list[hidden] { display: none; }
+
+.running-tray-space { position: relative; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.running-tray-space[data-lifting] { z-index: var(--z-local-floating); background: var(--canvas); box-shadow: var(--shadow-float); }
+@media (prefers-reduced-motion: no-preference) {
+  .running-tray-space:not([data-lifting]) { transition: transform var(--dur-move) var(--spring-smooth); }
+}
+.running-tray-space-head {
+  display: flex; align-items: center; gap: var(--sp-1-5); height: 32px; padding: 0 var(--sp-2) 0 var(--sp-3);
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
+}
+/* The space's tile is its grip: under the pointer or the keyboard the tile turns into the grip glyph. */
+.running-tray-grip {
+  position: relative; flex: none; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0;
+  border-radius: var(--r-xs); background: none; color: var(--ink-2); cursor: grab; touch-action: none;
+}
+.running-tray-grip > * { grid-area: 1 / 1; }
+.running-tray-grip-dots { display: grid; place-items: center; opacity: 0; }
+.running-tray-space-head:hover .running-tray-grip-dots, .running-tray-grip:focus-visible .running-tray-grip-dots,
+.running-tray-space[data-lifting] .running-tray-grip-dots { opacity: 1; }
+.running-tray-space-head:hover .running-tray-grip-tile, .running-tray-grip:focus-visible .running-tray-grip-tile,
+.running-tray-space[data-lifting] .running-tray-grip-tile { opacity: 0; }
+.running-tray-space[data-lifting] .running-tray-grip { cursor: grabbing; }
+.running-tray-space-name {
+  min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit;
+  overflow: clip; text-overflow: ellipsis; white-space: nowrap;
+}
+.running-tray-space-name:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.running-tray-fold {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0;
+  border-radius: var(--r-xs); background: none; color: var(--ink-3);
+}
+.running-tray-fold:hover { background: var(--fill-2); color: var(--ink-2); }
+.running-tray-space[data-folded] .running-tray-fold svg { rotate: -90deg; }
+.running-tray-space-count { margin-inline-start: auto; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui);
+  font-variant-numeric: tabular-nums; color: var(--ink-3); }
+:is(.running-tray-grip, .running-tray-space-name, .running-tray-fold, .running-tray-resize):focus-visible { outline: var(--outline-focus); }
+
+.running-tray-rows { list-style: none; margin: 0; padding: 0 0 var(--sp-1); }
+.running-tray-rows[hidden] { display: none; }
+.running-tray-row {
+  position: relative; display: flex; align-items: center; height: 40px;
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+}
+.running-tray-row:is(:hover, :focus-within) { background: var(--fill-2); }
+.running-tray-open {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 100%;
+  padding: 0 var(--sp-2) 0 var(--sp-3); border: 0; border-radius: inherit; corner-shape: inherit; background: none; text-align: start;
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
+}
+.running-tray-open:focus-visible { outline: var(--outline-focus); }
+.running-tray-open .spinner { flex: none; color: var(--accent); }
+.running-tray-title { flex: 1; min-width: 0; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
+.running-tray-why, .running-tray-time {
+  flex: none; white-space: nowrap; color: var(--ink-3);
+  font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-variant-numeric: tabular-nums;
+}
+.running-tray-time { min-width: 3ch; text-align: end; }
+/* Docked in the narrow column, the titles take the room the extras had. */
+.running-tray[data-place="dock"] .running-tray-why { display: none; }
+/* Stop is what the pointer or the keyboard reveals on a row: at once, over the clock's end of it. */
+.running-tray-stop {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-inline-end: var(--sp-1-5); padding: 0; border: 0;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: none; color: var(--ink-2);
+  position: absolute; inset-inline-end: 0; opacity: 0;
+}
+.running-tray-row:is(:hover, :focus-within) .running-tray-stop { opacity: 1; }
+.running-tray-row:is(:hover, :focus-within):has(.running-tray-stop) .running-tray-time { visibility: hidden; }
+.running-tray-stop:hover { background: var(--fill-3); color: var(--ink); }
+.running-tray-stop:focus-visible { outline: var(--outline-focus); }
+.running-tray-more {
+  display: flex; align-items: center; width: 100%; height: 32px; padding: 0 var(--sp-2) 0 calc(var(--sp-3) + 12px + 10px);
+  border: 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: none; text-align: start;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
+}
+.running-tray-more:hover { background: var(--fill-2); color: var(--ink); }
+.running-tray-more:focus-visible { outline: var(--outline-focus); }
+.running-tray-open, .running-tray-more, .running-tray-fold, .running-tray-stop {
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+
+/* The resize grip, on the corner that faces the window's middle; docked, it sets the height alone. */
+.running-tray-resize { position: absolute; z-index: var(--z-local-control); width: 18px; height: 18px; border-radius: var(--r-xs); touch-action: none; }
+.running-tray[data-place="br"] .running-tray-resize { inset-inline-start: -2px; inset-block-start: -2px; cursor: nwse-resize; }
+.running-tray[data-place="bl"] .running-tray-resize { inset-inline-end: -2px; inset-block-start: -2px; cursor: nesw-resize; }
+.running-tray[data-place="tr"] .running-tray-resize { inset-inline-start: -2px; inset-block-end: -2px; cursor: nesw-resize; }
+.running-tray[data-place="tl"] .running-tray-resize { inset-inline-end: -2px; inset-block-end: -2px; cursor: nwse-resize; }
+.running-tray[data-place="dock"] .running-tray-resize { inset-inline-end: -2px; inset-block-start: -2px; cursor: ns-resize; }
+.running-tray-resize::before {
+  content: ""; position: absolute; inset: 5px; opacity: 0;
+  background: radial-gradient(circle, var(--ink-3) 1px, transparent 1.25px) 0 0 / 4px 4px;
+}
+.running-tray:hover .running-tray-resize::before, .running-tray-resize:focus-visible::before, .running-tray-resize[data-dragging]::before { opacity: 1; }
+
+/* Where a held tray can land: drawn only while it is held, the one under the pointer filled in. */
+.running-tray-target {
+  position: fixed; z-index: var(--z-running-tray); width: 120px; height: 44px; pointer-events: none;
+  border: 1.5px dashed var(--line-strong); border-radius: var(--r-panel); corner-shape: var(--corner-lg);
+}
+.running-tray-target[data-on] { border-style: solid; border-color: var(--accent); background: var(--accent-tint); }
