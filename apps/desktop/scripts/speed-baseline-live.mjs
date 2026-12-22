@@ -300,13 +300,18 @@ async function run() {
     const switchTo = async (id) => { await P(`(window.__sb.before = window.__sb.pane(), true)`); return measureClick(rowSel(id), openedCond(id)); };
     const visible = (kind, space) => P(`[...document.querySelectorAll('.sb-row${kind === "mate" ? ".sb-teammate" : ":not(.sb-teammate)"}[data-session]')].filter((e) => e.offsetParent).map((e) => e.dataset.session)`)
       .then((ids) => ids.filter((id) => picks.sessions[id]?.space === space && (kind !== "mate" || picks.sessions[id].events >= 20)));
+    // A space counts as shown when its rail tile is pressed, its rows are in the sidebar, and the main
+    // pane has left the previous space's transcript (for another transcript, or for none: main since
+    // 3.0.9 opens a space without one; drawn.rows says which).
     const selectSpace = async (k, what) => {
       const name = spaceName[k];
       const sel = `[...document.querySelectorAll('.rail-space')].find((b) => (b.getAttribute('aria-label') ?? '').startsWith(${JSON.stringify(name)}))`;
       if (await P(`${sel}?.getAttribute('aria-pressed') === 'true'`)) return null;
       await P(`(window.__sb.before = window.__sb.pane(), true)`);
-      const cond = `() => ${sel}?.getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.sb-row[data-session]').length > 0 && [...document.querySelectorAll('.sb-row[data-session]')].some((e) => window.__sb.spaceOf[e.dataset.session] === ${JSON.stringify(k)}) && window.__sb.pane() !== window.__sb.before`;
+      const cond = `() => ${sel}?.getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.sb-row[data-session]').length > 0 && [...document.querySelectorAll('.sb-row[data-session]')].some((e) => window.__sb.spaceOf[e.dataset.session] === ${JSON.stringify(k)}) && (window.__sb.pane() !== window.__sb.before || window.__sb.pane() === "")`;
       const r = await measureClick(sel, cond);
+      // A miss says which part of "content presented" never came.
+      if (r.ms == null) r.miss = await P(`({ pressed: ${sel}?.getAttribute('aria-pressed') ?? null, rows: [...document.querySelectorAll('.sb-row[data-session]')].filter((e) => window.__sb.spaceOf[e.dataset.session] === ${JSON.stringify(k)}).length, paneChanged: window.__sb.pane() !== window.__sb.before, pane: window.__sb.pane() !== "" })`);
       if (what) row({ what, space: k, ...r });
       await quiet();
       return r;
