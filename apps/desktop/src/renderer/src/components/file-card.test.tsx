@@ -51,7 +51,7 @@ describe("a file card's picture", () => {
     expect(container.querySelector(".library-tile-mark")).not.toBeNull();
 
     await show();
-    await waitFor(() => expect(asked).toHaveBeenCalledWith("/space/shot.png", "card"));
+    await waitFor(() => expect(asked).toHaveBeenCalledWith("/space/shot.png", "card-top"));
     await waitFor(() => expect(container.querySelector(".library-tile[data-thumb] > img.library-tile-thumb")).not.toBeNull());
   });
 

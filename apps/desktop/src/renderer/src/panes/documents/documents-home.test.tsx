@@ -802,6 +802,14 @@ describe("the documents home's first look", () => {
 describe("the documents home's asks of the server (#1214)", () => {
   const browses = (calls: string[]) => calls.filter((c) => c.startsWith("browseLibrary:")).length;
 
+  it("opens the Library visit while the lists are still on the way, so the lists wait on one round trip after them, not two", async () => {
+    const { api } = await mount({ artifacts: [art("a1", "lead", "notes/plan.md", 100)] });
+    api.delays.libraryArtifacts = 2000;
+    // THE mutant: the visit opened only once the lists are back, a second round trip before they show.
+    await waitFor(() => expect(api.calls).toContain("openLibrary:p1"));
+    expect(browses(api.calls)).toBe(0);
+  });
+
   it("asks the Library again only when the session touches a file, not on every block or status change", async () => {
     const { api, store } = await mount({ artifacts: [art("a1", "lead", "notes/plan.md", 100)] });
     await act(() => store.getState().openSession("lead"));

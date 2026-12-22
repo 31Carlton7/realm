@@ -8,8 +8,7 @@
  *   2. an image renders its own pixels, and a PDF renders its FIRST PAGE — both through the
  *      `attachment-thumbnail` bridge (nativeImage for the image, QuickLook for the PDF), which does
  *      not exist under jsdom and cannot be exercised any other way
- *   3. the name is one hover away, in a tip that is NOT clipped by the composer card — the failure
- *      mode a stylesheet test cannot see, because it needs real layout
+ *   3. the name is one hover away, in the open control's tooltip
  *   4. clicking a tile opens the file, and which of the two openings it gets is decided by what the
  *      file IS — the PNG lands in the lightbox, the PDF goes out to the OS
  *   5. the lightbox that opens from a PROMPTER tile covers the prompter. It is portalled to <body>,
@@ -227,7 +226,6 @@ async function main() {
     const t = document.querySelector('.attach-tile');
     const b = t.getBoundingClientRect();
     const bare = t.cloneNode(true);
-    for (const h of bare.querySelectorAll('.visually-hidden, .attach-tip')) h.remove();
     const visible = bare.textContent;
     return { w: Math.round(b.width), h: Math.round(b.height), visible };
   })()`), 5000, "tile shape");
@@ -243,27 +241,9 @@ async function main() {
   check("the image renders its own pixels", arts[0].src.startsWith("data:image/") && arts[0].w > 0, arts[0]);
   check("the PDF renders its first page, not a glyph", arts[1].src.startsWith("data:image/") && arts[1].w > 0, arts[1]);
 
-  // 3. The name is in the tip, and the tip is NOT clipped by the composer card. Clipping is the
-  // failure a stylesheet test cannot see: it needs real layout and a real ancestor chain.
-  const tip = await evalIn(c, `(() => {
-    const tile = [...document.querySelectorAll('.attach-tile')][1];
-    const tipEl = tile.querySelector('.attach-tip');
-    const b = tipEl.getBoundingClientRect();
-    let clippedBy = null;
-    for (let el = tile.parentElement; el && el !== document.body; el = el.parentElement) {
-      const o = getComputedStyle(el);
-      if (o.overflow === 'hidden' || o.overflowY === 'hidden') {
-        const r = el.getBoundingClientRect();
-        if (b.top < r.top || b.left < r.left || b.bottom > r.bottom) {
-          clippedBy = el.className || el.tagName; break;
-        }
-      }
-    }
-    return { text: tipEl.textContent.slice(0, 60), w: Math.round(b.width), h: Math.round(b.height), clippedBy,
-             onScreen: b.top >= 0 && b.left >= 0 && b.right <= innerWidth };
-  })()`);
-  check("the tip carries the name the tile stopped showing", tip.text.includes("report.pdf"), { text: tip.text });
-  check("the tip is laid out on screen and nothing clips it", !tip.clippedBy && tip.onScreen && tip.w > 0 && tip.h > 0, tip);
+  // 3. The name is the open control's tooltip, the app's own tooltip layer.
+  const tip = await evalIn(c, `[...document.querySelectorAll('.attach-tile')][1].querySelector('.attach-open').getAttribute('title')`);
+  check("the tooltip carries the name of the file the square shows as a picture", (tip ?? "").includes("report.pdf"), { tip });
 
   /* 4/5. Opening.
      The PDF's own click is deliberately NOT exercised here. It would reach `shell.openPath` for
@@ -377,25 +357,22 @@ async function main() {
   check("no sent tile fell back to the glyph",
     (await evalIn(c, `document.querySelectorAll('.msg-user-files .attach-glyph').length`)) === 0);
 
-  /* The bubble's tile is deliberately a size of its own (56 against the prompter's 44), so this
-     pins the size it is MEANT to be rather than equality with the prompter. Still square, and still
-     without the filename written on it. */
+  /* The bubble's square is the prompter's size: a file is one square wherever it is shown. Still
+     square, and a picture still without its filename written on it. */
   const sentShape = await evalIn(c, `(() => {
     const t = document.querySelector('.msg-user-files .attach-tile');
     const b = t.getBoundingClientRect();
     const bare = t.cloneNode(true);
-    for (const h of bare.querySelectorAll('.visually-hidden, .attach-tip')) h.remove();
     return { w: Math.round(b.width), h: Math.round(b.height), visible: bare.textContent.trim() }; })()`);
-  check("the sent tile is a square, and larger than the prompter's",
-    sentShape.w === sentShape.h && sentShape.w === 56, sentShape);
-  check("the sent tile does not spell its filename out either — only the extension badge",
+  check("the sent tile is the prompter's square",
+    sentShape.w === sentShape.h && sentShape.w === 64, sentShape);
+  check("a sent picture does not spell its filename out either",
     !sentShape.visible.includes("shot"), sentShape);
 
   // The name is still one hover away, off the path's basename now that the picker's name is gone.
   const sentTip = await evalIn(c, `(() => {
     const t = document.querySelector('.msg-user-files .attach-tile');
-    return { tip: t.querySelector('.attach-tip')?.textContent ?? null,
-             label: t.querySelector('.visually-hidden')?.textContent ?? null }; })()`);
+    return { tip: t.querySelector('.attach-open')?.getAttribute('title') ?? null }; })()`);
   check("the sent tile still names its file in the tip", (sentTip.tip ?? "").includes("shot.png"), sentTip);
 
   // Openable, and sorted into the same two openings by the same rule the prompter's tile used.

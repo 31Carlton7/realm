@@ -25,6 +25,7 @@ import { isDelegationLine, LeadSessionContext } from "./DelegationLine";
 import { DelegationGroupCard, delegationGroupSize } from "./DelegationGroupCard";
 import { DelegationWaitInline, DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
+import { NO_HANDLES, TeammateMentions, teammateHandles } from "./teammate-mentions";
 import { formatDuration, groupDelegationStarts, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
 import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
 import { dateFormat, stampLabel, stampTitle, useNow } from "./timestamps";
@@ -591,6 +592,14 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   /* Kept as the same object while the newest calls and the team hold, for the reason `waiting` is. */
   const newestCallsKey = newestTeammateCalls(transcript.blocks).join("\n");
   const teammateCalls = useMemo(() => ({ teammates, newest: new Set(newestCallsKey ? newestCallsKey.split("\n") : []) }), [teammates, newestCallsKey]);
+  /* Kept as the same map until a handle changes: every message reads it, and the team is read again
+     each time one of its chats moves. A terminal prints a name as it was written. */
+  const handlesRef = useRef(NO_HANDLES);
+  const handles = useMemo(() => {
+    const next = face === "terminal" ? NO_HANDLES : teammateHandles(teammates), held = handlesRef.current;
+    const same = next.size === held.size && [...next].every(([handle, id]) => held.get(handle) === id);
+    return same ? held : (handlesRef.current = next);
+  }, [teammates, face]);
   /* The newest answer in the transcript — the only message that wears an action bar.
      A bar under every finished message meant forty of them in a long session, all but one of which
      acted on something the reader had scrolled past; the copy the reader actually reaches for is
@@ -1006,6 +1015,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         <ToolChanges.Provider value={onOpenChanges ?? null}>
         <ToolWaiting.Provider value={waiting}>
         <TeammateCallsContext.Provider value={teammateCalls}>
+        <TeammateMentions.Provider value={handles}>
         {(start > 0 || more) && (
           <button ref={earlierRef} type="button" className="btn-quiet transcript-earlier" onClick={() => showEarlier(EARLIER_BLOCKS)}>Show earlier messages</button>
         )}
@@ -1289,6 +1299,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         ))}
         {face === "chat" && !subagentLedger && <TranscriptSummary blocks={transcript.blocks} status={sessionStatus} written={transcript.summary?.text ?? null} brief={brief?.text ?? null} whole={transcript.earlier === undefined} />}
         {afterMessages}
+        </TeammateMentions.Provider>
         </TeammateCallsContext.Provider>
         </ToolWaiting.Provider>
         </ToolChanges.Provider>

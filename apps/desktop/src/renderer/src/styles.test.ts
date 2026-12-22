@@ -597,7 +597,7 @@ describe("§6 motion table", () => {
     for (const hovered of [
       ".msg-action:hover:not(:disabled)", ".tool-copy:hover", ".permission-option:hover", ".question-option:hover",
       ".delegation-row:hover", ".delegation-item:hover", ".composer-queue .queue-fold:hover:not(:disabled)",
-      ".attachment-chip-remove:hover", ".memory-row:hover", ".settings-link-row:hover", ".sm-group > summary:hover",
+      ".attachment-chip-remove:hover", ".attachment-more:hover", ".memory-row:hover", ".settings-link-row:hover", ".sm-group > summary:hover",
       ".sp-engine-open:hover", ".docs-lib .lib-crumb button.seg:hover",
     ]) expect(bodiesFor(hovered).join(" "), hovered).not.toMatch(/transition(-duration)?:/);
     expect(RULES.some((r) => partsOf(r).includes(".composer-actions .composer-dictate:is(:hover, :active, [data-press-tracking])"))).toBe(false);
@@ -614,7 +614,7 @@ describe("§6 motion table", () => {
       ".composer-queue-item:is(:hover, :focus-within) .queue-grip",
       ".composer-queue-item:is(:hover, :focus-within) .queue-steps",
       ".attach-tile:hover .attach-tip",
-      ".attach-tile:hover .attach-remove",
+      ".attach-tile:is(:hover, :focus-within) .attach-remove",
       ".composer-goal:hover .composer-goal-actions",
       ".plan-card:hover .plan-actions",
       ".library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption",
@@ -1020,11 +1020,11 @@ describe("Ara refresh §3/§4 geometry", () => {
     expect(bodiesFor('.session-pane[data-composer="hero"] .hero-greeting[data-ink-flip]').join(" ")).toContain("color: rgb(from var(--canvas) r g b)");
   });
 
-  /* The draft is inset at both ends by the attachments row's own top padding, and a draft past the
+  /* The draft is inset at both ends by the tab cards row's own top padding, and a draft past the
      cap blurs over that inset (the owner, 12-04). THE mutants: a different inset at either end, or
      the blur's depth not the inset's. */
-  it("insets the lifted draft by the attachments row's padding, and blurs over that inset", () => {
-    expect(bodiesFor('.composer-dock[data-layout="lifted"] .composer-attachments').join(" ")).toContain("padding: 12px 12px 0");
+  it("insets the lifted draft by the tab cards row's padding, and blurs over that inset", () => {
+    expect(bodiesFor('.composer-dock[data-layout="lifted"] .composer-tabs').join(" ")).toContain("padding: 12px 12px 0");
     expect(bodiesFor('.composer-dock[data-layout="lifted"] .composer-editor').join(" ")).toContain("--composer-text-inset: 12px");
     expect(bodiesFor('.composer-dock[data-layout="lifted"] :is(.composer-highlight, .composer-input, .composer-hint)').join(" "))
       .toContain("padding: var(--composer-text-inset) 18px");
@@ -1819,6 +1819,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // A browser pane's DevTools size along its split (BrowserPane, DevToolsSplit), set on the stage
       // whenever DevTools are docked, which is the only time the rule reading it applies.
       "--devtools-size",
+      // How many files a turn's shelf lays across (MadeInTurn), measured from the row's width.
+      "--made-cols",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);
@@ -2824,35 +2826,73 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(RULES.some((r) => r.selectors.includes(".btn-quiet:disabled"))).toBe(false);
   });
 
-  it("an attachment is a SQUARE on the field fill under the object's border and shadow — no name, no label column", () => {
+  it("an attachment is ONE square for every file, in the prompter and the sent message alike", () => {
     const tile = bodiesFor(".attach-tile").join(" ");
-    // Square, and the same square in both directions: a chip that grows with its filename is the
-    // thing this replaced. Both sides now come off ONE property, which is also what the corner
-    // radius is derived from — so a tile cannot be resized without its corner following.
-    expect(tile).toContain("--attach-tile: 44px");
+    // Both sides come off one property, so a tile cannot be resized in one direction alone.
+    expect(tile).toContain("--attach-tile: 64px");
+    expect(bodiesFor(".attachment-more").join(" ")).toContain("--attach-tile: 64px");
     expect(tile).toContain("width: var(--attach-tile)");
     expect(tile).toContain("height: var(--attach-tile)");
-    expect(bodiesFor(".msg-user-files .attach-tile").join(" ")).toContain("--attach-tile: 56px");
+    // One size: the sent message's square is the prompter's. THE mutant: a size of its own back on it.
+    expect(RULES.some((r) => r.selectors.some((sel) => sel.startsWith(".msg-user-files .attach")))).toBe(false);
+    // Nothing else sets the size but a tab's card, which is not a file's square.
+    const sizers = RULES.filter((r) => /(^|[;\s])--attach-tile\s*:/.test(r.body)).flatMap((r) => r.selectors);
+    expect(sizers.sort()).toEqual(['.attach-tile', '.attach-tile[data-layout="card"]', ".attachment-more"].sort());
+    // "+N" is the same square, so the row ends on the shape it is made of.
+    const more = bodiesFor(".attachment-more").join(" ");
+    expect(more).toContain("width: var(--attach-tile)");
+    expect(more).toContain("height: var(--attach-tile)");
+    expect(more).toContain("border-radius: var(--r-md)");
     const art = bodiesFor(".attach-art").join(" ");
     expect(art).toContain("background: var(--fill-2)");
     expect(art).toContain("box-shadow: var(--rl-object-shadow)");
-    /* The corner is a proportion of the tile, not a flat length, and it is the squircle ratio rather
-       than the control one — `--sq-ratio-ctl` would spend the whole 44px box and render the circular
-       fallback as a disc (see the token's own note). `corner-shape` makes it the same superellipse
-       every other surface that declares it wears. */
     expect(art).toContain("border-radius: var(--r-md)");
     expect(art).toContain("corner-shape: var(--corner-md)");
-    // One corner for both sizes: a sent attachment used to take a flat `--r-row`, which is what made
-    // a file visibly change shape the moment it was sent.
-    expect(RULES.some((r) => r.selectors.includes(".msg-user-files .attach-art"))).toBe(false);
-    // The well clips the picture; the TILE must not, or it would clip its own hover tip off.
+    // The well clips the picture; the TILE must not, or it would clip its remove button's press.
     expect(art).toContain("overflow: hidden");
     expect(tile).not.toContain("overflow: hidden");
     /* The tile is a <span>, so without a display of its own it is an INLINE box and both lengths
-       above are dead letters. The composer never noticed — its <li> is `display: contents`, which
-       makes the tile a flex item and blockifies it — but the transcript's <li> is an ordinary flex
-       item, and there the sent tile collapsed to 0×0 and painted nothing. */
+       above are dead letters: in the transcript's ordinary flex <li> the sent tile collapsed to 0×0. */
     expect(tile).toContain("display: inline-block");
+  });
+
+  /* design.md: nested radii are concentric, the outer rung the inner one plus the gap. The square's
+     corner is `--r-md` inside the prompter's `--r-squircle`, so the row's inset is their difference.
+     THE mutants: a fixed inset, or a square on another rung. */
+  it("seats the prompter's squares concentric with the card's corner", () => {
+    const row = bodiesFor(".composer-attachments.composer-files").join(" ");
+    expect(row).toContain("--attach-inset: calc(var(--r-squircle) - var(--r-md))");
+    expect(row).toContain("padding: var(--attach-inset) var(--attach-inset) 0");
+    expect(row).toContain("flex-wrap: nowrap");
+    expect(row).toContain("overflow: hidden");
+    expect(bodiesFor(".composer-files[data-expanded]").join(" ")).toContain("flex-wrap: wrap");
+  });
+
+  it("a square arrives and leaves on a plain fade under Reduce motion, the system's or the app's", () => {
+    // The app's setting is the same media query (main emulates it), so one block covers both.
+    const reduced = blocksAfter("@media (prefers-reduced-motion: reduce)").join(" ").replace(/\s+/g, " ");
+    expect(reduced).toContain(".composer-attach-item[data-enter] > .attach-tile { animation: rl-attach-in var(--dur-enter) var(--ease-fade) both !important; }");
+    expect(reduced).toContain(".composer-attach-item[data-leaving] > .attach-tile { animation: rl-attach-out var(--dur-exit) var(--ease-fade) forwards !important; }");
+  });
+
+  it("a file with no picture is its mark and two lines of its name, inside the square", () => {
+    const name = bodiesFor(".attach-name").join(" ");
+    expect(name).toContain("-webkit-line-clamp: 2");
+    expect(name).toContain("font-size: var(--t-micro)");
+    expect(name).toContain("color: var(--ink-2)");
+    expect(bodiesFor(".attach-face").join(" ")).toContain("inset: 0");
+  });
+
+  it("the remove button shows for the pointer and the keyboard, and reads over any picture", () => {
+    const remove = bodiesFor(".attach-remove").join(" ");
+    expect(remove).toContain("opacity: 0");
+    expect(remove).toContain("background: var(--ink)");
+    // A ring of the ground it stands on keeps the ink disc apart from a picture of the same colour.
+    expect(remove).toContain("box-shadow: var(--shadow-attachment-remove)");
+    expect(tokensCss).toContain("--shadow-attachment-remove: 0 0 0 1.5px var(--canvas);");
+    expect(bodiesFor(".attach-tile:is(:hover, :focus-within) .attach-remove").join(" ")).toContain("opacity: 1");
+    // It presses past its disc.
+    expect(bodiesFor(".attach-remove::before").join(" ")).toContain("inset: calc(-1 * var(--sp-1-5))");
   });
 
   it("the open control fills the tile and draws nothing — the well underneath already has the ring", () => {
@@ -2871,38 +2911,11 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(bodiesFor(".attach-tile[data-media] .attach-open").join(" ")).toContain("cursor: zoom-in");
   });
 
-  it("the type badge is a ramp over the well, never a bar across the picture", () => {
-    /* A flat scrim has a top edge, and on a thumbnail that edge is a line drawn across the image at
-       whatever height the badge is — the tile reads as two pictures stacked. Both grounds ramp, and
-       the top padding is the room the ramp needs. The letters carry a halo of their own ink, which
-       is what keeps 8px type on a photograph from reading as pasted on. */
-    const ext = bodiesFor(".attach-ext").join(" "), overImage = bodiesFor(".attach-tile[data-image] .attach-ext").join(" ");
-    expect(ext).toContain("background: linear-gradient(to top, color-mix(in srgb, var(--fill-1) 88%, transparent), transparent)");
-    expect(overImage).toContain("background: linear-gradient(to top, rgb(0 0 0 / .72), rgb(0 0 0 / 0))");
-    expect(ext).toContain("text-shadow: 0 0 4px color-mix(in srgb, currentColor 38%, transparent)");
-    expect(ext).toContain("padding: 7px 2px 1px");
-    // The mutant this kills: either ground going back to a single flat colour.
-    for (const body of [ext, overImage]) expect(body).not.toMatch(/background:\s*(?:rgb|color-mix|var)[^;]*;/);
-  });
-
-  it("the file's name lives in a hover tip that fades in — not in an OS `title`, which cannot show the size or the folder", () => {
-    const tip = bodiesFor(".attach-tip").join(" ");
-    expect(tip).toContain("opacity: 0");
-    expect(tip).toContain("pointer-events: none");
-    expect(tip).toContain("transition: opacity var(--dur-fast) var(--ease-out-strong)");
-    expect(bodiesFor(".attach-tile:hover .attach-tip, .attach-tile:focus-within .attach-tip".split(", ")[0]!).join(" ")).toContain("opacity: 1");
-  });
-
-  it("a sent attachment's tip opens leftward from the tile's right edge, so it never overhangs the transcript", () => {
-    /* Centred, the tip hung past the right edge of a row that hugs it — unseen at rest but still the
-       scroller's overflow, so every transcript with a screenshot in it scrolled sideways and showed a
-       white corner. THE MUTANT: drop the override and the centred placement returns. (That nothing
-       overhangs is measured in the real window, against a replayed transcript; this pins the rule.) */
-    const sent = bodiesFor(".msg-user-files .attach-tip").join(" ");
-    expect(sent).toContain("left: auto");
-    expect(sent).toContain("right: 0");
-    expect(sent).not.toContain("translateX");
-    expect(bodiesFor(".msg-user-files .attach-tile:hover .attach-tip").join(" ")).toContain("transform: translateY(0)");
+  it("a page's type label stands on its own dark disc, so it reads over a white page and a black one", () => {
+    const ext = bodiesFor(".attach-ext").join(" ");
+    expect(ext).toContain("background: rgb(0 0 0 / .62)");
+    expect(ext).toContain("color: var(--on-media)");
+    expect(ext).toContain("border-radius: var(--r-xs)");
   });
 
   it("sent attachments stack ABOVE the bubble, in a column that keeps the transcript's right edge", () => {
@@ -4270,7 +4283,7 @@ describe("light mode", () => {
     [".video-scrub-track", "on a video frame"], [".video-scrub-buffered", "on a video frame"], [".video-scrub-thumb", "on a video frame"],
     [".video-scrub-hover", "on a video frame"], [".video-player[data-full]", "the full-screen letterbox"],
     [".video-player[data-full] .media-el", "the full-screen letterbox"],
-    [".attach-tile[data-image] .attach-ext", "on the attached picture"],
+    [".attach-ext", "on the attached page"], [".attach-play", "on a video frame"],
     // The Library tile's caption, which comes up over the file's own picture.
     [".library-tile-caption", "on the file's own picture"],
     [".loading-mark-glow", "the white glow crossing the blue mark, white in both modes as the boot mark's is"],
@@ -4295,7 +4308,6 @@ describe("light mode", () => {
     [".model-picker .track .l-ultra::after", "a white sheen over the spectrum"],
     // 10-model-picker's charge colour, drawn for dark only.
     ['html[data-mode="dark"] .model-picker', "the effort charge made for dark mode alone"],
-    [".attach-remove", "on the attached picture"], [".attach-remove:hover", "on the attached picture"],
     [".backdrop-moves", "on the background's own picture"],
     // An element's name, drawn over the DEVICE's own screen — whatever the simulator is showing is
     // the same in both modes, so the halo that keeps the name legible on it answers to the device.
@@ -4368,7 +4380,7 @@ describe("light mode", () => {
     for (const token of ["--terminal-ink-dim", "--on-media"])
       expect(lightBlocks, token).not.toContain(`${token}:`);
     expect(bodiesFor(".machine-starting").join(" ")).toContain("color: var(--terminal-ink-dim)");
-    expect(bodiesFor(".attach-remove").join(" ")).toContain("color: var(--on-media)");
+    expect(bodiesFor(".attach-ext").join(" ")).toContain("color: var(--on-media)");
     for (const sel of [".btn.primary", ".btn.danger"])
       expect(bodiesFor(sel).join(" "), sel).toContain("box-shadow: var(--shadow-control-fill)");
     expect(bodiesFor(".composer-send").join(" ")).toContain("box-shadow: none");
@@ -7220,5 +7232,18 @@ describe("a space's tile", () => {
     for (const gone of [".spc .space-tile", ".ap-head .space-tile", ".composer-space-mark", ".rail-space-tile", ".media-viewer-crumb-tile"]) {
       expect(RULES.some((r) => r.selectors.includes(gone)), gone).toBe(false);
     }
+  });
+});
+
+describe("a turn's shelf", () => {
+  it("breaks a long name anywhere inside its two lines", () => {
+    const name = bodiesFor(".fc.icon .nm").join(" ");
+    expect(name).toContain("overflow-wrap: anywhere");
+    expect(name).toContain("-webkit-line-clamp: 2");
+  });
+
+  it("draws one ring on an open picture that has the focus: the focus ring", () => {
+    expect(bodiesFor(".fc.icon.open[data-picture] .sq").join(" ")).toContain("outline: var(--outline-focus)");
+    expect(bodiesFor(".fc.icon.open[data-picture] .fc-open:focus-visible .sq").join(" ")).toContain("outline: none");
   });
 });
