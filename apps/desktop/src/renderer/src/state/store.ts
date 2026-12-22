@@ -4485,17 +4485,22 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       if (!deltaFrame) deltaFrame = scheduleFrame(() => { deltaFrame = 0; get().flushSessionDeltas(); });
     };
     /* The read mark of a session being watched, told to the server once per READ_MARK_MS rather than
-       once per event: the window's own rows moved with the event, and only the newest mark counts. */
-    const pendingReads = new Map<string, number>();
-    const queueRead = (sessionId: string, seq: number) => {
-      const waiting = pendingReads.has(sessionId);
-      pendingReads.set(sessionId, seq);
-      if (waiting) return;
-      setTimeout(() => {
-        const newest = pendingReads.get(sessionId)!;
-        pendingReads.delete(sessionId);
-        void get().run(() => api.markSessionSeen(sessionId, newest));
-      }, READ_MARK_MS);
+       once per event: the window's own rows moved with the event, and only the newest mark counts.
+       `now` skips the wait, for the events that have the server announce the team: every window re-reads
+       it straight away, and a mark still waiting shows the chat on screen as unread until it lands. */
+    const pendingReads = new Map<string, { seq: number; timer: ReturnType<typeof setTimeout> }>();
+    const sendRead = (sessionId: string, seq: number) => void get().run(() => api.markSessionSeen(sessionId, seq));
+    const queueRead = (sessionId: string, seq: number, now: boolean) => {
+      const waiting = pendingReads.get(sessionId);
+      if (now) {
+        if (waiting) { clearTimeout(waiting.timer); pendingReads.delete(sessionId); }
+        sendRead(sessionId, seq);
+      } else if (waiting) {
+        waiting.seq = seq;
+      } else {
+        const timer = setTimeout(() => { sendRead(sessionId, pendingReads.get(sessionId)!.seq); pendingReads.delete(sessionId); }, READ_MARK_MS);
+        pendingReads.set(sessionId, { seq, timer });
+      }
     };
     /** Drain one session's pending deltas into a transcript, without touching the store. The caller
      *  owns the write, so a persisted event can fold its own deltas into the same `set`. */
@@ -7272,7 +7277,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // this session is the focused pane — because "which pane has the keyboard" is the only thing
         // the renderer actually knows about attention. A pane in the background, or restored behind
         // another one at launch, keeps its dot.
-        if (reads && (get().sessions[ev.sessionId] ?? get().allSessions[ev.sessionId])) queueRead(ev.sessionId, ev.seq);
+        if (reads && (get().sessions[ev.sessionId] ?? get().allSessions[ev.sessionId])) queueRead(ev.sessionId, ev.seq, type === "user_message" || type === "status");
       },
       flushSessionDeltas() {
         if (pendingDeltas.size === 0) return;

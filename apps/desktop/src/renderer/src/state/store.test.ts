@@ -3838,6 +3838,31 @@ describe("what changed while you were away", () => {
     expect(api.calls.filter((c) => c.startsWith("markSessionSeen"))).toEqual(["markSessionSeen:sx@20"]);
   });
 
+  it("sends the mark at once on a send or a status, when every window re-reads the team", async () => {
+    /* THE MUTANT: these events waiting their turn too. The server announces the team on them, every
+       window re-reads it before the mark lands, and the teammate on screen shows unread at the start
+       and end of every turn. */
+    const api = seeded(3, 3);
+    const store = createAppStore(api);
+    await store.getState().boot();
+    await store.getState().openItem("ix");
+    await store.getState().openSession("sx");
+    api.calls.length = 0;
+    const marks = () => api.calls.filter((c) => c.startsWith("markSessionSeen"));
+    store.getState().applySessionEvent({ seq: 4, sessionId: "sx", ephemeral: false,
+      event: { type: "assistant_text", ts: 1004, payload: { messageId: "n4", text: "more" } } } as never);
+    store.getState().applySessionEvent({ seq: 5, sessionId: "sx", ephemeral: false, event: sessionEvent("status", { status: "idle" }) } as never);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(marks()).toEqual(["markSessionSeen:sx@5"]);
+    store.getState().applySessionEvent({ seq: 6, sessionId: "sx", ephemeral: false,
+      event: sessionEvent("user_message", { text: "again", attachments: [] }) } as never);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(marks()).toEqual(["markSessionSeen:sx@5", "markSessionSeen:sx@6"]);
+    // The streamed event's own wait was dropped with it: no older mark lands after the newer one.
+    await new Promise((r) => setTimeout(r, 300));
+    expect(marks()).toEqual(["markSessionSeen:sx@5", "markSessionSeen:sx@6"]);
+  });
+
   it("stamps the mark only for the session with the keyboard", async () => {
     const api = seeded(3, 1);
     const store = createAppStore(api);
