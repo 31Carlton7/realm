@@ -35,9 +35,9 @@ import { sessionModelLabel } from "@realm/view";
 import { whenLabel } from "../schedules/SchedulesPage";
 import { TodoStrip } from "./TodoStrip";
 import { WhatChanged, hasChanges } from "./WhatChanged";
-import { DictationGlyph } from "./PrompterGlyphs";
 import { useElapsed } from "./use-elapsed";
 import { formatDuration } from "./tool-group";
+import { UnderstripPr } from "./UnderstripPr";
 import { SessionUsage } from "./SessionUsage";
 import type { Usage } from "./transcript-model";
 import type { Todo } from "./rich/tool-view";
@@ -1751,7 +1751,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 aria-label={dictate.live ? "Stop dictation" : "Dictate"} title={dictate.live ? "Stop dictation (Esc)" : "Dictate"}
                 onMouseDown={(e) => e.preventDefault() /* the box keeps its focus and its caret */}
                 onClick={() => (dictate.live ? dictate.stop() : dictate.start())}>
-                {compact ? <Icon name="mic" size={16} className="dictate-mic" /> : <DictationGlyph className="dictate-mic" />}
+                <Icon name="mic" size={16} className="dictate-mic" />
                 <span ref={micMeter} className="dictate-live" aria-hidden="true">
                   {MIC_BARS.map((_, i) => <span key={i} className="dictate-bar" />)}
                   <span className="dictate-stop" />
@@ -1791,6 +1791,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {hosts.length > 0 && onAddComputer && <MachineChip hosts={hosts} current={session.host} onAddComputer={onAddComputer} />}
         <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
           title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
+        {gitInfo && <UnderstripPr sessionId={session.id} cwd={session.cwd} environmentId={session.environmentId} />}
         <div className="understrip-end">
           <SessionUsage usage={usage} contextWindow={contextWindow} />
         </div>

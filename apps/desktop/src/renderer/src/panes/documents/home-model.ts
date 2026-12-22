@@ -1,8 +1,9 @@
 import {
-  artifactTypeOf, basenameOf, documentExtension, documentKindFor, extOf, extsOfType, isPictureFile,
+  WRITE_TOOL_NAMES, artifactTypeOf, bareToolName, basenameOf, documentExtension, documentKindFor, extOf, extsOfType, isPictureFile,
   type ArtifactType, type DocumentKind, type LibraryBrowseEntry, type LibraryEntry, type LibraryFileKind,
 } from "@realm/contracts";
 import type { FileProvenance } from "../../state/viewer";
+import type { Block, Transcript } from "../session/transcript-model";
 import type { HomeBrowse } from "./view-memory";
 
 /**
@@ -299,5 +300,42 @@ export function shapeFiles(files: readonly HomeFile[], browse: HomeBrowse, now =
   return [...kept].sort((a, b) => {
     const x = key(a), y = key(b);
     return sign * (typeof x === "string" ? x.localeCompare(y as string) : x - (y as number));
+  });
+}
+
+const touchedByBlocks = new WeakMap<readonly Block[], number>();
+
+/**
+ * How many times the session has touched a file: each write called and each write answered, each
+ * message that carried attachments, and the files each settled turn left. The home asks the Library
+ * again when this moves, and not on every block or status change: those come many times a second
+ * while an agent works, and each ask browses the whole Library on the server (#1214).
+ */
+export function filesTouched(t: Pick<Transcript, "blocks" | "made" | "deliverables">): number {
+  let fromBlocks = touchedByBlocks.get(t.blocks);
+  if (fromBlocks === undefined) {
+    fromBlocks = 0;
+    for (const b of t.blocks) {
+      if (b.kind === "tool" && WRITE_TOOL_NAMES.has(bareToolName(b.name))) fromBlocks += b.result ? 2 : 1;
+      else if (b.kind === "user" && b.attachments?.length) fromBlocks++;
+    }
+    touchedByBlocks.set(t.blocks, fromBlocks);
+  }
+  return fromBlocks + Object.keys(t.made ?? {}).length + Object.keys(t.deliverables ?? {}).length;
+}
+
+/** One ask at a time: an ask wanted while one is out is run once after it, with whatever `ask` is by then. */
+export type Asking = { ask: () => Promise<unknown>; running: boolean; again: boolean };
+
+export function askOnce(asking: Asking): void {
+  if (asking.running) {
+    asking.again = true;
+    return;
+  }
+  asking.running = true;
+  asking.again = false;
+  void asking.ask().finally(() => {
+    asking.running = false;
+    if (asking.again) askOnce(asking);
   });
 }

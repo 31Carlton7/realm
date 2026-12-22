@@ -8,6 +8,7 @@
   "types": "./src/index.ts",
   "imports": {
     "#hugeicons": "./src/hugeicons.ts",
+    "#hugeicons-v4": "./src/hugeicons-v4.ts",
     "#hugeicons-solid": "./src/hugeicons-solid.ts",
     "#hugeicons-solid-v4": "./src/hugeicons-solid.ts"
   },
@@ -21,9 +22,10 @@
     "@realm/contracts": "workspace:*"
   },
   "optionalDependencies": {
-    "@hugeicons-pro/core-solid-rounded": "^1.2.1",
-    "@hugeicons-pro/core-solid-rounded-v4": "npm:@hugeicons-pro/core-solid-rounded@4.4.0",
-    "@hugeicons-pro/core-stroke-rounded": "^1.2.1"
+    "@hugeicons-pro/core-solid-standard": "^1.2.1",
+    "@hugeicons-pro/core-solid-standard-v4": "npm:@hugeicons-pro/core-solid-standard@4.4.0",
+    "@hugeicons-pro/core-stroke-standard": "^1.2.1",
+    "@hugeicons-pro/core-stroke-standard-v4": "npm:@hugeicons-pro/core-stroke-standard@4.4.0"
   },
   "peerDependencies": {
     "react": "^19.0.0"

@@ -1,5 +1,6 @@
-import { mkdir, readdir, stat } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { mkdir, readdir, realpath, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import {
   documentTemplate, isSecretPath, MEETINGS_DIR, newId, progressSidecarPath, recordGuideAttempt,
   type DocumentEntry, type DocumentKind, type DocumentWorkspace, type GuideProgress,
@@ -118,6 +119,27 @@ export class DocumentService {
   readsOutside(documentsId: string, abs: string): boolean {
     const ws = this.d.documents.get(documentsId);
     return ws !== null && ws !== undefined && isAbsolute(abs) && this.mayRead(ws, abs);
+  }
+
+  /**
+   * Whether this workspace may read an absolute path because it sits in the folder of an outside
+   * `.html` page open on its tab strip: the stylesheets, scripts and pictures the page links to
+   * relatively. Only that folder and below, and only while the page's tab is open. Both sides are
+   * compared after `realpath`, so a symlink in the folder that points out of it is refused, and a
+   * page opened straight from a broad folder (`isBroadFolder`) grants nothing beyond itself.
+   */
+  async readsBesidePage(documentsId: string, abs: string): Promise<boolean> {
+    const ws = this.d.documents.get(documentsId);
+    if (!ws || !isAbsolute(abs) || abs.includes("\0") || isSecretPath(abs)) return false;
+    const real = await realpath(abs).catch(() => null);
+    if (real === null || isSecretPath(real)) return false;
+    const home = await realpath(homedir()).catch(() => homedir());
+    for (const page of ws.openPaths) {
+      if (!isAbsolute(page) || !/\.html?$/i.test(page)) continue;
+      const folder = await realpath(dirname(page)).catch(() => null);
+      if (folder !== null && !isBroadFolder(folder, home) && real.startsWith(folder + sep)) return true;
+    }
+    return false;
   }
 
   /** Whether the media viewer may frame this path: a file a session or the Library recorded, never one
@@ -482,4 +504,18 @@ export class DocumentService {
       this.d.rpc.broadcast("documents.fileChanged", { environmentId: ws.environmentId, path: rel, hash });
     }
   }
+}
+
+/**
+ * A folder too broad to hand a page's frame: the filesystem root or a folder directly in it (`/tmp`,
+ * `/Users`, `/Library`), one directly in `/private` (where `/tmp`, `/var` and `/etc` really are), the
+ * home folder or anything above it, and `~/Library`, which holds every app's data.
+ */
+function isBroadFolder(folder: string, home: string): boolean {
+  const depth = folder.split(sep).filter(Boolean).length;
+  if (depth <= 1) return true;
+  if (depth === 2 && folder.startsWith(`${sep}private${sep}`)) return true;
+  if (folder === home || home.startsWith(folder + sep)) return true;
+  const library = join(home, "Library");
+  return folder === library || folder.startsWith(library + sep);
 }
