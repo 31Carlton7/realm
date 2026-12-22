@@ -450,11 +450,22 @@ export class ClaudeAdapter implements AgentAdapter {
       try { await c.cancelled; } finally { holding--; }
       return stop === stops;
     };
+    /** The turn a message past a late compaction began, until a result settles it. That result can
+     *  be swallowed as the compaction's own (`unwind`), so a Stop on this turn settles it itself. */
+    let lateTurn: { settled: Promise<void>; settle: () => void } | null = null;
+    /** Whether a Stop's turn settles within the wait a cancel gets. */
+    const answered = async (turn: { settled: Promise<void> }) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const settled = await Promise.race([turn.settled.then(() => true), new Promise<boolean>((res) => { timer = setTimeout(() => res(false), CANCEL_COMPACTION_TIMEOUT_MS); })]);
+      clearTimeout(timer);
+      return settled;
+    };
     /** Past the wait, a message carries a uuid of its own, which the CLI echoes on its answer as
      *  `user_message_uuid`: how `unwind` knows the answer from the cancelled compaction. */
     const pushPastCompaction = (m: SDKUserMessage) => {
       const late = compaction?.late;
       if (!late) { input.push(m); return; }
+      if (!lateTurn) { let settle!: () => void; lateTurn = { settled: new Promise<void>((res) => { settle = res; }), settle }; }
       const uuid = randomUUID();
       late.sent.add(uuid);
       input.push({ ...m, uuid });
@@ -463,11 +474,13 @@ export class ClaudeAdapter implements AgentAdapter {
      * The CLI's messages, with the end of a compaction whose cancel outlived the wait told apart from
      * the answer to what went out after it. The compaction's result may come yet, or never: ended at
      * the cap, a late one would settle the answer's turn; left to the pump, a missing one would leave
-     * the answer swallowed and the chat running. Read from the CLI (2.1.258) rather than seen live:
-     * a local command's result has no turns and echoes no `user_message_uuid`, where a turn that
-     * reached the model has turns, and its first reply and an error result echo the message's uuid.
-     * What comes before either sign is held: it is the compaction's ("Compaction canceled.") unless
-     * the answer's result is the first sign, on a CLI that echoes nothing.
+     * the answer swallowed and the chat running. Read from the CLI (2.1.333, SDK 0.3.333) rather
+     * than seen live: a local command's result, `/compact`'s included, has no turns and echoes the
+     * uuid its message carried, which Realm's `/compact` does not. A turn that reached the model has
+     * turns, and its first reply and its result echo the message's uuid. An older CLI may echo
+     * nothing, and then a message with no turns looks like the compaction's end: `interrupt` frees
+     * that turn. What comes before either sign is held: it is the compaction's ("Compaction
+     * canceled.") unless the answer's result is the first sign, on a CLI that echoes nothing.
      */
     async function* unwind(source: AsyncIterable<SDKMessage>): AsyncGenerator<SDKMessage> {
       for await (const msg of source) {
@@ -971,6 +984,8 @@ export class ClaudeAdapter implements AgentAdapter {
             running = false;
             nativeTaskTurn = false;
             sawResult = true;
+            lateTurn?.settle();
+            lateTurn = null;
             events.push(sessionEvent("status", { status: "idle", ...(interrupted ? { interrupted: true } : {}) }));
             // Cleared on the SAME result that read it, so the latch cannot outlive the turn it was
             // armed for and silence a genuine failure on the next one. (The fake `query` in the
@@ -1156,9 +1171,25 @@ export class ClaudeAdapter implements AgentAdapter {
         // "this failed", which nothing in the message itself can. Only while a turn runs: an idle CLI
         // produces no result to clear it, and the next turn would settle as stopped.
         if (running) interrupted = true;
+        const c = compaction;
         denyAllPending();
         await qUp; // mid-carry there is no q yet; the stop must land on the turn, not on nothing
         try { await q?.interrupt(); } catch { /* process may already be gone; result/ended will report */ }
+        // A turn past a late compaction may never see its result: the CLI's answer to it, or to this
+        // interrupt, can be taken for the compaction's end. The Stop waits for one, interrupts again
+        // if it reached a compaction that has since ended, and then settles the turn itself.
+        const turn = lateTurn;
+        if (!turn || await answered(turn)) return;
+        if (c && compaction !== c) {
+          try { await q?.interrupt(); } catch { /* as above */ }
+          if (await answered(turn)) return;
+        }
+        endCompaction();
+        lateTurn = null;
+        turn.settle(); // and so ends any other Stop's wait on it
+        interrupted = false;
+        running = false;
+        events.push(sessionEvent("status", { status: "idle", interrupted: true }));
       },
       setOptions: async (o) => {
         await qUp; // mid-carry there is no q yet; without the wait every change below would no-op
