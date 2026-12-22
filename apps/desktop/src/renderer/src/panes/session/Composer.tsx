@@ -1549,7 +1549,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       <div className="composer" data-mode={mode} data-dropping={drop.dropping || itemDrop.dropping || undefined} data-listening={dictate.live ? true : undefined} {...bothDrops}>
         {compact && <LimitRow limits={planLimits} />}
         {compact && queue}
-        <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} />
+        {/* Keyed by session: a prompter turned to another session in place starts a fresh row, so a
+            square still leaving from the last session is not drawn in this one. */}
+        <AttachmentRow key={session.id} kind={kind} attachments={attachments} onRemove={onRemoveAttachment} />
         <DraftTabRow tabs={tabs} onRemove={onRemoveTab ?? (() => {})} />
         <SessionRefRow refs={sessionRefs} onRemove={onRemoveSessionRef ?? (() => {})} />
         {/* A mention whose skill vanished after typing (W4): warning tone, same row language as the

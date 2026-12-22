@@ -273,6 +273,31 @@ describe("removing a square", () => {
     await waitFor(() => expect(document.querySelector(".composer-files")).toBeNull());
   });
 
+  /* A prompter can turn to another session in place (Quick chat starts a new one; a pane's item is
+     replaced): a square still leaving from the first must not be drawn in the second. */
+  it("does not carry a leaving square into the next session the prompter shows", async () => {
+    // THE MUTANT: the row kept across sessions, the first session's square drawn in the second's row.
+    holdExits();
+    const one = item("i9", "s1", { kind: "session", refId: "se1", title: "s" });
+    const two = item("i8", "s1", { kind: "session", refId: "se2", title: "t" });
+    const api = fakeApi({ sessions: [session("se1", "s1", { status: "idle", agentKind: "claude" }), session("se2", "s1", { status: "idle", agentKind: "claude" })], items: { s1: [one, two] } });
+    const store = createAppStore(api);
+    await store.getState().boot();
+    vi.stubGlobal("realm", { attachmentThumbnail: vi.fn(async () => null) });
+    store.setState({ sessionStatus: { se1: "idle", se2: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) }, se2: { lastSeq: 0, t: reduceAll([]) } },
+      pendingAttachments: { se1: [shot(1)], se2: [shot(2)] } });
+    const { rerender } = render(<StoreContext.Provider value={store}><SessionPane item={one} visible /></StoreContext.Provider>);
+    await act(async () => { await new Promise((res) => setTimeout(res, 1)); });
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
+    expect(document.querySelector(".attach-tile[data-path='/x/shot-1.png']")).not.toBeNull();
+    rerender(<StoreContext.Provider value={store}><SessionPane item={two} visible /></StoreContext.Provider>);
+    await act(async () => { await new Promise((res) => setTimeout(res, 1)); });
+    expect(document.querySelector(".attach-tile[data-path='/x/shot-2.png']")).not.toBeNull();
+    expect(document.querySelector(".attach-tile[data-path='/x/shot-1.png']")).toBeNull();
+    await act(async () => { finish(); });
+  });
+
   it("does not let a leaving square push the last file behind +N", async () => {
     layOut();
     holdExits();
