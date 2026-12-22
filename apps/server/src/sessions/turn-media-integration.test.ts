@@ -431,9 +431,11 @@ describe("a picture one session makes and another looks at", () => {
 
   const vitest = () => ({ name: "Bash", input: { command: "pnpm vitest run" } });
   /** Runs one cell and returns whose card the picture is on. With `long`, the looker's call is already
-   *  running when the picture is written. `makerCwd` and `lookerCwd` put a session in a worktree. */
+   *  running when the picture is written. `makerCwd` and `lookerCwd` put a session in a worktree. With
+   *  `reply`, the looker also names the picture's folder in a reply, before its call or after it. */
   type Run = Omit<Cell, "look" | "place" | "timing"> & {
     look: Any; place?: Cell["place"]; timing?: Cell["timing"]; long?: boolean; makerCwd?: () => string; lookerCwd?: () => string;
+    reply?: "before the save" | "after the save";
   };
   async function ownerOf(cell: Run): Promise<string> {
     const { c, sp } = await boot();
@@ -452,9 +454,11 @@ describe("a picture one session makes and another looks at", () => {
     const id = ++n;
     const testRun = cell.timing === "with a test run open over the write";
     script.push({ on: `cell${id}m`, emit: [{ kind: "tool", needsPermission: true, result: "ok", ...writes[cell.write](file) }] });
-    script.push({ on: `cell${id}l`, emit: testRun
+    const looked: Any[] = testRun
       ? [{ kind: "tool", needsPermission: true, result: "", ...vitest() }, { kind: "tool", result: "", ...cell.look(file) }]
-      : [{ kind: "tool", needsPermission: true, result: "", ...cell.look(file) }] });
+      : [{ kind: "tool", needsPermission: true, result: "", ...cell.look(file) }];
+    const said = { kind: "text", text: `The shots are in ${folder}/` };
+    script.push({ on: `cell${id}l`, emit: cell.reply === "before the save" ? [said, ...looked] : cell.reply === "after the save" ? [...looked, said] : looked });
     const settle = async (sessionId: string, request: Any) => {
       await c.call("sessions.respondPermission", { id: sessionId, requestId: request.event.payload.requestId, decision: "allow" });
       await idle(c, sessionId);
@@ -512,4 +516,18 @@ describe("a picture one session makes and another looks at", () => {
   it("puts the picture on no card when a peer in the same space folder had a shell call running over the write", async () => {
     expect(await ownerOf({ write: "shell not naming it", look: vitest, space: "same space", first: "maker", long: true })).toBe("none");
   });
+
+  // A peer in another space with a test run open over the save, which names the picture's folder in a
+  // reply. Named after the save, the folder only shows where the peer looked: the picture is the maker's.
+  // Named before it, the peer could have been writing there too, and the two tie: the picture is on no card.
+  for (const first of ["maker", "looker"] as const) {
+    it(`keeps the maker's picture when a peer in another space names its folder in a reply after the save (${first} settling first)`, { timeout: 20_000 }, async () => {
+      // THE mutant: a reply counted however late it came, so the peer's test run reaches the picture and ties the maker.
+      expect(await ownerOf({ write: "shell not naming it", look: vitest, space: "other space", first, long: true, place: "two levels down", reply: "after the save" })).toBe("maker");
+    });
+    it(`puts the picture on no card when a peer in another space named its folder in a reply before the save (${first} settling first)`, { timeout: 20_000 }, async () => {
+      // THE mutant: a reply never counted toward writing, so the maker keeps a picture the peer may have made.
+      expect(await ownerOf({ write: "shell not naming it", look: vitest, space: "other space", first, long: true, place: "two levels down", reply: "before the save" })).toBe("none");
+    });
+  }
 });
