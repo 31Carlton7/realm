@@ -10,6 +10,14 @@
  * shoots the column at rest, the header, its menu, the Edit teammate submenu, a hovered row with its
  * ···, the row's ··· menu and the edit sheet opened from it. Run with LIVE_TAG=before on a build of
  * main: the header is a + and a row has no ···, so only what exists is shot and nothing is checked.
+ *
+ * A fourth teammate, Sage, waits on a permission (the scripted agent's turn), so its row carries the
+ * amber needs-you dot: shot at rest and under the pointer, and the dot's visibility read.
+ *
+ * Menus are the OS's by default, as in the owner's build, and an OS menu cannot be seen from a hidden
+ * window: the script replaces main's `menu:popup` handler with one that records the rows and the point
+ * the renderer asked for, and checks where that point sits against the sidebar. LIVE_HTML_MENUS=1 draws
+ * the app's own menus instead and drives them (the Edit teammate submenu, the sheets).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -20,6 +28,9 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const TAG = process.env.LIVE_TAG ?? "after";
 const BEFORE = TAG === "before";
+const HTML_MENUS = process.env.LIVE_HTML_MENUS === "1";
+/** The page zoom the run is held at (webContents.setZoomFactor). Off 1 it checks the OS menus' points only and takes no shots. */
+const ZOOM = Number(process.env.LIVE_ZOOM ?? 1);
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-team-header-live");
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -59,10 +70,14 @@ const LOOK = {
 
 const W = 1440, H = 900;
 const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-team-header-home-"));
+const scriptFile = path.join(fakeHome, "fake-script.json");
+fs.writeFileSync(scriptFile, JSON.stringify([
+  { on: "SAGE needs you", emit: [{ kind: "tool", name: "Bash", needsPermission: true, input: { command: "make deploy" }, result: "deployed" }] },
+]));
 const app = await launchLiveApp({
   name: "team-header", inspect: true, timeoutMs: 60_000,
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
-  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1" },
+  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile, ...(HTML_MENUS ? { REALM_HTML_MENUS: "1" } : {}) },
 });
 console.log("PORTS", JSON.stringify(app.ports));
 const { page, main } = app;
@@ -78,11 +93,29 @@ const stub = () => ev(`(() => { const w = document.createTreeWalker(document.bod
 
 /** A capture of `clip` (or the window), the root painted a plain ground because the material is not in the DOM. */
 async function shot(file, clip) {
+  if (ZOOM !== 1) return;
   await ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
   await stub();
   await app.screenshot(path.join(OUT, `${TAG}-${file}.png`), clip);
   await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
   console.log(`SHOT ${TAG}-${file}`);
+}
+/** A capture of a row under the pointer. Any capture drops the real :hover (the page is resized to take it), so the row is also held in :hover through the inspector for the length of the shot. */
+async function hoverShot(file, name, measure = async () => null, clip) {
+  await hoverRow(name);
+  await sleep(500);
+  await ev(`(() => { const t = [...document.querySelectorAll('.sb-teammate')].find((e) => e.textContent.includes(${JSON.stringify(name)})); t.setAttribute('data-live-hover', ''); return true; })()`);
+  await page.send("DOM.enable", {});
+  await page.send("CSS.enable", {});
+  const { root } = await page.send("DOM.getDocument", { depth: 0 });
+  const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: "[data-live-hover]" });
+  await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["hover"] });
+  await sleep(500);
+  const seen = await measure();
+  await shot(file, clip);
+  await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+  await ev(`(() => { document.querySelector('[data-live-hover]')?.removeAttribute('data-live-hover'); return true; })()`);
+  return seen;
 }
 const COLUMN = { x: 0, y: 0, width: 700, height: 560, scale: 2 };
 
@@ -124,6 +157,11 @@ const closeSheet = async () => {
 };
 const menuLabels = (sel) => ev(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((r) => r.querySelector(".menu-label, .list-row-label")?.textContent ?? r.textContent.trim())`);
 const headButton = () => centre(".sb-team .sb-section-head > .icon-btn", "");
+/** What NSMenu.size gives each menu's rows (menu-width.swift and menu-width-json.swift, which build the same rows and never show them; the pane bar is the teammate chat's). Main scales the point by the page zoom and the OS draws at its own size, so a menu ends at the point times the zoom, plus its width. */
+const NSMENU = { header: 184, teammate: 120, panel: 234 };
+const menuEnds = (asked, width) => asked.at.x * ZOOM + width;
+/** Whether the OS menu's right edge sits on the control's, to a few points. */
+const endsAtControl = (asked, width, btn) => Math.abs(menuEnds(asked, width) - btn.right * ZOOM) <= 8 && asked.at.x < btn.left;
 const rowCentre = (name) => centre(".sb-teammate .item-row", name);
 
 let api;
@@ -138,6 +176,9 @@ try {
   await make({ name: "Lead", lead: true, icon: { shape: "circle", color: "graphite" } });
   await make({ name: "Nova", handle: "nova", brief: "Owns the architecture.", icon: { shape: "hexagon", color: "blue" } });
   await make({ name: "Iris", handle: "iris", brief: "Designs the icon set.", icon: { shape: "flower", color: "pink" } });
+  const sage = await make({ name: "Sage", handle: "sage", brief: "Ships the releases.", icon: { shape: "squircle", color: "green" } });
+  await api.call("teammates.message", { id: sage.id, text: "SAGE needs you" });
+  await until(async () => (await api.call("teammates.get", { id: sage.id })).state === "needs-you", 30_000, "Sage waiting on a permission");
   for (const [k, v] of Object.entries(LOOK)) await api.call("settings.set", { key: k, value: v });
   await page.send("Page.reload", {});
   await until(() => ev(`!!document.querySelector('.sb-teammate')`), 30_000, "the team after reload");
@@ -151,8 +192,20 @@ try {
   await dress();
   await ev(`(() => { window.realm?.motion?.set?.("off"); return true; })()`);
   await sleep(1500);
+  if (!HTML_MENUS) {
+    await main.eval(`(() => { const { ipcMain } = require("electron"); globalThis.__popups = [];
+      ipcMain.removeHandler("menu:popup");
+      ipcMain.handle("menu:popup", (_e, items, at) => { globalThis.__popups.push({ rows: items.map((i) => i.label ?? "-"), shape: items.map((i) => ({ title: i.label ?? null, key: i.accelerator ?? null, icon: !!i.icon, sub: !!i.submenu })), at, zoom: _e.sender.getZoomFactor() }); return null; });
+      return true; })()`);
+  }
+  if (ZOOM !== 1) {
+    await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(${ZOOM})`);
+    await sleep(800);
+    row(`the page is held at zoom ${ZOOM}`, await ev(`window.realm.zoomFactor()`) === ZOOM, {});
+  }
+  const popups = () => main.eval(`JSON.stringify(globalThis.__popups)`).then((v) => (typeof v === "string" ? JSON.parse(v) : v));
 
-  for (const mode of ["light", "dark"]) {
+  for (const mode of ZOOM === 1 ? ["light", "dark"] : ["light"]) {
     const L = `${mode}-${mode === "light" ? "one" : "rosepine"}`;
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
@@ -162,6 +215,20 @@ try {
     await pointerTo({ x: 700, y: 700 });
     await sleep(300);
     await shot(`${L}-1-column`, COLUMN);
+
+    // A teammate that needs you: its amber dot at rest, and under the pointer beside the ···.
+    const sageRow = () => ev(`(() => { const t = [...document.querySelectorAll('.sb-teammate')].find((e) => e.textContent.includes('Sage')); const r = t.getBoundingClientRect();
+      const dot = t.querySelector('.item-trail .item-status[data-status="waiting_permission"]'); const d = dot?.getBoundingClientRect();
+      const trail = dot?.closest('.item-trail'); const act = t.querySelector('.item-actions');
+      return { y: r.y, height: r.height, dot: dot ? { shown: !!d.width && getComputedStyle(trail).display !== 'none', x: d.x, w: d.width, colour: getComputedStyle(dot).backgroundColor } : null,
+        actions: act ? getComputedStyle(act).opacity : null }; })()`);
+    const atRest = await sageRow();
+    await shot(`${L}-1b-needs-you-rest`, { x: 56, y: atRest.y - 8, width: 280, height: atRest.height + 16, scale: 4 });
+    const hovered = await hoverShot(`${L}-1c-needs-you-hover`, "Sage", sageRow, { x: 56, y: atRest.y - 8, width: 280, height: atRest.height + 16, scale: 4 });
+    row(`${mode}: a teammate that needs you wears the amber dot at rest`, !!atRest.dot?.shown, atRest);
+    if (!BEFORE) row(`${mode}: ...and keeps it under the pointer, beside its ···`, !!hovered.dot?.shown && hovered.actions === "1", hovered);
+    await pointerTo({ x: 700, y: 700 });
+    await sleep(300);
     for (let i = 0; i < 10; i++) {
       await pointerTo(await headButton());
       await sleep(300);
@@ -169,7 +236,18 @@ try {
     }
     await shot(`${L}-2-header`, COLUMN);
 
-    if (!BEFORE) {
+    const sidebar = await ev(`(() => { const r = document.querySelector('.sidebar-slide')?.getBoundingClientRect(); return r ? { left: r.left, right: r.right } : null; })()`);
+    if (!BEFORE && !HTML_MENUS) {
+      // The OS menu: read the point the renderer asked main to open it at, against the sidebar's edge.
+      await clickAt(await headButton());
+      await until(async () => (await popups()).length >= 1, 5_000, "the header's menu asked of main");
+      const [asked] = await popups();
+      const btnRect = await ev(`(() => { const r = document.querySelector('.sb-team .sb-section-head > .icon-btn').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom }; })()`);
+      row(`${mode}: the header's OS menu is asked for the three rows`, JSON.stringify(asked.rows) === JSON.stringify(["Add a teammate", "Edit teammate", "Team settings"]), asked.rows);
+      row(`${mode}: the header's OS menu ends at the control's right edge, at zoom ${ZOOM} (point, button, zoom, NSMenu width)`, endsAtControl(asked, NSMENU.header, btnRect), { at: asked.at, btnRect, zoom: asked.zoom, width: NSMENU.header, ends: menuEnds(asked, NSMENU.header) });
+      await main.eval(`(() => { globalThis.__popups = []; return true; })()`);
+      await closeMenus();
+    } else if (!BEFORE) {
       const btn = await ev(`(() => { const b = document.querySelector('.sb-team .sb-section-head > .icon-btn'); return { label: b.getAttribute('aria-label'), popup: b.getAttribute('aria-haspopup') }; })()`);
       row(`${mode}: the header button is a menu button named Team options`, btn.label === "Team options" && btn.popup === "menu", btn);
       await clickAt(await headButton());
@@ -203,11 +281,10 @@ try {
     await sleep(300);
     const rest = await ev(`(() => { const t = document.querySelectorAll('.sb-teammate')[1]; const title = t.querySelector('.item-title').getBoundingClientRect();
       const act = t.querySelector('.item-actions'); return { left: title.left, actions: act ? getComputedStyle(act).opacity : null }; })()`);
-    await hoverRow("Nova");
-    const hot = BEFORE ? null : await ev(`(() => { const t = document.querySelectorAll('.sb-teammate')[1]; const title = t.querySelector('.item-title').getBoundingClientRect();
+    const novaRow = () => ev(`(() => { const t = document.querySelectorAll('.sb-teammate')[1]; const title = t.querySelector('.item-title').getBoundingClientRect();
       const act = t.querySelector('.item-actions'); const b = act.querySelector('.item-act').getBoundingClientRect();
       return { left: title.left, actions: getComputedStyle(act).opacity, buttonW: b.width, buttonH: b.height }; })()`);
-    await shot(`${L}-5-row-hover`, COLUMN);
+    const hot = await hoverShot(`${L}-5-row-hover`, "Nova", BEFORE ? async () => null : novaRow, COLUMN);
     if (!BEFORE) {
       row(`${mode}: the row's ··· is hidden at rest and shows under the pointer`, rest.actions === "0" && hot.actions === "1", { rest, hot });
       row(`${mode}: the row's text does not move when the ··· appears`, Math.abs(rest.left - hot.left) < 0.5, { rest, hot });
@@ -215,6 +292,19 @@ try {
       // The ··· of the row under the pointer (the second row is Nova's).
       const dots = await ev(`(() => { const b = document.querySelectorAll('.sb-teammate')[1].querySelector('.item-act'); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       await hoverRow("Nova");
+      if (!HTML_MENUS) {
+        const under = await ev(`(() => { const e = document.elementFromPoint(${dots.x}, ${dots.y}); return { cls: e?.className?.toString?.() ?? null, tag: e?.tagName ?? null, hovered: !!document.querySelectorAll('.sb-teammate')[1].matches(':hover') }; })()`);
+        console.log("UNDER", JSON.stringify({ dots, under }));
+        await clickAt(dots);
+        await until(async () => (await popups()).length >= 1, 5_000, "the row's menu asked of main");
+        const [asked] = await popups();
+        const btnRect = await ev(`(() => { const r = document.querySelectorAll('.sb-teammate')[1].querySelector('.item-act').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom }; })()`);
+        row(`${mode}: the row's OS menu holds the same rows as its right-click`, asked.rows.length > 3, asked.rows);
+        row(`${mode}: the row's OS menu ends at the control's right edge, at zoom ${ZOOM} (point, button, zoom, NSMenu width)`, endsAtControl(asked, NSMENU.teammate, btnRect), { at: asked.at, btnRect, zoom: asked.zoom, width: NSMENU.teammate, ends: menuEnds(asked, NSMENU.teammate) });
+        await main.eval(`(() => { globalThis.__popups = []; return true; })()`);
+        await closeMenus();
+        continue;
+      }
       await clickAt(dots);
       await until(() => ev(`!!document.querySelector('.menu[aria-label="Nova"]')`), 5_000, "the row's ··· menu");
       await sleep(250);
@@ -260,6 +350,19 @@ try {
     await clickAt({ x: at.x - 40, y: at.y });
     await until(() => ev(`!!document.querySelector('.sb-teammate[data-active]')`), 8_000, "the chat on a row click");
     row("a click on the row opens its chat", true, {});
+    if (!HTML_MENUS) {
+      // The ··· on the chat's pane bar: rows with shortcuts, the width the first fix missed by 40 points.
+      await main.eval(`(() => { globalThis.__popups = []; return true; })()`);
+      await pointerTo({ x: 700, y: 700 });
+      await until(() => centre('button[aria-label^="Pane menu for"]', ""), 8_000, "the pane bar's ···");
+      const dots = await centre('button[aria-label^="Pane menu for"]', "");
+      await clickAt(dots);
+      await until(async () => (await popups()).length >= 1, 5_000, "the pane bar's menu asked of main");
+      const [asked] = await popups();
+      fs.writeFileSync(path.join(OUT, "panel-rows.json"), JSON.stringify(asked.shape));
+      const btnRect = await ev(`(() => { const r = document.querySelector('button[aria-label^="Pane menu for"]').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom }; })()`);
+      row(`the pane bar's OS menu ends at the control's right edge, at zoom ${ZOOM} (point, button, zoom, NSMenu width)`, endsAtControl(asked, NSMENU.panel, btnRect), { rows: asked.rows, at: asked.at, btnRect, zoom: asked.zoom, width: NSMENU.panel, ends: menuEnds(asked, NSMENU.panel) });
+    }
   }
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));

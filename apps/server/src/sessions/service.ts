@@ -165,6 +165,13 @@ export { ENGINE_IDLE_MINUTES_DEFAULT, ENGINE_IDLE_MINUTES_KEY };
 /** How often live engines are looked over for one that has sat idle long enough. */
 const REAP_SWEEP_MS = 60_000;
 
+/** How long a teammate's chat sits quiet before Realm has it summarised (`compactIdle`). Short of five
+ *  minutes, when the provider's cached copy of the chat lapses and reading it once more costs in full. */
+const IDLE_COMPACT_MS = 90_000;
+/** How full the chat's window is before that is worth doing. The CLI compacts by itself at about 87%,
+ *  in the middle of a reply; this is far enough below it for the next message or two to fit. */
+const IDLE_COMPACT_AT = 0.64;
+
 type Live = { handle: AgentHandle; pump: Promise<void>; skillsInjected: boolean; startedAt: number };
 
 /**
@@ -177,6 +184,11 @@ export class SessionService {
   private live = new Map<string, Live>();
   /** When each live engine last did anything: started, or sent an event. */
   private lastActive = new Map<string, number>();
+  /** What each live engine last said its context holds, of the window it compacts against. */
+  private contextUse = new Map<string, { tokens: number; window: number }>();
+  /** The wait before a quiet teammate's chat is summarised, and the chats being summarised now. */
+  private idleCompactTimers = new Map<string, NodeJS.Timeout>();
+  private compactingIdle = new Set<string>();
   /** Engines `reapIdle` is stopping, by session: a send waits for the old process to be gone before it
    *  starts the next, so two never hold the same provider session at once. */
   private reaping = new Map<string, Promise<void>>();
@@ -457,6 +469,8 @@ export class SessionService {
       seen(session: Session): void;
       /** The window a teammate's home chat is compacted against; undefined for every other session. */
       compactWindowFor?(sessionId: string): number | undefined;
+      /** How long the chat sits quiet before it is summarised; `IDLE_COMPACT_MS` unless a test says. */
+      idleCompactMs?: number;
       /** What a teammate's home chat is told straight after a compaction. */
       afterCompaction?(sessionId: string): string | undefined;
     };
@@ -2323,14 +2337,46 @@ export class SessionService {
   }
 
   private engineIdle(id: string): boolean {
+    return !this.compactingIdle.has(id) && this.quiet(id) && !(this.d.keepEngine?.(id) ?? false);
+  }
+
+  /** Nothing is going on in the session, whoever may still be counting on its engine. */
+  private quiet(id: string): boolean {
     const row = this.d.sessions.get(id);
     if (!row || this.turnActive(id) || this.preparing.has(id)) return false;
     if ((this.queued.get(id)?.length ?? 0) > 0 || this.queueHolds.has(id) || this.drainOwed.has(id)) return false;
     if (this.turnStarted.has(id) || this.measuring.has(id) || this.forkInFlight.has(id) || this.rewindTurns.has(id)) return false;
     for (const a of this.asked.values()) if (a.sessionId === id) return false;
     if ((this.background.get(id)?.size ?? 0) > 0) return false;
-    if ((this.crons.get(id) ?? 0) > 0 || this.wakeups.has(id)) return false;
-    return !(this.d.keepEngine?.(id) ?? false);
+    return (this.crons.get(id) ?? 0) === 0 && !this.wakeups.has(id);
+  }
+
+  /** A turn settled in a teammate's chat: look at it again once it has been quiet for a while. */
+  private armIdleCompaction(id: string): void {
+    clearTimeout(this.idleCompactTimers.get(id));
+    this.idleCompactTimers.delete(id);
+    if (!this.live.get(id)?.handle.compact || !this.d.teammateHome?.compactWindowFor?.(id)) return;
+    const timer = setTimeout(() => { this.idleCompactTimers.delete(id); void this.compactIdle(id); }, this.d.teammateHome.idleCompactMs ?? IDLE_COMPACT_MS);
+    timer.unref?.();
+    this.idleCompactTimers.set(id, timer);
+  }
+
+  /**
+   * Summarise a teammate's chat that is filling up while nobody is waiting on it. Left to the CLI it
+   * happens when a message finds the chat full, and that message waits about a minute for it. One that
+   * arrives during this cancels it (`AgentHandle.compact`). Once per settled turn: a summary that
+   * failed is tried again after the next one, not in a loop.
+   */
+  private async compactIdle(id: string): Promise<void> {
+    const handle = this.live.get(id)?.handle, use = this.contextUse.get(id);
+    if (this.closing || this.draining || this.d.sessions.get(id)?.status !== "idle" || !handle?.compact || !use || use.tokens < use.window * IDLE_COMPACT_AT || !this.quiet(id)) return;
+    if (!this.d.teammateHome?.compactWindowFor?.(id)) return; // archived while it waited
+    this.compactingIdle.add(id);
+    try {
+      if (!await handle.compact()) console.log(`[sessions] ${id} was not summarised while idle: a message came first, or the agent could not`);
+    } catch (e) {
+      console.error(`[sessions] summarising ${id} while idle failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally { this.compactingIdle.delete(id); }
   }
 
   /**
@@ -2373,6 +2419,9 @@ export class SessionService {
    *  engine's process, so it will never report its own stop: it is recorded here instead. At shutdown
    *  the next boot records it (`markStaleOnBoot`). */
   private forgetHeld(id: string): void {
+    clearTimeout(this.idleCompactTimers.get(id));
+    this.idleCompactTimers.delete(id);
+    this.contextUse.delete(id);
     if (!this.closing) for (const toolUseId of this.background.get(id) ?? []) this.publishServerEvent(id, sessionEvent("background_task", { toolUseId, status: "stopped", outcome: "stopped" }));
     this.background.delete(id);
     this.crons.delete(id);
@@ -3309,6 +3358,7 @@ export class SessionService {
     // A goal's budget is spent by tokens rather than by turns, and this event is where a turn's cost
     // is reported. Counted even on a turn that errored: the tokens were still spent.
     if (ev.type === "usage") this.d.goals?.onUsage(id, ev.payload);
+    if (ev.type === "usage" && ev.payload.contextTokens && ev.payload.contextWindow) this.contextUse.set(id, { tokens: ev.payload.contextTokens, window: ev.payload.contextWindow });
     // A move's boot reports its engine's status too; the session stays `moving` until the move ends.
     if (ev.type === "status" && before.status !== "moving") {
       this.d.sessions.update({ id, status: ev.payload.status });
@@ -3341,6 +3391,7 @@ export class SessionService {
         // (the next turn has not begun). Synchronous and first, ahead of every `void` below — one of
         // those starts the next turn, and a cursor read after that would describe the wrong one.
         this.noteTurnCursor(id, before);
+        this.armIdleCompaction(id);
         this.d.checkpoints?.endTurn(id);
         // Ahead of the drain below and of a Send now waiting on this settle, on a Stop as well: what a
         // queued message's turn changed on the session is over with the turn.
@@ -3397,6 +3448,8 @@ export class SessionService {
       const stored = storedSettle ?? this.persist(id, ev, delivery && ev.type === "user_message" && ev.payload.delegation
         ? () => this.d.deferred!.markSending(delivery.work) : undefined);
       this.d.rpc.broadcast("session.event", { ...stored, ephemeral: false });
+      // What a chat holds, said between turns, is nothing new to read (`publishServerEvent`'s `keepsRead`).
+      if ((ev.type === "compacted" || ev.type === "usage") && before.status === "idle" && !this.written.has(id) && before.seenSeq >= before.lastEventSeq) this.markSeen(id, stored.seq);
       if (work) {
         this.publishDelegationGroup(id, work.groupId);
         this.broadcastQueue(id);
