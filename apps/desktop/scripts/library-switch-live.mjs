@@ -13,8 +13,13 @@
  * switch does not move when the side changes, and that Reduce motion leaves only a fade. Then it shoots
  * each state in the owner's One light and Rosé Pine dark, wide and at the side panel's 420px.
  *
+ * It also clicks Show all on a session with more files than one page and under a search, and checks
+ * that the switch's label, the head's count and the link a search shows agree on the Library's number.
+ *
  * Run with LIVE_TAG=before on a build of main: there is no switch there, so only the states that exist
- * are shot and nothing is checked. Results go to results-<tag>.json with the build's head sha.
+ * are shot and nothing is checked. A tag starting "before-" runs every check on an older build of the
+ * switch and records what it saw without failing. Results go to results-<tag>.json with the build's
+ * head sha.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -27,6 +32,7 @@ import { textPdf } from "./pdf-fixtures.mjs";
 
 const TAG = process.env.LIVE_TAG ?? "after";
 const BEFORE = TAG === "before";
+const OLD = TAG.startsWith("before");
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-library-switch-live");
 fs.mkdirSync(OUT, { recursive: true });
 const HEAD = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
@@ -34,7 +40,7 @@ const HEAD = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encodi
 const results = { head: HEAD, tag: TAG, rows: [] };
 const row = (name, pass, observed) => {
   results.rows.push({ name, pass, observed });
-  if (!pass && !BEFORE) process.exitCode = 1;
+  if (!pass && !OLD) process.exitCode = 1;
   console.log(`${pass ? "PASS" : "FAIL"} ${name} ${JSON.stringify(observed)}`);
   fs.writeFileSync(path.join(OUT, `results-${TAG}.json`), JSON.stringify(results, null, 2));
 };
@@ -150,6 +156,15 @@ try {
   const addedPaths = addedNames.map((n) => { fs.writeFileSync(path.join(added, n), `# ${n}\n`); return path.join(added, n); });
   await api.call("library.add", { profileId: profile.id, paths: addedPaths });
 
+  // In the space's own folder, a folder and a file that also say "budget", so a search finds them there.
+  const root = await ev(`(() => { const st = ${STORE}.getState(); return Object.values(st.environments).flat().find((e) => e.id === ${JSON.stringify(withFiles.session.environmentId)})?.path ?? null; })()`);
+  if (root) {
+    fs.mkdirSync(path.join(root, "budget-notes"), { recursive: true });
+    fs.writeFileSync(path.join(root, "budget-notes", "march.md"), "# March\n");
+    fs.writeFileSync(path.join(root, "budget-plan.md"), "# Budget plan\n");
+  }
+  console.log("ROOT seeded", !!root);
+
   const truth = async (scope, query = "") => (await api.call("library.artifacts", { ...scope, perFile: true, query, limit: scope.sessionId ? 100 : 60 })).total;
   const libraryTotal = await truth({ profileId: profile.id });
   const withFilesTotal = await truth({ sessionId: withFiles.session.id });
@@ -179,7 +194,15 @@ try {
       showAll: [...h.querySelectorAll('.docs-home-more')].map((b) => b.textContent.trim()),
       elsewhere: h.querySelector('.docs-home-elsewhere')?.textContent.trim() ?? null,
       head: [...h.querySelectorAll('.lib-h')].map((x) => x.textContent.trim()),
-      rows: h.querySelectorAll('.lib-rows [role=listitem], .lib-grid [role=listitem]').length }; })()`);
+      rows: h.querySelectorAll('.lib-rows [role=listitem], .lib-grid [role=listitem]').length,
+      meta: [...h.querySelectorAll('.meta')].map((m) => m.textContent.trim()).find((t) => /^[\\d,]+ items?|^Empty/.test(t)) ?? null,
+      query: h.querySelector('.desktop-search input')?.value ?? null }; })()`);
+  /** Where the switch, the rows and the words under them start and end, in CSS px. */
+  const align = () => ev(`(() => { const h = ${HOME}; const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; };
+    const ink = (el) => { if (!el) return null; const range = document.createRange(); range.selectNodeContents(el); const b = range.getBoundingClientRect(); return Math.round(b.left); };
+    const li = h.querySelector('.docs-home-side .li');
+    return { switch: r(h.querySelector('.docs-home-switch')), row: r(li), mark: r(li?.querySelector('.ft')), rowName: ink(li?.querySelector('.nm')), more: ink(h.querySelector('.docs-home-more')),
+      elsewhere: ink(h.querySelector('.docs-home-elsewhere')), none: ink(h.querySelector('.docs-home-none')), note: ink(h.querySelector('.docs-home-note:not(.docs-home-none)')) }; })()`);
   const pick = (label) => ev(`(() => { const o = [...(${HOME}?.querySelectorAll('.docs-home-switch .seg-opt') ?? [])].find((x) => x.textContent.startsWith(${JSON.stringify(label)})); if (!o) return false; o.querySelector('input').click(); return true; })()`);
   const search = async (word) => {
     await ev(`(() => { const input = ${HOME}.querySelector('.desktop-search input');
@@ -223,7 +246,9 @@ try {
   if (!BEFORE) {
     row("a session with files opens on This session", s.side === "This session", s.side);
     row("This session's count is the server's total", numberOf(s.switch?.[0]?.n) === withFilesTotal, { shown: s.switch?.[0]?.n, total: withFilesTotal });
-    row("Library's count is the server's total, not the page of 60", numberOf(s.switch?.[1]?.n) === libraryTotal && libraryTotal > 60, { shown: s.switch?.[1]?.n, total: libraryTotal });
+    // The Library side also lists the space's one folder, and its label counts what the side lists.
+    const spaceFolders = root ? 1 : 0;
+    row("Library's count is the server's total (plus the space's folder), not the page of 60", numberOf(s.switch?.[1]?.n) === libraryTotal + spaceFolders && libraryTotal > 60, { shown: s.switch?.[1]?.n, total: libraryTotal, folders: spaceFolders });
     row("a list as long as its total has no Show all", s.showAll.length === 0 && s.rows === withFilesTotal, { showAll: s.showAll, rows: s.rows });
   } else console.log("STATE before session", JSON.stringify(s));
   await shoot("session");
@@ -257,14 +282,22 @@ try {
   s = await state();
   if (!BEFORE) {
     const inLibrary = await truth({ profileId: profile.id }, "budget");
-    row("a search with matches only in the Library says so on This session", s.side === "This session" && s.elsewhere === `${inLibrary} in Library`, { side: s.side, elsewhere: s.elsewhere, total: inLibrary });
+    // The Library's matches, plus the folder and the file the space's own folder holds.
+    const said = numberOf(s.elsewhere?.split(" ")[0]);
+    row("a search with matches only in the Library says so on This session", s.side === "This session" && / in Library$/.test(s.elsewhere ?? "") && said >= inLibrary, { side: s.side, elsewhere: s.elsewhere, indexTotal: inLibrary });
+    results.align = { search: await align() };
   } else console.log("STATE before search", JSON.stringify(s));
   await shoot("search");
   if (!BEFORE) {
     await ev(`(() => { ${HOME}.querySelector('.docs-home-elsewhere').click(); return true; })()`);
     await sleep(600);
     s = await state();
-    row("clicking N in Library switches to the Library", s.side === "Library" && s.rows === 2, { side: s.side, rows: s.rows });
+    row("clicking N in Library switches to the Library", s.side === "Library" && s.rows >= 2, { side: s.side, rows: s.rows });
+    const link = numberOf(results.rows.at(-2).observed.elsewhere?.split(" ")[0]);
+    const label = numberOf(s.switch?.[1]?.n);
+    const meta = numberOf(s.meta?.split(" ")[0]);
+    row("during a search the link, the switch's Library label and the head's count are one number", link !== null && link === label && label === meta, { link, label, meta, rows: s.rows });
+    await shoot("search-library");
     await search("atlas");
     s = await state();
     const inSession = await truth({ sessionId: withFiles.session.id }, "atlas");
@@ -296,6 +329,11 @@ try {
     s = await state();
     row("a session with more files than a page counts them all", numberOf(s.switch?.[0]?.n) === manyTotal && manyTotal > 100, { shown: s.switch?.[0]?.n, total: manyTotal });
     row("and ends in Show all N", s.side === "This session" && s.showAll.includes(`Show all ${manyTotal}`), { side: s.side, showAll: s.showAll });
+    results.align = { ...results.align, session: await align() };
+    const { search: sa, session: ss } = results.align;
+    row("the switch spans the rows, and the words under the list start where the note's and the rows' marks do",
+      JSON.stringify(ss.switch) === JSON.stringify(ss.row) && sa.elsewhere === sa.none && ss.more === ss.mark?.[0],
+      { switch: ss.switch, row: ss.row, elsewhere: sa.elsewhere, noMatches: sa.none, showAll: ss.more, mark: ss.mark?.[0] });
   }
 
   // 7. A session with no files opens on the Library.
@@ -315,6 +353,49 @@ try {
   if (!BEFORE) row("a pane with no session has no switch and the Library under its head", s.switch === null && s.head.some((h) => h.startsWith("Library")) && s.sections.includes("Library"), { switch: s.switch, head: s.head });
   else console.log("STATE before no-session", JSON.stringify(s));
   await shoot("no-session");
+
+  // 9. Show all on a session with more files than one page, and under a search: what the click shows.
+  if (!BEFORE) {
+    await closeDocs();
+    await openBeside(many);
+    await pick("This session");
+    await sleep(400);
+    await shoot("showall-pre");
+    await ev(`(() => { [...${HOME}.querySelectorAll('.docs-home-more')].find((b) => b.textContent.startsWith('Show all'))?.click(); return true; })()`);
+    await sleep(500);
+    await until(async () => !(await ev(`!!${HOME}`)) || (await state()).rows >= manyTotal, 10_000, "the session's files").catch(() => {});
+    const after = await ev(`!!${HOME} && ${PANE}.getBoundingClientRect().width > 0`) ? await state() : null;
+    const page = await ev(`document.querySelector('.library-page, [data-destination=library-page]') ? 'library page' : null`).catch(() => null);
+    const names = after ? await ev(`[...${HOME}.querySelectorAll('.docs-home-side .nm')].map((n) => n.textContent)`) : [];
+    row("Show all on This session shows that session's every file in place", after !== null && after.side === "This session" && after.rows === manyTotal && names.every((n) => n.startsWith("row ")),
+      { rows: after?.rows ?? null, total: manyTotal, side: after?.side ?? null, foreign: names.filter((n) => !n.startsWith("row ")).length, page });
+    await sleep(300);
+    if (after) {
+      await ev(`(() => { const sc = ${HOME}.querySelector('.docs-home-scroll'); sc.scrollTo(0, sc.scrollHeight); return true; })()`);
+      await sleep(400);
+      await shoot("showall");
+    } else {
+      for (const [mode, face] of [["light", "one"], ["dark", "rosepine"]]) {
+        await theme(mode);
+        await stub();
+        const file = path.join(OUT, `${TAG}-${mode}-${face}-showall-window.png`);
+        await app.screenshot(file);
+        shots.push(path.basename(file));
+      }
+    }
+    if (after) {
+      await pick("Library");
+      await sleep(400);
+      await search("reading");
+      const inReading = await truth({ profileId: profile.id }, "reading");
+      await ev(`(() => { [...${HOME}.querySelectorAll('.docs-home-more')].find((b) => b.textContent.startsWith('Show all'))?.click(); return true; })()`);
+      await until(async () => (await state()).rows >= inReading, 10_000, "the search's matches").catch(() => {});
+      s = await state();
+      const shownNames = await ev(`[...${HOME}.querySelectorAll('.docs-home-side .nm')].map((n) => n.textContent)`);
+      row("Show all under a search shows every match in place, the search still on", s.rows === inReading && inReading > 60 && s.query === "reading" && shownNames.every((n) => n.startsWith("reading")),
+        { rows: s.rows, total: inReading, query: s.query });
+    }
+  }
   results.shots = shots;
   fs.writeFileSync(path.join(OUT, `results-${TAG}.json`), JSON.stringify(results, null, 2));
   api.close();

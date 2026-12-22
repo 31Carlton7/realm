@@ -295,7 +295,9 @@ span.documents-name:hover { background: none; }
 }
 .docs-lib .drop[data-dragover] { color: var(--library-ink); border-color: var(--library-accent); }
 .docs-home-note { margin: 0; padding: 2px 14px 6px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--library-ink-2); text-wrap: pretty; }
-.docs-home-more { margin: 2px 0 0 14px; }
+/* A quiet button under the list starts its words where the note's and the rows' marks start: the
+   note's 14px inset less the button's own 7px padding. */
+.docs-home-more { margin: 2px 0 0 7px; }
 /* Beside a session one switch picks the list, This session or Library, each with its glyph and its
    total: the shared segmented control at the field rung, its two halves sharing the pane's width. */
 .docs-home-switch { --seg-h: var(--h-md); display: flex; margin: var(--sp-0-5) 0 var(--sp-2); }
@@ -306,7 +308,7 @@ span.documents-name:hover { background: none; }
 .docs-home-side { animation: rl-fade-in var(--dur-swap) var(--ease-fade); }
 @media (prefers-reduced-motion: reduce) { .docs-home-side { animation: rl-fade-in var(--dur-swap) var(--ease-fade) !important; } }
 .docs-home-foot { display: flex; justify-content: center; margin-top: var(--sp-2); }
-.docs-home-elsewhere { margin: var(--sp-0-5) 0 0 14px; }
+.docs-home-elsewhere { margin: var(--sp-0-5) 0 0 7px; }
 /* A narrowing pane loses the count and the key first. Too narrow for one row even so, the search takes
    a short second row of its own under the crumb, at a field's width rather than the pane's. */
 @container docs-home (max-width: 600px) {
