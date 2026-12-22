@@ -37,7 +37,8 @@ export function summarize(name: string, input: Record<string, unknown>): string 
     case "Read": case "Write": case "Edit": case "MultiEdit": case "NotebookEdit": return clipStart((first("file_path", "notebook_path", "path") ?? name).split("\n")[0]!.trim(), 120);
     case "Grep": case "Glob": return line(first("pattern") ?? name);
     case "WebFetch": return line(first("url") ?? name);
-    case "WebSearch": return line(first("query") ?? name);
+    // A search names its query; Codex's, which also opens pages, may name the page instead.
+    case "WebSearch": return line(first("query", "url") ?? name);
     case "Task": case "Agent": return line(withModel(first("description", "prompt") ?? name, str(input.model)));
     case "TodoWrite": return "Updated the to-do list";
     case "Skill": return line(first("skill", "command") ?? name);
