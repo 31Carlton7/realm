@@ -153,8 +153,12 @@ const shot = async (name, clip) => {
   const ground = await page.eval(`(() => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--page').trim();
     c.fillRect(0, 0, 1, 1); const [r, g, b] = c.getImageData(0, 0, 1, 1).data; return { r, g, b, a: 1 }; })()`);
   await page.send("Emulation.setDefaultBackgroundColorOverride", { color: ground });
+  // The panes are see-through to the window, which a capture does not have: the page's own ground
+  // stands in for it while the shot is taken.
+  await page.eval(`document.documentElement.style.background = 'var(--page)'`);
   const file = path.join(OUT, `${name}.png`);
   const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 1 } });
+  await page.eval(`document.documentElement.style.background = ''`);
   fs.writeFileSync(file, Buffer.from(data, "base64"));
   say(`saved ${file}`);
 };
@@ -231,7 +235,8 @@ try {
   row("the sub-agent is a count on its lead, and the lead has no Stop of its own",
     realmSec?.rows.some((r) => r.title === "Review the tray PR" && r.why === "1 sub-agent" && !r.stop) && !JSON.stringify(open).includes("Audit the rail"), realmSec?.rows);
   row("each row carries a live clock", open.spaces.flatMap((x) => x.rows).every((r) => /^\d+(s|m)$/.test(r.time ?? "")), open.spaces.flatMap((x) => x.rows.map((r) => r.time)));
-  row("open at the foot, it grows upward and still clears the send button", open.box.y + open.box.h <= H && clear(open.box, send_), { tray: open.box, send: send_ });
+  const dock_ = await page.eval(`(() => { const b = document.querySelector('.composer-dock'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+  row("open at the foot, it grows upward and clears the whole prompter", open.box.y + open.box.h <= H && clear(open.box, send_) && clear(open.box, dock_), { tray: open.box, send: send_, prompter: dock_ });
   const rail = await page.eval(RAIL);
   row("both working spaces' rail tiles wear the mark", rail.length === 2 && rail.every((t) => t.working), rail);
   for (const pref of ["dark", "light"]) { await theme(pref); await shot(`open-bottom-right-${pref}`, cornerClip((await tray()).box)); }
