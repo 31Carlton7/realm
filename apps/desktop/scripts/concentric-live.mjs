@@ -31,11 +31,13 @@ const FOCUS = process.env.LIVE_FOCUS ? new RegExp(process.env.LIVE_FOCUS) : null
 const focused = new Set();
 fs.mkdirSync(path.join(OUT, "crops"), { recursive: true });
 
-/** Flagged pairs recorded and left, as [child, ancestor] patterns on the selector paths, with why. */
+/** Flagged pairs recorded and left, as [child, ancestor] patterns on the selector paths, with why, and
+ *  when only some of a pair's reasons are left, which. */
 const ALLOWED = [
-  // The prompter's stack is another slice's (prompter.css). Send is a capsule by design.md's ladder.
-  [/strip-machine$/, /composer-understrip$/, "prompter.css: a hover-only chip in the strip's end"],
-  [/composer-attach$/, /div\.composer$/, "prompter.css: a hover-only 28px control in the prompter's corner"],
+  // Seated at equal insets (10/10), but a 28px box clamps its corner short of the 18 the gap asks for.
+  [/composer-attach$/, /div\.composer$/, "a 28px control cannot follow the 28 rung", ["radius"]],
+  [/composer-attach$/, /onboarding-first-session > div\.composer-dock > div\.composer$/, "the first-run prompter's bar is onboarding.css's own"],
+  // Send is a capsule by design.md's ladder.
   [/composer-send/, /composer$|subagents-compose$/, "send is a capsule (--r-pill)"],
   // Pills and keycaps are round by the ladder, never squircles.
   [/kbd/, /./, "a keycap is --r-xs, a plain round corner"],
@@ -52,7 +54,8 @@ const ALLOWED = [
   [/space-tile-mark$|onboarding-space-tile$/, /rail-space$|onboarding-rail-space$/, "the rail (Rail.tsx), 0.93px"],
   [/ap-btn/, /ap-card$/, "approvals.css, 0.88px"],
 ];
-const allowed = (rec) => ALLOWED.some(([child, ancestor]) => child.test(rec.child) && ancestor.test(rec.ancestor));
+const allowed = (rec) => ALLOWED.some(([child, ancestor, , only]) => child.test(rec.child) && ancestor.test(rec.ancestor)
+  && (!only || rec.reasons.every((r) => only.includes(r))));
 
 /* ── The page side: every element seated in a painted ancestor's corner. ── */
 
@@ -335,7 +338,8 @@ try {
   await emulate();
   const ids = { space: space.id, prose: prose.id, long: long.id, ask: ask.id, env: prose.environmentId ?? null };
 
-  for (const [part, m] of [["session", "light"], ["session", "dark"], ["panes", "light"], ["panes", "dark"]]) {
+  const PARTS = (process.env.LIVE_PARTS ?? "session,panes").split(",");
+  for (const [part, m] of [["session", "light"], ["session", "dark"], ["panes", "light"], ["panes", "dark"]].filter(([p]) => PARTS.includes(p))) {
     mode = m;
     await api.call("settings.set", { key: "ui.theme", value: m });
     await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(m)}`), 10_000, `${m} mode`);
