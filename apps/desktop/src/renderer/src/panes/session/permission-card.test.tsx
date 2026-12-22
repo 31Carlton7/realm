@@ -1,9 +1,11 @@
+import { sessionEvent } from "@realm/contracts";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PermissionCard, askedCommand } from "./PermissionCard";
 import { toolSummary } from "./tool-summary";
 import { Transcript } from "./Transcript";
-import type { PendingPermission, Transcript as TranscriptModel } from "./transcript-model";
+import { reduceAll, type PendingPermission, type Transcript as TranscriptModel } from "./transcript-model";
+import { FOLD_MS, HOLD_MS } from "./leaving-requests";
 
 /**
  * The card's option list, and the one tool whose "always" is not the session's.
@@ -583,6 +585,34 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     expect(decided).toEqual(["r1:allow"]);
     expect(wrapper()).toHaveAttribute("data-leaving");
     expect(wrapper()!.contains(document.activeElement)).toBe(false);
+  });
+
+  describe("while the turn closes under it", () => {
+    const answered = reduceAll([
+      sessionEvent("user_message", { text: "write the release notes", attachments: [] }),
+      sessionEvent("assistant_text", { messageId: "m1", text: "Here is a first pass." }),
+    ]);
+    const draw = (status: "waiting_permission" | "idle") => <Transcript sessionStatus={status} onDecide={() => {}}
+      transcript={{ ...answered, summary: { text: "Drafted the release notes.", throughSeq: 2 }, pendingPermissions: status === "idle" ? [] : [ask] }} />;
+    const closing = () => ({ actions: !!document.querySelector(".msg-actions:not([data-hover])"), summary: !!document.querySelector(".msg-transcript-summary") });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("keeps the reply's actions and the closing line out until the card has folded away", () => {
+      // THE MUTANTS: no hold, so the rows grow the column under the folding card and a short chat
+      // scrolls up and back; a hold that ends early, or never.
+      vi.useFakeTimers();
+      const view = render(draw("waiting_permission"));
+      fireEvent.click(option("Allow"));
+      view.rerender(draw("idle"));
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(closing()).toEqual({ actions: false, summary: false });
+      act(() => { vi.advanceTimersByTime(HOLD_MS + FOLD_MS - 20); });
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(closing()).toEqual({ actions: false, summary: false });
+      act(() => { vi.advanceTimersByTime(40); });
+      expect(wrapper()).toBeNull();
+      expect(closing()).toEqual({ actions: true, summary: true });
+    });
   });
 
   it("draws no exit in Terminal view, which prints a request as a terminal would", () => {
