@@ -3181,6 +3181,35 @@ const SCROLLERS = (css.match(/:where\(([^)]*)\)\s*\{\s*scrollbar-width: thin/)?.
  *  .fd-file` is `.fd-file` doing the scrolling, in a place that gives it a height to overflow. */
 const leaf = (sel: string): string => sel.split(" ").pop()!;
 
+describe("the permission card holds what it is asked about", () => {
+  /* The owner, 12-21: Antigravity's command ran straight out of the card's right edge, on a tool line
+     whose name could not shrink (`.tool-name` is `flex: none; white-space: nowrap`). jsdom has no
+     layout, so what is held here is the wiring; approval-card-overflow-live.mjs measures the boxes. */
+  it("lets every part of the card shrink to its width, and breaks a word longer than the card", () => {
+    // THE MUTANTS: the card's parts or the title left at their content's width, or a long word kept whole.
+    expect(bodiesFor(".permission-card > *").join(" ")).toContain("min-width: 0");
+    expect(bodiesFor(".permission-head > span").join(" ")).toContain("min-width: 0");
+    expect(bodiesFor(".permission-head > span").join(" ")).toContain("overflow-wrap: anywhere");
+  });
+
+  it("wraps a tool's name rather than holding it on one line", () => {
+    const name = bodiesFor(".permission-tool > .tool-name").join(" ");
+    expect(name).toContain("min-width: 0");
+    expect(name).toContain("white-space: normal");
+    expect(name).toContain("overflow-wrap: anywhere");
+  });
+
+  it("wraps a command, and scrolls a long one inside the card at the preview's own height", () => {
+    // THE MUTANT: the command cut to one line, or a 30-line script as tall as it is.
+    const code = bodiesFor(".cmd-line code").join(" ");
+    expect(code).toContain("white-space: pre-wrap");
+    expect(code).toContain("overflow-wrap: anywhere");
+    const box = bodiesFor(".permission-preview .cmd").join(" ");
+    expect(box).toContain("max-height: 300px");
+    expect(box).toMatch(/overflow: auto/);
+  });
+});
+
 describe("the sidebar and Settings carry one signal", () => {
   it("draw no green state: Ready, Granted and a lit row are words, and amber is the one dot", () => {
     /* design.md: amber is only for needs you and failed, with no green or blue dots. Engines' Ready
@@ -3331,6 +3360,22 @@ describe("scrollbars", () => {
   });
 });
 
+/* The owner, 12-21: "a weird glow at the bottom" of a plan cut off in the sub-agent viewer. The fade
+   was a band painted in `--fill-1` over a card already painted `--fill-1`, so it hid nothing and laid a
+   lighter stripe of its own. A cut plan dissolves by the shared mask instead (PlanCard.tsx stamps
+   `data-dissolve="end"` on the clipped preview). */
+describe("a clipped plan fades its own text", () => {
+  it("by the dissolve's mask, at the preview's own depth", () => {
+    expect(bodiesFor(".plan-preview").join(" ")).toMatch(/--fade-h:\s*48px/);
+    expect(bodiesFor('[data-dissolve~="end"]').join(" ")).toContain("var(--fade-h");
+  });
+
+  it("with no overlay painting a fill over the plan", () => {
+    const overlays = RULES.flatMap((r) => r.selectors.filter((s) => /\.plan-[\w-]+.*::?(?:after|before)/.test(s) && /var\(--fill-/.test(r.body)));
+    expect(overlays).toEqual([]);
+  });
+});
+
 /* The owner, 10-05: "every scrollable surface in the entire app to have our signature blur". The
    dissolve is a mask a component asks for on its scroller (`useDissolve`, ScrollFades.tsx), so the
    stylesheet alone cannot say a scroller has it: what is checked is the MARKUP — every element that
@@ -3354,6 +3399,7 @@ describe("every scroller dissolves", () => {
     ".math-display": "a typeset formula's line, scrolling sideways",
     ".nb-text": "a notebook's captured output — a stream, a value, a traceback — scrolling sideways",
     ".nb-raw": "a notebook's raw cell, its lines scrolling sideways",
+    ".permission-preview .cmd": "a command scrolls only in the approval card's preview, which wires it in PermissionCard (permission-card.test.tsx holds that); a transcript command row wears no mask",
     // Surfaces that own something a mask would take.
     ".md-scroll": "a table whose column heads pin to its top, where a top band would dissolve the heads",
     ".settings-tabs": "a segmented control lying down in a narrow pane: a mask would fade the track it sits in",
