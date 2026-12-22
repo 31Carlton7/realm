@@ -137,13 +137,13 @@ describe("the prompter's queue", () => {
   it("asks for no picture of a queued file behind \"+N\" until the row opens", async () => {
     // THE MUTANT: every square asking for its thumbnail, the ones behind "+N" included.
     resetThumbnailCache();
-    const thumbnail = vi.fn(async () => null);
+    const thumbnail = vi.fn(async (_path: string) => null);
     vi.stubGlobal("realm", { attachmentThumbnail: thumbnail });
     const attachments = Array.from({ length: 6 }, (_, i) => ({ path: `/tmp/shot-${i}.png`, mime: "image/png" }));
     layOutQueueRow();
     await mount([prompt("q1", "look", { attachments })]);
     await screen.findByRole("button", { name: "Show 3 more attachments" });
-    await waitFor(() => expect(thumbnail.mock.calls.map((c) => c[0] as string).sort()).toEqual(["/tmp/shot-0.png", "/tmp/shot-1.png", "/tmp/shot-2.png"]));
+    await waitFor(() => expect(thumbnail.mock.calls.map((c) => c[0]).sort()).toEqual(["/tmp/shot-0.png", "/tmp/shot-1.png", "/tmp/shot-2.png"]));
     fireEvent.click(screen.getByRole("button", { name: "Show 3 more attachments" }));
     await waitFor(() => expect(thumbnail).toHaveBeenCalledTimes(6));
   });
