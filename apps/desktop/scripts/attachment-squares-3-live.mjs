@@ -404,6 +404,7 @@ try {
         await shot(`${TAG}-${mode}-${theme}-machine-pane.png`, around(screen, 16), 1);
         await shot(`${TAG}-${mode}-${theme}-machine-corner.png`, { x: screen.x - 8, y: screen.y - 8, width: 72, height: 72 }, 4);
       }
+      if (canvas) await shot(`${TAG}-${mode}-${theme}-machine-picture-corner.png`, { x: canvas.x - 16, y: canvas.y - 16, width: 72, height: 72 }, 4);
     }
   } else row("the machine connect flow opened", false, { palette });
   api.close();
