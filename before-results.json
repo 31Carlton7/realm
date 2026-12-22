@@ -1,0 +1,18 @@
+{
+  "head": "a36e08283bf56367fed7d347a73c3fb08e18de5f",
+  "tag": "before",
+  "rows": [
+    {
+      "name": "card heights: 1 agent 198px (mockup 112), 3 agents 322px (230), 5 agents 440px (397)",
+      "pass": false,
+      "observed": {
+        "one": 198,
+        "pr": 108,
+        "three": 322,
+        "five": 440,
+        "gone": 88,
+        "old": 144
+      }
+    }
+  ]
+}

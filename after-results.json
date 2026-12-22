@@ -1,0 +1,418 @@
+{
+  "head": "a876452f3af69ddee83fcf157955cd05d6934637",
+  "tag": "after",
+  "rows": [
+    {
+      "name": "card heights: 1 agent 112px (mockup 112), 3 agents 230px (230), 5 agents 397px (397)",
+      "pass": true,
+      "observed": {
+        "one": 112,
+        "pr": 112,
+        "three": 230,
+        "five": 397,
+        "gone": 76,
+        "old": 76
+      }
+    },
+    {
+      "name": "one: hover shows the actions (opacity 1) and moves no box",
+      "pass": true,
+      "observed": {
+        "rest": {
+          "card": [
+            526,
+            247,
+            720,
+            112
+          ],
+          "members": [
+            [
+              530,
+              251,
+              712,
+              104
+            ]
+          ],
+          "lines": [
+            [
+              542,
+              261,
+              690,
+              24
+            ],
+            [
+              568,
+              289,
+              664,
+              20
+            ],
+            [
+              568,
+              317,
+              664,
+              28
+            ]
+          ]
+        },
+        "hot": {
+          "card": [
+            526,
+            247,
+            720,
+            112
+          ],
+          "members": [
+            [
+              530,
+              251,
+              712,
+              104
+            ]
+          ],
+          "lines": [
+            [
+              542,
+              261,
+              690,
+              24
+            ],
+            [
+              568,
+              289,
+              664,
+              20
+            ],
+            [
+              568,
+              317,
+              664,
+              28
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "five: hover shows the actions (opacity 1) and moves no box",
+      "pass": true,
+      "observed": {
+        "rest": {
+          "card": [
+            526,
+            201,
+            720,
+            397
+          ],
+          "members": [
+            [
+              530,
+              239,
+              712,
+              62
+            ],
+            [
+              530,
+              302,
+              712,
+              62
+            ],
+            [
+              530,
+              365,
+              712,
+              62
+            ],
+            [
+              530,
+              428,
+              712,
+              62
+            ],
+            [
+              530,
+              491,
+              712,
+              62
+            ]
+          ],
+          "lines": [
+            [
+              542,
+              247,
+              690,
+              24
+            ],
+            [
+              749.9,
+              247,
+              136.1,
+              24
+            ],
+            [
+              568,
+              273,
+              664,
+              20
+            ],
+            [
+              542,
+              310,
+              690,
+              24
+            ],
+            [
+              718.2,
+              310,
+              73.6,
+              24
+            ],
+            [
+              568,
+              336,
+              664,
+              20
+            ],
+            [
+              542,
+              373,
+              690,
+              24
+            ],
+            [
+              696.2,
+              373,
+              268.3,
+              24
+            ],
+            [
+              568,
+              399,
+              664,
+              20
+            ],
+            [
+              542,
+              436,
+              690,
+              24
+            ],
+            [
+              568,
+              462,
+              664,
+              20
+            ],
+            [
+              542,
+              499,
+              690,
+              24
+            ],
+            [
+              568,
+              525,
+              664,
+              20
+            ]
+          ]
+        },
+        "hot": {
+          "card": [
+            526,
+            201,
+            720,
+            397
+          ],
+          "members": [
+            [
+              530,
+              239,
+              712,
+              62
+            ],
+            [
+              530,
+              302,
+              712,
+              62
+            ],
+            [
+              530,
+              365,
+              712,
+              62
+            ],
+            [
+              530,
+              428,
+              712,
+              62
+            ],
+            [
+              530,
+              491,
+              712,
+              62
+            ]
+          ],
+          "lines": [
+            [
+              542,
+              247,
+              690,
+              24
+            ],
+            [
+              749.9,
+              247,
+              136.1,
+              24
+            ],
+            [
+              568,
+              273,
+              664,
+              20
+            ],
+            [
+              542,
+              310,
+              690,
+              24
+            ],
+            [
+              718.2,
+              310,
+              73.6,
+              24
+            ],
+            [
+              568,
+              336,
+              664,
+              20
+            ],
+            [
+              542,
+              373,
+              690,
+              24
+            ],
+            [
+              696.2,
+              373,
+              268.3,
+              24
+            ],
+            [
+              568,
+              399,
+              664,
+              20
+            ],
+            [
+              542,
+              436,
+              690,
+              24
+            ],
+            [
+              568,
+              462,
+              664,
+              20
+            ],
+            [
+              542,
+              499,
+              690,
+              24
+            ],
+            [
+              568,
+              525,
+              664,
+              20
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "Tab reaches Reply, Copy, Read and Open, shown while focused",
+      "pass": true,
+      "observed": [
+        {
+          "name": "Reply to this agent",
+          "opacity": "1"
+        },
+        {
+          "name": "Copy report",
+          "opacity": "1"
+        },
+        {
+          "name": "Read",
+          "opacity": "1"
+        },
+        {
+          "name": "Open on the right",
+          "opacity": "1"
+        },
+        {
+          "name": "#1208",
+          "opacity": "1"
+        }
+      ]
+    },
+    {
+      "name": "a new card leaves the transcript where it was, and keeps its first height",
+      "pass": true,
+      "observed": {
+        "before": {
+          "top": 171,
+          "scrollTop": 336
+        },
+        "firstFrame": 230,
+        "after": {
+          "card": 230,
+          "top": 171,
+          "scrollTop": 336
+        }
+      }
+    },
+    {
+      "name": "Read opens the report formatted: headings, a list, a table and code",
+      "pass": true,
+      "observed": {
+        "h2": 2,
+        "li": 2,
+        "table": 1,
+        "code": 1,
+        "bar": [
+          "Reply",
+          "Copy report",
+          "Open on the right"
+        ],
+        "expanded": "true",
+        "height": 631
+      }
+    },
+    {
+      "name": "an opened report has its own Reply, Copy report and Open",
+      "pass": true,
+      "observed": [
+        "Reply",
+        "Copy report",
+        "Open on the right"
+      ]
+    },
+    {
+      "name": "folding the report puts the transcript back where it stood",
+      "pass": true,
+      "observed": {
+        "opened": 146,
+        "folded": 146
+      }
+    }
+  ]
+}
