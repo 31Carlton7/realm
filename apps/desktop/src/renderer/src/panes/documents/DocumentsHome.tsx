@@ -512,7 +512,6 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const foldersGroup = (list: Folder[]) => (naming !== null || list.length > 0) && (
     <section aria-label="Folders">
       {head("Folders", null)}
-      {/* The same lines in both views; cards lays them two to a row. */}
       <div className={grid ? "lib-folders" : "lib-rows"} role="list">
         {naming !== null && <FolderDraft onName={makeFolder} />}
         {list.map((f) => <FolderItem key={f.path} folder={f} onOpen={() => goTo(f.path)} />)}
