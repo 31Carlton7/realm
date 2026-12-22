@@ -45,6 +45,9 @@ export type PreviewDeps = {
    *  or one opened into its tabs by name (`DocumentService.readsOutside`). Absent, nothing outside a
    *  root is served. */
   readsOutside?(documentsId: string, abs: string): boolean;
+  /** Whether that workspace may read this absolute path as an asset beside an outside page it has
+   *  open: the page's own folder and below (`DocumentService.readsBesidePage`). */
+  readsBesidePage?(documentsId: string, abs: string): Promise<boolean>;
   /** Whether the media viewer may frame this absolute path: a file a session or the Library recorded
    *  (`DocumentService.viewerReads`). Served under the reserved `_viewer` owner, which has no root. */
   viewerReads?(abs: string): boolean;
@@ -179,11 +182,14 @@ export class DocumentPreviewServer {
     if (!viewing && !root) return this.fail(res, 404, "no such workspace");
     /* A tab outside the space is its absolute path, and the pane writes it into the URL as it does any
        tab, so it arrives as an empty segment after the owner: `/p/<token>/<owner>//tmp/render.png`.
-       That one is served only if the workspace already holds it — the same file the pane may read. */
+       That one is served only if the workspace already holds it — the same file the pane may read —
+       or if it sits in the folder of an outside page the workspace has open, which is where that
+       page's relative stylesheets, scripts and pictures resolve to. */
     const outside = new RegExp(`^/p/[^/]+/[^/]+//`).test(url.pathname) ? `/${rel}` : null;
     let abs: string;
     if (outside !== null) {
-      const reads = viewing ? this.d.viewerReads?.(outside) : this.d.readsOutside?.(owner, outside);
+      const reads = viewing ? this.d.viewerReads?.(outside)
+        : this.d.readsOutside?.(owner, outside) || await this.d.readsBesidePage?.(owner, outside);
       if (!reads || outside.includes("\0")) return this.fail(res, 404, "not found");
       abs = outside;
     } else {
