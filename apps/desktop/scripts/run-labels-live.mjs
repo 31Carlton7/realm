@@ -5,7 +5,7 @@
  *   pnpm build && node apps/desktop/scripts/run-labels-live.mjs
  *
  * Boots the built app quietly on a scratch home with the scripted agent (nothing is billed). One
- * quick turn runs, then its recorded pool is rewritten to 1 in the scratch realm.db, as a turn
+ * held turn runs, then its recorded pool is rewritten to 1 in the scratch realm.db, as a turn
  * from before this change is. Then, in One light and Rose Pine dark, a held turn runs: the working
  * line is read and shot, the turn settles, and the settled lines of both turns are read and shot.
  * Results and stills go to LIVE_OUT_DIR / LIVE_OUT beside results.json, with the head sha.
