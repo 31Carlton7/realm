@@ -345,3 +345,5 @@ try {
   await app.stop();
 }
 say(process.exitCode ? "FAILED" : "ALL PASSED");
+// A socket the app left half-closed would keep node waiting on it; the run is over.
+process.exit(process.exitCode ?? 0);
