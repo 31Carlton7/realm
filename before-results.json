@@ -1,0 +1,762 @@
+{
+  "head": "03555d49cb381e20c1b1fa75e9db39f2e48bcb2d",
+  "tag": "before",
+  "rows": [
+    {
+      "name": "before light plan of 9 at w420 (pane 420px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before light plan of 9 at w420 (pane 420px): every number's left edge is inside the preview",
+      "pass": true,
+      "observed": {
+        "worst": {
+          "n": 1,
+          "room": 3.38
+        },
+        "shown": 9,
+        "cardWidth": 364
+      }
+    },
+    {
+      "name": "before light plan of 9 at w420 (pane 420px): the widest number in the list (9.) would start inside the preview",
+      "pass": true,
+      "observed": {
+        "room": 3.38
+      }
+    },
+    {
+      "name": "before light plan of 9 at w420 (pane 420px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          395,
+          395
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before light plan of 9 at w420 (pane 420px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before light plan of 9 at w420 (pane 420px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    },
+    {
+      "name": "before light plan of 9 at wide (pane 1106px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before light plan of 9 at wide (pane 1106px): every number's left edge is inside the preview",
+      "pass": true,
+      "observed": {
+        "worst": {
+          "n": 1,
+          "room": 3.38
+        },
+        "shown": 9,
+        "cardWidth": 720
+      }
+    },
+    {
+      "name": "before light plan of 9 at wide (pane 1106px): the widest number in the list (9.) would start inside the preview",
+      "pass": true,
+      "observed": {
+        "room": 3.38
+      }
+    },
+    {
+      "name": "before light plan of 9 at wide (pane 1106px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          560,
+          560
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before light plan of 9 at wide (pane 1106px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before light plan of 9 at wide (pane 1106px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    },
+    {
+      "name": "before light plan of 12 at w420 (pane 420px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before light plan of 12 at w420 (pane 420px): every number's left edge is inside the preview",
+      "pass": false,
+      "observed": {
+        "worst": {
+          "n": 10,
+          "room": -5.38
+        },
+        "shown": 11,
+        "cardWidth": 364
+      }
+    },
+    {
+      "name": "before light plan of 12 at w420 (pane 420px): the widest number in the list (12.) would start inside the preview",
+      "pass": false,
+      "observed": {
+        "room": -5.38
+      }
+    },
+    {
+      "name": "before light plan of 12 at w420 (pane 420px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          395,
+          395
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before light plan of 12 at w420 (pane 420px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before light plan of 12 at w420 (pane 420px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    },
+    {
+      "name": "before light plan of 12 at wide (pane 1106px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before light plan of 12 at wide (pane 1106px): every number's left edge is inside the preview",
+      "pass": false,
+      "observed": {
+        "worst": {
+          "n": 10,
+          "room": -5.38
+        },
+        "shown": 11,
+        "cardWidth": 720
+      }
+    },
+    {
+      "name": "before light plan of 12 at wide (pane 1106px): the widest number in the list (12.) would start inside the preview",
+      "pass": false,
+      "observed": {
+        "room": -5.38
+      }
+    },
+    {
+      "name": "before light plan of 12 at wide (pane 1106px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          560,
+          560
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before light plan of 12 at wide (pane 1106px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before light plan of 12 at wide (pane 1106px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    },
+    {
+      "name": "before light plan of 105 at w420 (pane 420px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before light plan of 105 at w420 (pane 420px): every number's left edge is inside the preview",
+      "pass": false,
+      "observed": {
+        "worst": {
+          "n": 10,
+          "room": -5.38
+        },
+        "shown": 11,
+        "cardWidth": 364
+      }
+    },
+    {
+      "name": "before light plan of 105 at w420 (pane 420px): the widest number in the list (105.) would start inside the preview",
+      "pass": false,
+      "observed": {
+        "room": -14.13
+      }
+    },
+    {
+      "name": "before light plan of 105 at w420 (pane 420px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          395,
+          395
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before light plan of 105 at w420 (pane 420px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before light plan of 105 at w420 (pane 420px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    },
+    {
+      "name": "before light plan of 105 at wide (pane 1106px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before light plan of 105 at wide (pane 1106px): every number's left edge is inside the preview",
+      "pass": false,
+      "observed": {
+        "worst": {
+          "n": 10,
+          "room": -5.38
+        },
+        "shown": 11,
+        "cardWidth": 720
+      }
+    },
+    {
+      "name": "before light plan of 105 at wide (pane 1106px): the widest number in the list (105.) would start inside the preview",
+      "pass": false,
+      "observed": {
+        "room": -14.13
+      }
+    },
+    {
+      "name": "before light plan of 105 at wide (pane 1106px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          560,
+          560
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before light plan of 105 at wide (pane 1106px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before light plan of 105 at wide (pane 1106px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    },
+    {
+      "name": "before dark plan of 9 at w420 (pane 420px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before dark plan of 9 at w420 (pane 420px): every number's left edge is inside the preview",
+      "pass": true,
+      "observed": {
+        "worst": {
+          "n": 1,
+          "room": 3.38
+        },
+        "shown": 9,
+        "cardWidth": 364
+      }
+    },
+    {
+      "name": "before dark plan of 9 at w420 (pane 420px): the widest number in the list (9.) would start inside the preview",
+      "pass": true,
+      "observed": {
+        "room": 3.38
+      }
+    },
+    {
+      "name": "before dark plan of 9 at w420 (pane 420px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          395,
+          395
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before dark plan of 9 at w420 (pane 420px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before dark plan of 9 at w420 (pane 420px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    },
+    {
+      "name": "before dark plan of 9 at wide (pane 1106px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before dark plan of 9 at wide (pane 1106px): every number's left edge is inside the preview",
+      "pass": true,
+      "observed": {
+        "worst": {
+          "n": 1,
+          "room": 3.38
+        },
+        "shown": 9,
+        "cardWidth": 720
+      }
+    },
+    {
+      "name": "before dark plan of 9 at wide (pane 1106px): the widest number in the list (9.) would start inside the preview",
+      "pass": true,
+      "observed": {
+        "room": 3.38
+      }
+    },
+    {
+      "name": "before dark plan of 9 at wide (pane 1106px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          560,
+          560
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before dark plan of 9 at wide (pane 1106px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before dark plan of 9 at wide (pane 1106px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    },
+    {
+      "name": "before dark plan of 12 at w420 (pane 420px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before dark plan of 12 at w420 (pane 420px): every number's left edge is inside the preview",
+      "pass": false,
+      "observed": {
+        "worst": {
+          "n": 10,
+          "room": -5.38
+        },
+        "shown": 11,
+        "cardWidth": 364
+      }
+    },
+    {
+      "name": "before dark plan of 12 at w420 (pane 420px): the widest number in the list (12.) would start inside the preview",
+      "pass": false,
+      "observed": {
+        "room": -5.38
+      }
+    },
+    {
+      "name": "before dark plan of 12 at w420 (pane 420px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          395,
+          395
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before dark plan of 12 at w420 (pane 420px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before dark plan of 12 at w420 (pane 420px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    },
+    {
+      "name": "before dark plan of 12 at wide (pane 1106px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before dark plan of 12 at wide (pane 1106px): every number's left edge is inside the preview",
+      "pass": false,
+      "observed": {
+        "worst": {
+          "n": 10,
+          "room": -5.38
+        },
+        "shown": 11,
+        "cardWidth": 720
+      }
+    },
+    {
+      "name": "before dark plan of 12 at wide (pane 1106px): the widest number in the list (12.) would start inside the preview",
+      "pass": false,
+      "observed": {
+        "room": -5.38
+      }
+    },
+    {
+      "name": "before dark plan of 12 at wide (pane 1106px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          560,
+          560
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before dark plan of 12 at wide (pane 1106px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before dark plan of 12 at wide (pane 1106px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    },
+    {
+      "name": "before dark plan of 105 at w420 (pane 420px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before dark plan of 105 at w420 (pane 420px): every number's left edge is inside the preview",
+      "pass": false,
+      "observed": {
+        "worst": {
+          "n": 10,
+          "room": -5.38
+        },
+        "shown": 11,
+        "cardWidth": 364
+      }
+    },
+    {
+      "name": "before dark plan of 105 at w420 (pane 420px): the widest number in the list (105.) would start inside the preview",
+      "pass": false,
+      "observed": {
+        "room": -14.13
+      }
+    },
+    {
+      "name": "before dark plan of 105 at w420 (pane 420px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          395,
+          395
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before dark plan of 105 at w420 (pane 420px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before dark plan of 105 at w420 (pane 420px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    },
+    {
+      "name": "before dark plan of 105 at wide (pane 1106px): actions show under the pointer",
+      "pass": true,
+      "observed": {
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "before dark plan of 105 at wide (pane 1106px): every number's left edge is inside the preview",
+      "pass": false,
+      "observed": {
+        "worst": {
+          "n": 10,
+          "room": -5.38
+        },
+        "shown": 11,
+        "cardWidth": 720
+      }
+    },
+    {
+      "name": "before dark plan of 105 at wide (pane 1106px): the widest number in the list (105.) would start inside the preview",
+      "pass": false,
+      "observed": {
+        "room": -14.13
+      }
+    },
+    {
+      "name": "before dark plan of 105 at wide (pane 1106px): the numbers end in one column",
+      "pass": true,
+      "observed": {
+        "lefts": [
+          560,
+          560
+        ],
+        "marker": "tabular-nums",
+        "firstTextInset": 20
+      }
+    },
+    {
+      "name": "before dark plan of 105 at wide (pane 1106px): Implement with is one line at the icon buttons' height",
+      "pass": false,
+      "observed": {
+        "implement": {
+          "height": 22,
+          "lines": 1,
+          "svgAboveText": true,
+          "centreDelta": 16,
+          "width": 114.51
+        },
+        "icons": [
+          28,
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "before dark plan of 105 at wide (pane 1106px): its glyph and words share a centre within 1px",
+      "pass": false,
+      "observed": {
+        "centreDelta": 16
+      }
+    }
+  ]
+}
