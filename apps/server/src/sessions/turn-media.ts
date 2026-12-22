@@ -199,17 +199,17 @@ export type Reach = { turns: TurnReach[]; printed: string[] };
 /** The `Reach` of every turn in `turns`. Each folder is resolved once however many turns name it. The
  *  disk and the home themselves say nothing about whose a file is. */
 export async function otherTurnsReach(turns: readonly OtherTurn[], home: string): Promise<Reach> {
-  const named = turns.map((turn) => {
-    const dirs = foldersNamed(turn.events, turn.cwd, home);
-    for (const own of [turn.cwd, turn.spaceFolder]) if (own) dirs.input.add(resolve(expandHome(own, home)));
-    return dirs;
+  const dirs = turns.map((turn) => {
+    const named = foldersNamed(turn.events, turn.cwd, home);
+    for (const own of [turn.cwd, turn.spaceFolder]) if (own) named.input.add(resolve(expandHome(own, home)));
+    return named;
   });
-  const real = await canonicalRealPaths(named.flatMap(({ input, output }) => [...input, ...output]));
+  const real = await canonicalRealPaths(dirs.flatMap(({ input, output }) => [...input, ...output]));
   const h = realSync(home);
   const resolved = (dirs: Iterable<string>) => [...new Set([...dirs].map((dir) => real.get(dir)!))].filter((path) => !within(h, path));
   return {
-    turns: turns.map((turn, i) => ({ named: resolved(named[i]!.input), writes: writeSpans(turn.events) })),
-    printed: resolved(named.flatMap(({ output }) => [...output])),
+    turns: turns.map((turn, i) => ({ named: resolved(dirs[i]!.input), writes: writeSpans(turn.events) })),
+    printed: resolved(dirs.flatMap(({ output }) => [...output])),
   };
 }
 
@@ -253,12 +253,12 @@ export async function keepOwnMedia(
   const lost = new Set<string>();
   for (const f of unsure) {
     const mine = closest(f.path, named);
-    const reaching = theirs.turns.filter((t) => closest(f.path, t.named) >= 0);
+    const reaching = theirs.turns.map((t) => ({ at: closest(f.path, t.named), writes: t.writes })).filter((t) => t.at >= 0);
     const mtime = await stat(f.path).then((s) => s.mtimeMs, () => null);
-    const checkout = mtime !== null && [ownWrites, ...reaching.map((t) => t.writes)].some((spans) => covers(spans.filter((s) => s.checkout), mtime));
-    const tied = reaching.filter((t) => closest(f.path, t.named) === mine);
-    if (checkout || mine < closest(f.path, theirs.printed) || reaching.some((t) => closest(f.path, t.named) > mine)
-      || (tied.length > 0 && tieOwner(mtime, ownWrites, tied.map((t) => t.writes)) !== "mine")) lost.add(f.path);
+    const checkedOut = mtime !== null && [ownWrites, ...reaching.map((t) => t.writes)].some((spans) => covers(spans.filter((s) => s.checkout), mtime));
+    const theirsCloser = mine < closest(f.path, theirs.printed) || reaching.some((t) => t.at > mine);
+    const tied = reaching.filter((t) => t.at === mine).map((t) => t.writes);
+    if (checkedOut || theirsCloser || (tied.length > 0 && tieOwner(mtime, ownWrites, tied) !== "mine")) lost.add(f.path);
   }
   return files.filter((f) => !lost.has(f.path));
 }
