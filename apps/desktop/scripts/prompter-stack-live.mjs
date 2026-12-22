@@ -119,7 +119,7 @@ const QUEUED = ["Once the tests pass, open the PR against main and wait for CI."
 /** `agents`: a state per row ("waiting", "running", "done", "failed"). */
 async function seed({ queued = 0, agents = [] }) {
   await ev(`(() => { const st = ${STORE}; const s = st.getState(); const lead = ${js(lead)}; const now = Date.now();
-    const row = s.sessions.find((x) => x.id === lead);
+    const row = s.sessions[lead];
     const agents = ${js(agents)};
     const ids = agents.map((_, i) => "01JSTACKCH1LD000000000000" + "ABCDEFGHJK"[i]);
     const queue = Array.from({ length: ${queued} }, (_, i) => ({ id: "q" + i, text: ${js(QUEUED)}[i], attachments: [], ts: now - (5 - i) * 1000, held: false }));
@@ -191,8 +191,12 @@ async function shootMix(t, width, mix) {
   await seed(MIXES[mix]);
   const tag = `${THEMES[t][0]}-${THEMES[t][1]}-${width}-${mix}`;
   if (!BEFORE) {
+    // A waiting agent the stack has not seen since it mounted is a new request, and opens it on the sub-agents.
     const s = await stackState();
-    row(`${tag}: folded by default`, s && !s.open, s);
+    if (s?.open) {
+      row(`${tag}: a new request opened the stack on the sub-agents`, MIXES[mix].agents?.includes("waiting") && s.tab === "agents", s);
+      await fold();
+    } else row(`${tag}: folded by default`, !!s, s);
   }
   await crop(`${tag}-folded`);
   if (BEFORE) {

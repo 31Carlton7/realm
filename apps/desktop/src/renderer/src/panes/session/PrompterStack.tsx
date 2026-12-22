@@ -47,7 +47,7 @@ function Rollup({ text, lead = false }: { text: string; lead?: boolean }) {
     <span className="prompter-stack-roll">
       {text.split(" · ").map((part, i) => (
         <span key={part} className={/ needs? you$/.test(part) ? "prompter-stack-you" : undefined}>
-          {(i > 0 || lead) && <span className="prompter-stack-sep" aria-hidden="true">· </span>}{part}
+          {(i > 0 || lead) && <span className="prompter-stack-sep" aria-hidden="true">{i > 0 ? " · " : "· "}</span>}{part}
         </span>
       ))}
     </span>

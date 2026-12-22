@@ -60,6 +60,8 @@ describe("the folded line", () => {
     expect(line()).toHaveAccessibleName(/^3 sub-agents · 1 needs you · 1 running · 1 done, 1m \d+s$/);
     // Needs you is the yellow part; the rest of the rollup is not.
     expect(line()!.querySelector(".prompter-stack-you")).toHaveTextContent("1 needs you");
+    // A space on both sides of every dot between the states, as the words are drawn.
+    expect(line()!.querySelector(".prompter-stack-roll")!.textContent).toBe("· 1 needs you · 1 running · 1 done");
   });
 
   it("puts both on one line with a rule between them", () => {
