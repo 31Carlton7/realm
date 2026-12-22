@@ -18,8 +18,9 @@ function vmOptions(sizeLabel: string): DriverOption[] {
   ];
 }
 
+/** Today's VMs are dialled at the tailnet name the host reports, until the SSH tunnel replaces it. */
 const VM_CAPABILITIES: Capabilities = {
-  stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: false, shell: "ssh", link: "ssh-tunnel",
+  stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: false, shell: "ssh", link: "tailnet",
 };
 
 const choices = (values: readonly (string | number)[]) => values.map((v) => ({ value: String(v), label: String(v) }));

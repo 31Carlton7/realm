@@ -59,8 +59,8 @@ export const CapabilitiesSchema = z.object({
   rename: z.boolean(),
   /** How bring-up reaches it: SSH, or the provider's own exec API (Blaxel). */
   shell: z.enum(["ssh", "exec"]),
-  /** How the Mac reaches realm serve afterwards. */
-  link: z.enum(["ssh-tunnel", "preview"]),
+  /** How the Mac reaches realm serve afterwards: its tailnet name, an SSH tunnel, or the provider's preview URL. */
+  link: z.enum(["tailnet", "ssh-tunnel", "preview"]),
 });
 export type Capabilities = z.infer<typeof CapabilitiesSchema>;
 

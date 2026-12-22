@@ -307,6 +307,12 @@ describe("computers.drivers", () => {
     expect(machine.machines.size).toBe(0);
   });
 
+  it("says each driver links the way its endpoint is dialled today", () => {
+    vi.stubEnv("REALM_AWS_HOSTS", "1");
+    expect(Object.fromEntries(setup().cloud.drivers().map((d) => [d.id, d.capabilities.link])))
+      .toEqual({ gcp: "tailnet", aws: "tailnet", blaxel: "preview" });
+  });
+
   it("refuses a driver this build does not have, by name", async () => {
     await expect(setup().cloud.add("azure", null)).rejects.toThrow(/cannot run hosts on azure/);
   });
