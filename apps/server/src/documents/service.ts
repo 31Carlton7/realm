@@ -251,13 +251,13 @@ export class DocumentService {
   }
 
   /** Persist the tab strip and bring the watch set in line with it. */
-  async setTabs(documentsId: string, openPaths: string[], activePath: string | null): Promise<DocumentWorkspace> {
+  async setTabs(documentsId: string, openPaths: string[], activePath: string | null, pinnedPaths?: string[]): Promise<DocumentWorkspace> {
     const ws = this.get(documentsId);
     const root = this.rootOf(ws);
     // Validate every path before storing any of them — a rejected tab must not leave the strip
     // half-written.
     const abs = openPaths.map((p) => this.resolveReadable(root, p, ws));
-    const updated = this.d.documents.setTabs(documentsId, openPaths, activePath);
+    const updated = this.d.documents.setTabs(documentsId, openPaths, activePath, pinnedPaths);
     if (!updated) throw new NotFoundError("documents", documentsId);
     await this.syncWatches(documentsId, new Set(abs));
     return updated;
@@ -395,8 +395,8 @@ export class DocumentService {
     const current = await readIfExists(absTo);
     if (current) this.watcher.noteWrite(absTo, current.hash);
     if (ws.openPaths.includes(from)) {
-      await this.setTabs(documentsId, ws.openPaths.map((p) => (p === from ? to : p)),
-        ws.activePath === from ? to : ws.activePath);
+      const renamed = (p: string) => (p === from ? to : p);
+      await this.setTabs(documentsId, ws.openPaths.map(renamed), ws.activePath === from ? to : ws.activePath, ws.pinnedPaths?.map(renamed));
     }
     return { path: to };
   }

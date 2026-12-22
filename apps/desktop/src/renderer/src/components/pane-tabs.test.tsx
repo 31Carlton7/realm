@@ -225,13 +225,13 @@ describe("a side pane's tab strip", () => {
     expect(marked).toEqual([false, true, false]);
   });
 
-  it("opens the tab's menu on a right-click: Duplicate and Mute for a page, Close others and Close", async () => {
+  it("opens the tab's menu on a right-click: Duplicate and Mute for a page, Pin, Close others, Close to the right and Close", async () => {
     const { push } = broadcastingBridge();
     const { store, api } = await mount();
     push({ url: "https://example.com/jobs" });
     fireEvent.contextMenu(strip().getByRole("tab", { name: "Delta careers" }));
     const menu = within(screen.getByRole("menu", { name: "Tab Delta careers" }));
-    expect(menu.getAllByRole("menuitem").map((r) => r.textContent)).toEqual(["Duplicate", "Mute tab", "Close others", "Close"]);
+    expect(menu.getAllByRole("menuitem").map((r) => r.textContent)).toEqual(["Duplicate", "Mute tab", "Pin", "Close others", "Close to the right", "Close"]);
     fireEvent.click(menu.getByRole("menuitem", { name: "Duplicate" }));
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("createBrowser:") && c.endsWith(":https://example.com/jobs"))).toBe(true));
     // Close others ends the other session's tab only; the page whose menu it was stays.
@@ -254,6 +254,103 @@ describe("a side pane's tab strip", () => {
     await store.getState().openItem("i-kid");
     expect(side(store).itemId).toBe("i-kid");
     expect(store.getState().focusedLeafId).toBe(side(store).id);
+  });
+});
+
+describe("pinned tabs", () => {
+  const menuOf = (name: string) => {
+    fireEvent.contextMenu(screen.getAllByRole("tab", { name })[0]!);
+    return within(screen.getByRole("menu", { name: `Tab ${name}` }));
+  };
+  const rows = (menu: ReturnType<typeof menuOf>) => menu.getAllByRole("menuitem").map((r) => r.textContent);
+  const pinned = () => screen.queryByRole("tablist", { name: "Pinned tabs" });
+
+  it("gives each kind its own rows: a session has no Duplicate, a page does, and a pin offers Unpin", async () => {
+    // THE MUTANTS: Duplicate offered on a session (a second pane of one conversation), or Pin on a pin.
+    const { push } = broadcastingBridge();
+    await mount();
+    push({ url: "https://example.com/jobs" });
+    expect(rows(menuOf("Agent: apply"))).toEqual(["Pin", "Close others", "Close"]);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(rows(menuOf("Delta careers"))).toEqual(["Duplicate", "Mute tab", "Pin", "Close others", "Close to the right", "Close"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pin" }));
+    await waitFor(() => expect(pinned()).not.toBeNull());
+    expect(rows(menuOf("Delta careers"))).toEqual(["Duplicate", "Mute tab", "Unpin", "Close others", "Close to the right", "Close"]);
+  });
+
+  it("stands a pinned tab before the divider, outside the scroller, and keeps it there after a relaunch", async () => {
+    // THE MUTANTS: the pin drawn in the scroller (it scrolls and dissolves with the rest), or left out
+    // of the saved view (gone after a relaunch).
+    const { store, api } = await mount();
+    fireEvent.click(menuOf("Agent: apply").getByRole("menuitem", { name: "Pin" }));
+    await waitFor(() => expect(pinned()).not.toBeNull());
+    const scroller = screen.getByRole("tablist", { name: "Tabs" });
+    const pin = within(pinned()!).getByRole("tab", { name: "Agent: apply" });
+    expect(scroller.contains(pin)).toBe(false);
+    expect(within(scroller).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Delta careers"]);
+    const divider = document.querySelector(".pane-tabs-divider")!;
+    expect(pinned()!.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(divider.compareDocumentPosition(scroller) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(store.getState().view?.pinnedTabs).toEqual(["i-kid"]);
+
+    const key = Object.keys(api.data.settings).find((k) => k.startsWith("ui.view:"))!;
+    await waitFor(() => expect((api.data.settings[key] as { pinnedTabs?: string[] }).pinnedTabs).toEqual(["i-kid"]));
+    cleanup();
+    const again = createAppStore(fakeApi({ items: { s1: [...ITEMS] }, sessions: [session("lead", "s1", { environmentId: ENV.id, cwd: ENV.path }), session("kid", "s1")],
+      environments: { s1: [ENV] }, settings: { ...api.data.settings } }));
+    await again.getState().boot();
+    expect(again.getState().view?.pinnedTabs).toEqual(["i-kid"]);
+    render(
+      <StoreContext.Provider value={again}>
+        <PaneHost layout={again.getState().layout!} items={again.getState().items} focusedLeafId={again.getState().focusedLeafId}
+          onFocus={() => {}} onClose={() => {}} onSplit={() => {}} />
+      </StoreContext.Provider>,
+    );
+    expect(within(pinned()!).getByRole("tab", { name: "Agent: apply" })).toBeInTheDocument();
+  });
+
+  it("leaves pinned tabs alone on Close others and Close to the right", async () => {
+    // THE MUTANT: either close taking every other tab, the pinned one with them.
+    const { store } = await mount();
+    await store.getState().pinTab("i-br", true);
+    await waitFor(() => expect(pinned()).not.toBeNull());
+    // The strip reads: Delta careers (pinned) | Agent: apply. Right of the pin there is only the session.
+    fireEvent.click(menuOf("Delta careers").getByRole("menuitem", { name: "Close to the right" }));
+    await waitFor(() => expect(side(store).tabs).toEqual(["i-br"]));
+    await store.getState().openInSidePane("lead", "i-kid");
+    await waitFor(() => expect(screen.getAllByRole("tab", { name: "Agent: apply" }).length).toBe(1));
+    // From the session's tab, the only other tab is pinned: nothing to close, so no row.
+    expect(menuOf("Agent: apply").queryByRole("menuitem", { name: "Close others" })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await store.getState().pinTab("i-br", false);
+    await waitFor(() => expect(pinned()).toBeNull());
+    fireEvent.click(menuOf("Agent: apply").getByRole("menuitem", { name: "Close others" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Really close the other tab?" }));
+    await waitFor(() => expect(side(store).tabs).toEqual(["i-kid"]));
+  });
+  it("brings the right-clicked tab to the front when the one in front closes with the others", async () => {
+    /* THE MUTANT: closing them one by one with nothing chosen first. Each closed tab in front hands
+       the front to its neighbour, and the strip ended on the pin, not on the tab right-clicked. */
+    const kids = ["k1", "k2", "k3", "k4"];
+    const items = [ITEMS[0]!, ...kids.map((k) => item(`i-${k}`, "s1", { kind: "session", refId: k, title: `Agent ${k}` }))];
+    const store = createAppStore(fakeApi({ items: { s1: items }, sessions: [session("lead", "s1"), ...kids.map((k) => session(k, "s1"))] }));
+    await store.getState().boot();
+    await store.getState().openItem("i-lead");
+    for (const k of kids) await store.getState().openInSidePane("lead", `i-${k}`);
+    await store.getState().pinTab("i-k4", true);
+    await store.getState().openItem("i-k2", side(store).id);
+    render(
+      <StoreContext.Provider value={store}>
+        <PaneHost layout={store.getState().layout!} items={store.getState().items} focusedLeafId={store.getState().focusedLeafId}
+          onFocus={() => {}} onClose={() => {}} onSplit={() => {}} />
+      </StoreContext.Provider>,
+    );
+    expect(side(store).tabs).toEqual(["i-k1", "i-k2", "i-k3", "i-k4"]);
+    expect(side(store).itemId).toBe("i-k2");
+    // The strip reads: k4 (pinned) | k1, k2, k3. Close others from k1 takes k2, in front, and k3.
+    fireEvent.click(menuOf("Agent k1").getByRole("menuitem", { name: "Close others" }));
+    await waitFor(() => expect(side(store).tabs).toEqual(["i-k1", "i-k4"]));
+    expect(side(store).itemId).toBe("i-k1");
   });
 });
 
@@ -539,6 +636,21 @@ describe("a strip with more tabs than room", () => {
     expect(ends(tabs)).toEqual(["start"]);
     // The + is beside the scroller, never in it, so the mask cannot reach it.
     expect(tabs.contains(screen.getByRole("button", { name: "New tab" }))).toBe(false);
+  });
+
+  it("turns a mouse wheel sideways, and leaves a trackpad's own swipe and a strip with no room alone", async () => {
+    // THE MUTANT: no wheel handler. A wheel only says "down", which a sideways scroller ignores, so a
+    // strip past its room could be reached by trackpad alone.
+    await mount();
+    const tabs = screen.getByRole("tablist", { name: "Tabs" });
+    overflowing(tabs, 900, 300);
+    const wheel = (init: WheelEventInit) => { const e = new WheelEvent("wheel", { cancelable: true, ...init }); tabs.dispatchEvent(e); return e; };
+    expect(wheel({ deltaY: 120 }).defaultPrevented).toBe(true);
+    expect(tabs.scrollLeft).toBe(120);
+    expect(wheel({ deltaX: 30, deltaY: 4 }).defaultPrevented).toBe(false);
+    expect(tabs.scrollLeft).toBe(120);
+    tabs.scrollLeft = 600;
+    expect(wheel({ deltaY: 120 }).defaultPrevented).toBe(false);
   });
 
   it("dissolves nowhere while every tab fits", async () => {

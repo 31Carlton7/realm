@@ -191,7 +191,8 @@ describe("DocumentsPane", () => {
     // The mockup's empty library has nothing to search, and says so rather than drawing a field.
     expect(screen.queryByRole("searchbox", { name: "Search files" })).toBeNull();
     // The strip holds only the Library: there is no file open for it to hold.
-    expect(within(screen.getByRole("tablist", { name: "Open documents" })).getAllByRole("tab")).toHaveLength(1);
+    expect(within(screen.getByRole("tablist", { name: "Library and pinned documents" })).getAllByRole("tab")).toHaveLength(1);
+    expect(within(screen.getByRole("tablist", { name: "Open documents" })).queryAllByRole("tab")).toHaveLength(0);
   });
 });
 

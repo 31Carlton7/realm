@@ -7,7 +7,8 @@ import {
 import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
 import { Menu, type MenuItem } from "../../components/Menu";
-import { downloadPdfItems } from "../../components/file-menu";
+import { downloadPdfItems, revealFile } from "../../components/file-menu";
+import { tabsToClose, useActiveTabInView, usePinsCrowd, useWheelScrollsSideways } from "../../components/tab-strip";
 import { fileSize } from "../session/SessionFiles";
 import { useDissolve } from "../../components/ScrollFades";
 import { EmptyState } from "../../components/EmptyState";
@@ -284,30 +285,54 @@ export function DocumentsPane({ item }: PaneProps) {
     run(async () => { await openPath(path); setReveal({ path, line }); });
   }, [ask, ws, takeDocumentsAsk, openPath, run]);
 
-  const closeTab = useCallback((path: string) => {
+  /** Tabs leave the strip, in one write of it. `front`, when given, is the tab to show next; else the
+   *  one showing stays, or the first left if it goes. */
+  const dropTabs = useCallback((paths: string[], front?: string) => {
+    const going = new Set(paths);
+    const drop = <T,>(prev: Record<string, T>) => Object.fromEntries(Object.entries(prev).filter(([p]) => !going.has(p)));
     // Closing the tab is the reader letting its typing go, if any was kept from a switch.
-    forgetKeptTyping(documentsId, path);
-    setKeptGuides((prev) => prev.filter((p) => p !== path));
-    setBuffers((prev) => { const { [path]: _gone, ...rest } = prev; return rest; });
-    setUnshown((prev) => { const { [path]: _gone, ...rest } = prev; return rest; });
-    const remaining = Object.keys(buffersRef.current).filter((p) => p !== path);
-    const nextActive = activeRef.current === path ? (remaining[0] ?? null) : activeRef.current;
+    for (const path of paths) forgetKeptTyping(documentsId, path);
+    setKeptGuides((prev) => prev.filter((p) => !going.has(p)));
+    setBuffers(drop);
+    setUnshown(drop);
+    const remaining = Object.keys(buffersRef.current).filter((p) => !going.has(p));
+    const nextActive = front ?? (activeRef.current !== null && going.has(activeRef.current) ? (remaining[0] ?? null) : activeRef.current);
     setActive(nextActive);
     persistTabs(remaining, nextActive);
   }, [persistTabs, documentsId]);
+  const closeTab = useCallback((path: string) => dropTabs([path]), [dropTabs]);
 
   // ---- autosave ----------------------------------------------------------------------------------
   /** Write what the reader typed. `recreate` is their Keep mine on a file that was deleted under it;
    *  nothing else puts a deleted file back (`mayWrite`). */
-  const save = useCallback(async (path: string, recreate = false) => {
+  const save = useCallback(async (path: string, recreate = false): Promise<boolean> => {
     const b = buffersRef.current[path];
     // A file outside the space is read-only: nothing here writes it, whatever its buffer says. Nor a
     // PDF, a Quick Look render or a video — their buffer is empty — nor a deleted file not asked for.
-    if (!b || isOutsideTab(path) || !mayWrite(b, recreate)) return;
+    if (!b || isOutsideTab(path) || !mayWrite(b, recreate)) return false;
     const res = await writeDocument(documentsId, path, b.text, b.baseHash);
     if (res.ok) setBuffer(path, (cur) => (cur.text === b.text ? saved(cur, res.hash) : cur));
     else setBuffer(path, (cur) => writeRejected(cur, res.currentText, res.currentHash));
+    // Disk holds what was typed: written now, or by the same words landing first (`writeRejected`).
+    return res.ok || res.currentText === b.text;
   }, [writeDocument, documentsId, setBuffer]);
+
+  /* The tab menu's Close others and Close to the right, from the tab right-clicked, which comes to the
+     front if the one in front goes. Unlike one tab's Close, the reader is not looking at most of what
+     goes, so none of it takes typing with it: typing waiting on its autosave is written first, by
+     `save`'s rule, and its tab goes once the write lands; a tab whose typing nothing may write (a
+     conflict, a file deleted under it, a refused write) stays open for the reader's decision. */
+  const closeTabs = useCallback((paths: string[], from: string) => {
+    const typed = paths.filter((p) => buffersRef.current[p]?.dirty);
+    const inFront = activeRef.current !== null && paths.includes(activeRef.current);
+    dropTabs(paths.filter((p) => !typed.includes(p)), inFront ? from : undefined);
+    for (const path of typed) {
+      const text = buffersRef.current[path]!.text;
+      void save(path).then((landed) => {
+        if (landed && buffersRef.current[path]?.text === text) dropTabs([path]);
+      }, () => {});
+    }
+  }, [dropTabs, save]);
 
   const buf = active ? buffers[active] : undefined;
   const dirtyKey = buf && canSave(buf) ? `${buf.path}:${buf.text.length}:${buf.text}` : null;
@@ -323,6 +348,13 @@ export function DocumentsPane({ item }: PaneProps) {
   }, [buf]);
 
   const tabs = Object.keys(buffers);
+  const pinned = (ws?.pinnedPaths ?? []).filter((p) => tabs.includes(p));
+  const pin = (path: string, on: boolean) => run(async () => {
+    const row = await setDocumentTabs(documentsId, tabs, activeRef.current, on ? [...pinned, path] : pinned.filter((p) => p !== path));
+    setWs(row);
+  });
+  // An outside tab is its own absolute path; one inside the space is relative to the space's folder.
+  const onDisk = (path: string) => isOutsideTab(path) ? path : root ? `${root.replace(/\/$/, "")}/${path}` : null;
 
   const pdfPath = buf && kind === "pdf" && !isOutsideTab(buf.path) ? buf.path : null;
   useEffect(() => {
@@ -447,8 +479,7 @@ export function DocumentsPane({ item }: PaneProps) {
   if (shownGuide && !guides.includes(shownGuide)) guides.push(shownGuide);
   /* The file on screen, for the head's Show in Finder and the pane's menu (Reveal in Finder, and a
      PDF's Open in Preview and Share) — which is drawn by the pane's bar, outside this component. */
-  // An outside tab is its own absolute path; one inside the space is relative to the space's folder.
-  const shownPath = buf && !showingHome ? isOutsideTab(buf.path) ? buf.path : root ? `${root.replace(/\/$/, "")}/${buf.path}` : null : null;
+  const shownPath = buf && !showingHome ? onDisk(buf.path) : null;
   useEffect(() => publishShownFile(item.id, shownPath ? { path: shownPath, kind } : null), [item.id, shownPath, kind]);
   useEffect(() => () => publishShownFile(item.id, null), [item.id]);
   /* The open files are a second row of tabs under the panel's strip, as a page's toolbar sits under
@@ -458,7 +489,7 @@ export function DocumentsPane({ item }: PaneProps) {
       tabs={tabs} active={showingHome ? null : active} buffers={buffers} home={showingHome}
       onHome={() => { setRenaming(false); setHome(true); }}
       onSelect={(p) => { setRenaming(false); setHome(false); setActive(p); persistTabs(tabs, p); }}
-      onClose={closeTab}
+      onClose={closeTab} onCloseMany={closeTabs} pinned={pinned} onPin={pin} onDisk={onDisk}
       menu={<NewMenu variant="strip" folder={folder} onNewKind={createNew} onNewFile={createNamed}
         onOpenExisting={() => setPicking(true)} taken={takenNames} />}
     />
@@ -558,48 +589,101 @@ export function DocumentsPane({ item }: PaneProps) {
 
 /**
  * The open files, after the home's own tab — the way back to this session's files, the Library and
- * the search once something is open — and before New. The home's tab is a glyph, not a word: it is
- * the pane's own page, always first, and a word there would be read as a file called that.
+ * the search once something is open — and before New. The home's tab is a glyph in every state, never a
+ * word: it is the pane's own page, always first, and a word there would be read as a file called that.
+ * Chosen, it takes the same flat fill as a chosen file.
+ *
+ * The home and the pinned files stand before a hairline, outside the scroller, so they stay put while
+ * the rest scroll; New stays put at the end. A file's tab never narrows: past the row's room the files
+ * scroll. A pinned file keeps its mark and the start of its name, because a strip of Markdown files
+ * would be a row of one mark. A right-click is the file's menu: Pin or Unpin, the three closes, Show in
+ * Finder and Copy path. No Duplicate: one file is open once.
  */
-function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, menu }: {
+function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCloseMany, pinned, onPin, onDisk, menu }: {
   tabs: string[]; active: string | null; buffers: Record<string, Buffer>;
   home: boolean; onHome: () => void;
-  onSelect: (p: string) => void; onClose: (p: string) => void;
+  onSelect: (p: string) => void; onClose: (p: string) => void; onCloseMany: (paths: string[], from: string) => void;
+  pinned: string[]; onPin: (p: string, pinned: boolean) => void;
+  /** The file's absolute path, for Show in Finder and Copy path; null until the space's folder is known. */
+  onDisk: (p: string) => string | null;
   menu: ReactNode;
 }) {
   const strip = useRef<HTMLDivElement>(null);
   useDissolve(strip, "x");
-  return (
-    <div className="documents-tabs" ref={strip} role="tablist" aria-label="Open documents">
-      {/* The Library: a tab with its name while it is the page in front, the book alone once a file is. */}
-      <div className="documents-tab documents-home-tab" role="tab" aria-selected={home} data-active={home || undefined}>
-        <button className="documents-tab-label" onClick={onHome} aria-label="Files" title="This session's files, the Library and search (⌘P)">
-          <Icon name="libraryBook" size={16} />
-          {home && <span>Library</span>}
+  useActiveTabInView(strip, active, ".documents-tab[data-active]");
+  useWheelScrollsSideways(strip);
+  const [menuAt, setMenuAt] = useState<{ path: string; x: number; y: number } | null>(null);
+  // The pinned files as the panel's own strip's pins (PaneTabs): their share of the row, then they scroll.
+  const row = useRef<HTMLDivElement>(null);
+  const pinGroup = useRef<HTMLDivElement>(null);
+  const pinsCrowd = usePinsCrowd(row, pinned.length);
+  useDissolve(pinGroup, "x");
+  useActiveTabInView(pinGroup, active, ".documents-tab[data-active]");
+  useWheelScrollsSideways(pinGroup, pinned.length > 0);
+  const loose = tabs.filter((p) => !pinned.includes(p));
+  const shown = [...pinned, ...loose];
+  const tab = (path: string, pin: boolean) => {
+    const b = buffers[path];
+    return (
+      <div key={path} className="documents-tab" role="tab" aria-selected={path === active}
+        data-active={path === active || undefined} data-pinned={pin || undefined}
+        onContextMenu={(e) => { e.preventDefault(); setMenuAt({ path, x: e.clientX, y: e.clientY }); }}>
+        <button className="documents-tab-label" onClick={() => onSelect(path)} title={path}>
+          <FileMark path={path} size={14} />
+          {/* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and
+              the extension is what chose the editor — so its tab keeps it. A document's is its name. */}
+          <span>{documentKindFor(path) === "code" || isNotebookPath(path) ? baseName(path) : documentStem(path)}</span>
+          {/* One dot for "not yet on disk", so the tab strip answers "is my work saved?" at a
+              glance. A conflicted tab is marked differently — it needs a decision, not a wait — and
+              so is one whose file was deleted under the reader's typing, which nothing will save. */}
+          {b?.conflict || (b && canRecreate(b)) ? <span className="documents-dot conflict" aria-label="Needs attention" />
+            : b?.dirty && !isOutsideTab(path) ? <span className="documents-dot" aria-label="Unsaved" /> : null}
         </button>
+        <button className="documents-tab-close icon-btn" aria-label={`Close ${baseName(path)}`}
+          onClick={() => onClose(path)}><Icon name="close" size={12} /></button>
       </div>
-      {tabs.map((path) => {
-        const b = buffers[path];
-        return (
-          <div key={path} className="documents-tab" role="tab" aria-selected={path === active}
-            data-active={path === active || undefined}>
-            <button className="documents-tab-label" onClick={() => onSelect(path)} title={path}>
-              <FileMark path={path} size={14} />
-              {/* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and
-                  the extension is what chose the editor — so its tab keeps it. A document's is its name. */}
-              <span>{documentKindFor(path) === "code" || isNotebookPath(path) ? baseName(path) : documentStem(path)}</span>
-              {/* One dot for "not yet on disk", so the tab strip answers "is my work saved?" at a
-                  glance. A conflicted tab is marked differently — it needs a decision, not a wait — and
-                  so is one whose file was deleted under the reader's typing, which nothing will save. */}
-              {b?.conflict || (b && canRecreate(b)) ? <span className="documents-dot conflict" aria-label="Needs attention" />
-                : b?.dirty && !isOutsideTab(path) ? <span className="documents-dot" aria-label="Unsaved" /> : null}
-            </button>
-            <button className="documents-tab-close icon-btn" aria-label={`Close ${baseName(path)}`}
-              onClick={() => onClose(path)}><Icon name="close" size={12} /></button>
-          </div>
-        );
-      })}
+    );
+  };
+  const menuItems = (path: string): MenuItem[] => {
+    const isPinned = pinned.includes(path);
+    const abs = onDisk(path);
+    const others = tabsToClose(shown, path, "others", (p) => pinned.includes(p));
+    const right = tabsToClose(shown, path, "right", (p) => pinned.includes(p));
+    return [
+      isPinned
+        ? { label: "Unpin", icon: <Icon name="unpin" size={14} />, onSelect: () => onPin(path, false) }
+        : { label: "Pin", icon: <Icon name="pin" size={14} />, onSelect: () => onPin(path, true) },
+      { kind: "separator" },
+      // The panel's own strip's order (PaneTabs): the closes of many, then this one's.
+      ...(others.length > 0 ? [{ label: "Close others", icon: <Icon name="close" size={14} />, onSelect: () => onCloseMany(others, path) }] : []),
+      ...(right.length > 0 ? [{ label: "Close to the right", icon: <Icon name="close" size={14} />, onSelect: () => onCloseMany(right, path) }] : []),
+      { label: "Close", icon: <Icon name="close" size={14} />, onSelect: () => onClose(path) },
+      ...(abs ? [
+        { kind: "separator" } as MenuItem,
+        ...(canReveal() ? [{ label: showInLabel(), ...fileManagerRowIcon(), onSelect: () => revealFile(abs) }] : []),
+        { label: "Copy path", icon: <Icon name="copy" size={14} />, onSelect: () => { void navigator.clipboard?.writeText?.(abs); } },
+      ] : []),
+    ];
+  };
+  return (
+    <div className="documents-tabs" ref={row} data-pins-crowd={pinsCrowd || undefined}>
+      <div className="documents-tabs-anchored" role="tablist" aria-label="Library and pinned documents">
+        {/* The Library: the book alone, whether it or a file is in front. */}
+        <div className="documents-tab documents-home-tab" role="tab" aria-selected={home} data-active={home || undefined}>
+          <button className="documents-tab-label" onClick={onHome} aria-label="Files" title="This session's files, the Library and search (⌘P)">
+            <Icon name="libraryBook" size={16} />
+          </button>
+        </div>
+        {pinned.length > 0 && <div className="documents-tabs-pinned" ref={pinGroup}>{pinned.map((p) => tab(p, true))}</div>}
+      </div>
+      <span className="documents-tabs-divider" aria-hidden="true" />
+      <div className="documents-tabs-scroll" ref={strip} role="tablist" aria-label="Open documents">
+        {loose.map((p) => tab(p, false))}
+      </div>
       {menu}
+      {menuAt && tabs.includes(menuAt.path) && (
+        <Menu at={{ x: menuAt.x, y: menuAt.y }} label={`Tab ${baseName(menuAt.path)}`} onClose={() => setMenuAt(null)} items={menuItems(menuAt.path)} />
+      )}
     </div>
   );
 }

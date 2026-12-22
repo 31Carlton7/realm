@@ -3442,18 +3442,67 @@ describe("a side pane's tab strip", () => {
     expect(bodiesFor(".pane-tab:not([data-active]) .pane-tab-close").join(" ")).toContain("right: 6px");
   });
 
-  it("sizes tabs by their labels, yielding the title ahead of the glyph and close", () => {
-    const shrink = (sel: string) => Number(/flex: \d+ (\d+) /.exec(bodiesFor(sel).join(" "))?.[1]);
-    expect(shrink(".pane-strip ~ .panel-meta")).toBeGreaterThan(shrink(".pane-tab") * 100);
+  it("keeps every tab at its label's width up to one cap, in both strips, and scrolls rather than squeezing", () => {
+    /* The owner, 12-21: a computer tab squeezed to "C…" and a Documents tab to "Docu…" while a long
+       GitHub title kept its width. THE MUTANTS: the old `flex: 0 1 auto; min-width: 50px` squeeze, a
+       cap of each strip's own, or the scroller left unable to scroll. */
     const tab = bodiesFor(".pane-tab").join(" ");
     expect(tab).not.toMatch(/(?:^|;)\s*width:/);
-    expect(tab).toContain("min-width: 50px; max-width: 220px");
+    expect(tab).not.toMatch(/min-width:/);
+    expect(tab).toMatch(/(?:^|;)\s*flex: none/);
+    expect(tab).toContain("max-width: var(--tab-w-max)");
+    const doc = bodiesFor(".documents-tab").join(" ");
+    expect(doc).toMatch(/(?:^|;)\s*flex: none/);
+    expect(doc).toContain("max-width: var(--tab-w-max)");
+    expect(tokensCss).toMatch(/--tab-w-max: \d+px/);
+    for (const scroller of [".pane-tabs", ".documents-tabs-scroll"]) {
+      const body = bodiesFor(scroller).join(" ");
+      expect(body, scroller).toContain("overflow-x: auto");
+      expect(body, scroller).toContain("min-width: 0");
+    }
+    // The strip's status yields before any tab does.
+    expect(bodiesFor(".pane-strip ~ .panel-meta").join(" ")).toContain("flex: 0 1000 auto");
     expect(bodiesFor(".pane-tab-label").join(" ")).toContain("flex: 1; min-width: 0");
     expect(bodiesFor(".pane-tab-label > svg").join(" ")).toContain("flex: none");
     expect(bodiesFor(".pane-tab .pane-tab-close").join(" ")).toContain("position: relative");
     expect(bodiesFor(".pane-tab:not([data-active]) .pane-tab-close").join(" ")).toContain("position: absolute");
     const bar = bodiesFor(".panel[data-tabbed]:not([data-window-top]) > .panel-bar").join(" ");
     expect(bar).toContain("border-bottom: var(--frame-border) solid var(--line)");
+  });
+
+  it("cuts a pinned tab to its glyph on both strips once the panel is too narrow for its name", () => {
+    /* At the panel's floor two titled pins took the whole strip and the "+" sat over the "⋯". THE
+       MUTANT: either strip's pin left at its titled width under the narrow rung. */
+    const narrow = blockAfter("@container (max-width: 520px)");
+    expect(narrow).toMatch(/\.pane-tab\[data-pinned\] \{[^}]*width: var\(--h-sm\)/);
+    expect(narrow).toMatch(/\.pane-tab\[data-pinned\] \.pane-tab-title \{[^}]*max-width: 0/);
+    // A playing or muted page's speaker goes too (its menu still mutes it): beside the glyph in a pill
+    // one glyph wide, the two sat on each other.
+    expect(narrow).toMatch(/\.pane-tab\[data-pinned\] \.pane-tab-sound \{[^}]*display: none/);
+    expect(narrow).toMatch(/\.documents-tab\[data-pinned\] \{[^}]*width: var\(--h-sm\)/);
+    // The name goes and the file's mark stays: a rule that reached every span took the mark (itself a
+    // span) with it, and a pinned file was an empty pill.
+    expect(narrow).toMatch(/\.documents-tab\[data-pinned\] \.documents-tab-label > span:not\(\.file-mark, \.documents-dot\) \{[^}]*max-width: 0/);
+    expect(narrow).not.toMatch(/\.documents-tab-label span:not\(\.documents-dot\) \{/);
+  });
+
+  it("keeps the pinned tabs to their share of either strip, scrolling past it, and cuts them to glyphs once they crowd", () => {
+    /* Six titled pins in a pane just over the narrow rung took the whole strip: the tabs that scroll
+       had no room left and the "+" went off the bar. THE MUTANTS: a pinned group with no cap, one that
+       cannot scroll, or a crowded strip's pins keeping their names. */
+    expect(tokensCss).toMatch(/--tab-pins-share: 0?\.\d+;/);
+    for (const group of [".pane-tabs-pinned", ".documents-tabs-anchored"]) {
+      expect(bodiesFor(group).join(" "), group).toContain("max-width: calc(var(--tab-pins-share) * 100%)");
+    }
+    for (const group of [".pane-tabs-pinned", ".documents-tabs-pinned"]) {
+      expect(bodiesFor(group).join(" "), group).toContain("overflow-x: auto");
+    }
+    expect(bodiesFor(".documents-tabs-pinned").join(" ")).toContain("min-width: 0");
+    expect(bodiesFor(".pane-strip[data-pins-crowd] .pane-tab[data-pinned]").join(" ")).toContain("width: var(--h-sm)");
+    expect(bodiesFor(".pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-title").join(" ")).toContain("max-width: 0");
+    expect(bodiesFor(".documents-tabs[data-pins-crowd] .documents-tab[data-pinned]").join(" ")).toContain("width: var(--h-sm)");
+    expect(bodiesFor(".documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-label > span:not(.file-mark, .documents-dot)").join(" "))
+      .toContain("max-width: 0");
   });
 
   it("draws a focused tab's ring inside the tab, where the strip's clip cannot cut it", () => {

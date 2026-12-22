@@ -1569,8 +1569,16 @@ state change.
   ellipsis and every page unreadable. In the panel's bar the tabs are the data of unbounded length,
   so they keep the width and the shown item's own actions go to its menu; its status gives way
   before any tab does (four tabs once read "Do…" and "Ag…" beside a "● not connected" at full width).
-  Then each tab gives up its title down to its glyph before the strip scrolls: a scrolled strip puts
-  its first tab under the dissolve as a bare "…". A hidden tab's close lies over its end and shows
+  A tab keeps a readable width, its glyph and its title up to one cap both strips share, and never
+  narrows past it: once the tabs do not fit, the strip scrolls sideways (the owner, 12-21: tabs
+  "should be mostly expanded", "horizontally scrollable"). Narrowing them first squeezed some tabs to
+  a letter while a long title kept its width beside them. What must stay put stands outside the
+  scroller: the "+" after the tabs, and pinned tabs before a hairline at the strip's start (in the
+  Documents row, after the Library's book, which is a glyph in every state). A pinned tab keeps its
+  glyph and the start of its name, because Realm's kinds share glyphs and a row of one mark tells
+  nothing apart, until the panel is too narrow for the names (520px): there the pins drop to their
+  glyphs, since two titled pins had left the scroller no room for a tab. Close others and Close to the
+  right leave pinned tabs alone. A hidden tab's close lies over its end and shows
   only under the pointer, so it takes none of the title's width; the tab showing keeps its close and
   the start of its name. A tab closes on an ×, whatever its close does, as a browser's tabs do; its
   name and tooltip say whether it deletes (the owner, 12-04). A tab that arrives settles in; one

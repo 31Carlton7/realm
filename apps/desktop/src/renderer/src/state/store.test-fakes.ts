@@ -832,13 +832,14 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       if (!ws) throw new Error(`no documents workspace ${documentsId}`);
       return ws;
     },
-    setDocumentTabs: async (documentsId, openPaths, activePath) => {
+    setDocumentTabs: async (documentsId, openPaths, activePath, pinnedPaths) => {
       calls.push(`setDocumentTabs:${documentsId}`);
       const ws = data.documentWorkspaces[documentsId];
       if (!ws) throw new Error(`no documents workspace ${documentsId}`);
       const paths = [...new Set(openPaths)];
       const active = activePath !== null && paths.includes(activePath) ? activePath : (paths[0] ?? null);
-      const next = { ...ws, openPaths: paths, activePath: active };
+      const pinned = (pinnedPaths ?? ws.pinnedPaths ?? []).filter((p) => paths.includes(p));
+      const next = { ...ws, openPaths: paths, activePath: active, pinnedPaths: pinned };
       data.documentWorkspaces[documentsId] = next;
       return next;
     },

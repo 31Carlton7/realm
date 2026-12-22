@@ -111,9 +111,10 @@ button.panel-title:hover { background: var(--fill-2); }
   .panel-crumb-sep { display: contents; }
 }
 /* A side pane's tab strip, in the title's place (PaneTabs). The strip takes the bar's slack and
-   scrolls sideways past it; each tab gives up width before it gives up its name's first letters.
-   The "+" rides at the end of the tabs, not at the bar's far edge, and stays put while they scroll:
-   it sits outside the scroller, which is the only way a control beside scrolled content stays whole. */
+   scrolls sideways past it; a tab never narrows to make room (the owner, 12-21: "mostly expanded",
+   "horizontally scrollable"). The "+" rides at the end of the tabs, not at the bar's far edge, and
+   stays put while they scroll, as the pinned tabs before the hairline do: each sits outside the
+   scroller, which is the only way a control beside scrolled content stays whole. */
 .pane-strip { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; margin-left: -3px; }
 .pane-tabs { display: flex; align-items: center; gap: 4px; padding: 3px; flex: 0 1 auto; min-width: 0;
   overflow-x: auto; scrollbar-width: none; }
@@ -124,11 +125,15 @@ button.panel-title:hover { background: var(--fill-2); }
 /* The same for every other strip that keeps no bar — the documents pane's open files, a page's rail
    lying down in a narrow pane (and a skill's contents, which keep none standing up either), the
    activity calendar: the dissolve hands each its bar back, and each already says it runs on by fading. */
-:root:not([data-overlay-scrollbars]) :is(.documents-tabs, .page-rail, .cal-scroll):is([data-dissolve], [data-dissolve-x]) { scrollbar-width: none; }
+:root:not([data-overlay-scrollbars]) :is(.documents-tabs-scroll, .page-rail, .cal-scroll):is([data-dissolve], [data-dissolve-x]) { scrollbar-width: none; }
 .pane-tabs-add { flex: none; color: var(--ink-3); }
 .pane-tabs-add[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
-.pane-tab { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto;
-  min-width: 50px; max-width: 220px; height: var(--h-sm); padding: 0 6px 0 10px;
+/* The pinned tabs take their share of the strip at most and scroll past it, so however many there
+   are, the "+" and a tab that scrolls stay in reach. */
+.pane-tabs-pinned { display: flex; align-items: center; gap: 4px; padding: 3px; flex: none;
+  max-width: calc(var(--tab-pins-share) * 100%); overflow-x: auto; scrollbar-width: none; }
+.pane-tab { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none;
+  max-width: var(--tab-w-max); height: var(--h-sm); padding: 0 6px 0 10px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .pane-tab:hover { background: var(--fill-2); }
 /* The strip is chrome, on the title row's ground: in the theme's hue, and never the bare material the
@@ -172,6 +177,24 @@ button.panel-title:hover { background: var(--fill-2); }
 /* Between one session's run of tabs and the next, while several share the strip: a hairline, the
    strip's own boundary, at the height of a tab's label rather than the bar's. */
 .pane-tab-run { flex: none; align-self: center; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line-strong); }
+/* After the pinned tabs, the same hairline: what is before it stays put. */
+.pane-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
+.pane-tab[data-pinned] { max-width: var(--tab-w-pinned); }
+/* Where the panel is too narrow for a pin to keep a word, it keeps its glyph, as the Library does, and
+   the room goes to the tabs that scroll: two pins with their names took the whole strip at the panel's
+   floor. The name is still the tab's tooltip (the title cut to nothing) and its accessible name, and
+   its menu still closes it. */
+@container (max-width: 520px) {
+  .pane-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
+  .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; }
+  .pane-tab[data-pinned] .pane-tab-title { max-width: 0; }
+  .pane-tab[data-pinned] .pane-tab-close, .pane-tab[data-pinned] .pane-tab-sound { display: none; }
+}
+/* And at any width, once the pins with their names would take more than their share (usePinsCrowd). */
+.pane-strip[data-pins-crowd] .pane-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
+.pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; }
+.pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-title { max-width: 0; }
+.pane-strip[data-pins-crowd] .pane-tab[data-pinned] :is(.pane-tab-close, .pane-tab-sound) { display: none; }
 .pane-tab-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); text-align: left; }
 .pane-tab-label > svg { color: var(--ink-3); }

@@ -1036,8 +1036,10 @@ export const Methods = {
   "documents.create": { params: z.object({ spaceId: IdSchema, environmentId: IdSchema.optional() }), result: z.object({ documentsId: IdSchema, itemId: IdSchema }) },
   "documents.get":    { params: z.object({ documentsId: IdSchema }), result: DocumentWorkspaceSchema },
   /** The tab strip, persisted on every change. `activePath` outside `openPaths` is corrected, not
-   *  rejected — a client racing its own close should not be able to strand the pane on a dead tab. */
-  "documents.setTabs": { params: z.object({ documentsId: IdSchema, openPaths: z.array(z.string()), activePath: z.string().nullable() }), result: DocumentWorkspaceSchema },
+   *  rejected — a client racing its own close should not be able to strand the pane on a dead tab.
+   *  `pinnedPaths` absent keeps the pins there are; either way a pin outside `openPaths` is dropped. */
+  "documents.setTabs": { params: z.object({ documentsId: IdSchema, openPaths: z.array(z.string()), activePath: z.string().nullable(),
+    pinnedPaths: z.array(z.string()).optional() }), result: DocumentWorkspaceSchema },
   "documents.close":  { params: z.object({ documentsId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /** One directory level for the pane's file picker. `dir` is "" for the environment root. */
   "documents.list":   { params: z.object({ documentsId: IdSchema, dir: z.string().default("") }), result: z.object({ entries: z.array(DocumentEntrySchema) }) },

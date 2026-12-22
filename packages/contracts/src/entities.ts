@@ -201,7 +201,9 @@ export type BrowserHistoryPage = z.infer<typeof BrowserHistoryPageSchema>;
  */
 export const DocumentWorkspaceSchema = z.object({
   id: IdSchema, spaceId: IdSchema, environmentId: IdSchema,
-  openPaths: z.array(z.string()), activePath: z.string().nullable(), ...Timestamps,
+  openPaths: z.array(z.string()), activePath: z.string().nullable(),
+  /** The tabs pinned before the Library's divider, each a member of `openPaths`, in pin order. */
+  pinnedPaths: z.array(z.string()).optional(), ...Timestamps,
 });
 export type DocumentWorkspace = z.infer<typeof DocumentWorkspaceSchema>;
 
