@@ -1,0 +1,30 @@
+[
+  {
+    "name": "hero-dusk.png",
+    "natural": [
+      600,
+      400
+    ]
+  },
+  {
+    "name": "small.png",
+    "natural": [
+      40,
+      80
+    ]
+  },
+  {
+    "name": "phone-screen.png",
+    "natural": [
+      400,
+      800
+    ]
+  },
+  {
+    "name": "full-page.png",
+    "natural": [
+      400,
+      800
+    ]
+  }
+]
