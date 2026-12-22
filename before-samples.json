@@ -1,0 +1,1324 @@
+[
+  {
+    "case": "dark-rosepine-documents",
+    "geometry": {
+      "seam": 886,
+      "barHeight": 41,
+      "barTop": 0,
+      "barLeft": 333,
+      "barRight": 885,
+      "sideBarHeight": 41,
+      "along": [
+        341,
+        389,
+        437,
+        485,
+        533,
+        581,
+        629,
+        677,
+        725,
+        773
+      ],
+      "wall": {
+        "drawn": true,
+        "hidden": false,
+        "top": 41
+      },
+      "sidebarGround": "linear-gradient(oklch(0.909 0.0299 289.97 / 0.05), oklch(0.909 0.0299 289.97 / 0.05)), none | oklch(0.213 0.0255 291.13)",
+      "rowGround": "color(srgb 0.0977062 0.0898736 0.140906 / 0.92)",
+      "railGround": "color(srgb 0.0977062 0.0898736 0.140906 / 0.92)",
+      "sessionBar": "rgba(0, 0, 0, 0)",
+      "sideBarGround": "oklch(0.213 0.0255 291.13)",
+      "page": "oklch(0.213 0.0255 291.13)",
+      "chrome": "color-mix(in srgb, oklch(0.213 0.0255 291.13) max(92%, 55%), transparent)"
+    },
+    "samples": [
+      {
+        "at": "left of the seam",
+        "x": 880,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "right of the seam",
+        "x": 892,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          255
+        ],
+        "spread": 0
+      },
+      {
+        "at": "left of the seam",
+        "x": 880,
+        "y": 33,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "right of the seam",
+        "x": 892,
+        "y": 33,
+        "rgba": [
+          25,
+          23,
+          36,
+          255
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 341,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 389,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 437,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 485,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 533,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 581,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 629,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 677,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 725,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 773,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "row over the sidebar",
+        "x": 200,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "the rail",
+        "x": 4,
+        "y": 600,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "the side pane's own ground",
+        "x": 1427,
+        "y": 888,
+        "rgba": [
+          30,
+          28,
+          41,
+          255
+        ],
+        "spread": 0
+      }
+    ],
+    "wallPatch": {
+      "at": {
+        "x": 610,
+        "y": 400
+      },
+      "lumaRange": 47
+    }
+  },
+  {
+    "case": "dark-catppuccin-documents",
+    "geometry": {
+      "seam": 886,
+      "barHeight": 41,
+      "barTop": 0,
+      "barLeft": 333,
+      "barRight": 885,
+      "sideBarHeight": 41,
+      "along": [
+        341,
+        389,
+        437,
+        485,
+        533,
+        581,
+        629,
+        677,
+        725,
+        773
+      ],
+      "wall": {
+        "drawn": true,
+        "hidden": false,
+        "top": 41
+      },
+      "sidebarGround": "linear-gradient(oklch(0.879 0.0426 272.28 / 0.05), oklch(0.879 0.0426 272.28 / 0.05)), none | oklch(0.243 0.0304 283.91)",
+      "rowGround": "color(srgb 0.117738 0.117767 0.180614 / 0.92)",
+      "railGround": "color(srgb 0.117738 0.117767 0.180614 / 0.92)",
+      "sessionBar": "rgba(0, 0, 0, 0)",
+      "sideBarGround": "oklch(0.243 0.0304 283.91)",
+      "page": "oklch(0.243 0.0304 283.91)",
+      "chrome": "color-mix(in srgb, oklch(0.243 0.0304 283.91) max(92%, 55%), transparent)"
+    },
+    "samples": [
+      {
+        "at": "left of the seam",
+        "x": 880,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "right of the seam",
+        "x": 892,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          255
+        ],
+        "spread": 0
+      },
+      {
+        "at": "left of the seam",
+        "x": 880,
+        "y": 33,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "right of the seam",
+        "x": 892,
+        "y": 33,
+        "rgba": [
+          30,
+          30,
+          46,
+          255
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 341,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 389,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 437,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 485,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 533,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 581,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 629,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 677,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 725,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 773,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "row over the sidebar",
+        "x": 200,
+        "y": 4,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "the rail",
+        "x": 4,
+        "y": 600,
+        "rgba": [
+          30,
+          30,
+          46,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "the side pane's own ground",
+        "x": 1427,
+        "y": 888,
+        "rgba": [
+          35,
+          35,
+          51,
+          255
+        ],
+        "spread": 0
+      }
+    ],
+    "wallPatch": {
+      "at": {
+        "x": 610,
+        "y": 400
+      },
+      "lumaRange": 43
+    }
+  },
+  {
+    "case": "dark-rosepine-web",
+    "geometry": {
+      "seam": 886,
+      "barHeight": 41,
+      "barTop": 0,
+      "barLeft": 333,
+      "barRight": 885,
+      "sideBarHeight": 41,
+      "along": [
+        341,
+        389,
+        437,
+        485,
+        533,
+        581,
+        629,
+        677,
+        725,
+        773
+      ],
+      "wall": {
+        "drawn": true,
+        "hidden": false,
+        "top": 41
+      },
+      "sidebarGround": "linear-gradient(oklch(0.909 0.0299 289.97 / 0.05), oklch(0.909 0.0299 289.97 / 0.05)), none | oklch(0.213 0.0255 291.13)",
+      "rowGround": "color(srgb 0.0977062 0.0898736 0.140906 / 0.92)",
+      "railGround": "color(srgb 0.0977062 0.0898736 0.140906 / 0.92)",
+      "sessionBar": "rgba(0, 0, 0, 0)",
+      "sideBarGround": "rgba(0, 0, 0, 0)",
+      "page": "oklch(0.213 0.0255 291.13)",
+      "chrome": "color-mix(in srgb, oklch(0.213 0.0255 291.13) max(92%, 55%), transparent)"
+    },
+    "samples": [
+      {
+        "at": "left of the seam",
+        "x": 880,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "right of the seam",
+        "x": 892,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "left of the seam",
+        "x": 880,
+        "y": 33,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "right of the seam",
+        "x": 892,
+        "y": 33,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 341,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 389,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 437,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 485,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 533,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 581,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 629,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 677,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 725,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 773,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "row over the sidebar",
+        "x": 200,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "the rail",
+        "x": 4,
+        "y": 600,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      }
+    ],
+    "wallPatch": {
+      "at": {
+        "x": 610,
+        "y": 400
+      },
+      "lumaRange": 47
+    }
+  },
+  {
+    "case": "dark-rosepine-closed",
+    "geometry": {
+      "seam": null,
+      "barHeight": 41,
+      "barTop": 0,
+      "barLeft": 333,
+      "barRight": 1439,
+      "sideBarHeight": null,
+      "along": [
+        341,
+        461,
+        581,
+        701,
+        821,
+        941,
+        1061,
+        1181,
+        1301
+      ],
+      "wall": {
+        "drawn": true,
+        "hidden": false,
+        "top": 41
+      },
+      "sidebarGround": "linear-gradient(oklch(0.909 0.0299 289.97 / 0.05), oklch(0.909 0.0299 289.97 / 0.05)), none | oklch(0.213 0.0255 291.13)",
+      "rowGround": "color(srgb 0.0977062 0.0898736 0.140906 / 0.92)",
+      "railGround": "color(srgb 0.0977062 0.0898736 0.140906 / 0.92)",
+      "sessionBar": "rgba(0, 0, 0, 0)",
+      "sideBarGround": null,
+      "page": "oklch(0.213 0.0255 291.13)",
+      "chrome": "color-mix(in srgb, oklch(0.213 0.0255 291.13) max(92%, 55%), transparent)"
+    },
+    "samples": [
+      {
+        "at": "along the session's bar",
+        "x": 341,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 461,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 581,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 701,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 821,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 941,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 1061,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 1181,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 1301,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "row over the sidebar",
+        "x": 200,
+        "y": 4,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "the rail",
+        "x": 4,
+        "y": 600,
+        "rgba": [
+          25,
+          23,
+          36,
+          235
+        ],
+        "spread": 0
+      }
+    ],
+    "wallPatch": {
+      "at": {
+        "x": 886,
+        "y": 400
+      },
+      "lumaRange": 47
+    }
+  },
+  {
+    "case": "light-one-documents",
+    "geometry": {
+      "seam": 886,
+      "barHeight": 41,
+      "barTop": 0,
+      "barLeft": 333,
+      "barRight": 885,
+      "sideBarHeight": 41,
+      "along": [
+        341,
+        389,
+        437,
+        485,
+        533,
+        581,
+        629,
+        677,
+        725,
+        773
+      ],
+      "wall": null,
+      "sidebarGround": "none | oklch(0.968 0.002 0)",
+      "rowGround": "color(srgb 0.962918 0.956061 0.957828 / 0.92)",
+      "railGround": "color(srgb 0.962918 0.956061 0.957828 / 0.92)",
+      "sessionBar": "rgba(0, 0, 0, 0)",
+      "sideBarGround": "oklch(0.968 0.002 0)",
+      "page": "oklch(0.968 0.002 0)",
+      "chrome": "color-mix(in srgb, oklch(0.968 0.002 0) max(92%, 55%), transparent)"
+    },
+    "samples": [
+      {
+        "at": "left of the seam",
+        "x": 880,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "right of the seam",
+        "x": 892,
+        "y": 4,
+        "rgba": [
+          245,
+          244,
+          244,
+          255
+        ],
+        "spread": 0
+      },
+      {
+        "at": "left of the seam",
+        "x": 880,
+        "y": 33,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "right of the seam",
+        "x": 892,
+        "y": 33,
+        "rgba": [
+          245,
+          244,
+          244,
+          255
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 341,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 389,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 437,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 485,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 533,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 581,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 629,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 677,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 725,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 773,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "row over the sidebar",
+        "x": 200,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "the rail",
+        "x": 4,
+        "y": 600,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "the side pane's own ground",
+        "x": 1427,
+        "y": 888,
+        "rgba": [
+          250,
+          250,
+          250,
+          255
+        ],
+        "spread": 0
+      }
+    ],
+    "wallPatch": {
+      "at": {
+        "x": 610,
+        "y": 400
+      },
+      "lumaRange": 0
+    }
+  },
+  {
+    "case": "light-one-closed",
+    "geometry": {
+      "seam": null,
+      "barHeight": 41,
+      "barTop": 0,
+      "barLeft": 333,
+      "barRight": 1439,
+      "sideBarHeight": null,
+      "along": [
+        341,
+        461,
+        581,
+        701,
+        821,
+        941,
+        1061,
+        1181,
+        1301
+      ],
+      "wall": null,
+      "sidebarGround": "none | oklch(0.968 0.002 0)",
+      "rowGround": "color(srgb 0.962918 0.956061 0.957828 / 0.92)",
+      "railGround": "color(srgb 0.962918 0.956061 0.957828 / 0.92)",
+      "sessionBar": "rgba(0, 0, 0, 0)",
+      "sideBarGround": null,
+      "page": "oklch(0.968 0.002 0)",
+      "chrome": "color-mix(in srgb, oklch(0.968 0.002 0) max(92%, 55%), transparent)"
+    },
+    "samples": [
+      {
+        "at": "along the session's bar",
+        "x": 341,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 461,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 581,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 701,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 821,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 941,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 1061,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 1181,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "along the session's bar",
+        "x": 1301,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "row over the sidebar",
+        "x": 200,
+        "y": 4,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      },
+      {
+        "at": "the rail",
+        "x": 4,
+        "y": 600,
+        "rgba": [
+          245,
+          243,
+          244,
+          235
+        ],
+        "spread": 0
+      }
+    ],
+    "wallPatch": {
+      "at": {
+        "x": 886,
+        "y": 400
+      },
+      "lumaRange": 0
+    }
+  }
+]

@@ -1,0 +1,98 @@
+[
+  {
+    "name": "dark-rosepine-documents: the title row is one opaque colour either side of the seam",
+    "pass": true,
+    "observed": {
+      "colours": [
+        "25,23,36,255"
+      ],
+      "opaque": true,
+      "flat": true,
+      "sidesEqual": true,
+      "barHeight": 41
+    }
+  },
+  {
+    "name": "the wall still shows under the session's bar",
+    "pass": true,
+    "observed": {
+      "wall": {
+        "drawn": true,
+        "hidden": false,
+        "top": 41
+      },
+      "under": {
+        "at": {
+          "x": 610,
+          "y": 400
+        },
+        "lumaRange": 47
+      }
+    }
+  },
+  {
+    "name": "dark-catppuccin-documents: the title row is one opaque colour either side of the seam",
+    "pass": true,
+    "observed": {
+      "colours": [
+        "30,30,46,255"
+      ],
+      "opaque": true,
+      "flat": true,
+      "sidesEqual": true,
+      "barHeight": 41
+    }
+  },
+  {
+    "name": "dark-rosepine-web: the title row is one opaque colour either side of the seam",
+    "pass": true,
+    "observed": {
+      "colours": [
+        "25,23,36,255"
+      ],
+      "opaque": true,
+      "flat": true,
+      "sidesEqual": true,
+      "barHeight": 41
+    }
+  },
+  {
+    "name": "dark-rosepine-closed: the title row is one opaque colour",
+    "pass": true,
+    "observed": {
+      "colours": [
+        "25,23,36,255"
+      ],
+      "opaque": true,
+      "flat": true,
+      "sidesEqual": null,
+      "barHeight": 41
+    }
+  },
+  {
+    "name": "light-one-documents: the title row is one opaque colour either side of the seam",
+    "pass": true,
+    "observed": {
+      "colours": [
+        "245,244,244,255"
+      ],
+      "opaque": true,
+      "flat": true,
+      "sidesEqual": true,
+      "barHeight": 41
+    }
+  },
+  {
+    "name": "light-one-closed: the title row is one opaque colour",
+    "pass": true,
+    "observed": {
+      "colours": [
+        "245,244,244,255"
+      ],
+      "opaque": true,
+      "flat": true,
+      "sidesEqual": null,
+      "barHeight": 41
+    }
+  }
+]
