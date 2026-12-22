@@ -5490,6 +5490,8 @@ describe("what stacks over the prompter, and its drop state", () => {
     const pad = px(/--seg-pad: var\((--sp-[\d-]+)\)/.exec(seg)![1]!);
     expect(bodiesFor(".prompter-stack-thumb").join(" ")).toContain("border-radius: var(--r-sm)");
     expect(px("--r-md") - pad).toBe(px("--r-sm"));
+    // The chosen tab's count stays readable on the thumb.
+    expect(bodiesFor('.prompter-stack-seg .seg-opt[aria-selected="true"] .prompter-stack-n').join(" ")).toContain("color: var(--ink-2)");
     // A sub-agent row's open arrow sits its row's inset in, on the rung under the row's.
     const row = bodiesFor(".stack-agent").join(" ");
     const rowPad = px(/padding: 0 var\((--sp-[\d-]+)\)/.exec(row)![1]!);

@@ -1235,6 +1235,8 @@
   color: var(--ink-2);
 }
 .prompter-stack-n { color: var(--ink-3); font-variant-numeric: tabular-nums; font-weight: var(--t-weight-regular); }
+/* On the thumb the count steps up a shade: --ink-3 on --fill-3 all but vanishes in the dark themes. */
+.prompter-stack-seg .seg-opt[aria-selected="true"] .prompter-stack-n { color: var(--ink-2); }
 .prompter-stack-thumb {
   position: absolute;
   top: var(--seg-pad);
