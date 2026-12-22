@@ -195,6 +195,18 @@ describe("Menu as an OS menu", () => {
     expect(Math.abs(x * zoom + drawn - anchor.right * zoom)).toBeLessThanOrEqual(zoom / 2 + 1e-9);
   });
 
+  it("asks main for the point in the page's own zoom", async () => {
+    // THE MUTANT: Menu passing a zoom of 1 whatever the window is at.
+    const bridge = Object.assign(install([]), { zoomFactor: () => 0.8 });
+    const anchor = document.createElement("button");
+    document.body.appendChild(anchor);
+    anchor.getBoundingClientRect = () => ({ left: 250, bottom: 30, top: 0, right: 274, width: 24, height: 30, x: 250, y: 0, toJSON: () => ({}) });
+    render(<Menu align="right" items={[{ label: "Team settings", onSelect: () => {} }]} onClose={() => {}} anchorRef={{ current: anchor }} />);
+    await waitFor(() => expect(bridge.popupMenu).toHaveBeenCalledOnce());
+    expect((bridge.popupMenu.mock.calls[0]![1] as { x: number }).x).toBe(Math.round(274 - (42 + 13 * 6) / 0.8));
+    anchor.remove();
+  });
+
   it("counts the shortcut column of a right-aligned menu's widest row", () => {
     // THE MUTANT: the label alone, so a menu of shortcuts runs out past its control's right edge.
     const anchor = { left: 250, right: 400, bottom: 30 };
