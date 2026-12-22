@@ -29,6 +29,8 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 const TAG = process.env.LIVE_TAG ?? "after";
 const BEFORE = TAG === "before";
 const HTML_MENUS = process.env.LIVE_HTML_MENUS === "1";
+/** The page zoom the run is held at (webContents.setZoomFactor). Off 1 it checks the OS menus' points only and takes no shots. */
+const ZOOM = Number(process.env.LIVE_ZOOM ?? 1);
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-team-header-live");
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -91,6 +93,7 @@ const stub = () => ev(`(() => { const w = document.createTreeWalker(document.bod
 
 /** A capture of `clip` (or the window), the root painted a plain ground because the material is not in the DOM. */
 async function shot(file, clip) {
+  if (ZOOM !== 1) return;
   await ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
   await stub();
   await app.screenshot(path.join(OUT, `${TAG}-${file}.png`), clip);
@@ -154,8 +157,11 @@ const closeSheet = async () => {
 };
 const menuLabels = (sel) => ev(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((r) => r.querySelector(".menu-label, .list-row-label")?.textContent ?? r.textContent.trim())`);
 const headButton = () => centre(".sb-team .sb-section-head > .icon-btn", "");
-/** Where an OS menu asked for at that point is taken to end: a Mac menu is as wide as its longest row plus its icon and padding (7 per letter, 64 over). */
-const menuEnds = (asked) => asked.at.x + Math.max(...asked.rows.map((r) => r.length)) * 7 + 64;
+/** What NSMenu.size gives each menu's rows (menu-width.swift and menu-width-json.swift, which build the same rows and never show them; the pane bar is the teammate chat's). Main scales the point by the page zoom and the OS draws at its own size, so a menu ends at the point times the zoom, plus its width. */
+const NSMENU = { header: 184, teammate: 120, panel: 234 };
+const menuEnds = (asked, width) => asked.at.x * ZOOM + width;
+/** Whether the OS menu's right edge sits on the control's, to a few points. */
+const endsAtControl = (asked, width, btn) => Math.abs(menuEnds(asked, width) - btn.right * ZOOM) <= 8 && asked.at.x < btn.left;
 const rowCentre = (name) => centre(".sb-teammate .item-row", name);
 
 let api;
@@ -189,12 +195,17 @@ try {
   if (!HTML_MENUS) {
     await main.eval(`(() => { const { ipcMain } = require("electron"); globalThis.__popups = [];
       ipcMain.removeHandler("menu:popup");
-      ipcMain.handle("menu:popup", (_e, items, at) => { globalThis.__popups.push({ rows: items.map((i) => i.label ?? "-"), at }); return null; });
+      ipcMain.handle("menu:popup", (_e, items, at) => { globalThis.__popups.push({ rows: items.map((i) => i.label ?? "-"), shape: items.map((i) => ({ title: i.label ?? null, key: i.accelerator ?? null, icon: !!i.icon, sub: !!i.submenu })), at, zoom: _e.sender.getZoomFactor() }); return null; });
       return true; })()`);
+  }
+  if (ZOOM !== 1) {
+    await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(${ZOOM})`);
+    await sleep(800);
+    row(`the page is held at zoom ${ZOOM}`, await ev(`window.realm.zoomFactor()`) === ZOOM, {});
   }
   const popups = () => main.eval(`JSON.stringify(globalThis.__popups)`).then((v) => (typeof v === "string" ? JSON.parse(v) : v));
 
-  for (const mode of ["light", "dark"]) {
+  for (const mode of ZOOM === 1 ? ["light", "dark"] : ["light"]) {
     const L = `${mode}-${mode === "light" ? "one" : "rosepine"}`;
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
@@ -233,7 +244,7 @@ try {
       const [asked] = await popups();
       const btnRect = await ev(`(() => { const r = document.querySelector('.sb-team .sb-section-head > .icon-btn').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom }; })()`);
       row(`${mode}: the header's OS menu is asked for the three rows`, JSON.stringify(asked.rows) === JSON.stringify(["Add a teammate", "Edit teammate", "Team settings"]), asked.rows);
-      row(`${mode}: the header's OS menu opens inside the sidebar's width (point, button, sidebar)`, menuEnds(asked) <= btnRect.right + 14 && asked.at.x < btnRect.left, { at: asked.at, btnRect, sidebar, menuEnds: menuEnds(asked) });
+      row(`${mode}: the header's OS menu ends at the control's right edge, at zoom ${ZOOM} (point, button, zoom, NSMenu width)`, endsAtControl(asked, NSMENU.header, btnRect), { at: asked.at, btnRect, zoom: asked.zoom, width: NSMENU.header, ends: menuEnds(asked, NSMENU.header) });
       await main.eval(`(() => { globalThis.__popups = []; return true; })()`);
       await closeMenus();
     } else if (!BEFORE) {
@@ -287,7 +298,7 @@ try {
         const [asked] = await popups();
         const btnRect = await ev(`(() => { const r = document.querySelectorAll('.sb-teammate')[1].querySelector('.item-act').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom }; })()`);
         row(`${mode}: the row's OS menu holds the same rows as its right-click`, asked.rows.length > 3, asked.rows);
-        row(`${mode}: the row's OS menu opens inside the sidebar's width (point, button, sidebar)`, menuEnds(asked) <= btnRect.right + 14 && asked.at.x < btnRect.left, { at: asked.at, btnRect, sidebar, menuEnds: menuEnds(asked) });
+        row(`${mode}: the row's OS menu ends at the control's right edge, at zoom ${ZOOM} (point, button, zoom, NSMenu width)`, endsAtControl(asked, NSMENU.teammate, btnRect), { at: asked.at, btnRect, zoom: asked.zoom, width: NSMENU.teammate, ends: menuEnds(asked, NSMENU.teammate) });
         await main.eval(`(() => { globalThis.__popups = []; return true; })()`);
         await closeMenus();
         continue;
@@ -337,6 +348,19 @@ try {
     await clickAt({ x: at.x - 40, y: at.y });
     await until(() => ev(`!!document.querySelector('.sb-teammate[data-active]')`), 8_000, "the chat on a row click");
     row("a click on the row opens its chat", true, {});
+    if (!HTML_MENUS) {
+      // The ··· on the chat's pane bar: rows with shortcuts, the width the first fix missed by 40 points.
+      await main.eval(`(() => { globalThis.__popups = []; return true; })()`);
+      await pointerTo({ x: 700, y: 700 });
+      await until(() => centre('button[aria-label^="Pane menu for"]', ""), 8_000, "the pane bar's ···");
+      const dots = await centre('button[aria-label^="Pane menu for"]', "");
+      await clickAt(dots);
+      await until(async () => (await popups()).length >= 1, 5_000, "the pane bar's menu asked of main");
+      const [asked] = await popups();
+      fs.writeFileSync(path.join(OUT, "panel-rows.json"), JSON.stringify(asked.shape));
+      const btnRect = await ev(`(() => { const r = document.querySelector('button[aria-label^="Pane menu for"]').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom }; })()`);
+      row(`the pane bar's OS menu ends at the control's right edge, at zoom ${ZOOM} (point, button, zoom, NSMenu width)`, endsAtControl(asked, NSMENU.panel, btnRect), { rows: asked.rows, at: asked.at, btnRect, zoom: asked.zoom, width: NSMENU.panel, ends: menuEnds(asked, NSMENU.panel) });
+    }
   }
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));
