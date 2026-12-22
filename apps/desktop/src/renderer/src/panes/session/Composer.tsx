@@ -272,13 +272,12 @@ function AttachmentRow({ kind, attachments, onRemove }: {
     const tile = row.current?.querySelector<HTMLElement>(`.attach-tile[data-path="${CSS.escape(path)}"]`);
     if (!tile || typeof tile.getAnimations !== "function") { onRemove(path); return; }
     setLeaving((was) => new Set(was).add(path));
+    const gone = () => {
+      onRemove(path);
+      setLeaving((was) => { const next = new Set(was); next.delete(path); return next; });
+    };
     requestAnimationFrame(() => {
-      const exits = tile.getAnimations();
-      if (exits.length === 0) { onRemove(path); return; }
-      void Promise.all(exits.map((a) => a.finished)).catch(() => {}).finally(() => {
-        onRemove(path);
-        setLeaving((was) => { const next = new Set(was); next.delete(path); return next; });
-      });
+      void Promise.all(tile.getAnimations().map((a) => a.finished)).catch(() => {}).finally(gone);
     });
   };
 
