@@ -155,5 +155,9 @@
 }
 .running-tray-target[data-on] { border-style: solid; border-color: var(--accent); background: var(--accent-tint); }
 
-/* Docked, the tray lies over the foot of the sidebar's list; the list scrolls its last rows clear of it. */
-#app-sidebar .space-body { padding-block-end: var(--tray-dock-h, 0px); }
+/* Docked, the tray lies over the foot of the column; whatever scrolls there (the spaces list, or a page's
+   own rail) scrolls its last rows clear of it. The tray is taller than any of their own feet. */
+#app-sidebar[data-tray-docked] :is(.space-body, .settings-rail-lists, .sched-col-body, .cr-col-body, .library-sidebar-filters),
+#app-sidebar[data-tray-docked] .sb-page-nav:not(:has(.settings-rail, > .sched-col, > .cr-col, > .library-sidebar)) {
+  padding-block-end: var(--tray-dock-h);
+}

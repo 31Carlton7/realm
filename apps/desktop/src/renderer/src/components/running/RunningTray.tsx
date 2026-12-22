@@ -21,8 +21,9 @@ const DOCK_INSET = 8;
 /** How far a press travels before it is a drag rather than a click. */
 const DRAG_SLOP = 4;
 /** What the tray stands above at the foot of the window, as the toasts do: a prompter's dock (its send
- *  button is in that corner), or any other dock of answers that says so. */
-const LIFTS = ".composer-dock, [data-lifts-toasts]";
+ *  button is in that corner), or any other dock of answers that says so. The tray says so itself, so the
+ *  toasts and the approval cards stand above it, and it leaves itself out here. */
+const LIFTS = ".composer-dock, [data-lifts-toasts]:not(.running-tray)";
 /** The arrow keys' step on the resize grip, and Shift's. */
 const STEP = 24;
 const BIG_STEP = 64;
@@ -118,14 +119,22 @@ const sidebarBox = (): Box | null => {
   return b.width > 0 ? b : null;
 };
 
+/** Which prompters the tray keeps clear of: every one, only those in the page that is up (the page covers
+ *  the rest), or none (the drop targets, which are drawn the size of a pill). */
+type Lift = "all" | "page" | "none";
+const docksFor = (lift: Lift): Box[] => lift === "none" ? [] : [...document.querySelectorAll(LIFTS)]
+  .filter((d) => lift === "all" || d.closest(".page-overlay"))
+  .map(boxOf).filter((b) => b.width > 0 && b.height > 0);
+
 /**
  * Where a box of `size` stands at `place`, as the edges it is held by: a bottom place by its foot, so
  * the list grows upward and the head keeps its corner; a top one by its head. The left corners clear
  * the rail and the top ones the window's strip. A browser view across its band moves it along its edge
  * to the clear stretch nearest the corner. At the foot, a prompter under the box lifts it to stand
- * above the prompter, so the send button in that corner is never covered.
+ * above the prompter, so the send button in that corner is never covered; at the top, a prompter below
+ * holds the box's height above it.
  */
-function edgesAt(place: TrayPlace, size: { width: number; height: number }, lift: boolean, views: readonly Rect[]): Edges {
+function edgesAt(place: TrayPlace, size: { width: number; height: number }, lift: Lift, views: readonly Rect[]): Edges {
   const win = { width: window.innerWidth, height: window.innerHeight };
   if (place === "dock") {
     const sb = sidebarBox();
@@ -141,9 +150,15 @@ function edgesAt(place: TrayPlace, size: { width: number; height: number }, lift
   const side = place[1] === "r" ? { right: MARGIN } : { left };
   const at = (x: number) => place[1] === "r" ? { right: win.width - x - size.width } : { left: x };
   const slid = (y: number) => slideClear(place[1] === "r" ? "r" : "l", left, win.width - MARGIN, size.width, { top: y, bottom: y + size.height }, views, MARGIN);
-  if (place[0] === "t") { const sx = slid(top); return sx === null ? { ...side, top, covered: true } : { ...at(sx), top }; }
   const x = place[1] === "r" ? win.width - MARGIN - size.width : left;
-  const docks = lift ? [...document.querySelectorAll(LIFTS)].map(boxOf).filter((b) => b.width > 0 && b.height > 0) : [];
+  const docks = docksFor(lift);
+  if (place[0] === "t") {
+    const sx = slid(top);
+    const bx = sx ?? x;
+    const floor = Math.min(win.height - MARGIN, ...docks.filter((d) => d.y > top && d.x < bx + size.width && bx < d.x + d.width).map((d) => d.y - MARGIN));
+    const room = floor - top < size.height ? Math.max(0, floor - top) : undefined;
+    return sx === null ? { ...side, top, room, covered: true } : { ...at(sx), top, room };
+  }
   const bottoms = [MARGIN, ...docks.map((d) => win.height - d.y + MARGIN)].sort((a, b) => a - b);
   const clear = (b: number, height: number, bx = x) =>
     !docks.some((d) => overlaps({ x: bx, y: win.height - b - height, width: size.width, height }, d));
@@ -185,6 +200,7 @@ function applyEdges(el: HTMLElement, e: Edges) {
 function padSidebar(height: number | null) {
   const sb = document.getElementById("app-sidebar");
   if (!sb) return;
+  sb.toggleAttribute("data-tray-docked", height !== null);
   if (height === null) sb.style.removeProperty("--tray-dock-h");
   else sb.style.setProperty("--tray-dock-h", `${height}px`);
 }
@@ -239,22 +255,29 @@ function Tray({ rows, prefs, update, spaces }: {
      with the pointer glides from where it was let go (`glide`); one made from the keyboard is a cut, as
      every keyboard action is. */
   const glide = useRef<DOMRect | null>(null);
-  /** Its size the last time it stood in a corner, to ask whether that corner is clear again while it
-   *  stands in for it at the dock, at the dock's width. */
-  const cornerSize = useRef<{ width: number; height: number } | null>(null);
+  /** Its sizes, closed and open, the last time it stood in a corner, to ask whether that corner is clear
+   *  again while it stands in for it at the dock, at the dock's width. */
+  const cornerSize = useRef<{ open?: { width: number; height: number }; closed?: { width: number; height: number } }>({});
+  const lift: Lift = pageOverlay ? "page" : "all";
   const layout = useCallback(() => {
     const el = tray.current;
     if (!el) return;
+    // A drag's transform comes off before anything is measured; the glide puts the motion back.
+    if (glide.current) { el.style.transition = "none"; el.style.transform = ""; }
+    // Taking the room off can reset the list's scroll; it is kept.
+    const scrolled = list.current?.scrollTop ?? 0;
     el.style.removeProperty("--tray-room");
     const box = { width: el.offsetWidth, height: el.offsetHeight };
-    if (place !== "dock") cornerSize.current = box;
-    const stand = want !== "dock" && !!edgesAt(want, cornerSize.current ?? box, !pageOverlay, views).covered;
+    const state = open ? "open" : "closed";
+    if (place !== "dock") cornerSize.current[state] = box;
+    const stand = want !== "dock" && !!edgesAt(want, cornerSize.current[state] ?? box, lift, views).covered;
     // Drawn again in its stand-in (or back in its corner), and laid out from there.
     if (stand !== covered) { setCovered(stand); return; }
     // Its stand-in ignores the views: the dock is never under one, and at the foot with no sidebar the
     // view under it gives up the strip it stands in, for as long as the tray is there.
-    const edges = edgesAt(place, box, !pageOverlay, stand ? [] : views);
+    const edges = edgesAt(place, box, lift, stand ? [] : views);
     applyEdges(el, edges);
+    if (list.current && list.current.scrollTop !== scrolled) list.current.scrollTop = scrolled;
     if (stand && place !== "dock") {
       const r = el.getBoundingClientRect();
       setReserve({ x: r.x - MARGIN, y: r.y - MARGIN, width: r.width + 2 * MARGIN, height: window.innerHeight - r.y + MARGIN }, "running-tray");
@@ -263,8 +286,8 @@ function Tray({ rows, prefs, update, spaces }: {
     const from = glide.current;
     glide.current = null;
     if (from) glideFrom(el, from, place);
-  }, [place, want, covered, pageOverlay, views, setReserve]);
-  useLayoutEffect(layout, [layout, open, rows.length]);
+  }, [place, want, covered, lift, open, views, setReserve]);
+  useLayoutEffect(layout, [layout, rows.length]);
   useEffect(() => () => { padSidebar(null); setReserve(null, "running-tray"); }, [setReserve]);
   useEffect(() => {
     const el = tray.current;
@@ -305,12 +328,12 @@ function Tray({ rows, prefs, update, spaces }: {
 
   const moveTo = useCallback((next: TrayPlace, from: DOMRect | null) => {
     glide.current = from;
-    // Let go where it already stands, it settles back without a save, so a dock it stands in for while
-    // the sidebar is folded is still there when the sidebar comes back.
-    if (next === place) { layout(); return; }
+    // Let go where it already stands, or on the corner it stands in for, it settles back without a save,
+    // so a dock it stands in for while the sidebar is folded is still there when the sidebar comes back.
+    if (next === place || next === prefs.place) { layout(); return; }
     update({ place: next });
     setSaid(next === "dock" ? "Docked at the foot of the sidebar" : `Moved to ${PLACE_WORDS[next]}`);
-  }, [layout, place, update]);
+  }, [layout, place, prefs.place, update]);
 
   // Dragging the head: the targets show while it is held, the one under the pointer filled in.
   const [held, setHeld] = useState<TrayPlace | null>(null);
@@ -476,6 +499,8 @@ function Tray({ rows, prefs, update, spaces }: {
     let order = shownIds;
     let moved = false;
     grip.setPointerCapture(e.pointerId);
+    // Heard on the window, not the grip: the space's last session can end mid-drag and take the grip with
+    // it, and the drag must still end.
     const move = (ev: PointerEvent) => {
       const dy = ev.clientY - y0;
       if (!moved && Math.abs(dy) < DRAG_SLOP) return;
@@ -496,9 +521,9 @@ function Tray({ rows, prefs, update, spaces }: {
       }
     };
     const up = () => {
-      grip.removeEventListener("pointermove", move);
-      grip.removeEventListener("pointerup", up);
-      grip.removeEventListener("pointercancel", up);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
       lifting.current = null;
       if (!moved) return;
       sec.style.transition = "";
@@ -508,9 +533,9 @@ function Tray({ rows, prefs, update, spaces }: {
       update({ order: rememberOrder(order, prefs.order) });
       announceAt(order, id);
     };
-    grip.addEventListener("pointermove", move);
-    grip.addEventListener("pointerup", up);
-    grip.addEventListener("pointercancel", up);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
   const toggleFold = (id: string) =>
     update({ folded: prefs.folded.includes(id) ? prefs.folded.filter((f) => f !== id) : [...prefs.folded, id] });
@@ -519,7 +544,7 @@ function Tray({ rows, prefs, update, spaces }: {
   const chevron = open === atFoot ? "chevronDown" : "chevronUp";
   return (
     <>
-      <section ref={tray} className="running-tray" aria-label="Running sessions" data-place={place}
+      <section ref={tray} className="running-tray" aria-label="Running sessions" data-place={place} data-lifts-toasts
         data-open={open || undefined} data-at-foot={atFoot || undefined}
         onKeyDown={(e) => {
           // Escape folds an open tray back to its pill and leaves the keyboard on the head.
@@ -589,7 +614,7 @@ function TrayTargets({ held, sidebarOpen, views }: { held: TrayPlace; sidebarOpe
   return createPortal(
     <div className="running-tray-targets" aria-hidden="true">
       {places.map((p) => {
-        const e = edgesAt(p, { width: 120, height: 44 }, false, views);
+        const e = edgesAt(p, { width: 120, height: 44 }, "none", views);
         return <i key={p} className="running-tray-target" data-on={p === held || undefined}
           style={{ left: e.left, right: e.right, top: e.top, bottom: e.bottom, width: e.width }} />;
       })}
