@@ -3279,6 +3279,8 @@ export type AppState = TeammatesSlice & {
    * the dot that is the whole point.
    */
   markSessionSeen(sessionId: string): Promise<void>;
+  /** Sends at once the read marks a watched chat's events left waiting. */
+  sendReadMarks(): void;
   /** The `session.seen` handler: the read mark moved, here, in another window or on the phone. A
    *  teammate's row follows on the `teammates.changed` the server sends with it. */
   applySessionSeen(payload: { sessionId: string; seenSeq: number }): void;
@@ -9472,6 +9474,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const page = await api.listNotifications(null, limit);
         set({ notifications: page.notifications });
         applyUnread(page.unread);
+      },
+      sendReadMarks() {
+        for (const [sessionId, { seq, timer }] of pendingReads) { clearTimeout(timer); sendRead(sessionId, seq); }
+        pendingReads.clear();
       },
       async markSessionSeen(sessionId) {
         const t = get().transcripts[sessionId];

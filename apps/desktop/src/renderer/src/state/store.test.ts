@@ -3863,6 +3863,30 @@ describe("what changed while you were away", () => {
     expect(marks()).toEqual(["markSessionSeen:sx@5", "markSessionSeen:sx@6"]);
   });
 
+  it("sends the waiting marks around a read of the team, which counts unread from them", async () => {
+    /* THE MUTANT: the read going out with a mark still waiting. The team list then shows the chat on
+       screen as unread until the mark lands, a quarter second later. */
+    const api = seeded(3, 3);
+    const store = createAppStore(api);
+    await store.getState().boot();
+    await store.getState().openItem("ix");
+    await store.getState().openSession("sx");
+    api.calls.length = 0;
+    const streamed = (seq: number) => store.getState().applySessionEvent({ seq, sessionId: "sx", ephemeral: false,
+      event: { type: "assistant_text", ts: 1000 + seq, payload: { messageId: `n${seq}`, text: "more" } } } as never);
+    streamed(4);
+    const read = api.teammates;
+    // An event that comes in while the read is out.
+    api.teammates = async (spaceId) => { const list = await read(spaceId); streamed(5); return list; };
+    await store.getState().refreshTeammates("s1");
+    const sent = () => api.calls.filter((c) => c.startsWith("markSessionSeen") || c.startsWith("teammates:"));
+    expect(sent()).toEqual(["markSessionSeen:sx@4", "teammates:s1", "markSessionSeen:sx@5"]);
+    // Nothing is left waiting, and the next event waits its turn again.
+    streamed(6);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sent()).toEqual(["markSessionSeen:sx@4", "teammates:s1", "markSessionSeen:sx@5", "markSessionSeen:sx@6"]);
+  });
+
   it("stamps the mark only for the session with the keyboard", async () => {
     const api = seeded(3, 1);
     const store = createAppStore(api);
