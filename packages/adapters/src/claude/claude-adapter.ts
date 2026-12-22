@@ -340,7 +340,8 @@ export class ClaudeAdapter implements AgentAdapter {
   private queryFn: QueryFn;
   /**
    * The `claude` sessions run: the one the last probe found, which is the one Settings reports and
-   * updates — the person's own CLI when it runs, else Realm's copy (left to the SDK, as `undefined`).
+   * updates — the person's own CLI when it runs and is new enough for the SDK, else Realm's copy (left to
+   * the SDK, as `undefined`).
    * Before any probe it is Realm's copy too; the prompter probes on mount, so a session a person
    * starts has one. REALM_CLAUDE_BIN still wins outright.
    */

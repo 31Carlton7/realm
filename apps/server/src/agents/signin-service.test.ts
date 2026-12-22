@@ -301,7 +301,7 @@ describe("loginCommand", () => {
    *  decides a copy runs. */
   function bin(dir: string, name: string): string {
     const file = join(dir, name);
-    writeFileSync(file, "#!/bin/sh\necho 1.0.0\n", { mode: 0o755 });
+    writeFileSync(file, "#!/bin/sh\necho 2.1.400\n", { mode: 0o755 });
     return file;
   }
 
