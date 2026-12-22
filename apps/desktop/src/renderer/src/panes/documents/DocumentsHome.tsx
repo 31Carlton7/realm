@@ -455,12 +455,12 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     );
   };
 
-  /* Each list is a group under a head, as the Library's days are; the first head of a list also names
-     the columns, laid on the rows' own grid. */
+  /* Each list is a group under a head, as the Library's days are; the first head over files also names
+     the columns, laid on the rows' own grid. Folders have no maker or date, so their head never does. */
   let firstHead = true;
-  const head = (title: string, count: number | null, action?: ReactNode) => {
-    const cols = !grid && firstHead;
-    firstHead = false;
+  const head = (title: string, count: number | null, action?: ReactNode, files = true) => {
+    const cols = files && !grid && firstHead;
+    if (files) firstHead = false;
     const n = count === null ? null : <span className="n">{count.toLocaleString()}</span>;
     return (
       <div className={cols ? "lib-h cols" : "lib-h"}>
@@ -551,7 +551,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   };
   const foldersGroup = (list: Folder[]) => (naming !== null || list.length > 0) && (
     <section aria-label="Folders">
-      {head("Folders", null)}
+      {head("Folders", null, undefined, false)}
       <div className={grid ? "lib-folders" : "lib-rows"} role="list">
         {naming !== null && <FolderDraft onName={makeFolder} />}
         {list.map((f) => <FolderItem key={f.path} folder={f} onOpen={() => goTo(f.path)} />)}

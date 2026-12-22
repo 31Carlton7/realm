@@ -760,6 +760,26 @@ describe("the documents home's folders, opened in place", () => {
     }
   });
 
+  it("names the columns over the first files, never over the folders", async () => {
+    // THE MUTANTS: the Folders head taking the labels again, or using up the first head so the files
+    // below get none. A folder's count would then read as a Modified value.
+    for (const at of ["reports", "reports/old"]) {
+      const { ui } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], settings: { "ui.documentsView": "list" } });
+      await showSide("Library");
+      fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+      if (at === "reports/old") fireEvent.click(await screen.findByRole("button", { name: "old" }));
+      await waitFor(() => expect(crumb().join("/")).toBe(`Library/${at}`));
+      const files = (await screen.findByRole("region", { name: "Files" })).querySelector(".lib-h")!;
+      expect(files.className, at).toBe("lib-h cols");
+      expect(files.textContent, at).toContain("Modified");
+      const folders = screen.queryByRole("region", { name: "Folders" });
+      // reports holds the folder old; old holds no folder at all.
+      expect(folders === null, at).toBe(at === "reports/old");
+      expect(folders?.querySelector(".lib-h.cols") ?? null, at).toBeNull();
+      ui.unmount();
+    }
+  });
+
   it("says a folder is empty rather than showing nothing", async () => {
     await mount({ entries: { "": [dir("empty")] }, artifacts: [art("a1", "lead", "plan.md", 100)] });
     await showSide("Library");
