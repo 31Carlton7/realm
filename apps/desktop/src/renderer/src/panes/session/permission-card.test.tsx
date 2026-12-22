@@ -309,6 +309,22 @@ describe("a command an ACP agent asks to run", () => {
     expect(within(root).getAllByText(ACP_COMMAND)).toHaveLength(1);
   });
 
+  it("keeps a title in prose, and the command once", () => {
+    // THE MUTANT: the title replaced whenever it is the tool's name, which an ACP adapter always sends.
+    render(<PermissionCard permission={acp({ toolName: "Run step 1", title: "Run step 1", input: { command: "echo 1" } })} onDecide={() => {}} />);
+    const root = document.querySelector(".permission-card") as HTMLElement;
+    expect(root.querySelector(".permission-head")).toHaveTextContent("Run step 1");
+    expect(within(root).getAllByText("echo 1")).toHaveLength(1);
+  });
+
+  it("shows the input's description under the command, as Bash does", () => {
+    // THE MUTANT: the preview built with no description.
+    render(<PermissionCard permission={acp({ input: { command: "echo 1", description: "Print one", cwd: "/w" } })} onDecide={() => {}} />);
+    const meta = document.querySelector(".permission-preview .cmd-meta");
+    expect(meta).toHaveTextContent("Print one");
+    expect(meta).toHaveTextContent("in /w");
+  });
+
   it("runs the input's own command where the agent sent one", () => {
     render(<PermissionCard permission={acp({ input: { command: "cargo test" } })} onDecide={() => {}} />);
     expect(document.querySelector(".permission-preview .cmd-line code")).toHaveTextContent(/^cargo test$/);
