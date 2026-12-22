@@ -597,7 +597,7 @@ describe("§6 motion table", () => {
     for (const hovered of [
       ".msg-action:hover:not(:disabled)", ".tool-copy:hover", ".permission-option:hover", ".question-option:hover",
       ".delegation-row:hover", ".delegation-item:hover", ".composer-queue .queue-fold:hover:not(:disabled)",
-      ".attachment-chip-remove:hover", ".attachment-more:hover", ".memory-row:hover", ".settings-link-row:hover", ".sm-group > summary:hover",
+      ".attachment-more:hover", ".memory-row:hover", ".settings-link-row:hover", ".sm-group > summary:hover",
       ".sp-engine-open:hover", ".docs-lib .lib-crumb button.seg:hover",
     ]) expect(bodiesFor(hovered).join(" "), hovered).not.toMatch(/transition(-duration)?:/);
     expect(RULES.some((r) => partsOf(r).includes(".composer-actions .composer-dictate:is(:hover, :active, [data-press-tracking])"))).toBe(false);
@@ -2866,6 +2866,16 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(row).toContain("flex-wrap: nowrap");
     expect(row).toContain("overflow: hidden");
     expect(bodiesFor(".composer-files[data-expanded]").join(" ")).toContain("flex-wrap: wrap");
+  });
+
+  /* A file is one square wherever it travels with a message. THE mutants: the chip layout's rules
+     back in the stylesheet, or the queue giving its squares a size of their own. */
+  it("draws a file one way: no chip layout left, and a queued message's squares at the prompter's size", () => {
+    expect(RULES.filter((r) => r.selectors.some((s) => s.includes(".attachment-chip"))).map((r) => r.selectors.join(", "))).toEqual([]);
+    expect(RULES.filter((r) => r.body.includes("--attach-tile") && r.selectors.some((s) => s.includes("queue")))).toEqual([]);
+    const row = bodiesFor(".composer-queue-item .queue-files").join(" ");
+    expect(row).toContain("flex-wrap: nowrap");
+    expect(bodiesFor(".composer-queue-item .queue-files > li[data-overflow]").join(" ")).toContain("visibility: hidden");
   });
 
   it("a square arrives and leaves on a plain fade under Reduce motion, the system's or the app's", () => {
