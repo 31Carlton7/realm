@@ -51,9 +51,13 @@ export function PendingRequest({ permission, asker, onDecide, autoFocus = false,
   const onScreen = useOnScreenMark(permission.requestId);
   const wrap = useRef<HTMLDivElement | null>(null);
   const ref = useCallback((el: HTMLDivElement | null) => { wrap.current = el; onScreen(el); }, [onScreen]);
-  // Focus on a card on its way out would land on <body> when it goes, which nobody chose: it lets go now.
+  // On its way out it folds from the height it stands at (`rl-request-fold`), and focus on it would
+  // land on <body> when it goes, which nobody chose: it lets go now.
   useLayoutEffect(() => {
-    if (leaving && wrap.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    const el = wrap.current;
+    if (!leaving || !el) return;
+    el.style.setProperty("--leave-h", `${el.offsetHeight}px`);
+    if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   }, [leaving]);
   const card = askCardFor(permission);
   // A plan is not a permission. The plan itself is a block in the transcript already (mapped off the

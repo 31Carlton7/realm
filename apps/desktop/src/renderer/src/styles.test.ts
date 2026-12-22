@@ -1702,6 +1702,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // A fanned-out approval card's place counted back from the front one (ApprovalStack.tsx's
       // `MiniCard`), set inline: the nearest comes out first, by `--stagger` times it.
       "--depth",
+      // Where a transcript permission card's fold starts (PendingRequest.tsx): its height as it
+      // begins to leave, set inline because the fold runs from a measured height to none.
+      "--leave-h",
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
@@ -4545,13 +4548,20 @@ describe("§6 do-NOT-animate list", () => {
     const leave = ".transcript-col > .pending-request[data-leaving]";
     expect(bodiesFor(arrive).join(" ")).toContain("animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth)");
     expect(bodiesFor('.ap-card[data-move="arrive"]:not(.behind, [data-leaving])').join(" ")).toContain("animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth)");
-    const out = bodiesFor(leave).find((b) => b.includes("height: 0"));
+    const out = bodiesFor(leave).find((b) => b.includes("animation: rl-request-fold"));
     expect(out).toContain("pointer-events: none");
-    expect(out).toContain("transition: height var(--dur-exit) var(--ease-out), padding-top var(--dur-exit) var(--ease-out), opacity var(--dur-exit) var(--ease-fade), translate var(--dur-exit) var(--ease-out)");
-    expect(bodiesFor(`${leave}[data-chosen]`).join(" ")).toContain("transition-delay: var(--dur-press)");
+    expect(out).toContain("animation: rl-request-fold var(--dur-exit) var(--ease-out) both");
+    expect(out).toContain("transition: opacity var(--dur-exit) var(--ease-fade), translate var(--dur-exit) var(--ease-out)");
+    expect(blockAfter("@keyframes rl-request-fold").replace(/\s+/g, " ")).toContain("from { height: var(--leave-h); } to { height: 0; padding-top: 0; }");
+    const hold = bodiesFor(`${leave}[data-chosen]`).join(" ");
+    expect(hold).toContain("animation-delay: var(--dur-press)");
+    expect(hold).toContain("transition-delay: var(--dur-press)");
+    // Under Reduce motion the app's `animation: none` takes the fold; what is left is the fade.
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
+    expect(reduced).toContain("*, *::before, *::after { animation: none !important; transition: none !important; }");
     expect(reduced).toContain(`${arrive} { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }`);
-    expect(reduced).toContain(`${leave} { height: auto; padding-top: 8px; transition: opacity var(--dur-exit) var(--ease-fade) !important; }`);
+    expect(reduced).toContain(`${leave} { transition: opacity var(--dur-exit) var(--ease-fade) !important; }`);
+    expect(reduced).not.toMatch(/pending-request[^{]*\{[^}]*animation: rl-request-fold/);
   });
 
   it("delays the Orbit reveal and holds the head and tail under Reduce Motion", () => {

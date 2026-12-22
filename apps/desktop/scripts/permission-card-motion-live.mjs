@@ -197,11 +197,10 @@ try {
   }
   /** Sends `text`, which asks; resolves with the request once its card is drawn. */
   async function ask(id, text) {
+    const asked = async () => (await api.call("sessions.events", { id, afterSeq: 0, limit: 2_000 })).filter((e) => e.event.type === "permission_request");
+    const earlier = (await asked()).length;
     await api.call("sessions.send", { id, text, attachments: [], mentions: [] });
-    const request = await until(async () => {
-      const events = await api.call("sessions.events", { id, afterSeq: 0, limit: 2_000 });
-      return events.filter((e) => e.event.type === "permission_request").at(-1)?.event.payload;
-    }, 30_000, `${text} asks`);
+    const request = await until(async () => (await asked())[earlier]?.event.payload, 30_000, `${text} asks`);
     return request.requestId;
   }
   const settled = (id) => until(async () => (await api.call("sessions.get", { id })).status === "idle", 15_000, "the turn ends");
