@@ -1890,8 +1890,6 @@ button.edit-file:hover { background: var(--fill-2); }
   .transcript-col > .pending-request[data-leaving] { transition: opacity var(--dur-exit) var(--ease-fade) !important; }
   .transcript-col > .pending-request[data-leaving][data-chosen] { transition: opacity var(--dur-exit) var(--ease-fade) var(--dur-press) !important; }
 }
-  .transcript-col > .pending-request[data-leaving][data-chosen] { transition: opacity var(--dur-exit) var(--ease-fade) var(--dur-press) !important; }
-}
 
 /* AskUserQuestion (QuestionCard): the same card shell as a permission, but read as a QUESTION — the
    question itself is the heading rather than "Allow <Tool>?", and the options are the agent's own

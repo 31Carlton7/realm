@@ -51,6 +51,21 @@ it.each(["styles", "theme/tokens"] as const)("%s indexes every stylesheet once i
   expect([...imports].sort()).toEqual(files);
 });
 
+/* A stray `}` only fails `pnpm build` (Tailwind's "Missing opening {"); the rest of this file reads
+   past it. */
+it.each(["styles", "theme/tokens"] as const)("%s closes every brace it opens, file by file", (folder) => {
+  const directory = join(dirname(repoFile("apps/desktop/src/renderer/src/styles/index.css")), "..", folder);
+  for (const file of indexedStyleFiles(folder).imports) {
+    const text = readFileSync(join(directory, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "");
+    let depth = 0;
+    for (const ch of text) {
+      if (ch === "{") depth++;
+      if (ch === "}" && --depth < 0) break;
+    }
+    expect({ file, depth }).toEqual({ file, depth: 0 });
+  }
+});
+
 /** Flat (non-nested) rules: `selector { body }`. Bodies containing braces — @media, @keyframes —
  *  never match as a whole, so their inner rules are picked up with their own bare selectors instead. */
 /** A selector list split at its OWN commas — not the ones inside `:is(a, b)` or `:not(a, b)`, which
