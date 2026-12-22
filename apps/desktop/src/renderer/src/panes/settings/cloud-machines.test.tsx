@@ -79,7 +79,8 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     fireEvent.click(add());
     const sheet = within(screen.getByRole("dialog", { name: "Add a Google Cloud machine?" }));
     expect(sheet.getByText("e2-standard-4, 100 GB disk, us-central1, on realm-hosts.")).toBeInTheDocument();
-    expect(sheet.getByText("It bills about $0.13 an hour until you remove it.")).toBeInTheDocument();
+    expect(sheet.getByText("It bills about $0.13 an hour until you remove it. Realm can't run sessions on it yet.")).toBeInTheDocument();
+    expect(sheet.queryByText(/stops? (itself|after|when)|idle/i)).toBeNull();
     expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Add machine" }));
     await machines().findByText("realm-host1");
@@ -262,7 +263,8 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     fireEvent.click(ec2().getByRole("button", { name: "Add an instance" }));
     const sheet = within(screen.getByRole("dialog", { name: "Add an AWS instance?" }));
     expect(sheet.getByText("m7g.xlarge, 100 GB disk, us-east-1, on account 000000000000.")).toBeInTheDocument();
-    expect(sheet.getByText("It bills about $0.17 an hour until you remove it.")).toBeInTheDocument();
+    expect(sheet.getByText("It bills about $0.17 an hour until you remove it. Realm can't run sessions on it yet.")).toBeInTheDocument();
+    expect(sheet.queryByText(/stops? (itself|after|when)|idle/i)).toBeNull();
     expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Add instance" }));
     await machines().findByText("realm-host1");

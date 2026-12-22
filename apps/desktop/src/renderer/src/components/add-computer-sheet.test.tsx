@@ -106,6 +106,8 @@ describe("Add a computer sheet", () => {
     await waitFor(() => expect(add).toBeEnabled());
     fireEvent.click(add);
     const sheet = within(screen.getByRole("dialog", { name: "Add an AWS instance?" }));
+    expect(sheet.getByText(/until you remove it\. Realm can't run sessions on it yet\.$/)).toBeInTheDocument();
+    expect(sheet.queryByText(/stops? (itself|after|when)|idle/i)).toBeNull();
     fireEvent.click(sheet.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("dialog", { name: "Add a computer" })).toBeInTheDocument();
     expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
