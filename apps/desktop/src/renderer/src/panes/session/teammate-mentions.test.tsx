@@ -20,12 +20,12 @@ describe("a teammate named in a reply", () => {
     const { container } = render(<TeammateMentions.Provider value={handles}><Markdown text="Should I send both to @review? Or **@design-lead**'s chat." /></TeammateMentions.Provider>);
     const [first, second] = container.querySelectorAll(".msg-token[data-kind=teammate]");
     expect(first!.querySelector("svg.msg-token-mark")).not.toBeNull();
-    expect([first!.textContent, second!.textContent]).toEqual(["review", "design-lead"]);
-    expect(container.textContent!.trim()).toBe("Should I send both to review? Or design-lead's chat.");
+    expect([first!.textContent, second!.textContent]).toEqual(["@review", "@design-lead"]);
+    expect(container.textContent!.trim()).toBe("Should I send both to @review? Or @design-lead's chat.");
   });
 
   it("is anyone's handle in any case, and @lead for the Lead", () => {
-    expect(tokens("<p>@Review, @lead.</p>")).toEqual([["t1", "review"], ["t2", "lead"]]);
+    expect(tokens("<p>@Review, @lead.</p>")).toEqual([["t1", "@review"], ["t2", "@lead"]]);
   });
 
   it("is nobody else's name, an address, a package, a link or code", () => {

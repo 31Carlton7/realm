@@ -19,8 +19,9 @@ const MENTION = /(?<![\p{L}\p{N}_@./+-])@([a-z0-9][a-z0-9-]*)(?![\p{L}\p{N}_/@-]
 /** A link has a destination already, and code is text to copy. */
 const SKIP = "a, pre, code, button, math, .katex, .msg-token";
 
-/** Draw each teammate a reply names as its token. `html` is already sanitized; a name that is nobody's
- *  handle stays the words the agent wrote. */
+/** Draw each teammate a reply names as its token, the prompter's chip at rest: the `@` stays in the text
+ *  under the mark, so a copy or a Quote still names the teammate. `html` is already sanitized; a name that
+ *  is nobody's handle stays the words the agent wrote, and with none drawn the HTML comes back as it was. */
 export function markTeammates(html: string, handles: TeammateHandles): string {
   if (handles.size === 0 || !html.includes("@")) return html;
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -29,6 +30,7 @@ export function markTeammates(html: string, handles: TeammateHandles): string {
   for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
     if (n.data.includes("@") && !n.parentElement?.closest(SKIP)) texts.push(n);
   }
+  let drawn = false;
   for (const t of texts) {
     const out = doc.createDocumentFragment();
     let last = 0;
@@ -42,13 +44,14 @@ export function markTeammates(html: string, handles: TeammateHandles): string {
       token.setAttribute("role", "link");
       token.setAttribute("tabindex", "0");
       token.title = "Open beside this one";
-      token.innerHTML = `${iconSvg("team", 12, "msg-token-mark")}<span class="msg-token-name">${handle}</span>`;
+      token.innerHTML = `<span class="msg-token-sigil">@${iconSvg("team", 12, "msg-token-mark")}</span><span class="msg-token-name">${handle}</span>`;
       out.append(t.data.slice(last, m.index), token);
       last = m.index + m[0].length;
     }
     if (last === 0) continue;
     out.append(t.data.slice(last));
     t.replaceWith(out);
+    drawn = true;
   }
-  return doc.body.innerHTML;
+  return drawn ? doc.body.innerHTML : html;
 }
