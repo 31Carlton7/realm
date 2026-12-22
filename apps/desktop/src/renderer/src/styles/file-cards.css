@@ -57,7 +57,7 @@
 
 /* Made in this turn: a shelf of icons (65-session-files.html, B). Each file is a 72px square, a picture
    cropped to it or the file's own mark with no tile, its name centred under on two lines; as many as
-   fit one row at the column's width (`shelfFit` in file-card-model.ts reads the same cell and gap),
+   fit one row at the column's width (`shelfCols` in file-card-model.ts reads the same cell and gap),
    then +N in the last cell. Under the pointer the item lifts on a tint; the open one takes the accent:
    a ring outside a picture's edge, since a wash cannot show on a picture, or the wash on a mark, and
    the name in accent ink. */
@@ -83,7 +83,7 @@
 .fc.icon[data-picture] .sq { background-color: var(--file-thumb-ground); }
 .fc.icon .nm {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%;
-  white-space: normal; text-align: center;
+  white-space: normal; overflow-wrap: anywhere; text-align: center;
   font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-weight: var(--t-weight-medium);
 }
 .fc.icon.opens:not(.open):is(:hover, .hover) { background: var(--hover); }
