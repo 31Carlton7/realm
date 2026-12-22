@@ -180,11 +180,8 @@ describe("Menu as an OS menu", () => {
       onClose={() => {}} anchorRef={{ current: anchor }} />);
     await waitFor(() => expect(bridge.popupMenu).toHaveBeenCalledOnce());
     const { x, y } = bridge.popupMenu.mock.calls[0]![1] as { x: number; y: number };
-    // The widest label is "Edit teammate" plus its arrow: the menu ends where the control does.
-    expect(y).toBe(34);
-    expect(x).toBeGreaterThanOrEqual(0);
-    expect(x).toBeLessThan(250 - 100);
-    expect(x).toBeGreaterThan(274 - 300);
+    // The widest label is "Edit teammate" and its arrow: 15 letters at 7px and 64px of chrome, ending at the control's 274.
+    expect({ x, y }).toEqual({ x: 274 - (15 * 7 + 64), y: 34 });
     anchor.remove();
   });
 
