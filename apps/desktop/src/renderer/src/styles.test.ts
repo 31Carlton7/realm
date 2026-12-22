@@ -4585,12 +4585,17 @@ describe("§6 do-NOT-animate list", () => {
     expect(bodiesFor('.ap-card[data-move="arrive"]:not(.behind, [data-leaving])').join(" ")).toContain("animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth)");
     const out = bodiesFor(leave).find((b) => b.includes("animation: rl-request-fold"));
     expect(out).toContain("pointer-events: none");
-    expect(out).toContain("animation: rl-request-fold var(--dur-exit) var(--ease-out) both");
+    // Its room closes on the stack's move rung, which the card stays mounted for (leaving-requests.ts).
+    expect(out).toContain("animation: rl-request-fold var(--dur-move) var(--spring-smooth) both");
+    const hold = readFileSync(repoFile("apps/desktop/src/renderer/src/panes/session/leaving-requests.ts"), "utf8");
+    expect(Number(hold.match(/export const FOLD_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-move"]);
+    expect(Number(hold.match(/export const EXIT_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-exit"]);
+    expect(Number(hold.match(/export const HOLD_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-press"]);
     expect(out).toContain("transition: opacity var(--dur-exit) var(--ease-fade), translate var(--dur-exit) var(--ease-out)");
     expect(blockAfter("@keyframes rl-request-fold").replace(/\s+/g, " ")).toContain("from { height: var(--leave-h); } to { height: 0; padding-top: 0; }");
-    const hold = bodiesFor(`${leave}[data-chosen]`).join(" ");
-    expect(hold).toContain("animation-delay: var(--dur-press)");
-    expect(hold).toContain("transition-delay: var(--dur-press)");
+    const held = bodiesFor(`${leave}[data-chosen]`).join(" ");
+    expect(held).toContain("animation-delay: var(--dur-press)");
+    expect(held).toContain("transition-delay: var(--dur-press)");
     // Under Reduce motion the app's `animation: none` takes the fold; what is left is the fade.
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
     expect(reduced).toContain("*, *::before, *::after { animation: none !important; transition: none !important; }");

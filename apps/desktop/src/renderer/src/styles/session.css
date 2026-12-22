@@ -1861,8 +1861,8 @@ button.edit-file:hover { background: var(--fill-2); }
 
 /* Motion, on the approval stack's rungs and curves (approvals.css): a permission card rises where it
    sits in the column, and leaves as the corner's card does. Answered here, the option pressed holds
-   for a press, then the card fades and sinks while its row folds to nothing, so what is under it
-   rises on the same curve instead of jumping when it unmounts; answered anywhere else, it leaves the
+   for a press, then the card fades and sinks while its row folds to nothing on the stack's move rung,
+   so the column glides into its room instead of jumping when it unmounts; answered anywhere else, it leaves the
    same way without the hold. Transcript keeps a leaving card mounted (`data-leaving`) and PendingRequest
    measures where the fold starts (`--leave-h`). The column's 8px gap rides inside the row as padding,
    so the fold takes it too. Under Reduce motion the app's `animation: none` drops the fold and the
@@ -1870,7 +1870,7 @@ button.edit-file:hover { background: var(--fill-2); }
 .transcript-col > .pending-request[data-kind="permission"] { margin-top: -8px; padding-top: 8px; }
 .transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving]) { animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth); }
 .transcript-col > .pending-request[data-leaving] { overflow: clip; opacity: 0; translate: 0 calc(16px * var(--travel)); pointer-events: none;
-  animation: rl-request-fold var(--dur-exit) var(--ease-out) both;
+  animation: rl-request-fold var(--dur-move) var(--spring-smooth) both;
   transition: opacity var(--dur-exit) var(--ease-fade), translate var(--dur-exit) var(--ease-out); }
 .transcript-col > .pending-request[data-leaving][data-chosen] { animation-delay: var(--dur-press); transition-delay: var(--dur-press); }
 @keyframes rl-request-fold { from { height: var(--leave-h); } to { height: 0; padding-top: 0; } }

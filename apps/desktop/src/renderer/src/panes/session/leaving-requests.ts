@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
+import { prefersReducedMotion } from "../../reduced-motion";
 import type { PendingPermission } from "./transcript-model";
 
-/** A card's leaving: `--dur-exit`, as the approval stack's (`ApprovalStack.tsx`). */
+/** A card's fade: `--dur-exit`, as the approval stack's (`ApprovalStack.tsx`). Under Reduce motion
+ *  that is all there is, and it goes when the fade ends. */
 export const EXIT_MS = 140;
+/** How long a leaving card stays mounted: the room it leaves closes on `--dur-move`, the rung the
+ *  approval stack's cards move on, outlasting its fade. */
+export const FOLD_MS = 320;
 /** How long the pressed option holds before its card leaves: `--dur-press`. */
 export const HOLD_MS = 120;
 
@@ -35,12 +40,12 @@ export function useLeavingRequests(requests: readonly PendingPermission[], leave
     const ids = new Set(live.map(idOf));
     const gone = seen.filter((p) => !ids.has(idOf(p)) && leaves(p));
     if (gone.length > 0 || leaving.some((l) => ids.has(idOf(l.permission)))) {
-      const now = Date.now();
+      const now = Date.now(), stays = prefersReducedMotion() ? EXIT_MS : FOLD_MS;
       setLeaving((cur) => [
         ...cur.filter((l) => !ids.has(idOf(l.permission))),
         ...gone.map((p) => {
           const pressed = chosen.has(idOf(p));
-          return { permission: p, chosen: pressed, index: seen.indexOf(p), until: now + EXIT_MS + (pressed ? HOLD_MS : 0) };
+          return { permission: p, chosen: pressed, index: seen.indexOf(p), until: now + stays + (pressed ? HOLD_MS : 0) };
         }),
       ]);
     }

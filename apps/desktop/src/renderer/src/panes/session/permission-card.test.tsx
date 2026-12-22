@@ -463,6 +463,22 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     await waitFor(() => expect(wrapper()).toBeNull());
   });
 
+  it("stays until its room has folded shut, past its fade; under Reduce motion, only until the fade ends", async () => {
+    // THE MUTANT: unmounted when the fade ends, cutting the fold, so the column jumps the rest of the way.
+    mount();
+    fireEvent.click(option("Allow"));
+    await pause(300);
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    cleanup();
+    const reduce = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("reduce"), media: query } as MediaQueryList));
+    try {
+      mount();
+      fireEvent.click(option("Allow"));
+      await pause(300);
+      expect(wrapper()).toBeNull();
+    } finally { reduce.mockRestore(); }
+  });
+
   it("folds from the height it stands at as it starts to leave", () => {
     // THE MUTANT: the fold given no height to start from, so the row snaps shut instead of folding.
     const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
