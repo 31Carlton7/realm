@@ -148,4 +148,16 @@ describe("removing a square", () => {
     await act(async () => { finish(); });
     await waitFor(() => expect(document.querySelector(".attach-tile[data-path='/x/shot-1.png']")).toBeNull());
   });
+
+  it("does not let a leaving square push the last file behind +N", async () => {
+    layOut();
+    holdExits();
+    await mount(Array.from({ length: 5 }, (_, i) => shot(i + 1)));
+    await screen.findByRole("button", { name: "Show 2 more attachments" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    // Four 64px squares fit the 300px row, so there is no +N while shot-1 plays its exit.
+    await waitFor(() => expect(document.querySelector(".attachment-disclosure")!.hasAttribute("data-overflow")).toBe(true));
+    expect(shownSquares().filter((t) => !t.closest("[data-leaving]"))).toHaveLength(4);
+    await act(async () => { finish(); });
+  });
 });
