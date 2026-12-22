@@ -58,7 +58,7 @@ async function owners({ file = `${OUT}/chart.png`, mtime = MTIME, turns }: Fixtu
     const { files } = await sweepTurnMedia(roots, { from: START, to: SETTLE, max: 50 });
     const named = await filesNamedBy(turn.events, { cwd: turn.cwd, home });
     const alongside = all.filter((o) => o !== turn);
-    const kept = await keepOwnMedia(files, roots, named, writeSpans(turn.events, "own"), () => otherTurnsReach(alongside, home));
+    const kept = await keepOwnMedia(files, roots, named, writeSpans(turn.events), () => otherTurnsReach(alongside, home));
     if (kept.some((f) => f.path === path)) keepers.push(turn.who);
   }
   return keepers;
@@ -174,7 +174,16 @@ const RULES: Fixture[] = [
     turns: [{ who: "maker", cwd: OUT, calls: [] }, { who: "peer", calls: [bash("node x.mjs", MTIME - 1, MTIME + 1)], named: "~/work/elsewhere/" }], owners: ["maker"] },
   { case: "closer folder from #1263 still wins over the tie-break",
     file: `${OUT}/shots/chart.png`,
-    turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [], named: `~/${OUT}/shots/` }], owners: ["peer"] },
+    turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [bash("node shoot.mjs", MTIME - 1_000, MTIME + 1_000)], named: `~/${OUT}/shots/` }],
+    owners: ["peer"] },
+  { case: "a closer folder named by a turn that was not writing takes nothing: the writer keeps it",
+    file: `${OUT}/shots/chart.png`,
+    turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [], named: `~/${OUT}/shots/` }], owners: ["listed"] },
+  { case: "a file only another turn's writing could have made, outside this turn's folder, is not this turn's for naming it",
+    file: "work/elsewhere/chart.png",
+    turns: [{ who: "maker", calls: [writer("node render.mjs")] },
+      { who: "looker", calls: [{ name: "Read", input: { file_path: "$HOME/work/elsewhere/chart.png" }, from: MTIME + 1_000, to: MTIME + 2_000 }] }],
+    owners: [] },
   { case: "a checkout by a turn reaching the file only through a wider folder still leaves it out",
     turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [bash("git pull", MTIME - 1, MTIME + 1)], named: "~/work/app/" }], owners: [] },
   { case: "a checkout by a turn that does not reach the file does not take it",
@@ -191,19 +200,17 @@ describe("a file two parallel turns tie on (#1274)", () => {
 });
 
 describe("writeSpans", () => {
-  it("keeps finished write-capable calls, and marks git checkouts", () => {
+  it("keeps write-capable calls, one still running to Infinity, and marks git checkouts", () => {
     const calls = events([
       bash("node a.mjs", 1, 2), bash("git worktree add ../w", 3, 4), bash("sleep 9", 5, null),
       { name: "Read", input: {}, from: 6, to: 7 }, { name: "mcp__x__apply_patch", input: {}, from: 8, to: 9 },
     ]);
     const finished = [{ from: 1, to: 2, checkout: false }, { from: 3, to: 4, checkout: true }, { from: 8, to: 9, checkout: false }];
-    expect(writeSpans(calls, "own")).toEqual(finished);
-    // A peer's call still running counts from its start.
-    expect(writeSpans(calls, "peer")).toEqual([...finished, { from: 5, to: Infinity, checkout: false }]);
+    expect(writeSpans(calls)).toEqual([...finished, { from: 5, to: Infinity, checkout: false }]);
   });
 
   it("reads git's own word for a checkout, not one inside another word", () => {
-    const checkouts = (command: string) => writeSpans(events([bash(command, 1, 2)]), "own")[0]!.checkout;
+    const checkouts = (command: string) => writeSpans(events([bash(command, 1, 2)]))[0]!.checkout;
     const yes = ["git checkout x", "cd r && git -C ../r switch main", "git restore a.png", "git clone u", "gh pr checkout 12", "git stash",
       "git stash pop", "git -c core.x=1 checkout y", "git --no-pager switch z", 'git -C "/a b" checkout y', "git reset --hard", "git pull; ls"];
     expect(yes.filter((c) => !checkouts(c))).toEqual([]);
@@ -211,7 +218,7 @@ describe("writeSpans", () => {
       "git checkout-index -a", "git stash list", "git restore --staged a.png", "echo git pull", "git reset HEAD~1"];
     expect(no.filter(checkouts)).toEqual([]);
     // Only a command is read: a Write whose content mentions git is not a checkout.
-    expect(writeSpans(events([{ name: "Write", input: { file_path: "/x/a.md", content: "run git pull" }, from: 1, to: 2 }]), "own")[0]!.checkout).toBe(false);
+    expect(writeSpans(events([{ name: "Write", input: { file_path: "/x/a.md", content: "run git pull" }, from: 1, to: 2 }]))[0]!.checkout).toBe(false);
   });
 });
 

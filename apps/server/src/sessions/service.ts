@@ -2670,7 +2670,7 @@ export class SessionService {
       const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND session_id <> ?")
         .all(startedAt - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => canonicalRealPath(r.path))));
       const named = await filesNamedBy(events, { cwd: s.cwd, home });
-      const kept = await keepOwnMedia(found.files, roots, named, writeSpans(events, "own"), () => otherTurnsReach(this.turnsAlongside(id, startedAt), home));
+      const kept = await keepOwnMedia(found.files, roots, named, writeSpans(events), () => otherTurnsReach(this.turnsAlongside(id, startedAt), home));
       const media = kept.filter((file) => !elsewhere.has(file.path));
       const mine = new Set(await Promise.all([...own].map(canonicalRealPath)));
       const files = media.filter((f) => !mine.has(f.path));
@@ -2793,7 +2793,7 @@ export class SessionService {
           return o ? [{ cwd: o.cwd, spaceFolder: this.d.spaces.get(o.spaceId)?.folderPath ?? null, events: t.events.map((e) => e.event) }] : [];
         });
         const named = await filesNamedBy(events, { cwd: s.cwd, home });
-        const kept = await keepOwnMedia(found.files, roots, named, writeSpans(events, "own"), () => otherTurnsReach(alongside(), home));
+        const kept = await keepOwnMedia(found.files, roots, named, writeSpans(events), () => otherTurnsReach(alongside(), home));
         const own = new Set(await Promise.all(turn.events.flatMap((e) =>
           artifactsFromEvent({ sessionId: s.id, spaceId: s.spaceId, seq: e.seq, ts: e.event.ts, type: e.event.type, payload: e.event.payload }).map((a) => canonicalRealPath(a.path)))));
         const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND ts <= ? AND session_id <> ?")

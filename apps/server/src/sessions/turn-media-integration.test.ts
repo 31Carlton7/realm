@@ -360,18 +360,34 @@ describe("a picture one session makes and another looks at", () => {
     "ls of the folder": (file: string) => ({ name: "Bash", input: { command: `ls ${join(file, "..")}` } }),
     "Glob of the folder": (file: string) => ({ name: "Glob", input: { pattern: "*.png", path: join(file, "..") } }),
   };
-  type Cell = { write: keyof typeof writes; look: keyof typeof looks; space: "same space" | "other space"; first: "maker" | "looker" };
+  /** Where the picture sits: in the maker's folder, below it, in a build folder no card shows (`out`), or
+   *  outside it, where only a name reaches it. A looker that names a folder below the maker's is closer to
+   *  the picture than the maker's folder is. */
+  const places = {
+    "in the maker's folder": (cwd: string) => cwd,
+    "one level down": (cwd: string) => join(cwd, "renders"),
+    "two levels down": (cwd: string) => join(cwd, "renders/shots"),
+    "in its out folder": (cwd: string) => join(cwd, "out"),
+    "outside the maker's folder": () => join(scratch, "outside", `p${++n}`),
+  };
+  type Cell = {
+    write: keyof typeof writes; look: keyof typeof looks; space: "same space" | "other space"; first: "maker" | "looker"; place: keyof typeof places;
+  };
   const cells: Cell[] = [];
-  for (const write of Object.keys(writes) as Cell["write"][]) {
-    for (const look of Object.keys(looks) as Cell["look"][]) {
-      for (const space of ["same space", "other space"] as const) for (const first of ["maker", "looker"] as const) cells.push({ write, look, space, first });
+  for (const place of Object.keys(places) as Cell["place"][]) {
+    for (const write of Object.keys(writes) as Cell["write"][]) {
+      for (const look of Object.keys(looks) as Cell["look"][]) {
+        for (const space of ["same space", "other space"] as const) {
+          for (const first of ["maker", "looker"] as const) cells.push({ write, look, space, first, place });
+        }
+      }
     }
   }
   let n = 0;
 
   /** Runs one cell and returns whose card the picture is on. With `long`, the looker's call is already
    *  running when the picture is written. `makerCwd` and `lookerCwd` put a session in a worktree. */
-  type Run = Omit<Cell, "look"> & { look: Any; long?: boolean; makerCwd?: () => string; lookerCwd?: () => string };
+  type Run = Omit<Cell, "look" | "place"> & { look: Any; place?: Cell["place"]; long?: boolean; makerCwd?: () => string; lookerCwd?: () => string };
   async function ownerOf(cell: Run): Promise<string> {
     const { c, sp } = await boot();
     const other = (await c.call("spaces.create", { profileId: sp.profileId, name: "Other" })).result;
@@ -383,7 +399,9 @@ describe("a picture one session makes and another looks at", () => {
     };
     const maker = await session(sp.id, cell.makerCwd?.());
     const looker = await session(cell.space === "same space" ? sp.id : other.id, cell.lookerCwd?.());
-    const file = join(realpathSync(maker.cwd), "chart.png");
+    const folder = places[cell.place ?? "in the maker's folder"](realpathSync(maker.cwd));
+    mkdirSync(folder, { recursive: true });
+    const file = join(folder, "chart.png");
     const id = ++n;
     script.push({ on: `cell${id}m`, emit: [{ kind: "tool", needsPermission: true, result: "ok", ...writes[cell.write](file) }] });
     script.push({ on: `cell${id}l`, emit: [{ kind: "tool", needsPermission: true, result: "", ...cell.look(file) }] });
@@ -407,8 +425,14 @@ describe("a picture one session makes and another looks at", () => {
   }
 
   for (const cell of cells) {
-    it(`${cell.write}, looked at by ${cell.look} from the ${cell.space}, ${cell.first} settling first: maker`, async () => {
-      expect(await ownerOf({ ...cell, look: looks[cell.look] })).toBe("maker");
+    // A build folder's files are on a card only when the command named them, and nothing of a maker whose
+    // command never named the picture reaches it outside its folder.
+    const unseen = cell.place === "in its out folder" ? cell.write !== "shell naming it"
+      : cell.place === "outside the maker's folder" && cell.write === "shell not naming it";
+    const owner = unseen ? "none" : "maker";
+    const where = cell.place === "in the maker's folder" ? "" : `, ${cell.place}`;
+    it(`${cell.write}, looked at by ${cell.look} from the ${cell.space}, ${cell.first} settling first${where}: ${owner}`, async () => {
+      expect(await ownerOf({ ...cell, look: looks[cell.look] })).toBe(owner);
     });
   }
 
