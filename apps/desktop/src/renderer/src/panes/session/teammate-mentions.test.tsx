@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 import { Markdown } from "./Markdown";
+import { Transcript } from "./Transcript";
+import type { Block, Transcript as TranscriptModel } from "./transcript-model";
 import { TeammateMentions, markTeammates, teammateHandles } from "./teammate-mentions";
 
 afterEach(cleanup);
@@ -24,6 +26,19 @@ describe("a teammate named in a reply", () => {
     expect(container.textContent!.trim()).toBe("Should I send both to @review? Or @design-lead's chat.");
   });
 
+  it("copies as its @handle: the @ is the token's own text, see-through under the mark", () => {
+    const { container } = render(<TeammateMentions.Provider value={handles}><Markdown text="Ask @review." /></TeammateMentions.Provider>);
+    const token = container.querySelector("[data-teammate]")!;
+    expect(token.textContent).toBe("@review");
+    expect(token.querySelector(".msg-token-sigil")!.textContent).toBe("@");
+    expect(token.querySelector(".msg-token-sigil > svg.msg-token-mark")).not.toBeNull();
+  });
+
+  it("hands back the HTML it was given when it names nobody", () => {
+    const html = "<p>Mail me@review or ask @nobody.<br/>Then wait.</p>";
+    expect(markTeammates(html, handles)).toBe(html);
+  });
+
   it("is anyone's handle in any case, and @lead for the Lead", () => {
     expect(tokens("<p>@Review, @lead.</p>")).toEqual([["t1", "@review"], ["t2", "@lead"]]);
   });
@@ -41,5 +56,22 @@ describe("a teammate named in a reply", () => {
     fireEvent.click(token.querySelector("svg")!);
     fireEvent.keyDown(token, { key: "Enter" });
     expect(peekSession.mock.calls).toEqual([["home1"], ["home1"]]);
+  });
+
+  it("is drawn once the team names it, even while the reply is still streaming", () => {
+    const reply = (text: string, value: typeof handles) => <TeammateMentions.Provider value={value}><Markdown text={text} streaming /></TeammateMentions.Provider>;
+    const { container, rerender } = render(reply("Ask @review.\n\nThen", new Map()));
+    expect(container.querySelector("[data-teammate]")).toBeNull();
+    rerender(reply("Ask @review.\n\nThen wait", handles));
+    expect(container.querySelector("[data-teammate]")?.textContent).toBe("@review");
+  });
+
+  it("is the words as written in the terminal view, where nothing is drawn", () => {
+    const blocks: Block[] = [{ kind: "assistant", messageId: "m1", text: "Should I send both to @review?", streaming: false, ts: 0 }];
+    const transcript = { blocks, run: null, pendingPermissions: [], usage: { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 }, init: null, feedback: {}, summary: null, promptHint: null } as TranscriptModel;
+    const teammates = [{ ...team[0], name: "Review", homeSessionId: "home1" }] as never;
+    const { container } = render(<Transcript transcript={transcript} sessionStatus="idle" onDecide={() => {}} face="terminal" teammates={teammates} />);
+    expect(container.querySelector(".msg-token")).toBeNull();
+    expect(container.textContent).toContain("Should I send both to @review?");
   });
 });
