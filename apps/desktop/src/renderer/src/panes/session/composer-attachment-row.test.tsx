@@ -97,4 +97,67 @@ describe("the prompter's row of squares", () => {
       delete (Element.prototype as Partial<Element>).getAnimations;
     }
   });
+
+  it("draws a square it has drawn before where it is when the row comes back, with no arrival", async () => {
+    const back = { path: "/x/back.png", mime: "image/png", name: "back.png", size: 1 };
+    const { store } = await mount([back]);
+    const item = () => document.querySelector(".attach-tile[data-path='/x/back.png']")!.closest(".composer-attach-item")!;
+    expect(item().hasAttribute("data-enter")).toBe(true);
+    act(() => store.setState({ pendingAttachments: { se1: [] } }));
+    expect(document.querySelector(".composer-files")).toBeNull();
+    act(() => store.setState({ pendingAttachments: { se1: [back] } }));
+    expect(item().hasAttribute("data-enter")).toBe(false);
+  });
+});
+
+describe("removing a square", () => {
+  /* jsdom plays no animations, so the exit is one held by hand: every tile reports a running
+     animation whose `finished` waits for `finish()`. */
+  let finish = () => {};
+  function holdExits() {
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => { run(0); return 0; });
+    const finished = new Promise<void>((res) => { finish = res; });
+    Element.prototype.getAnimations = () => [{ finished } as unknown as Animation];
+  }
+  afterEach(() => { delete (Element.prototype as Partial<Element>).getAnimations; });
+
+  it("takes the file out of the draft at once, so a Send during the exit does not carry it", async () => {
+    holdExits();
+    const { api } = await mount([shot(1)]);
+    fireEvent.change(screen.getByRole("textbox", { name: /message/i }), { target: { value: "look" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: /message/i }), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]!.attachments ?? []).toHaveLength(0);
+    finish();
+  });
+
+  it("keeps the square in its place, leaving and out of reach, until its exit has played", async () => {
+    layOut();
+    holdExits();
+    const { store } = await mount(Array.from({ length: 9 }, (_, i) => shot(i + 1)));
+    await screen.findByRole("button", { name: "Show 6 more attachments" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    expect(store.getState().pendingAttachments.se1).not.toContainEqual(shot(1));
+    const leaving = document.querySelector(".attach-tile[data-path='/x/shot-1.png']")!.closest(".composer-attach-item")!;
+    expect(leaving.hasAttribute("data-leaving")).toBe(true);
+    expect(leaving.hasAttribute("inert")).toBe(true);
+    expect(leaving).toBe(document.querySelector(".composer-files")!.firstElementChild);
+    // It is not one of the files any more, so "+N" counts without it.
+    await screen.findByRole("button", { name: "Show 5 more attachments" });
+    await act(async () => { finish(); });
+    await waitFor(() => expect(document.querySelector(".attach-tile[data-path='/x/shot-1.png']")).toBeNull());
+  });
+
+  it("does not let a leaving square push the last file behind +N", async () => {
+    layOut();
+    holdExits();
+    await mount(Array.from({ length: 5 }, (_, i) => shot(i + 1)));
+    await screen.findByRole("button", { name: "Show 2 more attachments" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    // Four 64px squares fit the 300px row, so there is no +N while shot-1 plays its exit.
+    await waitFor(() => expect(document.querySelector(".attachment-disclosure")!.hasAttribute("data-overflow")).toBe(true));
+    expect(shownSquares().filter((t) => !t.closest("[data-leaving]"))).toHaveLength(4);
+    await act(async () => { finish(); });
+  });
 });

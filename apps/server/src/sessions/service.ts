@@ -428,6 +428,9 @@ export class SessionService {
      *  active goal, a durable run, a delegation either end of it. The idle
      *  reaper never stops an engine this answers true for. */
     keepEngine?: (sessionId: string) => boolean;
+    /** Whether a delegation is waiting on this session's report, so a plan it finishes goes back as
+     *  that report instead of waiting for the person to approve it. Absent, every plan asks. */
+    handsBackPlan?: (sessionId: string) => boolean;
     /** The idle window as memory pressure leaves it (`adaptIdleMinutes`): shorter when the Mac is
      *  short of memory. Only the window — what counts as idle is this service's alone. */
     adaptIdle?: (minutes: number) => number;
@@ -2955,6 +2958,7 @@ export class SessionService {
     // The two extra options travel structurally — only `ClaudeAdapter` reads them, and only Claude has
     // anywhere to put them (see ClaudeResumeFork). Built as a variable rather than inline so the extra
     // pair is declared where it is passed instead of being an unchecked cast at the call.
+    const handsBackPlan = this.d.handsBackPlan;
     const startOptions: import("@realm/adapters").StartOptions & { resumeAt?: string | null; resumeDropsTurn?: string | null } = {
       cwd: s.cwd, model: s.model, effort: s.effort, permissionMode: s.permissionMode, fastMode: s.fastMode, mcpServers, resume: s.providerSessionId,
       skills,
@@ -2963,6 +2967,7 @@ export class SessionService {
       ...(memoryDir ? { memoryDirectory: memoryDir } : {}),
       // A teammate's home chat is compacted well short of a 1M window; its task sessions are not.
       ...(compactWindow ? { autoCompactWindow: compactWindow } : {}),
+      ...(handsBackPlan ? { handsBackPlan: () => handsBackPlan(id) } : {}),
       ...(compactWindow || goalAfterCompaction ? {
         afterCompaction: () => [compactWindow ? this.d.teammateHome?.afterCompaction?.(id) : undefined, goalAfterCompaction].filter(Boolean).join("\n\n") || undefined,
       } : {}),

@@ -462,7 +462,8 @@ export class AgentRunService {
   /**
    * A run lives in the engine's memory, so a restart ends every one still going without writing how —
    * and a child with no outcome that had said anything reads as finished. Once per boot, before any
-   * run can start, each such record is settled as stopped, with why. Returns how many.
+   * run can start, each such record is settled as stopped, with why, or as finished when the child was
+   * waiting at a plan, which is its report. Returns how many.
    */
   settleCutOffChildren(): number {
     let settled = 0;
@@ -470,7 +471,10 @@ export class AgentRunService {
       if (s.dispatchedBy?.kind !== "agent_run") continue;
       const record = this.childRecord(s.id);
       if (!record || record.outcome) continue;
-      this.d.settings.set(childKey(s.id), { ...record, settledAt: s.updatedAt, outcome: "stopped", stopNote: "Realm restarted while it was working, before it finished." } satisfies AgentChildRecord);
+      const how = this.readDeferredTranscript(s.id).endedOnPlan
+        ? { outcome: "done" as const }
+        : { outcome: "stopped" as const, stopNote: "Realm restarted while it was working, before it finished." };
+      this.d.settings.set(childKey(s.id), { ...record, settledAt: s.updatedAt, ...how } satisfies AgentChildRecord);
       settled += 1;
     }
     return settled;
@@ -857,11 +861,16 @@ export class AgentRunService {
     }
   }
 
-  private readDeferredTranscript(childId: string): SettledRun & { interrupted: boolean; lastEventAt: number | null } {
+  /** `endedOnPlan`: the child's last turn ended at a plan, waiting for it to be approved, as every plan
+   *  did before a delegation took them as reports. That plan is its report. */
+  private readDeferredTranscript(childId: string): SettledRun & { interrupted: boolean; lastEventAt: number | null; endedOnPlan: boolean } {
     const texts: string[] = [];
     const files = new Set<string>();
     const background = new Set<string>();
     let lastStatus: string | null = null;
+    let finalText: string | null = null;
+    let afterPlan = false;
+    let endedOnPlan = false;
     let interrupted = false;
     let cursor = 0;
     let lastEventAt: number | null = null;
@@ -871,7 +880,19 @@ export class AgentRunService {
         for (const { seq, event } of page) {
           cursor = seq;
           lastEventAt = event.ts;
-          if (event.type === "assistant_text") texts.push(event.payload.text);
+          if (event.type === "assistant_text") {
+            texts.push(event.payload.text);
+            finalText = afterPlan ? `${finalText}\n\n${event.payload.text}` : event.payload.text;
+            endedOnPlan = false;
+          }
+          if (event.type === "plan" && event.payload.text) {
+            texts.push(event.payload.text);
+            finalText = event.payload.text;
+            afterPlan = true;
+            endedOnPlan = true;
+          }
+          if (event.type === "user_message") { afterPlan = false; endedOnPlan = false; }
+          if (event.type === "tool_call" && event.payload.name !== "ExitPlanMode") endedOnPlan = false;
           if (event.type === "tool_call") for (const file of editedPaths(event.payload.name, event.payload.input)) files.add(file);
           if (event.type === "background_task") {
             if (event.payload.status === "running") background.add(event.payload.toolUseId);
@@ -885,13 +906,12 @@ export class AgentRunService {
       }
     } catch (error) {
       if (!(error instanceof NotFoundError)) throw error;
-      return { outcome: "gone", finalText: null, lastStatus: null, texts, editedFiles: [], interrupted: false, lastEventAt };
+      return { outcome: "gone", finalText: null, lastStatus: null, texts, editedFiles: [], interrupted: false, lastEventAt, endedOnPlan: false };
     }
-    const finalText = texts.at(-1) ?? null;
     let outcome: DelegationOutcome = "stopped";
-    if (lastStatus === "idle" && !interrupted && texts.length > 0 && background.size === 0) outcome = "done";
+    if ((lastStatus === "idle" && !interrupted && texts.length > 0 && background.size === 0) || endedOnPlan) outcome = "done";
     if (lastStatus === "ended" || lastStatus === "error") outcome = "failed";
-    return { outcome, finalText, lastStatus, texts, editedFiles: [...files], interrupted, lastEventAt };
+    return { outcome, finalText, lastStatus, texts, editedFiles: [...files], interrupted, lastEventAt, endedOnPlan };
   }
 
   /* -------------------------------------- agent_status --------------------------------------- */

@@ -52,6 +52,8 @@ describe("the attachment square", () => {
     const tile = square("/w/assets", "inode/directory");
     expect(tile.querySelector(".file-mark")!.getAttribute("data-mark")).toBe("folder");
     expect(tile.querySelector(".attach-name")!.textContent).toBe("assets");
+    // It cannot open, so the square itself carries the name the hidden label does not.
+    expect(tile.querySelector('.attach-open[role="img"]')!.getAttribute("aria-label")).toBe("assets");
     expect(thumbnail).not.toHaveBeenCalled();
   });
 
@@ -86,6 +88,7 @@ describe("the attachment square", () => {
   it("names the file and its fate in the tooltip", () => {
     const tile = square("/w/shot.png", "image/png", { name: "shot.png", detail: "1 B · Claude reads it" });
     expect(tile.querySelector(".attach-open")!.getAttribute("title")).toBe("shot.png — 1 B · Claude reads it");
+    expect(tile.querySelector(".attach-open")!.getAttribute("aria-description")).toBe("1 B · Claude reads it");
   });
 
   it("Remove is its own button beside the open control, reached by the keyboard", () => {
@@ -108,6 +111,11 @@ describe("middleClip", () => {
     const cut = middleClip("Screenshot 2026-12-21 at 14.31.07.png", 18);
     expect(cut).toHaveLength(18);
     expect(cut.endsWith(".png")).toBe(true);
+    expect(cut).toContain("…");
+  });
+  it("is never longer than the name it was given, even for an extension longer than the cut", () => {
+    const cut = middleClip("a.abcdefghijklmnopqrstuvwxyz", 18);
+    expect(cut).toHaveLength(18);
     expect(cut).toContain("…");
   });
   it("keeps a long extension whole", () => expect(middleClip("a-very-long-name-of-a-file.typescript", 18).endsWith(".typescript")).toBe(true));

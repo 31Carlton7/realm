@@ -1,5 +1,5 @@
 import { Icon, TeammateIcon } from "@realm/ui";
-import { useState, type DragEvent, type MouseEvent } from "react";
+import { useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { itemIdOfLeaf, type Teammate } from "@realm/contracts";
 import { isLive } from "../../panes/agents-tab/subagent-state";
 import { useSessionSubagents } from "../../panes/session/session-subagents";
@@ -44,6 +44,17 @@ export function TeamSection({ spaceId, pinned, sessions }: { spaceId: string; pi
     run(() => reorderTeammates({ spaceId, order }));
   };
   const drag = { dragging, start: setDragging, drop, sessions };
+  const more = useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const whole = groupTeammates(all ?? []);
+  const everyone = [...whole.top, ...whole.groups.flatMap(([, members]) => members)];
+  const headMenu: MenuItem[] = [
+    { label: "Add a teammate", icon: <Icon name="add" size={16} />, onSelect: () => openSheet({ kind: "teammate", spaceId }) },
+    { kind: "submenu", label: "Edit teammate", icon: <Icon name="edit" size={16} />, disabled: everyone.length === 0,
+      items: everyone.map((t) => ({ label: t.name, icon: <TeammateIcon icon={t.icon} size={16} lead={t.lead} />,
+        onSelect: () => openSheet({ kind: "teammate", spaceId, id: t.id }) })) },
+    { label: "Team settings", icon: <Icon name="settings" size={16} />, onSelect: () => openSpacePage(spaceId, "team") },
+  ];
   return (
     <div className="sb-team" role="group" aria-label="Team">
       <div className="sb-section-head">
@@ -51,8 +62,9 @@ export function TeamSection({ spaceId, pinned, sessions }: { spaceId: string; pi
           onClick={() => openSpacePage(spaceId, "team")}>
           Team<Icon className="sb-team-chevron" name="chevronRight" size={14} />
         </button>
-        <button type="button" className="icon-btn" aria-label="Add a teammate" title="Add a teammate"
-          onClick={() => openSheet({ kind: "teammate", spaceId })}><Icon name="add" size={14} /></button>
+        <button ref={more} type="button" className="icon-btn" aria-label="Team options" title="Team options" aria-haspopup="menu"
+          aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><Icon name="more" size={14} /></button>
+        {menuOpen && <Menu anchorRef={more} align="right" label="Team" onClose={() => setMenuOpen(false)} items={headMenu} />}
       </div>
       {top.map((t) => <TeammateRow key={t.id} teammate={t} drag={drag} />)}
       {groups.map(([name, members]) => <TeamGroup key={name} spaceId={spaceId} name={name} members={members} drag={drag} />)}
@@ -155,21 +167,23 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
   const now = useNow();
   const run = useApp((s) => s.run);
   const [over, setOver] = useState(false);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ at: { x: number; y: number } | null } | null>(null);
+  const more = useRef<HTMLButtonElement>(null);
   const pin = usePinTeammate(t);
-  const menu = useTeammateMenu(t);
+  const rows = useTeammateMenu(t);
+  const items = pin ? [pin, { kind: "separator" } as const, ...rows] : rows;
   const prefetch = usePrefetchOnHover(t.homeSessionId);
   const audible = useSessionAudible(t.homeSessionId);
   const subtitle = t.brief.trim().split("\n", 1)[0];
   const signal = rowSignal(t.state, t.unread);
   const agents = counted > 0 ? `${counted} sub-agent${counted === 1 ? "" : "s"} running` : "";
   const said = [`${t.name}${t.lead ? ", the Lead" : ""}${agents ? `, ${agents}` : ""}`, signal.words, t.liveTask ? `on ${t.liveTask}` : ""].filter(Boolean).join(" — ");
-  const onContextMenu = (e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); };
+  const onContextMenu = (e: MouseEvent) => { e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY } }); };
   const sessions = drag.sessions?.of(t.id) ?? [];
   return (
     <>
     <div className="item sb-row sb-teammate" data-session={t.homeSessionId ?? undefined} data-active={focused || undefined} data-unread={signal.unread || undefined}
-      data-needs-you={signal.needsYou || undefined} data-actions="0" data-dragging={drag.dragging === t.id || undefined} data-drag-over={over || undefined} draggable
+      data-needs-you={signal.needsYou || undefined} data-actions="1" data-dragging={drag.dragging === t.id || undefined} data-drag-over={over || undefined} draggable
       onDragStart={(e: DragEvent) => { e.dataTransfer.setData(TEAMMATE_DRAG_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; drag.start(t.id); }}
       onDragEnd={() => drag.start(null)}
       onDragOver={(e) => { if (drag.dragging && drag.dragging !== t.id) { e.preventDefault(); setOver(true); } }}
@@ -186,7 +200,13 @@ function TeammateRow({ teammate: t, drag }: { teammate: Teammate; drag: Drag }) 
           <SignalTrail signal={signal} at={counted > 0 ? null : lastMoved} now={now} audible={audible} />
         </span>
       </button>
-      {menuAt && <Menu at={menuAt} label={t.name} onClose={() => setMenuAt(null)} items={pin ? [pin, { kind: "separator" }, ...menu] : menu} />}
+      <span className="item-actions">
+        <button ref={more} type="button" className="item-act" aria-label={`More for ${t.name}`} title="More" aria-haspopup="menu"
+          aria-expanded={menu !== null} onClick={() => setMenu((o) => (o ? null : { at: null }))}>
+          <Icon name="more" size={14} />
+        </button>
+      </span>
+      {menu && <Menu {...(menu.at ? { at: menu.at } : { anchorRef: more, align: "right" as const })} label={t.name} onClose={() => setMenu(null)} items={items} />}
     </div>
     {selected && t.homeSessionId && <SubagentRows sessionId={t.homeSessionId} spaceId={t.spaceId} activeChild={activeChild} />}
     {sessions.length > 0 && (

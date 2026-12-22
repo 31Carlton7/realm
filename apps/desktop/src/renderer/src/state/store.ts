@@ -3279,6 +3279,8 @@ export type AppState = TeammatesSlice & {
    * the dot that is the whole point.
    */
   markSessionSeen(sessionId: string): Promise<void>;
+  /** Sends at once the read marks a watched chat's events left waiting. */
+  sendReadMarks(): void;
   /** The `session.seen` handler: the read mark moved, here, in another window or on the phone. A
    *  teammate's row follows on the `teammates.changed` the server sends with it. */
   applySessionSeen(payload: { sessionId: string; seenSeq: number }): void;
@@ -3837,6 +3839,9 @@ function dropPatches(patches: Record<string, FileDiff>, cwd: string, paths: stri
   const doomed = new Set(paths.flatMap((p) => [patchKey(cwd, p, true), patchKey(cwd, p, false)]));
   return Object.fromEntries(Object.entries(patches).filter(([k]) => !doomed.has(k)));
 }
+
+/** How long a watched session's read mark waits for the next one before it is sent. */
+const READ_MARK_MS = 250;
 
 /** Run `fn` on the next frame the window actually paints. rAF and not a timer, and the distinction is
  *  the whole point: a timer keeps firing into a window nobody can see, while Chromium simply stops
@@ -4480,6 +4485,24 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       if (open && open.messageId === messageId) open.delta += delta;
       else runs.push({ messageId, delta, at, ts });
       if (!deltaFrame) deltaFrame = scheduleFrame(() => { deltaFrame = 0; get().flushSessionDeltas(); });
+    };
+    /* The read mark of a session being watched, told to the server once per READ_MARK_MS rather than
+       once per event: the window's own rows moved with the event, and only the newest mark counts.
+       `now` skips the wait, for the events that have the server announce the team: every window re-reads
+       it straight away, and a mark still waiting shows the chat on screen as unread until it lands. */
+    const pendingReads = new Map<string, { seq: number; timer: ReturnType<typeof setTimeout> }>();
+    const sendRead = (sessionId: string, seq: number) => void get().run(() => api.markSessionSeen(sessionId, seq));
+    const queueRead = (sessionId: string, seq: number, now: boolean) => {
+      const waiting = pendingReads.get(sessionId);
+      if (now) {
+        if (waiting) { clearTimeout(waiting.timer); pendingReads.delete(sessionId); }
+        sendRead(sessionId, seq);
+      } else if (waiting) {
+        waiting.seq = seq;
+      } else {
+        const timer = setTimeout(() => { sendRead(sessionId, pendingReads.get(sessionId)!.seq); pendingReads.delete(sessionId); }, READ_MARK_MS);
+        pendingReads.set(sessionId, { seq, timer });
+      }
     };
     /** Drain one session's pending deltas into a transcript, without touching the store. The caller
      *  owns the write, so a persisted event can fold its own deltas into the same `set`. */
@@ -7256,7 +7279,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // this session is the focused pane — because "which pane has the keyboard" is the only thing
         // the renderer actually knows about attention. A pane in the background, or restored behind
         // another one at launch, keeps its dot.
-        if (reads && (get().sessions[ev.sessionId] ?? get().allSessions[ev.sessionId])) void get().run(() => api.markSessionSeen(ev.sessionId, ev.seq));
+        if (reads && (get().sessions[ev.sessionId] ?? get().allSessions[ev.sessionId])) queueRead(ev.sessionId, ev.seq, type === "user_message" || type === "status");
       },
       flushSessionDeltas() {
         if (pendingDeltas.size === 0) return;
@@ -9451,6 +9474,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const page = await api.listNotifications(null, limit);
         set({ notifications: page.notifications });
         applyUnread(page.unread);
+      },
+      sendReadMarks() {
+        for (const [sessionId, { seq, timer }] of pendingReads) { clearTimeout(timer); sendRead(sessionId, seq); }
+        pendingReads.clear();
       },
       async markSessionSeen(sessionId) {
         const t = get().transcripts[sessionId];

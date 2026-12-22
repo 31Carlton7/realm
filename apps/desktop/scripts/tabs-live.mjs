@@ -30,6 +30,7 @@ const TAG = process.env.LIVE_TAG ?? "after";
 const STRICT = TAG !== "before";
 const REVIEW_ONLY = process.env.LIVE_ONLY === "review" || process.env.LIVE_ONLY === "bulk";
 const BULK_ONLY = process.env.LIVE_ONLY === "bulk";
+const HIT_ONLY = process.env.LIVE_ONLY === "hit";
 const FILM = path.join(OUT, `${TAG}-film`);
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -374,6 +375,306 @@ async function bulkCloses() {
   });
 }
 
+/** #1241: where a tab takes a click. Real CDP mouse clicks, the pointer moved there first as a person's
+ *  is, on each strip: a wide tab, a page with its speaker, a pinned tab with its name and a pinned tab
+ *  cut to its glyph (and the Library, which is always its glyph). Each point is first read for what
+ *  owns it; a point the close or the speaker owns is theirs by design and is not clicked as a switch. */
+const HIT_N = 10;
+const HIT_FILM = path.join(OUT, `${TAG}-hit-film`);
+const hitRows = [];
+const ownerAt = (p) => ev(`(() => { const e = document.elementFromPoint(${p.x}, ${p.y}); if (!e) return "none";
+  if (e.closest(".pane-tab-sound")) return "mute"; if (e.closest(".pane-tab-close, .documents-tab-close, .pane-tab-confirm")) return "close";
+  if (e.closest(".pane-tab-label, .documents-tab-label")) return "label"; if (e.closest(".pane-tab, .documents-tab")) return "tab (nothing)"; return String(e.className || e.tagName); })()`);
+const press = async (p, count = 1) => {
+  await mouse("mouseMoved", p);
+  await sleep(80);
+  for (let c = 1; c <= count; c++) {
+    await mouse("mousePressed", p, { button: "left", buttons: 1, clickCount: c });
+    await mouse("mouseReleased", p, { button: "left", buttons: 0, clickCount: c });
+  }
+};
+const topTab = (id) => `${PANEL}.querySelector('.pane-tab[data-id="${id}"]')`;
+/** A file's tab by its path: the label's title, or, while the app's tooltip holds the title empty under
+ *  the pointer, the description it lends the label meanwhile. */
+const docFile = (name) => `[...document.querySelectorAll(".documents-pane .documents-tab")].find((x) => { const l = x.querySelector(".documents-tab-label");
+  return l && (l.title || l.getAttribute("aria-description")) === ${JSON.stringify(name)}; })`;
+const docTab = (key) => key === "library" ? `document.querySelector(".documents-pane .documents-home-tab")` : docFile(key);
+const topActive = () => ev(`${PANEL}.querySelector(".pane-tab[data-active]")?.dataset.id ?? null`);
+const docActive = () => ev(`(() => { const t = document.querySelector(".documents-pane .documents-tab[data-active]"); if (!t) return null; if (t.classList.contains("documents-home-tab")) return "library"; const l = t.querySelector(".documents-tab-label"); return l.title || l.getAttribute("aria-description"); })()`);
+/** The points of a tab: its left padding, its centre, its right padding, and the gap after its label
+ *  where a control follows it (the speaker, or a file's close). */
+const pointsOf = (tabExpr) => ev(`(() => { const t = ${tabExpr}; t.scrollIntoView({ inline: "center", block: "nearest" });
+  const r = t.getBoundingClientRect(), l = t.querySelector(".pane-tab-label, .documents-tab-label").getBoundingClientRect(), y = r.top + r.height / 2;
+  const next = t.querySelector(".pane-tab-sound") ?? (t.classList.contains("documents-tab") ? t.querySelector(".documents-tab-close") : null);
+  return { width: Math.round(r.width), label: Math.round(l.width), left: { x: r.left + 3, y }, centre: { x: r.left + r.width / 2, y }, right: { x: r.right - 2, y },
+    ...(next && getComputedStyle(next).display !== "none" ? { gap: { x: l.right + 1, y } } : {}) }; })()`);
+async function marked(p, fn) {
+  await ev(`(() => { const m = document.createElement("div"); m.id = "hit-mark"; Object.assign(m.style, { position: "fixed", left: "${p.x - 5}px", top: "${p.y - 5}px", width: "10px", height: "10px",
+    borderRadius: "50%", background: "#ff3b30", border: "2px solid #fff", pointerEvents: "none", zIndex: 2147483647, boxSizing: "border-box" }); document.body.append(m); return true; })()`);
+  try { return await fn(); } finally { await ev(`(document.getElementById("hit-mark")?.remove(), true)`); }
+}
+/** One strip's variant: N switches at each point, each from another tab in front. */
+async function hitVariant(strip, variant, key, away) {
+  const tabExpr = strip === "top" ? topTab(key) : docTab(key);
+  const active = strip === "top" ? topActive : docActive;
+  const pts = await pointsOf(tabExpr);
+  for (const where of ["left", "gap", "centre", "right"]) {
+    if (!pts[where]) continue;
+    let switched = 0;
+    const owners = {};
+    for (let i = 0; i < HIT_N; i++) {
+      await away();
+      const p = (await pointsOf(tabExpr))[where];
+      await mouse("mouseMoved", p);
+      await sleep(80);
+      // Read each time: a point a pixel from a control's reach is not clicked when the control owns it.
+      const owner = await ownerAt(p);
+      owners[owner] = (owners[owner] ?? 0) + 1;
+      if (owner === "close" || owner === "mute") continue;
+      await press(p);
+      await sleep(250);
+      if ((await active()) === key) switched++;
+    }
+    const own = (owners.close ?? 0) + (owners.mute ?? 0) === HIT_N;
+    const r = { strip, variant, point: where, width: pts.width, owners, switched: own ? null : `${switched}/${HIT_N}` };
+    hitRows.push(r);
+    row(`${strip} ${variant}: a click on the ${where} ${own ? "belongs to a control" : "switches to the tab"}`, own ? where === "right" : switched === HIT_N, r);
+  }
+  fs.writeFileSync(path.join(OUT, `${TAG}-hit.json`), JSON.stringify(hitRows, null, 2));
+}
+async function hitAreas(pinning) {
+  // The panel's tabs: Documents, then a page with a long title, a terminal, a machine, the sub-agents
+  // and a page with an address, which is muted (its speaker, struck through, with no sound played).
+  for (let i = 0; i < 5; i++) await addTop(TOP[i]);
+  await showDocuments();
+  for (let i = 0; i < 7; i++) await openFile(FILES[i][0]);
+  const leaf = await panelLeaf();
+  const docsId = await docsItem();
+  const ids = await topIds();
+  const [, longPage, terminal, , agents] = ids;
+  const page = addressTab;
+  const pageRef = await ev(`${S}.items.find((i) => i.id === ${JSON.stringify(page)}).refId`);
+  await ev(`${S}.openItem(${JSON.stringify(page)}, ${JSON.stringify(leaf)})`);
+  await sleep(1500);
+  await ev(`window.realm.browser.setMuted(${JSON.stringify(pageRef)}, true)`);
+  await until(() => ev(`!!${topTab(page)}?.querySelector(".pane-tab-sound")`), 10_000, "the muted page's speaker");
+  const showTop = async (id) => { await ev(`${S}.openItem(${JSON.stringify(id)}, ${JSON.stringify(leaf)})`); await until(async () => (await topActive()) === id, 10_000, "tab in front"); };
+  const awayTop = () => showTop(docsId);
+  const chooseDoc = async (key) => { await ev(`${docTab(key)}.querySelector(".documents-tab-label").click()`); await until(async () => (await docActive()) === key, 10_000, `${key} in front`); };
+  const wide = async () => { await ev(`${S}.resizePanel(0.5, { commit: true })`); await sleep(500); };
+  const narrow = async () => { await ev(`${S}.resizePanel(0, { commit: true })`); await sleep(500); };
+  await step("look light-one", () => setLook("light", "one"));
+  await wide();
+
+  // The film: One light, then Rosé Pine; the left padding, the gap and the centre on each strip, a
+  // still with the point marked before the click and after it.
+  fs.mkdirSync(HIT_FILM, { recursive: true });
+  let frame = 0, clip = null;
+  const film = async (hold) => {
+    clip ??= await stripsClip();
+    await ground(); await stub();
+    const { data } = await send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 1 } });
+    await unground();
+    for (let i = 0; i < hold; i++) fs.writeFileSync(path.join(HIT_FILM, `f${String(frame++).padStart(4, "0")}.png`), Buffer.from(data, "base64"));
+  };
+  for (const [mode, theme] of [["light", "one"], ["dark", "rosepine"]]) {
+    await step(`${mode}-${theme}: the film of clicks`, async () => {
+      await setLook(mode, theme);
+      for (const where of ["left", "gap", "centre"]) {
+        await awayTop();
+        const p = (await pointsOf(topTab(page)))[where];
+        await mouse("mouseMoved", p); await sleep(120);
+        await marked(p, () => film(3));
+        await press(p); await sleep(300);
+        await marked(p, () => film(4));
+      }
+      await showDocuments();
+      for (const where of ["left", "gap", "centre"]) {
+        await chooseDoc("library");
+        const p = (await pointsOf(docTab(FILES[1][0])))[where];
+        await mouse("mouseMoved", p); await sleep(120);
+        await marked(p, () => film(3));
+        await press(p); await sleep(300);
+        await marked(p, () => film(4));
+      }
+    });
+  }
+  await step("look light-one", () => setLook("light", "one"));
+  await showTop(docsId);
+
+  // The panel's own strip.
+  await step("top: a wide tab", () => hitVariant("top", "wide tab (page, long title)", longPage, awayTop));
+  await step("top: a page with its speaker", () => hitVariant("top", "page with speaker (muted)", page, awayTop));
+  if (pinning) {
+    await step("top: pin the terminal", () => pinTop([terminal], true));
+    await step("top: a pinned tab with its name", () => hitVariant("top", "pinned, with name", terminal, awayTop));
+    await narrow();
+    const glyph = await ev(`${topTab(terminal)}.getBoundingClientRect().width`);
+    await step("top: a pinned tab cut to its glyph", () => hitVariant("top", `pinned, glyph only (${Math.round(glyph)}px, narrow panel)`, terminal, awayTop));
+    await wide();
+    await step("top: unpin", () => pinTop([terminal], false));
+  }
+  await step("top: the speaker takes its own click", async () => {
+    let ok = 0;
+    for (let i = 0; i < HIT_N; i++) {
+      await awayTop();
+      await ev(`window.realm.browser.setMuted(${JSON.stringify(pageRef)}, true)`);
+      await until(() => ev(`!!${topTab(page)}?.querySelector(".pane-tab-sound")`), 10_000, "speaker");
+      const at = await ev(`(() => { ${topTab(page)}.scrollIntoView({ inline: "center", block: "nearest" }); const r = ${topTab(page)}.querySelector(".pane-tab-sound").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await mouse("mouseMoved", at); await sleep(80);
+      const owner = await ownerAt(at);
+      await press(at);
+      // Unmuted with no sound playing, the speaker goes; the tab stays behind.
+      await sleep(400);
+      const gone = await ev(`!${topTab(page)}?.querySelector(".pane-tab-sound")`);
+      const front = await topActive();
+      if (gone && front === docsId) ok++;
+      else console.log("SPEAKER", JSON.stringify({ i, owner, gone, front: front === docsId ? "Documents" : front, label: await ev(`${topTab(page)}?.querySelector(".pane-tab-sound")?.getAttribute("aria-label") ?? null`) }));
+    }
+    hitRows.push({ strip: "top", variant: "page with speaker", point: "the speaker", switched: null, owner: "mute", own: `${ok}/${HIT_N} unmuted, tab not brought forward` });
+    row("top: a click on the speaker unmutes and leaves the tab behind", ok === HIT_N, { ok });
+    await ev(`window.realm.browser.setMuted(${JSON.stringify(pageRef)}, true)`);
+  });
+  await step("top: the close takes its own click", async () => {
+    let ok = 0;
+    for (let i = 0; i < HIT_N; i++) {
+      const before = await topIds();
+      await ev(`${S}.newTab()`);
+      await until(async () => (await topIds()).length > before.length, 10_000, "a new tab");
+      const id = (await topIds()).find((x) => !before.includes(x));
+      await awayTop();
+      const t = await pointsOf(topTab(id));
+      await mouse("mouseMoved", t.centre); await sleep(120);
+      await press(await ev(`(() => { const r = ${topTab(id)}.querySelector(".pane-tab-close").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`));
+      await sleep(500);
+      if (!(await topIds()).includes(id) && (await topActive()) === docsId) ok++;
+    }
+    hitRows.push({ strip: "top", variant: "blank page", point: "the close", switched: null, owner: "close", own: `${ok}/${HIT_N} closed, front tab kept` });
+    row("top: a click on a tab's close closes it and brings nothing forward", ok === HIT_N, { ok });
+  });
+  await step("top: a double-click renames the tab in front", async () => {
+    await showTop(longPage);
+    const counts = {};
+    // Not the right padding: on the tab in front that is the close's reach, and a double-click there closes it.
+    for (const where of ["label", "left"]) {
+      let ok = 0;
+      for (let i = 0; i < HIT_N; i++) {
+        const pts = await pointsOf(topTab(longPage));
+        const p = where === "label" ? await ev(`(() => { const r = ${topTab(longPage)}.querySelector(".pane-tab-title").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`)
+          : pts.left;
+        await press(p, 2);
+        await sleep(300);
+        if (await ev(`!!document.querySelector(".panel[data-tabbed] .panel-rename input")`)) ok++;
+        await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+        await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+        await sleep(150);
+        await ev(`(document.querySelector(".panel[data-tabbed] .panel-rename input")?.blur(), true)`);
+        await until(() => ev(`!document.querySelector(".panel[data-tabbed] .panel-rename input") && !!${topTab(longPage)}`), 5_000, "rename put away");
+        await sleep(150);
+      }
+      counts[where] = `${ok}/${HIT_N}`;
+    }
+    hitRows.push({ strip: "top", variant: "tab in front", point: "double-click", renamed: counts });
+    row("top: a double-click on the label or the left padding renames", counts.label === `${HIT_N}/${HIT_N}` && counts.left === `${HIT_N}/${HIT_N}`, counts);
+  });
+  const titleOf = (id) => ev(`(() => { ${topTab(id)}.scrollIntoView({ inline: "center", block: "nearest" }); const r = ${topTab(id)}.querySelector(".pane-tab-title").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await step("top: the caret stays in the prompter after a click on the padding", async () => {
+    const counts = {};
+    for (const where of ["label", "left"]) {
+      let ok = 0;
+      for (let i = 0; i < HIT_N; i++) {
+        await awayTop();
+        await ev(`(() => { const t = [...document.querySelectorAll("textarea, [contenteditable=true]")].find((x) => !x.closest(".panel[data-tabbed]") && x.offsetParent); t.focus(); return true; })()`);
+        await press(where === "label" ? await titleOf(agents) : (await pointsOf(topTab(agents))).left);
+        await sleep(300);
+        const kept = await ev(`(() => { const a = document.activeElement; return !!a && a.matches("textarea, [contenteditable=true]") && !a.closest(".panel[data-tabbed]"); })()`);
+        const front = await topActive();
+        if (kept && front === agents) ok++;
+      }
+      counts[where] = `${ok}/${HIT_N}`;
+    }
+    hitRows.push({ strip: "top", variant: "wide tab", point: "caret", own: counts });
+    row("top: a click on the label or the padding switches and hands the caret back", counts.label === `${HIT_N}/${HIT_N}` && counts.left === `${HIT_N}/${HIT_N}`, counts);
+  });
+  await step("top: a drag that starts on the padding moves the tab", async () => {
+    // The label is the control. A drop sent over CDP does not always land, from either point, so the
+    // check is that the drag starts; how many landed is recorded beside it.
+    const drags = 5;
+    const counts = {};
+    await send("Input.setInterceptDrags", { enabled: true });
+    try {
+      for (const where of ["label", "left"]) {
+        let started = 0, moved = 0;
+        for (let i = 0; i < drags; i++) {
+          await awayTop();
+          const order = await topIds();
+          const from = where === "label" ? await titleOf(longPage) : (await pointsOf(topTab(longPage))).left;
+          // The tab beside it, read where it stands now: pointsOf would scroll the strip and move `from`.
+          const next = order[order.indexOf(longPage) + 1];
+          const to = await ev(`(() => { const r = ${topTab(next)}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+          const intercepted = new Promise((res) => app.page.on("Input.dragIntercepted", res));
+          await mouse("mouseMoved", from);
+          await send("Input.cancelDragging");
+          await sleep(150);
+          await mouse("mousePressed", from, { button: "left", buttons: 1, clickCount: 1 });
+          await sleep(150);
+          for (let s = 1; s <= 10; s++) { await mouse("mouseMoved", { x: from.x + s * 5, y: from.y }, { button: "left", buttons: 1 }); await sleep(50); }
+          const drag = await Promise.race([intercepted, sleep(2500).then(() => null)]);
+          if (drag) {
+            started++;
+            await send("Input.dispatchDragEvent", { type: "dragEnter", x: to.x + 10, y: to.y, data: drag.data });
+            await send("Input.dispatchDragEvent", { type: "dragOver", x: to.x + 10, y: to.y, data: drag.data });
+            await send("Input.dispatchDragEvent", { type: "drop", x: to.x + 10, y: to.y, data: drag.data });
+          }
+          await mouse("mouseReleased", drag ? to : from, { button: "left", buttons: 0, clickCount: 1 });
+          await sleep(500);
+          const now = await topIds();
+          if (drag && now.indexOf(longPage) !== order.indexOf(longPage)) moved++;
+          // Back where it was, for the next try.
+          if (now.indexOf(longPage) !== order.indexOf(longPage)) await ev(`${S}.moveTab(${JSON.stringify(leaf)}, ${JSON.stringify(longPage)}, ${order.indexOf(longPage)})`);
+          await sleep(300);
+        }
+        counts[where] = { started: `${started}/${drags}`, moved: `${moved}/${drags}` };
+      }
+    } finally { await send("Input.setInterceptDrags", { enabled: false }); }
+    hitRows.push({ strip: "top", variant: "wide tab", point: "drag", own: counts });
+    row("top: a drag from the left padding picks the tab up as one from the label does",
+      counts.left.started === `${drags}/${drags}` && counts.label.started === `${drags}/${drags}`, counts);
+  });
+
+  // The Documents row.
+  await showDocuments();
+  await wide();
+  const awayFromFile = () => chooseDoc("library");
+  await step("docs: a wide file", () => hitVariant("docs", "wide file (long name)", FILES[1][0], awayFromFile));
+  await step("docs: the Library", () => hitVariant("docs", "Library (glyph only)", "library", () => chooseDoc(FILES[2][0])));
+  if (pinning) {
+    await step("docs: pin a file", () => pinFile(FILES[0][0], true));
+    await step("docs: a pinned file with its name", () => hitVariant("docs", "pinned, with name", FILES[0][0], awayFromFile));
+    await narrow();
+    const glyph = await ev(`${docTab(FILES[0][0])}.getBoundingClientRect().width`);
+    await step("docs: a pinned file cut to its glyph", () => hitVariant("docs", `pinned, glyph only (${Math.round(glyph)}px, narrow panel)`, FILES[0][0], awayFromFile));
+    await wide();
+  }
+  await step("docs: the close takes its own click", async () => {
+    let ok = 0;
+    const name = FILES[6][0];
+    for (let i = 0; i < HIT_N; i++) {
+      if (!(await ev(`!!${docFile(name)}`))) await openFile(name);
+      await awayFromFile();
+      const t = await pointsOf(docFile(name));
+      await mouse("mouseMoved", t.centre); await sleep(120);
+      await press(await ev(`(() => { const r = ${docFile(name)}.querySelector(".documents-tab-close").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`));
+      await sleep(400);
+      if (!(await ev(`!!${docFile(name)}`)) && (await docActive()) === "library") ok++;
+    }
+    hitRows.push({ strip: "docs", variant: "file", point: "the close", switched: null, owner: "close", own: `${ok}/${HIT_N} closed, Library kept in front` });
+    row("docs: a click on a file's close closes it and brings nothing forward", ok === HIT_N, { ok });
+  });
+  fs.writeFileSync(path.join(OUT, `${TAG}-hit.json`), JSON.stringify(hitRows, null, 2));
+  console.log(`HITFILM ${frame} frames in ${HIT_FILM}`);
+}
+
 try {
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await deadline(app.main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`), STEP_MS, "setSize");
@@ -401,6 +702,8 @@ try {
   await ev(`${S}.openDocuments(${JSON.stringify(envId)}, null, { sessionId: ${JSON.stringify(sessionId)} })`);
   await until(async () => (await topCount()) >= 1, 10_000, "the Documents tab");
   const pinning = await canPin();
+  if (HIT_ONLY) await hitAreas(pinning);
+  else {
 
   let top = 1, files = 0;
   for (const n of REVIEW_ONLY ? [] : COUNTS) {
@@ -618,6 +921,7 @@ try {
     });
   }
   await bulkCloses();
+  }
 } finally {
   api?.close?.();
   await app.stop();

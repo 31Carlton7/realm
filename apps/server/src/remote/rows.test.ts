@@ -307,6 +307,8 @@ describe("the phone's rows", () => {
     expect(summarize("Read", { file_path: deep })).toHaveLength(120);
     expect(summarize("Bash", { command: `echo ${"x".repeat(200)}` })).toMatch(/^echo x+…$/);
     expect(summarize("WebSearch", { query: "noise protocol" })).toBe("noise protocol");
+    // Codex's search also opens pages, and then names the page.
+    expect(summarize("WebSearch", { url: "https://example.com/job" })).toBe("https://example.com/job");
     expect(summarize("mcp__x__y", { url: "https://x" })).toBe("https://x");
     expect(summarize("Mystery", {})).toBe("Mystery");
   });

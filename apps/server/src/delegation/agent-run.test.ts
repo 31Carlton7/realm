@@ -253,6 +253,36 @@ describe("agent_run — the delegated session", () => {
   });
 });
 
+describe("a child that ends in a plan — the plan is its report", () => {
+  const PLAN = `# Plan\n\n${"One step the lead has to read. ".repeat(150)}`;
+  const PLAN_SCRIPT: FakeScript = [{ on: "You are a delegated agent.", emit: [
+    { kind: "plan", planId: "toolu_plan", text: PLAN },
+    { kind: "tool", name: "ExitPlanMode", input: { plan: PLAN }, needsPermission: true, result: "approved" },
+  ] }];
+
+  it("hands the plan back whole to agent_run, and the child ends finished, never waiting on anyone", async () => {
+    const { spaceId, parentId } = await boot({ script: PLAN_SCRIPT, parentMode: "plan" });
+    const result = await app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "Plan the change" });
+    expect(result.isError).toBe(false);
+    const out = text(result);
+    expect(out).toContain('"status":"done"');
+    expect(out).toContain(PLAN);
+    const child = childOf(spaceId, parentId);
+    const events = app.sessions.events(child.id, 0, 200).map((e) => e.event);
+    expect(events.some((e) => e.type === "permission_request")).toBe(false);
+    expect(app.sessions.get(child.id)).toMatchObject({ permissionMode: "plan", status: "idle" });
+  });
+
+  it("hands it to agent_wait the same way, for a child started with agent_start", async () => {
+    const { spaceId, parentId } = await boot({ script: PLAN_SCRIPT, parentMode: "plan" });
+    const started = await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "Plan the change" });
+    expect(started.isError).toBe(false);
+    const child = childOf(spaceId, parentId);
+    const waited = await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [child.id] });
+    expect(text(waited)).toContain(PLAN);
+  });
+});
+
 describe("the child's mode — min(parent, requested), Full access included", () => {
   it("a Full access lead's child is born in Full access, and the result says so", async () => {
     // THE MUTANT: the old cap — a bypass parent's child turned into default, and every prompt it
@@ -893,6 +923,29 @@ describe("agent_start / agent_wait — several agents at once", () => {
     await app.close();
     app = await createApp({ home, port: 0, adapters: { fake: new CaptureFake({ script: [] }) } });
     expect(app.agentRuns.record(child)).toMatchObject({ outcome: "stopped" });
+  }, 20_000);
+
+  it("a child cut off by a restart while waiting at a plan reads as done, its plan the report", async () => {
+    // The build before this one put every plan to the person; the child sat at that card.
+    class EarlierBuild extends CaptureFake {
+      override start(o: StartOptions): AgentHandle { return super.start({ ...o, handsBackPlan: undefined }); }
+    }
+    const plan = "# Plan\n\nEvery step.";
+    const home = tempDir("realm-ar-");
+    const earlier = new EarlierBuild({ script: [{ on: "You are a delegated agent.", emit: [
+      { kind: "plan", planId: "toolu_plan", text: plan },
+      { kind: "tool", name: "ExitPlanMode", input: { plan }, needsPermission: true, result: "approved" },
+    ] }] });
+    app = await createApp({ home, port: 0, adapters: { fake: earlier, claude: earlier }, agentRun: { timeouts: { baseMs: 5000, perTurnMs: 0, pollMs: 20 } } });
+    const profile = new ProfilesStore(app.db).create({ name: "P", icon: "x", color: "#000" });
+    const space = new SpacesStore(app.db, home).create({ profileId: profile.id, name: "S", icon: "folder" });
+    const parent = app.sessions.create({ spaceId: space.id, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: "plan" });
+    const child = handleIn(text(await app.agentRuns.start({ sessionId: parent.session.id, spaceId: space.id }, { goal: "plan it" })));
+    await waitFor(() => app.sessions.get(child).status === "waiting_permission");
+    await app.close();
+    app = await createApp({ home, port: 0, adapters: { fake: new CaptureFake({ script: [] }) } });
+    expect(app.agentRuns.record(child)).toMatchObject({ outcome: "done" });
+    expect(app.agentRuns.record(child)).not.toHaveProperty("stopNote");
   }, 20_000);
 
   it("a detached child is invisible to hasRun — the parent is free to browse and to be asked", async () => {

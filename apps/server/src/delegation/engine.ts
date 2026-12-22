@@ -97,6 +97,15 @@ export class DelegationEngine {
     return false;
   }
 
+  /** Whether a parent is still waiting on this session's report: the child of a run still executing.
+   *  A peer asked a question (`interruptOnCancel: false`) is nobody's child, and answers in prose. */
+  awaitsReport(childSessionId: string): boolean {
+    for (const runs of this.runs.values()) {
+      if (runs.some((r) => r.done === null && r.interruptOnCancel && r.childSessionId === childSessionId)) return true;
+    }
+    return false;
+  }
+
   /** The parent's runs that are still EXECUTING — a settled-but-unclaimed detached run holds a
    *  result, not a machine, so it is not counted against the cap and is not listed here. */
   running(parentSessionId: string): ActiveRun[] {
@@ -400,6 +409,9 @@ export class DelegationEngine {
     let pausedSince: number | null = null;
     let lastStatus: string | null = null;
     let finalText: string | null = null;
+    // A plan is the child's report, and what it says after one, until it is next sent a message, is
+    // added to the plan rather than put in its place.
+    let afterPlan = false;
     // Whether the child's last status said a person pressed stop — taken from the SAME event as the
     // status and replaced by every later one, like `lastStatus` itself, so what is judged is how the
     // slice ENDS: a stop the child was then sent past (a steered message) and a turn that went on to
@@ -451,11 +463,18 @@ export class DelegationEngine {
           else if (ev.type === "status" && ev.payload.status === "idle" && answering) resumed = true;
         }
         if (ev.type === "assistant_text") {
+          finalText = afterPlan ? `${finalText}\n\n${ev.payload.text}` : ev.payload.text;
+          texts.push(ev.payload.text);
+          if (requestSeen) report.push(ev.payload.text);
+        }
+        if (ev.type === "plan" && ev.payload.text) {
           finalText = ev.payload.text;
+          afterPlan = true;
           texts.push(ev.payload.text);
           if (requestSeen) report.push(ev.payload.text);
         }
         if (ev.type === "tool_call") for (const path of editedPaths(ev.payload.name, ev.payload.input)) edited.add(path);
+        if (ev.type === "user_message") afterPlan = false;
         if (ev.type === "user_message" && askedAt !== null) requestSeen = true;
       }
       // Cancellation wins over everything, including a turn that settled in the same poll window:

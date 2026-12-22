@@ -598,6 +598,27 @@ describe("ClaudeAdapter", () => {
     expect(types(got).filter((t) => t === "permission_request")).toHaveLength(2);
     expect(statuses(got)).toEqual(["running", "waiting_permission", "running", "idle"]);
   });
+  it("a plan someone is waiting on goes back without a card, refused, and the session stays in Plan", async () => {
+    const handed: { behavior: string; message?: string }[] = [];
+    const modeSwitches: string[] = [];
+    const a = new ClaudeAdapter({ query: fakeQuery({ permissionOnTool: "ExitPlanMode", permissionInput: { plan: "# The plan" }, permissionResults: handed, modeSwitches }) as never });
+    const h = a.start({ cwd: "/tmp", mcpServers: [], permissionMode: "plan", handsBackPlan: () => true });
+    const c = collectUntil(h.events, (e, all) => e.type === "status" && e.payload.status === "idle" && statuses(all).includes("running"));
+    await h.send({ text: "hi", attachments: [] }); const got = await c; await h.dispose();
+    expect(types(got)).not.toContain("permission_request");
+    expect(statuses(got)).toEqual(["running", "idle"]);
+    expect(handed[0]?.behavior).toBe("deny");
+    expect(handed[0]?.message).toMatch(/report/);
+    expect(modeSwitches).toEqual([]);
+  });
+  it("a plan nobody is waiting on still asks the person", async () => {
+    const a = new ClaudeAdapter({ query: fakeQuery({ permissionOnTool: "ExitPlanMode", permissionInput: { plan: "# The plan" } }) as never });
+    const h = a.start({ cwd: "/tmp", mcpServers: [], permissionMode: "plan", handsBackPlan: () => false });
+    const c = collectUntil(h.events, (e, all) => e.type === "status" && e.payload.status === "idle" && types(all).includes("permission_response"),
+      (e) => { if (e.type === "permission_request") h.respondPermission(e.payload.requestId, "deny"); });
+    await h.send({ text: "hi", attachments: [] }); const got = await c; await h.dispose();
+    expect(statuses(got)).toEqual(["running", "waiting_permission", "running", "idle"]);
+  });
   it("an aborted canUseTool signal emits permission_response(deny) and restores status", async () => {
     const a = new ClaudeAdapter({ query: fakeQuery({ permissionOnTool: "Read", abortPermission: true }) as never });
     const h = a.start({ cwd: "/tmp", mcpServers: [] });

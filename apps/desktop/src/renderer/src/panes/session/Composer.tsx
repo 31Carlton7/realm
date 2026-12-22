@@ -200,7 +200,8 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   const disclosure = useRef<HTMLLIElement>(null);
   const [expanded, setExpanded] = useState(false);
   const { visible, hidden } = useOneRow(row, disclosure, attachments, expanded);
-  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  /* Squares on their way out, each with the place it stood in: the file is gone from `attachments`. */
+  const [leaving, setLeaving] = useState<readonly { file: PickedAttachment; at: number }[]>([]);
   const places = useRef(new Map<string, DOMRect>());
   /* A file arrives the first time a row draws it; coming back to a session with files waiting draws
      them where they are. */
@@ -229,30 +230,36 @@ function AttachmentRow({ kind, attachments, onRemove }: {
       }
     }
     places.current = now;
-  }, [attachments, visible]);
+  }, [attachments, visible, leaving]);
 
-  /* A square leaves the way it came, faster, and the row closes over it once it has gone. */
+  /* A square leaves the way it came, faster, and the row closes over it once it has gone. The file
+     leaves the draft at once, so a Send during the exit cannot carry it: only its square stays
+     behind, in its old place, until the exit has played. */
   const remove = (path: string) => {
     const tile = row.current?.querySelector<HTMLElement>(`.attach-tile[data-path="${CSS.escape(path)}"]`);
-    if (!tile || typeof tile.getAnimations !== "function") { onRemove(path); return; }
-    setLeaving((was) => new Set(was).add(path));
-    const gone = () => {
-      onRemove(path);
-      setLeaving((was) => { const next = new Set(was); next.delete(path); return next; });
-    };
+    const at = attachments.findIndex((a) => a.path === path);
+    onRemove(path);
+    if (!tile || at === -1 || typeof tile.getAnimations !== "function") return;
+    setLeaving((was) => [...was, { file: attachments[at]!, at }]);
+    const gone = () => setLeaving((was) => was.filter((l) => l.file.path !== path));
     requestAnimationFrame(() => {
       void Promise.all(tile.getAnimations().map((a) => a.finished)).catch(() => {}).finally(gone);
     });
   };
 
+  const drawn: { file: PickedAttachment; index: number; gone: boolean }[] = attachments.map((file, index) => ({ file, index, gone: false }));
+  for (const l of leaving) {
+    if (!attachments.some((a) => a.path === l.file.path)) drawn.splice(Math.min(l.at, drawn.length), 0, { file: l.file, index: l.at, gone: true });
+  }
+
   return (
     <>
       <ul ref={row} className="composer-attachments composer-files" data-expanded={expanded || undefined} aria-label="Attachments">
-        {attachments.map((a, index) => (
-          <li key={a.path} className="composer-attach-item" data-overflow={index >= visible || undefined} data-enter={arriving.has(a.path) || undefined} data-leaving={leaving.has(a.path) || undefined}>
+        {drawn.map(({ file: a, index, gone }) => (
+          <li key={a.path} className="composer-attach-item" data-overflow={(!gone && index >= visible) || undefined} data-enter={arriving.has(a.path) || undefined} data-leaving={gone || undefined} inert={gone}>
             <AttachmentTile path={a.path} mime={a.mime} name={a.name} disposition={attachmentDisposition(kind, a.mime)}
               detail={`${isDirectoryMime(a.mime) ? "Folder" : formatAttachmentSize(a.size)} · ${attachmentNote(kind, a.mime)}`}
-              onRemove={() => remove(a.path)} siblings={attachments} preview={index < visible} />
+              onRemove={() => remove(a.path)} siblings={attachments} preview={gone || index < visible} />
           </li>
         ))}
         <MoreSquare more={disclosure} hidden={hidden} expanded={expanded} onToggle={() => setExpanded(!expanded)} />

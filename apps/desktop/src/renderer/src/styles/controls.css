@@ -308,10 +308,10 @@
    the painter, because a box-shadow would trace the square border box `border-radius: 0` leaves. */
 :root[data-squircle] .subagents-compose { --sq-fill: var(--fill-1); }
 :root[data-squircle] .subagents-compose:focus-within { box-shadow: none; --sq-ring: var(--line-strong); --sq-ring-w: var(--hairline-w); }
-/* The palette keeps its overlay lift — it floats over the whole window, where a code block sits in
-   a message. `overflow: hidden` clips a square, which costs nothing: its own head and list carry
-   the surface, so there is nothing at the corners for the square clip to reveal. */
-:root[data-squircle] .palette { --sq-fill: var(--fill-1); }
+/* The palette is a plain opaque surface on `--canvas`, as sheets.css paints it. The painter lays
+   `--sq-fill` and nothing under it, so a `--fill-1` tint would let the transcript and wallpaper
+   read through its rows. */
+:root[data-squircle] .palette { --sq-fill: var(--canvas); }
 /* Same treatment, one rung up the surface ladder: the review sits ON the diff pane rather than
    inside a message, so it takes the raised fill. */
 :root[data-squircle] .diff-review { --sq-fill: var(--fill-1); box-shadow: none; }
