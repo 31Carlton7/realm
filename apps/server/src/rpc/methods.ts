@@ -1267,6 +1267,7 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.ask", (p) => d.codeReview.ask(p));
   reg("delegation.running", (p) => ({ running: d.delegation.liveRuns(p.sessionId), groups: d.sessions.deferredGroups(p.sessionId) }));
   reg("delegation.retry", (p) => { d.sessions.retryDeferredReports(p.sessionId, p.groupId); return { ok: true as const }; });
+  reg("delegation.report", (p) => ({ report: d.sessions.deferredReport(p.sessionId, p.groupId, p.childId) }));
   // The tables' side of the same subject: every child a session ever started, settled ones included.
   reg("delegation.children", (p) => ({ ...d.children.list(p.sessionId, { limit: p.limit, before: p.before }), dismissed: d.teammates?.dismissed(p.sessionId) ?? [] }));
   reg("delegation.child", (p) => ({ child: d.children.one(p.sessionId, p.childId) }));

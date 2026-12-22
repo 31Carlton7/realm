@@ -204,6 +204,13 @@ describe("agent_run — the delegated session", () => {
     expect(fake.seen[0]!.systemContext).toContain(goal);
   });
 
+  it.each(["claude", "codex", "acp:gemini"] as const)("asks a %s child to open its report with the result in one sentence, after any verdict", async (agentKind) => {
+    const { fake, spaceId, parentId } = await boot({ parentKind: "claude" });
+    await app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "Check the parser", constraints: { agentKind } });
+    expect(fake.seen[0]!.systemContext).toContain("Open that final message with one plain sentence stating the result, on its own line.");
+    expect(fake.seen[0]!.systemContext).toContain("it goes first and the sentence right after it");
+  });
+
   it("hands a compacted child its goal again, word for word, and nothing more on a resume", async () => {
     const { home, fake, spaceId, parentId } = await boot({ parentKind: "claude" });
     const goal = "BRIEF-9c1: rename the flag in Base.xcconfig\n  and keep   its spacing exactly\n";

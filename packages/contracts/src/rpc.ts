@@ -34,7 +34,7 @@ import {
   GhStatusSchema, PrDetailSchema, PrLiveSchema, PrFilesSchema, PrPageSchema, PrPlaceSchema, PrRefSchema, PrReviewSchema, PrSectionSchema, PrSummarySchema,
   PR_PATCHES_PER_CALL, ReviewInstructionsSchema, ReviewerPickSchema, SubmitReviewSchema, SubmittedReviewSchema,
 } from "./code-review";
-import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, SubagentIdSchema } from "./delegation";
+import { AddTeammateSchema, ChildrenCursorSchema, DelegableModelSchema, DelegatedChildSchema, DelegatedRunSchema, DelegationGroupSchema, DelegationOutcomeSchema, DelegationReportSchema, SubagentIdSchema } from "./delegation";
 import { SEARCH_GROUP_LIMIT, SEARCH_GROUP_LIMIT_MAX, SEARCH_QUERY_MAX, SearchResultsSchema, SessionSearchHitSchema } from "./search";
 import { ImportNewSpaceSchema, ImportRefileCandidateSchema, ImportRefileResultSchema, ImportResultSchema, ImportScanSchema, SessionImportProgressSchema, SessionImportStatusSchema } from "./import";
 import { GuideProgressSchema, GuideStorageSchema } from "./documents";
@@ -2095,6 +2095,8 @@ export const Methods = {
   "delegation.running": { params: z.object({ sessionId: IdSchema }), result: z.object({ running: z.array(DelegatedRunSchema), groups: z.array(DelegationGroupSchema).optional() }) },
   /** Requeue a report turn whose last delivery could not be confirmed. */
   "delegation.retry": { params: z.object({ sessionId: IdSchema, groupId: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** One member's full report; a group carries only its clipped `summary`. Null when the group is not this session's. */
+  "delegation.report": { params: z.object({ sessionId: IdSchema, groupId: IdSchema, childId: IdSchema }), result: z.object({ report: DelegationReportSchema.nullable() }) },
   /** The sessions this one delegated to — its sub-agents, settled ones included, newest first. A read
    *  of tables, not of the engine: it answers for runs the registry has already let go, and after a
    *  relaunch. A page of `limit` (CHILDREN_PAGE when absent; `null` is every one) started before

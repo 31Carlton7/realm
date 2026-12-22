@@ -1,5 +1,6 @@
-import { newId, type DelegationGroup, type DelegationOutcome } from "@realm/contracts";
+import { newId, type DelegationGroup, type DelegationOutcome, type DelegationReport } from "@realm/contracts";
 import type { Db } from "../db/database";
+import { reportFiles, reportPr, reportTakeaway, reportText } from "./report-fields";
 import { RpcError } from "../store/rows";
 import type { SendMessage } from "../sessions/service";
 
@@ -7,7 +8,10 @@ type GroupRow = {
   id: string; lead_id: string; started_at: number; completed_at: number | null;
   status: DelegationGroup["status"] | "preparing"; full_report: number;
 };
-type MemberRow = { child_id: string; title: string; outcome: DelegationOutcome | null; settled_at: number | null; summary: string | null; report: string | null };
+type MemberRow = {
+  child_id: string; title: string; outcome: DelegationOutcome | null; settled_at: number | null; summary: string | null; report: string | null;
+  child_started_at: number | null; child_cwd: string | null;
+};
 type FollowUpRow = {
   id: string; group_id: string; message_json: string; created_at: number; send_now: number; status: "pending" | "retry";
   group_status: GroupRow["status"];
@@ -20,16 +24,39 @@ type NewMember = { childId: string; title: string; startedAt: number };
 export class DeferredDelegation {
   constructor(private readonly db: Db) {}
 
-  private members(groupId: string): MemberRow[] {
-    return this.db.prepare("SELECT * FROM delegation_group_members WHERE group_id = ? ORDER BY rowid").all(groupId) as MemberRow[];
+  private members(groupId: string, childId?: string): MemberRow[] {
+    return this.db.prepare(`
+      SELECT m.*, s.created_at AS child_started_at, e.path AS child_cwd
+      FROM delegation_group_members m
+      LEFT JOIN sessions s ON s.id = m.child_id LEFT JOIN environments e ON e.id = s.environment_id
+      WHERE m.group_id = ? ${childId ? "AND m.child_id = ?" : ""} ORDER BY m.rowid
+    `).all(groupId, ...(childId ? [childId] : [])) as MemberRow[];
+  }
+
+  private fields(member: MemberRow): DelegationReport {
+    const text = (member.report && reportText(member.report)) ?? member.summary;
+    if (!text) return { text: null, takeaway: null, files: [] };
+    const pr = reportPr(text);
+    return { text, takeaway: reportTakeaway(text), files: reportFiles(text, member.child_cwd), ...(pr ? { pr } : {}) };
   }
 
   private view(row: GroupRow): DelegationGroup {
     return {
       id: row.id, status: row.status === "preparing" ? "delivering" : row.status, startedAt: row.started_at, completedAt: row.completed_at,
       elapsedMs: Math.max(0, (row.completed_at ?? Date.now()) - row.started_at),
-      members: this.members(row.id).map(({ child_id, title, outcome, summary }) => ({ sessionId: child_id, title, outcome, summary })),
+      members: this.members(row.id).map((member) => {
+        const { takeaway, files, pr } = this.fields(member);
+        const elapsedMs = member.settled_at !== null && member.child_started_at !== null
+          ? Math.max(0, member.settled_at - member.child_started_at) : null;
+        return { sessionId: member.child_id, title: member.title, outcome: member.outcome, summary: member.summary, takeaway, files, ...(pr ? { pr } : {}), elapsedMs };
+      }),
     };
+  }
+
+  report(leadId: string, groupId: string, childId: string): DelegationReport | null {
+    if (!this.db.prepare("SELECT 1 FROM delegation_groups WHERE id = ? AND lead_id = ?").get(groupId, leadId)) return null;
+    const [member] = this.members(groupId, childId);
+    return member ? this.fields(member) : null;
   }
 
   groups(leadId: string): DelegationGroup[] {

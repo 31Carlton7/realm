@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Methods, RpcRequestSchema, parseWireMessage } from "./rpc";
-import { TEAMMATE_BRIEF_MAX } from "./delegation";
+import { DelegationGroupSchema, TEAMMATE_BRIEF_MAX } from "./delegation";
 
 describe("rpc envelope", () => {
   it("rejects garbage", () => {
@@ -47,6 +47,25 @@ describe("delegation.addTeammate params", () => {
     expect(schema.safeParse({ sessionId, brief: "x".repeat(TEAMMATE_BRIEF_MAX) }).success).toBe(true);
     expect(schema.safeParse({ sessionId, brief: "x".repeat(TEAMMATE_BRIEF_MAX + 1) }).success).toBe(false);
     expect(schema.safeParse({ sessionId, agentKind: "notanagent" }).success).toBe(false);
+  });
+});
+
+describe("delegation groups and reports", () => {
+  const id = "01J0000000000000000000000A";
+  const member = { sessionId: id, title: "Check", outcome: "done", summary: "Done." };
+  const group = { id, status: "delivered", startedAt: 1, completedAt: 2, elapsedMs: 1, members: [member] };
+  it("reads a group stored before the card's fields as it was", () => {
+    expect(DelegationGroupSchema.parse(group).members[0]).toEqual(member);
+  });
+  it("carries a takeaway, files, a pull request and a time when the server has them", () => {
+    const fields = { takeaway: "It works.", files: ["/a/b.md"], pr: { owner: "acme", repo: "widgets", number: 42 }, elapsedMs: 5 };
+    expect(DelegationGroupSchema.parse({ ...group, members: [{ ...member, ...fields }] }).members[0]).toEqual({ ...member, ...fields });
+    expect(() => DelegationGroupSchema.parse({ ...group, members: [{ ...member, pr: { owner: "acme", repo: "widgets", number: 0 } }] })).toThrow();
+  });
+  it("fetches one member's full report, or null", () => {
+    expect(Methods["delegation.report"].params.parse({ sessionId: id, groupId: id, childId: id })).toEqual({ sessionId: id, groupId: id, childId: id });
+    expect(Methods["delegation.report"].result.parse({ report: null })).toEqual({ report: null });
+    expect(Methods["delegation.report"].result.parse({ report: { text: "All.", takeaway: "All.", files: [] } }).report).toEqual({ text: "All.", takeaway: "All.", files: [] });
   });
 });
 

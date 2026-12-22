@@ -13,9 +13,12 @@ it("adds deferred delegation to a v71 database and preserves its rows when reapp
   old.exec(`
     CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
     INSERT INTO schema_version VALUES (71, 100);
-    CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL, dispatched_by_session_id TEXT);
+    CREATE TABLE environments (id TEXT PRIMARY KEY, path TEXT NOT NULL);
+    INSERT INTO environments VALUES ('env', '/work/tree');
+    CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL, dispatched_by_session_id TEXT,
+      environment_id TEXT REFERENCES environments(id), created_at INTEGER NOT NULL);
     CREATE TABLE checkpoints (id TEXT PRIMARY KEY);
-    INSERT INTO sessions VALUES ('lead', 'Lead', 'idle', NULL), ('child', 'Child', 'running', 'lead');
+    INSERT INTO sessions VALUES ('lead', 'Lead', 'idle', NULL, 'env', 50), ('child', 'Child', 'running', 'lead', 'env', 120);
   `);
   old.close();
 
@@ -32,7 +35,7 @@ it("adds deferred delegation to a v71 database and preserves its rows when reapp
   const restored = new DeferredDelegation(reopened);
   expect(reopened.prepare("SELECT title, status FROM sessions WHERE id = 'child'").get()).toEqual({ title: "Child", status: "running" });
   expect(restored.register("lead", [child], false)).toBe(groupId);
-  expect(restored.get("lead", groupId)?.members).toEqual([{ sessionId: "child", title: "Child", outcome: "done", summary: "Finished" }]);
+  expect(restored.get("lead", groupId)?.members).toEqual([{ sessionId: "child", title: "Child", outcome: "done", summary: "Finished", takeaway: "Finished", files: [], elapsedMs: 80 }]);
   expect(restored.queued("lead")).toMatchObject([{ id: "send", message: { text: "Follow up" } }]);
   reopened.exec("DELETE FROM sessions WHERE id = 'lead'");
   expect(restored.get("lead", groupId)).toBeNull();

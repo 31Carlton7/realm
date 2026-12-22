@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AsyncQueue, ClaudeAdapter, FakeAdapter, type FakeScript } from "@realm/adapters";
-import { newId, type DelegationGroup, type QueuedPrompt, type SessionEvent } from "@realm/contracts";
+import { fenceAgentOutput, newId, type DelegationGroup, type DelegationReport, type QueuedPrompt, type SessionEvent } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { afterEach, expect, it, vi } from "vitest";
 import { createApp, type App } from "../app";
 import { CheckpointService } from "../checkpoints/service";
+import { clip } from "../mcp/tool-result";
 import { GoalsStore } from "../store/goals";
 import { TabContextReader, type GatheredTabs } from "../sessions/tab-context";
 import { waitFor } from "../test-utils";
@@ -115,8 +116,8 @@ it("registers a fixed batch through the gateway and delivers attributed results 
   expect(completions(server, lead)).toEqual([expect.objectContaining({
     id: groupId, elapsedMs: expect.any(Number),
     members: [
-      { sessionId: alpha, title: "Alpha brief", outcome: "done", summary: "Alpha result" },
-      { sessionId: beta, title: "Beta brief", outcome: "stopped", summary: "Beta partial" },
+      { sessionId: alpha, title: "Alpha brief", outcome: "done", summary: "Alpha result", takeaway: "Alpha result", files: [], elapsedMs: expect.any(Number) },
+      { sessionId: beta, title: "Beta brief", outcome: "stopped", summary: "Beta partial", takeaway: "Beta partial", files: [], elapsedMs: expect.any(Number) },
     ],
   })]);
   const synthetic = prompts(server, lead).at(-1)!;
@@ -251,6 +252,46 @@ it("wakes a ready report after Stop while leaving the ordinary queue parked", as
   await server.rpc.call("sessions.interrupt", { id: lead });
   await waitFor(() => prompts(server, lead).at(-1)?.delegation?.kind === "reports");
   expect((await queued(server, lead)).map((p) => p.text)).toEqual(["An ordinary queued draft"]);
+});
+
+it("gives each member a takeaway, its named files, its pull request and its time, and its full report on request", async () => {
+  const { server, ctx, lead } = await boot();
+  const child = async () => (await server.rpc.call("sessions.create", { spaceId: ctx.spaceId, agentKind: "fake" }) as { session: { id: string; createdAt: number } }).session;
+  const [fresh, old] = [await child(), await child()];
+  const freshText = [
+    "**2 to fix**",
+    "The parser fails two fixtures, both date edge cases.",
+    "",
+    "x".repeat(1_300),
+    "",
+    "Opened https://github.com/acme/widgets/pull/42 for review.",
+    "",
+    "```realm-file",
+    "out/notes.md",
+    "```",
+  ].join("\n");
+  const oldText = "## Summary\n\nI looked at the parser and changed nothing. It already handles dates.";
+  const deferred = new DeferredDelegation(server.db);
+  const groupId = deferred.register(lead, [fresh, old].map((s) => ({ childId: s.id, title: s.id, startedAt: s.createdAt })), false);
+  for (const [s, text] of [[fresh, freshText], [old, oldText]] as const) {
+    deferred.recordReport(groupId, s.id, "done", s.createdAt + 65_000, clip(text, 1_200),
+      `## Agent ${s.id} — finished\n\n${fenceAgentOutput(text, "the DELEGATED AGENT'S REPORT")}\n\nFiles changed: none.`);
+  }
+  const cwd = server.sessions.get(fresh.id).cwd;
+
+  const [group] = await groups(server, lead);
+  expect(group!.members).toEqual([
+    { sessionId: fresh.id, title: fresh.id, outcome: "done", summary: clip(freshText, 1_200), elapsedMs: 65_000,
+      takeaway: "The parser fails two fixtures, both date edge cases.", files: [join(cwd, "out/notes.md")], pr: { owner: "acme", repo: "widgets", number: 42 } },
+    { sessionId: old.id, title: old.id, outcome: "done", summary: oldText, elapsedMs: 65_000,
+      takeaway: "I looked at the parser and changed nothing.", files: [] },
+  ]);
+
+  const report = async (childId: string, sessionId = lead) =>
+    (await server.rpc.call("delegation.report", { sessionId, groupId, childId }) as { report: DelegationReport | null }).report;
+  expect(await report(fresh.id)).toEqual({ text: freshText, takeaway: group!.members[0]!.takeaway, files: group!.members[0]!.files, pr: group!.members[0]!.pr });
+  expect((await report(old.id))?.text).toBe(oldText);
+  expect(await report(fresh.id, old.id)).toBeNull();
 });
 
 it("retries preparation on boot when Realm had not reached the adapter", async () => {

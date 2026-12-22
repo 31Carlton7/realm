@@ -383,6 +383,7 @@ export class AgentRunService {
       "- Work in THIS session's own checkout (your working directory) — that is where your changes belong.",
       "- You run in the same permission mode as the session that started you. When you need permission, ask: your request reaches the user in that session's Agents tab.",
       "- Finish with a concise final message reporting the outcome. The delegating session receives that message and the list of files you changed; if your time runs out, you will be asked for the report and have a short while to write it.",
+      `- ${TAKEAWAY_RULE}`,
     ].join("\n");
   }
 
@@ -1042,9 +1043,12 @@ function filesSection(settled: SettledRun): string {
   return [`Files changed (from ${source}):`, ...files.map((f) => `- ${f}`)].join("\n");
 }
 
+/** How every delegated agent opens its report, whatever its engine: the card shows this sentence. */
+const TAKEAWAY_RULE = "Open that final message with one plain sentence stating the result, on its own line. If you were asked for a verdict line (such as **Passed**, **Done** or **2 to fix**), it goes first and the sentence right after it.";
+
 /** What a child is sent when its budget runs out. */
 function reportNowMessage(graceMs: number): string {
-  return `Your time budget has run out. Stop the work and write your final report now: what you did, what is left, and the files you changed. Do not start anything new. In ${Math.round(graceMs / 1000)} seconds this session will be stopped.`;
+  return `Your time budget has run out. Stop the work and write your final report now: one sentence with the result first, then what you did, what is left, and the files you changed. Do not start anything new. In ${Math.round(graceMs / 1000)} seconds this session will be stopped.`;
 }
 
 function trailFor(settled: SettledRun, childId: string, title: string, on: string): string {
