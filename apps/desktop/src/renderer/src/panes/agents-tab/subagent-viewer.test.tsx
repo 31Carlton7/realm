@@ -149,6 +149,18 @@ describe("a sub-agent's plan in the viewer", () => {
       render(<StoreContext.Provider value={store}><SessionPlanSheet sessionId={id} planId="p1" /></StoreContext.Provider>);
       expect(await screen.findByRole("dialog", { name: "Review the spec" })).toHaveTextContent("The verdict, then the findings.");
     });
+
+  it("opens a finished child's plan read only, and a normal session's with Implement this plan", async () => {
+    // THE MUTANT: no read-only branch. Implement on a Done child sends it a message, resuming it around its lead.
+    const { store } = await mount({ shown: "se3", transcripts: { se3: [plan], se1: [plan] } });
+    const wrap = (id: string) => <StoreContext.Provider value={store}><SessionPlanSheet sessionId={id} planId="p1" /></StoreContext.Provider>;
+    const child = render(wrap("se3"));
+    expect(await screen.findByRole("dialog", { name: "Review the spec" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Implement this plan" })).toBeNull();
+    child.unmount();
+    render(wrap("se1"));
+    expect(await screen.findByRole("button", { name: "Implement this plan" })).toBeInTheDocument();
+  });
 });
 
 describe("a delegated sub-agent's foot (#993)", () => {
