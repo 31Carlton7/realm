@@ -28,7 +28,7 @@ import { AddSubAgent } from "./AddSubAgent";
 import { CHILD_ORIGINS } from "../session-labels";
 import { heroGreeting } from "./greeting";
 import { appendQuote, chipAround, chipSpans, continueList, deleteChipAt, highlightSegments, indentList, isChipKind, removeChip, stepOverChip, toggleList, type DraftEdit, type Segment } from "./draft-format";
-import { AttachmentTile } from "./AttachmentTile";
+import { AttachmentTile, MoreSquare, useOneRow } from "./AttachmentTile";
 import { DraftTabRow } from "./TabCards";
 import { ComposerQueue, type QueueActions } from "./ComposerQueue";
 import { sessionModelLabel } from "@realm/view";
@@ -190,64 +190,79 @@ function SessionRefRow({ refs, onRemove }: { refs: readonly SessionRef[]; onRemo
   );
 }
 
-function AttachmentRow({ kind, attachments, onRemove, lifted }: {
-  kind: AgentKind; attachments: PickedAttachment[]; onRemove: (path: string) => void; lifted: boolean;
+/** Every file a prompter's row has drawn in this window, so only a file new to it arrives. */
+const drawnAttachments = new Set<string>();
+
+function AttachmentRow({ kind, attachments, onRemove }: {
+  kind: AgentKind; attachments: PickedAttachment[]; onRemove: (path: string) => void;
 }) {
   const row = useRef<HTMLUListElement>(null);
   const disclosure = useRef<HTMLLIElement>(null);
   const [expanded, setExpanded] = useState(false);
-  const [shown, setShown] = useState(attachments.length);
-  const hidden = Math.max(0, attachments.length - shown);
+  const { visible, hidden } = useOneRow(row, disclosure, attachments, expanded);
+  /* Squares on their way out, each with the place it stood in: the file is gone from `attachments`. */
+  const [leaving, setLeaving] = useState<readonly { file: PickedAttachment; at: number }[]>([]);
+  const places = useRef(new Map<string, DOMRect>());
+  /* A file arrives the first time a row draws it; coming back to a session with files waiting draws
+     them where they are. */
+  const arriving = useRef(new Set<string>()).current;
+  for (const a of attachments) if (!drawnAttachments.has(a.path)) arriving.add(a.path);
+  useEffect(() => { for (const a of attachments) drawnAttachments.add(a.path); }, [attachments]);
 
+  /* Neighbours slide into the room a square leaves, and away from one that arrives, rather than
+     jumping: each square starts where it stood and travels to its new place on the move rung. Under
+     Reduce motion `--travel` is 0, so they are simply there. */
   useLayoutEffect(() => {
     const list = row.current;
-    const more = disclosure.current;
-    if (!list || !more || typeof ResizeObserver === "undefined") return;
-    const chips = [...list.children].filter((chip) => chip !== more);
-    const measure = () => {
-      const { columnGap, paddingLeft, paddingRight } = getComputedStyle(list);
-      const gap = parseFloat(columnGap);
-      const available = list.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
-      if (available <= 0) return;
-      const widths = chips.map((chip) => chip.getBoundingClientRect().width);
-      if (widths.reduce((sum, width) => sum + width, 0) + gap * (chips.length - 1) <= available) {
-        setShown(chips.length);
-        return;
+    if (!list) return;
+    const style = getComputedStyle(list);
+    const travel = parseFloat(style.getPropertyValue("--travel"));
+    const now = new Map<string, DOMRect>();
+    for (const tile of list.querySelectorAll<HTMLElement>(".composer-attach-item:not([data-overflow]) > .attach-tile")) {
+      const path = tile.dataset.path!;
+      const box = tile.getBoundingClientRect();
+      now.set(path, box);
+      const before = places.current.get(path);
+      // Along its row only: a square the row wrapped onto the next line is simply there.
+      if (travel > 0 && before && before.top === box.top && before.left !== box.left && typeof tile.animate === "function") {
+        tile.animate([{ transform: `translateX(${before.left - box.left}px)` }, { transform: "none" }],
+          { duration: parseFloat(style.getPropertyValue("--dur-move")), easing: style.getPropertyValue("--spring-smooth") });
       }
-      let used = more.getBoundingClientRect().width;
-      const firstHidden = widths.findIndex((width) => {
-        used += width + gap;
-        return used > available;
-      });
-      setShown(firstHidden === -1 ? chips.length : firstHidden);
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(list);
-    observer.observe(more);
-    for (const chip of chips) observer.observe(chip);
-    measure();
-    return () => observer.disconnect();
-  }, [attachments, lifted]);
+    }
+    places.current = now;
+  }, [attachments, visible, leaving]);
+
+  /* A square leaves the way it came, faster, and the row closes over it once it has gone. The file
+     leaves the draft at once, so a Send during the exit cannot carry it: only its square stays
+     behind, in its old place, until the exit has played. */
+  const remove = (path: string) => {
+    const tile = row.current?.querySelector<HTMLElement>(`.attach-tile[data-path="${CSS.escape(path)}"]`);
+    const at = attachments.findIndex((a) => a.path === path);
+    onRemove(path);
+    if (!tile || at === -1 || typeof tile.getAnimations !== "function") return;
+    setLeaving((was) => [...was, { file: attachments[at]!, at }]);
+    const gone = () => setLeaving((was) => was.filter((l) => l.file.path !== path));
+    requestAnimationFrame(() => {
+      void Promise.all(tile.getAnimations().map((a) => a.finished)).catch(() => {}).finally(gone);
+    });
+  };
+
+  const drawn: { file: PickedAttachment; index: number; gone: boolean }[] = attachments.map((file, index) => ({ file, index, gone: false }));
+  for (const l of leaving) {
+    if (!attachments.some((a) => a.path === l.file.path)) drawn.splice(Math.min(l.at, drawn.length), 0, { file: l.file, index: l.at, gone: true });
+  }
 
   return (
     <>
-      <ul ref={row} className="composer-attachments" data-chips={lifted || undefined} data-expanded={expanded || undefined} aria-label="Attachments">
-        {attachments.map((a, index) => (
-          <li key={a.path} className="composer-attach-item" data-overflow={lifted && !expanded && index >= shown || undefined}>
+      <ul ref={row} className="composer-attachments composer-files" data-expanded={expanded || undefined} aria-label="Attachments">
+        {drawn.map(({ file: a, index, gone }) => (
+          <li key={a.path} className="composer-attach-item" data-overflow={(!gone && index >= visible) || undefined} data-enter={arriving.has(a.path) || undefined} data-leaving={gone || undefined} inert={gone}>
             <AttachmentTile path={a.path} mime={a.mime} name={a.name} disposition={attachmentDisposition(kind, a.mime)}
               detail={`${isDirectoryMime(a.mime) ? "Folder" : formatAttachmentSize(a.size)} · ${attachmentNote(kind, a.mime)}`}
-              onRemove={() => onRemove(a.path)} siblings={attachments} layout={lifted ? "chip" : "card"} size={isDirectoryMime(a.mime) ? undefined : a.size} />
+              onRemove={() => remove(a.path)} siblings={attachments} preview={gone || index < visible} />
           </li>
         ))}
-        {lifted && (
-          <li ref={disclosure} className="attachment-disclosure" data-overflow={hidden === 0 || undefined}>
-            <button type="button" className="attachment-chip attachment-chip-more" aria-expanded={expanded}
-              aria-label={expanded ? "Show fewer attachments" : `Show ${hidden} more attachments`}
-              onClick={() => setExpanded(!expanded)}>
-              {expanded ? "Show less" : `+${hidden}`}
-            </button>
-          </li>
-        )}
+        <MoreSquare more={disclosure} hidden={hidden} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
       </ul>
       {attachmentSummary(kind, attachments).map((row) => (
         <p key={row.disposition} className="composer-attach-note" data-disposition={row.disposition}>
@@ -1510,7 +1525,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       <div className="composer" data-mode={mode} data-dropping={drop.dropping || itemDrop.dropping || undefined} data-listening={dictate.live ? true : undefined} {...bothDrops}>
         {compact && <LimitRow limits={planLimits} />}
         {compact && queue}
-        {attachments.length > 0 && <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} lifted={lifted} />}
+        {attachments.length > 0 && <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} />}
         <DraftTabRow tabs={tabs} onRemove={onRemoveTab ?? (() => {})} />
         <SessionRefRow refs={sessionRefs} onRemove={onRemoveSessionRef ?? (() => {})} />
         {/* A mention whose skill vanished after typing (W4): warning tone, same row language as the

@@ -127,6 +127,9 @@ const PATH_TOKEN = /(?:~|\.{1,2})?(?:\/[^\s"'`()[\]<>|]+)+\/?/g;
  *  was named once in the surrounding prose. */
 const NAME_TOKEN = /[\w][\w .@+-]*\.[A-Za-z0-9]{1,5}/g;
 
+/** A path ending in an extension names a file; one without names a folder. */
+const HAS_EXTENSION = /\.[A-Za-z0-9]{1,5}$/;
+
 /** Trailing sentence punctuation, stripped after the match: prose ends "…in `~/Desktop/mockups/`."
  *  and the full stop is not part of the directory. A trailing `/` IS kept — it is what says the
  *  token is a directory. */
@@ -148,9 +151,19 @@ export function directoriesNamedIn(text: string): string[] {
     if (token.endsWith("/")) { if (token.length > 1) out.add(token.replace(/\/+$/, "")); continue; }
     // A path without an extension is taken as the folder itself (`cd ~/decks`), not as a file in its
     // parent: a picture always has an extension, and the sweep only walks what is really a directory.
-    if (!/\.[A-Za-z0-9]{1,5}$/.test(token)) { out.add(token); continue; }
+    if (!HAS_EXTENSION.test(token)) { out.add(token); continue; }
     const cut = token.lastIndexOf("/");
     if (cut > 0) out.add(token.slice(0, cut));
+  }
+  return [...out];
+}
+
+/** Every file path a piece of text names (a path token ending in an extension), as written. */
+export function filesNamedIn(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(PATH_TOKEN)) {
+    const token = trimEdge(m[0].replace(/\\+$/, ""));
+    if (HAS_EXTENSION.test(token) && token.lastIndexOf("/") > 0) out.add(token);
   }
   return [...out];
 }

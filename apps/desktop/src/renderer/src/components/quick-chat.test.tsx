@@ -476,6 +476,21 @@ describe("the quick chat", () => {
     expect(win.querySelector(".session-drop")).not.toBeInTheDocument();
   });
 
+  it("draws a dropped file as the prompter's square, which its remove reaches from the keyboard", async () => {
+    // THE MUTANT: the quick chat's compact prompter on another shape than the session prompter's.
+    const { store } = await mount();
+    const win = await openChat();
+    const sid = store.getState().quickChat!.sessionId;
+    fireEvent.drop(win.querySelector(".composer")!, fileDrag([dropped("/Users/me/notes.ts")]));
+    await waitFor(() => expect(store.getState().pendingAttachments[sid]).toHaveLength(1));
+    const square = await waitFor(() => win.querySelector<HTMLElement>(".composer-files .attach-tile")!);
+    expect(square.dataset.path).toBe("/Users/me/notes.ts");
+    expect(square.querySelector(".attach-name")?.textContent).toBe("notes.ts");
+    const remove = within(square).getByRole("button", { name: "Remove notes.ts" });
+    remove.focus();
+    expect(document.activeElement).toBe(remove);
+  });
+
   it("leaves Realm's own drags alone — a session dragged over it is not a file", async () => {
     const { store } = await mount();
     const win = await openChat();

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import type { AgentKind, MidTurnMode, PlanLimits, QueuedPrompt, Session } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -39,6 +39,20 @@ async function mount(queued: QueuedPrompt[], agentKind: AgentKind = "fake", midT
   await act(async () => { await new Promise((res) => setTimeout(res, 1)); });
   return { api, store };
 }
+
+/* jsdom lays nothing out, so a queued message's row of squares is given room for three 64px squares
+   and its "+N": 300px. */
+function layOutQueueRow() {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains("queue-files") ? 300 : 0;
+  });
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const width = this.parentElement?.classList.contains("queue-files") ? 64 : 0;
+    return { width, height: width, left: 0, top: 0, right: width, bottom: width, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+  });
+}
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 /* A row that just left stays a moment to fold away, inert; it is not one of the queue's rows. */
 const rows = () => Array.from(document.querySelectorAll(".composer-queue-item:not([data-leaving])"));
@@ -88,16 +102,35 @@ describe("the prompter's queue", () => {
     expect(title).not.toContain("stops the running turn");
   });
 
-  it("shows a queued message's files inside its row as the prompter's chips, each with its name, rather than a count", async () => {
-    // THE MUTANT: the name dropped from the chip — a row of identical file glyphs says how many, not which.
-    await mount([prompt("q1", "look", { attachments: [{ path: "/tmp/a.png", mime: "image/png" }, { path: "/tmp/notes.pdf", mime: "application/pdf" }] })]);
+  it("shows a queued message's files inside its row as the prompter's squares, rather than a count", async () => {
+    // THE MUTANT: the queue back on another shape than the prompter's square.
+    await mount([prompt("q1", "look", { attachments: [{ path: "/tmp/a.png", mime: "image/png" }, { path: "/tmp/notes.pdf", mime: "application/pdf" }, { path: "/tmp/main.ts", mime: "text/plain" }] })]);
     const files = Array.from(rows()[0]!.querySelectorAll(".queue-main > .queue-files > .queue-file"));
-    expect(files.map((f) => f.querySelector(".attachment-chip-name")?.textContent)).toEqual(["a.png", "notes.pdf"]);
-    expect(files.every((f) => f.querySelector(".attachment-chip"))).toBe(true);
+    expect(files.map((f) => f.querySelector(".attach-tile")?.getAttribute("data-path"))).toEqual(["/tmp/a.png", "/tmp/notes.pdf", "/tmp/main.ts"]);
+    // A file with no picture says which it is: its mark and its name, in the square.
+    expect(files[2]!.querySelector(".attach-name")?.textContent).toBe("main.ts");
     // Between the words and the actions line, so the files read as part of the message.
     const main = rows()[0]!.querySelector(".queue-main")!;
     expect(Array.from(main.children).map((c) => c.className)).toEqual(["queue-text", "queue-files", "queue-foot"]);
     expect(screen.getByRole("button", { name: "Open a.png" })).toBeTruthy();
+    // They go as they are: nothing in the row removes one.
+    expect(rows()[0]!.querySelector(".attach-remove")).toBeNull();
+  });
+
+  it("ends a queued message's row of squares in \"+N\", which opens the rest in place", async () => {
+    // THE MUTANT: the queue's row drawing every square at once, however many there are.
+    const attachments = Array.from({ length: 6 }, (_, i) => ({ path: `/tmp/f${i}.ts`, mime: "text/plain" }));
+    layOutQueueRow();
+    await mount([prompt("q1", "look", { attachments })]);
+    const row = rows()[0]!.querySelector(".queue-files")!;
+    const behind = () => row.querySelectorAll(".queue-file[data-overflow]").length;
+    expect(behind()).toBe(3);
+    const more = screen.getByRole("button", { name: "Show 3 more attachments" });
+    expect(more.textContent).toBe("+3");
+    fireEvent.click(more);
+    expect(behind()).toBe(0);
+    expect(row.hasAttribute("data-expanded")).toBe(true);
+    expect(screen.getByRole("button", { name: "Show fewer attachments" }).textContent).toBe("Show less");
   });
 
   it("says so rather than showing an empty row for an attachment-only message", async () => {

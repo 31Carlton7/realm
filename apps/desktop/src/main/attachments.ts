@@ -118,9 +118,9 @@ export async function quickLookThumbnail(home: string, path: string, sizePx: num
  *  `object-position: top`). The cut has to keep the part the cell shows. */
 export type ThumbnailCrop = "centre" | "top";
 
-/** A mark beside a name. */
-const THUMB_PX = 96;
-/** A turn's shelf: a 72px square on a 2× display. The 96px mark smears there. */
+/** A prompter square is 64pt, so 128 pixels on a 2× display. */
+const THUMB_PX = 128;
+/** A turn's shelf: a 72px square on a 2× display. */
 const SHELF_PX = 144;
 /** The Library's card: a picture that fills a ~200px-wide preview on a 2× display. */
 const CARD_PX = 400;
