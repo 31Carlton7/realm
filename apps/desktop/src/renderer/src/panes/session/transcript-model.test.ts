@@ -604,8 +604,8 @@ describe("an ACP agent's permission request", () => {
     // THE MUTANTS: the kind left off (the card cannot tell a command), or taken from a call with
     // another input.
     let t = emptyTranscript();
-    t = reduceTranscript(t, sessionEvent("tool_call", { toolUseId: "a", name: CMD, input: { cwd: "/other" }, parentToolUseId: null, kind: "read" }));
     t = reduceTranscript(t, sessionEvent("tool_call", { toolUseId: "b", name: CMD, input: {}, parentToolUseId: null, kind: "execute" }));
+    t = reduceTranscript(t, sessionEvent("tool_call", { toolUseId: "a", name: CMD, input: { cwd: "/other" }, parentToolUseId: null, kind: "read" }));
     t = reduceTranscript(t, sessionEvent("permission_request", { requestId: "7", toolName: CMD, input: {}, title: CMD, suggestions: [] }));
     expect(t.pendingPermissions).toEqual([{ requestId: "7", toolName: CMD, input: {}, title: CMD, toolKind: "execute" }]);
   });

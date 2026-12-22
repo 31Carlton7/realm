@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PermissionCard } from "./PermissionCard";
+import { PermissionCard, askedCommand } from "./PermissionCard";
 import { toolSummary } from "./tool-summary";
 import type { PendingPermission } from "./transcript-model";
 
@@ -343,6 +343,7 @@ describe("Claude's and Codex's command cards", () => {
       { requestId: "c", toolName: "Bash", input: { command: "ls" }, title: "Run ls?" },
       { requestId: "x", toolName: "exec_command", input: { command: "ls", cwd: "/w" }, title: "Run this command?" },
     ] satisfies PendingPermission[]) {
+      expect(askedCommand(p)).toBeNull();
       render(<PermissionCard permission={p} onDecide={() => {}} />);
       const root = document.querySelector(".permission-card") as HTMLElement;
       expect(root.querySelector(".permission-head")).toHaveTextContent(p.title);
