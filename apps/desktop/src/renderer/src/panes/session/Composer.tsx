@@ -190,28 +190,43 @@ function SessionRefRow({ refs, onRemove }: { refs: readonly SessionRef[]; onRemo
   );
 }
 
-function AttachmentRow({ kind, attachments, onRemove, lifted }: {
-  kind: AgentKind; attachments: PickedAttachment[]; onRemove: (path: string) => void; lifted: boolean;
+/** Every file a prompter's row has drawn in this window, so only a file new to it arrives. */
+const drawnAttachments = new Set<string>();
+
+function AttachmentRow({ kind, attachments, onRemove }: {
+  kind: AgentKind; attachments: PickedAttachment[]; onRemove: (path: string) => void;
 }) {
   const row = useRef<HTMLUListElement>(null);
   const disclosure = useRef<HTMLLIElement>(null);
   const [expanded, setExpanded] = useState(false);
-  const [shown, setShown] = useState(attachments.length);
-  const hidden = Math.max(0, attachments.length - shown);
+  /* How many squares the one row holds before "+N". Null until the row is measured, and while it is,
+     no square asks for its picture: the first layout pass decides which squares are behind "+N",
+     and one of those must not send main after a thumbnail nobody can see. */
+  const [shown, setShown] = useState<number | null>(null);
+  const measured = shown ?? (typeof ResizeObserver === "undefined" ? attachments.length : 0);
+  const visible = expanded ? attachments.length : measured;
+  const hidden = Math.max(0, attachments.length - measured);
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const places = useRef(new Map<string, DOMRect>());
+  /* A file arrives the first time a row draws it; coming back to a session with files waiting draws
+     them where they are. */
+  const arriving = useRef(new Set<string>()).current;
+  for (const a of attachments) if (!drawnAttachments.has(a.path)) arriving.add(a.path);
+  useEffect(() => { for (const a of attachments) drawnAttachments.add(a.path); }, [attachments]);
 
   useLayoutEffect(() => {
     const list = row.current;
     const more = disclosure.current;
     if (!list || !more || typeof ResizeObserver === "undefined") return;
-    const chips = [...list.children].filter((chip) => chip !== more);
+    const items = [...list.children].filter((item) => item !== more);
     const measure = () => {
       const { columnGap, paddingLeft, paddingRight } = getComputedStyle(list);
-      const gap = parseFloat(columnGap);
-      const available = list.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      const gap = parseFloat(columnGap) || 0;
+      const available = list.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
       if (available <= 0) return;
-      const widths = chips.map((chip) => chip.getBoundingClientRect().width);
-      if (widths.reduce((sum, width) => sum + width, 0) + gap * (chips.length - 1) <= available) {
-        setShown(chips.length);
+      const widths = items.map((item) => item.getBoundingClientRect().width);
+      if (widths.reduce((sum, width) => sum + width, 0) + gap * (items.length - 1) <= available) {
+        setShown(items.length);
         return;
       }
       let used = more.getBoundingClientRect().width;
@@ -219,35 +234,71 @@ function AttachmentRow({ kind, attachments, onRemove, lifted }: {
         used += width + gap;
         return used > available;
       });
-      setShown(firstHidden === -1 ? chips.length : firstHidden);
+      setShown(firstHidden === -1 ? items.length : firstHidden);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(list);
     observer.observe(more);
-    for (const chip of chips) observer.observe(chip);
+    for (const item of items) observer.observe(item);
     measure();
     return () => observer.disconnect();
-  }, [attachments, lifted]);
+  }, [attachments]);
+
+  /* Neighbours slide into the room a square leaves, and away from one that arrives, rather than
+     jumping: each square starts where it stood and travels to its new place on the move rung. Under
+     Reduce motion `--travel` is 0, so they are simply there. */
+  useLayoutEffect(() => {
+    const list = row.current;
+    if (!list) return;
+    const style = getComputedStyle(list);
+    const travel = parseFloat(style.getPropertyValue("--travel"));
+    const now = new Map<string, DOMRect>();
+    for (const tile of list.querySelectorAll<HTMLElement>(".composer-attach-item:not([data-overflow]) > .attach-tile")) {
+      const path = tile.dataset.path!;
+      const box = tile.getBoundingClientRect();
+      now.set(path, box);
+      const before = places.current.get(path);
+      // Along its row only: a square the row wrapped onto the next line is simply there.
+      if (travel > 0 && before && before.top === box.top && before.left !== box.left && typeof tile.animate === "function") {
+        tile.animate([{ transform: `translateX(${before.left - box.left}px)` }, { transform: "none" }],
+          { duration: parseFloat(style.getPropertyValue("--dur-move")), easing: style.getPropertyValue("--spring-smooth") });
+      }
+    }
+    places.current = now;
+  }, [attachments, visible]);
+
+  /* A square leaves the way it came, faster, and the row closes over it once it has gone. */
+  const remove = (path: string) => {
+    const tile = row.current?.querySelector<HTMLElement>(`.attach-tile[data-path="${CSS.escape(path)}"]`);
+    if (!tile || typeof tile.getAnimations !== "function") { onRemove(path); return; }
+    setLeaving((was) => new Set(was).add(path));
+    requestAnimationFrame(() => {
+      const exits = tile.getAnimations();
+      if (exits.length === 0) { onRemove(path); return; }
+      void Promise.all(exits.map((a) => a.finished)).catch(() => {}).finally(() => {
+        onRemove(path);
+        setLeaving((was) => { const next = new Set(was); next.delete(path); return next; });
+      });
+    });
+  };
 
   return (
     <>
-      <ul ref={row} className="composer-attachments" data-chips={lifted || undefined} data-expanded={expanded || undefined} aria-label="Attachments">
+      <ul ref={row} className="composer-attachments composer-files" data-expanded={expanded || undefined} aria-label="Attachments">
         {attachments.map((a, index) => (
-          <li key={a.path} className="composer-attach-item" data-overflow={lifted && !expanded && index >= shown || undefined}>
+          <li key={a.path} className="composer-attach-item" data-overflow={index >= visible || undefined} data-enter={arriving.has(a.path) || undefined} data-leaving={leaving.has(a.path) || undefined}>
             <AttachmentTile path={a.path} mime={a.mime} name={a.name} disposition={attachmentDisposition(kind, a.mime)}
               detail={`${isDirectoryMime(a.mime) ? "Folder" : formatAttachmentSize(a.size)} · ${attachmentNote(kind, a.mime)}`}
-              onRemove={() => onRemove(a.path)} siblings={attachments} layout={lifted ? "chip" : "card"} size={isDirectoryMime(a.mime) ? undefined : a.size} />
+              onRemove={() => remove(a.path)} siblings={attachments} preview={index < visible} />
           </li>
         ))}
-        {lifted && (
-          <li ref={disclosure} className="attachment-disclosure" data-overflow={hidden === 0 || undefined}>
-            <button type="button" className="attachment-chip attachment-chip-more" aria-expanded={expanded}
-              aria-label={expanded ? "Show fewer attachments" : `Show ${hidden} more attachments`}
-              onClick={() => setExpanded(!expanded)}>
-              {expanded ? "Show less" : `+${hidden}`}
-            </button>
-          </li>
-        )}
+        <li ref={disclosure} className="attachment-disclosure" data-overflow={hidden === 0 || undefined}>
+          <button type="button" className="attachment-more" aria-expanded={expanded}
+            aria-label={expanded ? "Show fewer attachments" : `Show ${hidden} more attachments`}
+            onClick={() => setExpanded(!expanded)}>
+            {expanded ? "Show less" : `+${hidden}`}
+          </button>
+        </li>
       </ul>
       {attachmentSummary(kind, attachments).map((row) => (
         <p key={row.disposition} className="composer-attach-note" data-disposition={row.disposition}>
@@ -1510,7 +1561,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       <div className="composer" data-mode={mode} data-dropping={drop.dropping || itemDrop.dropping || undefined} data-listening={dictate.live ? true : undefined} {...bothDrops}>
         {compact && <LimitRow limits={planLimits} />}
         {compact && queue}
-        {attachments.length > 0 && <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} lifted={lifted} />}
+        {attachments.length > 0 && <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} />}
         <DraftTabRow tabs={tabs} onRemove={onRemoveTab ?? (() => {})} />
         <SessionRefRow refs={sessionRefs} onRemove={onRemoveSessionRef ?? (() => {})} />
         {/* A mention whose skill vanished after typing (W4): warning tone, same row language as the

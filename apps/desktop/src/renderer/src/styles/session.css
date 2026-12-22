@@ -416,15 +416,6 @@
    its right-ragged text, and an attachment-only message had to grow an empty bubble to hold them. */
 .msg-user-files { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end;
   max-width: 85%; margin: 0; padding: 0; list-style: none; }
-/* A sent attachment is the same tile, larger — and now the same corner too, in proportion. It had
-   its own flat `--r-row` radius, which is what made a file visibly change shape on send. */
-.msg-user-files .attach-tile { --attach-tile: 56px; }
-/* The tip hangs leftward here, from the tile's right edge. Centred, as it is over the prompter's
-   tiles, it overhung a row that hugs the transcript's right edge by up to a hundred pixels — unseen
-   at rest, but still overflow of the scroller, which gave every transcript with a screenshot in it
-   a horizontal scrollbar and a white square where the two bars met. */
-.msg-user-files .attach-tip { left: auto; right: 0; transform: translateY(2px); }
-.msg-user-files .attach-tile:hover .attach-tip, .msg-user-files .attach-tile:focus-within .attach-tip { transform: translateY(0); }
 /* Ara refresh §4: assistant prose is plain — 15px/1.6, no card. */
 /* The message and everything the message owns — its media strip, its action bar — in one column, at
    the gap `.transcript-col` used to give them as siblings, so growing the wrapper moved nothing. */

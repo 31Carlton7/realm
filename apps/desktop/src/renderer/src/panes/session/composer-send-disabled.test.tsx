@@ -52,6 +52,18 @@ describe("the send button's disabled state", () => {
     expect(api.sent[0]!.attachments).toMatchObject([{ path: picture.path, mime: picture.mime }]);
   });
 
+  it("sends a square with no picture and no text: a code file alone turns Send on, and a click sends it", async () => {
+    const { api, store } = await mount("claude");
+    const code = { path: "/tmp/server.ts", mime: "text/plain", name: "server.ts", size: 1 };
+    act(() => { store.setState({ pendingAttachments: { se1: [code] } }); });
+    await waitFor(() => expect(document.querySelector(".composer-files .attach-tile")).not.toBeNull());
+    expect(box()).toHaveValue("");
+    await waitFor(() => expect(send()).toBeEnabled());
+    fireEvent.click(send());
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]!.attachments).toMatchObject([{ path: code.path, mime: code.mime }]);
+  });
+
   it("stays off for an attachment the agent would drop, with no text", async () => {
     const { api, store } = await mount("fake");
     act(() => { store.setState({ pendingAttachments: { se1: [picture] } }); });

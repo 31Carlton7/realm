@@ -1,6 +1,6 @@
 import { Icon } from "@realm/ui";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { basenameOf, formatAttachmentSize, isDirectoryMime, isImageMime, isOpenablePath, isPlayablePath, isVideoMime } from "@realm/contracts";
+import { basenameOf, isDirectoryMime, isImageMime, isOpenablePath, isPlayablePath, isVideoMime } from "@realm/contracts";
 import { FileMark } from "../../components/file-icon";
 import { textViewFor } from "../../components/viewer/ViewerText";
 import { useThumbnail } from "../../components/use-thumbnail";
@@ -16,13 +16,13 @@ const extOf = (path: string): string => {
   return dot > 0 ? base.slice(dot + 1).toLowerCase().slice(0, 4) : "";
 };
 
-/** The card's second line: what kind of file, and how big — "TS · 4.2 KB", "Folder". The extension
- *  is the kind because it is what the person would call it; a file with none is just a file. */
-function kindOf(path: string, directory: boolean, size: number | undefined): string {
-  if (directory) return "Folder";
-  const base = basenameOf(path);
-  const ext = base.lastIndexOf(".") > 0 ? base.slice(base.lastIndexOf(".") + 1).toUpperCase() : "";
-  return [ext || "File", size === undefined ? null : formatAttachmentSize(size)].filter(Boolean).join(" · ");
+/** A name cut in its middle, so its end and the extension with it stay in view: a square holds two
+ *  short lines, and "Screenshot 2026-12-21 at…" says nothing a dozen screenshots don't all say. */
+export function middleClip(name: string, max: number): string {
+  if (name.length <= max) return name;
+  const dot = name.lastIndexOf(".");
+  const tail = Math.max(dot > 0 ? name.length - dot : 0, Math.floor((max - 1) / 2));
+  return `${name.slice(0, max - 1 - tail)}…${name.slice(-tail)}`;
 }
 
 /**
@@ -35,9 +35,9 @@ function kindOf(path: string, directory: boolean, size: number | undefined): str
  * shape alone.
  *
  * So the well takes a clip path, for the reason `squircle-path.ts` exists at all. It costs a read of
- * the tile's own box: the size lives in the stylesheet (`--attach-tile`, 44px in the prompter and
- * 56px in a message) and the path needs it in pixels. Read once, on mount — a tile is one of two
- * sizes and never changes between them, so there is nothing here to keep watching.
+ * the tile's own box: the size lives in the stylesheet (`--attach-tile`, one size in the prompter and
+ * in a message) and the path needs it in pixels. Read once, on mount — a tile never changes size, so
+ * there is nothing here to keep watching.
  */
 function useSquircleWell(): { ref: React.RefObject<HTMLSpanElement | null>; clip: string | undefined } {
   const ref = useRef<HTMLSpanElement>(null);
@@ -54,16 +54,18 @@ function useSquircleWell(): { ref: React.RefObject<HTMLSpanElement | null>; clip
   return { ref, clip };
 }
 
+/** The most of a name a square shows: two lines of the micro rung across its width. */
+const SQUARE_NAME_MAX = 18;
+
 /**
- * The pending chip, compact card and sent tile open the same file viewer. A thumbnail that never
- * arrives leaves the file glyph in place, and viewer navigation uses the same attachment row.
+ * The prompter's square and the sent message's square open the same file viewer, and the queue's chip
+ * does too. A thumbnail that never arrives leaves the file's mark and name in place, and viewer
+ * navigation uses the same attachment row.
  */
-export function AttachmentTile({ path, mime, name, detail, disposition, onRemove, siblings, layout = "square", size }: {
+export function AttachmentTile({ path, mime, name, detail, disposition, onRemove, siblings, layout = "square", preview = true }: {
   path: string; mime: string;
-  /** Pending desktop attachments use chips. The compact composer keeps cards for non-media files. */
-  layout?: "square" | "card" | "chip";
-  /** The file's size in bytes, for the card's second line. */
-  size?: number;
+  /** The queue's rows still draw chips; every other place draws the square. */
+  layout?: "square" | "chip";
   /** The picker's own name when there is one; otherwise the path's basename. */
   name?: string;
   /** Second line of the tip: size, and this agent's fate for the file. Absent in the transcript,
@@ -74,26 +76,28 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
   onRemove?: () => void;
   /** The row this tile is one of, for the viewer's ← and →. Absent, the file is shown alone. */
   siblings?: readonly { path: string; mime: string; name?: string }[];
+  /** False while the square is off the row behind "+N": its picture is not asked for until it shows. */
+  preview?: boolean;
 }) {
   const label = name ?? basenameOf(path);
-  // The shared cache, not a private one: this same file is a tile in the composer, a tile in the
-  // message it was sent with, and a tile in the Library, and three copies of the cache would send
-  // main after the same picture three times.
   // A folder is a folder before it is anything else. Asked of the MIME rather than the path because
   // only main can tell (it stats; the renderer would be guessing from a name), and because a folder
   // named `photos.png` must not be drawn as the picture it is not.
   const directory = isDirectoryMime(mime);
-  // Nothing to preview, and nothing to badge: a folder's extension is either absent or a lie, and
-  // asking main for a thumbnail of a directory is a round trip whose only answer is null.
-  /* A card is drawn only for a file that is not a picture, and asks main for none: a page of a PDF
-     or of source at 32px says less than its mark, and each of those is a QuickLook child process. */
   const picture = isImageMime(mime) || isVideoMime(mime);
-  const card = layout === "card" && !picture;
   const chip = layout === "chip";
-  /* Nor does a square for a text file: QuickLook's render of a page of source at this size is a dark
-     smudge, where the file's own mark says what it is. */
+  /* No picture of a folder, of a text file, or of anything behind a chip: QuickLook's render of a page
+     of source at this size is a dark smudge, where the file's own mark says what it is, and each of
+     those renders is a child process. */
   const source = directory ? null : textViewFor(path);
-  const thumb = useThumbnail(directory || card || (chip && !picture) || source !== null ? null : path);
+  // The shared cache, not a private one: this same file is a tile in the composer, a tile in the
+  // message it was sent with, and a tile in the Library, and three copies of the cache would send
+  // main after the same picture three times.
+  const thumb = useThumbnail(directory || (chip && !picture) || source !== null ? null : path, "tile", preview);
+  /* A picture already in the cache is drawn on the first frame; one that arrives later fades in over
+     the mark that held its place. */
+  const arrived = useRef(thumb);
+  const fresh = thumb !== null && thumb !== arrived.current;
   const ext = directory ? "" : extOf(path);
   const opener = useRef<HTMLButtonElement>(null);
   const openViewer = useOpenViewer();
@@ -110,6 +114,7 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
   // tile that shows what it is without offering to launch it is the honest trade.
   const canOpen = isOpenablePath(path);
   const well = useSquircleWell();
+  const title = detail ? `${label} — ${detail}` : label;
 
   /* The viewer when the app has one — it says what Realm can do with any file, a moved one included
      ("no longer on disk", rather than an empty frame) — and the OS only for a bare render of the tile,
@@ -123,51 +128,18 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
     openViewer({ files: row.map((a) => ({ path: a.path, mime: a.mime, name: a.name })), index: row.findIndex((a) => a.path === path), opener: opener.current });
   };
 
-  const face = chip ? (
-    <>
-      {thumb
-        ? <span className="attachment-chip-thumb"><img src={thumb} alt="" draggable={false} /></span>
-        : <span className="attachment-chip-glyph" data-kind={source ? "code" : mime === "application/pdf" ? "pdf" : undefined}>
-          {source ? <ChangedFilesGlyph size={16} />
-            : <Icon name={directory ? "folder" : picture ? "image" : mime === "application/pdf" ? "filePdf" : "file"} size={16} />}
-        </span>}
-      <span className="attachment-chip-name">{label}</span>
-    </>
-  ) : card ? (
-    <>
-      <span className="attach-card-mark"><FileMark path={path} folder={directory} size={20} className="attach-glyph" /></span>
-      {/* Hidden from a screen reader, which hears the name and the tip's line once, below — the
-          same sentence the square gives it. */}
-      <span className="attach-card-text" aria-hidden="true">
-        <span className="attach-card-name">{label}</span>
-        <span className="attach-card-kind">{kindOf(path, directory, size)}</span>
-      </span>
-      <span className="visually-hidden">{label}{detail ? ` — ${detail}` : ""}</span>
-    </>
-  ) : (
-    <>
-      {/* The picture and its badge sit in their own well, which is the element that clips to the
-          rounded corners. The tile around it must NOT clip — the tip hangs outside its box. */}
-      <span className="attach-art" ref={well.ref} style={well.clip ? { ["--attach-clip" as string]: well.clip } : undefined}>
-        {thumb
-          // alt="" on purpose: the file is named once, by the visually-hidden span below. An alt
-          // here would have a screen reader read it twice.
-          ? <img className="attach-thumb" src={thumb} alt="" draggable={false} />
-          : directory
-            ? <Icon name="folder" size={18} className="attach-glyph" />
-            // The file's own mark, as the Library and the prompter's card draw it.
-            : <FileMark path={path} type={isImageMime(mime) ? "image" : undefined} size={18} className="attach-glyph" />}
-        {ext && <span className="attach-ext">{ext}</span>}
-      </span>
-      {/* Dropping the visible name must not drop it from the accessibility tree: a tile whose only
-          content is a picture and a three-letter badge is unreadable to a screen reader, and this is
-          the one place the file is still named for one. */}
-      <span className="visually-hidden">{label}{detail ? ` — ${detail}` : ""}</span>
-    </>
-  );
-
   if (chip) {
-    const title = detail ? `${label} — ${detail}` : label;
+    const face = (
+      <>
+        {thumb
+          ? <span className="attachment-chip-thumb"><img src={thumb} alt="" draggable={false} /></span>
+          : <span className="attachment-chip-glyph" data-kind={source ? "code" : mime === "application/pdf" ? "pdf" : undefined}>
+            {source ? <ChangedFilesGlyph size={16} />
+              : <Icon name={directory ? "folder" : picture ? "image" : mime === "application/pdf" ? "filePdf" : "file"} size={16} />}
+          </span>}
+        <span className="attachment-chip-name">{label}</span>
+      </>
+    );
     return (
       <span className="attachment-chip" data-image={thumb ? "" : undefined} data-media={file ? "" : undefined} data-disposition={disposition}>
         {canOpen
@@ -182,24 +154,37 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
     );
   }
 
+  /* The picture fills the square. A page of a document wears its type, which the picture alone does
+     not say; a file with no picture is its mark and its name, cut in the middle so the extension
+     stays. The name of a picture is the tooltip's. */
+  const face = (
+    <span className="attach-art" ref={well.ref} style={well.clip ? { ["--attach-clip" as string]: well.clip } : undefined}>
+      {thumb ? (
+        <>
+          {/* alt="" on purpose: the file is named once, by the open control's label. */}
+          <img className="attach-thumb" src={thumb} alt="" draggable={false} data-fresh={fresh || undefined} />
+          {isVideoMime(mime) && <span className="attach-play"><Icon name="play" size={10} /></span>}
+          {!picture && ext && <span className="attach-ext">{ext}</span>}
+        </>
+      ) : (
+        <span className="attach-face">
+          <FileMark path={path} folder={directory} type={isImageMime(mime) ? "image" : undefined} size={24} className="attach-glyph" />
+          <span className="attach-name" aria-hidden="true">{middleClip(label, SQUARE_NAME_MAX)}</span>
+        </span>
+      )}
+    </span>
+  );
+
   return (
-    <span className="attach-tile" data-layout={card ? "card" : undefined} data-folder={card && directory ? "" : undefined}
-      data-disposition={disposition} data-image={thumb ? "" : undefined} data-media={file ? "" : undefined}>
+    <span className="attach-tile" data-path={path} data-disposition={disposition} data-image={thumb ? "" : undefined} data-media={file ? "" : undefined}>
       {/* Open and Remove are SIBLINGS, never nested. A button inside a button is invalid, and the
           alternative — one click handler untangling its own target — is the version that eventually
           removes a file the user meant to look at. Being separate elements is the whole guarantee. */}
       {canOpen
-        ? <button ref={opener} type="button" className="attach-open" aria-label={`Open ${label}`} onClick={open}>{face}</button>
-        : <span className="attach-open">{face}</span>}
-      {/* The tip is a real element rather than a `title`: the OS tooltip waits a second, arrives
-          under the pointer and cannot show more than one line. `aria-hidden` because the name above
-          is already in the tree — a screen reader must not hear the file twice. */}
-      <span className="attach-tip" aria-hidden="true">
-        <span className="attach-tip-name">{label}</span>
-        {detail && <span className="attach-tip-detail">{detail}</span>}
-      </span>
+        ? <button ref={opener} type="button" className="attach-open" aria-label={`Open ${label}`} aria-description={detail} title={title} onClick={open}>{face}</button>
+        : <span className="attach-open" role="img" aria-label={label} aria-description={detail} title={title}>{face}</span>}
       {onRemove && (
-        <button type="button" className="attach-remove" aria-label={`Remove ${label}`} onClick={onRemove}>
+        <button type="button" className="attach-remove" aria-label={`Remove ${label}`} title={`Remove ${label}`} onClick={onRemove}>
           <Icon name="close" size={12} />
         </button>
       )}

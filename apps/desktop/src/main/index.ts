@@ -2615,7 +2615,8 @@ ipcMain.handle("apps:icons", (_e, paths: unknown) =>
  *  `img-src 'self' data:` — so `file://` is refused even in a packaged build. A data: URL minted here
  *  is the one channel that needs neither a protocol handler nor a CSP hole.
  *  `fileThumbnail` owns both producers and the choice between them; see attachments.ts. */
-const THUMB_PX = 96;
+/** A prompter square is 64pt, so 128 pixels on a 2× display. */
+const THUMB_PX = 128;
 /** The Library's card: a picture that fills a ~200px-wide preview on a 2× display. Named sizes
  *  rather than a pixel count from the renderer, so a page cannot ask for a poster per tile. */
 const CARD_PX = 400;
