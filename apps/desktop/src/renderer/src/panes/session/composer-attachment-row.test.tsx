@@ -82,4 +82,19 @@ describe("the prompter's row of squares", () => {
     fireEvent.click(remove);
     await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
   });
+
+  it("forgets a removed square that had no exit to play, so the same file attached again shows", async () => {
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => { run(0); return 0; });
+    Element.prototype.getAnimations = () => [];
+    try {
+      const { store } = await mount([shot(1)]);
+      fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+      await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
+      act(() => store.setState({ pendingAttachments: { se1: [shot(1)] } }));
+      const again = await screen.findByRole("button", { name: "Remove shot-1.png" });
+      expect(again.closest(".composer-attach-item")!.hasAttribute("data-leaving")).toBe(false);
+    } finally {
+      delete (Element.prototype as Partial<Element>).getAnimations;
+    }
+  });
 });

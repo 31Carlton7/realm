@@ -198,6 +198,24 @@ try {
     row(`${mode}: Tab from a square lands on its remove`, true, await ev(`document.activeElement?.getAttribute('aria-label')`));
     await shot(name("remove-keyboard"), await prompterClip());
 
+    // Remove the middle one of three, with motion and under Reduce motion: it leaves the row, and the
+    // square after it closes up into its place.
+    const places = () => ev(`[...document.querySelectorAll('.session-pane .composer-attach-item')].map((li) => ({
+      file: li.querySelector('[aria-label^="Remove "]')?.getAttribute('aria-label').slice(7), left: Math.round(li.firstElementChild.getBoundingClientRect().left),
+      leaving: li.hasAttribute('data-leaving') }))`);
+    for (const reduce of ["off", "on"]) {
+      await ev(`window.realm.motion.set(${js(reduce)})`).catch(() => {});
+      await sleep(400);
+      await attach(["roadmap.png", "report.pdf", "notes.md"]);
+      const was = await places();
+      await ev(`(() => { document.querySelector('.session-pane [aria-label="Remove report.pdf"]')?.click(); return true; })()`);
+      await sleep(1500);
+      const now = await places();
+      const closed = now.length === 2 && now.every((p) => !p.leaving) && now[1]?.file === "notes.md" && now[1].left === was[1]?.left;
+      row(`${mode}: remove leaves and the row closes up (reduce motion ${reduce})`, closed, { was, now });
+    }
+    await ev(`window.realm.motion.set("off")`).catch(() => {});
+
     // A narrow pane, about 420px: the side panel takes the rest of the window.
     await attach(mix);
     const paneW = await ev(`Math.round([...document.querySelectorAll('.session-pane')].find((e) => e.checkVisibility()).getBoundingClientRect().width)`);
