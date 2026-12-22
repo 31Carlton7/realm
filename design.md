@@ -532,9 +532,10 @@ Rules:
   is usually the only boundary the layout has. Losing a hairline of page content at the edge is
   invisible; losing a divider is not.
 - A native view follows its box's LAYOUT, and a transform is not layout: a box moved by an entrance
-  tween fires no resize, so a view placed mid-tween stays where the tween began. A browser tab coming
-  back on screen replays its slot's 4px rise, and its page sat 4px under its pane until the next
-  resize. Show the view once the box has settled, as a pane does when it mounts.
+  tween fires no resize, so a view placed mid-tween stays where the tween began. So a browser tab's
+  slot has no entrance: with nothing moving it, its box is at its final rect the moment it is
+  shown, and its view shows on the next frame at that rect. Never hold the view back to wait for a
+  tween to settle; take the tween away instead.
 - What stands in for a page — a new tab, a page on its way, a page that did not load — is the pane's
   own DOM with the view hidden, never a document loaded into the view. The view is opaque, because
   pages assume a white canvas, so anything drawn inside it is a slab of another colour under the

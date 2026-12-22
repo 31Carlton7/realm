@@ -573,14 +573,12 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
           dragging: flags.dragging, hasUrl: flags.hasUrl, ready: flags.ready, failed: flags.failed }),
         // The pane itself, whatever covers it for the moment: what main's idle discard counts from.
         visibleRef.current && !otherSpaceRef.current);
-      // W2's no-overlay registration: the rect the native view paints (or will paint — transient
-      // hides like drags KEEP the rect registered, because the view returns to exactly this rect and a
-      // surface placed "over" it during the blink would be covered the moment it comes back).
-      // Cleared when the pane has no page or is in a hidden leaf.
-      /* The rect the view paints, for the no-overlay machinery. A drag KEEPS the rect (the
-         view returns to it), but a page overlay does NOT: nothing is floating over the
-         host while a full-host page is up, and leaving a rect registered would have sheets opened
-         from that page dodging a view that is hidden. */
+      /* W2's no-overlay registration: the rect the native view paints (or will paint). A drag KEEPS
+         the rect, because the view returns to exactly this rect and a surface placed "over" it
+         during the blink would be covered the moment it comes back. A page overlay does NOT:
+         nothing is floating over the host while a full-host page is up, and leaving a rect
+         registered would have sheets opened from that page dodging a view that is hidden. Cleared
+         when the pane has no page or is in a hidden leaf. */
       // With DevTools docked the native area is both views, and the gutter between them.
       const painted = dt
         ? { x: Math.min(r.x, dt.x), y: Math.min(r.y, dt.y), width: Math.max(r.right, dt.right) - Math.min(r.x, dt.x), height: Math.max(r.bottom, dt.bottom) - Math.min(r.y, dt.y) }
