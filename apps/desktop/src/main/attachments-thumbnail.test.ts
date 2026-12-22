@@ -63,6 +63,24 @@ describe("fileThumbnail", () => {
     expect(thumbnailCut({ width: 800, height: 800 }, 400, "top")).toEqual({ area: null, resize: { height: 400 } });
   });
 
+  it("cuts a panorama to 2:1 from its centre", () => {
+    expect(thumbnailCut({ width: 3000, height: 500 }, 96, "centre")).toEqual({
+      area: { x: 1000, y: 0, width: 1000, height: 500 },
+      resize: { height: 96 },
+    });
+  });
+
+  it("sends a panorama out 2:1 at its cell's short side", async () => {
+    const out = await mint({ width: 3000, height: 500 }, "tile");
+    expect(out.size).toEqual({ width: 192, height: 96 });
+    expect(out.crops).toEqual([{ x: 1000, y: 0, width: 1000, height: 500 }]);
+  });
+
+  it("scales a picture by its short side only when that side is past the cell", async () => {
+    expect(await mint({ width: 500, height: 300 }, "card")).toEqual({ size: { width: 500, height: 300 }, crops: [], resized: false });
+    expect(await mint({ width: 500, height: 300 }, "tile")).toEqual({ size: { width: 160, height: 96 }, crops: [], resized: true });
+  });
+
   it("keeps a preview whole and scales it by its height", async () => {
     source = { width: 1440, height: 20000 };
     await fileThumbnail(null, "/w/page.png", 1600);
