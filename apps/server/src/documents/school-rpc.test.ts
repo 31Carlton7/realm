@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { progressSidecarPath } from "@realm/contracts";
@@ -167,6 +167,100 @@ describe("documents.openPath", () => {
     expect((await fetch(url)).status).toBe(404);
     await c.call("documents.openPath", { spaceId: space.id, path: join(made, "chart.pdf") });
     expect((await fetch(url)).status).toBe(200);
+    c.close();
+  });
+});
+
+describe("an outside page's own folder (#1233)", () => {
+  async function outsidePage() {
+    const s = await setup();
+    const info = (await s.c.call("documents.previewInfo", {})).result;
+    const parent = tempDir("realm-site-");
+    const dir = join(parent, "site");
+    await mkdir(join(dir, "vendor"), { recursive: true });
+    await writeFile(join(dir, "page.html"), `<link rel="stylesheet" href="style.css"><script src="vendor/app.js"></script>`);
+    await writeFile(join(dir, "style.css"), "body{color:red}");
+    await writeFile(join(dir, "vendor", "app.js"), "1");
+    await writeFile(join(dir, ".env"), "KEY=1");
+    await writeFile(join(parent, "beside.css"), "x");
+    await mkdir(join(parent, "site2"));
+    await writeFile(join(parent, "site2", "next.css"), "x");
+    await writeFile(join(parent, "site2", "notes.md"), "# n");
+    const at = (abs: string) => `http://127.0.0.1:${info.port}/p/${info.token}/${s.documentsId}/${abs}`;
+    return { ...s, parent, dir, at };
+  }
+
+  it("serves the page's sibling assets, in its folder and below, once the page is open", async () => {
+    // THE MUTANT: serve outside paths only by exact match. The page loads and every <link>, <script>
+    // and <img> beside it is a 404, so the user sees an unstyled page.
+    const { c, space, dir, at } = await outsidePage();
+    expect((await fetch(at(join(dir, "style.css")))).status).toBe(404);
+    await c.call("documents.openPath", { spaceId: space.id, path: join(dir, "page.html") });
+    expect((await fetch(at(join(dir, "page.html")))).status).toBe(200);
+    const css = await fetch(at(join(dir, "style.css")));
+    expect(css.status).toBe(200);
+    expect(css.headers.get("content-type")).toContain("text/css");
+    expect(css.headers.get("x-content-type-options")).toBe("nosniff");
+    expect((await fetch(at(join(dir, "vendor", "app.js")))).status).toBe(200);
+    c.close();
+  });
+
+  it("serves nothing above the folder, elsewhere, through a symlink out, or that holds a secret", async () => {
+    const { c, space, parent, dir, at } = await outsidePage();
+    const elsewhere = tempDir("realm-elsewhere-");
+    await writeFile(join(elsewhere, "other.css"), "x");
+    await symlink(join(elsewhere, "other.css"), join(dir, "link.css"));
+    await c.call("documents.openPath", { spaceId: space.id, path: join(dir, "page.html") });
+    expect((await fetch(at(join(dir, "style.css")))).status).toBe(200);
+    // `..` spelled so the URL parser keeps it for the server to see.
+    expect((await fetch(at(`${dir}/%2E%2E/beside.css`))).status).toBe(404);
+    expect((await fetch(at(join(parent, "beside.css")))).status).toBe(404);
+    expect((await fetch(at(join(parent, "site2", "next.css")))).status).toBe(404);
+    expect((await fetch(at(join(elsewhere, "other.css")))).status).toBe(404);
+    expect((await fetch(at(join(dir, "link.css")))).status).toBe(404);
+    expect((await fetch(at(join(dir, ".env")))).status).toBe(404);
+    c.close();
+  });
+
+  it("grants a folder only from an open .html page, not from any other outside tab", async () => {
+    const { c, space, parent, at } = await outsidePage();
+    await c.call("documents.openPath", { spaceId: space.id, path: join(parent, "site2", "notes.md") });
+    expect((await fetch(at(join(parent, "site2", "notes.md")))).status).toBe(200);
+    expect((await fetch(at(join(parent, "site2", "next.css")))).status).toBe(404);
+    c.close();
+  });
+
+  it("grants nothing from a page inside the space, whose tab is a relative path", async () => {
+    // Resolved as written, `page.html`'s folder is the server's own working directory.
+    const { c, space, root, at } = await outsidePage();
+    await writeFile(join(root, "page.html"), "<p>in</p>");
+    await writeFile(join(process.cwd(), ".realm-1233-probe.txt"), "x");
+    try {
+      await c.call("documents.openPath", { spaceId: space.id, path: "page.html" });
+      expect((await fetch(at(join(process.cwd(), ".realm-1233-probe.txt")))).status).toBe(404);
+    } finally { await rm(join(process.cwd(), ".realm-1233-probe.txt"), { force: true }); }
+    c.close();
+  });
+
+  it("stops serving the folder once the page's tab is closed", async () => {
+    const { c, space, documentsId, dir, at } = await outsidePage();
+    await c.call("documents.openPath", { spaceId: space.id, path: join(dir, "page.html") });
+    expect((await fetch(at(join(dir, "style.css")))).status).toBe(200);
+    await c.call("documents.setTabs", { documentsId, openPaths: [], activePath: null });
+    expect((await fetch(at(join(dir, "style.css")))).status).toBe(404);
+    c.close();
+  });
+
+  it("grants no folder from a page opened in the home folder", async () => {
+    // A page saved straight into ~ would otherwise hand the frame the whole home folder.
+    const { c, space, dir, at } = await outsidePage();
+    const was = process.env.HOME;
+    process.env.HOME = dir;
+    try {
+      await c.call("documents.openPath", { spaceId: space.id, path: join(dir, "page.html") });
+      expect((await fetch(at(join(dir, "page.html")))).status).toBe(200);
+      expect((await fetch(at(join(dir, "style.css")))).status).toBe(404);
+    } finally { process.env.HOME = was; }
     c.close();
   });
 });
