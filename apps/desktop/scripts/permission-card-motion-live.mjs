@@ -7,7 +7,8 @@
  * engine (nothing is billed), in the owner's look: One light and Rosé Pine dark on rain-boulevard.
  * With Reduce motion off it films the window (CDP screencast, one folder of frames per film) through:
  *
- *   1. a request arriving in the session in front, answered with Allow;
+ *   1. a request arriving in the session in front, answered with Allow: the turn closes as the card
+ *      leaves, and the short chat must not scroll up and back;
  *   2. one answered with Allow always;
  *   3. one answered from outside the card (the store's own respondPermission, as the corner stack,
  *      another window or the CLI answers);
@@ -267,10 +268,14 @@ try {
     const entering = await animations();
     await sleep(700);
     await stub();
-    f.mark("press");
+    // The probe and the frames start before the press, so the first sample always comes before the
+    // session's status flips, however fast the scripted tool finishes.
     await probeStart();
+    const sampling = sample(700);
+    await sleep(50);
+    f.mark("press");
     await choose("Allow");
-    const allow = await sample(500);
+    const allow = await sampling;
     const allowPaint = await probeStop();
     f.mark("gone");
     await settled(notes);
@@ -278,6 +283,10 @@ try {
     row(`${tag}: the card rises in on the arrive rung`, TAG === "before" || (entering ?? []).some((a) => a.name === "rl-ap-arrive"), entering);
     row(`${tag}: as it leaves, the card paints inside its own row, never over the line after it`, allowPaint.length > 0 && overNext(allowPaint).length === 0, inRow(allowPaint));
     row(`${tag}: Allow holds the pressed option, then the card leaves inert and folds`, allow.some((s) => s.leaving && s.inert && s.chosen === "Allow") && allow.at(-1).card === false && biggestStep(allow) < 40, { biggestStep: biggestStep(allow), seen: thin(allow) });
+    const tops = allow.map((s) => s.top ?? 0);
+    const scrolled = Math.max(...tops) - Math.min(...tops);
+    row(`${tag}: a short chat does not scroll when its turn closes while the card leaves`, allow.some((s) => s.leaving) && scrolled <= 2 && biggestStep(allow) < 40,
+      { scrolled, from: tops[0], biggestStep: biggestStep(allow), seen: thin(allow) });
 
     // 2. Allow always.
     await pointerAway();
