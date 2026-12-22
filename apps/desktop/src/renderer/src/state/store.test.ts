@@ -3832,8 +3832,10 @@ describe("what changed while you were away", () => {
       expect(store.getState().sessions).toBe(sessions);
       expect(store.getState().allSessions).toBe(allSessions);
     }
-    // The server still hears every mark, the last of them at the end of the log.
+    // The server still hears the mark at the end of the log.
     await vi.waitFor(() => expect(api.calls).toContain("markSessionSeen:sx@20"));
+    // Seventeen events in a burst are one mark: each told the server, and every window heard it back.
+    expect(api.calls.filter((c) => c.startsWith("markSessionSeen"))).toEqual(["markSessionSeen:sx@20"]);
   });
 
   it("stamps the mark only for the session with the keyboard", async () => {

@@ -3838,6 +3838,9 @@ function dropPatches(patches: Record<string, FileDiff>, cwd: string, paths: stri
   return Object.fromEntries(Object.entries(patches).filter(([k]) => !doomed.has(k)));
 }
 
+/** How long a watched session's read mark waits for the next one before it is sent. */
+const READ_MARK_MS = 250;
+
 /** Run `fn` on the next frame the window actually paints. rAF and not a timer, and the distinction is
  *  the whole point: a timer keeps firing into a window nobody can see, while Chromium simply stops
  *  servicing frame callbacks for one that is minimised, on another Space or fully covered. Falls back
@@ -4480,6 +4483,19 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       if (open && open.messageId === messageId) open.delta += delta;
       else runs.push({ messageId, delta, at, ts });
       if (!deltaFrame) deltaFrame = scheduleFrame(() => { deltaFrame = 0; get().flushSessionDeltas(); });
+    };
+    /* The read mark of a session being watched, told to the server once per READ_MARK_MS rather than
+       once per event: the window's own rows moved with the event, and only the newest mark counts. */
+    const pendingReads = new Map<string, number>();
+    const queueRead = (sessionId: string, seq: number) => {
+      const waiting = pendingReads.has(sessionId);
+      pendingReads.set(sessionId, seq);
+      if (waiting) return;
+      setTimeout(() => {
+        const newest = pendingReads.get(sessionId)!;
+        pendingReads.delete(sessionId);
+        void get().run(() => api.markSessionSeen(sessionId, newest));
+      }, READ_MARK_MS);
     };
     /** Drain one session's pending deltas into a transcript, without touching the store. The caller
      *  owns the write, so a persisted event can fold its own deltas into the same `set`. */
@@ -7256,7 +7272,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // this session is the focused pane — because "which pane has the keyboard" is the only thing
         // the renderer actually knows about attention. A pane in the background, or restored behind
         // another one at launch, keeps its dot.
-        if (reads && (get().sessions[ev.sessionId] ?? get().allSessions[ev.sessionId])) void get().run(() => api.markSessionSeen(ev.sessionId, ev.seq));
+        if (reads && (get().sessions[ev.sessionId] ?? get().allSessions[ev.sessionId])) queueRead(ev.sessionId, ev.seq);
       },
       flushSessionDeltas() {
         if (pendingDeltas.size === 0) return;

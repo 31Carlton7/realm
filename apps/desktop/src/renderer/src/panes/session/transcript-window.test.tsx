@@ -4,7 +4,7 @@ import DOMPurify from "dompurify";
 import { Transcript, WINDOW_BLOCKS, EARLIER_BLOCKS, FIRST_BLOCKS, FILL_BLOCKS, windowStart } from "./Transcript";
 import { Markdown } from "./Markdown";
 import { createEnterTracker } from "./transcript-enter";
-import type { Block, Transcript as TranscriptModel } from "./transcript-model";
+import { blockKey, type Block, type Transcript as TranscriptModel } from "./transcript-model";
 
 afterEach(cleanup);
 
@@ -112,6 +112,19 @@ describe("a long transcript draws its newest part", () => {
     act(() => { rerender(<Transcript transcript={model([...blocks, ...session(1, 50).map((b) => ({ ...b, ts: b.ts + 1e9 }))])} sessionStatus="idle" onDecide={() => {}} />); });
     // The first drawn row is the same one: the window did not slide out from under the reader.
     expect(document.querySelector(".msg-user-row")!.textContent).toBe(first);
+  });
+
+  it("lets go of what the reader had scrolled back through once they send", () => {
+    const blocks = session(200, 10), props = { sessionStatus: "idle" as const, onDecide: () => {} };
+    const { rerender } = render(<Transcript transcript={model(blocks)} {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show earlier messages" }));
+    const rows = () => document.querySelectorAll(".msg-user-row").length;
+    expect(rows()).toBe((WINDOW_BLOCKS + EARLIER_BLOCKS) / 10);
+    const prompt = { kind: "user" as const, text: "sent from up here", ts: 1e9, seq: 5000 };
+    const sent = [...blocks, prompt];
+    act(() => { rerender(<Transcript transcript={model(sent)} {...props} landing={{ prompt, key: blockKey(prompt, blocks.length) }} />); });
+    expect(rows()).toBe(sent.slice(windowStart(sent)).filter((b) => b.kind === "user").length);
+    expect(screen.getByText("sent from up here")).toBeTruthy();
   });
 
   /* A long run that arrives while the window is held: the reader scrolled up once, or sent a prompt.

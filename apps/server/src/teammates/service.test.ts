@@ -190,6 +190,16 @@ describe("a teammate's unread mark", () => {
     expect(app.team.get(cto.id).unread).toBe(false);
     expect(said).toContainEqual({ event: "session.seen", payload: { sessionId: home, seenSeq: seq } });
     await waitFor(() => said.some((s) => s.event === "teammates.changed"));
+    // The chat being watched is read on every event it takes. Nobody has been told it is unread since,
+    // so those marks have no window read the team again.
+    said.length = 0;
+    await app.team.message(cto.id, "and one more thing");
+    await idle(home);
+    await new Promise((r) => setTimeout(r, 20));
+    said.length = 0;
+    app.sessions.markSeen(home, app.sessions.get(home).lastEventSeq);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(said.map((s) => s.event)).toEqual(["session.seen"]);
     // A mark that does not move is not news.
     said.length = 0;
     app.sessions.markSeen(home, seq - 1);
