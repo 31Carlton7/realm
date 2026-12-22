@@ -384,7 +384,7 @@ async function mainPanesOverAWall(sessionId, spaceId, machines, api) {
   // A teammate's computer reads the teammate its refId names; the rest open on an id nothing holds.
   await add("computer", async () => {
     const mate = await api.call("teammates.create", { spaceId, agentKind: "claude", name: "Ground", handle: "ground", brief: "" });
-    return made("computer", `s.showTeammateComputer(${js(mate.id)})`);
+    return (await api.call("items.create", { spaceId, kind: "computer", title: mate.name, refId: mate.id })).id;
   });
   const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
   const ulid = () => Array.from({ length: 26 }, () => CROCKFORD[Math.floor(Math.random() * 32)]).join("");
