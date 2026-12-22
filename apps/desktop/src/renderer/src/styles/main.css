@@ -271,6 +271,10 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-slot { flex: 1; min-width: 0; min-height: 0; display: flex; }
 /* A side pane's browser tab behind the one showing: mounted, so its view lives, and out of the flow. */
 .pane-slot[hidden] { display: none; }
+/* Over a wallpaper a session's ground is the canvas its wall is laid on, so every tab of the side panel
+   stands on the canvas, whatever its kind; with no wall it paints nothing and shows the panes' sheet,
+   as the session does (the owner, 12-22: the machine tab was see-through beside the Documents pane). */
+.view-panel[data-over-wall] > .panel > .panel-body { background: var(--canvas); }
 /* A full page over the space's wallpaper (PageWall.tsx): the wall is a canvas at z-index -1 in this
    stacking context, under the page, which is where it is a sibling and no ancestor of the page takes a
    filter, mask or opacity. isolation is not a backdrop root, so glass in the page still sees the wall. */
