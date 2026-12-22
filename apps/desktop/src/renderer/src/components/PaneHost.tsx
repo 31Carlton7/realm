@@ -1,7 +1,9 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type JSX } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type JSX } from "react";
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle } from "react-resizable-panels";
 import { allItems, clampPanelShare, findLeaf, firstLeaf, minRoomOf, primaryLeaves, tabOwner, type Item, type Layout, type LayoutLeaf, type LayoutSplit, type Room } from "@realm/contracts";
-import type { DropEdge } from "../state/store";
+import { useApp, type DropEdge } from "../state/store";
+import { useYourBackgrounds } from "../state/your-backgrounds";
+import { resolveBackdrop } from "../panes/session/backdrop-gallery";
 import type { PanelPlace } from "../state/view-room";
 import { Icon } from "@realm/ui";
 import { EmptyState } from "./EmptyState";
@@ -71,6 +73,16 @@ export type PaneHostProps = {
   /** Create a fresh session at the selected drop zone. Unlike an item drag, no session exists until drop. */
   onDropNewSession?: (leafId: string, edge: DropEdge) => void;
 };
+
+/** Whether the sessions stand on a wallpaper, which a session lays opaque on the canvas: the side
+ *  panel's tabs then take the canvas too, whatever their kind, and the panes' sheet when there is
+ *  none (main.css). */
+function useSessionsOverWall(sessionId: string | undefined): boolean {
+  const pref = useApp((s) => s.background);
+  const motion = useApp((s) => s.backgroundMotion);
+  const mine = useYourBackgrounds();
+  return useMemo(() => resolveBackdrop(pref, sessionId ?? "", motion, mine) !== null, [pref, sessionId, motion, mine]);
+}
 
 const EDGES = ["left", "right", "top", "bottom", "center"] as const;
 const EDGE_THRESHOLD = 0.32;
@@ -274,6 +286,7 @@ export function PaneHost(p: PaneHostProps) {
   const owners = panel?.tabs ? new Set(panel.tabs.map((t) => tabOwner(panel, t))) : new Set<string | undefined>();
   const shared = owners.size > 1;
   const activeOwner = shared && panel && p.focusedLeafId === panel.id && panel.itemId ? tabOwner(panel, panel.itemId) : undefined;
+  const overWall = useSessionsOverWall(panel?.itemId ? tabOwner(panel, panel.itemId) : undefined);
   const cue = useCallback((owner: string | null) => {
     const el = host.current; if (!el) return;
     for (const n of el.querySelectorAll("[data-owner-hover]")) n.removeAttribute("data-owner-hover");
@@ -358,7 +371,7 @@ export function PaneHost(p: PaneHostProps) {
           <PanelEdge key="edge" width={place.kind === "beside" ? place.width : 0} roomWidth={roomWidth} need={need} column={column} onResize={p.onResizePanel ?? (() => {})} />
         )}
         {panel && (
-          <div key="panel" id="side-panel" ref={column} className="view-panel" data-full={place.kind === "full" || undefined}
+          <div key="panel" id="side-panel" ref={column} className="view-panel" data-full={place.kind === "full" || undefined} data-over-wall={overWall || undefined}
             hidden={(!panelDrawn && !move) || undefined} inert={move?.dir === "close" || undefined} style={panelStyle}
             onTransitionEnd={(e) => {
               if (e.target !== e.currentTarget || e.propertyName !== "width") return;
