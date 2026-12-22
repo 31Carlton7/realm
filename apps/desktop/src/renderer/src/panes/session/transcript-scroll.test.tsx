@@ -50,23 +50,29 @@ function stageTranscript({ height, view, clamp = false }: { height: number; view
      *  reports a scroll for it before the column's ResizeObserver has run. */
     paneNarrowsTo(w: number, h: number) {
       width = w; height = h;
+      top = Math.min(top, Math.max(0, h - view));
       fireEvent.scroll(document.querySelector(".transcript")!);
     },
   };
 }
 
 /** The real ResizeObserver never fires in jsdom, and "the column grew" is the signal these tests
- *  are about. */
+ *  are about. Callbacks fire only for observers that watch something, and `observed` lists what. */
 function stageObserver() {
   const callbacks: ResizeObserverCallback[] = [];
+  const observed = new Set<Element>();
   vi.stubGlobal("ResizeObserver", class {
     cb: ResizeObserverCallback;
+    watching = 0;
     constructor(cb: ResizeObserverCallback) { this.cb = cb; callbacks.push(cb); }
-    observe() {}
+    observe(el: Element) { observed.add(el); this.watching++; }
     unobserve() {}
     disconnect() { const i = callbacks.indexOf(this.cb); if (i >= 0) callbacks.splice(i, 1); }
   } as unknown as typeof ResizeObserver);
-  return { contentGrew() { act(() => { for (const cb of [...callbacks]) cb([], null as never); }); } };
+  return {
+    observed,
+    contentGrew() { act(() => { for (const cb of [...callbacks]) cb([], null as never); }); },
+  };
 }
 
 afterEach(() => {
@@ -127,6 +133,26 @@ describe("stick-to-bottom", () => {
     scroller.paneNarrowsTo(500, 5000);
     ro.contentGrew();
     expect(scroller.top).toBe(5000);
+  });
+
+  it("watches the scroller itself, so a pane that changes width without the column changing is heard", async () => {
+    const ro = stageObserver();
+    stageTranscript({ height: 4000, view: 600 });
+    await mountPane();
+    expect([...ro.observed].some((el) => el.classList.contains("transcript"))).toBe(true);
+  });
+
+  it("a reader the layout carries to the newest message is pinned there, so the next block raises no pill", async () => {
+    const ro = stageObserver();
+    const scroller = stageTranscript({ height: 4000, view: 600 });
+    const { store } = await mountPane();
+    scroller.readerScrollsTo(3100);
+    scroller.paneNarrowsTo(1000, 3600);
+    ro.contentGrew();
+    expect(scroller.top).toBe(3000);
+    arrives(store, "and here is more of it");
+    await waitFor(() => expect(screen.getByText("and here is more of it")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /New messages/ })).not.toBeInTheDocument();
   });
 
   it("a reader who had scrolled up is left where they were when a file opens beside the chat", async () => {

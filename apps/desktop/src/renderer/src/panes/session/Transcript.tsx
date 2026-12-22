@@ -752,7 +752,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   /* The scroller's width as the observer below last saw it. A browser reports the scroll a resize
      causes before it runs the resize observers, so a scroll arriving at any other width is the layout
      moving the reader, not the reader moving: a file opening beside the chat narrows the pane, and
-     the reflow would otherwise read as the reader leaving the bottom. The observer settles it. */
+     the reflow would otherwise read as the reader leaving the bottom. */
   const seenWidth = useRef(0);
   const onScroll = () => {
     const el = ref.current; if (!el || stopLanding.current || restore.current !== null) return;
@@ -970,6 +970,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     seenWidth.current = scroller.clientWidth;
     const ro = new ResizeObserver(() => {
       const el = ref.current; if (!el) return;
+      const widthMoved = el.clientWidth !== seenWidth.current;
       seenWidth.current = el.clientWidth;
       if (!visibleRef.current) return;
       if (landedPrompt.current && syncLandingRoom() === null && restore.current === null) clearLandingRoom();
@@ -978,6 +979,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
       const top = restore.current;
       if (top !== null) { if (applyScrollTop(el, top)) restore.current = null; return; }
       if (atBottom.current) stick(el);
+      // The layout itself carried the reader to the end (a shorter column clamped their offset); the
+      // scroll it caused was ignored above, so pin here.
+      else if (widthMoved && !stopLanding.current && !hasLandingRoom()) pin(markOf(el));
     });
     ro.observe(col);
     ro.observe(scroller);
