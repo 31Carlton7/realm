@@ -137,12 +137,14 @@ describe("turnsReach", () => {
     const { turns: [turn] } = await turnsReach([{ cwd: "/w/realm", spaceFolder: null, events: [
       bash("screencapture -x ~/shots/1.png ./out/2.png"),
       sessionEvent("tool_result", { toolUseId: "t1", content: "/w/printed.png", isError: false }),
-      sessionEvent("assistant_text", { messageId: "m1", text: "see /w/replied.png" }),
+      sessionEvent("assistant_text", { messageId: "m1", text: "see /w/replied.png" }, T0),
+      sessionEvent("assistant_text", { messageId: "m2", text: "still in /w/replied.png" }, T0 + 5_000),
     ] }], home);
     expect(turn!.files.sort()).toEqual([join(home, "shots/1.png"), "/w/realm/out/2.png"]);
     // And the same for the call that named them, alongside the folders it named.
     expect(turn!.writes.map((s) => [s.files.sort(), s.dirs.sort()])).toEqual([[[join(home, "shots/1.png"), "/w/realm/out/2.png"], [join(home, "shots"), "/w/realm/out"]]]);
-    expect(turn!.said).toEqual([{ dir: "/w", at: expect.any(Number) }]);
+    // THE mutant: keeping the time of a later reply naming the same folder.
+    expect(turn!.said).toEqual([{ dir: "/w", at: T0 }]);
   });
 
   it("covers another turn's folders named in its commands, printed by its tools and in its cwd, but not the disk or the home", async () => {
