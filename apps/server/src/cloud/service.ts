@@ -1,4 +1,5 @@
-import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudStatus } from "@realm/contracts";
+import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudStatus, type ComputerDriver } from "@realm/contracts";
+import { awsHostsOn } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import type { SettingsStore } from "../store/settings";
 import { awsAccount, type Aws, type AwsProvider } from "./aws";
@@ -11,13 +12,12 @@ import type { CloudHostService } from "./hosts";
 export const GCP_BILLING_ACCOUNT_KEY = "cloud.gcp.billingAccount";
 export const GCP_PROJECT_KEY = "cloud.gcp.project";
 
-const awsHostsOn = () => process.env.REALM_AWS_HOSTS === "1";
-
 type Provider = "gcp" | "aws" | "blaxel";
 
 /** Refuses a call on a machine or a sign-in the user disconnected, saying where to undo it. */
-export function disconnectedError(provider: Provider, account: string): CtlError {
-  return new CtlError("CLOUD_ACCOUNT_DISCONNECTED", `Realm is disconnected from ${account} on ${CLOUD_PROVIDER_LABEL[provider]}. Reconnect it in Settings ▸ Devices.`);
+export function disconnectedError(provider: string, account: string): CtlError {
+  const labels: Record<string, string> = CLOUD_PROVIDER_LABEL;
+  return new CtlError("CLOUD_ACCOUNT_DISCONNECTED", `Realm is disconnected from ${account} on ${labels[provider] ?? provider}. Reconnect it in Settings ▸ Devices.`);
 }
 
 /**
@@ -53,13 +53,27 @@ export class CloudService {
       gcp: { ...gcp, ...gcpKey },
       aws: aws && { ...aws, ...await key("aws") },
       blaxel: { ...this.blaxelStatus(), ...blaxelKey },
-      hosts: this.d.hosts.list().filter((h) => !this.hidden(h)),
+      // A row of a driver this build does not have is left out, as it always was.
+      hosts: this.d.hosts.list().filter((h) => this.d.hosts.providers.driver(h.provider) && !this.hidden(h)),
       disconnectedAccounts: this.d.disconnected.list(),
       accounts: (this.d.accounts?.list() ?? [])
         .filter((a) => a.provider !== "aws" || awsHostsOn())
         .map((a) => ({ ...a, disconnected: this.d.disconnected.has(a.provider, a.name, a.id) })),
       defaultAccounts: this.d.accounts?.defaults() ?? { gcp: CLI_CLOUD_ACCOUNT, aws: CLI_CLOUD_ACCOUNT, blaxel: CLI_CLOUD_ACCOUNT },
     };
+  }
+
+  /** `computers.drivers`: each driver a new computer can be made with, and the accounts connected for
+   *  it, the CLI sign-in first. */
+  drivers(): ComputerDriver[] {
+    const stored = this.d.accounts?.list() ?? [];
+    return this.d.hosts.providers.offered().map(({ forAccount, offered: _, ...meta }) => ({
+      ...meta,
+      accounts: [
+        ...(forAccount(null) ? [{ id: null, label: "CLI sign-in" }] : []),
+        ...stored.filter((a) => a.provider === meta.id && !this.d.disconnected.has(a.provider, a.name, a.id)).map((a) => ({ id: a.id, label: a.name })),
+      ],
+    }));
   }
 
   /** A host made on a disconnected account: left out of every list and never dialled, but kept,
@@ -132,10 +146,11 @@ export class CloudService {
   }
 
   /** Makes a machine on `accountId`, or on the provider's default account when none is given. */
-  async add(provider: Provider, spaceId: string | null, spec?: CloudHostSpec, accountId?: string): Promise<CloudStatus> {
+  async add(provider: string, spaceId: string | null, spec?: CloudHostSpec, accountId?: string): Promise<CloudStatus> {
     // The same gate as the AWS row, so an RPC caller can't make an instance Settings doesn't show.
-    if (provider === "aws" && !awsHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot run hosts on aws yet");
-    const on = accountId ?? this.d.accounts?.defaults()[provider] ?? CLI_CLOUD_ACCOUNT;
+    if (!this.d.hosts.providers.offers(provider)) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", `Realm cannot run hosts on ${provider} yet`);
+    const defaults: Record<string, string> | undefined = this.d.accounts?.defaults();
+    const on = accountId ?? defaults?.[provider] ?? CLI_CLOUD_ACCOUNT;
     if (on !== CLI_CLOUD_ACCOUNT) {
       const stored = this.stored(provider, on);
       if (this.d.disconnected.has(provider, stored.name, stored.id)) throw disconnectedError(provider, stored.name);
@@ -157,7 +172,7 @@ export class CloudService {
 
   async update(id: string, spec: CloudHostSpec): Promise<CloudStatus> {
     const host = this.d.hosts.get(id);
-    if (host && this.hidden(host)) throw disconnectedError(host.provider as Provider, host.account!);
+    if (host && this.hidden(host)) throw disconnectedError(host.provider, host.account!);
     await this.d.hosts.update(id, spec);
     return this.status();
   }
@@ -176,18 +191,20 @@ export class CloudService {
     return this.d.accounts;
   }
 
-  private stored(provider: Provider, id: string) {
+  private stored(provider: string, id: string) {
     const account = this.accounts().get(id);
-    if (account?.provider !== provider) throw new CtlError("CLOUD_ACCOUNT_UNKNOWN", `No ${CLOUD_PROVIDER_LABEL[provider]} account ${id} is stored`);
+    const labels: Record<string, string> = CLOUD_PROVIDER_LABEL;
+    if (account?.provider !== provider) throw new CtlError("CLOUD_ACCOUNT_UNKNOWN", `No ${labels[provider] ?? provider} account ${id} is stored`);
     return account;
   }
 
   /** The account the provider's CLI is signed in to, or null where none is or it can't be read. */
-  private async signedIn(provider: Provider): Promise<string | null> {
+  private async signedIn(provider: string): Promise<string | null> {
     try {
       if (provider === "gcp") return await gcpActiveAccount(this.d.gcloud);
       if (provider === "aws") return await awsAccount(this.d.aws);
-      return this.d.blaxelWorkspace();
+      if (provider === "blaxel") return this.d.blaxelWorkspace();
+      return null;
     } catch {
       return null;
     }

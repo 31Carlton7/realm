@@ -1435,6 +1435,7 @@ export function registerMethods(d: Deps): void {
   reg("cloud.accounts.add", (p) => d.cloud.addAccount(p));
   reg("cloud.accounts.remove", (p) => d.cloud.removeAccount(p.id));
   reg("cloud.accounts.setDefault", (p) => d.cloud.setDefaultAccount(p.provider, p.id));
+  reg("computers.drivers", () => d.cloud.drivers());
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

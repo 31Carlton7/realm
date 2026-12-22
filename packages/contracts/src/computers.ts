@@ -1,0 +1,98 @@
+import { z } from "zod";
+
+/**
+ * The driver standard: what each kind of computer Realm can run sessions on says about itself, so
+ * Add, Edit, the price line and the machine chip can be drawn from data instead of one block per
+ * provider. A driver is named by its id ("gcp", "aws", "blaxel"); the server's registry
+ * (`computers/drivers.ts`) is the list of ids this build knows, and an id it does not know is refused
+ * by name rather than failing to parse, so a row written by a newer build still reads.
+ */
+export const DriverIdSchema = z.string().regex(/^[a-z][a-z0-9-]*$/, "a driver id: lowercase letters, digits and hyphens");
+export type DriverId = z.infer<typeof DriverIdSchema>;
+
+export const DriverKindSchema = z.enum(["machine", "attach"]);
+export type DriverKind = z.infer<typeof DriverKindSchema>;
+
+export const OptionTypeSchema = z.enum(["string", "number", "boolean", "choice", "size", "duration", "labels", "secret"]);
+export type OptionType = z.infer<typeof OptionTypeSchema>;
+
+export const DriverChoiceSchema = z.object({ value: z.string(), label: z.string(), detail: z.string().optional() });
+
+/** One field a driver asks for at Add, and whether Edit can change it afterwards. */
+export const DriverOptionSchema = z.object({
+  key: z.string().min(1),
+  label: z.string(),
+  help: z.string().optional(),
+  type: OptionTypeSchema,
+  choices: z.array(DriverChoiceSchema).optional(),
+  /** Choices come from the provider at open time rather than from `choices`. */
+  live: z.boolean().optional(),
+  /** Choices are read again when these change (a machine type depends on its region). */
+  dependsOn: z.array(z.string()).optional(),
+  default: z.unknown().optional(),
+  group: z.enum(["basic", "advanced"]),
+  /** Edit: read-only, applies now, or needs a stop and start, said before it happens. */
+  mutable: z.enum(["no", "live", "restart"]),
+  required: z.boolean().optional(),
+  validation: z.object({ pattern: z.string(), message: z.string() }).optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+});
+export type DriverOption = z.infer<typeof DriverOptionSchema>;
+
+export const PresetSchema = z.object({
+  id: z.string().min(1),
+  label: z.string(),
+  vcpu: z.number().nonnegative(),
+  memoryGb: z.number().positive(),
+  options: z.record(z.unknown()),
+});
+export type Preset = z.infer<typeof PresetSchema>;
+
+export const CapabilitiesSchema = z.object({
+  stop: z.boolean(),
+  resize: z.enum(["none", "hot", "cold"]),
+  growDisk: z.enum(["none", "hot", "cold"]),
+  spot: z.boolean(),
+  gpu: z.boolean(),
+  idleStop: z.enum(["host", "provider", "none"]),
+  rename: z.boolean(),
+  /** How bring-up reaches it: SSH, or the provider's own exec API (Blaxel). */
+  shell: z.enum(["ssh", "exec"]),
+  /** How the Mac reaches realm serve afterwards. */
+  link: z.enum(["ssh-tunnel", "preview"]),
+});
+export type Capabilities = z.infer<typeof CapabilitiesSchema>;
+
+export const PriceEstimateSchema = z.object({
+  perHourRunning: z.number().nullable(),
+  perMonthStopped: z.number().nullable(),
+  source: z.enum(["table", "api"]),
+  asOf: z.string(),
+});
+export type PriceEstimate = z.infer<typeof PriceEstimateSchema>;
+
+/** DevPod's four, as the provider says. */
+export const ComputerStatusSchema = z.enum(["running", "busy", "stopped", "not-found"]);
+export type ComputerStatus = z.infer<typeof ComputerStatusSchema>;
+
+/** What a driver says about itself. `logo` is an icon name in packages/ui brand-icons. */
+export const DriverMetaSchema = z.object({
+  id: DriverIdSchema,
+  kind: DriverKindSchema,
+  name: z.string(),
+  logo: z.string(),
+  options: z.array(DriverOptionSchema),
+  presets: z.array(PresetSchema),
+  capabilities: CapabilitiesSchema,
+});
+export type DriverMeta = z.infer<typeof DriverMetaSchema>;
+
+/** An account a machine driver can make computers on: `id` null is the provider CLI's own sign-in,
+ *  anything else an account Realm stores (`CloudStoredAccount.id`). */
+export const DriverAccountSchema = z.object({ id: z.string().nullable(), label: z.string() });
+export type DriverAccount = z.infer<typeof DriverAccountSchema>;
+
+/** One entry of `computers.drivers`: a driver this build offers, with the accounts connected for it. */
+export const ComputerDriverSchema = DriverMetaSchema.extend({ accounts: z.array(DriverAccountSchema) });
+export type ComputerDriver = z.infer<typeof ComputerDriverSchema>;

@@ -12,15 +12,17 @@ type Row = {
   account: string | null; account_id: string | null;
 };
 
-/** Null for a row whose provider this build has never heard of: it cannot drive that host, and a
- *  list that throws on it would hide every host it can. */
+/** Null for a row this build cannot read, a provider id or a spec it has never heard of: it cannot
+ *  drive that host, and a list that throws on it would hide every host it can. Whether a driver for
+ *  the id is registered is the caller's to check (`CloudProviders.driver`). */
 function toHost(r: Row): CloudHost | null {
   const provider = CloudProviderIdSchema.safeParse(r.provider);
-  if (!provider.success) return null;
+  const spec = CloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
+  if (!provider.success || !spec.success) return null;
   const state = CloudHostStateSchema.safeParse(r.last_state);
   return {
     id: r.id, provider: provider.data, spaceId: r.space_id, name: r.name, region: r.region,
-    spec: CloudHostSpecSchema.parse(JSON.parse(r.spec_json)),
+    spec: spec.data,
     providerRef: r.provider_ref,
     endpoint: r.endpoint_json === null ? null : CloudHostEndpointSchema.parse(JSON.parse(r.endpoint_json)),
     realmVersion: r.realm_version,

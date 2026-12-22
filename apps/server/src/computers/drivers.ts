@@ -1,0 +1,85 @@
+import {
+  BLAXEL_IMAGES, BLAXEL_MEMORY_MB, BLAXEL_REGIONS, DEFAULT_CLOUD_HOST_SPECS, type Capabilities, type DriverMeta, type DriverOption,
+} from "@realm/contracts";
+import type { CloudProvider } from "../cloud/provider";
+import type { MachineDriverFactory } from "./driver";
+
+/** AWS stays behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. */
+export const awsHostsOn = () => process.env.REALM_AWS_HOSTS === "1";
+
+/** A VM's fields as today's create takes them. None can be changed after create yet. */
+function vmOptions(sizeLabel: string): DriverOption[] {
+  return [
+    { key: "region", label: "Region", type: "string", group: "basic", mutable: "no", required: true },
+    { key: "size", label: sizeLabel, type: "string", group: "advanced", mutable: "no", required: true },
+    { key: "diskGb", label: "Disk", type: "size", group: "advanced", mutable: "no", min: 1 },
+    { key: "idleStopMinutes", label: "Stop when idle", type: "duration", group: "advanced", mutable: "no" },
+    { key: "spot", label: "Spot", type: "boolean", group: "advanced", mutable: "no", default: false },
+  ];
+}
+
+const VM_CAPABILITIES: Capabilities = {
+  stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: false, shell: "ssh", link: "ssh-tunnel",
+};
+
+const choices = (values: readonly (string | number)[]) => values.map((v) => ({ value: String(v), label: String(v) }));
+
+/** The default shape, the one preset each driver has until Small, Medium and Large come in. */
+function defaultPreset(spec: (typeof DEFAULT_CLOUD_HOST_SPECS)[keyof typeof DEFAULT_CLOUD_HOST_SPECS], vcpu: number, memoryGb: number) {
+  const { provider: _, ...options } = spec;
+  return { id: "default", label: "Default", vcpu, memoryGb, options };
+}
+
+export const GCP_DRIVER: DriverMeta = {
+  id: "gcp", kind: "machine", name: "Google Cloud", logo: "googleCloud",
+  options: vmOptions("Machine type"),
+  presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.gcp, 4, 16)],
+  capabilities: VM_CAPABILITIES,
+};
+
+export const AWS_DRIVER: DriverMeta = {
+  id: "aws", kind: "machine", name: "AWS", logo: "aws",
+  options: vmOptions("Instance type"),
+  presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.aws, 4, 16)],
+  capabilities: VM_CAPABILITIES,
+};
+
+/** Today's sandbox sheet: memory restarts the sandbox, the expiry fields, labels and display name
+ *  apply at once, and the rest is fixed at create (`CloudHostService.update`). */
+export const BLAXEL_DRIVER: DriverMeta = {
+  id: "blaxel", kind: "machine", name: "Blaxel", logo: "blaxel",
+  options: [
+    { key: "region", label: "Region", type: "choice", choices: choices(BLAXEL_REGIONS), group: "basic", mutable: "no", required: true },
+    { key: "size", label: "Memory", type: "choice", choices: choices(BLAXEL_MEMORY_MB), group: "basic", mutable: "restart", required: true },
+    { key: "diskGb", label: "Volume", type: "size", group: "advanced", mutable: "no", min: 1 },
+    { key: "image", label: "Image", type: "string", choices: choices(BLAXEL_IMAGES), group: "advanced", mutable: "no" },
+    { key: "displayName", label: "Display name", type: "string", group: "advanced", mutable: "live" },
+    { key: "labels", label: "Labels", type: "labels", group: "advanced", mutable: "live" },
+    { key: "ports", label: "Ports", type: "string", group: "advanced", mutable: "no" },
+    { key: "envs", label: "Variables", type: "secret", group: "advanced", mutable: "no" },
+    { key: "maxAge", label: "Delete after", type: "duration", group: "advanced", mutable: "live" },
+    { key: "idleDelete", label: "Delete when idle for", type: "duration", group: "advanced", mutable: "live" },
+    { key: "deleteAt", label: "Delete at", type: "string", group: "advanced", mutable: "live" },
+    { key: "standbyGraceSeconds", label: "Standby grace", type: "number", group: "advanced", mutable: "no", min: 0 },
+  ],
+  presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.blaxel, 4, 8)],
+  capabilities: { stop: false, resize: "cold", growDisk: "none", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
+};
+
+/**
+ * The registry: every driver this build has. A provider's CLI sign-in drives the machines made as
+ * the CLI, and `stored` gives the driver for an account Realm stores. A test, or a later driver, adds
+ * itself to this list and nothing else.
+ */
+export function cloudDrivers(
+  cli: Partial<Record<"gcp" | "aws" | "blaxel", CloudProvider>>,
+  stored: (accountId: string) => CloudProvider | undefined = () => undefined,
+): MachineDriverFactory[] {
+  const factory = (meta: DriverMeta, own: CloudProvider | undefined): MachineDriverFactory =>
+    ({ ...meta, kind: "machine", forAccount: (accountId) => (accountId === null ? own : stored(accountId)) });
+  return [
+    factory(GCP_DRIVER, cli.gcp),
+    { ...factory(AWS_DRIVER, cli.aws), offered: awsHostsOn },
+    factory(BLAXEL_DRIVER, cli.blaxel),
+  ];
+}
