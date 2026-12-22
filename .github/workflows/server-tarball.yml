@@ -44,10 +44,10 @@ jobs:
           - { arch: arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@v4
-      # Electron stays: the tarball's Node version is read from it.
       - uses: ./.github/actions/setup
         with:
           hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
 
       - name: Build the server
         run: pnpm --filter @realm/server build

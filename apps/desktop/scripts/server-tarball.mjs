@@ -29,10 +29,13 @@ if (!existsSync(join(root, "apps", "server", "dist", "realm.js"))) {
 const arch = process.arch;
 const version = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8")).version;
 const name = `realm-server-${version}-linux-${arch}`;
-// The server is tested as the app runs it, on Electron's Node, so the tarball carries that same version.
-const electron = createRequire(join(desktop, "package.json"))("electron");
-const node = execFileSync(electron, ["-p", "process.versions.node"], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, encoding: "utf8" }).trim();
-log(`Realm ${version}, Node ${node} (the app's Electron), linux-${arch}`);
+// The server is tested as the app runs it, on Electron's Node, so the tarball carries that same version,
+// as Electron's own release index lists it for the Electron the app is built with.
+const electron = createRequire(join(desktop, "package.json"))("electron/package.json").version;
+const releases = await (await fetch("https://releases.electronjs.org/releases.json")).json();
+const node = releases.find((r) => r.version === electron)?.node;
+if (!node) throw new Error(`releases.electronjs.org lists no Electron ${electron}`);
+log(`Realm ${version}, Node ${node} (Electron ${electron}'s), linux-${arch}`);
 
 const stage = join(release, "server-stage");
 const top = join(stage, name);
