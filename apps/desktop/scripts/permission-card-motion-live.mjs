@@ -19,6 +19,7 @@
  * opacity, the reading position). Each film's frames carry their times beside the events that drove
  * them (events.json), so the stills can be pulled at the moments that matter.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -30,13 +31,15 @@ const js = (v) => JSON.stringify(v);
 const TAG = process.env.LIVE_TAG ?? "after";
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-permission-card-motion-live");
 fs.mkdirSync(OUT, { recursive: true });
+// The commit the build under test came from, so each results file says which code it measured.
+const HEAD = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 const rows = [];
 const row = (name, pass, observed) => {
   rows.push({ name, pass, observed });
   // The before build has no motion to check: it logs its rows and never fails the run.
   if (!pass && TAG !== "before") process.exitCode = 1;
   console.log(`${pass ? "PASS" : "FAIL"} ${name} ${js(observed)}`);
-  fs.writeFileSync(path.join(OUT, `${TAG}-results.json`), js(rows, null, 2));
+  fs.writeFileSync(path.join(OUT, `${TAG}-results.json`), JSON.stringify({ head: HEAD, rows }, null, 2));
 };
 
 function rpc(port, token) {
