@@ -174,6 +174,55 @@ describe("the media a turn left on disk", () => {
     c.close();
   });
 
+  /** A writer whose own command names each screenshot, and a session beside it that only looks at
+   *  their folder (`look`), both turns open while the files appear. Returns what each one listed. */
+  async function writerBesideLooker(name: string, look: (shots: string) => Any) {
+    const { c, sp } = await boot();
+    const other = (await c.call("spaces.create", { profileId: sp.profileId, name: "Other" })).result;
+    const { session: writer } = (await c.call("sessions.create", { spaceId: other.id, agentKind: "fake" })).result;
+    const { session: looker } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    const dir = join(scratch, name, "shots");
+    script.push({ on: `shoot-${name}`, emit: [{ kind: "tool", name: "Bash", input: { command: `mkdir -p ${dir} && screencapture -x ${dir}/1.png && screencapture -x ${dir}/2.png` }, needsPermission: true, result: "ok" }] });
+    script.push({ on: `glance-${name}`, emit: [{ kind: "tool", needsPermission: true, ...look(dir) }] });
+    const writing = await openTurn(c, writer.id, `shoot-${name}`);
+    const looking = await openTurn(c, looker.id, `glance-${name}`);
+    mkdirSync(dir, { recursive: true });
+    for (const n of [1, 2]) writeFileSync(join(dir, `${n}.png`), "png");
+    await c.call("sessions.respondPermission", { id: looker.id, requestId: looking.event.payload.requestId, decision: "allow" });
+    await idle(c, looker.id);
+    await c.call("sessions.respondPermission", { id: writer.id, requestId: writing.event.payload.requestId, decision: "allow" });
+    await idle(c, writer.id);
+    await new Promise((r) => setTimeout(r, 300));
+    const madeBy = async (id: string) => (await eventsOf(c, id)).filter((e) => e.event.type === "files_made").flatMap((e) => e.event.payload.files.map((f: Any) => f.path));
+    const made = { writer: await madeBy(writer.id), looker: await madeBy(looker.id), dir };
+    c.close();
+    return made;
+  }
+
+  // THE mutant for all three: a tie with another turn's folder drops the file even from the turn whose
+  // own command named it, so the session taking the screenshots shows none.
+  it("keeps a writer's screenshots when another session lists their folder mid-turn", async () => {
+    const made = await writerBesideLooker("ls", (dir) => ({ name: "Bash", input: { command: `ls ${dir}` }, result: "1.png\n2.png" }));
+    expect(made.writer.sort()).toEqual([join(made.dir, "1.png"), join(made.dir, "2.png")]);
+    expect(made.looker).toEqual([]);
+  });
+
+  it("keeps a writer's screenshots when another session's find prints them", async () => {
+    const made = await writerBesideLooker("find", (dir) => ({
+      name: "Bash", input: { command: `find ${join(dir, "..")} -name '*.png'` }, result: `${join(dir, "1.png")}\n${join(dir, "2.png")}`,
+    }));
+    expect(made.writer.sort()).toEqual([join(made.dir, "1.png"), join(made.dir, "2.png")]);
+    expect(made.looker).toEqual([]);
+  });
+
+  it("keeps a sub-agent's screenshots when its coordinator named their folder in agent_start", async () => {
+    const made = await writerBesideLooker("coord", (dir) => ({
+      name: "mcp__realm__agent_start", input: { goal: `Take two screenshots into ${dir}/ and report back.` }, result: "started",
+    }));
+    expect(made.writer.sort()).toEqual([join(made.dir, "1.png"), join(made.dir, "2.png")]);
+    expect(made.looker).toEqual([]);
+  });
+
   it.runIf(process.platform === "darwin")("matches another session's indexed picture when this turn named its folder by the Data volume's path (#1259)", async () => {
     const { c, sp } = await boot();
     const { session: writer } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;

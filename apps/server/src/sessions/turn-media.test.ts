@@ -1,10 +1,17 @@
 import { mkdirSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { sessionEvent } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { keepOwnMedia, NAMED_ROOT_DEPTH, otherTurnsReach, OWN_ROOT_DEPTH, sweepTurnMedia, turnSearchRoots } from "./turn-media";
+import { filesNamedBy, keepOwnMedia, NAMED_ROOT_DEPTH, otherTurnsReach, OWN_ROOT_DEPTH, sweepTurnMedia, turnSearchRoots } from "./turn-media";
+
+/** Counts the `realpath` calls the module makes. */
+const realpathCalls = vi.hoisted(() => ({ n: 0 }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...fs, realpath: ((path: string) => { realpathCalls.n++; return fs.realpath(path); }) as typeof fs.realpath };
+});
 
 const T0 = 1_700_000_000_000;
 /** A file at `path` (folders made), its mtime set to `at`. */
@@ -58,25 +65,60 @@ describe("turnSearchRoots", () => {
 describe("keepOwnMedia", () => {
   const roots = [{ path: "/w/realm", depth: OWN_ROOT_DEPTH, own: true }, { path: "/shared", depth: NAMED_ROOT_DEPTH, own: false }];
   const files = ["/w/realm/out/a.png", "/shared/theirs/b.png", "/shared/mine/c.png"].map((path) => ({ path, size: 1 }));
-  const kept = (reach: string[], r = roots) => keepOwnMedia(files, r, reach).map((f) => f.path);
+  const kept = async (named: string[], { r = roots, printed = [] as string[], mine = new Set<string>() } = {}) =>
+    (await keepOwnMedia(files, r, mine, async () => ({ named, printed }))).map((f) => f.path);
 
-  it("drops a file found through a named folder when another turn named a folder holding it as closely", () => {
+  it("drops a file found through a named folder when another turn named a folder holding it as closely", async () => {
     // THE mutants: keeping everything (another space's screenshots listed), and filtering the own
     // roots too (two sessions in one space folder would each lose their renders).
-    expect(kept(["/shared/theirs", "/w/realm"])).toEqual(["/w/realm/out/a.png", "/shared/mine/c.png"]);
-    expect(kept(["/shared"])).toEqual(["/w/realm/out/a.png"]);
-    expect(kept([])).toEqual(files.map((f) => f.path));
+    expect(await kept(["/shared/theirs", "/w/realm"])).toEqual(["/w/realm/out/a.png", "/shared/mine/c.png"]);
+    expect(await kept(["/shared"])).toEqual(["/w/realm/out/a.png"]);
+    expect(await kept([])).toEqual(files.map((f) => f.path));
   });
 
-  it("keeps it when this turn named its folder more closely than the other turn did", () => {
+  it("keeps it when this turn named its folder more closely than the other turn did", async () => {
     // THE mutant: any overlap drops it, so the session writing screenshots loses them to one that
     // only listed the parent.
-    expect(kept(["/shared"], [...roots, { path: "/shared/mine", depth: NAMED_ROOT_DEPTH, own: false }]))
+    expect(await kept(["/shared"], { r: [...roots, { path: "/shared/mine", depth: NAMED_ROOT_DEPTH, own: false }] }))
       .toEqual(["/w/realm/out/a.png", "/shared/mine/c.png"]);
   });
 
-  it("does not take a sibling folder sharing a prefix as covering it", () => {
-    expect(kept(["/shared/the"])).toEqual(files.map((f) => f.path));
+  it("keeps a file this turn's own input named, even when another turn named its folder too (#1263)", async () => {
+    // THE mutant: the exact name not counted, so a writer ties with an `ls` of its folder and loses.
+    expect(await kept(["/shared/mine", "/shared/theirs"], { mine: new Set(["/shared/mine/c.png"]) }))
+      .toEqual(["/w/realm/out/a.png", "/shared/mine/c.png"]);
+  });
+
+  it("does not lose a file to a folder another turn only printed, unless that folder is closer (#1263)", async () => {
+    const deeper = [...roots, { path: "/shared/mine", depth: NAMED_ROOT_DEPTH, own: false }];
+    // THE mutant: printed folders counted like named ones, so a `find` that prints the writer's folder takes its renders.
+    expect(await kept([], { r: deeper, printed: ["/shared/mine"] })).toEqual(files.map((f) => f.path));
+    // THE mutant: printed folders ignored, so a `mktemp -d` folder another turn wrote into is claimed by a parent's namer.
+    expect(await kept([], { printed: ["/shared/mine"] })).toEqual(["/w/realm/out/a.png", "/shared/theirs/b.png"]);
+  });
+
+  it("does not take a sibling folder sharing a prefix as covering it", async () => {
+    expect(await kept(["/shared/the"])).toEqual(files.map((f) => f.path));
+  });
+
+  it("asks for other turns' reach only when a file is neither under its own folders nor named by it (#1263)", async () => {
+    const reach = vi.fn(async () => ({ named: ["/w/realm/out"], printed: [] }));
+    const shared = { path: "/shared/mine/c.png", size: 1 };
+    // THE mutant: the peer scan run for every sweep, the common case included.
+    expect(await keepOwnMedia([files[0], shared], roots, new Set([shared.path]), reach)).toEqual([files[0], shared]);
+    expect(reach).not.toHaveBeenCalled();
+  });
+});
+
+describe("filesNamedBy", () => {
+  it("resolves the files a turn's tool inputs name, and not those only its replies or tools' output name", async () => {
+    const home = realpathSync(tempDir("realm-home-"));
+    const named = await filesNamedBy([
+      bash("screencapture -x ~/shots/1.png ./out/2.png"),
+      sessionEvent("tool_result", { toolUseId: "t1", content: "/w/printed.png", isError: false }),
+      sessionEvent("assistant_text", { text: "see /w/replied.png" }),
+    ], { cwd: "/w/realm", home });
+    expect([...named].sort()).toEqual([join(home, "shots/1.png"), "/w/realm/out/2.png"]);
   });
 });
 
@@ -91,7 +133,20 @@ describe("otherTurnsReach", () => {
       ],
     }], home);
     // THE mutant: reading only tool inputs, when a `mktemp -d` folder is named only in its output.
-    expect(reach.sort()).toEqual(["/private/tmp/shots-1", "/var/folders/xy/T/tmp.Ab12", "/w/other"]);
+    expect(reach.named.sort()).toEqual(["/private/tmp/shots-1", "/w/other"]);
+    expect(reach.printed).toEqual(["/var/folders/xy/T/tmp.Ab12"]);
+  });
+
+  it("resolves each folder once however many turns and events name it (#1263)", async () => {
+    const home = realpathSync(tempDir("realm-home-"));
+    const events = Array.from({ length: 50 }, (_, i) => i % 2 ? bash("ls /w/a /w/b/c.png")
+      : sessionEvent("tool_result", { toolUseId: "t1", content: "/w/a/x.png", isError: false }));
+    const turns = Array.from({ length: 8 }, () => ({ cwd: "/w/shared", spaceFolder: null, events }));
+    realpathCalls.n = 0;
+    const reach = await otherTurnsReach(turns, home);
+    // THE mutants: one realpath per folder per event per turn; one more for a folder both named and printed.
+    expect(realpathCalls.n).toBe(3);
+    expect(reach.named.sort()).toEqual(["/w/a", "/w/b", "/w/shared"]);
   });
 });
 

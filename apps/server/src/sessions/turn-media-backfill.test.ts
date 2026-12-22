@@ -123,4 +123,24 @@ describe("the media catch-up", () => {
     expect((await madeOf(c, writer.id))[0].event.payload.files.map((f: Any) => f.path)).toEqual([join(decks, "shots/a.png")]);
     c.close();
   });
+
+  it("leaves a screenshot to the turn whose command named it, though the turn beside it listed its folder (#1263)", async () => {
+    const { c, p, session, decks } = await seeded();
+    const other = (await c.call("spaces.create", { profileId: p.id, name: "Other" })).result;
+    const { session: writer } = (await c.call("sessions.create", { spaceId: other.id, agentKind: "fake" })).result;
+    const ev = app.db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)");
+    app.db.prepare("UPDATE session_events SET payload_json = ? WHERE session_id = ? AND type = 'tool_call' AND ts = ?")
+      .run(JSON.stringify({ toolUseId: `t${T}`, name: "Bash", input: { command: `cd ${decks} && node compose.mjs && ls ${decks}/shots` }, parentToolUseId: null }), session.id, T + 1_000);
+    ev.run(writer.id, T + 500, "status", JSON.stringify({ status: "running" }));
+    ev.run(writer.id, T + 600, "tool_call", JSON.stringify({ toolUseId: "w1", name: "Bash", input: { command: `screencapture -x ${decks}/shots/a.png` }, parentToolUseId: null }));
+    ev.run(writer.id, T + 15_000, "status", JSON.stringify({ status: "idle" }));
+    app.db.prepare("UPDATE sessions SET updated_at = ? WHERE id = ?").run(NOW - DAY, writer.id);
+    put(join(decks, "shots/a.png"), T + 4_000);
+    expect(await app.sessions.backfillTurnMedia({ now: NOW })).toBe(2);
+    // THE mutant: the catch-up not reading the files a turn's own command named; the two turns tie on
+    // the shots folder and neither keeps the screenshot.
+    expect((await madeOf(c, session.id))[0].event.payload.files.map((f: Any) => f.path)).toEqual([join(decks, "v1/01.png")]);
+    expect((await madeOf(c, writer.id))[0].event.payload.files.map((f: Any) => f.path)).toEqual([join(decks, "shots/a.png")]);
+    c.close();
+  });
 });

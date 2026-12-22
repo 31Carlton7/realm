@@ -39,7 +39,7 @@ import type { AlwaysScope, AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
 import { DeltaBatcher } from "./delta-batcher";
 import {
-  canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, otherTurnsReach, sweepTurnMedia, turnSearchRoots, type MadeFile, type OtherTurn,
+  canonicalRealPath, filesNamedBy, keepOwnMedia, MTIME_SLACK_MS, otherTurnsReach, sweepTurnMedia, turnSearchRoots, type MadeFile, type OtherTurn,
 } from "./turn-media";
 import { turnDeliverables } from "./turn-deliverables";
 import type { SettledTurn } from "../goals/service";
@@ -2664,12 +2664,13 @@ export class SessionService {
       const roots = await turnSearchRoots({ cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null, events, home });
       const found = await sweepTurnMedia(roots, { from: startedAt, to: settledAt, max: TURN_MEDIA_MAX });
       if (found.total === 0 || this.closing) return [];
-      const reach = await otherTurnsReach(this.turnsAlongside(id, startedAt), home);
       // What every other session has indexed since the turn began: a range on `artifacts_recent`, a
       // handful of rows, rather than one lookup per picture on a column with no index.
       const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND session_id <> ?")
         .all(startedAt - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => canonicalRealPath(r.path))));
-      const media = keepOwnMedia(found.files, roots, reach).filter((file) => !elsewhere.has(file.path));
+      const named = await filesNamedBy(events, { cwd: s.cwd, home });
+      const kept = await keepOwnMedia(found.files, roots, named, () => otherTurnsReach(this.turnsAlongside(id, startedAt), home));
+      const media = kept.filter((file) => !elsewhere.has(file.path));
       const mine = new Set(await Promise.all([...own].map(canonicalRealPath)));
       const files = media.filter((f) => !mine.has(f.path));
       if (files.length > 0) {
@@ -2782,22 +2783,21 @@ export class SessionService {
       if (!s) continue;
       try {
         const home = this.d.userHome ?? homedir();
-        const roots = await turnSearchRoots({
-          cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null,
-          events: turn.events.map((e) => e.event), home,
-        });
+        const events = turn.events.map((e) => e.event);
+        const roots = await turnSearchRoots({ cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null, events, home });
         const found = await sweepTurnMedia(roots, { from: turn.start.ts, to: turn.settledAt, max: TURN_MEDIA_MAX });
         if (found.total === 0) continue;
-        const alongside = turns.flatMap((t) => {
+        const alongside = () => turns.flatMap((t) => {
           const o = t.sessionId !== s.id && t.start.ts <= turn.settledAt && t.settledAt >= turn.start.ts ? this.d.sessions.get(t.sessionId) : null;
           return o ? [{ cwd: o.cwd, spaceFolder: this.d.spaces.get(o.spaceId)?.folderPath ?? null, events: t.events.map((e) => e.event) }] : [];
         });
-        const reach = await otherTurnsReach(alongside, home);
+        const named = await filesNamedBy(events, { cwd: s.cwd, home });
+        const kept = await keepOwnMedia(found.files, roots, named, () => otherTurnsReach(alongside(), home));
         const own = new Set(await Promise.all(turn.events.flatMap((e) =>
           artifactsFromEvent({ sessionId: s.id, spaceId: s.spaceId, seq: e.seq, ts: e.event.ts, type: e.event.type, payload: e.event.payload }).map((a) => canonicalRealPath(a.path)))));
         const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND ts <= ? AND session_id <> ?")
           .all(turn.start.ts - MTIME_SLACK_MS, turn.settledAt + MTIME_SLACK_MS, s.id) as { path: string }[]).map((r) => canonicalRealPath(r.path))));
-        const files = keepOwnMedia(found.files, roots, reach).filter((f) => !own.has(f.path) && !elsewhere.has(f.path) && !claimed.has(f.path));
+        const files = kept.filter((f) => !own.has(f.path) && !elsewhere.has(f.path) && !claimed.has(f.path));
         if (files.length === 0) continue;
         for (const f of files) claimed.add(f.path);
         const ev = sessionEvent("files_made", { settledAt: turn.settledAt, files, totalFiles: found.total - (found.files.length - files.length) }, turn.settledAt);
