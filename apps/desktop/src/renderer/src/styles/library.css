@@ -725,7 +725,8 @@
 .library-items .ft[data-kind="sheet"] { color: var(--library-green); background: var(--library-green-tint); }
 .library-items .ft[data-kind="web"] { color: var(--library-accent-ink); background: var(--library-accent-tint); }
 .library-items .ft[data-kind="guide"] { color: var(--library-media-ink); background: var(--library-accent-fill); }
-.library-items .ft[data-kind="folder"] { color: var(--library-ink-2); background: var(--library-fill-2); }
+/* A folder is its mark alone, as it is on the Documents home: one shape for a folder in both places. */
+.library-items .ft[data-kind="folder"] { background: none; }
 .library-items .ft.thumb { background: var(--library-thumb-ground) center / cover; box-shadow: var(--shadow-library-thumbnail); }
 :root[data-mode="dark"] .library-items .ft.thumb { box-shadow: var(--shadow-library-thumbnail-dark); }
 .library-items .ft.thumb .play { width: 18px; height: 18px; border-radius: var(--r-pill); display: grid; place-items: center; color: var(--library-media-ink); background: var(--library-video-tile-ground); backdrop-filter: blur(8px); }

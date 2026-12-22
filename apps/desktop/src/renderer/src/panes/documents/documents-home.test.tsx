@@ -745,6 +745,71 @@ describe("the documents home's folders, opened in place", () => {
     expect(screen.queryByRole("button", { name: "Show all 20" })).toBeNull();
   });
 
+  it("draws a folder as one line, its mark with no tile, in rows and in cards", async () => {
+    // THE MUTANTS: the folder's tile back in either view, or cards drawing it as a filled card again.
+    for (const view of ["list", "grid"] as const) {
+      const { ui } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], settings: { "ui.documentsView": view } });
+      await showSide("Library");
+      const line = (await screen.findByRole("button", { name: "reports" })).closest("[role=listitem]")!;
+      expect(line.className).toBe("li folder");
+      expect(line.querySelector(".file-mark")?.getAttribute("data-mark")).toBe("folder");
+      expect(line.querySelector(".ft, .gf, .txt")).toBeNull();
+      await waitFor(() => expect(line.querySelector(".n")?.firstChild?.textContent).toBe("2"));
+      expect(line.parentElement!.className).toBe(view === "grid" ? "lib-folders" : "lib-rows");
+      ui.unmount();
+    }
+  });
+
+  it("names the columns over the first files, never over the folders", async () => {
+    // THE MUTANTS: the Folders head taking the labels again, or using up the first head so the files
+    // below get none. A folder's count would then read as a Modified value.
+    for (const at of ["reports", "reports/old"]) {
+      const { ui } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], settings: { "ui.documentsView": "list" } });
+      await showSide("Library");
+      fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+      if (at === "reports/old") fireEvent.click(await screen.findByRole("button", { name: "old" }));
+      await waitFor(() => expect(crumb().join("/")).toBe(`Library/${at}`));
+      const files = (await screen.findByRole("region", { name: "Files" })).querySelector(".lib-h")!;
+      expect(files.className, at).toBe("lib-h cols");
+      expect(files.textContent, at).toContain("Modified");
+      const folders = screen.queryByRole("region", { name: "Folders" });
+      // reports holds the folder old; old holds no folder at all.
+      expect(folders === null, at).toBe(at === "reports/old");
+      expect(folders?.querySelector(".lib-h.cols") ?? null, at).toBeNull();
+      ui.unmount();
+    }
+  });
+
+  it("counts an empty folder as 0 rather than leaving its count out", async () => {
+    // THE MUTANT: `!!folder.items`, which drops the 0 and leaves an empty folder looking unread.
+    await mount({ entries: { "": [dir("empty")], empty: [] }, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    await showSide("Library");
+    const line = (await screen.findByRole("button", { name: "empty" })).closest("[role=listitem]")!;
+    await waitFor(() => expect(line.querySelector(".n")?.firstChild?.textContent).toBe("0"));
+  });
+
+  it("says what a folder's count counts to a screen reader, and shows only the number", async () => {
+    // THE MUTANT: the hidden word dropped, so a screen reader hears a bare number.
+    await mount({ entries: { "": [dir("one"), dir("two")], one: [file("one/a.md")], two: [file("two/a.md"), file("two/b.md")] }, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    await showSide("Library");
+    const count = async (name: string) => (await screen.findByRole("button", { name })).closest("[role=listitem]")!.querySelector(".n");
+    await waitFor(async () => expect((await count("two"))?.textContent).toBe("2 items"));
+    expect((await count("one"))?.textContent).toBe("1 item");
+    expect((await count("two"))?.querySelector(".visually-hidden")?.textContent).toBe(" items");
+    expect((await count("two"))?.firstChild?.textContent).toBe("2");
+  });
+
+  it("opens the naming field in cards as it does in rows", async () => {
+    // THE MUTANT: New folder in cards opening no field.
+    const { api } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], settings: { "ui.documentsView": "grid" } });
+    fireEvent.click(await screen.findByRole("button", { name: "New folder" }));
+    const field = await screen.findByRole("textbox", { name: "Folder name" });
+    expect(field.closest(".lib-folders")).not.toBeNull();
+    fireEvent.change(field, { target: { value: "Reports" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(api.calls).toContain("createDocumentFolder:docs1:Reports"));
+  });
+
   it("says a folder is empty rather than showing nothing", async () => {
     await mount({ entries: { "": [dir("empty")] }, artifacts: [art("a1", "lead", "plan.md", 100)] });
     await showSide("Library");
