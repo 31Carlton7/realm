@@ -745,6 +745,21 @@ describe("the documents home's folders, opened in place", () => {
     expect(screen.queryByRole("button", { name: "Show all 20" })).toBeNull();
   });
 
+  it("draws a folder as one line, its mark with no tile, in rows and in cards", async () => {
+    // THE MUTANTS: the folder's tile back in either view, or cards drawing it as a filled card again.
+    for (const view of ["list", "grid"] as const) {
+      const { ui } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], settings: { "ui.documentsView": view } });
+      await showSide("Library");
+      const line = (await screen.findByRole("button", { name: "reports" })).closest("[role=listitem]")!;
+      expect(line.className).toBe("li folder");
+      expect(line.querySelector(".file-mark")?.getAttribute("data-mark")).toBe("folder");
+      expect(line.querySelector(".ft, .gf, .txt")).toBeNull();
+      await waitFor(() => expect(line.querySelector(".n")?.textContent).toBe("2"));
+      expect(line.parentElement!.className).toBe(view === "grid" ? "lib-folders" : "lib-rows");
+      ui.unmount();
+    }
+  });
+
   it("says a folder is empty rather than showing nothing", async () => {
     await mount({ entries: { "": [dir("empty")] }, artifacts: [art("a1", "lead", "plan.md", 100)] });
     await showSide("Library");

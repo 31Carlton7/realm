@@ -268,18 +268,19 @@ span.documents-name:hover { background: none; }
 .docs-lib .lib-active .btn { margin-left: auto; }
 /* The two menus' rows: a count at the row's end, ahead of the tick. */
 .library-search-menu .n { margin-left: auto; padding-left: 10px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; }
-/* Folders: a row in a list, a compact card in a grid, its fill only. */
-.docs-lib .lib-folders { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px; padding: 0 8px 6px; }
-.docs-lib .gf {
-  position: relative; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 12px 0 8px; background: var(--library-fill-1);
-  border-radius: var(--library-sq-md); corner-shape: var(--library-corner);
+/* Folders: one line of the list in either view, as a file tree draws one: the folder's mark with no
+   tile, its name, the count in quiet ink, and a chevron under the pointer saying it opens here. The
+   chevron's slot is kept at rest, so the count never moves. Cards lays the same lines two to a row. */
+.docs-lib .lib-folders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+.docs-lib .li.folder {
+  display: flex; align-items: center; gap: 10px; min-height: 0; height: var(--h-md); padding: 0 12px 0 14px; margin: 0;
+  border-radius: var(--library-sq-sm);
 }
-.docs-lib .gf:hover { background: var(--library-fill-2); }
-.docs-lib .gf .ft { width: 36px; height: 36px; background: var(--library-fill-2); }
-.docs-lib .gf .txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.docs-lib .gf .nm { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.docs-lib .gf .meta { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); white-space: nowrap; }
-.docs-lib .folder-name { width: 100%; min-width: 0; height: 24px; padding: 0 6px; margin: -3px 0; font: inherit; font-weight: var(--t-weight-medium); color: var(--library-ink); background: var(--library-canvas); border: 0; border-radius: var(--r-xs); outline: var(--library-outline-focus); }
+.docs-lib .li.folder .nm { flex: 1; min-width: 0; }
+.docs-lib .li.folder .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.docs-lib .li.folder .chev { display: grid; color: var(--library-ink-3); visibility: hidden; }
+.docs-lib .li.folder:is(.hover, :hover, :focus-within) .chev { visibility: visible; }
+.docs-lib .folder-name { flex: 1; width: 100%; min-width: 0; height: 24px; padding: 0 6px; margin: -3px 0; font: inherit; font-weight: var(--t-weight-medium); color: var(--library-ink); background: var(--library-canvas); border: 0; border-radius: var(--r-xs); outline: var(--library-outline-focus); }
 /* Empty, sized for the pane: the message, then a drop area that takes files. */
 .docs-lib .lib-empty { flex: 1; display: grid; place-items: center; padding-bottom: 72px; }
 .docs-lib .lib-empty .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }

@@ -17,6 +17,7 @@ import {
   askOnce, browseEntryOf, checkoutFileOf, filesTouched, folderName, homeFilesOf, identityOf, libraryDetail, matchRun, meetingFileOf, paneTabOf, planNewFile, sessionDetail, shapeFiles, withoutShown, type Asking, type FileFacts, type HomeFile,
 } from "./home-model";
 import { FileManagerMark } from "../../components/FileManagerMark";
+import { FileMark } from "../../components/file-icon";
 import { LoadingMark } from "../../components/LoadingMark";
 
 /** Rows a section shows before folding the rest: enough to read the shape of a session's work in a
@@ -511,17 +512,11 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const foldersGroup = (list: Folder[]) => (naming !== null || list.length > 0) && (
     <section aria-label="Folders">
       {head("Folders", null)}
-      {grid ? (
-        <div className="lib-folders" role="list">
-          {naming !== null && <FolderDraft grid onName={makeFolder} />}
-          {list.map((f) => <FolderItem key={f.path} grid folder={f} onOpen={() => goTo(f.path)} />)}
-        </div>
-      ) : (
-        <div className="lib-rows" role="list">
-          {naming !== null && <FolderDraft onName={makeFolder} />}
-          {list.map((f) => <FolderItem key={f.path} folder={f} onOpen={() => goTo(f.path)} />)}
-        </div>
-      )}
+      {/* The same lines in both views; cards lays them two to a row. */}
+      <div className={grid ? "lib-folders" : "lib-rows"} role="list">
+        {naming !== null && <FolderDraft onName={makeFolder} />}
+        {list.map((f) => <FolderItem key={f.path} folder={f} onOpen={() => goTo(f.path)} />)}
+      </div>
     </section>
   );
   /* What the Finder is handed: the folder on screen, or the checkout from the Library's own lists. */
@@ -759,47 +754,34 @@ function useColumns(scroller: RefObject<HTMLElement | null>, on: boolean): numbe
   return columns;
 }
 
-/** A folder of the space's documents, as the Library draws one: a tile, its name, how much is in it. */
-function FolderItem({ folder, grid = false, onOpen }: { folder: Folder; grid?: boolean; onOpen: () => void }) {
-  const items = folder.items === null ? "" : `${folder.items} ${folder.items === 1 ? "item" : "items"}`;
-  if (grid) return (
-    <div className="gf" role="listitem">
-      <button type="button" className="library-open" aria-label={folder.name} onClick={onOpen} />
-      <span className="ft folder"><Icon name="folder" size={18} /></span>
-      <div className="txt"><span className="nm">{folder.name}</span><span className="meta">{items}</span></div>
-    </div>
-  );
+/** A folder of the space's documents: one line of the list in rows and cards alike, its mark with no
+ *  tile, its name and how much is in it, and under the pointer a chevron that says it opens here. */
+function FolderItem({ folder, onOpen }: { folder: Folder; onOpen: () => void }) {
   return (
     <div className="li folder" role="listitem">
       <button type="button" className="library-open" aria-label={folder.name} onClick={onOpen} />
-      <span className="ft folder"><Icon name="folder" size={20} /></span>
-      <div className="txt"><span className="nm">{folder.name}</span><span className="meta">{items}</span></div>
-      <span className="who"><span className="t" /></span>
-      <span className="when" />
+      <FileMark path={folder.path} folder size={18} />
+      <span className="nm">{folder.name}</span>
+      {folder.items !== null && <span className="n">{folder.items.toLocaleString()}</span>}
+      <span className="chev"><Icon name="chevronRight" size={14} /></span>
     </div>
   );
 }
 
-/** A folder being named: its row, with the name in a field. Return makes it; Escape, or leaving it empty, does not. */
-function FolderDraft({ grid = false, onName }: { grid?: boolean; onName: (name: string) => void }) {
+/** A folder being named: its line, with the name in a field. Return makes it; Escape, or leaving it empty, does not. */
+function FolderDraft({ onName }: { onName: (name: string) => void }) {
   const [name, setName] = useState("");
   const done = useRef(false);
   const finish = (keep: boolean) => { if (done.current) return; done.current = true; onName(keep ? name : ""); };
-  const field = (
-    <input className="folder-name" autoFocus value={name} aria-label="Folder name" placeholder="Untitled folder" spellCheck={false}
-      onChange={(e) => setName(e.target.value)} onBlur={() => finish(name.trim() !== "")}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") { e.preventDefault(); finish(true); }
-        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
-      }} />
-  );
-  if (grid) return (
-    <div className="gf" role="listitem"><span className="ft folder"><Icon name="folder" size={18} /></span><div className="txt">{field}</div></div>
-  );
   return (
     <div className="li folder" role="listitem">
-      <span className="ft folder"><Icon name="folder" size={20} /></span>
-      <div className="txt">{field}</div>
+      <FileMark path="" folder size={18} />
+      <input className="folder-name" autoFocus value={name} aria-label="Folder name" placeholder="Untitled folder" spellCheck={false}
+        onChange={(e) => setName(e.target.value)} onBlur={() => finish(name.trim() !== "")}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { e.preventDefault(); finish(true); }
+          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+        }} />
     </div>
   );
 }

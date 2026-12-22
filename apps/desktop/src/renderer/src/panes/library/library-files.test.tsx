@@ -79,6 +79,18 @@ describe("grouping files by day", () => {
 });
 
 describe("the Library's file browser", () => {
+  it("draws a folder by the Documents home's mark, with no tile, in the list and the grid", async () => {
+    // THE MUTANT: the list's folder back to Realm's glyph on its grey tile, one shape here and another there.
+    for (const view of ["list", "grid"] as const) {
+      await mount({ artifacts: [file({ id: "shots", path: "/tmp/shots/", ext: "" })], settings: { "ui.libraryView": view } });
+      const item = (await screen.findByRole("button", { name: /^shots, / })).closest("[data-entry]")!;
+      const mark = item.querySelector(view === "list" ? ".ft[data-kind=folder]" : ".pv-mark")!;
+      expect(mark.querySelector(".file-mark")?.getAttribute("data-mark")).toBe("folder");
+      expect(mark.querySelector(":scope > svg")).toBeNull();
+      cleanup();
+    }
+  });
+
   it("shows how each file reached the Library and where it came from", async () => {
     await mount({ artifacts: [
       file({ id: "report.md" }),
