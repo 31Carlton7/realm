@@ -786,7 +786,9 @@ corner about 14 % tighter than the edges, which is the pinch the owner circled (
 a child inside a parent on the same rung with a narrow gap. The pairs fall out of the
 ladder, so nobody does arithmetic: a menu on `--r-lg` holds rows on `--r-md`, a sheet on `--r-xl`
 holds fields on `--r-md`, and a card on `--r-lg` holds a well on `--r-md` or, with more padding, a
-row on `--r-sm`.
+row on `--r-sm`. A declared squircle radius holds only where the box's short side takes it twice: a
+32px menu row on `--sq-md` clamped to the button rung and pinched the gap at the menu's corner
+(12-21), so a short box states its rung's fit (`--r-md` with `--corner-md`) instead.
 
 A segmented control stands on that ladder twice: its track on `--r-md` and its chosen segment on
 `--r-sm`, the track's corner less the gap between them. There is one segmented control, whatever

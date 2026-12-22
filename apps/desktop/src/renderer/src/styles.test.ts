@@ -6128,9 +6128,8 @@ describe("segmented controls", () => {
     }
     expect(bodiesFor(".popover").join(" ")).toContain("padding: var(--sp-1-5)");
     expect(bodiesFor(".popover").join(" ")).toContain("border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));");
-    // On the rungs, the popover's corner less its padding is the row's (design.md), and the row's
-    // corner fits its height. On `--sq-md` it did not: the box clamped 22.4px to 16, a corner on the
-    // button rung that pinched the gap at the popover's corner to 4.4 of its 6px.
+    // On the rungs, the popover's corner less its padding is the row's, and the row's corner fits its
+    // height; `--sq-md` did not, and clamped to the button rung.
     const px = (name: string) => Number(new RegExp(`--${name}: (\\d+)px;`).exec(tokensCss)?.[1]);
     expect(px("r-lg") - px("sp-1-5")).toBe(px("r-md"));
     expect(2 * px("r-md")).toBeLessThanOrEqual(px("h-md"));
