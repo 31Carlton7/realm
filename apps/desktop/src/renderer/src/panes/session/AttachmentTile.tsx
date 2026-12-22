@@ -45,10 +45,12 @@ function useSquircleWell(): { ref: React.RefObject<HTMLSpanElement | null>; clip
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const box = el.getBoundingClientRect();
-    if (box.width <= 0 || box.height <= 0) return; // not laid out yet; the fallback corner still reads
+    // The layout box, not the drawn one: a square mounts mid-arrival at a smaller scale, and a path
+    // cut to that would clip it for good.
+    const { offsetWidth: width, offsetHeight: height } = el;
+    if (width <= 0 || height <= 0) return; // not laid out yet; the fallback corner still reads
     const corner = parseFloat(getComputedStyle(el).getPropertyValue("--r-md"));
-    const d = squirclePath(box.width, box.height, corner || 0);
+    const d = squirclePath(width, height, corner || 0);
     setClip(d ? `path("${d}")` : undefined);
   }, []);
   return { ref, clip };

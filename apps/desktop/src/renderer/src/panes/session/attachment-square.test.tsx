@@ -3,6 +3,7 @@ import { fireEvent, render } from "@testing-library/react";
 import { AttachmentTile, middleClip } from "./AttachmentTile";
 import { resetMediaCache } from "./media/use-media";
 import { resetThumbnailCache } from "../../components/use-thumbnail";
+import { squirclePath } from "../machine/squircle-path";
 
 let thumbnail: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -24,6 +25,18 @@ describe("the attachment square", () => {
       // One shape: no layout of its own, and the face is the well every kind shares.
       expect(tile.hasAttribute("data-layout"), path).toBe(false);
       expect(tile.querySelector(":scope > .attach-open > .attach-art"), path).not.toBeNull();
+    }
+  });
+
+  it("cuts its corner to the square's own size, not to the smaller one it arrives at", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(64);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(64);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: 51.2, height: 51.2 } as DOMRect);
+    try {
+      const art = square("/w/server.ts", "text/plain").querySelector<HTMLElement>(".attach-art")!;
+      expect(art.style.getPropertyValue("--attach-clip")).toBe(`path("${squirclePath(64, 64, 0)}")`);
+    } finally {
+      vi.restoreAllMocks();
     }
   });
 
