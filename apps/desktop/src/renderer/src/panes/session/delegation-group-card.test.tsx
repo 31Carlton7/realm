@@ -31,6 +31,8 @@ it("leads with the takeaway, never the clipped summary, and drops a Done the lab
   expect(memberTakeaway({ ...one.members[0]!, summary: "Long preamble. Then the result." })).toBe("Scrolling stalls because every message re-measures its height.");
   expect(memberTakeaway({ ...one.members[0]!, takeaway: null, summary: "**Passed**\n\nThe guard passes. More." })).toBe("The guard passes.");
   expect(withoutLabel("Done. The guard passes", "Done")).toBe("The guard passes");
+  // An older report's summary reads as the server reads it: the sentence after its Short answer label.
+  expect(memberTakeaway({ ...one.members[0]!, takeaway: null, summary: "Context first.\n\n**Short answer:** it **ships** today. The rest is polish." })).toBe("it ships today.");
   expect(withoutLabel("Done: the guard passes", "Done")).toBe("the guard passes");
   expect(withoutLabel("Done - the guard passes", "Done")).toBe("the guard passes");
   expect(withoutLabel("Donegal is done.", "Done")).toBe("Donegal is done.");
