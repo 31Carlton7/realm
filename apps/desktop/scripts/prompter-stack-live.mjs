@@ -315,8 +315,10 @@ try {
       for (const mix of Object.keys(MIXES)) await shootMix(t, width, mix);
       if (width === "narrow" && !BEFORE) {
         await seed(MIXES.many);
-        const clip = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0); return s ? { over: s.scrollWidth > s.clientWidth + 1 } : null; })()`);
+        const clip = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0); const r = s?.querySelector(".prompter-stack-roll");
+          return s ? { over: s.scrollWidth > s.clientWidth + 1, you: r?.textContent ?? null, cut: !!r && r.scrollWidth > r.clientWidth + 1 } : null; })()`);
         row(`${t} narrow: the folded line fits its width`, clip && !clip.over, clip);
+        row(`${t} narrow: "needs you" is whole on the folded line`, clip && !clip.cut && /needs you/.test(clip.you ?? ""), clip);
       }
     }
     await narrow(false);
