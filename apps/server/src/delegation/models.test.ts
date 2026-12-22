@@ -82,8 +82,8 @@ describe("a family name means its newest member", () => {
     expect(choice("Fable 5.1")).toEqual({ kind: "claude", model: "claude-fable-5-1", label: "Claude Fable 5.1" });
   });
 
-  it("Opus is Opus 5.5; Opus 5 is exactly Opus 5", () => {
-    expect(choice("Opus").model).toBe("claude-opus-5-5");
+  it("Opus is Opus 5.6; Opus 5 is exactly Opus 5", () => {
+    expect(choice("Opus").model).toBe("claude-opus-5-6");
     // Mutant: drop the exact-name preference — then "Opus 5" is just another Opus and the newest wins.
     expect(choice("Opus 5").model).toBe("claude-opus-5");
     expect(choice("Claude Opus 5").model).toBe("claude-opus-5");
@@ -96,8 +96,8 @@ describe("a family name means its newest member", () => {
     expect(choice("Composer 2")).toMatchObject({ kind: "acp:cursor", model: "composer-2" });
   });
 
-  it("Sonnet and Haiku are the newest of their family — 5.5 over 5 and 4.5", () => {
-    expect(choice("Sonnet").model).toBe("claude-sonnet-5-5");
+  it("Sonnet and Haiku are the newest of their family — 5.6 over 5.5, 5 and 4.5", () => {
+    expect(choice("Sonnet").model).toBe("claude-sonnet-5-6");
     expect(choice("haiku").model).toBe("claude-haiku-5-5");
     expect(choice("Sonnet 5").model).toBe("claude-sonnet-5");
   });
@@ -193,7 +193,7 @@ describe("readiness", () => {
 
   it("an agent nobody has probed yet is not held against it", () => {
     const rows = probes().filter((p) => p.kind !== "claude");
-    expect(choice("Sonnet", { probes: rows })).toMatchObject({ kind: "claude", model: "claude-sonnet-5-5" });
+    expect(choice("Sonnet", { probes: rows })).toMatchObject({ kind: "claude", model: "claude-sonnet-5-6" });
   });
 });
 
@@ -201,7 +201,7 @@ describe("an unknown name is refused with the names that would work", () => {
   it("lists every harness's models, ready ones first", () => {
     const m = refusal("GPT-7");
     expect(m).toContain('no model called "GPT-7"');
-    expect(m).toContain("- Claude: Claude Fable 5.2, Claude Fable 5.1, Claude Fable 5, Claude Opus 5.5");
+    expect(m).toContain("- Claude: Claude Fable 5.2, Claude Fable 5.1, Claude Fable 5, Claude Opus 5.6");
     expect(m).toContain("- Codex: GPT-6 Luna, GPT-6 Astra");
     expect(m).toContain("- Cursor: gpt-5.3-codex, Composer, Composer 2, grok-4.6");
   });
