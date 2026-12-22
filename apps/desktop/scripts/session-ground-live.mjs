@@ -381,8 +381,15 @@ async function mainPanesOverAWall(sessionId, spaceId, machines, api) {
   await add("viewer", () => made("viewer", `s.newViewer(null, { sessionId: ${js(sessionId)} })`));
   await add("outputs", () => made("outputs", `s.openSessionOutputs(${js(sessionId)})`));
   await add("diff", () => made("diff", `s.openDiff(s.sessions[${js(sessionId)}].environmentId, null)`));
-  for (const kind of ["app-view", "computer", "pull-request", "artifact", "context", "review"]) {
-    await add(kind, () => api.call("items.create", { spaceId, kind, title: kind, refId: `ground-${kind}` }).then((i) => i.id));
+  // A teammate's computer reads the teammate its refId names; the rest open on an id nothing holds.
+  await add("computer", async () => {
+    const mate = await api.call("teammates.create", { spaceId, agentKind: "claude", name: "Ground", handle: "ground", brief: "" });
+    return made("computer", `s.showTeammateComputer(${js(mate.id)})`);
+  });
+  const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const ulid = () => Array.from({ length: 26 }, () => CROCKFORD[Math.floor(Math.random() * 32)]).join("");
+  for (const kind of ["app-view", "pull-request", "artifact", "context", "review"]) {
+    await add(kind, () => api.call("items.create", { spaceId, kind, title: kind, refId: ulid() }).then((i) => i.id));
   }
   await until(() => ev(`${js(kinds.map((k) => k.id))}.every((id) => ${s}.items.some((i) => i.id === id))`), 15_000, "every item in the store");
 
