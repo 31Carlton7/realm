@@ -22,7 +22,7 @@ if (process.platform !== "linux") {
   process.exit(1);
 }
 if (!existsSync(join(root, "apps", "server", "dist", "realm.js"))) {
-  console.error("[server-tarball] apps/server/dist/realm.js missing — run `pnpm --filter @realm/server build` first");
+  console.error("[server-tarball] apps/server/dist/realm.js missing; run `pnpm --filter @realm/server build` first");
   process.exit(1);
 }
 

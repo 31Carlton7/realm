@@ -14,6 +14,8 @@ export REALM_HOME="$HOME/realm-home"
 
 echo "== $(. /etc/os-release && echo "$PRETTY_NAME"), $(uname -m), $(ldd --version 2>&1 | head -1)"
 "$top/node/bin/node" --version
+# The Agent SDK's own `claude`, the Linux build the server starts for a turn. --version needs no sign-in.
+"$(find "$top/server/node_modules/.pnpm" -path '*claude-agent-sdk-linux-*/claude' -type f)" --version
 
 "$realm" serve --listen 127.0.0.1:8790 >"$HOME/serve.log" 2>&1 &
 serve=$!
