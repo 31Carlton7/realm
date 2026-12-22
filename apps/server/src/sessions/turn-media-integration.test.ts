@@ -59,6 +59,9 @@ const script: { on: string; emit: Any[] }[] = [
   { on: "volume-list", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `ls ${firmlinked}` }, needsPermission: true, result: "sub" }] },
   { on: "render-tied", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `node render.mjs --out ${tied}` }, needsPermission: true, result: "ok" }] },
   { on: "list-tied", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `ls ${tied}` }, needsPermission: true, result: "" }] },
+  { on: "render-here", emit: [{ kind: "tool" as const, name: "Bash", input: { command: "node render.mjs" }, needsPermission: true, result: "ok" }] },
+  { on: "ls-here", emit: [{ kind: "tool" as const, name: "Bash", input: { command: "ls && file chart-two.png" }, needsPermission: true, result: "chart-two.png" }] },
+  { on: "file-here", emit: [{ kind: "tool" as const, name: "Bash", input: { command: "file chart-two.png" }, needsPermission: true, result: "PNG image data" }] },
   { on: "write", emit: [{ kind: "tool" as const, name: "Write", input: { file_path: join(shared, "sub/claimed.png"), content: "x" }, needsPermission: true, result: "ok" }] },
 ];
 
@@ -247,6 +250,34 @@ describe("the media a turn left on disk", () => {
     expect(await filesOf(c, lister.id)).toEqual([]);
     c.close();
   });
+
+  // Two sessions in one space, both working in its folder: the maker writes a picture there and the
+  // reader only looks at it. Whichever turn settles first, the picture is the maker's (#1277).
+  for (const read of ["ls-here", "file-here"]) {
+    for (const readerFirst of [true, false]) {
+      it(`gives a picture in a shared space folder to the session that made it, not one that read it (${read}, ${readerFirst ? "reader" : "maker"} settles first)`, async () => {
+        const { c, sp } = await boot();
+        const { session: maker } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+        const { session: reader } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+        const rendering = await openTurn(c, maker.id, "render-here");
+        writeFileSync(join(sp.folderPath, "chart-two.png"), "png");
+        const reading = await openTurn(c, reader.id, read);
+        const settle = async (id: string, request: Any) => {
+          await c.call("sessions.respondPermission", { id, requestId: request.event.payload.requestId, decision: "allow" });
+          await idle(c, id);
+        };
+        // THE mutant: files under a session's own folder kept without asking who else reaches them;
+        // the reader settling first takes the maker's picture.
+        if (readerFirst) { await settle(reader.id, reading); await settle(maker.id, rendering); }
+        else { await settle(maker.id, rendering); await settle(reader.id, reading); }
+        await waitFor(async () => (await eventsOf(c, maker.id)).some((e) => e.event.type === "files_made"));
+        await new Promise((r) => setTimeout(r, 100));
+        expect(await filesOf(c, maker.id)).toEqual(["chart-two.png"]);
+        expect(await filesOf(c, reader.id)).toEqual([]);
+        c.close();
+      });
+    }
+  }
 
   it.runIf(process.platform === "darwin")("matches another session's indexed picture when this turn named its folder by the Data volume's path (#1259)", async () => {
     const { c, sp } = await boot();
