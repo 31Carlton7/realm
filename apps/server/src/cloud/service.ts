@@ -16,8 +16,12 @@ type Provider = "gcp" | "aws" | "blaxel";
 
 /** Refuses a call on a machine or a sign-in the user disconnected, saying where to undo it. */
 export function disconnectedError(provider: string, account: string): CtlError {
+  return new CtlError("CLOUD_ACCOUNT_DISCONNECTED", `Realm is disconnected from ${account} on ${providerLabel(provider)}. Reconnect it in Settings ▸ Devices.`);
+}
+
+function providerLabel(provider: string): string {
   const labels: Record<string, string> = CLOUD_PROVIDER_LABEL;
-  return new CtlError("CLOUD_ACCOUNT_DISCONNECTED", `Realm is disconnected from ${account} on ${labels[provider] ?? provider}. Reconnect it in Settings ▸ Devices.`);
+  return labels[provider] ?? provider;
 }
 
 /**
@@ -53,7 +57,7 @@ export class CloudService {
       gcp: { ...gcp, ...gcpKey },
       aws: aws && { ...aws, ...await key("aws") },
       blaxel: { ...this.blaxelStatus(), ...blaxelKey },
-      // A row of a driver this build does not have is left out, as it always was.
+      // A row of a driver this build does not have is left out.
       hosts: this.d.hosts.list().filter((h) => this.d.hosts.providers.driver(h.provider) && !this.hidden(h)),
       disconnectedAccounts: this.d.disconnected.list(),
       accounts: (this.d.accounts?.list() ?? [])
@@ -193,8 +197,7 @@ export class CloudService {
 
   private stored(provider: string, id: string) {
     const account = this.accounts().get(id);
-    const labels: Record<string, string> = CLOUD_PROVIDER_LABEL;
-    if (account?.provider !== provider) throw new CtlError("CLOUD_ACCOUNT_UNKNOWN", `No ${labels[provider] ?? provider} account ${id} is stored`);
+    if (account?.provider !== provider) throw new CtlError("CLOUD_ACCOUNT_UNKNOWN", `No ${providerLabel(provider)} account ${id} is stored`);
     return account;
   }
 
