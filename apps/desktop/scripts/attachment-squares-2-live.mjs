@@ -174,7 +174,7 @@ try {
   }
 
   // The quick chat, with three files.
-  await ev(`(() => { document.querySelector('[aria-label="Quick chat"]')?.click(); return true; })()`);
+  await ev(`(async () => { await ${STORE}.getState().openQuickChat(); return true; })()`).catch((e) => row("openQuickChat", false, String(e)));
   const quick = await until(() => ev(`!!document.querySelector('.quick-chat .composer') || null`), 20_000, "quick chat").catch(() => false);
   if (quick) {
     await sleep(800);
