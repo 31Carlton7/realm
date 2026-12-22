@@ -3,8 +3,8 @@ import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import {
-  bareToolName, directoriesNamedIn, EDIT_TOOL_NAMES, expandHome, filesNamedIn, isPlayablePath, SHELL_TOOL_NAMES, shellCommandOf,
-  type SessionEvent,
+  bareToolName, directoriesNamedIn, EDIT_TOOL_NAMES, expandHome, filesNamedIn, isPlayablePath, READ_TOOL_NAMES, REALM_TOOL_CLASSES,
+  SHELL_TOOL_NAMES, shellCommandOf, type SessionEvent,
 } from "@realm/contracts";
 import { HIDDEN_DIRS } from "../documents/paths";
 
@@ -164,32 +164,73 @@ export async function turnSearchRoots(
 export type OtherTurn = { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[] };
 
 /** When one tool call that could have written a file ran (`to` is Infinity while it is still running),
- *  and whether it was a git checkout. */
-export type WriteSpan = { from: number; to: number; checkout: boolean };
+ *  whether it was a git checkout, and whether it was a tool Realm cannot say writes or not. */
+export type WriteSpan = { from: number; to: number; checkout: boolean; unknown: boolean };
 
-/** ACP's kinds for a call that writes: what an agent whose tool names are sentences says instead. */
-const WRITE_KINDS: ReadonlySet<string> = new Set(["edit", "execute"]);
+/** ACP's kinds for a call that writes, and for one that only looks: what an agent whose tool names are
+ *  sentences says instead. */
+const WRITE_KINDS: ReadonlySet<string> = new Set(["edit", "execute", "move"]);
+const LOOK_KINDS: ReadonlySet<string> = new Set(["read", "search", "think", "fetch", "switch_mode"]);
+
+/** Codex's image tool, which saves the picture it draws. */
+const IMAGE_TOOL = "image_generation";
+
+/** Tools outside Realm's own that only look, on top of `READ_TOOL_NAMES`. */
+const LOOK_TOOL_NAMES: ReadonlySet<string> = new Set(["WebSearch", "WebFetch", "TodoWrite", "ToolSearch"]);
+
+/** Realm's own tools that can leave a file on disk, by the name its gateway lists them under: a saved
+ *  simulator screenshot, a download, a memory file, a command typed into a terminal, and a click in a
+ *  Mac app or Realm's own window (Save, Export, the pane's Screenshot button). The browser and computer
+ *  screenshots only hand the picture to the model. */
+const REALM_FILE_WRITERS: ReadonlySet<string> = new Set([
+  "realm-simulator__simulator_screenshot", "realm-browser__browser_download", "realm-memory__memory_save",
+  "realm-memory__memory_write_file", "realm-terminal__terminal_write", "realm-computer__computer_act",
+  "realm-computer__computer_do", "realm-app__app_act",
+]);
+
+/** A Realm tool's gateway name inside the name an engine reports: Claude's
+ *  `mcp__realm__realm-browser__browser_download`, Codex's `realm.realm-browser__browser_download`. */
+const REALM_TOOL = /(?:^|__|\.)(realm-[\w-]+__\w+)$/;
+
+/**
+ * What a tool call can do to a file on disk: write one, only look, or something Realm cannot say (a
+ * tool from another MCP server, a sub-agent, an ACP call of kind `other`). `kind` is ACP's word for
+ * the call.
+ */
+export function toolEffect(name: string, kind: string | undefined, input: unknown): "writes" | "looks" | "unknown" {
+  const realm = REALM_TOOL.exec(name)?.[1];
+  if (realm !== undefined) {
+    if (realm === "realm-simulator__simulator_screenshot") return (input as { save?: unknown } | null)?.save === true ? "writes" : "looks";
+    if (REALM_FILE_WRITERS.has(realm)) return "writes";
+    return realm in REALM_TOOL_CLASSES ? "looks" : "unknown";
+  }
+  if (kind) return WRITE_KINDS.has(kind) ? "writes" : LOOK_KINDS.has(kind) ? "looks" : "unknown";
+  const tool = bareToolName(name);
+  if (EDIT_TOOL_NAMES.has(tool) || SHELL_TOOL_NAMES.has(tool) || tool === IMAGE_TOOL) return "writes";
+  return READ_TOOL_NAMES.has(tool) || LOOK_TOOL_NAMES.has(tool) ? "looks" : "unknown";
+}
 
 /** A git command, in command position, that puts tracked files in the working tree. `git merge-base`,
  *  `git stash list`, `git restore --staged` and an `echo git pull` change nothing on disk. */
 const CHECKOUT = /(?:^|[;&|(\n]|\b(?:then|do))\s*git\s+(?:(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--[\w-]+)\s+)*(?:worktree\s+add|checkout|switch|clone|pull|merge|rebase|cherry-pick|reset\s+--hard|restore(?![^;&|\n]*--staged)|stash(?!\s+(?:list|show|drop|clear)))(?![\w-])|\bgh\s+pr\s+checkout\b/;
 
 /**
- * The calls in `events` that could have written a file (an edit or a command, by any agent's name for
- * it), as spans, errored or not. For the turn being settled (`own`) only a call with its result in
- * counts, since one without has not shown when it stopped. For a turn alongside (`peer`) one still
- * running counts from its start: wrongly giving a peer a file only leaves it off a card, where wrongly
- * taking it puts it on the wrong one.
+ * The calls in `events` that wrote a file or might have (every call `toolEffect` does not say only
+ * looks), as spans, errored or not. A call reported again under the same id (Codex's image tool, once
+ * as it starts and once with its path) runs from the first. For the turn being settled (`own`) only a
+ * call with its result in counts, since one without has not shown when it stopped. For a turn
+ * alongside (`peer`) one still running counts from its start: wrongly giving a peer a file only leaves
+ * it off a card, where wrongly taking it puts it on the wrong one.
  */
 export function writeSpans(events: readonly SessionEvent[], whose: "own" | "peer"): WriteSpan[] {
-  const open = new Map<string, { from: number; checkout: boolean }>();
+  const open = new Map<string, Omit<WriteSpan, "to">>();
   const spans: WriteSpan[] = [];
   for (const e of events) {
     if (e.type === "tool_call") {
-      const tool = bareToolName(e.payload.name);
-      if (EDIT_TOOL_NAMES.has(tool) || SHELL_TOOL_NAMES.has(tool) || WRITE_KINDS.has(e.payload.kind ?? "")) {
-        open.set(e.payload.toolUseId, { from: e.ts, checkout: (SHELL_TOOL_NAMES.has(tool) || e.payload.kind === "execute") && CHECKOUT.test(shellCommandOf(e.payload.input)) });
-      }
+      const effect = toolEffect(e.payload.name, e.payload.kind, e.payload.input);
+      if (effect === "looks" || open.has(e.payload.toolUseId)) continue;
+      const shell = SHELL_TOOL_NAMES.has(bareToolName(e.payload.name)) || e.payload.kind === "execute";
+      open.set(e.payload.toolUseId, { from: e.ts, checkout: shell && CHECKOUT.test(shellCommandOf(e.payload.input)), unknown: effect === "unknown" });
     } else if (e.type === "tool_result") {
       const call = open.get(e.payload.toolUseId);
       if (!call) continue;
@@ -231,19 +272,22 @@ export async function otherTurnsReach(turns: readonly OtherTurn[], home: string)
 
 /** Event times are whole milliseconds and an mtime is not: a file written in the millisecond a call's
  *  result came in is inside that call. */
-const covers = (spans: readonly WriteSpan[], mtime: number) => spans.some((s) => s.from <= Math.floor(mtime) && Math.floor(mtime) <= s.to);
+const runningAt = (s: WriteSpan, mtime: number) => s.from <= Math.floor(mtime) && Math.floor(mtime) <= s.to;
+const covers = (spans: readonly WriteSpan[], mtime: number) => spans.some((s) => runningAt(s, mtime));
 
 /**
  * Whose a file is that this turn and the turns in `theirs` reach equally closely: the one turn among
  * them whose write was running at its `mtime`, with no slack, since sessions side by side nearly
- * always have something running within a second of each other. Two such turns, or none, is a tie,
- * and a tied file is on no turn's card.
+ * always have something running within a second of each other. Two such turns, or none, is a tie, and
+ * so is any turn running a tool Realm cannot say writes: a tied file is on no turn's card.
  */
 export function tieOwner(mtime: number | null, mine: readonly WriteSpan[], theirs: readonly (readonly WriteSpan[])[]): "mine" | "theirs" | "tie" {
   if (mtime === null) return "tie";
-  const wrote = [mine, ...theirs].filter((spans) => covers(spans, mtime));
+  const running = [mine, ...theirs].map((spans) => spans.filter((s) => runningAt(s, mtime)));
+  if (running.some((spans) => spans.some((s) => s.unknown))) return "tie";
+  const wrote = running.flatMap((spans, i) => (spans.length > 0 ? [i] : []));
   if (wrote.length !== 1) return "tie";
-  return wrote[0] === mine ? "mine" : "theirs";
+  return wrote[0] === 0 ? "mine" : "theirs";
 }
 
 /**

@@ -136,6 +136,7 @@ describe("toolEffect", () => {
       expect(toolEffect(name, undefined, {})).toBe("unknown");
     }
     expect(toolEffect("Run the script", "execute", {})).toBe("writes");
+    expect(toolEffect("Move shot.png", "move", {})).toBe("writes");
     expect(toolEffect("Read notes.md", "read", {})).toBe("looks");
     expect(toolEffect("Do something", "other", {})).toBe("unknown");
   });
