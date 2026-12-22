@@ -233,3 +233,172 @@ describe("Approval popups", () => {
     expect(screen.queryByRole("region", { name: "Waiting on you" })).toBeNull();
   });
 });
+
+describe("Approval popups' motion", () => {
+  /** Build's command in front, Schema's behind it. */
+  const two = { build: [permit("build", "r1", "pnpm db:migrate --env staging")], schema: [permit("schema", "r2", "ls -la")] };
+  const one = { build: [permit("build", "r1", "pnpm db:migrate --env staging")], schema: [] };
+  const answers = (api: { calls: string[] }) => api.calls.filter((c) => c.startsWith("respondPermission"));
+  const leavingCard = () => document.querySelector<HTMLElement>(".ap .ap-card[data-leaving]");
+  const frontCard = async () => within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Run a command/ });
+  const pause = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  /** A card's own arrival, after which it takes a pointer click (`--dur-move`). */
+  const ARRIVAL = 340;
+
+  it("sends the answer on the press, while its card is still on its way out", async () => {
+    // THE MUTANT: the answer sent when the exit ends, so the agent waits on an animation.
+    const { api } = await mount({ events: one });
+    fireEvent.click(within(await frontCard()).getByRole("button", { name: "Allow" }));
+    expect(answers(api)).toEqual(["respondPermission:build:r1:allow"]);
+    expect(leavingCard()).not.toBeNull();
+    expect(leavingCard()!.querySelector("[data-chosen]")).toHaveTextContent("Allow");
+  });
+
+  it("answers nothing more from a card on its way out: no second click, no key", async () => {
+    // THE MUTANT: the leaving card keeps its buttons' answers, and a double click answers twice.
+    const { api } = await mount({ events: one });
+    fireEvent.click(within(await frontCard()).getByRole("button", { name: "Allow" }));
+    const gone = leavingCard()!;
+    expect(gone).toHaveAttribute("inert");
+    expect(gone).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(within(gone).getByRole("button", { name: "Allow", hidden: true }));
+    fireEvent.click(within(gone).getByRole("button", { name: "Deny", hidden: true }));
+    fireEvent.keyDown(gone, { key: "Backspace", metaKey: true });
+    fireEvent.keyDown(gone, { key: "Enter", shiftKey: true });
+    await pause(20);
+    expect(answers(api)).toEqual(["respondPermission:build:r1:allow"]);
+  });
+
+  it("points ⌥⌘↵ at the request coming forward, not the one leaving", async () => {
+    // THE MUTANT: the front read from every request still waiting, the one just answered among them.
+    const { api, store } = await mount({ events: two });
+    fireEvent.click(within(await frontCard()).getByRole("button", { name: "Allow" }));
+    expect(leavingCard()).not.toBeNull();
+    expect(store.getState().approvalFront?.requestId).toBe("r2");
+    appCommands(store)["approvals.allowFront"]!();
+    await waitFor(() => expect(answers(api)).toEqual(["respondPermission:build:r1:allow", "respondPermission:schema:r2:allow"]));
+  });
+
+  it("gives the card's keys to the request coming forward, not the one leaving", async () => {
+    // THE MUTANT: the old front kept as the live card while it leaves, its keys still answering it.
+    const { api } = await mount({ events: two });
+    fireEvent.click(within(await frontCard()).getByRole("button", { name: "Allow" }));
+    const next = await frontCard();
+    expect(next).toHaveTextContent("ls -la");
+    fireEvent.keyDown(next, { key: "Backspace", metaKey: true });
+    expect(answers(api)).toEqual(["respondPermission:build:r1:allow", "respondPermission:schema:r2:deny"]);
+  });
+
+  it("keeps the last card, leaving, until its exit ends, and then lets it go", async () => {
+    // THE MUTANT: the stack drawn only while a request waits, so the last card is cut, not left.
+    await mount({ events: one });
+    fireEvent.click(within(await frontCard()).getByRole("button", { name: "Allow" }));
+    expect(leavingCard()).not.toBeNull();
+    await pause(150);
+    expect(leavingCard()).not.toBeNull();
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Waiting on you" })).toBeNull());
+  });
+
+  it("holds a browser view off the corner until the last card has left", async () => {
+    // THE MUTANT: the corner given back as the last request is answered, and the view cuts the exit off.
+    const { store } = await mount({ events: one });
+    act(() => { store.setState({ browserRects: [{ itemId: "b", x: 76, y: 40, width: window.innerWidth - 76, height: window.innerHeight - 40 }] }); });
+    fireEvent.click(within(await frontCard()).getByRole("button", { name: "Allow" }));
+    expect(store.getState().toastReserve).not.toBeNull();
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Waiting on you" })).toBeNull());
+    expect(store.getState().toastReserve).toBeNull();
+  });
+
+  it("holds a corner as tall as the card leaving, once the card is out of the stack's flow", async () => {
+    // THE MUTANT: the corner measured from the stack alone, which a leaving card no longer fills, so
+    // the browser view takes back all but a sliver of it mid-exit.
+    const CARD = 180;
+    // A card is CARD tall; the stack is as tall as the cards in its flow, which a leaving one is not.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.matches(".ap-card")) return CARD;
+      if (this.matches(".ap")) return this.querySelector(".ap-card:not(.behind, [data-leaving])") ? CARD : 0;
+      return 0;
+    });
+    try {
+      const { store } = await mount({ events: one });
+      act(() => { store.setState({ browserRects: [{ itemId: "b", x: 76, y: 40, width: window.innerWidth - 76, height: window.innerHeight - 40 }] }); });
+      fireEvent.click(within(await frontCard()).getByRole("button", { name: "Allow" }));
+      expect(leavingCard()).not.toBeNull();
+      // The stack, shorter by the card that left its flow, placed again (its ResizeObserver, or a resize).
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(store.getState().toastReserve!.height).toBeGreaterThan(CARD);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("keeps a card's entrance as the stack moves or fans out", async () => {
+    // THE MUTANTS: the front card drawn in a different place when fanned, so it mounts again, replays
+    // its entrance and loses its scope line; or how it came read again on a later render.
+    const { store } = await mount({ events: two });
+    const front = await frontCard();
+    expect(front).toHaveAttribute("data-move", "arrive");
+    fireEvent.click(within(front).getByRole("button", { name: "Allow always" }));
+    act(() => { store.setState({ browserRects: [{ itemId: "b", x: 0, y: 0, width: window.innerWidth - 500, height: window.innerHeight }] }); });
+    fireEvent.pointerEnter(stack());
+    expect(stack().querySelector(".ap-a.fanned")).not.toBeNull();
+    expect(stack().querySelector(".ap-front > .ap-card:not(.behind)")).toBe(front);
+    expect(front).toHaveAttribute("data-move", "arrive");
+    expect(within(front).getByRole("radiogroup", { name: "Allow always for" })).toBeInTheDocument();
+  });
+
+  it("brings the request behind forward, and says so", async () => {
+    // THE MUTANT: every new front card drawn as a new arrival, rising from the corner over the one
+    // that was already there behind it.
+    await mount({ events: two });
+    fireEvent.click(within(await frontCard()).getByRole("button", { name: "Allow" }));
+    expect(await frontCard()).toHaveAttribute("data-move", "promote");
+  });
+
+  it("lets a request answered elsewhere leave the same way, holding no button", async () => {
+    // THE MUTANT: only a request answered on the card leaves; one answered in its transcript is cut.
+    vi.stubGlobal("IntersectionObserver", SeenObserver);
+    const { api, store, view } = await mount({ events: one });
+    await frontCard();
+    const r1 = store.getState().transcripts.build!.t.pendingPermissions[0]!;
+    view.rerender(
+      <StoreContext.Provider value={store}>
+        <ApprovalStack />
+        <PendingRequest permission={r1} onDecide={() => {}} />
+      </StoreContext.Provider>,
+    );
+    await waitFor(() => expect(leavingCard()).not.toBeNull());
+    expect(leavingCard()).not.toHaveAttribute("data-chosen");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Waiting on you" })).toBeNull());
+    expect(answers(api)).toEqual([]);
+  });
+
+  it("takes no pointer click on the card coming forward until it has arrived", async () => {
+    // THE MUTANT: no guard, and the second click of a double click on Allow allows the next request.
+    const { api } = await mount({ events: two });
+    fireEvent.click(within(await frontCard()).getByRole("button", { name: "Allow" }));
+    const next = await frontCard();
+    fireEvent.click(within(next).getByRole("button", { name: "Allow" }), { detail: 2 });
+    expect(answers(api)).toEqual(["respondPermission:build:r1:allow"]);
+    await pause(ARRIVAL);
+    fireEvent.click(within(next).getByRole("button", { name: "Allow" }), { detail: 1 });
+    expect(answers(api)).toEqual(["respondPermission:build:r1:allow", "respondPermission:schema:r2:allow"]);
+  });
+
+  it("moves only by fading with Reduce motion", async () => {
+    // THE MUTANTS: a distance or a scale not scaled by --travel, which Reduce motion sets to 0; or the
+    // global rule that stops every animation left to cut the cards in and out.
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("../styles/approvals.css", `file://${new URL(import.meta.url).pathname}`), "utf8");
+    const motion = css.slice(css.indexOf("/* Motion,"), css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    const moves = [...motion.matchAll(/(?:^|[\s{;])((?:translate|scale|transform|--peek-from)\s*:[^;}]*)/g)].map((m) => m[1]!)
+      .filter((d) => !/^transform:\s*var\(--peek-from\)/.test(d));
+    expect(moves.length).toBeGreaterThan(8);
+    for (const d of moves) expect(d).toContain("var(--travel)");
+    const reduce = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(reduce.length).toBeLessThan(css.length);
+    expect(new Set([...reduce.matchAll(/animation: ([\w-]+)/g)].map((m) => m[1]))).toEqual(new Set(["rl-fade-in"]));
+    expect([...reduce.matchAll(/transition: (\w+)/g)].map((m) => m[1])).toEqual(["opacity", "opacity"]);
+    expect(reduce).toMatch(/\.ap-card\[data-move\]:not\(\[data-leaving\]\)/);
+  });
+});

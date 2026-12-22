@@ -88,3 +88,52 @@
 .ap-seg > button:focus-visible { outline: var(--outline-focus); outline-offset: 1px; }
 .ap-scope code { font-family: var(--font-mono); font-size: var(--t-meta); }
 .ap-scope code { letter-spacing: normal; }
+
+/* Motion, on the toasts' rungs and curves (tooltip-toasts.css), every distance and scale times
+   `--travel`, so with Reduce motion what is left is the fades. ApprovalStack says how each card came
+   (`data-move`) and keeps a leaving one mounted (`data-leaving`) until its exit ends.
+   A new request rises into the corner, and the one it covers tucks back to the first peek. Answered,
+   the pressed button holds for a press, then the card sinks and fades over the one behind as that one
+   comes forward from its peek; answered anywhere else, it leaves the same way without the hold.
+   Fanned out, the older cards come out from behind the front one, the nearest first, and fold back
+   the way they came. The front card's height follows its content (set inline), so a scope line
+   opening or a taller request coming forward grows it rather than jumping. */
+.ap-front { position: relative; }
+/* Its content sits at the foot while the height catches up, as the stack stands on the foot: growing,
+   the card's top edge rises over it rather than its buttons dropping out of the bottom. */
+.ap-card:not(.mini, .behind) { overflow: clip; display: flex; flex-direction: column; justify-content: flex-end;
+  transition: height var(--dur-enter) var(--ease-out); }
+.ap-card[data-move="arrive"]:not(.behind, [data-leaving]) { animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth); }
+.ap-card[data-move="promote"]:not(.behind, [data-leaving]) { transform-origin: 50% 0; animation: rl-ap-promote var(--dur-move) var(--spring-smooth); }
+/* Over a card that is tucking back, a new one rises opaque: fading in, it would show the tucking card
+   through it as an empty card for the first frames. */
+.ap-card.b1[data-move="arrive"] ~ .ap-card[data-move="arrive"]:not(.behind, [data-leaving]) { animation-name: rl-ap-cover; }
+@keyframes rl-ap-arrive { from { opacity: 0; translate: 0 calc(16px * var(--travel)); } }
+@keyframes rl-ap-cover { from { translate: 0 calc(16px * var(--travel)); } }
+@keyframes rl-ap-promote { from { transform: translateY(calc(-14px * var(--travel))) scale(calc(1 - 0.05 * var(--travel))); } }
+/* The peeks move one place with the front card: back a place as a request arrives, forward a place
+   as one is answered, the last one in from further back. Back from a fan, they fade in. */
+.ap-a .ap-card.behind { animation: rl-ap-peek var(--dur-move) var(--spring-smooth); }
+.ap-a .ap-card.b1[data-move="arrive"] { --peek-from: translateY(calc(-14px * (1 - var(--travel)))) scale(calc(0.95 + 0.05 * var(--travel))); }
+.ap-a .ap-card.b2[data-move="arrive"] { --peek-from: translateY(calc(-28px + 14px * var(--travel))) scale(calc(0.90 + 0.05 * var(--travel))); }
+.ap-a .ap-card.b1[data-move="promote"] { --peek-from: translateY(calc(-14px - 14px * var(--travel))) scale(calc(0.95 - 0.05 * var(--travel))); }
+.ap-a .ap-card.b2[data-move="promote"] { --peek-from: translateY(calc(-28px - 14px * var(--travel))) scale(calc(0.90 - 0.05 * var(--travel))); --peek-from-opacity: 0; }
+.ap-a .ap-card.behind[data-move="fold"] { animation: rl-fade-in var(--dur-enter) var(--ease-fade); }
+@keyframes rl-ap-peek { from { transform: var(--peek-from); opacity: var(--peek-from-opacity, 1); } }
+.ap-a.fanned .ap-card.mini:not([data-leaving]) { animation: rl-ap-fan var(--dur-enter) var(--spring-smooth) backwards; animation-delay: calc((var(--depth) - 1) * var(--stagger)); }
+@keyframes rl-ap-fan { from { opacity: 0; translate: 0 calc(24px * var(--travel)); scale: calc(1 - 0.05 * var(--travel)); } }
+.ap-scope { animation: rl-settle var(--dur-enter) var(--ease-out); }
+/* Leaving, a card takes no pointer, and the front one is laid over the card taking its place. */
+.ap-card[data-leaving] { opacity: 0; translate: 0 calc(16px * var(--travel)); pointer-events: none; animation: none;
+  transition: opacity var(--dur-exit) var(--ease-fade), translate var(--dur-exit) var(--ease-out), scale var(--dur-exit) var(--ease-out); }
+.ap-card[data-leaving]:not(.mini) { position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-local-overlay); }
+.ap-card.mini[data-leaving] { translate: 0 calc(24px * var(--travel)); scale: calc(1 - 0.05 * var(--travel)); }
+.ap-card[data-leaving][data-chosen] { transition-delay: var(--dur-press); }
+/* The button pressed, held down while its card leaves: the press's own fill. */
+.ap-btn:is([data-pressed], [data-chosen]) { background: var(--fill-3); }
+.ap-btn.primary:is([data-pressed], [data-chosen]) { background: var(--accent-fill-press); }
+@media (prefers-reduced-motion: reduce) {
+  .ap-card[data-move]:not([data-leaving]), .ap-a.fanned .ap-card.mini:not([data-leaving]), .ap-scope { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }
+  .ap-card[data-leaving] { transition: opacity var(--dur-exit) var(--ease-fade) !important; }
+  .ap-card[data-leaving][data-chosen] { transition: opacity var(--dur-exit) var(--ease-fade) var(--dur-press) !important; }
+}
