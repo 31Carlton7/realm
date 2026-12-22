@@ -13,7 +13,13 @@
  *      another window or the CLI answers);
  *   4. one at the bottom of a long chat, answered: the column must not jump as the card goes;
  *   5. the same chat scrolled up so the card is out of view, answered in the corner stack;
- *   6. Reduce motion on: one arriving and answered.
+ *   6. Reduce motion on: one arriving and answered;
+ *   7. two more drawn below a waiting one and answered elsewhere 150 ms apart: they keep their order
+ *      through the fold, and the column never jumps.
+ *
+ * Through every leave, a probe sampled after each ResizeObserver callback (right before paint) checks
+ * the leaving card's painted box (its row's clip, and the card inside it) never passes the top of the
+ * line after it in the transcript.
  *
  * and samples the card every frame through each exit (its height, `data-leaving`, `inert`, its
  * opacity, the reading position). Each film's frames carry their times beside the events that drove
@@ -36,7 +42,8 @@ const HEAD = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).tr
 const rows = [];
 const row = (name, pass, observed) => {
   rows.push({ name, pass, observed });
-  // The before build has no motion to check: it logs its rows and never fails the run.
+  // The before build has no motion to check: it logs its rows and never fails the run. The rows about a
+  // leave fail there (no card ever leaves), which is their N/A.
   if (!pass && TAG !== "before") process.exitCode = 1;
   console.log(`${pass ? "PASS" : "FAIL"} ${name} ${js(observed)}`);
   fs.writeFileSync(path.join(OUT, `${TAG}-results.json`), JSON.stringify({ head: HEAD, rows }, null, 2));
@@ -173,6 +180,34 @@ const sample = (ms) => ev(`(async () => { const seen = []; const t0 = performanc
     await new Promise((r) => requestAnimationFrame(r)); }
   return seen; })()`);
 /** The largest step the last message made between two frames: a cut card moves it by its whole height at once. */
+/** The leaving rows' painted boxes, every frame, sampled after each ResizeObserver callback and once at
+ *  rAF; a frame keeps its last sample, which is what was painted. Each leaving row is clipped to its own
+ *  box (`overflow: clip`), so the card inside it paints down to the lower of the two bottoms. */
+const PROBE = `(() => {
+  const q = window.__leave = { on: true, frame: 0, frames: [] };
+  const sample = () => { const p = window.__leave; if (!p?.on) return;
+    const rows = [...document.querySelectorAll('.transcript-col > .pending-request')];
+    const out = rows.filter((r) => r.hasAttribute('data-leaving')).map((r) => {
+      const w = r.getBoundingClientRect(), card = r.querySelector('.permission-card')?.getBoundingClientRect();
+      let next = r.nextElementSibling;
+      while (next && (next.getBoundingClientRect().height === 0 || next.matches('.pending-request[data-leaving]'))) next = next.nextElementSibling;
+      return { row: Math.round(w.bottom * 10) / 10, card: card ? Math.round(Math.min(card.bottom, w.bottom) * 10) / 10 : null,
+        next: next ? Math.round(next.getBoundingClientRect().top * 10) / 10 : null, nextIs: next?.className?.split(' ')[0] ?? null, opacity: Number(getComputedStyle(r).opacity) };
+    });
+    const s = { frame: p.frame, leaving: out };
+    const last = p.frames.at(-1);
+    if (last && last.frame === s.frame) p.frames[p.frames.length - 1] = s; else p.frames.push(s); };
+  window.__leaveSample = sample;
+  if (!window.__leaveRO) { window.__leaveRO = true; const Real = window.ResizeObserver;
+    window.ResizeObserver = class extends Real { constructor(cb) { super((entries, ro) => { cb(entries, ro); window.__leaveSample?.(); }); } }; }
+  const tick = () => { if (!q.on || window.__leave !== q) return; q.frame++; sample(); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); return true; })()`;
+const probeStart = () => ev(PROBE);
+const probeStop = () => ev(`(() => { const q = window.__leave; q.on = false; return q.frames.filter((f) => f.leaving.length > 0); })()`);
+/** Frames where a leaving card painted past the top of the next line (half a pixel of rounding allowed). */
+const overNext = (frames) => frames.filter((f) => f.leaving.some((l) => l.next !== null && (l.row > l.next + 0.5 || (l.card ?? 0) > l.next + 0.5)));
+const inRow = (frames) => ({ frames: frames.length, over: overNext(frames).length, worst: overNext(frames).slice(0, 5), sample: frames.filter((_, i) => i % 4 === 0).slice(0, 12) });
+
 const biggestStep = (seen) => Math.max(0, ...seen.slice(1).map((s, i) => Math.abs((s.lastBottom ?? 0) - (seen[i].lastBottom ?? 0))));
 const thin = (seen) => seen.filter((_, i) => i % 3 === 0);
 
@@ -232,12 +267,15 @@ try {
     await sleep(700);
     await stub();
     f.mark("press");
+    await probeStart();
     await choose("Allow");
     const allow = await sample(500);
+    const allowPaint = await probeStop();
     f.mark("gone");
     await settled(notes);
     await f.stop();
     row(`${tag}: the card rises in on the arrive rung`, TAG === "before" || (entering ?? []).some((a) => a.name === "rl-ap-arrive"), entering);
+    row(`${tag}: as it leaves, the card paints inside its own row, never over the line after it`, allowPaint.length > 0 && overNext(allowPaint).length === 0, inRow(allowPaint));
     row(`${tag}: Allow holds the pressed option, then the card leaves inert and folds`, allow.some((s) => s.leaving && s.inert && s.chosen === "Allow") && allow.at(-1).card === false && biggestStep(allow) < 40, { biggestStep: biggestStep(allow), seen: thin(allow) });
 
     // 2. Allow always.
@@ -270,6 +308,49 @@ try {
     await f.stop();
     row(`${tag}: answered elsewhere, the card leaves the same way, with no held option`, elsewhere.some((s) => s.leaving && s.inert && s.chosen === null) && elsewhere.at(-1).card === false, thin(elsewhere));
 
+    // 7. Two answered 150 ms apart. The scripted agent asks one at a time, so two more requests are
+    //    drawn into the store below a real one, and answered elsewhere (dropped from the store, as an
+    //    answer from the corner or the CLI drops them) 150 ms apart; the real one, still waiting,
+    //    keeps the session in Needs you. Then the real one is answered here.
+    await pointerAway();
+    f = film(`${tag}-7-two-quick`);
+    await f.start();
+    const held = await ask(notes, "PC lint");
+    await arrived();
+    const extra = [["pc-two-a", "pnpm format --write"], ["pc-two-b", "pnpm typecheck --pretty"]].map(([requestId, command]) => ({ requestId, toolName: "Bash", input: { command }, title: "Allow Bash?", suggestions: [] }));
+    const pending = (edit) => ev(`(() => { const s = ${STORE}; const st = s.getState(); const cur = st.transcripts[${js(notes)}];
+      const list = cur.t.pendingPermissions; s.setState({ transcripts: { ...st.transcripts, [${js(notes)}]: { ...cur, t: { ...cur.t, pendingPermissions: (${edit})(list) } } } }); return true; })()`);
+    await pending(`(list) => [...list, ...${js(extra)}]`);
+    await until(() => ev(`document.querySelectorAll('.transcript-col > .pending-request:not([data-leaving])').length === 3`), 5_000, "three cards");
+    await sleep(700);
+    await stub();
+    const COMMANDS = ["pnpm lint --fix", ...extra.map((e) => e.input.command)];
+    const order = () => ev(`[...document.querySelectorAll('.transcript-col > .pending-request')].map((r) => (${js(COMMANDS)}.find((c) => r.textContent.includes(c)) ?? '?') + (r.hasAttribute('data-leaving') ? ' (leaving)' : ''))`);
+    const first = await order();
+    const orders = ev(`(async () => { const seen = []; const t0 = performance.now(); while (performance.now() - t0 < 750) {
+      const rows = [...document.querySelectorAll('.transcript-col > .pending-request')];
+      seen.push({ t: Math.round(performance.now() - t0), order: rows.map((r) => ${js(COMMANDS)}.findIndex((c) => r.textContent.includes(c))),
+        stack: Math.round(rows.reduce((h, r) => h + r.getBoundingClientRect().height, 0)) });
+      await new Promise((r) => requestAnimationFrame(r)); } return seen; })()`);
+    await probeStart();
+    f.mark("first answered");
+    await pending(`(list) => list.filter((p) => p.requestId !== "pc-two-a")`);
+    await sleep(150);
+    f.mark("second answered");
+    await pending(`(list) => list.filter((p) => p.requestId !== "pc-two-b")`);
+    const quick = await orders;
+    const quickPaint = await probeStop();
+    await choose("Allow");
+    await settled(notes).catch(() => api.call("sessions.respondPermission", { id: notes, requestId: held, decision: "allow" }));
+    await f.stop();
+    // In order is a subsequence of where they stood: indexes only ever rise along a frame.
+    const keptOrder = quick.every((s) => s.order.every((i, k) => k === 0 || i > s.order[k - 1]));
+    const stackStep = Math.max(0, ...quick.slice(1).map((s, i) => Math.abs(s.stack - quick[i].stack)));
+    row(`${tag}: two answered 150 ms apart keep their order through the fold, and the column never jumps`,
+      first.length === 3 && keptOrder && quick.some((s) => s.order.length === 3) && quick.at(-1).order.length === 1 && stackStep < 40,
+      { first, keptOrder, stackStep, swapped: quick.filter((s) => !s.order.every((i, k) => k === 0 || i > s.order[k - 1])).slice(0, 5), seen: thin(quick) });
+    row(`${tag}: the two leaving cards paint inside their own rows, never over the line after them`, quickPaint.length > 0 && overNext(quickPaint).length === 0, inRow(quickPaint));
+
     // 4. At the bottom of a long chat: the column holds as the card goes.
     const long = await front(`Long chat ${mode}`, "PC long");
     await api.call("sessions.send", { id: long, text: "PC long", attachments: [], mentions: [] });
@@ -283,10 +364,14 @@ try {
     await stub();
     const before = await sample(30);
     f.mark("press");
+    await probeStart();
     await choose("Allow");
     const bottom = await sample(600);
+    const bottomPaint = await probeStop();
     await settled(long);
     await f.stop();
+    row(`${tag}: at the bottom of a long chat, the leaving card paints inside its own row, never over the line after it`,
+      bottomPaint.length > 0 && overNext(bottomPaint).length === 0, inRow(bottomPaint));
     row(`${tag}: at the bottom of a long chat, nothing jumps as the card goes, and the reading stays at the bottom`,
       bottom.at(-1).fromBottom !== null && Math.abs(bottom.at(-1).fromBottom) <= 2 && biggestStep(bottom) < 40, { at: before.at(-1), biggestStep: biggestStep(bottom), seen: thin(bottom) });
 
@@ -328,7 +413,7 @@ try {
     f.mark("press");
     await choose("Allow");
     const seen = await sample(500);
-    const moved = await ev(`(() => { const c = document.querySelector('.transcript-col > .pending-request'); return c ? getComputedStyle(c).translate : null; })()`);
+    const moved = await ev(`(() => { const c = document.querySelector('.transcript-col > .pending-request > .permission-card'); return c ? getComputedStyle(c).translate : null; })()`);
     await settled(id);
     await f.stop();
     const leaving = seen.filter((s) => s.leaving);
