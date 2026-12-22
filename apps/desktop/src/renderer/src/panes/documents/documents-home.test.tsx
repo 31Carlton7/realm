@@ -754,7 +754,7 @@ describe("the documents home's folders, opened in place", () => {
       expect(line.className).toBe("li folder");
       expect(line.querySelector(".file-mark")?.getAttribute("data-mark")).toBe("folder");
       expect(line.querySelector(".ft, .gf, .txt")).toBeNull();
-      await waitFor(() => expect(line.querySelector(".n")?.textContent).toBe("2"));
+      await waitFor(() => expect(line.querySelector(".n")?.firstChild?.textContent).toBe("2"));
       expect(line.parentElement!.className).toBe(view === "grid" ? "lib-folders" : "lib-rows");
       ui.unmount();
     }
@@ -786,6 +786,17 @@ describe("the documents home's folders, opened in place", () => {
     await showSide("Library");
     const line = (await screen.findByRole("button", { name: "empty" })).closest("[role=listitem]")!;
     await waitFor(() => expect(line.querySelector(".n")?.firstChild?.textContent).toBe("0"));
+  });
+
+  it("says what a folder's count counts to a screen reader, and shows only the number", async () => {
+    // THE MUTANT: the hidden word dropped, so a screen reader hears a bare number.
+    await mount({ entries: { "": [dir("one"), dir("two")], one: [file("one/a.md")], two: [file("two/a.md"), file("two/b.md")] }, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    await showSide("Library");
+    const count = async (name: string) => (await screen.findByRole("button", { name })).closest("[role=listitem]")!.querySelector(".n");
+    await waitFor(async () => expect((await count("two"))?.textContent).toBe("2 items"));
+    expect((await count("one"))?.textContent).toBe("1 item");
+    expect((await count("two"))?.querySelector(".visually-hidden")?.textContent).toBe(" items");
+    expect((await count("two"))?.firstChild?.textContent).toBe("2");
   });
 
   it("opens the naming field in cards as it does in rows", async () => {
