@@ -866,6 +866,61 @@ describe("the documents home's switch between this session and the Library", () 
     expect(switchCounts()).toEqual(["This session0", "Library2"]);
   });
 
+  it("opens every file a session holds in place, page by page, when it has more than one page", async () => {
+    // THE MUTANT: Show all leaving the index's other pages out (`total > files.length` taken as false).
+    const artifacts = Array.from({ length: 110 }, (_, i) => art(`s${i}`, "lead", `notes/s${String(i).padStart(3, "0")}.md`, 2000 - i));
+    await mount({ artifacts: [...artifacts, art("o1", "other", `${ROOT}/old.md`, 10)] });
+    await namesIn("This session");
+    expect(switchCounts()).toEqual(["This session110", "Library111"]);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 110" }));
+    // This session's own files, every one of them, and nothing from the Library's.
+    await waitFor(async () => expect(await namesIn("This session")).toHaveLength(110));
+    expect(await namesIn("This session")).not.toContain("old.md");
+    expect(screen.getByRole("button", { name: "Show fewer" })).toBeTruthy();
+  });
+
+  it("opens every match of a search in place, the search still on", async () => {
+    // THE MUTANT: the same, under a search: Show all dropping the pages past the first.
+    const reports = Array.from({ length: 75 }, (_, i) => art(`r${i}`, "other", `${ROOT}/report-${i}.md`, 1000 - i));
+    await mount({ artifacts: [art("a1", "lead", "plan.md", 2000), art("o1", "other", `${ROOT}/old.md`, 10), ...reports] });
+    await namesIn("This session");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search files" }), { target: { value: "report" } });
+    fireEvent.click(await screen.findByRole("button", { name: "75 in Library" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show all 75" }));
+    await waitFor(async () => expect(await namesIn("Library")).toHaveLength(75));
+    expect(await namesIn("Library")).not.toContain("old.md");
+  });
+
+  it("ends a list in Show all only when there is more to show", async () => {
+    // THE MUTANT: `files.length <= limit` read as `<`, a Show all over a list already whole.
+    await mount({ artifacts: Array.from({ length: 8 }, (_, i) => art(`s${i}`, "lead", `notes/s${i}.md`, 100 - i)) });
+    expect(await namesIn("This session")).toHaveLength(8);
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+  });
+
+  it("gives the Library one number during a search: the link, the switch and the head agree", async () => {
+    // THE MUTANT: any one of the Library's lists left out of the count the three share.
+    await mount({
+      artifacts: [art("a1", "lead", "plan.md", 100), art("a4", "other", `${ROOT}/budget.md`, 50)],
+      checkout: ["budget-plan.md"], entries: { "": [dir("budget-notes")], "budget-notes": [] },
+    });
+    await namesIn("This session");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search files" }), { target: { value: "budget" } });
+    fireEvent.click(await screen.findByRole("button", { name: "3 in Library" }));
+    await namesIn("Library");
+    expect(switchCounts()).toEqual(["This session0", "Library3"]);
+    expect(screen.getByText(/^3 items/)).toBeTruthy();
+  });
+
+  it("says a search found one file in this session, from the Library side", async () => {
+    // THE MUTANT: the link drawn only past one match (`> 1`), so a single match is hidden.
+    await mount({ artifacts: [art("a1", "lead", "budget-a.md", 100), art("a4", "other", `${ROOT}/old.md`, 50)] });
+    await showSide("Library");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search files" }), { target: { value: "budget" } });
+    fireEvent.click(await screen.findByRole("button", { name: "1 in this session" }));
+    expect(await namesIn("This session")).toEqual(["budget-a.md"]);
+  });
+
   it("draws no switch in a pane with no session: just the Library under its head", async () => {
     // THE MUTANT: the switch drawn with a session side that has nothing to list.
     await mount({ owned: false, artifacts: [art("a4", "other", `${ROOT}/old.md`, 50)] });

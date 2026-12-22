@@ -568,6 +568,21 @@ describe("library.add over rpc", () => {
     expect(bad?.code).toBeTruthy();
   });
 
+  it("counts a page's total under the same type and name it lists", async () => {
+    // THE MUTANTS: the count call dropping `type`, or dropping `query`, so a total is the whole scope's.
+    const home = tempDir("realm-library-rpc-");
+    vi.stubEnv("REALM_BUNDLED_SKILLS", join(home, "no-bundle"));
+    app = await createApp({ home, port: 0 });
+    const [profile] = (await call<{ id: string }[]>(app.port, "profiles.list", {})).result!;
+    const paths = ["plan.md", "budget.md", "budget.csv"].map((name) => { const src = join(home, name); writeFileSync(src, name); return src; });
+    await call<LibraryAddResult>(app.port, "library.add", { profileId: profile!.id, paths });
+    const total = async (q: object) => (await call<{ total: number }>(app.port, "library.artifacts", { profileId: profile!.id, perFile: true, ...q })).result!.total;
+    expect(await total({})).toBe(3);
+    expect(await total({ query: "budget" })).toBe(2);
+    expect(await total({ type: "document" })).toBe(2);
+    expect(await total({ type: "document", query: "budget", limit: 1 })).toBe(1);
+  });
+
   it("takes an added file out and puts it back, and the next read says each", async () => {
     // THE mutant: either method left unregistered.
     const home = tempDir("realm-library-rpc-");
