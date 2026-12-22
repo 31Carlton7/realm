@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ActTurns, APP_DRIVE_GLOBAL, BrowserActorSchema, NO_AGENT_ATTR, untilDeadline, type BrowserAction, type BrowserActor, type BrowserActResult, type BrowserSnapshotResult, type BrowserSnapshotScope } from "@realm/contracts";
 import { CursorSlots, cursorIdentity } from "./agent-cursor";
 import { DEFAULT_AGENT_ACCENT, buildSnapshot, markAct, performAct, type CdpSend, type SnapshotIndex } from "./browser-agent";
@@ -60,8 +61,8 @@ export const PICKING_REFUSAL = "the user is pointing at a part of Realm's window
 export const UNMARKED_REFUSAL = "Realm's window could not be marked as driven by this session (it may still be loading), so nothing was pressed — try again in a moment.";
 
 /** Mark the window as driven by `sessionId` for one act. True only when the renderer says it took it. */
-async function beginDrive(send: CdpSend, sessionId: string): Promise<boolean> {
-  const expression = `(function () { var d = window[${JSON.stringify(APP_DRIVE_GLOBAL)}]; return !!(d && d.begin(${JSON.stringify(sessionId)})); })()`;
+async function beginDrive(send: CdpSend, sessionId: string, token: string): Promise<boolean> {
+  const expression = `(function () { var d = window[${JSON.stringify(APP_DRIVE_GLOBAL)}]; return !!(d && d.begin(${JSON.stringify(sessionId)}, ${JSON.stringify(token)})); })()`;
   try {
     const res = (await send("Runtime.evaluate", { expression, returnByValue: true })) as { result?: { value?: unknown } };
     return res.result?.value === true;
@@ -71,8 +72,8 @@ async function beginDrive(send: CdpSend, sessionId: string): Promise<boolean> {
 }
 
 /** The act is over: the window's next real input is the person's again. */
-async function endDrive(send: CdpSend): Promise<void> {
-  const expression = `(function () { var d = window[${JSON.stringify(APP_DRIVE_GLOBAL)}]; if (d) d.end(); })()`;
+async function endDrive(send: CdpSend, token: string): Promise<void> {
+  const expression = `(function () { var d = window[${JSON.stringify(APP_DRIVE_GLOBAL)}]; if (d) d.end(${JSON.stringify(token)}); })()`;
   await send("Runtime.evaluate", { expression }).catch(() => {});
 }
 
@@ -120,13 +121,15 @@ export class AppDriveHost {
          takes, so the renderer has it by the time a dispatched Enter reaches a prompter. An act the
          renderer did not acknowledge does not happen: unmarked, the Enter would be the person's. */
       const sessionId = typeof driver === "string" && driver ? driver : who?.sessionId ?? "";
-      if (!(await beginDrive(send, sessionId))) return { ok: false, error: UNMARKED_REFUSAL };
+      const token = randomUUID();
       try {
+        if (!(await beginDrive(send, sessionId, token))) return { ok: false, error: UNMARKED_REFUSAL };
         return await this.drive(send, action, who);
       } finally {
-        // Not bound by the deadline: a window left marked as mid-act would take the person's own
-        // keys for the agent's until the renderer's own limit ran out.
-        await endDrive(raw);
+        // Ended even when `begin` failed (it may have run and only its answer been lost), and not bound
+        // by the deadline: a window left marked as mid-act would take the person's own keys for the
+        // agent's until the renderer's own limit ran out.
+        await endDrive(raw, token);
       }
     });
   }

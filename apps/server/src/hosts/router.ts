@@ -87,9 +87,9 @@ export class HostRouter {
     return (await c.call<{ id: string }>("spaces.create", { profileId, name })).id;
   }
 
-  async send(sessionId: string, text: string, attachments: unknown[], delivery: "auto" | "queue" | "steer"): Promise<void> {
+  async send(sessionId: string, text: string, attachments: unknown[], delivery: "auto" | "queue" | "steer", drivenBy?: string): Promise<void> {
     if (attachments.length > 0) throw new RpcError("HOST_ATTACHMENTS_UNSUPPORTED", "files cannot be sent to a session on another computer yet");
-    await this.call(sessionId, "sessions.send", (id) => ({ id, text, delivery }));
+    await this.call(sessionId, "sessions.send", (id) => ({ id, text, delivery, ...(drivenBy !== undefined ? { drivenBy } : {}) }));
   }
 
   async interrupt(sessionId: string): Promise<void> {

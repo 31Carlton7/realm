@@ -104,6 +104,18 @@ it("runs a hosted session on the other home and mirrors its events back, resumin
     // Every persisted event on the host is on the Mac once, in the host's order.
     const kinds = (events: StoredSessionEvent[]) => events.map((e) => e.event.type);
     expect(kinds(macEvents())).toEqual(kinds(host.sessions.events(remoteId, 0, 1000)));
+
+    // A message that is not the person's — here another session's — must not arrive on the host as the
+    // person's: it would start a person turn there that the Mac never gave.
+    const second = macEvents().filter((e) => e.event.type === "permission_request").at(-1)!.event.payload as { requestId: string };
+    await c.call("sessions.respondPermission", { id: session.id, requestId: second.requestId, decision: "allow" });
+    await waitFor(() => mac.sessions.get(session.id).status === "idle", { timeout: 10_000 });
+    await mac.sessions.send(session.id, { text: "go, said another session", attachments: [], from: { sessionId: profile.id, title: "Driver" } });
+    const said = () => host.sessions.events(remoteId, 0, 1000).map((e) => e.event)
+      .flatMap((e) => (e.type === "user_message" && e.payload.text === "go, said another session" ? [e.payload] : []))[0];
+    await waitFor(() => said() !== undefined, { timeout: 10_000 });
+    expect(said()!.from?.sessionId).toBe(profile.id);
+    expect(host.sessions.personStartedTurn(remoteId)).toBe(false);
   } finally {
     c.close();
   }

@@ -641,7 +641,10 @@ export class SessionService {
    * delegation and run services send into children they have just created — reads the setting.
    */
   async send(id: string, msg: SendMessage, delivery: "auto" | "queue" | "steer" = "auto", opts: { forwardMentions?: boolean } = {}): Promise<void> {
-    if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery);
+    /* The computer that runs a hosted session stamps what arrives as the person's unless told
+       otherwise, so anything that is not the person's goes with `drivenBy`: the session that wrote it,
+       or this one for a message Realm wrote itself. Either way it is no person turn over there. */
+    if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery, msg.byPerson === true ? undefined : msg.from?.sessionId ?? id);
     if (!msg.designEdit) this.refuseDuringDesign(id);
     const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
     let prepared = false;

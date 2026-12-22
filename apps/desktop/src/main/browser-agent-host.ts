@@ -410,11 +410,13 @@ export class BrowserAgentHost {
     const sessionId = parsed.success ? parsed.data.sessionId : "";
     return this.actTurns.take(browserId, deadline, async () => {
       const entry = this.ensure(browserId);
-      entry.agentInput = { sessionId, until: Number.POSITIVE_INFINITY };
+      const mine = { sessionId, until: Number.POSITIVE_INFINITY };
+      entry.agentInput = mine;
       try {
         return await fn(entry, untilDeadline(entry.binding.send, deadline));
       } finally {
-        entry.agentInput = { sessionId, until: Date.now() + AGENT_INPUT_GRACE_MS };
+        // Only this act's mark is narrowed to the grace: an act a deadline handed the pane to keeps its own.
+        if (entry.agentInput === mine) entry.agentInput = { sessionId, until: Date.now() + AGENT_INPUT_GRACE_MS };
       }
     });
   }

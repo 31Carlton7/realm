@@ -168,8 +168,7 @@ export const liveApi = (): Api => ({
   dequeuePrompt: async (id, queuedId) => { await rpc().call("sessions.dequeue", { id, queuedId }); },
   releaseQueuedPrompt: async (id, queuedId) => { await rpc().call("sessions.releaseQueued", { id, queuedId }); },
   holdQueuedPrompt: async (id, queuedId, held) => (await rpc().call("sessions.holdQueued", { id, queuedId, held })).held,
-  editQueuedPrompt: async (id, queuedId, text) => {
-    const drivenBy = appDriver();
+  editQueuedPrompt: async (id, queuedId, text, drivenBy = appDriver()) => {
     return (await rpc().call("sessions.editQueued", { id, queuedId, text, ...(drivenBy !== undefined ? { drivenBy } : {}) })).edited;
   },
   moveQueuedPrompt: async (id, queuedId, before) => { await rpc().call("sessions.moveQueued", { id, queuedId, before }); },

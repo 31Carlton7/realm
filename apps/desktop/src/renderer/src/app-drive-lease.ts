@@ -18,7 +18,7 @@ import { APP_DRIVE_ACT_MAX_MS, APP_DRIVE_GLOBAL } from "@realm/contracts";
  */
 type Lease = { sessionId: string };
 
-let acting: { sessionId: string; until: number } | null = null;
+let acting: { sessionId: string; until: number; token: string } | null = null;
 let lease: Lease | null = null;
 
 const now = () => Date.now();
@@ -42,13 +42,15 @@ export function installAppDriveLease(win: Window = window): void {
   // Frozen and non-writable: nothing in the page can swap the object main talks to.
   Object.defineProperty(win, APP_DRIVE_GLOBAL, {
     value: Object.freeze({
-      begin(sessionId: unknown): boolean {
-        if (typeof sessionId !== "string") return false;
-        acting = { sessionId, until: now() + APP_DRIVE_ACT_MAX_MS };
+      begin(sessionId: unknown, token: unknown): boolean {
+        if (typeof sessionId !== "string" || typeof token !== "string") return false;
+        acting = { sessionId, until: now() + APP_DRIVE_ACT_MAX_MS, token };
         lease = { sessionId };
         return true;
       },
-      end(): void { acting = null; },
+      // Only the act that began it ends it: a late `end` from an act whose deadline handed the window
+      // on must not unmark the act after it.
+      end(token: unknown): void { if (acting?.token === token) acting = null; },
     }),
     writable: false, configurable: false, enumerable: false,
   });

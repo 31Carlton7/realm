@@ -247,19 +247,35 @@ describe("the deadline main hands an app act", () => {
 describe("AppDriveHost marks the window as driven", () => {
   const host = (acknowledges: boolean) => {
     const log: string[] = [];
+    const tokens: string[] = [];
     const drive = new AppDriveHost({
       attach: () => ({ send: async (method: string, params?: Record<string, unknown>) => {
         if (isMark(method, params)) {
           const expr = String(params!.expression);
-          log.push(expr.includes(".begin(") ? `begin ${/begin\(("[^"]*")\)/.exec(expr)![1]}` : "end");
+          const begun = /begin\(("[^"]*"), ("[^"]*")\)/.exec(expr);
+          const ended = /end\(("[^"]*")\)/.exec(expr);
+          log.push(begun ? `begin ${begun[1]}` : "end");
+          tokens.push((begun?.[2] ?? ended?.[1])!);
           return { result: { value: acknowledges } };
         }
         log.push(method);
         return method === "Page.getLayoutMetrics" ? { cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } } : {};
       } }),
     });
-    return { drive, log };
+    return { drive, log, tokens };
   };
+
+  it("ends only its own mark: the end names the token the begin did, and every act has its own", async () => {
+    // THE MUTANT: an end that clears whatever is marked. An act whose deadline handed the window on
+    // ends late and unmarks the next act, whose Enter is then the person's.
+    const { drive, tokens } = host(true);
+    await drive.act(SCROLL, undefined, undefined, "s-a");
+    await drive.act(SCROLL, undefined, undefined, "s-b");
+    expect(tokens).toHaveLength(4);
+    expect(tokens[0]).toBe(tokens[1]);
+    expect(tokens[2]).toBe(tokens[3]);
+    expect(tokens[0]).not.toBe(tokens[2]);
+  });
 
   it("names the driving session before any input and ends the mark after the act", async () => {
     // THE MUTANT: mark after `performAct`, or not at all. The Enter the act dispatched has then already

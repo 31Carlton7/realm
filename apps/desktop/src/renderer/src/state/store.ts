@@ -454,7 +454,7 @@ export type Api = TeammatesApi & {
   holdQueuedPrompt(id: string, queuedId: string, held: boolean): Promise<boolean>;
   /** `sessions.editQueued` — replace a queued message's text where it stands. False when it had
    *  already gone out. */
-  editQueuedPrompt(id: string, queuedId: string, text: string): Promise<boolean>;
+  editQueuedPrompt(id: string, queuedId: string, text: string, drivenBy?: string): Promise<boolean>;
   /** `sessions.moveQueued` — put a queued message in front of `before`, or last when it is null. */
   moveQueuedPrompt(id: string, queuedId: string, before: string | null): Promise<void>;
   /** `sessions.queued` — the messages waiting behind the turn, and any move waiting or under way. */
@@ -2497,7 +2497,7 @@ export type AppState = TeammatesSlice & {
   cancelQueuedEdit(sessionId: string, queuedId: string): Promise<void>;
   /** Save an edit. A message that went out before the save is not lost: the edit lands in the
    *  session's draft, and a toast says why. */
-  saveQueuedEdit(sessionId: string, queuedId: string, text: string): Promise<void>;
+  saveQueuedEdit(sessionId: string, queuedId: string, text: string, drivenBy?: string): Promise<void>;
   /** Move a queued message in front of `before`, or to the end. Shown at once — a dragged row that
    *  waited on the round trip would snap back before it moved — and the server's broadcast, which
    *  follows, is the order that stands. */
@@ -2518,7 +2518,9 @@ export type AppState = TeammatesSlice & {
   newSessionInWorktree(targetLeafId?: string | null, spaceId?: string | null, named?: { title: string | null; base: string | null }): Promise<void>;
   /** Arm (or with null, disarm) inline rename for the pane holding this item. */
   requestRename(itemId: string | null): void;
-  sendMessage(id: string, text: string, afterGroupId?: string): Promise<void>;
+  /** `drivenBy`: from a caller that awaited something first, the agent driving the window when it
+   *  began (`appDriver`); otherwise read at the send. */
+  sendMessage(id: string, text: string, afterGroupId?: string, drivenBy?: string): Promise<void>;
   /** ⌘⇧↩ "dispatch" (Plan 13 W2): ONE gesture = create a session that inherits the composer's whole
    *  setup (agent, model, effort, permission mode, and the environment the under-strip currently
    *  names — a worktree if that is what the selector shows), send the draft + attachments + mentions
@@ -5948,6 +5950,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         return theme.id;
       },
       async importThemeInSession(theme) {
+        const drivenBy = appDriver();
         let file = theme === "describe" ? null : theme;
         if (file === "file") {
           const path = await api.pickThemeFile();
@@ -5957,7 +5960,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const id = await get().newSession({ ...instantPick(), spaceId: null });
         if (!id) return;
         if (!file) { get().setDraft(id, "Make me a colour theme for Realm and switch to it: "); return; }
-        await get().sendMessage(id, `Import the colour theme "${file.label}" from ${file.path} into Realm with theme_import, so Realm switches to it.`);
+        await get().sendMessage(id, `Import the colour theme "${file.label}" from ${file.path} into Realm with theme_import, so Realm switches to it.`, undefined, drivenBy);
       },
       async listEditorThemes() { return (await api.listEditorThemes()).themes; },
       async refreshFonts() {
@@ -7371,8 +7374,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async cancelQueuedEdit(sessionId, queuedId) {
         await api.holdQueuedPrompt(sessionId, queuedId, false);
       },
-      async saveQueuedEdit(sessionId, queuedId, text) {
-        if (await api.editQueuedPrompt(sessionId, queuedId, text)) return;
+      async saveQueuedEdit(sessionId, queuedId, text, drivenBy) {
+        if (await api.editQueuedPrompt(sessionId, queuedId, text, drivenBy)) return;
         // The drain beat the save. The edit is the user's writing, so it goes where a message is
         // written — after what is already in the draft, never over it.
         const draft = get().drafts[sessionId] ?? "";
@@ -7420,7 +7423,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * cannot pass a chip the user already removed, because the list is read here from the same state
        * the chip row renders.
        */
-      async sendMessage(id, text, afterGroupId) {
+      async sendMessage(id, text, afterGroupId, drivenBy) {
         // A delegated child the user writes to is theirs from here on — see `delegatedChildren`.
         delegatedChildren.delete(id);
         /* The row comes to the top as the prompt goes, not when the server's echo arrives. Not while a
@@ -7456,7 +7459,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         } : null;
         try {
           await api.sendMessage(id, wire, pending.map(({ path, mime }) => ({ path, mime })), mentions, elements, undefined, refs, named,
-            tabs.map(({ itemId, kind, title }) => ({ itemId, kind, title })), afterGroupId);
+            tabs.map(({ itemId, kind, title }) => ({ itemId, kind, title })), afterGroupId, drivenBy);
         } catch (e) {
           if (draft && !get().drafts[id]) {
             set({ drafts: { ...get().drafts, [id]: draft.drafts }, draftMentions: { ...get().draftMentions, [id]: draft.draftMentions },
@@ -8649,6 +8652,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (v) set({ viewer: { ...v, pick: withOptions(v.pick ?? draftRun(get().lastAgentKind ?? FALLBACK_AGENT), o) } });
       },
       async sendFromViewer(text) {
+        // Read before the awaits below, for `dispatchDraft`'s reason (`app-drive-lease.ts`).
+        const drivenBy = appDriver();
         const v = get().viewer; if (!v) return;
         const file = v.files[v.index]; if (!file) return;
         let sessionId = ownerOf(v, file, reachableSession);
@@ -8691,7 +8696,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           } else viewed.push({ path: d.path, mime: d.mime });
         }
         const extras = (get().pendingAttachments[VIEWER_SLOT] ?? []).filter((a) => !viewed.some((w) => w.path === a.path));
-        await api.sendMessage(sessionId, text, [...viewed, ...extras.map(({ path, mime }) => ({ path, mime }))], [], [], undefined, [], []);
+        await api.sendMessage(sessionId, text, [...viewed, ...extras.map(({ path, mime }) => ({ path, mime }))], [], [], undefined, [], [], undefined, undefined, drivenBy);
         // Only after the send lands, as `sendMessage` does: a refused send keeps its files.
         const cur = get().viewer;
         if (cur) set({ viewer: { ...cur, detached: null, thread: cur.thread?.sessionId === sessionId ? cur.thread : { sessionId, from, at } } });
@@ -8861,6 +8866,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await get().openSession(session.id);
       },
       async wrapUpLecture(lecture, spaceId = null) {
+        const drivenBy = appDriver();
         const sid = spaceFor(spaceId); if (!sid) return;
         const space = get().spaces.find((sp) => sp.id === sid);
         const agentKind = get().lastAgentKind ?? FALLBACK_AGENT;
@@ -8869,7 +8875,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (inProfile(sid)) mergeSession(session);
         await adoptItem(sid, itemId, null, true);
         await get().openSession(session.id);
-        await get().sendMessage(session.id, lectureWrapUpPrompt(lecture, { course: space?.name ?? "this course" }));
+        await get().sendMessage(session.id, lectureWrapUpPrompt(lecture, { course: space?.name ?? "this course" }), undefined, drivenBy);
       },
       async listLectures(spaceId = null) {
         const sid = spaceFor(spaceId); if (!sid) return [];
@@ -9115,6 +9121,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       delegableModels: (sessionId) => api.delegableModels(sessionId),
       async delegateWork(sessionId, text) {
+        const drivenBy = appDriver();
         // The lead may itself be someone's sub-agent; one the user writes to is theirs from here on,
         // exactly as `sendMessage` has it.
         delegatedChildren.delete(sessionId);
@@ -9123,7 +9130,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (plan) await get().respondPermission(sessionId, plan.requestId, "deny");
         const session = get().sessions[sessionId];
         if (session && sessionModeOf(session.permissionMode) === "plan") await get().setSessionMode(sessionId, "build");
-        await api.sendMessage(sessionId, text, [], [], [], undefined, []);
+        await api.sendMessage(sessionId, text, [], [], [], undefined, [], undefined, undefined, undefined, drivenBy);
       },
       async applyAgentOpened({ spaceId, sessionId, itemId }) {
         if (!inProfile(spaceId)) return;
