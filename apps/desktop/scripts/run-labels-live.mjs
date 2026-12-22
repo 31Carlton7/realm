@@ -112,7 +112,7 @@ try {
   await api.call("settings.set", { key: "ui.theme", value: "light" });
 
   // An old turn: run one, then write it down as pool 1, as a turn from before this change is.
-  await sendTurn(api, first.id, "an old turn");
+  await sendTurn(api, first.id, "hold the turn");
   await sleep(500);
   await idle(api, first.id);
   const db = path.join(app.home, "realm.db");
