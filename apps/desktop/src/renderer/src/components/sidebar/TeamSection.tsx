@@ -46,7 +46,8 @@ export function TeamSection({ spaceId, pinned, sessions }: { spaceId: string; pi
   const drag = { dragging, start: setDragging, drop, sessions };
   const more = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const everyone = all ? (() => { const g = groupTeammates(all); return [...g.top, ...g.groups.flatMap(([, members]) => members)]; })() : [];
+  const whole = groupTeammates(all ?? []);
+  const everyone = [...whole.top, ...whole.groups.flatMap(([, members]) => members)];
   const headMenu: MenuItem[] = [
     { label: "Add a teammate", icon: <Icon name="add" size={16} />, onSelect: () => openSheet({ kind: "teammate", spaceId }) },
     { kind: "submenu", label: "Edit teammate", icon: <Icon name="edit" size={16} />, disabled: everyone.length === 0,

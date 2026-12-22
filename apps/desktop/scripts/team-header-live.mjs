@@ -1,0 +1,271 @@
+/**
+ * Live check and captures for the Team list's header and rows (3.1): the header's ··· menu (Add a
+ * teammate, Edit teammate ›, Team settings) and a ··· on each teammate's row that opens the row's
+ * right-click menu.
+ *
+ *   pnpm build && LIVE_TAG=after LIVE_OUT_DIR=<dir> node apps/desktop/scripts/team-header-live.mjs
+ *
+ * Boots the built app quietly on a scratch home with the scripted agent, a space with three stub
+ * teammates (the Lead, Nova, Iris), and the owner's two looks (One light, Rosé Pine dark). Per look it
+ * shoots the column at rest, the header, its menu, the Edit teammate submenu, a hovered row with its
+ * ···, the row's ··· menu and the edit sheet opened from it. Run with LIVE_TAG=before on a build of
+ * main: the header is a + and a row has no ···, so only what exists is shot and nothing is checked.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+
+const TAG = process.env.LIVE_TAG ?? "after";
+const BEFORE = TAG === "before";
+const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-team-header-live");
+fs.mkdirSync(OUT, { recursive: true });
+
+const rows = [];
+const row = (name, pass, observed) => {
+  rows.push({ name, pass, observed });
+  if (!pass && !BEFORE) process.exitCode = 1;
+  console.log(`${pass ? "PASS" : "FAIL"} ${name} ${JSON.stringify(observed)}`);
+  fs.writeFileSync(path.join(OUT, `results-${TAG}.json`), JSON.stringify(rows, null, 2));
+};
+
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id !== undefined) pending.get(String(msg.id))?.(msg);
+  });
+  return {
+    ready: new Promise((res) => ws.addEventListener("open", res)),
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      ws.send(JSON.stringify({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+/** The owner's look (ui.* keys as his realm.db holds them), applied once and followed by one reload. */
+const LOOK = {
+  "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui.background": "rain-boulevard", "ui.groundAlpha": 55, "ui.paneAlpha": 0,
+  "ui.backgroundOriginal": false, "ui.lowPower": false, "ui.fonts": { ui: "system", uiWeight: "medium", code: "bundled" }, "ui.sidebarWidth": 280,
+  "ui.caret": { shape: "line", animation: "expand", glide: true, colour: "accent" },
+};
+
+const W = 1440, H = 900;
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-team-header-home-"));
+const app = await launchLiveApp({
+  name: "team-header", inspect: true, timeoutMs: 60_000,
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_HTML_MENUS: "1" },
+});
+console.log("PORTS", JSON.stringify(app.ports));
+const { page, main } = app;
+const ev = (expr) => page.eval(expr);
+
+const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+
+const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/\\/Users\\/[^/\\s]+/g, "/Users/ada");
+  document.querySelectorAll(".hero-greeting em").forEach((e) => { e.textContent = "Ada"; });
+  return true; })()`);
+
+/** A capture of `clip` (or the window), the root painted a plain ground because the material is not in the DOM. */
+async function shot(file, clip) {
+  await ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
+  await stub();
+  await app.screenshot(path.join(OUT, `${TAG}-${file}.png`), clip);
+  await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+  console.log(`SHOT ${TAG}-${file}`);
+}
+const COLUMN = { x: 0, y: 0, width: 700, height: 560, scale: 2 };
+
+const centre = (selector, text = "") => ev(`(() => {
+  const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.trim().startsWith(${JSON.stringify(text)}) || e.getAttribute("aria-label")?.startsWith(${JSON.stringify(text)}));
+  if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+const pointerTo = async (at) => {
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x - 6, y: at.y });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+  await sleep(120);
+};
+async function clickAt(at, button = "left") {
+  await pointerTo(at);
+  await sleep(250);
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button, clickCount: 1 });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button, clickCount: 1 });
+}
+/** A window that is never focused repaints on its own time: move until the row reports :hover. */
+const hoverRow = async (name) => {
+  for (let i = 0; i < 10; i++) {
+    await pointerTo(await rowCentre(name));
+    await sleep(300);
+    if (await ev(`[...document.querySelectorAll('.sb-teammate')].some((t) => t.matches(':hover') && t.textContent.includes(${JSON.stringify(name)}))`)) return;
+  }
+  throw new Error(`the pointer never hovered ${name}`);
+};
+const key = async (k, code, vk) => {
+  await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code, windowsVirtualKeyCode: vk });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
+};
+const closeMenus = async () => {
+  for (let i = 0; i < 4 && await ev(`!!document.querySelector('.menu')`); i++) { await key("Escape", "Escape", 27); await sleep(250); }
+};
+const closeSheet = async () => {
+  for (let i = 0; i < 3 && await ev(`!!document.querySelector('[role="dialog"]')`); i++) { await key("Escape", "Escape", 27); await sleep(300); }
+  await until(() => ev(`!document.querySelector('[role="dialog"]')`), 5_000, "the sheet gone");
+  await sleep(700);
+  await ev(`(() => { document.activeElement?.blur?.(); return true; })()`);
+};
+const menuLabels = (sel) => ev(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((r) => r.querySelector(".menu-label, .list-row-label")?.textContent ?? r.textContent.trim())`);
+const headButton = () => centre(".sb-team .sb-section-head > .icon-btn", "");
+const rowCentre = (name) => centre(".sb-teammate .item-row", name);
+
+let api;
+try {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+  await setupLiveSpace(page, "Atlas");
+  api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  const [space] = await api.call("spaces.list", {});
+  const make = (input) => api.call("teammates.create", { spaceId: space.id, agentKind: "claude", brief: "", ...input });
+  await make({ name: "Lead", lead: true, icon: { shape: "circle", color: "graphite" } });
+  await make({ name: "Nova", handle: "nova", brief: "Owns the architecture.", icon: { shape: "hexagon", color: "blue" } });
+  await make({ name: "Iris", handle: "iris", brief: "Designs the icon set.", icon: { shape: "flower", color: "pink" } });
+  for (const [k, v] of Object.entries(LOOK)) await api.call("settings.set", { key: k, value: v });
+  await page.send("Page.reload", {});
+  await until(() => ev(`!!document.querySelector('.sb-teammate')`), 30_000, "the team after reload");
+  const dress = async () => {
+    await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+    await ev(`(() => { const r = document.documentElement; r.removeAttribute("data-window-inactive");
+      new MutationObserver(() => r.hasAttribute("data-window-inactive") && r.removeAttribute("data-window-inactive")).observe(r, { attributes: true }); return true; })()`);
+  };
+  await dress();
+  await ev(`(() => { window.realm?.motion?.set?.("off"); return true; })()`);
+  await sleep(1500);
+
+  for (const mode of ["light", "dark"]) {
+    const L = `${mode}-${mode === "light" ? "one" : "rosepine"}`;
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
+    await sleep(1000);
+
+    // At rest, then the pointer on the team's header.
+    await pointerTo({ x: 700, y: 700 });
+    await sleep(300);
+    await shot(`${L}-1-column`, COLUMN);
+    for (let i = 0; i < 10; i++) {
+      await pointerTo(await headButton());
+      await sleep(300);
+      if (await ev(`document.querySelector('.sb-team .sb-section-head').matches(':hover')`)) break;
+    }
+    await shot(`${L}-2-header`, COLUMN);
+
+    if (!BEFORE) {
+      const btn = await ev(`(() => { const b = document.querySelector('.sb-team .sb-section-head > .icon-btn'); return { label: b.getAttribute('aria-label'), popup: b.getAttribute('aria-haspopup') }; })()`);
+      row(`${mode}: the header button is a menu button named Team options`, btn.label === "Team options" && btn.popup === "menu", btn);
+      await clickAt(await headButton());
+      await until(() => ev(`!!document.querySelector('.menu[role="menu"]')`), 5_000, "the header menu");
+      await sleep(250);
+      const head = await menuLabels('.menu[role="menu"] [role="menuitem"]');
+      row(`${mode}: the header menu is Add a teammate, Edit teammate, Team settings`, JSON.stringify(head) === JSON.stringify(["Add a teammate", "Edit teammate", "Team settings"]), head);
+      await shot(`${L}-3-header-menu`, COLUMN);
+      await pointerTo(await centre('.menu [role="menuitem"]', "Edit teammate"));
+      await until(() => ev(`!!document.querySelector('.menu[aria-label="Edit teammate"]')`), 5_000, "the Edit teammate submenu");
+      await until(() => ev(`document.querySelectorAll('.menu[aria-label="Edit teammate"] [role="menuitem"]').length >= 3`), 5_000, "the submenu's rows");
+      await sleep(250);
+      const who = await menuLabels('.menu[aria-label="Edit teammate"] [role="menuitem"]');
+      row(`${mode}: Edit teammate lists the whole team`, JSON.stringify(who) === JSON.stringify(["Lead", "Nova", "Iris"]), who);
+      await shot(`${L}-4-edit-submenu`, COLUMN);
+      await clickAt(await centre('.menu[aria-label="Edit teammate"] [role="menuitem"]', "Iris"));
+      await until(() => ev(`[...document.querySelectorAll('[role="dialog"]')].some((d) => d.textContent.includes("Edit Iris"))`), 5_000, "Iris's edit sheet from the header");
+      row(`${mode}: choosing a teammate opens its edit sheet`, true, {});
+      await closeSheet();
+      await closeMenus();
+    } else {
+      await clickAt(await headButton());
+      await sleep(400);
+      await shot(`${L}-3-header-click`);
+      await closeSheet();
+      await closeMenus();
+    }
+
+    // A row under the pointer.
+    await pointerTo({ x: 700, y: 700 });
+    await sleep(300);
+    const rest = await ev(`(() => { const t = document.querySelectorAll('.sb-teammate')[1]; const title = t.querySelector('.item-title').getBoundingClientRect();
+      const act = t.querySelector('.item-actions'); return { left: title.left, actions: act ? getComputedStyle(act).opacity : null }; })()`);
+    await hoverRow("Nova");
+    const hot = BEFORE ? null : await ev(`(() => { const t = document.querySelectorAll('.sb-teammate')[1]; const title = t.querySelector('.item-title').getBoundingClientRect();
+      const act = t.querySelector('.item-actions'); const b = act.querySelector('.item-act').getBoundingClientRect();
+      return { left: title.left, actions: getComputedStyle(act).opacity, buttonW: b.width, buttonH: b.height }; })()`);
+    await shot(`${L}-5-row-hover`, COLUMN);
+    if (!BEFORE) {
+      row(`${mode}: the row's ··· is hidden at rest and shows under the pointer`, rest.actions === "0" && hot.actions === "1", { rest, hot });
+      row(`${mode}: the row's text does not move when the ··· appears`, Math.abs(rest.left - hot.left) < 0.5, { rest, hot });
+
+      // The ··· of the row under the pointer (the second row is Nova's).
+      const dots = await ev(`(() => { const b = document.querySelectorAll('.sb-teammate')[1].querySelector('.item-act'); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      await hoverRow("Nova");
+      await clickAt(dots);
+      await until(() => ev(`!!document.querySelector('.menu[aria-label="Nova"]')`), 5_000, "the row's ··· menu");
+      await sleep(250);
+      const byDots = await menuLabels('.menu[aria-label="Nova"] [role="menuitem"]');
+      await shot(`${L}-6-row-menu`, COLUMN);
+      await closeMenus();
+      const at = await rowCentre("Nova");
+      await clickAt(at, "right");
+      await until(() => ev(`!!document.querySelector('.menu[aria-label="Nova"]')`), 5_000, "the right-click menu");
+      await sleep(250);
+      const byRight = await menuLabels('.menu[aria-label="Nova"] [role="menuitem"]');
+      row(`${mode}: the row's ··· and its right-click hold the same items in the same order`, JSON.stringify(byDots) === JSON.stringify(byRight) && byDots.length > 0, { byDots, byRight });
+      await closeMenus();
+      await hoverRow("Nova");
+      await clickAt(dots);
+      await until(() => ev(`!!document.querySelector('.menu[aria-label="Nova"]')`), 5_000, "the ··· menu again");
+      const noChat = await ev(`!document.querySelector('.sb-teammate[data-active]')`);
+      row(`${mode}: opening the ··· does not open the chat`, noChat, { noChat });
+      await clickAt(await centre('.menu[aria-label="Nova"] [role="menuitem"]', "Edit"));
+      await until(() => ev(`[...document.querySelectorAll('[role="dialog"]')].some((d) => d.textContent.includes("Edit Nova"))`), 5_000, "Nova's edit sheet");
+      await sleep(400);
+      await shot(`${L}-7-edit-sheet`);
+      await closeSheet();
+      await closeMenus();
+    } else {
+      await clickAt(await rowCentre("Nova"), "right");
+      await until(() => ev(`!!document.querySelector('.menu[aria-label="Nova"]')`), 5_000, "the right-click menu");
+      await sleep(250);
+      await shot(`${L}-6-row-menu`, COLUMN);
+      await clickAt(await centre('.menu[aria-label="Nova"] [role="menuitem"]', "Edit"));
+      await until(() => ev(`[...document.querySelectorAll('[role="dialog"]')].some((d) => d.textContent.includes("Edit Nova"))`), 5_000, "Nova's edit sheet");
+      await sleep(400);
+      await shot(`${L}-7-edit-sheet`);
+      await closeSheet();
+      await closeMenus();
+    }
+  }
+
+  if (!BEFORE) {
+    // A click on the row, away from its ···, opens the chat.
+    await pointerTo({ x: 700, y: 700 });
+    const at = await rowCentre("Nova");
+    await clickAt({ x: at.x - 40, y: at.y });
+    await until(() => ev(`!!document.querySelector('.sb-teammate[data-active]')`), 8_000, "the chat on a row click");
+    row("a click on the row opens its chat", true, {});
+  }
+} catch (err) {
+  row("the check ran to the end", false, String(err?.stack ?? err));
+  await app.screenshot(path.join(OUT, `${TAG}-failure.png`)).catch(() => {});
+} finally {
+  api?.close();
+  await app.stop();
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+}

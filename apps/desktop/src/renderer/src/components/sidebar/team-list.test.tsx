@@ -186,7 +186,7 @@ describe("the Team header's ··· and a teammate's own ···", () => {
     fireEvent.click(within(teamList()).getByRole("button", { name: "Team options" }));
     return { ...r, menu: within(await screen.findByRole("menu", { name: "Team" })) };
   };
-  const labels = (menu: ReturnType<typeof within>) => menu.getAllByRole("menuitem").map((r) => r.textContent);
+  const labels = (menu: ReturnType<typeof within>) => menu.getAllByRole("menuitem").map((r: HTMLElement) => r.textContent);
 
   it("opens a menu of Add a teammate, Edit teammate and Team settings, where the + was", async () => {
     // THE MUTANT: the header button adding a teammate straight away, as the + did.
