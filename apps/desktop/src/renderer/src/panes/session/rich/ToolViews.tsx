@@ -1,6 +1,6 @@
 import { Icon } from "@realm/ui";
 import DOMPurify from "dompurify";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useDissolve } from "../../../components/ScrollFades";
 import { DiffView, PathLabel } from "./DiffView";
 import { grammarForPath, highlightToHtml } from "./highlight";
@@ -67,11 +67,13 @@ export function CodeBlock({ text, lang, firstLine = null, clamp = LINE_CLAMP }: 
 /** A command and what it printed (AICSS "Tool & Action States", terminal flavour). The `$` is a
  *  prompt glyph outside the selectable text, so copying the row copies the command and not a shell
  *  prompt the reader would then have to delete. */
-export function CommandView({ command, cwd, description }: { command: string; cwd: string | null; description: string | null }) {
-  const box = useRef<HTMLDivElement>(null);
-  useDissolve(box);
+export function CommandView({ command, cwd, description, boxRef }: {
+  command: string; cwd: string | null; description: string | null;
+  /** The command's scroller, for a surface that fades its edges (the approval card's preview). */
+  boxRef?: Ref<HTMLDivElement>;
+}) {
   return (
-    <div className="cmd" ref={box}>
+    <div className="cmd" ref={boxRef}>
       <div className="cmd-line">
         <span className="cmd-prompt" aria-hidden="true">$</span>
         <code>{command}</code>
@@ -250,11 +252,11 @@ export function UploadView({ host, element, files }: { host: string; element: st
 }
 
 /** The input view for a tool call, or null when there is no better drawing than the raw payload. */
-export function ToolInputBody({ view }: { view: ToolInputView }) {
+export function ToolInputBody({ view, commandRef }: { view: ToolInputView; commandRef?: Ref<HTMLDivElement> }) {
   switch (view.kind) {
     case "diff": return <DiffView files={view.files} />;
     case "todos": return <TodoList todos={view.todos} />;
-    case "command": return <CommandView command={view.command} cwd={view.cwd} description={view.description} />;
+    case "command": return <CommandView command={view.command} cwd={view.cwd} description={view.description} boxRef={commandRef} />;
     case "request": return <RequestView url={view.url} query={view.query} prompt={view.prompt} />;
     case "upload": return <UploadView host={view.host} element={view.element} files={view.files} />;
   }
