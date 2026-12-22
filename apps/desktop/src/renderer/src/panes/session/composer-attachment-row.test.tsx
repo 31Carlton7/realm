@@ -217,6 +217,20 @@ describe("removing a square", () => {
   }
   const settle = () => act(async () => { await new Promise((res) => setTimeout(res, 1)); });
 
+  it("keeps the last square until the row's fold has ended too, when the fold outlasts it", async () => {
+    // THE MUTANT: the row's own animation left out of what the exit waits for.
+    const { square, fold } = holdApart();
+    travel(1);
+    const { store } = await mount([shot(1)]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
+    square.done();
+    await settle();
+    expect(document.querySelector(".composer-files .composer-attach-item[data-leaving]")).not.toBeNull();
+    fold.done();
+    await waitFor(() => expect(document.querySelector(".composer-files")).toBeNull());
+  });
+
   it("opens a folding row again from where it had folded to when a file arrives, while the last square finishes leaving", async () => {
     // THE MUTANTS: the stopped fold ending the square's exit with it, and the row snapping open in one frame.
     const { square, fold } = holdApart();
