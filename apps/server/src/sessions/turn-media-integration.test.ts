@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { FakeAdapter } from "@realm/adapters";
 import { createApp, type App } from "../app";
+import { EnvironmentsStore } from "../store/environments";
 import { waitFor } from "../test-utils";
 
 /**
@@ -252,8 +253,9 @@ describe("the media a turn left on disk", () => {
   });
 
   // Two sessions in one space, both working in its folder: the maker writes a picture there and the
-  // reader only looks at it. Whichever turn settles first, the picture is the maker's (#1277).
-  for (const read of ["ls-here", "file-here"]) {
+  // reader only looks at it, by a bare name or by a Read of its absolute path. Whichever turn settles
+  // first, the picture is the maker's (#1277).
+  for (const read of ["ls-here", "file-here", "read-here"]) {
     for (const readerFirst of [true, false]) {
       it(`gives a picture in a shared space folder to the session that made it, not one that read it (${read}, ${readerFirst ? "reader" : "maker"} settles first)`, async () => {
         const { c, sp } = await boot();
@@ -261,7 +263,11 @@ describe("the media a turn left on disk", () => {
         const { session: reader } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
         const rendering = await openTurn(c, maker.id, "render-here");
         writeFileSync(join(sp.folderPath, "chart-two.png"), "png");
-        const reading = await openTurn(c, reader.id, read);
+        const text = read === "read-here" ? `read-here-${readerFirst ? "a" : "b"}` : read;
+        if (read === "read-here") {
+          script.push({ on: text, emit: [{ kind: "tool", name: "Read", input: { file_path: join(realpathSync(sp.folderPath), "chart-two.png") }, needsPermission: true, result: "" }] });
+        }
+        const reading = await openTurn(c, reader.id, text);
         const settle = async (id: string, request: Any) => {
           await c.call("sessions.respondPermission", { id, requestId: request.event.payload.requestId, decision: "allow" });
           await idle(c, id);
@@ -333,5 +339,94 @@ describe("the media a turn left on disk", () => {
     expect(await madeBy(writer.id)).toEqual([]);
     expect(await madeBy(looker.id)).toEqual([]);
     c.close();
+  });
+});
+
+/**
+ * Every way a session can look at a picture another session made, through the real settle (#1277).
+ * The maker's turn is open while the picture is written; the looker's turn starts after it, as a
+ * look does. The picture is the maker's, or nobody's, and never the looker's. Each cell boots its
+ * own server.
+ */
+describe("a picture one session makes and another looks at", () => {
+  const writes = {
+    "Write tool": (file: string) => ({ name: "Write", input: { file_path: file, content: "x" } }),
+    "shell naming it": (file: string) => ({ name: "Bash", input: { command: `node render.mjs --out ${file}` } }),
+    "shell not naming it": () => ({ name: "Bash", input: { command: "node render.mjs" } }),
+  };
+  const looks = {
+    "Read by path": (file: string) => ({ name: "Read", input: { file_path: file } }),
+    "file by path": (file: string) => ({ name: "Bash", input: { command: `file ${file}` } }),
+    "ls of the folder": (file: string) => ({ name: "Bash", input: { command: `ls ${join(file, "..")}` } }),
+    "Glob of the folder": (file: string) => ({ name: "Glob", input: { pattern: "*.png", path: join(file, "..") } }),
+  };
+  type Cell = { write: keyof typeof writes; look: keyof typeof looks; space: "same space" | "other space"; first: "maker" | "looker" };
+  const cells: Cell[] = [];
+  for (const write of Object.keys(writes) as Cell["write"][]) {
+    for (const look of Object.keys(looks) as Cell["look"][]) {
+      for (const space of ["same space", "other space"] as const) for (const first of ["maker", "looker"] as const) cells.push({ write, look, space, first });
+    }
+  }
+  let n = 0;
+
+  /** Runs one cell and returns whose card the picture is on. With `long`, the looker's call is already
+   *  running when the picture is written. `makerCwd` and `lookerCwd` put a session in a worktree. */
+  type Run = Omit<Cell, "look"> & { look: Any; long?: boolean; makerCwd?: () => string; lookerCwd?: () => string };
+  async function ownerOf(cell: Run): Promise<string> {
+    const { c, sp } = await boot();
+    const other = (await c.call("spaces.create", { profileId: sp.profileId, name: "Other" })).result;
+    const environments = new EnvironmentsStore(app.db);
+    const session = async (spaceId: string, cwd?: string) => {
+      if (cwd) mkdirSync(cwd, { recursive: true });
+      const environmentId = cwd ? environments.create({ spaceId, path: cwd, kind: "worktree", branch: `realm/w${++n}` }).id : null;
+      return (await c.call("sessions.create", { spaceId, agentKind: "fake", environmentId })).result.session;
+    };
+    const maker = await session(sp.id, cell.makerCwd?.());
+    const looker = await session(cell.space === "same space" ? sp.id : other.id, cell.lookerCwd?.());
+    const file = join(realpathSync(maker.cwd), "chart.png");
+    const id = ++n;
+    script.push({ on: `cell${id}m`, emit: [{ kind: "tool", needsPermission: true, result: "ok", ...writes[cell.write](file) }] });
+    script.push({ on: `cell${id}l`, emit: [{ kind: "tool", needsPermission: true, result: "", ...cell.look(file) }] });
+    const settle = async (sessionId: string, request: Any) => {
+      await c.call("sessions.respondPermission", { id: sessionId, requestId: request.event.payload.requestId, decision: "allow" });
+      await idle(c, sessionId);
+    };
+    const looking = cell.long ? await openTurn(c, looker.id, `cell${id}l`) : null;
+    const making = await openTurn(c, maker.id, `cell${id}m`);
+    writeFileSync(file, "png");
+    const turns = [[maker.id, making], [looker.id, looking ?? await openTurn(c, looker.id, `cell${id}l`)]] as const;
+    for (const [sessionId, request] of cell.first === "maker" ? turns : [...turns].reverse()) await settle(sessionId, request);
+    await new Promise((r) => setTimeout(r, 300));
+    // A Write is on its session's card through the Library; a picture the sweep found, through `files_made`,
+    // which the Library leaves out for a file outside the session's space.
+    const has = async (sessionId: string) => (await filesOf(c, sessionId)).includes("chart.png")
+      || (await eventsOf(c, sessionId)).some((e) => e.event.type === "files_made" && e.event.payload.files.some((f: Any) => f.path === file));
+    const owners = [...(await has(maker.id) ? ["maker"] : []), ...(await has(looker.id) ? ["looker"] : [])];
+    c.close();
+    return owners.join("+") || "none";
+  }
+
+  for (const cell of cells) {
+    it(`${cell.write}, looked at by ${cell.look} from the ${cell.space}, ${cell.first} settling first: maker`, async () => {
+      expect(await ownerOf({ ...cell, look: looks[cell.look] })).toBe("maker");
+    });
+  }
+
+  // A peer with a long shell call running over the write, in a folder that does not hold the picture,
+  // takes no part in it: one in another space, and one in the maker's own space but another worktree.
+  const vitest = () => ({ name: "Bash", input: { command: "pnpm vitest run" } });
+  it("keeps the maker's picture beside a long shell call in an unrelated folder of another space", async () => {
+    expect(await ownerOf({ write: "shell not naming it", look: vitest, space: "other space", first: "maker", long: true, lookerCwd: () => join(scratch, "elsewhere", `w${++n}`) })).toBe("maker");
+  });
+  it("keeps the maker's picture beside a long shell call in another worktree of the same space", async () => {
+    expect(await ownerOf({
+      write: "shell not naming it", look: vitest, space: "same space", first: "maker", long: true,
+      makerCwd: () => join(scratch, "worktrees", `maker${++n}`), lookerCwd: () => join(scratch, "worktrees", `peer${++n}`),
+    })).toBe("maker");
+  });
+  // The cost of the rule: a peer whose space folder holds the picture, with a shell call running over
+  // the write, could have written it, so the picture is on no card.
+  it("puts the picture on no card when a peer in the same space folder had a shell call running over the write", async () => {
+    expect(await ownerOf({ write: "shell not naming it", look: vitest, space: "same space", first: "maker", long: true })).toBe("none");
   });
 });

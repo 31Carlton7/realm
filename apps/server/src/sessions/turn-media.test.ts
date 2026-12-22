@@ -65,8 +65,8 @@ describe("turnSearchRoots", () => {
 describe("keepOwnMedia", () => {
   const roots = [{ path: "/w/realm", depth: OWN_ROOT_DEPTH, own: true }, { path: "/shared", depth: NAMED_ROOT_DEPTH, own: false }];
   const files = ["/w/realm/out/a.png", "/shared/theirs/b.png", "/shared/mine/c.png"].map((path) => ({ path, size: 1 }));
-  const kept = async (named: string[], { r = roots, printed = [] as string[], mine = new Set<string>(), theirFiles = [] as string[] } = {}) =>
-    (await keepOwnMedia(files, r, mine, [], async () => ({ turns: [{ named, files: theirFiles, writes: [] }], printed }))).map((f) => f.path);
+  const kept = async (named: string[], { r = roots, printed = [] as string[], theirFiles = [] as string[] } = {}) =>
+    (await keepOwnMedia(files, r, new Set(), [], async () => ({ turns: [{ named, files: theirFiles, writes: [] }], printed }))).map((f) => f.path);
 
   it("drops a file when another turn reaches it as closely and no write decides it, its own folder included (#1277)", async () => {
     // THE mutants: keeping everything (another space's screenshots listed), and skipping the own
@@ -84,10 +84,21 @@ describe("keepOwnMedia", () => {
       .toEqual(["/w/realm/out/a.png", "/shared/mine/c.png"]);
   });
 
-  it("keeps a file this turn's own input named, even when another turn named its folder too (#1263)", async () => {
+  it("keeps a file this turn's own input named while its write ran, even when another turn named its folder too (#1263, #1277)", async () => {
+    const dir = realpathSync(tempDir("realm-named-"));
+    const file = join(dir, "mine/c.png");
+    mkdirSync(join(dir, "mine"));
+    writeFileSync(file, "x");
+    utimesSync(file, 1_700_000_000, 1_700_000_000);
+    const keep = async (writes: { from: number; to: number; checkout: boolean }[]) => (await keepOwnMedia(
+      [{ path: file, size: 1 }], [{ path: dir, depth: NAMED_ROOT_DEPTH, own: false }], new Set([file]), writes,
+      async () => ({ turns: [{ named: [join(dir, "mine")], files: [], writes: [] }], printed: [] }),
+    )).map((f) => f.path);
     // THE mutant: the exact name not counted, so a writer ties with an `ls` of its folder and loses.
-    expect(await kept(["/shared/mine", "/shared/theirs"], { mine: new Set(["/shared/mine/c.png"]) }))
-      .toEqual(["/w/realm/out/a.png", "/shared/mine/c.png"]);
+    expect(await keep([{ from: 1_700_000_000_000 - 1_000, to: 1_700_000_000_000 + 1_000, checkout: false }])).toEqual([file]);
+    // THE mutant: the exact name counted with no write running at the mtime, so a Read of the file
+    // after the fact reaches it more closely than the folder the other turn named.
+    expect(await keep([])).toEqual([]);
   });
 
   it("loses a file another turn's input named to that turn, when this turn reached only its folder", async () => {

@@ -49,7 +49,8 @@ async function owners({ file = `${OUT}/chart.png`, mtime = MTIME, turns }: Fixtu
   const all = turns.map((t) => {
     const cwd = join(home, t.cwd ?? join("sessions", t.who));
     mkdirSync(cwd, { recursive: true });
-    return { who: t.who, cwd, spaceFolder: null, events: events(t.calls, t.named) };
+    const calls: Call[] = JSON.parse(JSON.stringify(t.calls).replaceAll("$HOME", home));
+    return { who: t.who, cwd, spaceFolder: null, events: events(calls, t.named) };
   });
   const keepers: string[] = [];
   for (const turn of all) {
@@ -158,6 +159,17 @@ const RULES: Fixture[] = [
   { case: "two sessions in one space folder, the writer's call still open: the reader still does not take it (#1277)",
     turns: [{ who: "maker", cwd: OUT, calls: [bash("node shoot.mjs", MTIME - 2_000, null)] }, { who: "reader", cwd: OUT, calls: [bash("ls", MTIME + 1_000, MTIME + 2_000)] }],
     owners: [] },
+  { case: "a reader that Reads the file by its absolute path, after a script that never named it wrote it, never takes it (#1277)",
+    turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
+      { who: "reader", cwd: OUT, calls: [{ name: "Read", input: { file_path: `$HOME/${OUT}/chart.png` }, from: MTIME + 1_000, to: MTIME + 2_000 }] }],
+    owners: ["maker"] },
+  { case: "a reader's Read of the file, open over the write, is no write of it: the maker keeps it",
+    turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
+      { who: "reader", cwd: OUT, calls: [{ name: "Read", input: { file_path: `$HOME/${OUT}/chart.png` }, from: MTIME - 1_000, to: MTIME + 1_000 }] }],
+    owners: ["maker"] },
+  { case: "a maker that named the file with its write running still outranks a peer in the folder whose write ran too",
+    turns: [{ who: "maker", cwd: OUT, calls: [writer(`screencapture -x $HOME/${OUT}/chart.png`)] }, { who: "peer", cwd: OUT, calls: [bash("pnpm test", MTIME - 1_000, MTIME + 1_000)] }],
+    owners: ["maker"] },
   { case: "a session's own folder no other turn reaches is still its own",
     turns: [{ who: "maker", cwd: OUT, calls: [] }, { who: "peer", calls: [bash("node x.mjs", MTIME - 1, MTIME + 1)], named: "~/work/elsewhere/" }], owners: ["maker"] },
   { case: "closer folder from #1263 still wins over the tie-break",

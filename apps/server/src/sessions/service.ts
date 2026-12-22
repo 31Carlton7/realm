@@ -2655,7 +2655,8 @@ export class SessionService {
    * session has indexed since this turn began is that session's: two sessions working in one folder
    * must not both claim the same render. Nor is one that another session's turn running alongside
    * reaches too, its own folder included, unless this turn's own write was the one running when it was
-   * written (`keepOwnMedia`): that turn may not have settled, so nothing of it is indexed yet. A nicety like `recordTurnChanges`, and fails the same way.
+   * written (`keepOwnMedia`): that turn may not have settled, so nothing of it is indexed yet. A nicety
+   * like `recordTurnChanges`, and fails the same way.
    */
   private async recordTurnMedia(s: Session, events: SessionEvent[], own: ReadonlySet<string>, startedAt: number, settledAt: number): Promise<MadeFile[]> {
     const id = s.id;

@@ -1,9 +1,9 @@
 import { realpathSync } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import {
-  bareToolName, directoriesNamedIn, EDIT_TOOL_NAMES, expandHome, filesNamedIn, isPlayablePath, SHELL_TOOL_NAMES, shellCommandOf,
+  bareToolName, directoriesNamedIn, EDIT_TOOL_NAMES, expandHome, filesNamedIn, isPlayablePath, READ_TOOL_NAMES, SHELL_TOOL_NAMES, shellCommandOf,
   type SessionEvent,
 } from "@realm/contracts";
 import { HIDDEN_DIRS } from "../documents/paths";
@@ -176,10 +176,11 @@ const CHECKOUT = /(?:^|[;&|(\n]|\b(?:then|do))\s*git\s+(?:(?:-[Cc]\s+(?:"[^"]*"|
 
 /**
  * The calls in `events` that could have written a file (an edit or a command, by any agent's name for
- * it), as spans, errored or not. For the turn being settled (`own`) only a call with its result in
- * counts, since one without has not shown when it stopped. For a turn alongside (`peer`) one still
- * running counts from its start: wrongly giving a peer a file only leaves it off a card, where wrongly
- * taking it puts it on the wrong one.
+ * it, or any call but a read that names a picture or movie, as a simulator screenshot does), as spans,
+ * errored or not. For the turn being settled (`own`) only a call with its result in counts, since one
+ * without has not shown when it stopped. For a turn alongside (`peer`) one still running counts from
+ * its start: wrongly giving a peer a file only leaves it off a card, where wrongly taking it puts it on
+ * the wrong one.
  */
 export function writeSpans(events: readonly SessionEvent[], whose: "own" | "peer"): WriteSpan[] {
   const open = new Map<string, { from: number; checkout: boolean }>();
@@ -187,7 +188,8 @@ export function writeSpans(events: readonly SessionEvent[], whose: "own" | "peer
   for (const e of events) {
     if (e.type === "tool_call") {
       const tool = bareToolName(e.payload.name);
-      if (EDIT_TOOL_NAMES.has(tool) || SHELL_TOOL_NAMES.has(tool) || WRITE_KINDS.has(e.payload.kind ?? "")) {
+      const namesMedia = () => !READ_TOOL_NAMES.has(tool) && filesNamedIn(JSON.stringify(e.payload.input ?? null)).some(isPlayablePath);
+      if (EDIT_TOOL_NAMES.has(tool) || SHELL_TOOL_NAMES.has(tool) || WRITE_KINDS.has(e.payload.kind ?? "") || namesMedia()) {
         open.set(e.payload.toolUseId, { from: e.ts, checkout: (SHELL_TOOL_NAMES.has(tool) || e.payload.kind === "execute") && CHECKOUT.test(shellCommandOf(e.payload.input)) });
       }
     } else if (e.type === "tool_result") {
@@ -248,8 +250,10 @@ export function tieOwner(mtime: number | null, mine: readonly WriteSpan[], their
 
 /**
  * Media the sweep found that this turn may call its own. A turn reaches a file through its own cwd or
- * space folder, a folder it named, or by naming the file itself, which is closest of all. A file no
- * other session's turn alongside reaches (`reach`) is this turn's. One another turn reaches more
+ * space folder, a folder it named, or by naming the file itself. Naming it is closest of all only for
+ * a turn whose write was running when the file was written; a turn that named it otherwise (a Read,
+ * a `file x.png` after the fact) reaches it only as closely as its folder. A file no other session's
+ * turn alongside reaches (`reach`) is this turn's. One another turn reaches more
  * closely is that turn's, and so is one in a folder another turn only printed (an `ls` or `find` of
  * it) when that folder is the closer. One another turn reaches as closely goes to whichever turn
  * `tieOwner` says was writing it (this turn's `ownWrites` against theirs), and a tie is on no card:
@@ -264,15 +268,18 @@ export async function keepOwnMedia(
   if (files.length === 0) return [];
   const closest = (path: string, dirs: readonly string[]) =>
     Math.max(-1, ...dirs.filter((dir) => within(path, dir)).map((dir) => dir.length));
-  const reaches = (path: string, dirs: readonly string[], named: ReadonlySet<string>) => named.has(path) ? Infinity : closest(path, dirs);
   const mineAt = roots.map((r) => r.path);
   const theirs = await reach();
   const theirFiles = theirs.turns.map((t) => new Set(t.files));
   const lost = new Set<string>();
   for (const f of files) {
-    const mine = reaches(f.path, mineAt, namedFiles);
-    const reaching = theirs.turns.map((t, i) => ({ at: reaches(f.path, t.named, theirFiles[i]!), writes: t.writes })).filter((t) => t.at >= 0);
     const mtime = await stat(f.path).then((s) => s.mtimeMs, () => null);
+    const reaches = (dirs: readonly string[], named: ReadonlySet<string>, writes: readonly WriteSpan[]) => {
+      if (!named.has(f.path)) return closest(f.path, dirs);
+      return mtime !== null && covers(writes, mtime) ? Infinity : Math.max(closest(f.path, dirs), dirname(f.path).length);
+    };
+    const mine = reaches(mineAt, namedFiles, ownWrites);
+    const reaching = theirs.turns.map((t, i) => ({ at: reaches(t.named, theirFiles[i]!, t.writes), writes: t.writes })).filter((t) => t.at >= 0);
     const checkedOut = mtime !== null && [ownWrites, ...reaching.map((t) => t.writes)].some((spans) => covers(spans.filter((s) => s.checkout), mtime));
     const theirsCloser = mine < closest(f.path, theirs.printed) || reaching.some((t) => t.at > mine);
     const tied = reaching.filter((t) => t.at === mine).map((t) => t.writes);
