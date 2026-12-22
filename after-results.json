@@ -1,0 +1,167 @@
+{
+  "head": "20810e0f9dcf57f685291d5dbfecb9ff9e8f9a83",
+  "rows": [
+    {
+      "name": "dark: a queued message's files",
+      "pass": true,
+      "observed": [
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": ""
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "pdf"
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "server-co…ation.ts"
+        }
+      ]
+    },
+    {
+      "name": "light: a queued message's files",
+      "pass": true,
+      "observed": [
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": ""
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "pdf"
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "server-co…ation.ts"
+        }
+      ]
+    },
+    {
+      "name": "dark: the quick chat's files",
+      "pass": true,
+      "observed": [
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": ""
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "pdf"
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "server-co…ation.ts"
+        }
+      ]
+    },
+    {
+      "name": "light: the quick chat's files",
+      "pass": true,
+      "observed": [
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": ""
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "pdf"
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "server-co…ation.ts"
+        }
+      ]
+    },
+    {
+      "name": "dark: the review prompter's files",
+      "pass": true,
+      "observed": [
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": ""
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "pdf"
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "server-co…ation.ts"
+        }
+      ]
+    },
+    {
+      "name": "light: the review prompter's files",
+      "pass": true,
+      "observed": [
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": ""
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "pdf"
+        },
+        {
+          "cls": "attach-tile",
+          "w": 64,
+          "h": 64,
+          "thumb": true,
+          "text": "server-co…ation.ts"
+        }
+      ]
+    }
+  ]
+}
