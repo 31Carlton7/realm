@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { TurnDeliverables } from "@realm/contracts";
 import { DeliverableCard, SpaceLabel, type CardSpace } from "./DeliverableCard";
 import { noteOpened, useCardStates, useOpenedFiles } from "./use-file-card";
-import { cardKindOf, madeRowOrder, shelfFit } from "./file-card-model";
+import { cardKindOf, madeRowOrder, shelfCols, shelfShown } from "./file-card-model";
 
 /**
  * The turn's important outputs, gathered under it as a shelf of icons: as many as fit one row at the
@@ -14,17 +14,18 @@ export function MadeInTurn({ deliverables, space, onOpen }: {
 }) {
   const [expanded, setExpanded] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  // The column count, not the width: a resize re-renders the shelf only when a cell comes or goes.
+  const [cols, setCols] = useState(() => shelfCols(0));
   const files = madeRowOrder(deliverables.files);
   const empty = files.length === 0;
   useEffect(() => {
     const el = rowRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
+    const ro = new ResizeObserver(([entry]) => setCols(shelfCols(entry?.contentRect.width ?? 0)));
     ro.observe(el);
     return () => ro.disconnect();
   }, [empty]);
-  const { cols, shown } = shelfFit(width, files.length);
+  const shown = shelfShown(cols, files.length);
   const opened = useOpenedFiles();
   const { state } = useCardStates(files.slice(0, expanded ? files.length : shown).map((f) => f.path), false);
   const open = (path: string) => { noteOpened(path); onOpen(path); };

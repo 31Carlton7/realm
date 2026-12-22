@@ -72,9 +72,13 @@ const SHELF_GAP_PX = 6;
 /** Before the row is measured: eight across, the shelf as drawn under a turn's column. */
 export const MADE_SHOWN = 8;
 
-/** How the shelf lays out `count` files on one row `width` wide: the columns that fit, and how many
- *  files take them. When there are more files than columns, `+N` takes the last cell. */
-export function shelfFit(width: number, count: number): { cols: number; shown: number } {
-  const cols = width > 0 ? Math.max(2, Math.floor((width + SHELF_GAP_PX) / (SHELF_CELL_PX + SHELF_GAP_PX))) : MADE_SHOWN;
-  return { cols, shown: count <= cols ? count : cols - 1 };
+/** How many shelf cells fit on one row `width` wide. */
+export function shelfCols(width: number): number {
+  return width > 0 ? Math.max(2, Math.floor((width + SHELF_GAP_PX) / (SHELF_CELL_PX + SHELF_GAP_PX))) : MADE_SHOWN;
+}
+
+/** How many of `count` files take a row of `cols` cells. When there are more files than cells,
+ *  `+N` takes the last one. */
+export function shelfShown(cols: number, count: number): number {
+  return count <= cols ? count : cols - 1;
 }

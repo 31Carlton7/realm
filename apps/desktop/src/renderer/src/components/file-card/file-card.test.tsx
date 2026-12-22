@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { TurnDeliverables } from "@realm/contracts";
 import { DeliverableCard, SpaceLabel } from "./DeliverableCard";
 import { MadeInTurn } from "./MadeInTurn";
-import { cardKindOf, kindLabel, shelfFit, sizeLabel } from "./file-card-model";
+import { cardKindOf, kindLabel, shelfCols, shelfShown, sizeLabel } from "./file-card-model";
 import { resetThumbnailCache } from "../use-thumbnail";
+
+vi.mock("./file-card-model", async (real) => {
+  const model = await real<typeof import("./file-card-model")>();
+  return { ...model, shelfShown: vi.fn(model.shelfShown) };
+});
 import { fileCardFence } from "../../panes/session/rich/file-card-md";
 import { Icon } from "@realm/ui";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -151,11 +156,33 @@ describe("MadeInTurn", () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
   it("fits as many files as the column holds on one row, with +N in the last cell", () => {
-    expect(shelfFit(720, 8)).toEqual({ cols: 8, shown: 8 });
-    expect(shelfFit(720, 12)).toEqual({ cols: 8, shown: 7 });
-    expect(shelfFit(720, 3)).toEqual({ cols: 8, shown: 3 });
-    expect(shelfFit(300, 12)).toEqual({ cols: 3, shown: 2 });
-    expect(shelfFit(0, 12)).toEqual({ cols: 8, shown: 7 });
+    expect(shelfCols(720)).toBe(8);
+    expect(shelfShown(8, 8)).toBe(8);
+    expect(shelfShown(8, 12)).toBe(7);
+    expect(shelfShown(8, 3)).toBe(3);
+    expect(shelfCols(300)).toBe(3);
+    expect(shelfShown(3, 12)).toBe(2);
+    expect(shelfCols(0)).toBe(8);
+  });
+
+  it("re-renders on a resize only when the column count changes", async () => {
+    let report: (px: number) => void = () => {};
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private fn: ResizeObserverCallback) {}
+      observe() { report = (px) => this.fn([{ contentRect: { width: px } } as ResizeObserverEntry], this as unknown as ResizeObserver); report(720); }
+      unobserve() {} disconnect() {}
+    });
+    const { container } = render(<MadeInTurn deliverables={turn(forty)} onOpen={() => {}} />);
+    await waitFor(() => expect(container.querySelector(".fc.missing")).not.toBeNull());
+    // `shelfShown` runs once per render of the shelf.
+    const renders = () => vi.mocked(shelfShown).mock.calls.length;
+    const settled = renders();
+    for (let px = 700; px < 732; px += 1) act(() => report(px));
+    // Thirty-two resizes inside one column count (8). React may render once more before it bails out
+    // of an unchanged state; a shelf that stored the width renders on every one.
+    expect(renders() - settled).toBeLessThanOrEqual(1);
+    act(() => report(300));
+    expect(vi.mocked(shelfShown).mock.calls.at(-1)).toEqual([3, 40]);
   });
 
   it("lays a turn's files on one shelf row and folds the rest under +N, which opens them in place", () => {
