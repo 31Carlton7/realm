@@ -1606,6 +1606,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     keepEngine: (sessionId) => goals.get(sessionId)?.status === "active"
       || (runs?.listLive().some((r) => r.sessionId === sessionId) ?? false)
       || delegationEngine.involves(sessionId),
+    handsBackPlan: (sessionId) => delegationEngine.awaitsReport(sessionId),
     // Sooner when memory is short; never for an engine holding a command its agent backgrounded.
     adaptIdle,
     backgroundShells: () => resourcesLate?.backgroundShells() ?? Promise.resolve(new Set<string>()),
