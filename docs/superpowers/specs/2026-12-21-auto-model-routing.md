@@ -150,7 +150,7 @@ Mac, so both numbers include that start. Realm already keeps a Codex app-server 
 call through it may be faster. In an earlier run on 12 invented prompts, Haiku 5.5 was no faster than Opus
 5.5, so the Claude call can use `BACKGROUND_MODEL`.
 
-**Judgment.** We judged 52 real messages from one Realm space with Opus 5.5, using two sets of instructions,
+**One space.** We judged 52 real messages from one Realm space with Opus 5.5, using two sets of instructions,
 one call per message each time:
 
 | Message | Count | Hard, when asked about size and difficulty | Hard, when asked what is unknown |
@@ -159,7 +159,7 @@ one call per message each time:
 | Later message from the person | 34 | 16 | 14 |
 | Brief for a sub-agent, cut at 2,000 characters | 15 | 15 | 11 |
 
-The author has not marked these yet, so this is not an accuracy score. It does show three things:
+The author has not marked these, so this is not an accuracy score. It does show three things:
 
 - **The instructions decide the outcome.** The first set called every sub-agent brief hard because the briefs
   are long. If nearly everything is hard, Auto always picks the top model and is no use.
@@ -167,6 +167,24 @@ The author has not marked these yet, so this is not an accuracy score. It does s
   became normal.
 - **A later message needs context.** A reply such as "yes" or "do the second one" means nothing alone. Between
   turns, the judge must also see the end of the last answer.
+
+**First messages from eight spaces.** We then took 39 first messages the same person had typed, each cut at
+2,000 characters, and used the second set of instructions. Opus 5.5 judged each one twice and Sonnet 5.6 once:
+
+| Judge | Easy | Normal | Hard |
+|---|---|---|---|
+| Opus 5.5, first run | 3 | 5 | 31 |
+| Opus 5.5, second run | 2 | 5 | 32 |
+| Sonnet 5.6 | 2 | 13 | 24 |
+
+- **Easy looks safe.** The three messages that Opus called easy needed only one to three tool calls before the
+  person wrote again.
+- **Opus is steady.** Its two runs agreed on 37 of 39.
+- **Opus may say hard too often.** On seven messages it said hard and Sonnet said normal. If more than two of
+  the seven are really normal, Opus fails the second limit in "Order of work".
+- **Difficulty alone moves few sessions for this person.** They open sessions with large tasks, so about four in
+  five would go to the hard list. For them, Auto helps mostly by choosing a plan with room and by routing
+  sub-agents.
 
 ## What you see
 
@@ -216,5 +234,4 @@ Claude limits per account and the phone's picker are separate changes that can l
 **The bar for any judge.** The author of a set of real messages marks the wrong answers. The judge passes if
 it calls no more than 1 in 10 hard tasks easy, and no more than 1 in 4 easy or normal tasks hard. The second
 limit matters as much as the first, because a judge that always says hard would pass the first. The Claude
-call takes this test before step 1. The 52 messages above are a start, but only 3 are first messages, so the
-test needs more spaces.
+call takes this test before step 1. The 39 first messages above are a start, but they come from one person.
