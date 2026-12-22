@@ -20,6 +20,7 @@ import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const TAG = process.env.LIVE_TAG ?? "after";
+const HEAD = process.env.LIVE_HEAD ?? null;
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-attachment-squares-live");
 const STUBS = process.env.LIVE_STUBS;
 if (!STUBS || !fs.existsSync(STUBS)) throw new Error("LIVE_STUBS must name the folder of stub files");
@@ -29,7 +30,7 @@ const rows = [];
 const row = (name, pass, observed) => {
   rows.push({ name, pass, observed });
   console.log(`${pass ? "PASS" : "NOTE"} ${name} ${JSON.stringify(observed)}`);
-  fs.writeFileSync(path.join(OUT, `${TAG}-results.json`), JSON.stringify(rows, null, 2));
+  fs.writeFileSync(path.join(OUT, `${TAG}-results.json`), JSON.stringify({ head: HEAD, rows }, null, 2));
 };
 
 function rpc(port, token) {
@@ -94,6 +95,43 @@ async function shot(file, clip) {
   await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
   console.log(`SHOT ${file}`);
 }
+
+/** A hover held by CDP rather than by the mouse: `app.screenshot()` drops a mouse hover mid-fade.
+ *  Returns the undo, which must clear the same node ids it set. */
+async function forceHover(selectors) {
+  await page.send("DOM.enable", {});
+  await page.send("CSS.enable", {});
+  const { root } = await page.send("DOM.getDocument", { depth: 0 });
+  const ids = [];
+  for (const selector of selectors) {
+    const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+    if (!nodeId) continue;
+    await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["hover"] });
+    ids.push(nodeId);
+  }
+  return async () => { for (const nodeId of ids) await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] }); };
+}
+
+/** The window's own webContents captured by main, so nothing in the capture path touches hover. Falls
+ *  back to the page capture if a quiet window does not answer. */
+async function viewShot(file, clip) {
+  await ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
+  await stub();
+  const rect = { x: Math.round(clip.x), y: Math.round(clip.y), width: Math.round(clip.width), height: Math.round(clip.height) };
+  const png = await Promise.race([
+    main.eval(`(async (require) => { const w = require("electron").BrowserWindow.getAllWindows().find((w) => w.isResizable());
+      return (await w.webContents.capturePage(${js(rect)})).toPNG().toString("base64"); })(require)`),
+    sleep(5000).then(() => null),
+  ]).catch(() => null);
+  if (png) fs.writeFileSync(path.join(OUT, file), Buffer.from(png, "base64"));
+  else await app.screenshot(path.join(OUT, file), clip);
+  await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+  console.log(`SHOT ${file} (${png ? "webContents" : "page"})`);
+}
+
+/** The disc's drawn opacity and fill, read the moment after a capture. */
+const disc = (file) => ev(`(() => { const b = document.querySelector('.session-pane [aria-label="Remove ${file}"]'); if (!b) return null;
+  const c = getComputedStyle(b); return { opacity: c.opacity, background: c.backgroundColor }; })()`);
 
 const stubPath = (name) => path.join(STUBS, name);
 let sessionId = null;
@@ -186,9 +224,14 @@ try {
     await attach(["white.png", "black.png"]);
     for (const file of ["white.png", "black.png"]) {
       const tile = `.session-pane .composer-attach-item:has([aria-label="Remove ${file}"]) > *`;
-      await hoverAt(tile);
-      await hoverAt(`.session-pane [aria-label="Remove ${file}"]`);
-      await shot(name(`remove-hover-${file.replace(".png", "")}`), await prompterClip());
+      const unhover = await forceHover([tile, `.session-pane [aria-label="Remove ${file}"]`]);
+      await sleep(600);
+      await viewShot(name(`remove-hover-${file.replace(".png", "")}`), await prompterClip());
+      const held = await disc(file);
+      row(`${mode}: the disc over ${file} is whole in its shot`, held?.opacity === "1", held);
+      await unhover();
+      await sleep(400);
+      row(`${mode}: the forced hover over ${file} is cleared`, (await disc(file))?.opacity === "0", await disc(file));
     }
     await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
     await ev(`(() => { document.querySelector('.session-pane [aria-label="Open black.png"]')?.focus(); return true; })()`);
@@ -213,8 +256,38 @@ try {
       const now = await places();
       const closed = now.length === 2 && now.every((p) => !p.leaving) && now[1]?.file === "notes.md" && now[1].left === was[1]?.left;
       row(`${mode}: remove leaves and the row closes up (reduce motion ${reduce})`, closed, { was, now });
+      // A file this window has never drawn arrives: on the spring, or on the plain fade under the app's
+      // own Reduce motion setting (main reports it as the system's).
+      const fresh = path.join(OUT, `fresh-${mode}-${reduce}.md`);
+      fs.writeFileSync(fresh, "# fresh\n");
+      await ev(`(async () => { await ${STORE}.getState().attachPaths(${js(sessionId)}, [${js(fresh)}]); return true; })()`);
+      await until(() => ev(`!!document.querySelector('.session-pane .attach-tile[data-path=${js(fresh)}]')`), 10_000, "the fresh square");
+      const arrival = await ev(`(() => { const t = document.querySelector('.session-pane .attach-tile[data-path=${js(fresh)}]');
+        const c = getComputedStyle(t); return { enter: t.parentElement.hasAttribute('data-enter'), name: c.animationName, easing: c.animationTimingFunction,
+          reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }; })()`);
+      const fade = arrival.easing === "cubic-bezier(0.4, 0, 0.2, 1)";
+      row(`${mode}: a new square arrives on ${reduce === "on" ? "the plain fade" : "the spring"} (in-app Reduce motion ${reduce})`,
+        arrival.enter && arrival.name === "rl-attach-in" && (reduce === "on" ? fade : !fade), arrival);
+      fs.rmSync(fresh);
     }
     await ev(`window.realm.motion.set("off")`).catch(() => {});
+    await sleep(400);
+
+    // A square mid-exit: the animation clock slowed so the 140ms exit can be caught. The file is out
+    // of the draft from the first frame of it.
+    await attach(["roadmap.png", "report.pdf", "notes.md"]);
+    await page.send("Animation.enable", {});
+    await page.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+    await ev(`(() => { document.querySelector('.session-pane [aria-label="Remove report.pdf"]')?.click(); return true; })()`);
+    await sleep(500);
+    const midExit = await ev(`(() => { const li = document.querySelector('.session-pane .attach-tile[data-path$="report.pdf"]')?.closest('.composer-attach-item');
+      const t = li?.firstElementChild; const draft = ${STORE}.getState().pendingAttachments[${js(sessionId)}].map((a) => a.path.split('/').pop());
+      return { leaving: !!li?.hasAttribute('data-leaving'), inert: !!li?.inert, opacity: t ? getComputedStyle(t).opacity : null, draft }; })()`);
+    await shot(name("mid-exit"), await prompterClip());
+    await page.send("Animation.setPlaybackRate", { playbackRate: 1 });
+    row(`${mode}: a square mid-exit is drawn leaving, and the draft no longer has it`,
+      midExit.leaving && midExit.inert && !midExit.draft.includes("report.pdf") && Number(midExit.opacity) < 1, midExit);
+    await sleep(1200);
 
     // A narrow pane, about 420px: the side panel takes the rest of the window.
     await attach(mix);
@@ -242,6 +315,28 @@ try {
     await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await sleep(800);
   }
+
+  /* The review's repro: attach a file, click its remove, type, press Enter 30ms later. The message
+     must carry no attachment. The control sends without the remove and must carry the file. */
+  const idle = () => until(() => ev(`${STORE}.getState().sessionStatus[${js(sessionId)}] === "idle"`), 30_000, "an idle session");
+  const sendTyped = async (text, removeFirst) => {
+    await idle();
+    await attach(["white.png"]);
+    if (removeFirst) await ev(`(() => { document.querySelector('.session-pane [aria-label="Remove white.png"]').click(); return true; })()`);
+    await ev(`(() => { const t = [...document.querySelectorAll('.session-pane textarea')].find((e) => e.checkVisibility()); t.focus(); return true; })()`);
+    await page.send("Input.insertText", { text });
+    await sleep(30);
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await until(() => ev(`[...document.querySelectorAll('.msg-user-row')].some((r) => r.textContent.includes(${js(text)}))`), 20_000, `the message "${text}"`);
+    await sleep(800);
+    return ev(`[...document.querySelectorAll('.msg-user-row')].filter((r) => r.textContent.includes(${js(text)})).at(-1).querySelectorAll('.attach-tile').length`);
+  };
+  const control = await sendTyped("Control: keep the file.", false);
+  row("control: a send without a remove carries 1 attachment", control === 1, { attachments: control });
+  const repro = await sendTyped("Repro: removed it first.", true);
+  row("repro: remove, type, Enter 30ms later carries 0 attachments", repro === 0, { attachments: repro });
+  await idle();
 
   // A sent message, in both faces: sent once, shot twice.
   await ev(`(() => { const s = ${STORE}; s.setState({ pendingAttachments: { ...s.getState().pendingAttachments, ${js(sessionId)}: [] } }); return true; })()`);
