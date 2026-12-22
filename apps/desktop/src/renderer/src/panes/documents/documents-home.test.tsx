@@ -19,7 +19,7 @@ import { exited } from "../../components/popover-exit.test-fakes";
 import { MediaViewer } from "../../components/viewer/MediaViewer";
 import { resetCardPreviews } from "./card-preview";
 import { forgetHomeBrowses, recallHomeBrowse } from "./view-memory";
-import { forgetHomeSections } from "./DocumentsHome";
+import { DocumentsHome, forgetHomeSections } from "./DocumentsHome";
 import { cascaded } from "../../test-utils/cascade";
 
 /**
@@ -919,6 +919,29 @@ describe("the documents home's switch between this session and the Library", () 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search files" }), { target: { value: "budget" } });
     fireEvent.click(await screen.findByRole("button", { name: "1 in this session" }));
     expect(await namesIn("This session")).toEqual(["budget-a.md"]);
+  });
+
+  it("follows its tab into another session's run: that session's own side, never this one's", async () => {
+    // THE MUTANTS: the side opened from the last session's lists before the new ones are back, or one
+    // pick kept for the pane whichever session it serves.
+    const { store } = await mount({ artifacts: [art("b1", "other", `${ROOT}/old.md`, 50), art("b2", "third", `${ROOT}/draft.md`, 40)] });
+    cleanup();
+    const home = (sessionId: string) => (
+      <StoreContext.Provider value={store}>
+        <DocumentsHome spaceId="s1" documentsId="docs1" root={ROOT} sessionId={sessionId} searchAsk={0} onOpen={() => {}} onNewKind={() => {}}
+          onNewFile={() => {}} onBrowse={() => {}} taken={async () => new Set()} />
+      </StoreContext.Provider>
+    );
+    // A session with no files opens on the Library…
+    const ui = render(home("lead"));
+    await namesIn("Library");
+    // …and the session its tab moves to, which has one, opens on its own.
+    ui.rerender(home("other"));
+    expect(await namesIn("This session")).toEqual(["old.md"]);
+    await showSide("Library");
+    await namesIn("Library");
+    ui.rerender(home("third"));
+    expect(await namesIn("This session")).toEqual(["draft.md"]);
   });
 
   it("draws no switch in a pane with no session: just the Library under its head", async () => {

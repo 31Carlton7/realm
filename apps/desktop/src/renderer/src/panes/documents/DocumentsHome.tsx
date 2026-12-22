@@ -49,7 +49,7 @@ type Inside = { folder: string; forQuery: string; folders: Folder[]; files: Home
 type Trail = { stops: string[]; at: number };
 
 type Lists = {
-  forQuery: string; session: LibraryEntry[] | null; meetings: MeetingNotesList | null; library: LibraryEntry[]; checkout: string[] | null;
+  forQuery: string; forSession: string | null; session: LibraryEntry[] | null; meetings: MeetingNotesList | null; library: LibraryEntry[]; checkout: string[] | null;
   /** How many files each list holds under the search, as the index counts them: a list is one page of its total. */
   sessionTotal: number; libraryTotal: number;
   /** What the Library's own browse says about each file, by path: new, starred, first recorded, size. */
@@ -124,9 +124,11 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const [query, setQuery] = useState("");
   const [browse, setBrowse] = useState<HomeBrowse>(() => recallHomeBrowse(spaceId) ?? DEFAULT_BROWSE);
   const paneKey = `${documentsId}\n${sessionId ?? ""}`;
-  const [homeSection, setHomeSection] = useState<HomeSection | null>(() => sectionPicks.get(paneKey) ?? null);
+  // Read each render, so a tab moved into another session's run shows that session's pick, not this one's.
+  const homeSection = sectionPicks.get(paneKey) ?? null;
+  const [, setPicks] = useState(0);
   const switchName = useId();
-  const pickSection = (side: HomeSection) => { sectionPicks.set(paneKey, side); setHomeSection(side); };
+  const pickSection = (side: HomeSection) => { sectionPicks.set(paneKey, side); setPicks((n) => n + 1); };
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -162,7 +164,9 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   /* The Library is looked at when its home is: what was made since the last look is new, as the
      Library page counts it, and this look is the next one's "since". */
   const visit = useRef<{ profileId: string; opened: ReturnType<typeof openLibrary> } | null>(null);
-  const [lists, setLists] = useState<Lists | null>(null);
+  const [loaded, setLists] = useState<Lists | null>(null);
+  // Lists asked for another session (the tab moved into another session's run) are not this one's yet.
+  const lists = loaded?.forSession === sessionId ? loaded : null;
   const listsNow = useRef(lists);
   listsNow.current = lists;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -220,7 +224,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
         const facts = await factsOf([...session?.entries ?? [], ...library.entries]);
         if (generation.current !== gen) return;
         setLists({
-          forQuery: q, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders,
+          forQuery: q, forSession: sessionId ?? null, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders,
           sessionTotal: session?.total ?? 0, libraryTotal: library.total,
         });
       }).catch(() => { /* the lists keep what they last showed; the next beat asks again */ });
