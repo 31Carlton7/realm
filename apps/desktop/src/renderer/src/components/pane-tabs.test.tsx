@@ -328,6 +328,30 @@ describe("pinned tabs", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Really close the other tab?" }));
     await waitFor(() => expect(side(store).tabs).toEqual(["i-kid"]));
   });
+  it("brings the right-clicked tab to the front when the one in front closes with the others", async () => {
+    /* THE MUTANT: closing them one by one with nothing chosen first. Each closed tab in front hands
+       the front to its neighbour, and the strip ended on the pin, not on the tab right-clicked. */
+    const kids = ["k1", "k2", "k3", "k4"];
+    const items = [ITEMS[0]!, ...kids.map((k) => item(`i-${k}`, "s1", { kind: "session", refId: k, title: `Agent ${k}` }))];
+    const store = createAppStore(fakeApi({ items: { s1: items }, sessions: [session("lead", "s1"), ...kids.map((k) => session(k, "s1"))] }));
+    await store.getState().boot();
+    await store.getState().openItem("i-lead");
+    for (const k of kids) await store.getState().openInSidePane("lead", `i-${k}`);
+    await store.getState().pinTab("i-k4", true);
+    await store.getState().openItem("i-k2", side(store).id);
+    render(
+      <StoreContext.Provider value={store}>
+        <PaneHost layout={store.getState().layout!} items={store.getState().items} focusedLeafId={store.getState().focusedLeafId}
+          onFocus={() => {}} onClose={() => {}} onSplit={() => {}} />
+      </StoreContext.Provider>,
+    );
+    expect(side(store).tabs).toEqual(["i-k1", "i-k2", "i-k3", "i-k4"]);
+    expect(side(store).itemId).toBe("i-k2");
+    // The strip reads: k4 (pinned) | k1, k2, k3. Close others from k1 takes k2, in front, and k3.
+    fireEvent.click(menuOf("Agent k1").getByRole("menuitem", { name: "Close others" }));
+    await waitFor(() => expect(side(store).tabs).toEqual(["i-k1", "i-k4"]));
+    expect(side(store).itemId).toBe("i-k1");
+  });
 });
 
 describe("several sessions' tabs in one strip", () => {

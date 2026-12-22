@@ -16,7 +16,7 @@ import { ShellGlyph } from "./ShellGlyph";
 import { Spinner } from "./Spinner";
 import { ScrollFadesX } from "./ScrollFades";
 import { OwnerCueContext } from "./owner-cue";
-import { tabsToClose, useActiveTabInView, useWheelScrollsSideways } from "./tab-strip";
+import { tabsToClose, useActiveTabInView, usePinsCrowd, useWheelScrollsSideways } from "./tab-strip";
 import { usePrReadings } from "../panes/code-review/pr-live";
 import { prKeyOfItem, prTabTitle } from "../panes/pull-request/pr-item";
 
@@ -148,6 +148,14 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   // Chosen from the sidebar, or opened by an agent past the strip's end.
   useActiveTabInView(strip, activeId, ".pane-tab[data-active]");
   useWheelScrollsSideways(strip);
+  /* The pinned tabs take their share of the strip at most (`--tab-pins-share`) and scroll past it,
+     keeping their glyphs alone once their names would crowd the rest: the "+" and a tab that scrolls
+     are always in reach. */
+  const bar = useRef<HTMLDivElement>(null);
+  const pinGroup = useRef<HTMLDivElement>(null);
+  const pinsCrowd = usePinsCrowd(bar, pinned.length);
+  useActiveTabInView(pinGroup, activeId, ".pane-tab[data-active]");
+  useWheelScrollsSideways(pinGroup, pinned.length > 0);
   const ids = tabs.map((t) => t.id);
   /** The tabs in the scroller, which is where a drag along the strip reorders. */
   const looseIds = loose.map((t) => t.id);
@@ -204,7 +212,12 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   const othersAsk = others.some(asksFirst);
   const rightAsk = right.some(asksFirst);
   const closeShown = () => { if (menuTab) run(() => closeTab(menuTab, { deleteItem, closeFromLayout })); };
-  const closeAll = (list: Item[]) => run(async () => { for (const t of list) await closeTab(t, { deleteItem, closeFromLayout }); });
+  /* The tab right-clicked comes to the front first when the one in front is among those going, as the
+     Documents row does: closing them one by one would hand the front to each closed tab's neighbour. */
+  const closeAll = (list: Item[]) => run(async () => {
+    if (menuTab && list.some((t) => t.id === activeId)) await openItem(menuTab.id, leafId);
+    for (const t of list) await closeTab(t, { deleteItem, closeFromLayout });
+  });
   const closeMany = (which: "others" | "right", list: Item[], asks: boolean, label: string): MenuItem[] => list.length === 0 ? [] : [menuArmed === which
     ? { label: <strong>{which === "others" ? `Really close ${list.length === 1 ? "the other tab" : `${list.length} other tabs`}?`
         : `Really close ${list.length === 1 ? "the tab" : `${list.length} tabs`} to the right?`}</strong>, icon: <Icon name="close" size={14} />, danger: true, onSelect: () => closeAll(list) }
@@ -307,11 +320,12 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
     );
   };
   return (
-    <div className="pane-strip">
+    <div className="pane-strip" ref={bar} data-pins-crowd={pinsCrowd || undefined}>
       <ScrollFadesX scroller={strip} />
+      <ScrollFadesX scroller={pinGroup} />
       {pinned.length > 0 && (
         <>
-          <div className="pane-tabs-pinned" role="tablist" aria-label="Pinned tabs">
+          <div className="pane-tabs-pinned" role="tablist" aria-label="Pinned tabs" ref={pinGroup}>
             {pinned.map((t, i) => renderTab(t, i, pinned, true))}
           </div>
           <span className="pane-tabs-divider" aria-hidden="true" />

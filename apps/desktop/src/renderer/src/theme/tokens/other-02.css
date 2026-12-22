@@ -186,6 +186,8 @@
      strip's room it scrolls. A pinned tab keeps its glyph and the start of its name. */
   --tab-w-max: 220px;
   --tab-w-pinned: 120px;
+  /* The share of a strip its pinned tabs may take before they scroll, and keep their glyphs alone. */
+  --tab-pins-share: 0.5;
 }
 
 /* ══ THE ADJUSTABLE GROUND ═════════════════════════════════════════════════════

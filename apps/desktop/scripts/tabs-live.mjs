@@ -12,6 +12,11 @@
  * right-click menu per kind, a film of the scroll (wheel, a far tab chosen, the pins holding still),
  * and a relaunch on the same home to show the pins kept. LIVE_TAG=before runs the same tabs on a build
  * without pins and skips what it cannot do.
+ *
+ * Then the review's cases: 6 and 10 pins on each strip at three panel widths, a bulk close over a file
+ * waiting on its autosave and a file in conflict, and each strip's Close to the right or Close others
+ * from a tab not in front. LIVE_ONLY=review runs only those, on 12 tabs a strip; LIVE_ONLY=bulk only the
+ * closes.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -23,6 +28,8 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-tabs-live");
 const TAG = process.env.LIVE_TAG ?? "after";
 const STRICT = TAG !== "before";
+const REVIEW_ONLY = process.env.LIVE_ONLY === "review" || process.env.LIVE_ONLY === "bulk";
+const BULK_ONLY = process.env.LIVE_ONLY === "bulk";
 const FILM = path.join(OUT, `${TAG}-film`);
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -228,6 +235,145 @@ async function pinFile(name, on) {
 const filePinned = (name) => ev(`[...document.querySelectorAll(".documents-pane .documents-tab[data-pinned]")].some((x) => x.querySelector("[title]")?.title === ${JSON.stringify(name)})`);
 const topIds = () => ev(`[...${PANEL}.querySelectorAll(".pane-tab")].map((t) => t.dataset.id)`);
 
+/** The "+" of each strip in view and a tab that scrolls still in reach, however many pins. */
+const reach = () => ev(`(() => {
+  const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) }; };
+  const panel = box(${PANEL}), row = document.querySelector(".documents-pane .documents-tabs");
+  return { panel, top: { add: box(${PANEL}.querySelector(".pane-tabs-add")), scroller: box(${TOPS}), pins: box(${PANEL}.querySelector(".pane-tabs-pinned")),
+      loose: (${TOPS})?.querySelectorAll(".pane-tab").length ?? 0, crowd: !!${PANEL}.querySelector(".pane-strip[data-pins-crowd]") },
+    docs: { row: box(row), add: box(row?.querySelector(".documents-new")), scroller: box(${DOCS}), pins: box(row?.querySelector(".documents-tabs-pinned")),
+      loose: (${DOCS})?.querySelectorAll(".documents-tab").length ?? 0, crowd: !!row?.hasAttribute("data-pins-crowd") } }; })()`);
+const reachable = (m) => {
+  const strip = (s, right) => !!s.add && s.add.w > 0 && s.add.r <= right + 1 && !!s.scroller && s.scroller.w >= 28 && s.add.l >= s.scroller.r - 1 && s.loose > 0;
+  return strip(m.top, m.panel.r) && strip(m.docs, m.docs.row?.r ?? m.panel.r);
+};
+const scrollAllToStart = () => ev(`(() => { for (const el of [${TOPS}, ${DOCS}, ${PANEL}?.querySelector(".pane-tabs-pinned"), document.querySelector(".documents-tabs-pinned")]) if (el) el.scrollLeft = 0; return true; })()`);
+
+/** 6 and then 10 pins on each strip, wide, just over the narrow rung and at the narrowest, in each look. */
+async function manyPins() {
+  if (!(await canPin())) return;
+  // The share of the panel that makes it just wider than the rung where pins drop to their glyphs anyway.
+  const mid = await step("a panel just over the narrow rung", async () => {
+    for (let share = 0; share <= 0.5; share += 0.01) {
+      await ev(`${S}.resizePanel(${share})`);
+      await sleep(80);
+      const w = await ev(`${PANEL}.getBoundingClientRect().width`);
+      if (w > 530) return { share, w: Math.round(w) };
+    }
+    return null;
+  });
+  console.log("MID", JSON.stringify(mid));
+  const WIDTHS = [["wide", 0.5], ...(mid ? [["mid", mid.share]] : []), ["narrow", 0]];
+  for (const [mode, theme] of PASSES) {
+    await step(`look ${mode}-${theme}`, () => setLook(mode, theme));
+    await step("show Documents", showDocuments);
+    for (const n of [6, 10]) {
+      await step(`${mode}-${theme}: pin ${n} on each strip`, async () => {
+        const loose = await ev(`[...(${TOPS}).querySelectorAll(".pane-tab")].map((t) => t.dataset.id)`);
+        const pinnedTop = await ev(`${PANEL}.querySelectorAll(".pane-tab[data-pinned]").length`);
+        await pinTop(loose.slice(0, n - pinnedTop), true);
+        for (const [name] of FILES.slice(0, n)) if (!(await filePinned(name))) await pinFile(name, true);
+      });
+      for (const [width, share] of WIDTHS) {
+        const L = `${mode}-${theme}-${n}pins-${width}`;
+        await step(L, async () => {
+          await ev(`${S}.resizePanel(${share}, { commit: true })`);
+          await sleep(500);
+          await scrollAllToStart();
+          await mouse("mouseMoved", { x: 5, y: H - 5 });
+          await sleep(300);
+          await shot(L, await stripsClip());
+          const m = await reach();
+          row(`${L}: each strip's + is in view and a tab that scrolls is in reach`, reachable(m), m);
+        });
+      }
+    }
+    await step(`${mode}-${theme}: unpin`, async () => {
+      const ids = await ev(`[...${PANEL}.querySelectorAll(".pane-tab[data-pinned]")].map((t) => t.dataset.id)`);
+      await pinTop(ids, false);
+      for (const [name] of FILES) if (await filePinned(name)) await pinFile(name, false);
+    });
+  }
+  await step("panel wide", () => ev(`${S}.resizePanel(0.5, { commit: true })`));
+}
+
+const fileTab = (name) => `[...document.querySelectorAll(".documents-pane .documents-tab")].find((x) => x.querySelector("[title]")?.title === ${JSON.stringify(name)})`;
+const frontFile = () => ev(`document.querySelector(".documents-pane .documents-tab[data-active] [title]")?.title ?? null`);
+/** A right-click on a tab and a row of its menu, as one quick act: typing waits 700ms for its autosave. */
+const menuRow = (tabExpr, label) => ev(`(async () => { const t = ${tabExpr}; t.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 600, clientY: 100 }));
+  const find = () => [...document.querySelectorAll("[role=menuitem]")].find((x) => x.textContent === ${JSON.stringify(label)});
+  for (let i = 0; i < 30 && !find(); i++) await new Promise((r) => setTimeout(r, 10));
+  const r = find(); r?.click(); return !!r; })()`);
+async function chooseFile(name) {
+  await ev(`${fileTab(name)}.querySelector(".documents-tab-label").click()`);
+  await until(async () => (await frontFile()) === name, 10_000, `${name} in front`);
+  await until(() => ev(`!!document.querySelector(".documents-pane .documents-body [contenteditable=true], .documents-pane .documents-body .cm-content")`), 10_000, `${name}'s editor`);
+  await sleep(500);
+}
+const typeInFront = async (text) => {
+  await ev(`(() => { const e = document.querySelector(".documents-pane .documents-body [contenteditable=true], .documents-pane .documents-body .cm-content"); e.focus(); return true; })()`);
+  await send("Input.insertText", { text });
+};
+
+/** The files a bulk close is about, in view: the row scrolled to the file in front. */
+const revealFront = () => ev(`(() => { const d = ${DOCS}; const t = d?.querySelector(".documents-tab[data-active]"); if (t) d.scrollLeft = t.offsetLeft - d.clientWidth / 2; return true; })()`);
+/** Close to the right from a file not in front, over a file waiting on its autosave and one in conflict,
+ *  and Close others on the top strip from a tab not in front. Each with a tab the old rule would have
+ *  brought to the front instead: the row's first file, and a pin after the closed tabs. */
+async function bulkCloses() {
+  await step("look light-one", () => setLook("light", "one"));
+  await step("panel wide", async () => { await ev(`${S}.resizePanel(0.5, { commit: true })`); await sleep(400); });
+  await step("show Documents", showDocuments);
+  const disk = (name) => fs.readFileSync(path.join(cwd, name), "utf8");
+  // None of them pinned after the relaunch, which keeps the first two files pinned.
+  const [from, conflicted, waiting] = [FILES[4][0], FILES[5][0], FILES[6][0]];
+  await step("a file in conflict", async () => {
+    await chooseFile(conflicted);
+    await typeInFront("reader typing ");
+    // An agent writes the file before the reader's typing reaches it.
+    fs.writeFileSync(path.join(cwd, conflicted), "- the agent's list\n");
+    await until(() => ev(`!!${fileTab(conflicted)}?.querySelector("[aria-label='Needs attention']")`), 10_000, "the conflict's mark");
+    await chooseFile(waiting);
+    await revealFront();
+    await mouse("mouseMoved", { x: 5, y: H - 5 });
+    await shot("light-one-bulk-close-before", await stripsClip());
+  });
+  await step("Close to the right over typing and a conflict", async () => {
+    await typeInFront("typed then closed ");
+    const opened = await menuRow(fileTab(from), "Close to the right");
+    await until(async () => !(await ev(`!!${fileTab(waiting)}`)), 10_000, `${waiting} closed`).catch(() => {});
+    await sleep(800);
+    const seen = { opened, front: await frontFile(), tabs: await ev(`[...document.querySelectorAll(".documents-pane .documents-tab:not(.documents-home-tab) [title]")].map((x) => x.title)`),
+      waiting: disk(waiting), conflicted: disk(conflicted), mark: await ev(`!!${fileTab(conflicted)}?.querySelector("[aria-label='Needs attention']")`) };
+    row("a bulk close writes the typing waiting on its autosave, then closes its tab", seen.waiting.includes("typed then closed") && !seen.tabs.includes(waiting), seen);
+    row("a bulk close leaves a file in conflict open, its mark on it and disk as the agent left it", seen.tabs.includes(conflicted) && seen.mark && seen.conflicted === "- the agent's list\n", seen);
+    row("after Close to the right the file right-clicked is in front, not the row's first", seen.front === from, seen);
+    await revealFront();
+    await mouse("mouseMoved", { x: 5, y: H - 5 });
+    await sleep(300);
+    await shot("light-one-bulk-close-after", await stripsClip());
+  });
+  await step("the top strip's Close others from a tab not in front", async () => {
+    const ids = await ev(`[...(${TOPS}).querySelectorAll(".pane-tab")].map((t) => t.dataset.id)`);
+    // The last tab is pinned: closing the one in front used to hand the front along to it.
+    await pinTop([ids.at(-1)], true);
+    const [from, shown] = [ids[0], ids[1]];
+    await ev(`${S}.openItem(${JSON.stringify(shown)}, ${JSON.stringify(await panelLeaf())})`);
+    await until(() => ev(`${PANEL}.querySelector(".pane-tab[data-active]")?.dataset.id === ${JSON.stringify(shown)}`), 10_000, "a tab in front");
+    await scrollAllToStart();
+    await mouse("mouseMoved", { x: 5, y: H - 5 });
+    await sleep(300);
+    await shot("light-one-top-close-others-before", await stripsClip());
+    const opened = await menuRow(`${PANEL}.querySelector('.pane-tab[data-id="${from}"]')`, "Close others");
+    await until(async () => (await ev(`(${TOPS}).querySelectorAll(".pane-tab").length`)) === 1, 15_000, "the other tabs closed").catch(() => {});
+    await sleep(600);
+    const seen = { opened, from, pinned: ids.at(-1), front: await ev(`${PANEL}.querySelector(".pane-tab[data-active]")?.dataset.id ?? null`), left: await topIds() };
+    row("after the top strip's Close others the tab right-clicked is in front, not the pin", seen.front === from, seen);
+    await mouse("mouseMoved", { x: 5, y: H - 5 });
+    await shot("light-one-top-close-others-after", await stripsClip());
+  });
+}
+
 try {
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await deadline(app.main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`), STEP_MS, "setSize");
@@ -257,7 +403,7 @@ try {
   const pinning = await canPin();
 
   let top = 1, files = 0;
-  for (const n of COUNTS) {
+  for (const n of REVIEW_ONLY ? [] : COUNTS) {
     await step(`open ${n} tabs on each strip`, async () => {
       while (top < n) await addTop(TOP[top++ - 1]);
       await showDocuments();
@@ -307,7 +453,15 @@ try {
     }
   }
   await step("panel wide", () => ev(`${S}.resizePanel(0.5, { commit: true })`));
+  await step("open 12 tabs on each strip", async () => {
+    while (top < 12) await addTop(TOP[top++ - 1]);
+    await showDocuments();
+    while (files < 12) await openFile(FILES[files++][0]);
+    await showDocuments();
+  });
+  if (!BULK_ONLY) await manyPins();
 
+  if (!REVIEW_ONLY) {
   // Each strip's right-click menu, per kind, in each look.
   const KINDS = [["documents", "Documents"], ["browser", "a blank page"], ["address", "a page with an address"], ["terminal", "a terminal"], ["machine", "a machine"], ["agents", "the sub-agents"]];
   const escape = () => send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -426,7 +580,9 @@ try {
     console.log(`FILM ${frame} frames in ${FILM}`);
   });
 
-  if (pinning) {
+  }
+
+  if (pinning && !REVIEW_ONLY) {
     // Relaunch on the same home: the pins come back with the strips.
     const home = app.home, was = daemonState(home)?.pid;
     await app.stop();
@@ -461,6 +617,7 @@ try {
       await shot("dark-rosepine-relaunch-window");
     });
   }
+  await bulkCloses();
 } finally {
   api?.close?.();
   await app.stop();

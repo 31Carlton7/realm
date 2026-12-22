@@ -128,7 +128,10 @@ button.panel-title:hover { background: var(--fill-2); }
 :root:not([data-overlay-scrollbars]) :is(.documents-tabs-scroll, .page-rail, .cal-scroll):is([data-dissolve], [data-dissolve-x]) { scrollbar-width: none; }
 .pane-tabs-add { flex: none; color: var(--ink-3); }
 .pane-tabs-add[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
-.pane-tabs-pinned { display: flex; align-items: center; gap: 4px; padding: 3px; flex: none; }
+/* The pinned tabs take their share of the strip at most and scroll past it, so however many there
+   are, the "+" and a tab that scrolls stay in reach. */
+.pane-tabs-pinned { display: flex; align-items: center; gap: 4px; padding: 3px; flex: none;
+  max-width: calc(var(--tab-pins-share) * 100%); overflow-x: auto; scrollbar-width: none; }
 .pane-tab { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none;
   max-width: var(--tab-w-max); height: var(--h-sm); padding: 0 6px 0 10px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out-strong); }
@@ -187,6 +190,11 @@ button.panel-title:hover { background: var(--fill-2); }
   .pane-tab[data-pinned] .pane-tab-title { max-width: 0; }
   .pane-tab[data-pinned] .pane-tab-close, .pane-tab[data-pinned] .pane-tab-sound { display: none; }
 }
+/* And at any width, once the pins with their names would take more than their share (usePinsCrowd). */
+.pane-strip[data-pins-crowd] .pane-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
+.pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; }
+.pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-title { max-width: 0; }
+.pane-strip[data-pins-crowd] .pane-tab[data-pinned] :is(.pane-tab-close, .pane-tab-sound) { display: none; }
 .pane-tab-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); text-align: left; }
 .pane-tab-label > svg { color: var(--ink-3); }

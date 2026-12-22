@@ -13,6 +13,7 @@ import { Main } from "../../App";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
 import { setBrowserBridgesForTests } from "../browser/browser-client";
+import { forgetAllKeptTyping, keepTyping } from "./kept-typing";
 import { fakeBrowserBridges } from "../browser/browser-bridges.test-fakes";
 
 /**
@@ -25,7 +26,7 @@ const ENV: Environment = { id: "env-s1", spaceId: "s1", path: "/tmp/notes", bran
 const WS: DocumentWorkspace = { id: "docs1", spaceId: "s1", environmentId: ENV.id, openPaths: ["plan.md", "notes.tex", "todo.md"], activePath: "plan.md", createdAt: 0, updatedAt: 0 };
 const FILES = { docs1: { "plan.md": "# Plan\n", "notes.tex": "x", "todo.md": "- a\n" } };
 
-async function mount(ws: DocumentWorkspace = WS) {
+async function mount(ws: DocumentWorkspace = WS, files: Record<string, string> = FILES.docs1) {
   const api = fakeApi({
     items: { s1: [
       item("i-lead", "s1", { kind: "session", refId: "lead", title: "Pricing page" }),
@@ -34,14 +35,15 @@ async function mount(ws: DocumentWorkspace = WS) {
     sessions: [session("lead", "s1", { title: "Pricing page", environmentId: ENV.id, cwd: ENV.path })],
     environments: { s1: [ENV] },
     documentWorkspaces: { docs1: ws },
-    documentFiles: FILES,
+    documentFiles: { docs1: { ...files } },
   });
   const store = createAppStore(api);
   await store.getState().boot();
   await store.getState().openItem("i-lead");
   await store.getState().openInSidePane("lead", "i-docs");
   render(<StoreContext.Provider value={store}><Main /></StoreContext.Provider>);
-  await waitFor(() => expect(within(scroller()).getAllByRole("tab").length + within(anchored()).getAllByRole("tab").length).toBe(4));
+  const tabs = new Set([...ws.openPaths, ...(ws.pinnedPaths ?? [])]).size;
+  await waitFor(() => expect(within(scroller()).getAllByRole("tab").length + within(anchored()).getAllByRole("tab").length).toBeGreaterThanOrEqual(tabs + 1));
   return api;
 }
 const scroller = () => screen.getByRole("tablist", { name: "Open documents" });
@@ -61,7 +63,7 @@ beforeEach(() => {
   revealed.length = 0;
   writeText.mockClear();
 });
-afterEach(() => { cleanup(); setBrowserBridgesForTests(null); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); setBrowserBridgesForTests(null); vi.unstubAllGlobals(); forgetAllKeptTyping(); });
 
 describe("the Documents row's Library", () => {
   it("is the book alone, in front or not, with a hairline after it", async () => {
@@ -126,5 +128,66 @@ describe("a file's menu in the row", () => {
     expect(revealed).toEqual(["/tmp/notes/notes.tex"]);
     fireEvent.click(menuOf("notes.tex").getByRole("menuitem", { name: "Copy path" }));
     expect(writeText).toHaveBeenCalledWith("/tmp/notes/notes.tex");
+  });
+});
+
+/** What the reader typed into a file, as a pane gone and back finds it (kept-typing.ts): on the disk's
+ *  text, a stale one (a conflict once the pane reads the file again), or a file deleted since. */
+const hashOf = (text: string) => `h:${text.length}:${text}`;
+function typed(path: string, text: string, onDisk: string | null) {
+  keepTyping("docs1", { path, text, baseHash: onDisk === null ? "h:gone" : hashOf(onDisk), dirty: true, conflict: null, missing: false });
+}
+const typedStale = (path: string, text: string) =>
+  keepTyping("docs1", { path, text, baseHash: "h:before", dirty: true, conflict: null, missing: false });
+const front = () => document.querySelector(".documents-tab[data-active]")?.querySelector("button")?.getAttribute("title");
+
+describe("Close others and Close to the right", () => {
+  it("write a file's waiting typing before closing it, and leave a conflict open, from Close others", async () => {
+    /* THE MUTANT: the bulk close dropping every buffer as one tab's Close does. The typing in todo.md
+       was lost, and so was the reader's side of plan.md's conflict, in tabs nobody was looking at. */
+    typed("todo.md", "- a\n- b\n", "- a\n");
+    typedStale("plan.md", "# Plan, mine\n");
+    const api = await mount();
+    await waitFor(() => expect(screen.getByTitle("plan.md").querySelector("[aria-label='Needs attention']")).not.toBeNull());
+    fireEvent.click(menuOf("notes.tex").getByRole("menuitem", { name: "Close others" }));
+    await waitFor(() => expect(api.data.documentWorkspaces.docs1!.openPaths).toEqual(["plan.md", "notes.tex"]));
+    expect(api.data.documentFiles.docs1!["todo.md"]).toBe("- a\n- b\n");
+    // Nothing wrote over the file in conflict; its tab and the reader's text are still there.
+    expect(api.data.documentFiles.docs1!["plan.md"]).toBe("# Plan\n");
+    expect(api.calls).not.toContain("writeDocument:docs1:plan.md");
+    expect(screen.getByTitle("plan.md")).toBeInTheDocument();
+  });
+
+  it("write a file's waiting typing and leave a file deleted under typing open, from Close to the right", async () => {
+    // THE MUTANT: as above. gone.md was deleted under the reader's typing: only their Keep mine brings it back.
+    typed("notes.tex", "x and y", "x");
+    typed("gone.md", "# Gone, mine\n", null);
+    const api = await mount();
+    await waitFor(() => expect(screen.getByTitle("gone.md").querySelector("[aria-label='Needs attention']")).not.toBeNull());
+    fireEvent.click(menuOf("plan.md").getByRole("menuitem", { name: "Close to the right" }));
+    await waitFor(() => expect(api.data.documentWorkspaces.docs1!.openPaths).toEqual(["plan.md", "gone.md"]));
+    expect(api.data.documentFiles.docs1!["notes.tex"]).toBe("x and y");
+    expect(api.data.documentFiles.docs1!["gone.md"]).toBeUndefined();
+    expect(screen.getByTitle("gone.md")).toBeInTheDocument();
+  });
+
+  it("bring the right-clicked file to the front when the one in front goes", async () => {
+    /* THE MUTANT: the strip's first file left in front, plan.md here, which the reader did not ask
+       for; with Close others the right-clicked file is the one they chose to keep. */
+    const api = await mount({ ...WS, activePath: "todo.md" });
+    fireEvent.click(menuOf("notes.tex").getByRole("menuitem", { name: "Close others" }));
+    await waitFor(() => expect(api.data.documentWorkspaces.docs1!.openPaths).toEqual(["notes.tex"]));
+    expect(api.data.documentWorkspaces.docs1!.activePath).toBe("notes.tex");
+    expect(front()).toBe("notes.tex");
+  });
+
+  it("bring the right-clicked file to the front past a pin, from Close to the right", async () => {
+    // THE MUTANT: as above; the pinned file, first on the strip, came to the front.
+    const api = await mount({ ...WS, openPaths: ["notes.tex", "plan.md", "todo.md"], pinnedPaths: ["notes.tex"], activePath: "todo.md" });
+    // The strip reads: notes (pinned) | plan, todo. From plan, todo is to the right, and in front.
+    fireEvent.click(menuOf("plan.md").getByRole("menuitem", { name: "Close to the right" }));
+    await waitFor(() => expect(api.data.documentWorkspaces.docs1!.openPaths).toEqual(["notes.tex", "plan.md"]));
+    expect(api.data.documentWorkspaces.docs1!.activePath).toBe("plan.md");
+    expect(front()).toBe("plan.md");
   });
 });

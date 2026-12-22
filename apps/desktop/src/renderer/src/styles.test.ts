@@ -3482,6 +3482,25 @@ describe("a side pane's tab strip", () => {
     expect(narrow).not.toMatch(/\.documents-tab-label span:not\(\.documents-dot\) \{/);
   });
 
+  it("keeps the pinned tabs to their share of either strip, scrolling past it, and cuts them to glyphs once they crowd", () => {
+    /* Six titled pins in a pane just over the narrow rung took the whole strip: the tabs that scroll
+       had no room left and the "+" went off the bar. THE MUTANTS: a pinned group with no cap, one that
+       cannot scroll, or a crowded strip's pins keeping their names. */
+    expect(tokensCss).toMatch(/--tab-pins-share: 0?\.\d+;/);
+    for (const group of [".pane-tabs-pinned", ".documents-tabs-anchored"]) {
+      expect(bodiesFor(group).join(" "), group).toContain("max-width: calc(var(--tab-pins-share) * 100%)");
+    }
+    for (const group of [".pane-tabs-pinned", ".documents-tabs-pinned"]) {
+      expect(bodiesFor(group).join(" "), group).toContain("overflow-x: auto");
+    }
+    expect(bodiesFor(".documents-tabs-pinned").join(" ")).toContain("min-width: 0");
+    expect(bodiesFor(".pane-strip[data-pins-crowd] .pane-tab[data-pinned]").join(" ")).toContain("width: var(--h-sm)");
+    expect(bodiesFor(".pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-title").join(" ")).toContain("max-width: 0");
+    expect(bodiesFor(".documents-tabs[data-pins-crowd] .documents-tab[data-pinned]").join(" ")).toContain("width: var(--h-sm)");
+    expect(bodiesFor(".documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-label > span:not(.file-mark, .documents-dot)").join(" "))
+      .toContain("max-width: 0");
+  });
+
   it("draws a focused tab's ring inside the tab, where the strip's clip cannot cut it", () => {
     /* The strip is exactly one tab tall and clips like any scroller, so the app's ring — 1px outside
        the label — lost its top and bottom and read as two accent bars. THE MUTANT: the global ring

@@ -8,7 +8,7 @@ import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { downloadPdfItems, revealFile } from "../../components/file-menu";
-import { tabsToClose, useActiveTabInView, useWheelScrollsSideways } from "../../components/tab-strip";
+import { tabsToClose, useActiveTabInView, usePinsCrowd, useWheelScrollsSideways } from "../../components/tab-strip";
 import { fileSize } from "../session/SessionFiles";
 import { useDissolve } from "../../components/ScrollFades";
 import { EmptyState } from "../../components/EmptyState";
@@ -285,8 +285,9 @@ export function DocumentsPane({ item }: PaneProps) {
     run(async () => { await openPath(path); setReveal({ path, line }); });
   }, [ask, ws, takeDocumentsAsk, openPath, run]);
 
-  /** Several at once for the tab menu's Close others and Close to the right: one write of the strip. */
-  const closeTabs = useCallback((paths: string[]) => {
+  /** Tabs leave the strip, in one write of it. `front`, when given, is the tab to show next; else the
+   *  one showing stays, or the first left if it goes. */
+  const dropTabs = useCallback((paths: string[], front?: string) => {
     const going = new Set(paths);
     const drop = <T,>(prev: Record<string, T>) => Object.fromEntries(Object.entries(prev).filter(([p]) => !going.has(p)));
     // Closing the tab is the reader letting its typing go, if any was kept from a switch.
@@ -295,24 +296,43 @@ export function DocumentsPane({ item }: PaneProps) {
     setBuffers(drop);
     setUnshown(drop);
     const remaining = Object.keys(buffersRef.current).filter((p) => !going.has(p));
-    const nextActive = activeRef.current !== null && going.has(activeRef.current) ? (remaining[0] ?? null) : activeRef.current;
+    const nextActive = front ?? (activeRef.current !== null && going.has(activeRef.current) ? (remaining[0] ?? null) : activeRef.current);
     setActive(nextActive);
     persistTabs(remaining, nextActive);
   }, [persistTabs, documentsId]);
-  const closeTab = useCallback((path: string) => closeTabs([path]), [closeTabs]);
+  const closeTab = useCallback((path: string) => dropTabs([path]), [dropTabs]);
 
   // ---- autosave ----------------------------------------------------------------------------------
   /** Write what the reader typed. `recreate` is their Keep mine on a file that was deleted under it;
    *  nothing else puts a deleted file back (`mayWrite`). */
-  const save = useCallback(async (path: string, recreate = false) => {
+  const save = useCallback(async (path: string, recreate = false): Promise<boolean> => {
     const b = buffersRef.current[path];
     // A file outside the space is read-only: nothing here writes it, whatever its buffer says. Nor a
     // PDF, a Quick Look render or a video — their buffer is empty — nor a deleted file not asked for.
-    if (!b || isOutsideTab(path) || !mayWrite(b, recreate)) return;
+    if (!b || isOutsideTab(path) || !mayWrite(b, recreate)) return false;
     const res = await writeDocument(documentsId, path, b.text, b.baseHash);
     if (res.ok) setBuffer(path, (cur) => (cur.text === b.text ? saved(cur, res.hash) : cur));
     else setBuffer(path, (cur) => writeRejected(cur, res.currentText, res.currentHash));
+    // Disk holds what was typed: written now, or by the same words landing first (`writeRejected`).
+    return res.ok || res.currentText === b.text;
   }, [writeDocument, documentsId, setBuffer]);
+
+  /* The tab menu's Close others and Close to the right, from the tab right-clicked, which comes to the
+     front if the one in front goes. Unlike one tab's Close, the reader is not looking at most of what
+     goes, so none of it takes typing with it: typing waiting on its autosave is written first, by
+     `save`'s rule, and its tab goes once the write lands; a tab whose typing nothing may write (a
+     conflict, a file deleted under it, a refused write) stays open for the reader's decision. */
+  const closeTabs = useCallback((paths: string[], from: string) => {
+    const typed = paths.filter((p) => buffersRef.current[p]?.dirty);
+    const inFront = activeRef.current !== null && paths.includes(activeRef.current);
+    dropTabs(paths.filter((p) => !typed.includes(p)), inFront ? from : undefined);
+    for (const path of typed) {
+      const text = buffersRef.current[path]!.text;
+      void save(path).then((landed) => {
+        if (landed && buffersRef.current[path]?.text === text) dropTabs([path]);
+      }, () => {});
+    }
+  }, [dropTabs, save]);
 
   const buf = active ? buffers[active] : undefined;
   const dirtyKey = buf && canSave(buf) ? `${buf.path}:${buf.text.length}:${buf.text}` : null;
@@ -582,7 +602,7 @@ export function DocumentsPane({ item }: PaneProps) {
 function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCloseMany, pinned, onPin, onDisk, menu }: {
   tabs: string[]; active: string | null; buffers: Record<string, Buffer>;
   home: boolean; onHome: () => void;
-  onSelect: (p: string) => void; onClose: (p: string) => void; onCloseMany: (paths: string[]) => void;
+  onSelect: (p: string) => void; onClose: (p: string) => void; onCloseMany: (paths: string[], from: string) => void;
   pinned: string[]; onPin: (p: string, pinned: boolean) => void;
   /** The file's absolute path, for Show in Finder and Copy path; null until the space's folder is known. */
   onDisk: (p: string) => string | null;
@@ -593,6 +613,13 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
   useActiveTabInView(strip, active, ".documents-tab[data-active]");
   useWheelScrollsSideways(strip);
   const [menuAt, setMenuAt] = useState<{ path: string; x: number; y: number } | null>(null);
+  // The pinned files as the panel's own strip's pins (PaneTabs): their share of the row, then they scroll.
+  const row = useRef<HTMLDivElement>(null);
+  const pinGroup = useRef<HTMLDivElement>(null);
+  const pinsCrowd = usePinsCrowd(row, pinned.length);
+  useDissolve(pinGroup, "x");
+  useActiveTabInView(pinGroup, active, ".documents-tab[data-active]");
+  useWheelScrollsSideways(pinGroup, pinned.length > 0);
   const loose = tabs.filter((p) => !pinned.includes(p));
   const shown = [...pinned, ...loose];
   const tab = (path: string, pin: boolean) => {
@@ -628,8 +655,8 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
         : { label: "Pin", icon: <Icon name="pin" size={14} />, onSelect: () => onPin(path, true) },
       { kind: "separator" },
       // The panel's own strip's order (PaneTabs): the closes of many, then this one's.
-      ...(others.length > 0 ? [{ label: "Close others", icon: <Icon name="close" size={14} />, onSelect: () => onCloseMany(others) }] : []),
-      ...(right.length > 0 ? [{ label: "Close to the right", icon: <Icon name="close" size={14} />, onSelect: () => onCloseMany(right) }] : []),
+      ...(others.length > 0 ? [{ label: "Close others", icon: <Icon name="close" size={14} />, onSelect: () => onCloseMany(others, path) }] : []),
+      ...(right.length > 0 ? [{ label: "Close to the right", icon: <Icon name="close" size={14} />, onSelect: () => onCloseMany(right, path) }] : []),
       { label: "Close", icon: <Icon name="close" size={14} />, onSelect: () => onClose(path) },
       ...(abs ? [
         { kind: "separator" } as MenuItem,
@@ -639,7 +666,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
     ];
   };
   return (
-    <div className="documents-tabs">
+    <div className="documents-tabs" ref={row} data-pins-crowd={pinsCrowd || undefined}>
       <div className="documents-tabs-anchored" role="tablist" aria-label="Library and pinned documents">
         {/* The Library: the book alone, whether it or a file is in front. */}
         <div className="documents-tab documents-home-tab" role="tab" aria-selected={home} data-active={home || undefined}>
@@ -647,7 +674,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
             <Icon name="libraryBook" size={16} />
           </button>
         </div>
-        {pinned.map((p) => tab(p, true))}
+        {pinned.length > 0 && <div className="documents-tabs-pinned" ref={pinGroup}>{pinned.map((p) => tab(p, true))}</div>}
       </div>
       <span className="documents-tabs-divider" aria-hidden="true" />
       <div className="documents-tabs-scroll" ref={strip} role="tablist" aria-label="Open documents">

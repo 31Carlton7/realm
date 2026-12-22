@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 
 /**
  * What a tab menu's Close others and Close to the right take from a strip, read in the order the strip
@@ -35,9 +35,10 @@ const LINE_PX = 40;
  * A mouse wheel turns the strip sideways. A wheel sends only vertical deltas, which a row that scrolls
  * sideways ignores, so a strip of tabs past its room could be reached by trackpad alone. A gesture
  * with a sideways part of its own (a trackpad's swipe) is left to the browser, and so is a wheel the
- * strip has no room left to answer, which goes on to whatever is under it.
+ * strip has no room left to answer, which goes on to whatever is under it. `mounted` says whether a
+ * strip drawn only some of the time (the pinned tabs) is there to listen on.
  */
-export function useWheelScrollsSideways(strip: RefObject<HTMLElement | null>): void {
+export function useWheelScrollsSideways(strip: RefObject<HTMLElement | null>, mounted = true): void {
   useEffect(() => {
     const el = strip.current;
     if (!el) return;
@@ -51,5 +52,34 @@ export function useWheelScrollsSideways(strip: RefObject<HTMLElement | null>): v
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [strip]);
+  }, [strip, mounted]);
+}
+
+/** Whether `pins` tabs at the pinned width would take more than the share of the strip their group may
+ *  have (`--tab-pins-share`). */
+export const pinsCrowd = (pins: number, pinnedWidth: number, gap: number, stripWidth: number, share: number): boolean =>
+  pins > 0 && pins * (pinnedWidth + gap) > stripWidth * share;
+
+/**
+ * Whether a strip's pinned tabs keep their glyphs alone, as they do at the panel's narrow rung: so many
+ * that with their names they would crowd the tabs that scroll. Read off the strip's width and the
+ * pinned tokens, never the pins' own drawn width, which this very answer changes.
+ */
+export function usePinsCrowd(strip: RefObject<HTMLElement | null>, pins: number): boolean {
+  const [crowd, setCrowd] = useState(false);
+  useLayoutEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const measure = () => {
+      const style = getComputedStyle(el);
+      const token = (name: string) => parseFloat(style.getPropertyValue(name)) || 0;
+      setCrowd(pinsCrowd(pins, token("--tab-w-pinned"), parseFloat(style.columnGap) || 0, el.clientWidth, token("--tab-pins-share")));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [strip, pins]);
+  return crowd;
 }

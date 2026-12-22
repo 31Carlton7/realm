@@ -28,7 +28,10 @@
 .documents-tabs { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 10px; flex: 0 0 auto; }
 /* The Library and the pinned files stand before a hairline and stay put; the rest scroll after it,
    and New stays put at the end. */
-.documents-tabs-anchored { display: flex; align-items: center; gap: 4px; flex: none; }
+.documents-tabs-anchored { display: flex; align-items: center; gap: 4px; flex: none; max-width: calc(var(--tab-pins-share) * 100%); }
+/* The pinned files take what of that share the Library leaves, and scroll past it (PaneTabs' pins). */
+.documents-tabs-pinned { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .documents-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
 .documents-tabs-scroll { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
@@ -47,6 +50,10 @@
   .documents-tab[data-pinned] .documents-tab-label > span:not(.file-mark, .documents-dot) { max-width: 0; }
   .documents-tab[data-pinned] .documents-tab-close { display: none; }
 }
+.documents-tabs[data-pins-crowd] .documents-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
+.documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-label { gap: 0; }
+.documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-label > span:not(.file-mark, .documents-dot) { max-width: 0; }
+.documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-close { display: none; }
 .documents-tab-label {
   display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
