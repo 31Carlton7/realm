@@ -1,0 +1,343 @@
+/**
+ * Live check and recording: how the transcript's own permission card arrives and leaves.
+ *
+ *   pnpm build && LIVE_TAG=after LIVE_OUT_DIR=<dir> node apps/desktop/scripts/permission-card-motion-live.mjs
+ *
+ * Boots the BUILT app quietly on a scratch HOME and home with the scripted agent standing in for every
+ * engine (nothing is billed), in the owner's look: One light and Rosé Pine dark on rain-boulevard.
+ * With Reduce motion off it films the window (CDP screencast, one folder of frames per film) through:
+ *
+ *   1. a request arriving in the session in front, answered with Allow;
+ *   2. one answered with Allow always;
+ *   3. one answered from outside the card (the store's own respondPermission, as the corner stack,
+ *      another window or the CLI answers);
+ *   4. one at the bottom of a long chat, answered: the column must not jump as the card goes;
+ *   5. the same chat scrolled up so the card is out of view, answered in the corner stack;
+ *   6. Reduce motion on: one arriving and answered.
+ *
+ * and samples the card every frame through each exit (its height, `data-leaving`, `inert`, its
+ * opacity, the reading position). Each film's frames carry their times beside the events that drove
+ * them (events.json), so the stills can be pulled at the moments that matter.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+
+const js = (v) => JSON.stringify(v);
+const TAG = process.env.LIVE_TAG ?? "after";
+const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-permission-card-motion-live");
+fs.mkdirSync(OUT, { recursive: true });
+const rows = [];
+const row = (name, pass, observed) => {
+  rows.push({ name, pass, observed });
+  // The before build has no motion to check: it logs its rows and never fails the run.
+  if (!pass && TAG !== "before") process.exitCode = 1;
+  console.log(`${pass ? "PASS" : "FAIL"} ${name} ${js(observed)}`);
+  fs.writeFileSync(path.join(OUT, `${TAG}-results.json`), js(rows, null, 2));
+};
+
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => { const msg = JSON.parse(m.data); if (msg.id !== undefined) pending.get(String(msg.id))?.(msg); });
+  return {
+    ready: new Promise((res) => ws.addEventListener("open", res)),
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      const timer = setTimeout(() => rej(new Error(`${method}: no answer in 30 s`)), 30_000);
+      pending.set(i, (msg) => { clearTimeout(timer); if (msg.ok) res(msg.result); else rej(new Error(`${method}: ${msg.error?.message}`)); });
+      ws.send(js({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+const bash = (command) => ({ kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command }, result: "ok" });
+const ASKS = {
+  "PC lint": "pnpm lint --fix",
+  "PC deploy": "vercel deploy --prebuilt",
+  "PC shots": "pnpm shots --page launch",
+  "PC migrate": "pnpm db:migrate --env staging",
+  "PC test": "pnpm test --filter onboarding",
+};
+const LONG = Array.from({ length: 14 }, (_, i) => `**Change ${i + 1}.** Sync now batches writes per project, so a large checkout opens in under a second and the queue drains in the order the edits were made.`).join("\n\n");
+const scriptDir = fs.mkdtempSync(path.join(os.tmpdir(), "realm-permission-card-motion-script-"));
+const scriptFile = path.join(scriptDir, "fake-script.json");
+fs.writeFileSync(scriptFile, js([
+  { on: "PC notes", emit: [{ kind: "text", text: "Here is a first pass at the 2.4 notes, grouped by what a user will notice first.\n\n**Faster sync.** Large projects now open in under a second." }] },
+  { on: "PC long", emit: [{ kind: "text", text: LONG }] },
+  ...Object.entries(ASKS).map(([on, command]) => ({ on, emit: [bash(command)] })),
+]));
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-permission-card-motion-home-"));
+
+const W = 1440, H = 900;
+const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui.background": "rain-boulevard", "ui.groundAlpha": 55, "ui.paneAlpha": 0,
+  "ui.backgroundOriginal": false, "ui.lowPower": false, "ui.fonts": { ui: "system", uiWeight: "medium", code: "bundled" }, "ui.sidebarWidth": 280,
+  "ui.caret": { shape: "line", animation: "expand", glide: true, colour: "accent" } };
+
+const app = await launchLiveApp({
+  name: "permission-card-motion", inspect: true, timeoutMs: 60_000,
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile },
+});
+console.log("PORTS", js(app.ports));
+const { page, main } = app;
+const ev = (expr) => page.eval(expr);
+let api = null;
+
+const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function' && 'toastReserve' in v.getState()) return v; } return null; })()`;
+
+/** Stills are posted: any address reads as the stub's, a Mac's owner comes off its name, and the
+ *  greeting's name is the stub's. */
+const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (.*?Mac(?:Book)?(?: Pro| Air)?)/, "MacBook Pro")
+    .replace(/\\/Users\\/[^/\\s]+/g, "/Users/ada").replace(/\\/home\\/[^/\\s]+/g, "/Users/ada");
+  document.querySelectorAll(".hero-greeting em").forEach((e) => { e.textContent = "Ada"; });
+  return true; })()`);
+const ground = () => ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
+
+async function emulate() {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+  await ev(`(() => { const root = document.documentElement; root.removeAttribute("data-window-inactive");
+    new MutationObserver(() => root.hasAttribute("data-window-inactive") && root.removeAttribute("data-window-inactive")).observe(root, { attributes: true }); return true; })()`);
+}
+
+/** A film: every frame the window paints between start() and stop(), with the events that drove it. */
+function film(name) {
+  const dir = path.join(OUT, "frames", `${TAG}-${name}`);
+  fs.mkdirSync(dir, { recursive: true });
+  const frames = [];
+  const events = [];
+  let on = false;
+  page.on("Page.screencastFrame", (f) => {
+    if (!on) return;
+    const file = path.join(dir, `f${String(frames.length).padStart(4, "0")}.jpg`);
+    fs.writeFileSync(file, Buffer.from(f.data, "base64"));
+    frames.push({ file: path.basename(file), t: f.metadata.timestamp * 1000 });
+    page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+  });
+  return {
+    async start() { await ground(); await stub(); on = true; await page.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 }); await sleep(200); },
+    mark(what) { events.push({ what, t: Date.now() }); },
+    async stop() {
+      await sleep(300);
+      await page.send("Page.stopScreencast");
+      on = false;
+      await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+      fs.writeFileSync(path.join(dir, "events.json"), js({ frames, events }, null, 2));
+      console.log(`FILM ${name} ${frames.length} frames`);
+      return frames.length;
+    },
+  };
+}
+
+const CARD = `document.querySelector('.transcript-col > .pending-request:not([data-leaving])')`;
+/** The centre of a live card's option, by its name. */
+const optionAt = (label) => ev(`(() => { const c = ${CARD}; const b = c && [...c.querySelectorAll('.permission-option')].find((b) => b.getAttribute('aria-label') === ${js(label)});
+  if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+async function clickAt({ x, y }) {
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  await sleep(60);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+}
+async function choose(label) { await clickAt(await until(() => optionAt(label), 5_000, `the ${label} option`)); }
+const pointerAway = () => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 700, y: 120 });
+
+/** Every frame for `ms`: the card (live or leaving), its height and opacity, and how the column sits
+ *  in its scroller, so an exit is caught however short and a jump shows as one frame's step. */
+const sample = (ms) => ev(`(async () => { const seen = []; const t0 = performance.now();
+  while (performance.now() - t0 < ${ms}) {
+    const card = document.querySelector('.transcript-col > .pending-request');
+    const sc = document.querySelector('.pane-slot:not([hidden]) .transcript');
+    const msgs = sc ? [...sc.querySelectorAll('.msg-assistant-row')] : [];
+    const last = msgs.at(-1);
+    seen.push({ t: Math.round(performance.now() - t0), card: !!card, leaving: !!card?.hasAttribute('data-leaving'), inert: !!card?.inert,
+      chosen: card?.querySelector('[data-chosen]')?.getAttribute('aria-label') ?? null,
+      h: card ? Math.round(card.getBoundingClientRect().height) : 0, opacity: card ? Number(getComputedStyle(card).opacity) : null,
+      fromBottom: sc ? Math.round(sc.scrollHeight - sc.clientHeight - sc.scrollTop) : null,
+      lastBottom: last ? Math.round(last.getBoundingClientRect().bottom) : null });
+    await new Promise((r) => requestAnimationFrame(r)); }
+  return seen; })()`);
+/** The largest step the last message made between two frames: a cut card moves it by its whole height at once. */
+const biggestStep = (seen) => Math.max(0, ...seen.slice(1).map((s, i) => Math.abs((s.lastBottom ?? 0) - (seen[i].lastBottom ?? 0))));
+const thin = (seen) => seen.filter((_, i) => i % 3 === 0);
+
+try {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+  await setupLiveSpace(page, "Acme API");
+  api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+  await page.send("Page.reload", {});
+  await until(() => ev(`!!document.querySelector('.composer')`), 30_000, "composer after reload");
+  await emulate();
+  await ev(`window.realm.motion.set("off")`);
+  await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 10_000, "motion on");
+  await ev(`(() => { document.querySelector('.whats-new, [aria-label="What\\u2019s new"]')?.querySelector('button')?.click(); return true; })()`);
+  const acme = (await api.call("spaces.list", {}))[0];
+
+  /** A begun session in front, its first reply drawn, with the wall behind it. */
+  async function front(title, first) {
+    const { session } = await api.call("sessions.create", { spaceId: acme.id, agentKind: "fake", permissionMode: "default", title });
+    await api.call("sessions.send", { id: session.id, text: first, attachments: [], mentions: [] });
+    await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle", 30_000, `${title} reply`);
+    await until(() => ev(`(() => { const row = [...document.querySelectorAll('.item-row')].find((b) => b.textContent.includes(${js(title)})); row?.click(); return !!row; })()`), 10_000, `${title}'s row`);
+    await until(() => ev(`!!document.querySelector('.composer-dock') && !!document.querySelector('.pane-slot:not([hidden]) .msg-assistant-row')`), 15_000, `${title} in front`);
+    await sleep(600);
+    return session.id;
+  }
+  /** Sends `text`, which asks; resolves with the request once its card is drawn. */
+  async function ask(id, text) {
+    await api.call("sessions.send", { id, text, attachments: [], mentions: [] });
+    const request = await until(async () => {
+      const events = await api.call("sessions.events", { id, afterSeq: 0, limit: 2_000 });
+      return events.filter((e) => e.event.type === "permission_request").at(-1)?.event.payload;
+    }, 30_000, `${text} asks`);
+    return request.requestId;
+  }
+  const settled = (id) => until(async () => (await api.call("sessions.get", { id })).status === "idle", 15_000, "the turn ends");
+  const arrived = () => until(() => ev(`!!${CARD}`), 15_000, "the card");
+  const animations = () => ev(`(() => { const c = ${CARD}; return c ? c.getAnimations({ subtree: true }).filter((a) => a.animationName).map((a) => ({ name: a.animationName, el: a.effect?.target?.className })) : null; })()`);
+
+  for (const [mode, theme] of [["light", "one"], ["dark", "rosepine"]]) {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(theme)}`), 10_000, `${mode} ${theme}`);
+    await sleep(800);
+    const tag = `${mode}-${theme}`;
+    const notes = await front(`Release notes ${mode}`, "PC notes");
+
+    // 1. Arrives, answered with Allow.
+    await pointerAway();
+    let f = film(`${tag}-1-allow`);
+    await f.start();
+    f.mark("ask");
+    await ask(notes, "PC lint");
+    await arrived();
+    f.mark("arrived");
+    const entering = await animations();
+    await sleep(700);
+    await stub();
+    f.mark("press");
+    await choose("Allow");
+    const allow = await sample(500);
+    f.mark("gone");
+    await settled(notes);
+    await f.stop();
+    row(`${tag}: the card rises in on the arrive rung`, TAG === "before" || (entering ?? []).some((a) => a.name === "rl-ap-arrive"), entering);
+    row(`${tag}: Allow holds the pressed option, then the card leaves inert and folds`, allow.some((s) => s.leaving && s.inert && s.chosen === "Allow") && allow.at(-1).card === false && biggestStep(allow) < 40, { biggestStep: biggestStep(allow), seen: thin(allow) });
+
+    // 2. Allow always.
+    await pointerAway();
+    f = film(`${tag}-2-always`);
+    await f.start();
+    await ask(notes, "PC deploy");
+    await arrived();
+    await sleep(700);
+    await stub();
+    f.mark("press");
+    await choose("Allow always");
+    const always = await sample(500);
+    await settled(notes);
+    await f.stop();
+    row(`${tag}: Allow always holds its option, then the card leaves`, always.some((s) => s.leaving && s.chosen === "Allow always") && always.at(-1).card === false, thin(always));
+
+    // 3. Answered outside the card: the store's respondPermission, the call the corner stack makes.
+    await pointerAway();
+    f = film(`${tag}-3-elsewhere`);
+    await f.start();
+    const shots = await ask(notes, "PC shots");
+    await arrived();
+    await sleep(700);
+    await stub();
+    f.mark("answer");
+    await ev(`(() => { ${STORE}.getState().respondPermission(${js(notes)}, ${js(shots)}, "allow"); return true; })()`);
+    const elsewhere = await sample(500);
+    await settled(notes);
+    await f.stop();
+    row(`${tag}: answered elsewhere, the card leaves the same way, with no held option`, elsewhere.some((s) => s.leaving && s.inert && s.chosen === null) && elsewhere.at(-1).card === false, thin(elsewhere));
+
+    // 4. At the bottom of a long chat: the column holds as the card goes.
+    const long = await front(`Long chat ${mode}`, "PC long");
+    await api.call("sessions.send", { id: long, text: "PC long", attachments: [], mentions: [] });
+    await settled(long);
+    await pointerAway();
+    f = film(`${tag}-4-long`);
+    await f.start();
+    await ask(long, "PC migrate");
+    await arrived();
+    await sleep(900);
+    await stub();
+    const before = await sample(30);
+    f.mark("press");
+    await choose("Allow");
+    const bottom = await sample(600);
+    await settled(long);
+    await f.stop();
+    row(`${tag}: at the bottom of a long chat, nothing jumps as the card goes, and the reading stays at the bottom`,
+      bottom.at(-1).fromBottom !== null && Math.abs(bottom.at(-1).fromBottom) <= 2 && biggestStep(bottom) < 40, { at: before.at(-1), biggestStep: biggestStep(bottom), seen: thin(bottom) });
+
+    // 5. The same chat scrolled up, the card out of view: the corner stack holds it, and answers it.
+    const test = await ask(long, "PC test");
+    await arrived();
+    await sleep(600);
+    await ev(`(() => { const sc = document.querySelector('.pane-slot:not([hidden]) .transcript'); sc.scrollTop = 0; sc.dispatchEvent(new Event('scroll')); return true; })()`);
+    const corner = await until(() => ev(`(() => { const b = [...document.querySelectorAll('section.ap .ap-card:not([data-leaving]) .ap-btns button')].find((b) => b.textContent === 'Allow');
+      if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`), 10_000, "the corner card").catch(() => null);
+    f = film(`${tag}-5-corner`);
+    await f.start();
+    await sleep(400);
+    f.mark("press");
+    if (corner) { await sleep(400); await clickAt(corner); }
+    const fromCorner = await sample(500);
+    await settled(long).catch(() => api.call("sessions.respondPermission", { id: long, requestId: test, decision: "allow" }));
+    await f.stop();
+    row(`${tag}: answered in the corner, the transcript's card leaves the same way`, corner !== null && fromCorner.some((s) => s.leaving && s.chosen === null) && fromCorner.at(-1).card === false, { corner, seen: thin(fromCorner) });
+  }
+
+  // 6. Reduce motion: fades only, no rise, no fold.
+  await ev(`window.realm.motion.set("on")`);
+  await until(() => ev(`matchMedia("(prefers-reduced-motion: reduce)").matches`), 10_000, "reduce motion on");
+  for (const [mode, theme] of [["light", "one"], ["dark", "rosepine"]]) {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(theme)}`), 10_000, `${mode} ${theme}`);
+    await sleep(800);
+    const tag = `${mode}-${theme}`;
+    const id = await front(`Reduce motion ${mode}`, "PC notes");
+    await pointerAway();
+    const f = film(`${tag}-6-reduce`);
+    await f.start();
+    await ask(id, "PC lint");
+    await arrived();
+    const entering = await animations();
+    await sleep(700);
+    await stub();
+    f.mark("press");
+    await choose("Allow");
+    const seen = await sample(500);
+    const moved = await ev(`(() => { const c = document.querySelector('.transcript-col > .pending-request'); return c ? getComputedStyle(c).translate : null; })()`);
+    await settled(id);
+    await f.stop();
+    const leaving = seen.filter((s) => s.leaving);
+    row(`${tag}: Reduce motion: the card fades in and out, with no rise, sink or fold`,
+      TAG === "before" || ((entering ?? []).every((a) => a.name === "rl-fade-in") && leaving.length > 0 && new Set(leaving.map((s) => s.h)).size === 1 && (moved === null || moved === "none" || moved === "0px 0px")),
+      { entering, moved, seen: thin(seen) });
+  }
+  await ev(`window.realm.motion.set("off")`);
+} catch (err) {
+  row("the check ran to the end", false, String(err?.stack ?? err));
+  await app.screenshot(path.join(OUT, `${TAG}-failure.png`)).catch(() => {});
+} finally {
+  api?.close();
+  await app.stop();
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+  fs.rmSync(scriptDir, { recursive: true, force: true });
+}
