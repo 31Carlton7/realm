@@ -323,8 +323,9 @@ export async function turnsReach(turns: readonly OtherTurn[], home: string): Pro
  * it named (each at the file's own folder), and so does a folder another turn only printed (an `ls` or
  * `find` of it) when it is the closer; but a turn none of whose own calls reaching the file
  * (`mine.writes`, unfinished ones too) was running then keeps a file outside its own folders only when
- * no turn alongside was running anything. A turn running a tool Realm cannot say writes or not (`unknown`) at that moment, that
- * did not name the file, leaves it on no card. And a file written while a turn reaching it ran a git
+ * no turn alongside was running anything. When another turn reaches the file, a turn running a tool
+ * Realm cannot say writes or not (`unknown`) at that moment, that did not name the file, leaves it on
+ * no card; a turn no other reaches keeps it. And a file written while a turn reaching it ran a git
  * checkout (`git worktree add`, `git switch` and the like) is a tracked file of the repo, not an output.
  */
 export async function keepOwnMedia(
@@ -352,7 +353,7 @@ export async function keepOwnMedia(
     const reaching = theirs.turns.map((t) => ({ looks: looking(t.named, t.files), writes: writing(t.writes, t.own, t.said), spans: t.writes }))
       .filter((t) => t.looks >= 0);
     const checkedOut = [me, ...reaching].some((t) => running(t.spans).some((s) => s.checkout));
-    const unsure = [me, ...reaching].some((t) => running(t.spans).some((s) => s.unknown && !s.files.includes(f.path)));
+    const unsure = reaching.length > 0 && [me, ...reaching].some((t) => running(t.spans).some((s) => s.unknown && !s.files.includes(f.path)));
     const writers = [me, ...reaching].filter((t) => t.writes >= 0);
     const unclaimedIsMine = writing(mine.writes, ownAt, mine.said) >= 0 || closest(f.path, ownAt) >= 0 || !theirs.turns.some((t) => running(t.writes).length > 0);
     const candidates = writers.length > 0 ? writers : unclaimedIsMine ? [me, ...reaching] : [];
