@@ -554,6 +554,32 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       settle(asks.slice(2));
       expect(titles()).toEqual(["Run pwd? (leaving)", "Run date?"]);
     });
+
+    it("moves focus to the next live card when the focused one is answered", async () => {
+      // THE MUTANT: every card told to take focus, so the last one takes it on arrival and none takes
+      // it when the first leaves.
+      mountMany(asks.slice(0, 2), true);
+      const [a, b] = rows();
+      await waitFor(() => expect(a!.contains(document.activeElement)).toBe(true));
+      fireEvent.keyDown(a!.querySelector(".permission-card")!, { key: "Enter" });
+      expect(a).toHaveAttribute("data-leaving");
+      await waitFor(() => expect(b!.contains(document.activeElement)).toBe(true));
+      expect(within(b!).getByRole("button", { name: "Allow", hidden: true })).toHaveFocus();
+    });
+  });
+
+  it("lets go of focus as it starts to leave, so nothing types into a card on its way out", async () => {
+    // THE MUTANT: the leaving card keeps focus, which lands on <body> only when it unmounts.
+    const decided: string[] = [];
+    const draw = (list: PendingPermission[]) => <Transcript transcript={model(list)} sessionStatus={list.length ? "waiting_permission" : "running"} focused
+      onDecide={(id, d) => { decided.push(`${id}:${d}`); }} />;
+    const view = render(draw([]));
+    view.rerender(draw([ask]));
+    await waitFor(() => expect(wrapper()!.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(wrapper()!.querySelector(".permission-card")!, { key: "Enter" });
+    expect(decided).toEqual(["r1:allow"]);
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    expect(wrapper()!.contains(document.activeElement)).toBe(false);
   });
 
   it("draws no exit in Terminal view, which prints a request as a terminal would", () => {
