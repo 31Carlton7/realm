@@ -1,0 +1,112 @@
+import { act, cleanup, fireEvent, render as mount, screen, waitFor, within } from "@testing-library/react";
+import type { DelegationGroup } from "@realm/contracts";
+import type { ReactNode } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { StoreContext, createAppStore } from "../../state/store";
+import { fakeApi } from "../../state/store.test-fakes";
+import { DelegationGroupCard } from "./DelegationGroupCard";
+import { memberTakeaway, withoutLabel } from "./delegation-takeaway";
+
+afterEach(cleanup);
+
+const render = (ui: ReactNode) => mount(<StoreContext.Provider value={createAppStore(fakeApi())}>{ui}</StoreContext.Provider>);
+
+const REPORT = "Scrolling stalls because every message re-measures its height.\n\n## What I measured\n\n| Chat | Worst frame |\n| --- | --- |\n| 400 messages | 21 ms |\n\n- Keep each height.";
+const one: DelegationGroup = {
+  id: "g", status: "delivered", startedAt: 0, completedAt: 1, elapsedMs: 1_450_000,
+  members: [{ sessionId: "scroll", title: "Long chat scroll research", outcome: "done", summary: REPORT,
+    takeaway: "Scrolling stalls because every message re-measures its height.", files: ["/w/scroll-report.md"], elapsedMs: 1_450_000 }],
+};
+const mixed: DelegationGroup = {
+  ...one, members: [
+    one.members[0]!,
+    { sessionId: "start", title: "Startup time profile", outcome: "failed", summary: "The session ended before it reported.", elapsedMs: 192_000 },
+    { sessionId: "theme", title: "Theme contrast check", outcome: "stopped", summary: "Checked 3 of 8 themes.", elapsedMs: 362_000 },
+    { sessionId: "gone", title: "Gone agent", outcome: "gone", summary: null },
+  ],
+};
+
+it("leads with the takeaway, never the clipped summary, and drops a Done the label already says", () => {
+  // THE MUTANTS: the summary preferred to the takeaway; the leading "Done." kept beside a Done label.
+  expect(memberTakeaway({ ...one.members[0]!, summary: "Long preamble. Then the result." })).toBe("Scrolling stalls because every message re-measures its height.");
+  expect(memberTakeaway({ ...one.members[0]!, takeaway: null, summary: "**Passed**\n\nThe guard passes. More." })).toBe("The guard passes.");
+  expect(withoutLabel("Done. The guard passes", "Done")).toBe("The guard passes");
+  expect(withoutLabel("Done: the guard passes", "Done")).toBe("the guard passes");
+  expect(withoutLabel("Done - the guard passes", "Done")).toBe("the guard passes");
+  expect(withoutLabel("Donegal is done.", "Done")).toBe("Donegal is done.");
+  expect(withoutLabel("Done. The guard passes", null)).toBe("Done. The guard passes");
+});
+
+it("draws one agent as its name, its takeaway and its file, with no group head", () => {
+  // THE MUTANT: the old head ("1 sub-agent finished") put back over a single agent.
+  render(<DelegationGroupCard group={one} onOpen={() => {}} />);
+  const card = screen.getByRole("region", { name: "Sub-agent reports" });
+  expect(within(card).queryByText(/sub-agent finished/)).toBeNull();
+  expect(within(card).getByText("· finished")).toBeVisible();
+  expect(within(card).getByText("Scrolling stalls because every message re-measures its height.")).toBeVisible();
+  expect(within(card).getByRole("button", { name: "Open scroll-report.md" })).toHaveTextContent("scroll-report.md");
+  expect(within(card).getByText("24m 10s")).toBeVisible();
+});
+
+it("says Failed and Stopped in words beside their marks, offers Retry only on a failure, and keeps Unavailable", () => {
+  // THE MUTANTS: Retry on every row; a failure's word dropped for its colour alone.
+  const retry = vi.fn();
+  render(<DelegationGroupCard group={mixed} onOpen={() => {}} onRetryMember={retry} onRetry={() => {}} />);
+  const rows = screen.getAllByRole("listitem");
+  expect(screen.getByText("4 sub-agents finished")).toBeVisible();
+  expect(within(rows[1]!).getByText("Failed")).toHaveAttribute("data-state", "failed");
+  expect(within(rows[2]!).getByText("Stopped")).toHaveAttribute("data-state", "stopped");
+  expect(within(rows[3]!).getByText("Unavailable")).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+  fireEvent.click(within(rows[1]!).getByRole("button", { name: "Retry" }));
+  expect(retry).toHaveBeenCalledWith("Startup time profile");
+  expect(within(rows[3]!).queryByRole("button", { name: "Open on the right" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Retry delivery" })).toBeVisible();
+});
+
+it("keeps every hover action in the tab order, so the keyboard reaches what the pointer reveals", () => {
+  // THE MUTANT: the actions rendered only while hovered, out of the keyboard's reach.
+  render(<DelegationGroupCard group={one} onOpen={() => {}} onReply={() => {}} loadReport={async () => null} />);
+  const row = screen.getByRole("listitem");
+  for (const name of ["Reply to this agent", "Copy report", "Read", "Open on the right"]) {
+    const button = within(row).getByRole("button", { name });
+    expect(button.tabIndex).toBe(0);
+  }
+});
+
+it("opens the whole report in place as formatted Markdown, with Reply, Copy and Open under it, and folds back to where the transcript stood", async () => {
+  // THE MUTANTS: Read drawing the clipped summary rather than the fetched report; the report flattened
+  // to inline text; the fold leaving the transcript where the open report had scrolled it.
+  const loadReport = vi.fn(async () => ({ text: `${REPORT}\n\n## Full\n\nOnly in the full report.`, takeaway: null, files: [] }));
+  const reply = vi.fn();
+  const { container } = render(<div className="transcript"><DelegationGroupCard group={one} onOpen={() => {}} onReply={reply} loadReport={loadReport} /></div>);
+  const scroller = container.querySelector<HTMLElement>(".transcript")!;
+  scroller.scrollTop = 120;
+  fireEvent.click(screen.getByRole("button", { name: "Read" }));
+  await waitFor(() => expect(screen.getByText("Only in the full report.")).toBeVisible());
+  expect(loadReport).toHaveBeenCalledWith("g", "scroll");
+  const drawer = container.querySelector(".delegation-group-drawer")!;
+  expect(drawer.querySelector("h2")).toHaveTextContent("What I measured");
+  expect(drawer.querySelector("table")).not.toBeNull();
+  expect(drawer.querySelector("li")).toHaveTextContent("Keep each height.");
+  expect(screen.getByRole("button", { name: "Read" })).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(within(drawer as HTMLElement).getByRole("button", { name: "Reply" }));
+  expect(reply).toHaveBeenCalledWith("scroll");
+  expect(within(drawer as HTMLElement).getByRole("button", { name: "Copy report" })).toBeVisible();
+  expect(within(drawer as HTMLElement).getByRole("button", { name: "Open on the right" })).toBeVisible();
+
+  scroller.scrollTop = 900;
+  fireEvent.click(screen.getByRole("button", { name: "Read" }));
+  await act(() => new Promise((done) => requestAnimationFrame(() => done(undefined))));
+  expect(scroller.scrollTop).toBe(120);
+  expect(container.querySelector(".delegation-group-drawer")).toBeNull();
+});
+
+it("copies the whole report, not the clipped summary", async () => {
+  // THE MUTANT: Copy writing `summary`.
+  const writeText = vi.fn(async () => {});
+  Object.assign(navigator, { clipboard: { writeText } });
+  render(<DelegationGroupCard group={one} loadReport={async () => ({ text: "The whole report.", takeaway: null, files: [] })} />);
+  fireEvent.click(screen.getByRole("button", { name: "Copy report" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("The whole report."));
+});

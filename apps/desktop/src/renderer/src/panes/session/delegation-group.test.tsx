@@ -143,7 +143,7 @@ it("queues a composer draft against its group and gives it a Queued row with the
   await waitFor(() => expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull());
 });
 
-it("shows completed reports with outcome pills on replay and opens a report in the lead's Agents tab", async () => {
+it("shows completed reports with their outcome words on replay and opens a report in the lead's Agents tab", async () => {
   const { store } = await mount({ events: [
     prompt("Review the change"),
     sessionEvent("delegation_completed", { ...completed, members: [
@@ -160,13 +160,14 @@ it("shows completed reports with outcome pills on replay and opens a report in t
   expect(tray).toContainElement(title);
   expect(screen.queryByText("Private instructions for the report turn")).toBeNull();
   expect(screen.getByText("Sent during the wait, ran when the results landed")).toBeVisible();
-  expect(within(tray).getByText("The test runner could not start.")).toBeVisible();
+  expect(within(tray).getByText(/The test runner could not start\./)).toBeVisible();
   expect(within(tray).getByText("Failed")).toHaveAttribute("data-state", "failed");
-  expect(within(tray).getByText("Done")).toHaveAttribute("data-state", "done");
   expect(within(tray).getByText("1 to fix")).toHaveAttribute("data-state", "warning");
-  expect(within(tray).getByText("Examples", { selector: "strong" })).toBeVisible();
+  // An old group has no takeaway: the card falls back to the summary's first sentence, as plain text.
+  expect(within(tray).getByText("Examples are up to date.")).toBeVisible();
+  expect(within(tray).getByText("One missing check.", { exact: false })).not.toHaveTextContent("The rest passed");
   const focused = store.getState().focusedLeafId;
-  fireEvent.click(within(tray).getByRole("button", { name: "Open Check the tests" }));
+  fireEvent.click(within(tray).getAllByRole("button", { name: "Open on the right" })[0]!);
   await waitFor(() => expect(store.getState().agentsShown[lead.id]).toBe(child.id));
   expect(store.getState().focusedLeafId).toBe(focused);
 });
