@@ -1,0 +1,1297 @@
+{
+  "head": "3785f1bb92a5fbdf4312e73944ec6172416bc403",
+  "rows": [
+    {
+      "name": "detector: the machine chip in the strip over a picture",
+      "pass": true,
+      "observed": [
+        {
+          "mode": "light",
+          "corner": "tl",
+          "ix": 3,
+          "iy": 3,
+          "spread": 0,
+          "reasons": [],
+          "allowed": null
+        },
+        {
+          "mode": "light",
+          "corner": "bl",
+          "ix": 3,
+          "iy": 3,
+          "spread": 0,
+          "reasons": [],
+          "allowed": null
+        },
+        {
+          "mode": "dark",
+          "corner": "tl",
+          "ix": 3,
+          "iy": 3,
+          "spread": 0,
+          "reasons": [],
+          "allowed": null
+        },
+        {
+          "mode": "dark",
+          "corner": "bl",
+          "ix": 3,
+          "iy": 3,
+          "spread": 0,
+          "reasons": [],
+          "allowed": null
+        }
+      ]
+    },
+    {
+      "name": "detector: the attach button in the prompter's corner",
+      "pass": false,
+      "observed": [
+        {
+          "mode": "light",
+          "corner": "bl",
+          "ix": 8,
+          "iy": 10,
+          "spread": 5.33,
+          "reasons": [
+            "insets",
+            "radius"
+          ],
+          "allowed": true
+        },
+        {
+          "mode": "light",
+          "corner": "bl",
+          "ix": 10,
+          "iy": 10,
+          "spread": 3.82,
+          "reasons": [
+            "radius"
+          ],
+          "allowed": true
+        },
+        {
+          "mode": "dark",
+          "corner": "bl",
+          "ix": 10,
+          "iy": 10,
+          "spread": 3.82,
+          "reasons": [
+            "radius"
+          ],
+          "allowed": true
+        }
+      ]
+    },
+    {
+      "name": "dark: the machine chip's insets in the strip",
+      "pass": true,
+      "observed": {
+        "picture": true,
+        "side": 3,
+        "top": 3,
+        "foot": 3,
+        "radius": "999px",
+        "shape": "superellipse(1)",
+        "size": [
+          99.5234375,
+          24
+        ]
+      }
+    },
+    {
+      "name": "dark: the attach button's insets in the card's corner",
+      "pass": true,
+      "observed": {
+        "side": 10,
+        "foot": 10,
+        "radius": "16px",
+        "shape": "superellipse(1.78)",
+        "size": [
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "light: the machine chip's insets in the strip",
+      "pass": true,
+      "observed": {
+        "picture": true,
+        "side": 3,
+        "top": 3,
+        "foot": 3,
+        "radius": "999px",
+        "shape": "superellipse(1)",
+        "size": [
+          99.5234375,
+          24
+        ]
+      }
+    },
+    {
+      "name": "light: the attach button's insets in the card's corner",
+      "pass": true,
+      "observed": {
+        "side": 10,
+        "foot": 10,
+        "radius": "16px",
+        "shape": "superellipse(1.78)",
+        "size": [
+          28,
+          28
+        ]
+      }
+    },
+    {
+      "name": "the prompter's squares behind +N asked for no picture",
+      "pass": true,
+      "observed": {
+        "shown": 8,
+        "shownWithPicture": 8,
+        "behind": 2,
+        "behindWithPicture": 0
+      }
+    },
+    {
+      "name": "a file attached again during its exit is one square, and in the draft once",
+      "pass": true,
+      "observed": {
+        "during": {
+          "squares": 1,
+          "leaving": 0,
+          "inDraft": 1
+        },
+        "afterExit": {
+          "squares": 1,
+          "leaving": 0,
+          "inDraft": 1
+        }
+      }
+    },
+    {
+      "name": "motion on: the prompter's height over the last square's exit",
+      "pass": true,
+      "observed": {
+        "from": 172,
+        "to": 94,
+        "framesMoving": 11,
+        "largestStep": 19.42,
+        "samples": [
+          {
+            "t": 0,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 3,
+            "card": 172,
+            "row": 78,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 0
+              }
+            ]
+          },
+          {
+            "t": 12,
+            "card": 152.58,
+            "row": 58.58,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 8
+              }
+            ]
+          },
+          {
+            "t": 20,
+            "card": 135.9,
+            "row": 41.9,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 17
+              }
+            ]
+          },
+          {
+            "t": 29,
+            "card": 123.52,
+            "row": 29.52,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 24
+              }
+            ]
+          },
+          {
+            "t": 37,
+            "card": 113.68,
+            "row": 19.68,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 33
+              }
+            ]
+          },
+          {
+            "t": 46,
+            "card": 106.51,
+            "row": 12.51,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 42
+              }
+            ]
+          },
+          {
+            "t": 54,
+            "card": 102.68,
+            "row": 8.68,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 49
+              }
+            ]
+          },
+          {
+            "t": 62,
+            "card": 99.13,
+            "row": 5.13,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 58
+              }
+            ]
+          },
+          {
+            "t": 71,
+            "card": 97.21,
+            "row": 3.21,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 67
+              }
+            ]
+          },
+          {
+            "t": 80,
+            "card": 95.95,
+            "row": 1.95,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 75
+              }
+            ]
+          },
+          {
+            "t": 88,
+            "card": 95.16,
+            "row": 1.16,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 83
+              }
+            ]
+          },
+          {
+            "t": 95,
+            "card": 94.63,
+            "row": 0.63,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 92
+              }
+            ]
+          },
+          {
+            "t": 103,
+            "card": 94.32,
+            "row": 0.32,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 100
+              }
+            ]
+          },
+          {
+            "t": 112,
+            "card": 94.14,
+            "row": 0.14,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 108
+              }
+            ]
+          },
+          {
+            "t": 120,
+            "card": 94.05,
+            "row": 0.05,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 117
+              }
+            ]
+          },
+          {
+            "t": 128,
+            "card": 94.01,
+            "row": 0.01,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 124
+              }
+            ]
+          },
+          {
+            "t": 137,
+            "card": 94,
+            "row": 0,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 134
+              }
+            ]
+          },
+          {
+            "t": 145,
+            "card": 94,
+            "row": 0,
+            "fold": [
+              {
+                "name": "rl-attach-row-out",
+                "duration": 140,
+                "at": 140
+              }
+            ]
+          },
+          {
+            "t": 153,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 162,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 170,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 178,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 186,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 197,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 203,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 212,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 220,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 228,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 238,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 245,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 253,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 261,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 270,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 278,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 286,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 295,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 303,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 311,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 320,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 328,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 337,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 346,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 354,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 361,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 370,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 378,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 386,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 395,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 403,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 411,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 420,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 428,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 438,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 446,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 453,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 463,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 470,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 478,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 486,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 496,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 502,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 512,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 521,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 530,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 536,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 545,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 555,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 561,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 570,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 578,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 586,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 595,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 603,
+            "card": 94,
+            "row": null,
+            "fold": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "reduce motion: the prompter's height over the last square's exit",
+      "pass": true,
+      "observed": {
+        "from": 172,
+        "to": 94,
+        "framesMoving": 1,
+        "largestStep": 78,
+        "samples": [
+          {
+            "t": 0,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 6,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 14,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 24,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 31,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 40,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 48,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 56,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 66,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 73,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 83,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 90,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 98,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 107,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 116,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 123,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 132,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 140,
+            "card": 172,
+            "row": 78,
+            "fold": []
+          },
+          {
+            "t": 148,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 158,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 166,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 176,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 181,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 191,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 201,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 207,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 216,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 226,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 233,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 242,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 248,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 258,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 266,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 274,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 284,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 290,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 299,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 307,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 316,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 326,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 333,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 340,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 349,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 358,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 367,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 376,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 383,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 392,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 399,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 408,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 416,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 425,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 433,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 442,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 449,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 458,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 466,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 474,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 483,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 493,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 500,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 508,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 516,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 523,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 532,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 541,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 550,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 558,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 566,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 574,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 583,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 591,
+            "card": 94,
+            "row": null,
+            "fold": null
+          },
+          {
+            "t": 601,
+            "card": 94,
+            "row": null,
+            "fold": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "dark: a frame held mid-exit",
+      "pass": true,
+      "observed": {
+        "row": 59.75,
+        "square": "0.766059"
+      }
+    },
+    {
+      "name": "light: a frame held mid-exit",
+      "pass": true,
+      "observed": {
+        "row": 58.546875,
+        "square": "0.750633"
+      }
+    },
+    {
+      "name": "a queued message's squares behind +N asked for no picture",
+      "pass": true,
+      "observed": {
+        "shown": 8,
+        "shownWithPicture": 8,
+        "behind": 2,
+        "behindWithPicture": 0
+      }
+    },
+    {
+      "name": "dark: quick-chat: the PDF square's edge against the card",
+      "pass": true,
+      "observed": {
+        "pictured": true,
+        "card": 0.0171,
+        "edge": 0.0152,
+        "page": 1,
+        "edgeVsCard": 1.028,
+        "pageVsCard": 15.656
+      }
+    },
+    {
+      "name": "light: quick-chat: the PDF square's edge against the card",
+      "pass": true,
+      "observed": {
+        "pictured": true,
+        "card": 0.9823,
+        "edge": 0.7835,
+        "page": 1,
+        "edgeVsCard": 1.238,
+        "pageVsCard": 1.017
+      }
+    },
+    {
+      "name": "dark: review-ask: the PDF square's edge against the card",
+      "pass": true,
+      "observed": {
+        "pictured": true,
+        "card": 0.0171,
+        "edge": 0.0152,
+        "page": 1,
+        "edgeVsCard": 1.028,
+        "pageVsCard": 15.656
+      }
+    },
+    {
+      "name": "light: review-ask: the PDF square's edge against the card",
+      "pass": true,
+      "observed": {
+        "pictured": true,
+        "card": 0.9823,
+        "edge": 0.7835,
+        "page": 1,
+        "edgeVsCard": 1.238,
+        "pageVsCard": 1.017
+      }
+    },
+    {
+      "name": "dark: the machine pane's picture",
+      "pass": true,
+      "observed": {
+        "screen": {
+          "x": 341,
+          "y": 49,
+          "width": 1090,
+          "height": 843
+        },
+        "canvas": {
+          "x": 353,
+          "y": 137.375,
+          "width": 1066,
+          "height": 666.25
+        }
+      }
+    },
+    {
+      "name": "light: the machine pane's picture",
+      "pass": true,
+      "observed": {
+        "screen": {
+          "x": 341,
+          "y": 49,
+          "width": 1090,
+          "height": 843
+        },
+        "canvas": {
+          "x": 353,
+          "y": 137.375,
+          "width": 1066,
+          "height": 666.25
+        }
+      }
+    }
+  ]
+}
