@@ -148,6 +148,8 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(sheet.getByRole("spinbutton", { name: "Volume size, GB" })).toHaveValue(50);
     expect(sheet.getByText("In your-team. It stays until you remove it in Settings ▸ Devices.")).toBeInTheDocument();
     expect(sheet.getByText(/About \$0\.33 an hour while busy/)).toBeInTheDocument();
+    expect(sheet.getByText(/until you remove it\. Realm can't run sessions on it yet\.$/)).toBeInTheDocument();
+    expect(sheet.queryByText(/stops? (itself|after|when)/i)).toBeNull();
     expect(sheet.getByText("More options").closest("details")).not.toHaveAttribute("open");
     expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));

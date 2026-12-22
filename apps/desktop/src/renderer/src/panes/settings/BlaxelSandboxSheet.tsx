@@ -225,7 +225,7 @@ export function BlaxelSandboxSheet({ base, workspace, host, onClose, onConfirm, 
         )}
         {"problem" in result
           ? <p className="blaxel-note" role="alert" data-tone="danger">{result.problem}</p>
-          : estimate && <p className="confirm-body">About {usd(estimate.runningPerHour)} an hour while busy. Paused, about {usd(estimate.pausedPerMonth)} a month until you remove it.</p>}
+          : estimate && <p className="confirm-body">About {usd(estimate.runningPerHour)} an hour while busy. Paused, about {usd(estimate.pausedPerMonth)} a month until you remove it. Realm can't run sessions on it yet.</p>}
       </div>
     </Sheet>
   );
