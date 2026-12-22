@@ -57,21 +57,24 @@ function stageTranscript({ height, view, clamp = false }: { height: number; view
 }
 
 /** The real ResizeObserver never fires in jsdom, and "the column grew" is the signal these tests
- *  are about. Callbacks fire only for observers that watch something, and `observed` lists what. */
+ *  are about. Callbacks fire only for observers that watch what changed. */
 function stageObserver() {
-  const callbacks: ResizeObserverCallback[] = [];
-  const observed = new Set<Element>();
+  const observers: { cb: ResizeObserverCallback; els: Set<Element> }[] = [];
   vi.stubGlobal("ResizeObserver", class {
-    cb: ResizeObserverCallback;
-    watching = 0;
-    constructor(cb: ResizeObserverCallback) { this.cb = cb; callbacks.push(cb); }
-    observe(el: Element) { observed.add(el); this.watching++; }
+    mine: { cb: ResizeObserverCallback; els: Set<Element> };
+    constructor(cb: ResizeObserverCallback) { this.mine = { cb, els: new Set() }; observers.push(this.mine); }
+    observe(el: Element) { this.mine.els.add(el); }
     unobserve() {}
-    disconnect() { const i = callbacks.indexOf(this.cb); if (i >= 0) callbacks.splice(i, 1); }
+    disconnect() { const i = observers.indexOf(this.mine); if (i >= 0) observers.splice(i, 1); }
   } as unknown as typeof ResizeObserver);
   return {
-    observed,
-    contentGrew() { act(() => { for (const cb of [...callbacks]) cb([], null as never); }); },
+    /** Something changed size: fire the observers that watch it (every one that watches anything, if
+     *  the caller does not say what). */
+    contentGrew(target?: Element) {
+      act(() => {
+        for (const o of [...observers]) if (target ? o.els.has(target) : o.els.size) o.cb([], null as never);
+      });
+    },
   };
 }
 
@@ -135,20 +138,13 @@ describe("stick-to-bottom", () => {
     expect(scroller.top).toBe(5000);
   });
 
-  it("watches the scroller itself, so a pane that changes width without the column changing is heard", async () => {
-    const ro = stageObserver();
-    stageTranscript({ height: 4000, view: 600 });
-    await mountPane();
-    expect([...ro.observed].some((el) => el.classList.contains("transcript"))).toBe(true);
-  });
-
   it("a reader the layout carries to the newest message is pinned there, so the next block raises no pill", async () => {
     const ro = stageObserver();
     const scroller = stageTranscript({ height: 4000, view: 600 });
     const { store } = await mountPane();
     scroller.readerScrollsTo(3100);
     scroller.paneNarrowsTo(1000, 3600);
-    ro.contentGrew();
+    ro.contentGrew(document.querySelector(".transcript")!);
     expect(scroller.top).toBe(3000);
     arrives(store, "and here is more of it");
     await waitFor(() => expect(screen.getByText("and here is more of it")).toBeInTheDocument());
