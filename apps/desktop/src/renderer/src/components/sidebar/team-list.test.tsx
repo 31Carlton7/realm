@@ -76,8 +76,9 @@ describe("the space's team", () => {
     const { container } = await mount();
     await screen.findByRole("button", { name: /^cto/ });
     for (const row of container.querySelectorAll(".sb-teammate")) {
-      expect(row.querySelector(".sb-caret, [aria-expanded]"), row.textContent ?? "").toBeNull();
-      expect(row.querySelectorAll("button")).toHaveLength(1);
+      expect(row.querySelector(".sb-caret, [aria-expanded]:not(.item-act)"), row.textContent ?? "").toBeNull();
+      // The row button and its ⋯, nothing else.
+      expect([...row.querySelectorAll("button")].map((b) => b.className)).toEqual(["item-row", "item-act"]);
     }
     expect(screen.queryByRole("button", { name: /sessions$/ })).toBeNull();
     // A teammate's task sessions are in neither the team nor the Sessions list.
@@ -170,8 +171,74 @@ describe("the space's team", () => {
 
   it("offers the first teammate from an empty space, beside a new session", async () => {
     const { store } = await mount({ items: { s1: [] }, sessions: [], teammates: [] });
-    fireEvent.click(await screen.findByRole("button", { name: "Add a teammate" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Team options" }));
+    const menu = within(await screen.findByRole("menu", { name: "Team" }));
+    expect(menu.getByRole("menuitem", { name: "Edit teammate" })).toBeDisabled();
+    fireEvent.click(menu.getByRole("menuitem", { name: "Add a teammate" }));
     expect(store.getState().sheet).toEqual({ kind: "teammate", spaceId: "s1" });
+  });
+});
+
+describe("the Team header's ··· and a teammate's own ···", () => {
+  const openHead = async () => {
+    const r = await mount();
+    await waitFor(() => expect(titles()).toEqual(["Lead", "cto", "Strat", "research"]));
+    fireEvent.click(within(teamList()).getByRole("button", { name: "Team options" }));
+    return { ...r, menu: within(await screen.findByRole("menu", { name: "Team" })) };
+  };
+  const labels = (menu: ReturnType<typeof within>) => menu.getAllByRole("menuitem").map((r) => r.textContent);
+
+  it("opens a menu of Add a teammate, Edit teammate and Team settings, where the + was", async () => {
+    // THE MUTANT: the header button adding a teammate straight away, as the + did.
+    const { menu, store } = await openHead();
+    expect(labels(menu)).toEqual(["Add a teammate", "Edit teammate", "Team settings"]);
+    expect(within(teamList()).queryByRole("button", { name: "Add a teammate" })).toBeNull();
+    fireEvent.click(menu.getByRole("menuitem", { name: "Add a teammate" }));
+    expect(store.getState().sheet).toEqual({ kind: "teammate", spaceId: "s1" });
+  });
+
+  it("lists every teammate under Edit teammate, and opens the one chosen in its edit sheet", async () => {
+    // THE MUTANTS: the list leaving out a group's members; a pick opening the first teammate's sheet.
+    const { menu, store } = await openHead();
+    fireEvent.click(menu.getByRole("menuitem", { name: "Edit teammate" }));
+    const sub = within(await screen.findByRole("menu", { name: "Edit teammate" }));
+    expect(labels(sub)).toEqual(["Lead", "cto", "research"]);
+    fireEvent.click(sub.getByRole("menuitem", { name: "research" }));
+    expect(store.getState().sheet).toEqual({ kind: "teammate", spaceId: "s1", id: "research" });
+  });
+
+  it("opens Team settings from the menu", async () => {
+    // THE MUTANT: the row opening the space's General tab instead of the team's.
+    const { menu, store } = await openHead();
+    fireEvent.click(menu.getByRole("menuitem", { name: "Team settings" }));
+    expect(store.getState().pageOverlay).toMatchObject({ kind: "space-page", refId: "s1" });
+    expect(store.getState().spacePageTab.s1).toBe("team");
+  });
+
+  it("gives a row the same menu from its ··· as from its right-click, in the same order", async () => {
+    // THE MUTANT: the ··· menu built apart from the right-click's, dropping the Pin row or reordering.
+    await mount();
+    const row = (await screen.findByRole("button", { name: /^cto — working/ })).closest(".sb-teammate") as HTMLElement;
+    fireEvent.contextMenu(row.querySelector(".item-row")!, { clientX: 40, clientY: 200 });
+    const byClick = labels(within(await screen.findByRole("menu", { name: "cto" })));
+    expect(byClick.length).toBeGreaterThan(3);
+    fireEvent.keyDown(document, { key: "Escape" });
+    await exited();
+    fireEvent.click(within(row).getByRole("button", { name: "More for cto" }));
+    expect(labels(within(await screen.findByRole("menu", { name: "cto" })))).toEqual(byClick);
+  });
+
+  it("opens the chat on a click of the row, and not on a click of its ···", async () => {
+    // THE MUTANTS: the ··· inside the row's button, so it opens the chat too; the row's click lost.
+    const { api } = await mount();
+    const row = (await screen.findByRole("button", { name: /^cto — working/ })).closest(".sb-teammate") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "More for cto" }));
+    await screen.findByRole("menu", { name: "cto" });
+    expect(api.calls).not.toContain("createItem:s1|computer|cto");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await exited();
+    fireEvent.click(await screen.findByRole("button", { name: /^cto — working/ }));
+    await waitFor(() => expect(api.calls).toContain("createItem:s1|computer|cto"));
   });
 });
 
