@@ -54,7 +54,7 @@ function rpc(port, token) {
 
 /* The stub files: eight as the mockup draws them, four more for the twelve-file turn. */
 const EIGHT = ["launch-shot.png", "Q3 plan.md", "spec.pdf", "usage-chart.png", "pricing.csv", "onboard.ts", "hero-dusk.png", "demo-cut.mp4"];
-const TWELVE = [...EIGHT, "poster-wide.jpg", "api.json", "metrics.tsv", "phone-screen.png"];
+const TWELVE = [...EIGHT, "poster-wide.jpg", "api.json", "metrics.tsv", "phone-screen.png", "full-page.png", "small.png"];
 const THREE = ["launch-shot.png", "spec.pdf", "onboard.ts"];
 const TURNS = [["SHELF3", "t3", THREE], ["SHELF8", "t8", EIGHT], ["SHELF12", "t12", TWELVE]];
 
@@ -65,7 +65,12 @@ const PICTURES = {
   "poster-wide.jpg": "gradients=s=1600x600:c0=0x0e3b5c:c1=0x48a0d8:n=2:seed=7",
   // A phone screenshot's shape, with sharp edges to judge the thumbnail by.
   "phone-screen.png": "testsrc2=s=1206x2622",
+  // A full-page capture, whose thumbnail must stay bounded, and a picture smaller than any cell.
+  "full-page.png": "testsrc2=s=1440x20000",
+  "small.png": "testsrc2=s=40x80",
 };
+/** The pictures put in the space's folder for the Documents tiles (card-top), which show a top. */
+const DOCUMENT_PICTURES = ["full-page.png", "phone-screen.png", "small.png", "hero-dusk.png"];
 const PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 const TEXT = {
   "Q3 plan.md": "# Q3 plan\n\n- Ship the shelf\n", "pricing.csv": "plan,price\nfree,0\npro,12\n",
@@ -150,7 +155,7 @@ try {
   await sleep(1500);
 
   const counts = await ev(`[...document.querySelectorAll('.transcript .made')].map((m) => m.querySelector('.cnt')?.textContent)`);
-  row("three turns each gather their files", JSON.stringify(counts) === js(["3 files", "8 files", "12 files"]), counts);
+  row("three turns each gather their files", JSON.stringify(counts) === js(TURNS.map(([, , n]) => `${n.length} files`)), counts);
 
   // Open a file with no picture and a picture, then put the side panel away again so the wide
   // column comes back; the open tint stays until the window reloads.
@@ -165,6 +170,29 @@ try {
   await sleep(600);
   // One item under the pointer: the class the stylesheet's hover rule reads beside :hover.
   await ev(`(() => { document.querySelectorAll('.transcript .made')[1].querySelectorAll('.made-row .fc')[3]?.classList.add('hover'); return true; })()`);
+  // The big turn opened out, so every picture is on screen, and the open picture given the focus.
+  await ev(`(() => { const m = document.querySelectorAll('.transcript .made')[2]; const more = m.querySelector('.fc-more');
+    if (more?.getAttribute('aria-expanded') === 'false') more.click(); return true; })()`);
+  await sleep(600);
+  const focusOpen = () => ev(`(() => { const b = document.querySelectorAll('.transcript .made')[2].querySelector('[aria-label="Open hero-dusk.png in the right pane"]');
+    b.focus({ focusVisible: true, preventScroll: true }); return b.matches(':focus-visible'); })()`);
+  row("the open picture has the keyboard focus", await focusOpen(), null);
+
+  // What main mints for each picture at each named size, decoded here: the bytes a cell is sent.
+  const SIZES = ["tile", "shelf", "card", "card-top"];
+  const minted = await ev(`(async () => { const dir = ${js(path.join(root, "t12"))}; const out = {};
+    for (const n of ["full-page.png", "small.png", "phone-screen.png", "hero-dusk.png", "poster-wide.jpg"]) {
+      out[n] = {};
+      for (const size of ${js(SIZES)}) {
+        const url = await window.realm.attachmentThumbnail(dir + "/" + n, size);
+        if (!url) { out[n][size] = null; continue; }
+        const img = new Image(); img.src = url; await img.decode();
+        out[n][size] = { w: img.naturalWidth, h: img.naturalHeight, kb: Math.round(url.length / 1024) };
+      }
+    }
+    return out; })()`);
+  fs.writeFileSync(path.join(OUT, `${TAG}-minted.json`), JSON.stringify(minted, null, 2));
+  console.log("MINTED", JSON.stringify(minted));
 
   if (CHECK) {
     const lay = await ev(`[...document.querySelectorAll('.transcript .made')].map((m) => ({ cols: getComputedStyle(m).getPropertyValue('--made-cols'),
@@ -177,6 +205,17 @@ try {
       return { markBg: getComputedStyle(mark).backgroundColor, markInk: getComputedStyle(mark.querySelector('.nm')).color,
         picRing: getComputedStyle(pic.querySelector('.sq')).outlineStyle, picPictured: pic.hasAttribute('data-picture') }; })()`);
     row("the open mark takes the wash and the open picture the ring", open.markBg !== "rgba(0, 0, 0, 0)" && open.picPictured && open.picRing === "solid", open);
+    const rings = await ev(`(() => { const pic = [...document.querySelectorAll('.transcript .made')[2].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('hero-dusk.png'));
+      return { item: getComputedStyle(pic).outlineStyle, square: getComputedStyle(pic.querySelector('.sq')).outlineStyle }; })()`);
+    row("the focused open picture shows one ring, the focus ring", rings.item === "solid" && rings.square === "none", rings);
+    const video = await ev(`(() => { const v = [...document.querySelectorAll('.transcript .made')[1].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('demo-cut.mp4'));
+      return { pictured: v.hasAttribute('data-picture'), play: !!v.querySelector('.sq .play svg') }; })()`);
+    row("a video's picture wears the play badge", video.play || !video.pictured, video);
+    const bounded = Object.entries(minted["full-page.png"]).every(([, m]) => m && Math.max(m.w, m.h) <= 2 * Math.min(m.w, m.h));
+    row("a full-page capture's thumbnails stay within 2:1", bounded, minted["full-page.png"]);
+    row("a 40x80 picture is never scaled up", Object.values(minted["small.png"]).every((m) => m && m.w === 40 && m.h === 80), minted["small.png"]);
+    const phone = minted["phone-screen.png"].shelf;
+    row("a phone screenshot still covers the 144px shelf cell", phone && Math.min(phone.w, phone.h) >= 144, phone);
   }
 
   const shoot = async (label) => {
@@ -204,6 +243,50 @@ try {
       await shoot(`${mode}-${theme}-${label}`);
     }
     await settle(W);
+    // The video's cell, close.
+    await ev(`[...document.querySelectorAll('.transcript .made')[1].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('demo-cut.mp4')).scrollIntoView({ block: "center" })`);
+    await sleep(400);
+    await stub();
+    const cell = await ev(`(() => { const r = [...document.querySelectorAll('.transcript .made')[1].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('demo-cut.mp4')).getBoundingClientRect();
+      return { x: r.left - 24, y: r.top - 16, width: r.width + 48, height: r.height + 32 }; })()`);
+    await app.screenshot(path.join(OUT, `${TAG}-${mode}-${theme}-video-cell.png`), cell);
+    // The focused open picture and its neighbours.
+    await focusOpen();
+    await ev(`[...document.querySelectorAll('.transcript .made')[2].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('hero-dusk.png')).scrollIntoView({ block: "center" })`);
+    await sleep(400);
+    await focusOpen();
+    await stub();
+    const near = await ev(`(() => { const r = [...document.querySelectorAll('.transcript .made')[2].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('hero-dusk.png')).getBoundingClientRect();
+      return { x: r.left - 100, y: r.top - 24, width: r.width + 200, height: r.height + 48 }; })()`);
+    await app.screenshot(path.join(OUT, `${TAG}-${mode}-${theme}-focused-open.png`), near);
+  }
+
+  // The Documents tiles (FileCard, `object-position: top`): the same pictures in the space's folder.
+  await ev(`(() => { document.activeElement?.blur(); return true; })()`);
+  await until(async () => {
+    const open = await ev(`(() => { if (document.querySelector('.session-files')) return true;
+      document.querySelector('.panel-bar [aria-label^="Summary and files for"]')?.click(); return !!document.querySelector('.session-files'); })()`);
+    return open || null;
+  }, 12_000, "the files panel");
+  const crumb = await until(() => ev(`document.querySelector('.session-files .files-crumb')?.textContent ?? null`), 10_000, "the root crumb");
+  const folder = space.folderPath && path.basename(space.folderPath) === crumb ? space.folderPath : null;
+  if (!folder) throw new Error(`the panel reads ${crumb}, not the space's folder ${space.folderPath}`);
+  for (const n of DOCUMENT_PICTURES) fs.copyFileSync(path.join(root, "t12", n), path.join(folder, n));
+  await ev(`(() => { document.querySelector('.session-files [aria-label="Refresh this folder"]').click(); return true; })()`);
+  await sleep(800);
+  await ev(`(() => { const g = document.querySelector('.session-files [aria-label="Show as a grid"]'); if (g.getAttribute('aria-pressed') !== 'true') g.click(); return true; })()`);
+  await until(async () => (await ev(`document.querySelectorAll('.session-files .library-tile img.library-tile-thumb').length`)) >= DOCUMENT_PICTURES.length || null, 15_000, "the tiles' pictures");
+  const tiles = await ev(`[...document.querySelectorAll('.session-files .library-tile')].map((t) => { const i = t.querySelector('img.library-tile-thumb');
+    return { name: t.querySelector('.library-tile-name')?.textContent, natural: i ? [i.naturalWidth, i.naturalHeight] : null }; })`);
+  fs.writeFileSync(path.join(OUT, `${TAG}-documents-tiles.json`), JSON.stringify(tiles, null, 2));
+  console.log("TILES", JSON.stringify(tiles));
+  for (const [mode, theme] of [["light", "one"], ["dark", "rosepine"]]) {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, `${mode} mode`);
+    await sleep(1200);
+    await stub();
+    const box = await ev(`(() => { const r = document.querySelector('.session-files').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: Math.min(r.height, 760) }; })()`);
+    await app.screenshot(path.join(OUT, `${TAG}-${mode}-${theme}-documents-tiles.png`), box);
   }
   api.close();
 } catch (e) {
