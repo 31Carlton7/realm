@@ -1,9 +1,10 @@
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sessionEvent } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { NAMED_ROOT_DEPTH, OWN_ROOT_DEPTH, sweepTurnMedia, turnSearchRoots } from "./turn-media";
+import { keepOwnMedia, NAMED_ROOT_DEPTH, otherTurnsReach, OWN_ROOT_DEPTH, sweepTurnMedia, turnSearchRoots } from "./turn-media";
 
 const T0 = 1_700_000_000_000;
 /** A file at `path` (folders made), its mtime set to `at`. */
@@ -17,7 +18,7 @@ const bash = (command: string) => sessionEvent("tool_call", { toolUseId: "t1", n
 
 describe("turnSearchRoots", () => {
   it("adds every folder a tool call named, outside the cwd, with ~ expanded", async () => {
-    const home = tempDir("realm-home-");
+    const home = realpathSync(tempDir("realm-home-"));
     mkdirSync(join(home, "work/realm"), { recursive: true });
     mkdirSync(join(home, "work/versed/content/decks"), { recursive: true });
     const roots = await turnSearchRoots({
@@ -25,8 +26,8 @@ describe("turnSearchRoots", () => {
       events: [bash("cd ~/work/versed/content/decks && node compose.mjs deck v1")],
     });
     expect(roots).toEqual([
-      { path: join(home, "work/realm"), depth: OWN_ROOT_DEPTH },
-      { path: join(home, "work/versed/content/decks"), depth: NAMED_ROOT_DEPTH },
+      { path: join(home, "work/realm"), depth: OWN_ROOT_DEPTH, own: true },
+      { path: join(home, "work/versed/content/decks"), depth: NAMED_ROOT_DEPTH, own: false },
     ]);
   });
 
@@ -40,11 +41,63 @@ describe("turnSearchRoots", () => {
     });
     expect(roots).toEqual([]);
   });
+
+  it("refuses the whole disk by any name and the shared temp folders, but walks a folder inside one (#1259)", async () => {
+    const home = realpathSync(tempDir("realm-home-"));
+    const mine = realpathSync(tempDir("realm-mine-"));
+    const temp = realpathSync(tmpdir());
+    // THE mutant: the old two-segment floor, which let `/System/Volumes/Data` walk the disk three deep.
+    const roots = await turnSearchRoots({
+      cwd: null, spaceFolder: null, home,
+      events: [bash(`df -h /System/Volumes/Data; ls /System/Volumes/ /private/ /tmp/ /private/tmp/ /var/folders/ ${temp}/ ${tmpdir()}/; ls /System/Volumes/Data${mine}`)],
+    });
+    expect(roots).toEqual([{ path: mine, depth: NAMED_ROOT_DEPTH, own: false }]);
+  });
+});
+
+describe("keepOwnMedia", () => {
+  const roots = [{ path: "/w/realm", depth: OWN_ROOT_DEPTH, own: true }, { path: "/shared", depth: NAMED_ROOT_DEPTH, own: false }];
+  const files = ["/w/realm/out/a.png", "/shared/theirs/b.png", "/shared/mine/c.png"].map((path) => ({ path, size: 1 }));
+  const kept = (reach: string[], r = roots) => keepOwnMedia(files, r, reach).map((f) => f.path);
+
+  it("drops a file found through a named folder when another turn named a folder holding it as closely", () => {
+    // THE mutants: keeping everything (another space's screenshots listed), and filtering the own
+    // roots too (two sessions in one space folder would each lose their renders).
+    expect(kept(["/shared/theirs", "/w/realm"])).toEqual(["/w/realm/out/a.png", "/shared/mine/c.png"]);
+    expect(kept(["/shared"])).toEqual(["/w/realm/out/a.png"]);
+    expect(kept([])).toEqual(files.map((f) => f.path));
+  });
+
+  it("keeps it when this turn named its folder more closely than the other turn did", () => {
+    // THE mutant: any overlap drops it, so the session writing screenshots loses them to one that
+    // only listed the parent.
+    expect(kept(["/shared"], [...roots, { path: "/shared/mine", depth: NAMED_ROOT_DEPTH, own: false }]))
+      .toEqual(["/w/realm/out/a.png", "/shared/mine/c.png"]);
+  });
+
+  it("does not take a sibling folder sharing a prefix as covering it", () => {
+    expect(kept(["/shared/the"])).toEqual(files.map((f) => f.path));
+  });
+});
+
+describe("otherTurnsReach", () => {
+  it("covers another turn's folders named in its commands, printed by its tools and in its cwd, but not the disk or the home", async () => {
+    const home = realpathSync(tempDir("realm-home-"));
+    const reach = await otherTurnsReach([{
+      cwd: "/w/other", spaceFolder: home,
+      events: [
+        bash("cd / && ls ~ && screencapture -x /System/Volumes/Data/private/tmp/shots-1/a.png"),
+        sessionEvent("tool_result", { toolUseId: "t1", content: "/var/folders/xy/T/tmp.Ab12/\n", isError: false }),
+      ],
+    }], home);
+    // THE mutant: reading only tool inputs — a `mktemp -d` folder is named only in its output.
+    expect(reach.sort()).toEqual(["/private/tmp/shots-1", "/var/folders/xy/T/tmp.Ab12", "/w/other"]);
+  });
 });
 
 describe("sweepTurnMedia", () => {
   it("finds a picture made in a folder outside the cwd, inside the turn's window", async () => {
-    const home = tempDir("realm-home-");
+    const home = realpathSync(tempDir("realm-home-"));
     const cwd = join(home, "realm");
     mkdirSync(cwd, { recursive: true });
     put(join(home, "versed/decks/deck/v1/01.png"), T0 + 5_000);

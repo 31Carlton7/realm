@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { tempDir } from "@realm/test-utils";
@@ -48,7 +48,7 @@ async function seeded() {
   const p = (await c.call("profiles.create", { name: "W" })).result;
   const sp = (await c.call("spaces.create", { profileId: p.id, name: "Realm" })).result;
   const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
-  const decks = join(tempDir("realm-tmbf-work-"), "versed/decks");
+  const decks = join(realpathSync(tempDir("realm-tmbf-work-")), "versed/decks");
   const ev = app.db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)");
   const turn = (at: number, tool: boolean) => {
     ev.run(session.id, at, "user_message", JSON.stringify({ text: "go", attachments: [] }));
@@ -67,7 +67,7 @@ async function seeded() {
   put(join(sp.folderPath, "02.png"), T + 25_000); // during the turn of prose
   put(join(decks, "03.png"), OLD + 5_000); // the turn three weeks ago
   app.db.prepare("DELETE FROM settings WHERE key = ?").run(MEDIA_BACKFILL_KEY);
-  return { c, session, decks, last };
+  return { c, p, sp, session, decks, last };
 }
 
 const madeOf = async (c: Any, id: string) =>
@@ -103,6 +103,24 @@ describe("the media catch-up", () => {
     app.db.prepare("DELETE FROM settings WHERE key = ?").run(MEDIA_BACKFILL_KEY);
     expect(await app.sessions.backfillTurnMedia({ now: NOW })).toBe(0);
     expect(await madeOf(c, session.id)).toHaveLength(1);
+    c.close();
+  });
+
+  it("leaves another session's screenshots, taken while both turns ran, to that session (#1259)", async () => {
+    const { c, p, session, decks } = await seeded();
+    const other = (await c.call("spaces.create", { profileId: p.id, name: "Other" })).result;
+    const { session: writer } = (await c.call("sessions.create", { spaceId: other.id, agentKind: "fake" })).result;
+    const ev = app.db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)");
+    ev.run(writer.id, T + 500, "status", JSON.stringify({ status: "running" }));
+    ev.run(writer.id, T + 600, "tool_call", JSON.stringify({ toolUseId: "w1", name: "Bash", input: { command: `screencapture -x ${decks}/shots/a.png` }, parentToolUseId: null }));
+    ev.run(writer.id, T + 15_000, "status", JSON.stringify({ status: "idle" }));
+    app.db.prepare("UPDATE sessions SET updated_at = ? WHERE id = ?").run(NOW - DAY, writer.id);
+    put(join(decks, "shots/a.png"), T + 4_000);
+    expect(await app.sessions.backfillTurnMedia({ now: NOW })).toBe(2);
+    // THE mutant: the catch-up without the turns alongside it; the deck's turn, oldest first, would
+    // claim the screenshot because it named the deck folder above it.
+    expect((await madeOf(c, session.id))[0].event.payload.files.map((f: Any) => f.path)).toEqual([join(decks, "v1/01.png")]);
+    expect((await madeOf(c, writer.id))[0].event.payload.files.map((f: Any) => f.path)).toEqual([join(decks, "shots/a.png")]);
     c.close();
   });
 });
