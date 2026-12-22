@@ -675,7 +675,7 @@ export class SessionService {
     });
   }
 
-  async sendDesign(id: string, spaceId: string, element: DesignElement, prompt: string): Promise<void> {
+  async sendDesign(id: string, spaceId: string, element: DesignElement, prompt: string, sender: Pick<SendMessage, "byPerson" | "from" | "note"> = { byPerson: true }): Promise<void> {
     const session = this.get(id);
     if (session.spaceId !== spaceId) throw new RpcError("INVALID_PARAMS", "The browser and session must be in the same space.");
     const checkpoints = this.designCheckpoints();
@@ -687,7 +687,7 @@ export class SessionService {
         checkpoint, targetFile: element.source?.file ?? null, element: { name: designElementName(element.selector, element.tag), selector: element.selector }, startedAt: Date.now(),
         model: session.model ?? (init?.type === "init" ? init.payload.model : null), finishing: false,
       });
-      await this.send(id, { text: prompt, attachments: [], byPerson: true, designEdit: true, note: designContext(element) }, "queue");
+      await this.send(id, { text: prompt, attachments: [], ...sender, designEdit: true, note: `${designContext(element)}${sender.note ?? ""}` }, "queue");
     } catch (error) {
       if (!this.designEdits.has(id)) this.unlockDesign(session.environmentId);
       else if (!this.turnActive(id)) await this.finishDesign(id);
@@ -1050,7 +1050,7 @@ export class SessionService {
    * its `@[…]` token does (`keepLiveChips`), as in the prompter. Skill mentions need nothing here —
    * they are re-scanned from the text at delivery (`resolveMentions`).
    */
-  editQueued(id: string, queuedId: string, text: string, attachments?: { path: string; mime: string }[]): boolean {
+  editQueued(id: string, queuedId: string, text: string, attachments?: { path: string; mime: string }[], sender: Pick<SendMessage, "byPerson" | "from" | "note"> = { byPerson: true }): boolean {
     this.get(id);
     const w = this.queuedFor(id).find((x) => x.prompt.id === queuedId);
     const deferred = this.d.deferred?.queued(id).find((x) => x.id === queuedId);
@@ -1058,7 +1058,11 @@ export class SessionService {
     if (!old) { this.letGoQueued(id, queuedId); return false; }
     const files = attachments ?? old.attachments;
     if (text.length === 0 && files.length === 0 && !old.tabs?.cards.length) throw new Error("a message needs text or at least one attachment");
-    const msg = { ...old, text, attachments: files,
+    // Words an agent driving the window wrote are that agent's, whoever queued the message first:
+    // a person's queued message rewritten by an agent must not go out as the person's.
+    const { byPerson: _wasPerson, ...rest } = old;
+    const by: Partial<SendMessage> = sender.from ? { from: sender.from, note: `${old.note ?? ""}${sender.note ?? ""}` } : { byPerson: old.byPerson };
+    const msg: SendMessage = { ...rest, ...by, text, attachments: files,
       ...(old.elements ? { elements: keepLiveChips(text, old.elements) } : {}),
       ...(old.mentionRefs ? { mentionRefs: keepLiveRefs(text, old.mentionRefs) } : {}) };
     if (w) {
