@@ -118,10 +118,6 @@ export async function quickLookThumbnail(home: string, path: string, sizePx: num
  *  `object-position: top`). The cut has to keep the part the cell shows. */
 export type ThumbnailCrop = "centre" | "top";
 
-/** The named thumbnail sizes the renderer may ask for. Names rather than a pixel count, so a page
- *  cannot ask for a poster per tile. */
-export type ThumbnailSize = "tile" | "shelf" | "card" | "card-top";
-
 /** A mark beside a name. */
 const THUMB_PX = 96;
 /** A turn's shelf: a 72px square on a 2× display. The 96px mark smears there. */
@@ -129,7 +125,8 @@ const SHELF_PX = 144;
 /** The Library's card: a picture that fills a ~200px-wide preview on a 2× display. */
 const CARD_PX = 400;
 
-/** The pixel size and crop behind each named size; anything unknown is a tile. */
+/** The pixel size and crop behind each size the renderer names (`tile`, `shelf`, `card`, `card-top`);
+ *  anything else is a tile. Names rather than a pixel count, so a page cannot ask for a poster per tile. */
 export function thumbnailSize(size: unknown): { px: number; crop: ThumbnailCrop } {
   if (size === "shelf") return { px: SHELF_PX, crop: "centre" };
   if (size === "card") return { px: CARD_PX, crop: "centre" };

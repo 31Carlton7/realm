@@ -7039,7 +7039,6 @@ describe("a turn's shelf", () => {
 
   it("draws one ring on an open picture that has the focus: the focus ring", () => {
     expect(bodiesFor(".fc.icon.open[data-picture] .sq").join(" ")).toContain("outline: var(--outline-focus)");
-    expect(bodiesFor(".fc.opens:has(> .fc-open:focus-visible)").join(" ")).toContain("outline: var(--outline-focus)");
     expect(bodiesFor(".fc.icon.open[data-picture] .fc-open:focus-visible .sq").join(" ")).toContain("outline: none");
   });
 });

@@ -171,7 +171,8 @@ interface Window {
     /** The path of a VS Code colour theme the user chose, or null if they cancelled. */
     pickThemeFile(): Promise<string | null>;
     /** Downscaled data: URL for an image attachment; null for anything not a readable image. `tile`
-     *  (the default) is a 96px mark beside a name; `card` is the Library's preview. */
+     *  (the default) is a 96px mark beside a name; `card` is the Library's preview, and `card-top` the
+     *  same cut from the picture's top. */
     attachmentThumbnail(path: string, size?: "tile" | "shelf" | "card" | "card-top"): Promise<string | null>;
     /** Hand an attachment to the app the user reads that type in — the files Realm cannot draw.
      *  Optional for the same reason `media` is: without the bridge the tile stays a picture. */
