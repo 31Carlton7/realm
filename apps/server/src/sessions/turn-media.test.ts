@@ -274,7 +274,8 @@ describe("toolEffect", () => {
       "exiftool -XMP:Title=x chart.png", "exiftool \"-Comment=hello world\" chart.png", "exiftool -tagsFromFile a.png chart.png",
       "exiftool -w txt chart.png", "exiftool -W %f.txt chart.png", "exiftool -o out/ chart.png", "exiftool -geotag track.gpx chart.png",
       "find . -fls list.txt", "find . -fprint list.txt", "rg --pre ./conv.sh png", "rg --pre=./conv.sh png", "less -o log.txt chart.txt", "less -O log.txt chart.txt",
-      "open run.command", "open ./build.sh", "open Tool.app", "open fix.tool"];
+      "open run.command", "open ./build.sh", "open Tool.app", "open fix.tool",
+      "open 'run.command'", "exiftool \"-tagsFromFile\" a.png chart.png"];
     expect(writes.filter((command) => shell(command) !== "writes")).toEqual([]);
     expect(toolEffect("Run it", "execute", { command: "file chart.png" })).toBe("looks");
   });
