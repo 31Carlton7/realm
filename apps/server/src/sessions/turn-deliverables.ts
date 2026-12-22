@@ -78,10 +78,16 @@ export function namedPaths(text: string): string[] {
 type CheckpointChanges = Pick<TurnChanges, "root" | "files">;
 type Candidate = { change?: TurnDeliverable["change"]; written?: true; media?: true; named?: true };
 
+/**
+ * The files a settled turn made or changed, for its card. A file that only the checkpoint diff's added
+ * files or the reply put there is listed only if `keep` (`keepOwnMedia`) gives it to this turn: in a git
+ * folder two sessions share, each one's diff shows the other's new files, and a reply can name any file.
+ */
 export async function turnDeliverables(
-  { cwd, spaceFolder, home, events, changes, media, from, to }: {
+  { cwd, spaceFolder, home, events, changes, media, from, to, keep }: {
     cwd: string; spaceFolder: string | null; home: string; events: SessionEvent[];
     changes: CheckpointChanges | null; media: MadeFile[]; from: number; to: number;
+    keep: (files: MadeFile[]) => Promise<MadeFile[]>;
   },
 ): Promise<Omit<SessionEventPayload<"turn_deliverables">, "settledAt" | "startedAfterSeq">> {
   const candidates = new Map<string, Candidate>();
@@ -113,6 +119,7 @@ export async function turnDeliverables(
 
   const roots = await Promise.all([cwd, spaceFolder].map((path) => path && realpath(path).catch(() => null)));
   const files = new Map<string, TurnDeliverable>();
+  const owned = new Set<string>();
   for (const [path, candidate] of candidates) {
     if (skipDeliverable(path)) continue;
     const metadata = await lstat(path).catch(() => null);
@@ -130,6 +137,7 @@ export async function turnDeliverables(
         return rel !== "" && rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel);
       }))) continue;
     }
+    if (candidate.written || candidate.media || candidate.change === "changed") owned.add(canonical);
     const madeDuringTurn = metadata.birthtimeMs >= from && metadata.birthtimeMs < to + 1;
     files.set(canonical, {
       path: canonical,
@@ -138,6 +146,11 @@ export async function turnDeliverables(
       change: candidate.change ?? existing?.change ?? (madeDuringTurn ? "made" : "changed"),
       ...(candidate.named || existing?.named ? { named: true } : {}),
     });
+  }
+  const unowned = [...files.values()].filter((file) => !owned.has(file.path));
+  if (unowned.length > 0) {
+    const kept = new Set((await keep(unowned.map(({ path, size }) => ({ path, size })))).map((file) => file.path));
+    for (const file of unowned) if (!kept.has(file.path)) files.delete(file.path);
   }
   return { files: rankDeliverables([...files.values()]).slice(0, DELIVERABLES_MAX), totalFiles: files.size };
 }
