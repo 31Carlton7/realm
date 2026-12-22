@@ -89,7 +89,8 @@ function RunningItem({ row, space, onScreen, usual, now }: { row: RunningRow; sp
   // The space and the agent are in the name whether or not the row shows them: the row drops the space
   // on screen because the column's head says it, and the usual agent because every row would say it.
   const said = [`${row.title}${space ? ` in ${space.name}` : ""}`, agent ? `on ${agent.label}` : "", agents,
-    `${row.working ? "working" : "waiting on its sub-agents"} for ${elapsed}`].filter(Boolean).join(", ");
+    // Minutes, not seconds: a name that changes every second is read out again every second.
+    `${row.working ? "working" : "waiting on its sub-agents"} for ${now - row.since < 60_000 ? "under a minute" : elapsed}`].filter(Boolean).join(", ");
   return (
     <div className="item" data-actions={row.working ? 1 : 0} data-session={row.session.id}>
       <button type="button" className="item-row" aria-label={said} data-tip="clipped"

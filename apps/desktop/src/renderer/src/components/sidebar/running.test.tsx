@@ -60,6 +60,13 @@ describe("Running", () => {
     expect(within(section()).queryByText("Probe")).toBeNull();
   });
 
+  it("leaves a lead waiting on you to Needs you, even while its sub-agent works", async () => {
+    // THE MUTANT: the lead is rolled up for Probe's work and listed here as well as in Needs you.
+    const { store } = await mount();
+    act(() => { store.getState().applySessionStatus("lead", "waiting_permission"); });
+    expect(titles()).toEqual(["Schema", "Build"]);
+  });
+
   it("names the space only off the space on screen", async () => {
     // THE MUTANT: Build, in Versed on screen, spends its width saying "Versed".
     await mount();

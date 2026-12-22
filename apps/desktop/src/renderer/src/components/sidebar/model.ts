@@ -370,6 +370,9 @@ export function runningRows(s: SidebarState, turnSince: Readonly<Record<string, 
     const since = turnSince[id] ?? s.sessionUpdatedAt[id] ?? session.updatedAt;
     const lead = isChild(session) ? rootLeadOf(s, session) : null;
     const asAgent = lead !== null && titles.has(lead);
+    // A lead stopped on a question, or failed, is Needs you's row; its sub-agent's work is not a reason
+    // to list it here a second time.
+    if (asAgent && (s.sessionStatus[lead] === "waiting_permission" || s.sessionStatus[lead] === "error")) continue;
     const rowId = asAgent ? lead : id;
     const rowSession = asAgent ? sessionOf(s, lead) : session;
     if (!rowSession || !titles.has(rowId) || rowId === s.quickChatId) continue;
