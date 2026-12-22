@@ -9,9 +9,11 @@
 .popover.leave { pointer-events: none; }
 /* The skill picker's search and its footer run edge to edge (skills.css); its list carries the gap. */
 .popover.skill-picker { padding: 0; }
-/* A row is 32 tall on the menu row's rung, concentric with the popover round it. */
+/* A row is 32 tall on the menu row's rung, concentric with the popover round it. It takes the rung's
+   fit, not `--sq-md`: 22.4px twice does not fit 32, so the box clamped it to 16 on the squircle, a
+   corner on the button rung that pinched the gap at the popover's corner to 4.4 of its 6px. */
 .list-row { display: flex; align-items: center; gap: 10px; height: var(--h-md); padding: 0 10px; box-sizing: border-box; width: 100%; border: 0; background: none;
-  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-align: left; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-align: left; border-radius: var(--r-md); corner-shape: var(--corner-md); }
 .list-row[data-lines="many"] { height: auto; min-height: var(--h-md); }
 .list-row[data-active] { background: var(--fill-2); }
 .list-row .hi { color: var(--ink-2); }

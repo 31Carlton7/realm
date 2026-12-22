@@ -5362,8 +5362,10 @@ describe("the machine pane's screen", () => {
     expect(screen).toContain(`padding: ${SCREEN_PAD}px`);
     expect(tokensCss).toContain(`--sidebar-inset: ${SCREEN_INSET}px;`);
     expect(screen).toContain("margin: var(--sidebar-inset)");
-    // Concentric, which is design.md's rule for a radius inside a radius and not a preference.
-    expect(PICTURE_RADIUS).toBe(SCREEN_RADIUS - SCREEN_PAD);
+    // Concentric, which is design.md's rule for a radius inside a radius and not a preference. The
+    // screen declares the squircle's radius (1.6 times its rung) and the picture's path takes a rung,
+    // so on the rungs: the frame's 16 less the padding.
+    expect(PICTURE_RADIUS).toBe(16 - SCREEN_PAD);
   });
 
   it("clips the picture with a path, never a border-radius", () => {
@@ -6171,11 +6173,19 @@ describe("segmented controls", () => {
 
   it("keeps the pickers' rows on the control curve", () => {
     expect(bodiesFor(".skill-picker-row").join(" ")).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md);");
-    // Every other picker's row is the mockup's list row (ListRow): the squircle rung inside the
+    // Every other picker's row is the mockup's list row (ListRow): the menu row's rung inside the
     // popover's, concentric with it across the popover's one gap of padding.
-    expect(bodiesFor(".list-row").join(" ")).toContain("border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));");
+    for (const row of [".list-row", ".mp-account-row"]) {
+      expect(bodiesFor(row).join(" "), row).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md);");
+      expect(bodiesFor(row).join(" "), row).toContain("height: var(--h-md)");
+    }
     expect(bodiesFor(".popover").join(" ")).toContain("padding: var(--sp-1-5)");
     expect(bodiesFor(".popover").join(" ")).toContain("border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));");
+    // On the rungs, the popover's corner less its padding is the row's, and the row's corner fits its
+    // height; `--sq-md` did not, and clamped to the button rung.
+    const px = (name: string) => Number(new RegExp(`--${name}: (\\d+)px;`).exec(tokensCss)?.[1]);
+    expect(px("r-lg") - px("sp-1-5")).toBe(px("r-md"));
+    expect(2 * px("r-md")).toBeLessThanOrEqual(px("h-md"));
     for (const sel of [".mention-row", ".menu [role=\"menuitem\"]"]) expect(bodiesFor(sel).join(" "), sel).not.toMatch(/border-radius|padding/);
   });
 
