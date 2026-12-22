@@ -545,3 +545,42 @@ describe("the files one session makes in a folder another shares", () => {
     expect(await listed({ first: "maker", git: true, makerNames: true })).toEqual({ maker: ["chart.png", "report.md"], looker: [] });
   });
 });
+
+/** A turn running alone: nothing alongside it, so everything it made is its own (`keepOwnMedia`). */
+describe("the files a turn makes when no other turn runs", () => {
+  async function aloneListed(run: { git: boolean; names: boolean }): Promise<string[]> {
+    const { c, sp } = await boot();
+    const repo = realpathSync(sp.folderPath);
+    if (run.git) {
+      const { execFileSync } = await import("node:child_process");
+      const git = (...args: string[]) => execFileSync("git", ["-C", repo, "-c", "user.email=t@example.com", "-c", "user.name=t", ...args]);
+      git("init", "-q");
+      writeFileSync(join(repo, "README.md"), "x");
+      git("add", ".");
+      git("commit", "-qm", "init");
+    }
+    const session = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result.session;
+    const file = join(repo, "chart.png");
+    const text = run.names ? [{ kind: "text", text: `Made it:\n\`\`\`realm-file\n${file}\n\`\`\`` }] : [];
+    script.push({ on: `alone-${run.git}-${run.names}`, emit: [
+      { kind: "tool", needsPermission: true, result: "ok", name: "Bash", input: { command: "node chart.mjs" } }, ...text,
+    ] });
+    const request = await openTurn(c, session.id, `alone-${run.git}-${run.names}`);
+    writeFileSync(file, "made");
+    await c.call("sessions.respondPermission", { id: session.id, requestId: request.event.payload.requestId, decision: "allow" });
+    await idle(c, session.id);
+    await new Promise((r) => setTimeout(r, 300));
+    const listed = (await eventsOf(c, session.id)).filter((e) => e.event.type === "turn_deliverables")
+      .flatMap((e) => e.event.payload.files.map((f: Any) => f.path.slice(repo.length + 1))).sort();
+    c.close();
+    return listed;
+  }
+
+  it("lists a file a shell command made in a git folder", { timeout: 20_000 }, async () => {
+    expect(await aloneListed({ git: true, names: false })).toEqual(["chart.png"]);
+  });
+
+  it("lists a file a shell command made outside git that the reply names", { timeout: 20_000 }, async () => {
+    expect(await aloneListed({ git: false, names: true })).toEqual(["chart.png"]);
+  });
+});
