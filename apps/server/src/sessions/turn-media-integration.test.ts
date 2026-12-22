@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { tempDir } from "@realm/test-utils";
@@ -32,18 +32,29 @@ async function client(port: number) {
   return { call, close: () => ws.close() };
 }
 
-/** The deck folder lives outside every space, as the Versed deck did for the Realm-space session that made it. */
-const scratch = tempDir("realm-tmint-");
+/** The deck folder lives outside every space, as the Versed deck did for the Realm-space session that made it.
+ *  Resolved, because the sweep reports `/var/…` as `/private/var/…`. */
+const scratch = realpathSync(tempDir("realm-tmint-"));
 const decks = join(scratch, "other-space/decks");
 const shared = join(scratch, "shared/decks");
+/** A folder two sessions in different spaces both reach: one writes screenshots into a folder of its own
+ *  under it, the other only names the parent (#1259). */
+const tmpRoot = join(scratch, "tmp");
+const shots = join(tmpRoot, "shots-a1b2");
+/** The same folder by its Data-volume name, which `realpath` does not fold into the short one. */
+const firmlinked = join("/System/Volumes/Data", scratch, "firm");
 
 /** "make" names the deck folder from a shell command and parks on its permission, which is the one way
  *  a fake turn can be held open while the test writes the picture the command would have; "talk" runs
  *  no tool at all; "write" indexes a picture through a Write call of its own. */
-const script = [
+const script: { on: string; emit: Any[] }[] = [
   { on: "make", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `cd ${decks} && node compose.mjs deck v1` }, needsPermission: true, result: "made" }] },
   { on: "talk", emit: [{ kind: "text" as const, text: "ok" }] },
   { on: "share", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `ls ${shared}` }, needsPermission: true, result: "made" }] },
+  { on: "loop", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `mkdir -p ${shots} && for i in 1 2 3; do screencapture -x ${shots}/$i.png; done` }, needsPermission: true, result: "ok" }] },
+  { on: "peek", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `ls ${tmpRoot}` }, needsPermission: true, result: "shots-a1b2" }] },
+  { on: "volume-save", emit: [{ kind: "tool" as const, name: "Write", input: { file_path: join(scratch, "firm/sub/claimed.png"), content: "x" }, needsPermission: true, result: "ok" }] },
+  { on: "volume-list", emit: [{ kind: "tool" as const, name: "Bash", input: { command: `ls ${firmlinked}` }, needsPermission: true, result: "sub" }] },
   { on: "write", emit: [{ kind: "tool" as const, name: "Write", input: { file_path: join(shared, "sub/claimed.png"), content: "x" }, needsPermission: true, result: "ok" }] },
 ];
 
@@ -67,6 +78,15 @@ async function heldTurn(c: Any, id: string, text: string, during: () => void): P
   during();
   await c.call("sessions.respondPermission", { id, requestId: request.event.payload.requestId, decision: "allow" });
   await idle(c, id);
+}
+const answered = new Set<string>();
+/** Start a turn and wait for it to park on its permission; returns the request to answer later. */
+async function openTurn(c: Any, id: string, text: string): Promise<Any> {
+  await c.call("sessions.send", { id, text });
+  let request: Any;
+  await waitFor(async () => (request = (await eventsOf(c, id)).find((e) => e.event.type === "permission_request" && !answered.has(e.event.payload.requestId))) != null);
+  answered.add(request.event.payload.requestId);
+  return request;
 }
 const filesOf = async (c: Any, sessionId: string) =>
   (await c.call("library.artifacts", { sessionId, perFile: true })).result.entries.map((e: Any) => e.name).sort();
@@ -125,6 +145,137 @@ describe("the media a turn left on disk", () => {
     await new Promise((r) => setTimeout(r, 100));
     expect((await eventsOf(c, writer.id)).filter((e) => e.event.type === "files_made")).toEqual([]);
     expect(await filesOf(c, writer.id)).toEqual(["claimed.png"]);
+    c.close();
+  });
+
+  it("leaves out pictures another space's session is still writing into a folder this turn only named (#1259)", async () => {
+    const { c, sp } = await boot();
+    const other = (await c.call("spaces.create", { profileId: sp.profileId, name: "Other" })).result;
+    const { session: writer } = (await c.call("sessions.create", { spaceId: other.id, agentKind: "fake" })).result;
+    const { session: looker } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    // The writer's turn opens first and is still running when the looker's settles: none of its
+    // screenshots is indexed anywhere yet, so the old "another session indexed it" check had nothing to match.
+    const writing = await openTurn(c, writer.id, "loop");
+    const peeking = await openTurn(c, looker.id, "peek");
+    mkdirSync(shots, { recursive: true });
+    for (const n of [1, 2, 3]) writeFileSync(join(shots, `${n}.png`), "png");
+    await c.call("sessions.respondPermission", { id: looker.id, requestId: peeking.event.payload.requestId, decision: "allow" });
+    await idle(c, looker.id);
+    await new Promise((r) => setTimeout(r, 300));
+    // THE mutant: no look at other sessions' turns in flight; the looker lists 1.png..3.png as its own.
+    expect((await eventsOf(c, looker.id)).filter((e) => e.event.type === "files_made")).toEqual([]);
+    expect((await eventsOf(c, looker.id)).find((e) => e.event.type === "turn_deliverables")?.event.payload.files ?? []).toEqual([]);
+    expect(await filesOf(c, looker.id)).toEqual([]);
+    await c.call("sessions.respondPermission", { id: writer.id, requestId: writing.event.payload.requestId, decision: "allow" });
+    await idle(c, writer.id);
+    // The writer named the screenshots' own folder, closer than the looker's parent: they are its.
+    await waitFor(async () => (await eventsOf(c, writer.id)).some((e) => e.event.type === "files_made"));
+    expect(await filesOf(c, writer.id)).toEqual(["1.png", "2.png", "3.png"]);
+    c.close();
+  });
+
+  /** A writer whose own command names each screenshot, and a session beside it that only looks at
+   *  their folder (`look`), both turns open while the files appear. Returns what each one listed. */
+  async function writerBesideLooker(name: string, look: (shots: string) => Any) {
+    const { c, sp } = await boot();
+    const other = (await c.call("spaces.create", { profileId: sp.profileId, name: "Other" })).result;
+    const { session: writer } = (await c.call("sessions.create", { spaceId: other.id, agentKind: "fake" })).result;
+    const { session: looker } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    const dir = join(scratch, name, "shots");
+    script.push({ on: `shoot-${name}`, emit: [{ kind: "tool", name: "Bash", input: { command: `mkdir -p ${dir} && screencapture -x ${dir}/1.png && screencapture -x ${dir}/2.png` }, needsPermission: true, result: "ok" }] });
+    script.push({ on: `glance-${name}`, emit: [{ kind: "tool", needsPermission: true, ...look(dir) }] });
+    const writing = await openTurn(c, writer.id, `shoot-${name}`);
+    const looking = await openTurn(c, looker.id, `glance-${name}`);
+    mkdirSync(dir, { recursive: true });
+    for (const n of [1, 2]) writeFileSync(join(dir, `${n}.png`), "png");
+    await c.call("sessions.respondPermission", { id: looker.id, requestId: looking.event.payload.requestId, decision: "allow" });
+    await idle(c, looker.id);
+    await c.call("sessions.respondPermission", { id: writer.id, requestId: writing.event.payload.requestId, decision: "allow" });
+    await idle(c, writer.id);
+    await new Promise((r) => setTimeout(r, 300));
+    const madeBy = async (id: string) => (await eventsOf(c, id)).filter((e) => e.event.type === "files_made").flatMap((e) => e.event.payload.files.map((f: Any) => f.path));
+    const made = { writer: await madeBy(writer.id), looker: await madeBy(looker.id), dir };
+    c.close();
+    return made;
+  }
+
+  // THE mutant for all three: a tie with another turn's folder drops the file even from the turn whose
+  // own command named it, so the session taking the screenshots shows none.
+  it("keeps a writer's screenshots when another session lists their folder mid-turn", async () => {
+    const made = await writerBesideLooker("ls", (dir) => ({ name: "Bash", input: { command: `ls ${dir}` }, result: "1.png\n2.png" }));
+    expect(made.writer.sort()).toEqual([join(made.dir, "1.png"), join(made.dir, "2.png")]);
+    expect(made.looker).toEqual([]);
+  });
+
+  it("keeps a writer's screenshots when another session's find prints them", async () => {
+    const made = await writerBesideLooker("find", (dir) => ({
+      name: "Bash", input: { command: `find ${join(dir, "..")} -name '*.png'` }, result: `${join(dir, "1.png")}\n${join(dir, "2.png")}`,
+    }));
+    expect(made.writer.sort()).toEqual([join(made.dir, "1.png"), join(made.dir, "2.png")]);
+    expect(made.looker).toEqual([]);
+  });
+
+  it("keeps a sub-agent's screenshots when its coordinator named their folder in agent_start", async () => {
+    const made = await writerBesideLooker("coord", (dir) => ({
+      name: "mcp__realm__agent_start", input: { goal: `Take two screenshots into ${dir}/ and report back.` }, result: "started",
+    }));
+    expect(made.writer.sort()).toEqual([join(made.dir, "1.png"), join(made.dir, "2.png")]);
+    expect(made.looker).toEqual([]);
+  });
+
+  it.runIf(process.platform === "darwin")("matches another session's indexed picture when this turn named its folder by the Data volume's path (#1259)", async () => {
+    const { c, sp } = await boot();
+    const { session: writer } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    const { session: looker } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    const peeking = await openTurn(c, looker.id, "volume-list");
+    await heldTurn(c, writer.id, "volume-save", () => {
+      mkdirSync(join(scratch, "firm/sub"), { recursive: true });
+      writeFileSync(join(scratch, "firm/sub/claimed.png"), "png");
+    });
+    await c.call("sessions.respondPermission", { id: looker.id, requestId: peeking.event.payload.requestId, decision: "allow" });
+    await idle(c, looker.id);
+    await new Promise((r) => setTimeout(r, 300));
+    // `realpath` keeps /System/Volumes/Data/… as it is, so the writer's indexed path never matched.
+    expect((await eventsOf(c, looker.id)).filter((e) => e.event.type === "files_made")).toEqual([]);
+    c.close();
+  });
+
+  it("still lists a render in another space's folder while a session elsewhere is mid-turn", async () => {
+    const { c, sp } = await boot();
+    const other = (await c.call("spaces.create", { profileId: sp.profileId, name: "Other" })).result;
+    const { session: busy } = (await c.call("sessions.create", { spaceId: other.id, agentKind: "fake" })).result;
+    const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    const busyTurn = await openTurn(c, busy.id, "loop");
+    // THE mutant: dropping every named folder's files whenever any other turn is running.
+    await heldTurn(c, session.id, "make", () => {
+      mkdirSync(join(decks, "deck/v2"), { recursive: true });
+      writeFileSync(join(decks, "deck/v2/01.png"), "png");
+    });
+    await waitFor(async () => (await eventsOf(c, session.id)).some((e) => e.event.type === "files_made"));
+    const made = (await eventsOf(c, session.id)).find((e) => e.event.type === "files_made");
+    expect(made.event.payload.files.map((f: Any) => f.path)).toContain(join(decks, "deck/v2/01.png"));
+    await c.call("sessions.respondPermission", { id: busy.id, requestId: busyTurn.event.payload.requestId, decision: "allow" });
+    await idle(c, busy.id);
+    c.close();
+  });
+
+  it.runIf(process.platform === "darwin")("leaves a picture in the shared space folder to the session that wrote it by the Data volume's path", async () => {
+    const { c, sp } = await boot();
+    const { session: writer } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    const { session: looker } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    const folder = realpathSync(sp.folderPath);
+    script.push({ on: "space-save", emit: [{ kind: "tool", name: "Write", input: { file_path: join("/System/Volumes/Data", folder, "theirs.png"), content: "x" }, needsPermission: true, result: "ok" }] });
+    script.push({ on: "space-list", emit: [{ kind: "tool", name: "Bash", input: { command: `ls ${folder}` }, needsPermission: true, result: "" }] });
+    const peeking = await openTurn(c, looker.id, "space-list");
+    await heldTurn(c, writer.id, "space-save", () => writeFileSync(join(folder, "theirs.png"), "png"));
+    await c.call("sessions.respondPermission", { id: looker.id, requestId: peeking.event.payload.requestId, decision: "allow" });
+    await idle(c, looker.id);
+    await new Promise((r) => setTimeout(r, 300));
+    const madeBy = async (id: string) => (await eventsOf(c, id)).filter((e) => e.event.type === "files_made").flatMap((e) => e.event.payload.files.map((f: Any) => f.path));
+    // THE mutants: comparing the indexed path as it was written. The space folder is both sessions'
+    // own, so the writer would list its own Write a second time, and the looker would claim it.
+    expect(await madeBy(writer.id)).toEqual([]);
+    expect(await madeBy(looker.id)).toEqual([]);
     c.close();
   });
 });

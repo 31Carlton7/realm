@@ -1,6 +1,6 @@
 import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
-import { realpath, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { ENGINE_IDLE_MINUTES_DEFAULT, ENGINE_IDLE_MINUTES_KEY, AGENT_MEMORY_CHANNEL, AGENT_SESSION_RESUME, AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_PERMISSION_MODE_KEY, DIRECTORY_MIME, MAC_SKILL_ID, MAX_ATTACHMENT_BYTES, MID_TURN_MODE_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, defaultModelKey, readModelDefaults, PERMISSION_MODES, PERSISTED_EVENT_TYPES, TURN_CHANGES_MAX_FILES, TURN_MEDIA_MAX, artifactsFromEvent, SkillIdSchema, elementChipToken, elementContext, fastSupportKey, handoffContextKey, isImageMime, isSecretPath, macSkillContext, mentionRefContext, moveFailedSentence, mimeForPath, newId, readEffortSupport, readFastSupport, sessionRefContext, keepLiveChips, keepLiveRefs, resolveMidTurnMode, scanMentions, sessionEvent, steerInterrupts, stripMentionAts, type AgentKind, type Attachment, type ElementChip, type Environment, type MentionRef, type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove, type SessionRef, type TabRef, type QueuedPrompt, type QueueTurn, type Session, type SessionEvent, type SessionEventPayload, type StoredSessionEvent, type StreamedMessage, type AskAnswers, type AskCard } from "@realm/contracts";
 import { CODEX_SANDBOX_REFUSAL, RestartRequiredError, runsInFullAccess, type AdapterRegistry, type AgentAdapter, type AgentHandle, type PermissionDecision, type ProbeResult, type SkillMention, type UserMessage } from "@realm/adapters";
@@ -38,7 +38,9 @@ import { sandboxWrapFor, type SpawnWrap } from "../sandbox/spawn-wrap";
 import type { AlwaysScope, AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
 import { DeltaBatcher } from "./delta-batcher";
-import { MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, type MadeFile } from "./turn-media";
+import {
+  canonicalRealPath, filesNamedBy, keepOwnMedia, MTIME_SLACK_MS, otherTurnsReach, sweepTurnMedia, turnSearchRoots, type MadeFile, type OtherTurn,
+} from "./turn-media";
 import { turnDeliverables } from "./turn-deliverables";
 import type { SettledTurn } from "../goals/service";
 import type { GatheredTabs } from "./tab-context";
@@ -2650,27 +2652,26 @@ export class SessionService {
    *
    * What the turn already indexed itself (a Write, an attachment) is not repeated, and a file another
    * session has indexed since this turn began is that session's: two sessions working in one folder
-   * must not both claim the same render. A nicety like `recordTurnChanges`, and fails the same way.
+   * must not both claim the same render. Nor is one, found only through a folder the turn named, that
+   * another session's turn running alongside could have written (`keepOwnMedia`): that turn may not
+   * have settled, so nothing of it is indexed yet. A nicety like `recordTurnChanges`, and fails the same way.
    */
   private async recordTurnMedia(s: Session, events: SessionEvent[], own: ReadonlySet<string>, startedAt: number, settledAt: number): Promise<MadeFile[]> {
     const id = s.id;
     try {
-      const roots = await turnSearchRoots({
-        cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null,
-        events, home: this.d.userHome ?? homedir(),
-      });
+      const home = this.d.userHome ?? homedir();
+      const roots = await turnSearchRoots({ cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null, events, home });
       const found = await sweepTurnMedia(roots, { from: startedAt, to: settledAt, max: TURN_MEDIA_MAX });
       if (found.total === 0 || this.closing) return [];
       // What every other session has indexed since the turn began: a range on `artifacts_recent`, a
       // handful of rows, rather than one lookup per picture on a column with no index.
-      const elsewhere = new Set((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND session_id <> ?")
-        .all(startedAt - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => r.path));
-      const media = await Promise.all(found.files.map(async (file) => {
-        if (elsewhere.has(file.path)) return null;
-        if (elsewhere.size && elsewhere.has(await realpath(file.path).catch(() => file.path))) return null;
-        return file;
-      })).then((files) => files.filter((file) => file !== null));
-      const files = media.filter((f) => !own.has(f.path));
+      const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND session_id <> ?")
+        .all(startedAt - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => canonicalRealPath(r.path))));
+      const named = await filesNamedBy(events, { cwd: s.cwd, home });
+      const kept = await keepOwnMedia(found.files, roots, named, () => otherTurnsReach(this.turnsAlongside(id, startedAt), home));
+      const media = kept.filter((file) => !elsewhere.has(file.path));
+      const mine = new Set(await Promise.all([...own].map(canonicalRealPath)));
+      const files = media.filter((f) => !mine.has(f.path));
       if (files.length > 0) {
         const totalFiles = found.total - (found.files.length - files.length);
         this.publishServerEvent(id, sessionEvent("files_made", { settledAt, files, totalFiles }));
@@ -2680,6 +2681,24 @@ export class SessionService {
       console.error(`[sessions] could not look for the turn's media for ${id}: ${e instanceof Error ? e.message : String(e)}`);
       return [];
     }
+  }
+
+  /** Every other session's turn that ran while this one did, from `since` to now: in flight, or settled
+   *  since. Each carries its events from the start of the turn it was in at `since`, so a loop started
+   *  before this turn began is still in its reach. */
+  private turnsAlongside(id: string, since: number): OtherTurn[] {
+    const turns: OtherTurn[] = [];
+    const lastSettle = this.d.db.prepare(`SELECT MAX(seq) AS seq FROM session_events WHERE session_id = ? AND type = 'status' AND ts < ?
+      AND json_extract(payload_json, '$.status') NOT IN ('running', 'waiting_permission')`);
+    for (const o of this.d.sessions.listAll()) {
+      if (o.id === id) continue;
+      const live = o.status === "running" || o.status === "waiting_permission";
+      if (!live && o.updatedAt < since - MTIME_SLACK_MS) continue;
+      const before = lastSettle.get(o.id, since) as { seq: number | null };
+      const events = this.d.events.listAfter(o.id, before.seq ?? 0, 5000).map((e) => e.event);
+      turns.push({ cwd: o.cwd, spaceFolder: this.d.spaces.get(o.spaceId)?.folderPath ?? null, events });
+    }
+    return turns;
   }
 
   private async recordTurnDeliverables(s: Session, checkpointId: string | null, started: { ts: number; seq: number } | undefined, settledAt: number): Promise<void> {
@@ -2762,17 +2781,22 @@ export class SessionService {
       const s = this.d.sessions.get(turn.sessionId);
       if (!s) continue;
       try {
-        const roots = await turnSearchRoots({
-          cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null,
-          events: turn.events.map((e) => e.event), home: this.d.userHome ?? homedir(),
-        });
+        const home = this.d.userHome ?? homedir();
+        const events = turn.events.map((e) => e.event);
+        const roots = await turnSearchRoots({ cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null, events, home });
         const found = await sweepTurnMedia(roots, { from: turn.start.ts, to: turn.settledAt, max: TURN_MEDIA_MAX });
         if (found.total === 0) continue;
-        const own = new Set(turn.events.flatMap((e) =>
-          artifactsFromEvent({ sessionId: s.id, spaceId: s.spaceId, seq: e.seq, ts: e.event.ts, type: e.event.type, payload: e.event.payload }).map((a) => a.path)));
-        const elsewhere = new Set((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND ts <= ? AND session_id <> ?")
-          .all(turn.start.ts - MTIME_SLACK_MS, turn.settledAt + MTIME_SLACK_MS, s.id) as { path: string }[]).map((r) => r.path));
-        const files = found.files.filter((f) => !own.has(f.path) && !elsewhere.has(f.path) && !claimed.has(f.path));
+        const alongside = () => turns.flatMap((t) => {
+          const o = t.sessionId !== s.id && t.start.ts <= turn.settledAt && t.settledAt >= turn.start.ts ? this.d.sessions.get(t.sessionId) : null;
+          return o ? [{ cwd: o.cwd, spaceFolder: this.d.spaces.get(o.spaceId)?.folderPath ?? null, events: t.events.map((e) => e.event) }] : [];
+        });
+        const named = await filesNamedBy(events, { cwd: s.cwd, home });
+        const kept = await keepOwnMedia(found.files, roots, named, () => otherTurnsReach(alongside(), home));
+        const own = new Set(await Promise.all(turn.events.flatMap((e) =>
+          artifactsFromEvent({ sessionId: s.id, spaceId: s.spaceId, seq: e.seq, ts: e.event.ts, type: e.event.type, payload: e.event.payload }).map((a) => canonicalRealPath(a.path)))));
+        const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND ts <= ? AND session_id <> ?")
+          .all(turn.start.ts - MTIME_SLACK_MS, turn.settledAt + MTIME_SLACK_MS, s.id) as { path: string }[]).map((r) => canonicalRealPath(r.path))));
+        const files = kept.filter((f) => !own.has(f.path) && !elsewhere.has(f.path) && !claimed.has(f.path));
         if (files.length === 0) continue;
         for (const f of files) claimed.add(f.path);
         const ev = sessionEvent("files_made", { settledAt: turn.settledAt, files, totalFiles: found.total - (found.files.length - files.length) }, turn.settledAt);
