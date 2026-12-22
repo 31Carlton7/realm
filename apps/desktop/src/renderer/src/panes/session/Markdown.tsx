@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 import { brandMarks, iconSvg, type BrandName } from "@realm/ui";
-import { LINK_SERVICE_META, describeLink, sessionIdFromLink, type LinkService, type MediaFile } from "@realm/contracts";
+import { LINK_SERVICE_META, SESSION_LINK_PREFIX, describeLink, sessionIdFromLink, type LinkService, type MediaFile } from "@realm/contracts";
 import { marked } from "marked";
 import markedFootnote from "marked-footnote";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
@@ -44,6 +44,21 @@ marked.use({
   },
 });
 marked.use(mathExtension);
+/* marked's autolinker only knows `http` and `www`, so a teammate's bare `realm://session/<id>` was
+ * left as text and the path marker then drew its `/session/<id>` as a file. It becomes the same link
+ * `[Session](realm://session/<id>)` is; `markSessionLinks` below draws both. */
+marked.use({
+  extensions: [{
+    name: "sessionAddress",
+    level: "inline",
+    start: (src: string) => src.indexOf(SESSION_LINK_PREFIX),
+    tokenizer(src: string) {
+      const raw = /^realm:\/\/session\/[0-9A-Za-z]+/.exec(src)?.[0];
+      if (!raw || !sessionIdFromLink(raw)) return undefined;
+      return { type: "link", raw, href: raw, title: null, text: "Session", tokens: [{ type: "text", raw: "Session", text: "Session" }] };
+    },
+  }],
+});
 /* Local `![](…)` and `[](…)` become parked placeholders the component below fills with a real
  * player. AFTER the math extension so a formula is never mistaken for a path. */
 marked.use(mediaExtension);
