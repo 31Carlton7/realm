@@ -316,8 +316,8 @@ try {
   for (let k = 1; k <= 8; k++) await mouse("mouseMoved", { x: headAt.x - k * 20, y: headAt.y - k * 70 }, 1);
   const targets = await page.eval(`[...document.querySelectorAll('.running-tray-target')].map((t) => !!t.dataset.on)`);
   await mouse("mouseReleased", { x: headAt.x - 160, y: headAt.y - 560 });
-  await sleep(500);
-  const dropped = await tray();
+  // Waited for rather than slept on: on a loaded machine the drop's glide can outlast a fixed pause.
+  const dropped = await until(async () => { const t = await tray(); return t?.place === "tr" && !(await page.eval(`getComputedStyle(document.querySelector('.running-tray')).transform !== 'none'`)) ? t : null; }, 5_000, "the dropped tray").catch(async () => tray());
   row("held, the snap targets show with the one under the pointer filled; let go, it lands there", targets.length === 5 && targets.filter(Boolean).length === 1 && dropped.place === "tr", { targets, place: dropped.place });
 
   // Back to the foot from the keyboard, then into the sidebar.
@@ -327,8 +327,7 @@ try {
   const bl = await tray();
   row("the head's arrows move it between corners", bl.place === "bl", bl.place);
   await key("ArrowLeft");
-  await sleep(400);
-  const docked = await tray();
+  const docked = await until(async () => { const t = await tray(); return t?.place === "dock" ? t : null; }, 5_000, "the docked tray").catch(async () => tray());
   const sb = await page.eval(`(() => { const r = document.getElementById('app-sidebar').getBoundingClientRect(); return { x: Math.round(r.x), w: Math.round(r.width), bottom: Math.round(r.bottom) }; })()`);
   row("Left from bottom-left docks it at the sidebar's foot, at the sidebar's width", docked.place === "dock" && Math.abs(docked.box.x - (sb.x + 8)) <= 1 && Math.abs(docked.box.w - (sb.w - 16)) <= 1
     && docked.box.y + docked.box.h <= sb.bottom, { tray: docked.box, sidebar: sb });
