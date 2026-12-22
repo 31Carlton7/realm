@@ -21,13 +21,34 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v3-0-9",
+    title: "Realm v3.0.9",
+    date: "2026-12-22",
+    version: "v3.0.9",
+    area: "Release",
+    summary:
+      "The / and @ lists open in the right place on their first frame, and typing / shows your skills first. Three smaller fixes come with it.",
+    short: "The / and @ lists open in place, and / shows your skills first",
+    body: [
+      { kind: "p", text: "The / and @ lists open in the right place on their first frame, and typing / shows your skills first. Three smaller fixes come with it. Nothing else changed." },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "For one frame the / and @ lists were drawn in the wrong place as they opened or narrowed. They open in the right place on their first frame now.",
+        "Typing / opened on the ten commands and left your skills below the fold. It shows your skills first now, with the commands after them.",
+        "Allow always built its prefix from the first two words of the whole command, so a command that began with VAR= assignments or a cd step was offered a rule that never matched. It bases the prefix on the first real program now, skipping those steps.",
+        "When a list opened over the greeting, the greeting faded out under it and the two shared the screen for a moment. The greeting steps aside at once now.",
+        "On the approval card, the Allow always pills broke over two lines and the space tile was drawn its own way. The pills stay on one line, and the tile looks like the sidebar's.",
+      ] },
+    ],
+  },
+  {
     slug: "v3-0-8",
     title: "Realm v3.0.8",
     date: "2026-12-19",
     version: "v3.0.8",
     area: "Release",
     summary:
-      "A PDF added to the Library from outside your space folder opens in the PDF reader again. Two wallpaper fixes come with it.",
+      "A PDF added to the Library from outside your space folder opens in the PDF reader. Two wallpaper fixes come with it.",
     short: "PDFs from outside the space open as PDFs, plus two wallpaper fixes",
     body: [
       { kind: "p", text: "A PDF added to the Library from outside your space folder opens in the PDF reader again. Two wallpaper fixes come with it. Nothing else changed." },
