@@ -203,6 +203,21 @@ describe("a side pane's tab strip", () => {
     expect(within(tab() as HTMLElement).queryByRole("button", { name: /^Mute|^Unmute/ })).toBeNull();
   });
 
+  it("keeps the speaker and the close beside the label, after it, so they stand above the label's layer over the tab (#1241)", async () => {
+    // THE MUTANT: a control moved into the label, where the label's layer would take its click.
+    const { push } = broadcastingBridge();
+    await mount();
+    push({ audible: true, muted: false });
+    const tab = strip().getByRole("tab", { name: "Delta careers" }).closest(".pane-tab")!;
+    const label = tab.querySelector(".pane-tab-label")!;
+    for (const control of [tab.querySelector(".pane-tab-sound")!, tab.querySelector(".pane-tab-close")!]) {
+      expect(control.parentElement).toBe(tab);
+      expect(label.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    // The label is still the tab's one control the keyboard lands on as the tab.
+    expect(tab.querySelectorAll("[role=tab]")).toHaveLength(1);
+  });
+
   it("mutes and unmutes a page from its tab's menu", async () => {
     const { push, muted } = broadcastingBridge();
     await mount();
