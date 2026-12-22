@@ -147,7 +147,8 @@ try {
     const box = (q) => { const x = el.querySelector(q); if (!x) return null; const b = x.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round); };
     return { name: el.querySelector('.nm')?.textContent ?? null, cls: el.className, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height),
       tile: !!el.querySelector('.ft, .gf'), mark: el.querySelector('.file-mark')?.dataset.mark ?? null, bg: cs.backgroundColor,
-      n: el.querySelector('.n')?.textContent ?? null, nBox: box('.n'), nameBox: box('.nm'), chev: el.querySelector('.chev') ? getComputedStyle(el.querySelector('.chev')).visibility : null }; })`);
+      n: [...(el.querySelector('.n')?.childNodes ?? [])].filter((c) => c.nodeType === 3).map((c) => c.textContent).join('') || null,
+      nName: el.querySelector('.n .visually-hidden')?.textContent ?? null, nBox: box('.n'), nameBox: box('.nm'), chev: el.querySelector('.chev') ? getComputedStyle(el.querySelector('.chev')).visibility : null }; })`);
   const hdMd = () => ev(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--h-md'))`);
   const hover = (i) => ev(`(() => { ${FOLDER_ROWS}.forEach((el, j) => el.classList.toggle('hover', j === ${i})); return true; })()`);
 
@@ -189,6 +190,7 @@ try {
     row("rows: each line is the h-md rung tall", ls.every((l) => l.h === rung), { rung, heights: ls.map((l) => l.h) });
     row("rows: no fill at rest", ls.every((l) => l.bg === "rgba(0, 0, 0, 0)"), ls.map((l) => l.bg));
     row("rows: the count is the folder's file count", JSON.stringify(ls.map((l) => [l.name, Number(l.n)]).sort()) === JSON.stringify([...FOLDERS].sort()), ls.map((l) => [l.name, l.n]));
+    row("rows: the count's accessible name says what it counts", JSON.stringify(ls.map((l) => [l.name, l.nName?.trim()]).sort()) === JSON.stringify(FOLDERS.map(([name, n]) => [name, n === 1 ? "item" : "items"]).sort()), ls.map((l) => [l.name, l.n, l.nName]));
     const rest = ls[1];
     await hover(1);
     await sleep(400);
@@ -242,7 +244,7 @@ try {
     else console.log(`HEADS before Notes ${width}`, JSON.stringify(noFolders));
     await up();
   }
-  await ev(`(() => { ${HOME}.style.maxWidth = ""; return true; })()`);
+  await ev(`(() => { const h = ${HOME}; if (h) h.style.maxWidth = ""; return true; })()`);
 
   // 2. Cards: the same lines, two to a row.
   await view("grid");
