@@ -1354,8 +1354,10 @@
   .stack-agent-step { grid-row: 2; grid-column: 2 / span 2; }
   .prompter-stack-head :is(.prompter-stack-meta, .prompter-stack-time) { visibility: hidden; }
   .prompter-stack-line .prompter-stack-roll > :not(.prompter-stack-you) { display: none; }
-  /* The time goes before "needs you" would: the head drops it at this width too. */
+  /* The time and the two marks go before "needs you" would: the head drops its time at this width
+     too, and the words already name both kinds. */
   .prompter-stack-line .prompter-stack-time { display: none; }
+  .prompter-stack-line .prompter-stack-part > :is(svg, .spinner) { display: none; }
 }
 
 /* Reduce motion: nothing travels or grows, and what arrives or leaves still fades. */

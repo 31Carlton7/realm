@@ -5505,10 +5505,11 @@ describe("what stacks over the prompter, and its drop state", () => {
     expect(bodiesFor(".prompter-stack-body").join(" ")).toMatch(/overflow(-y)?: auto/);
   });
 
-  it("keeps \"needs you\" whole on a narrow folded line by dropping the time first", () => {
-    // THE MUTANT: the time kept at 440px, and the yellow part squeezed to an ellipsis beside it.
+  it("keeps \"needs you\" whole on a narrow folded line by dropping the time and the marks first", () => {
+    // THE MUTANTS: the time or the marks kept at 440px, and the yellow part squeezed to an ellipsis beside it.
     const narrow = css.slice(css.indexOf("@container (max-width: 440px)"));
     expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-time \{ display: none; \}/);
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-part > :is\(svg, \.spinner\) \{ display: none; \}/);
   });
 
   it("only fades under Reduce motion: the stack, its sheet and a row's mark", () => {
