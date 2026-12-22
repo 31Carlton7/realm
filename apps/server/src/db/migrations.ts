@@ -1555,7 +1555,7 @@ export const migrations: string[] = [
   // waiting | running | done | failed | skipped. Found by its text. Safe to meet twice.
   `
   CREATE TABLE IF NOT EXISTS computer_setup_steps (
-    host_id TEXT NOT NULL,
+    host_id TEXT NOT NULL REFERENCES cloud_hosts(id) ON DELETE CASCADE,
     step TEXT NOT NULL,
     state TEXT NOT NULL,
     started_at INTEGER,
@@ -1588,7 +1588,6 @@ export const migrations: string[] = [
     result_json TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     PRIMARY KEY (client, delivery_id));
-  CREATE INDEX IF NOT EXISTS host_deliveries_client ON host_deliveries(client);
   `,
 ];
 

@@ -105,7 +105,18 @@ describe("cloud computers migration", () => {
       expect(db.prepare("SELECT id FROM host_outbox").all()).toEqual([{ id: "m2" }]);
 
       const indexes = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'host_%'").all() as { name: string }[]).map((r) => r.name);
-      expect(indexes.sort()).toEqual(["host_deliveries_client", "host_outbox_session"]);
+      expect(indexes).toEqual(["host_outbox_session"]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("removes a computer's setup steps with it", () => {
+    const { db } = upgraded();
+    try {
+      db.exec("INSERT INTO computer_setup_steps (host_id, step, state) VALUES ('g', 'connect', 'done'), ('g', 'install', 'done'), ('a', 'connect', 'failed')");
+      db.exec("DELETE FROM cloud_hosts WHERE id = 'g'");
+      expect(db.prepare("SELECT host_id FROM computer_setup_steps").all()).toEqual([{ host_id: "a" }]);
     } finally {
       db.close();
     }
