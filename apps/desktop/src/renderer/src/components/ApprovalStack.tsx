@@ -371,8 +371,8 @@ function useLetGo(card: RefObject<HTMLDivElement | null>, leaving: boolean) {
  * every command with its prefix, or any command. Elsewhere it answers at once, as the transcript's
  * card does.
  *
- * Arrives as `move` says, and grows and shrinks to its content. Leaving,
- * it holds the button it was answered with, takes no pointer, key or focus, and is read by nothing.
+ * Arrives as `move` says, and grows and shrinks to its content. Leaving, it holds the button it was
+ * answered with, takes no pointer, key or focus, and is read by nothing.
  */
 function FrontCard({ approval, space, now, count, move, leaving = false, chosen, onDecide, onOpen, onSettings }: {
   approval: Approval; space: SpaceLook; now: number; count: number; move: Move; leaving?: boolean; chosen?: PermissionDecision;
