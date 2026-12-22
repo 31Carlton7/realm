@@ -156,6 +156,8 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
   };
   const raw = useRef<HTMLPreElement>(null);
   useDissolve(raw);
+  const cmd = useRef<HTMLDivElement>(null);
+  useDissolve(cmd);
   const [selected, setSelected] = useState(0);
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
   useEffect(() => { if (autoFocus) rows.current[0]?.focus(); }, [autoFocus]);
@@ -214,7 +216,7 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
         <span>{title}</span>
       </div>
       {preview
-        ? <div className="permission-preview"><ToolInputBody view={preview} /></div>
+        ? <div className="permission-preview"><ToolInputBody view={preview} commandRef={cmd} /></div>
         : <div className="permission-tool"><Icon name={toolIcon(permission.toolName)} size={16} />{permission.toolName !== title && <span className="tool-name">{permission.toolName}</span>}{summary && <code>{summary}</code>}</div>}
       <details className="permission-details"><summary>{preview ? "Raw input" : "Input"}</summary><pre ref={raw}>{prettyJson(permission.input)}</pre></details>
       <div className="permission-options">
