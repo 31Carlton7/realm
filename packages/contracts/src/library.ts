@@ -129,6 +129,9 @@ export const LibraryBrowseSchema = z.object({
   limit: z.number().int().positive().max(LIBRARY_QUERY_MAX).default(LIBRARY_PAGE_SIZE),
   before: libraryCursor.nullable().default(null),
   seenSince: z.number().int().nonnegative().nullish(),
+  /** Only these files, for a caller that already lists them and wants their facts: the counts and the
+   *  total then describe these files alone. */
+  paths: z.array(z.string()).max(LIBRARY_QUERY_MAX).optional(),
 });
 export type LibraryBrowse = z.input<typeof LibraryBrowseSchema>;
 

@@ -17,7 +17,7 @@ import { ShellGlyph } from "./ShellGlyph";
  */
 export function SpaceIcon({ icon, size = 16, className, shell = false, solid = false }: {
   icon: string; size?: number; className?: string; shell?: boolean;
-  /** The glyph is a space's tile: its Solid Rounded drawing, the folder a missing picture stands in
+  /** The glyph is a space's tile: its Solid Standard drawing, the folder a missing picture stands in
    *  with included. An emoji or a picture draws the same either way. */
   solid?: boolean;
 }) {

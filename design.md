@@ -1388,9 +1388,11 @@ while it is unloaded loads at once, so the agent finds its panes there.
 
 ## Icons
 
-Use Hugeicons Stroke Rounded for outline glyphs and Solid Rounded for filled glyphs. Where an
-approved mockup uses a different Hugeicons drawing, keep the mockup's artwork pinned so switching
-between Free and Pro installs cannot change it.
+Use Hugeicons Stroke Standard for outline glyphs and Solid Standard for filled glyphs (the owner,
+12-21, after a trial beside the rounded set: "I like the look"). A glyph an approved mockup draws
+is drawn by its name from the set, never pasted in as the mockup's artwork, so the whole app changes
+set together and no glyph is left behind in the old one. A build without the Pro packs draws the
+free set, which is Stroke Rounded: Hugeicons publishes no free Standard.
 
 - Play and pause are always filled, never outlined.
 - A space's icon is a filled tile in the space's colour holding a white solid glyph, so a space is

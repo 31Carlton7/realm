@@ -100,7 +100,7 @@ export function OnboardingChrome({ space, ready, back, animate }: {
       </div>
     </div>
     <nav className="ob-rail" aria-hidden="true">
-      {["Home09", "Book02", "Plug01", "Clock01", "GitCompare"].map((name, i) =>
+      {(["Home09", "Book02", "Plug01", "Clock01", "GitCompare"] as const).map((name, i) =>
         <span className={i === 0 ? "rail-slot sec" : "rail-slot"} key={name}><Glyph name={name} size={20} /></span>)}
       <span className="divider" />
       {space && <span className="rail-slot on onboarding-rail-space" data-animate={animate || undefined}><SpaceTile space={space} size={28} glyph={16} /></span>}

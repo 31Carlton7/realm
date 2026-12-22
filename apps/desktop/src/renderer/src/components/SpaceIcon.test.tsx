@@ -19,7 +19,7 @@ const draw = (el: ReactElement) => render(<StoreContext.Provider value={store}>{
 const drawn = (el: ReactElement) => [...draw(el).querySelectorAll("path, circle")]
   .map((p) => [p.getAttribute("d"), p.getAttribute("fill"), p.getAttribute("stroke")]);
 /** Without the Pro token the solid map holds the outline glyphs, so "solid differs" is only checkable with it. */
-const solidInstalled = existsSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../../packages/ui/node_modules/@hugeicons-pro/core-solid-rounded/package.json"));
+const solidInstalled = existsSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../../packages/ui/node_modules/@hugeicons-pro/core-solid-standard/package.json"));
 
 describe("SpaceIcon", () => {
   it("draws a tile's glyph from the solid map", () => {

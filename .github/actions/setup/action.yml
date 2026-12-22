@@ -97,7 +97,7 @@ runs:
       if: ${{ !github.event.pull_request.head.repo.fork }}
       shell: bash
       run: |
-        for pack in core-stroke-rounded core-solid-rounded core-solid-rounded-v4; do
+        for pack in core-stroke-standard core-stroke-standard-v4 core-solid-standard core-solid-standard-v4; do
           test -e "packages/ui/node_modules/@hugeicons-pro/$pack/package.json" || { echo "::error::@hugeicons-pro/$pack did not install; check the HUGEICONS_TOKEN repo secret"; exit 1; }
         done
 
