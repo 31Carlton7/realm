@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sessionEvent, type SessionEvent } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { filesNamedBy, keepOwnMedia, otherTurnsReach, sweepTurnMedia, tieOwner, turnSearchRoots, writeSpans } from "./turn-media";
+import { filesNamedBy, keepOwnMedia, otherTurnsReach, sweepTurnMedia, turnSearchRoots, writeSpans } from "./turn-media";
 
 /**
  * Who gets a file that two turns running at once both reach through the same folder (#1274).
@@ -219,17 +219,5 @@ describe("writeSpans", () => {
     expect(no.filter(checkouts)).toEqual([]);
     // Only a command is read: a Write whose content mentions git is not a checkout.
     expect(writeSpans(events([{ name: "Write", input: { file_path: "/x/a.md", content: "run git pull" }, from: 1, to: 2 }]))[0]!.checkout).toBe(false);
-  });
-});
-
-describe("tieOwner", () => {
-  const at = (from: number, to: number) => ({ from, to, checkout: false });
-  it("gives the file to the one turn whose write covered its mtime, and leaves every other case a tie", () => {
-    expect(tieOwner(5, [at(1, 9)], [[at(1, 4)]])).toBe("mine");
-    expect(tieOwner(5, [], [[], [at(5, 5)]])).toBe("theirs");
-    expect(tieOwner(5, [at(1, 9)], [[at(4, 6)]])).toBe("tie");
-    expect(tieOwner(5, [], [[at(1, 9)], [at(1, 9)]])).toBe("tie");
-    expect(tieOwner(5, [], [[]])).toBe("tie");
-    expect(tieOwner(null, [at(1, 9)], [[]])).toBe("tie");
   });
 });

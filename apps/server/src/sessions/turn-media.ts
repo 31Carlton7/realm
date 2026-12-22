@@ -234,29 +234,17 @@ export async function otherTurnsReach(turns: readonly OtherTurn[], home: string)
 const covers = (spans: readonly WriteSpan[], mtime: number) => spans.some((s) => s.from <= Math.floor(mtime) && Math.floor(mtime) <= s.to);
 
 /**
- * Whose a file is that this turn and the turns in `theirs` reach equally closely: the one turn among
- * them whose write was running at its `mtime`, with no slack, since sessions side by side nearly
- * always have something running within a second of each other. Two such turns, or none, is a tie,
- * and a tied file is on no turn's card.
- */
-export function tieOwner(mtime: number | null, mine: readonly WriteSpan[], theirs: readonly (readonly WriteSpan[])[]): "mine" | "theirs" | "tie" {
-  if (mtime === null) return "tie";
-  const wrote = [mine, ...theirs].filter((spans) => covers(spans, mtime));
-  if (wrote.length !== 1) return "tie";
-  return wrote[0] === mine ? "mine" : "theirs";
-}
-
-/**
  * Media the sweep found that this turn may call its own. A turn reaches a file through its own cwd or
  * space folder, a folder it named, or by naming the file itself, which is closest of all for a turn
  * whose write was running when the file was written and otherwise counts at the file's folder.
  *
- * Only the turns reaching a file whose write was running at its mtime are in the running for it, so
- * a turn that only looked (a Read, an `ls`, a `file x.png`) never takes a file a writer reaches,
- * however closely it named it. Among them the closest wins, and so does a folder another turn only
- * printed (an `ls` or `find` of it) when it is the closer. Two as close go to whichever `tieOwner`
- * says was writing it (this turn's finished calls against theirs), and a tie is on no card: a picture
- * on another session's card is worse than one on none. When no turn reaching it was writing, they
+ * Only the turns reaching a file whose write was running at its mtime (with no slack, since sessions
+ * side by side nearly always have something running within a second of each other; for this turn,
+ * only its finished calls) are in the running for it, so a turn that only looked (a Read, an `ls`, a
+ * `file x.png`) never takes a file a writer reaches, however closely it named it. Among them the
+ * closest wins, and so does a folder another turn only printed (an `ls` or `find` of it) when it is
+ * the closer. Two as close is a tie, and a tie is on no card: a picture on another session's card is
+ * worse than one on none. When no turn reaching it was writing, they
  * all rank by folder, but a turn whose own calls (`ownCalls`, unfinished ones too) were not running
  * then keeps a file outside its own folders only when no turn alongside was writing anything. And a
  * file written while a turn reaching it ran a git checkout (`git worktree add`, `git switch` and the
@@ -289,9 +277,8 @@ export async function keepOwnMedia(
     const unclaimedIsMine = wrote(ownCalls) || closest(f.path, ownAt) >= 0 || !theirs.turns.some((t) => wrote(t.writes));
     const candidates = writers.length > 0 ? writers : unclaimedIsMine ? [mine, ...reaching] : [];
     const others = candidates.filter((t) => t !== mine);
-    const theirsCloser = mine.at < closest(f.path, theirs.printed) || others.some((t) => t.at > mine.at);
-    const tied = others.filter((t) => t.at === mine.at).map((t) => t.writes);
-    if (checkedOut || !candidates.includes(mine) || theirsCloser || (tied.length > 0 && tieOwner(mtime, ownWrites, tied) !== "mine")) lost.add(f.path);
+    const asClose = mine.at < closest(f.path, theirs.printed) || others.some((t) => t.at >= mine.at);
+    if (checkedOut || !candidates.includes(mine) || asClose) lost.add(f.path);
   }
   return files.filter((f) => !lost.has(f.path));
 }
