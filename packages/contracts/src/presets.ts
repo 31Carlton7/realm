@@ -87,7 +87,7 @@ export type AgentModel = {
  *  - **acp:gemini** is empty for the same reason: the probe reads its catalog off `session/new`.
  */
 export const AGENT_MODELS = {
-  claude: [{ id: "claude-fable-5-2", label: "Claude Fable 5.2" }, { id: "claude-fable-5-1", label: "Claude Fable 5.1" }, { id: "claude-fable-5", label: "Claude Fable 5" }, { id: "claude-opus-5-5", label: "Claude Opus 5.5" }, { id: "claude-opus-5", label: "Claude Opus 5" }, { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" }, { id: "claude-sonnet-5", label: "Claude Sonnet 5" }, { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" }, { id: "claude-haiku-4-5", label: "Claude Haiku 4.5" }],
+  claude: [{ id: "claude-fable-5-2", label: "Claude Fable 5.2" }, { id: "claude-fable-5-1", label: "Claude Fable 5.1" }, { id: "claude-fable-5", label: "Claude Fable 5" }, { id: "claude-opus-5-6", label: "Claude Opus 5.6" }, { id: "claude-opus-5-5", label: "Claude Opus 5.5" }, { id: "claude-opus-5", label: "Claude Opus 5" }, { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" }, { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" }, { id: "claude-sonnet-5", label: "Claude Sonnet 5" }, { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" }, { id: "claude-haiku-4-5", label: "Claude Haiku 4.5" }],
   codex: [], "acp:gemini": [], "acp:cursor": [],
   // Plan 18's ACP agents: empty for the same reason as Cursor's — where a catalog exists it is
   // enumerated live by the probe (through `configOptions` now, see acpSessionConfig), so a hardcoded

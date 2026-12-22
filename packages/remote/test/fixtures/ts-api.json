@@ -2475,6 +2475,33 @@
             "defaultEffort": "high"
           },
           {
+            "id": "claude-opus-5-6",
+            "label": "Opus 5.6",
+            "efforts": [
+              {
+                "id": "low",
+                "label": "Low"
+              },
+              {
+                "id": "medium",
+                "label": "Medium"
+              },
+              {
+                "id": "high",
+                "label": "High"
+              },
+              {
+                "id": "xhigh",
+                "label": "XHigh"
+              },
+              {
+                "id": "max",
+                "label": "Max"
+              }
+            ],
+            "defaultEffort": "high"
+          },
+          {
             "id": "claude-opus-5-5",
             "label": "Opus 5.5",
             "efforts": [
@@ -2504,6 +2531,33 @@
           {
             "id": "claude-opus-5",
             "label": "Opus 5",
+            "efforts": [
+              {
+                "id": "low",
+                "label": "Low"
+              },
+              {
+                "id": "medium",
+                "label": "Medium"
+              },
+              {
+                "id": "high",
+                "label": "High"
+              },
+              {
+                "id": "xhigh",
+                "label": "XHigh"
+              },
+              {
+                "id": "max",
+                "label": "Max"
+              }
+            ],
+            "defaultEffort": "high"
+          },
+          {
+            "id": "claude-sonnet-5-6",
+            "label": "Sonnet 5.6",
             "efforts": [
               {
                 "id": "low",
@@ -2904,6 +2958,33 @@
             "defaultEffort": "high"
           },
           {
+            "id": "claude-opus-5-6",
+            "label": "Opus 5.6",
+            "efforts": [
+              {
+                "id": "low",
+                "label": "Low"
+              },
+              {
+                "id": "medium",
+                "label": "Medium"
+              },
+              {
+                "id": "high",
+                "label": "High"
+              },
+              {
+                "id": "xhigh",
+                "label": "XHigh"
+              },
+              {
+                "id": "max",
+                "label": "Max"
+              }
+            ],
+            "defaultEffort": "high"
+          },
+          {
             "id": "claude-opus-5-5",
             "label": "Opus 5.5",
             "efforts": [
@@ -2933,6 +3014,33 @@
           {
             "id": "claude-opus-5",
             "label": "Opus 5",
+            "efforts": [
+              {
+                "id": "low",
+                "label": "Low"
+              },
+              {
+                "id": "medium",
+                "label": "Medium"
+              },
+              {
+                "id": "high",
+                "label": "High"
+              },
+              {
+                "id": "xhigh",
+                "label": "XHigh"
+              },
+              {
+                "id": "max",
+                "label": "Max"
+              }
+            ],
+            "defaultEffort": "high"
+          },
+          {
+            "id": "claude-sonnet-5-6",
+            "label": "Sonnet 5.6",
             "efforts": [
               {
                 "id": "low",
@@ -3315,6 +3423,33 @@
               "defaultEffort": "high"
             },
             {
+              "id": "claude-opus-5-6",
+              "label": "Opus 5.6",
+              "efforts": [
+                {
+                  "id": "low",
+                  "label": "Low"
+                },
+                {
+                  "id": "medium",
+                  "label": "Medium"
+                },
+                {
+                  "id": "high",
+                  "label": "High"
+                },
+                {
+                  "id": "xhigh",
+                  "label": "XHigh"
+                },
+                {
+                  "id": "max",
+                  "label": "Max"
+                }
+              ],
+              "defaultEffort": "high"
+            },
+            {
               "id": "claude-opus-5-5",
               "label": "Opus 5.5",
               "efforts": [
@@ -3344,6 +3479,33 @@
             {
               "id": "claude-opus-5",
               "label": "Opus 5",
+              "efforts": [
+                {
+                  "id": "low",
+                  "label": "Low"
+                },
+                {
+                  "id": "medium",
+                  "label": "Medium"
+                },
+                {
+                  "id": "high",
+                  "label": "High"
+                },
+                {
+                  "id": "xhigh",
+                  "label": "XHigh"
+                },
+                {
+                  "id": "max",
+                  "label": "Max"
+                }
+              ],
+              "defaultEffort": "high"
+            },
+            {
+              "id": "claude-sonnet-5-6",
+              "label": "Sonnet 5.6",
               "efforts": [
                 {
                   "id": "low",
