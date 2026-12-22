@@ -113,5 +113,10 @@ describe("middleClip", () => {
     expect(cut.endsWith(".png")).toBe(true);
     expect(cut).toContain("…");
   });
+  it("is never longer than the name it was given, even for an extension longer than the cut", () => {
+    const cut = middleClip("a.abcdefghijklmnopqrstuvwxyz", 18);
+    expect(cut).toHaveLength(18);
+    expect(cut).toContain("…");
+  });
   it("keeps a long extension whole", () => expect(middleClip("a-very-long-name-of-a-file.typescript", 18).endsWith(".typescript")).toBe(true));
 });

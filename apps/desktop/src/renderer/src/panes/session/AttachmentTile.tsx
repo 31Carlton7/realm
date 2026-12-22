@@ -21,7 +21,10 @@ const extOf = (path: string): string => {
 export function middleClip(name: string, max: number): string {
   if (name.length <= max) return name;
   const dot = name.lastIndexOf(".");
-  const tail = Math.max(dot > 0 ? name.length - dot : 0, Math.floor((max - 1) / 2));
+  const half = Math.floor((max - 1) / 2);
+  // An extension that leaves no room for a letter before the cut is cut like the rest of the name.
+  const ext = dot > 0 && name.length - dot <= max - 2 ? name.length - dot : 0;
+  const tail = Math.max(ext, half);
   return `${name.slice(0, max - 1 - tail)}…${name.slice(-tail)}`;
 }
 
