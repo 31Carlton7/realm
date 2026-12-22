@@ -2950,6 +2950,14 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(fold.slice(0, fold.indexOf("} }") + 3).replace(/\s+/g, " ")).toContain("from { height: var(--fold-from); } to { height: 0; padding-top: 0; }");
   });
 
+  /* THE mutants: the folding square on the plain exit, or shrinking from its centre, where the row's
+     foot still cuts it. */
+  it("shrinks a last square with its row, into the row's top", () => {
+    expect(bodiesFor(".composer-attach-item[data-leaving][data-fold] > .attach-tile").join(" ")).toContain("animation-name: rl-attach-fold; transform-origin: top;");
+    const fold = css.slice(css.indexOf("@keyframes rl-attach-fold"));
+    expect(fold.slice(0, fold.indexOf("} }") + 3).replace(/\s+/g, " ")).toContain("to { opacity: 0; transform: scale(0); }");
+  });
+
   it("a square arrives and leaves on a plain fade under Reduce motion, the system's or the app's", () => {
     // The app's setting is the same media query (main emulates it), so one block covers both.
     const reduced = blocksAfter("@media (prefers-reduced-motion: reduce)").join(" ").replace(/\s+/g, " ");

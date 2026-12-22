@@ -261,6 +261,23 @@ describe("removing a square", () => {
     }
   });
 
+  it("shrinks a last square with its row as it folds, and no other leaving square", async () => {
+    // THE MUTANT: the leaving square in a folding row kept on the plain exit, cut flat by the row's foot.
+    holdExits();
+    travel(1);
+    const { store } = await mount([shot(1), shot(2)]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+    await waitFor(() => expect(store.getState().pendingAttachments.se1).toEqual([shot(2)]));
+    const first = document.querySelector(".attach-tile[data-path='/x/shot-1.png']")!.closest(".composer-attach-item")!;
+    expect(first.hasAttribute("data-leaving")).toBe(true);
+    expect(first.hasAttribute("data-fold")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Remove shot-2.png" }));
+    await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
+    const last = document.querySelector(".attach-tile[data-path='/x/shot-2.png']")!.closest(".composer-attach-item")!;
+    expect(last.hasAttribute("data-fold")).toBe(true);
+    await act(async () => { finish(); });
+  });
+
   it("under Reduce motion the last square only fades, and the row goes when it has", async () => {
     holdExits();
     travel(0);
@@ -269,6 +286,7 @@ describe("removing a square", () => {
     await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
     expect(document.querySelector(".composer-files .composer-attach-item[data-leaving]")).not.toBeNull();
     expect(document.querySelector(".composer-files")!.hasAttribute("data-folding")).toBe(false);
+    expect(document.querySelector(".composer-files [data-fold]")).toBeNull();
     await act(async () => { finish(); });
     await waitFor(() => expect(document.querySelector(".composer-files")).toBeNull());
   });

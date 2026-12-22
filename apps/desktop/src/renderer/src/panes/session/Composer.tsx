@@ -200,8 +200,9 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   const disclosure = useRef<HTMLLIElement>(null);
   const [expanded, setExpanded] = useState(false);
   const { visible, hidden } = useOneRow(row, disclosure, attachments, expanded);
-  /* Squares on their way out, each with the place it stood in: the file is gone from `attachments`. */
-  const [leaving, setLeaving] = useState<readonly { file: PickedAttachment; at: number }[]>([]);
+  /* Squares on their way out, each with the place it stood in and whether it takes the row with it:
+     the file is gone from `attachments`. */
+  const [leaving, setLeaving] = useState<readonly { file: PickedAttachment; at: number; fold: boolean }[]>([]);
   const places = useRef(new Map<string, DOMRect>());
   /* A file arrives the first time a row draws it; coming back to a session with files waiting draws
      them where they are. */
@@ -235,17 +236,19 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   /* A square leaves the way it came, faster, and the row closes over it once it has gone. The file
      leaves the draft at once, so a Send during the exit cannot carry it: only its square stays
      behind, in its old place, until the exit has played. The last square takes the row with it: the
-     row folds away on the square's exit rung, so the words below rise with it rather than jump.
-     Under Reduce motion `--travel` is 0 and the square only fades. */
+     row folds away on the square's exit rung, so the words below rise with it rather than jump, and
+     the square shrinks into the row's top as it folds rather than being cut flat by its foot. Under
+     Reduce motion `--travel` is 0 and the square only fades. */
   const remove = (path: string) => {
     const list = row.current;
     const tile = list?.querySelector<HTMLElement>(`.attach-tile[data-path="${CSS.escape(path)}"]`);
     const at = attachments.findIndex((a) => a.path === path);
     onRemove(path);
     if (!list || !tile || at === -1 || typeof tile.getAnimations !== "function") return;
-    setLeaving((was) => [...was, { file: attachments[at]!, at }]);
+    const fold = attachments.length === 1 && parseFloat(getComputedStyle(list).getPropertyValue("--travel")) > 0;
+    setLeaving((was) => [...was, { file: attachments[at]!, at, fold }]);
     const gone = () => setLeaving((was) => was.filter((l) => l.file.path !== path));
-    if (attachments.length === 1 && parseFloat(getComputedStyle(list).getPropertyValue("--travel")) > 0) {
+    if (fold) {
       list.style.setProperty("--fold-from", `${list.getBoundingClientRect().height}px`);
       list.setAttribute("data-folding", "");
     }
@@ -256,9 +259,9 @@ function AttachmentRow({ kind, attachments, onRemove }: {
     });
   };
 
-  const drawn: { file: PickedAttachment; index: number; gone: boolean }[] = attachments.map((file, index) => ({ file, index, gone: false }));
+  const drawn: { file: PickedAttachment; index: number; gone: boolean; fold: boolean }[] = attachments.map((file, index) => ({ file, index, gone: false, fold: false }));
   for (const l of leaving) {
-    if (!attachments.some((a) => a.path === l.file.path)) drawn.splice(Math.min(l.at, drawn.length), 0, { file: l.file, index: l.at, gone: true });
+    if (!attachments.some((a) => a.path === l.file.path)) drawn.splice(Math.min(l.at, drawn.length), 0, { file: l.file, index: l.at, gone: true, fold: l.fold });
   }
   /* A file attached while the row folds away stops the fold, and the row opens again from the height
      it had reached, on the arriving square's rung, while the leaving square finishes its exit. A row
@@ -279,8 +282,8 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   return (
     <>
       <ul ref={row} className="composer-attachments composer-files" data-expanded={expanded || undefined} aria-label="Attachments">
-        {drawn.map(({ file: a, index, gone }) => (
-          <li key={a.path} className="composer-attach-item" data-overflow={(!gone && index >= visible) || undefined} data-enter={arriving.has(a.path) || undefined} data-leaving={gone || undefined} inert={gone}>
+        {drawn.map(({ file: a, index, gone, fold }) => (
+          <li key={a.path} className="composer-attach-item" data-overflow={(!gone && index >= visible) || undefined} data-enter={arriving.has(a.path) || undefined} data-leaving={gone || undefined} data-fold={(gone && fold) || undefined} inert={gone}>
             <AttachmentTile path={a.path} mime={a.mime} name={a.name} disposition={attachmentDisposition(kind, a.mime)}
               detail={`${isDirectoryMime(a.mime) ? "Folder" : formatAttachmentSize(a.size)} · ${attachmentNote(kind, a.mime)}`}
               onRemove={() => remove(a.path)} siblings={attachments} preview={gone || index < visible} />
