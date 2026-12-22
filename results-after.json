@@ -1,0 +1,226 @@
+{
+  "head": "10fc76dc4df24e33f9d9bcd3bd5e2990a05fc975",
+  "tag": "after",
+  "rows": [
+    {
+      "name": "rows: every folder is a line with the folder mark and no tile",
+      "pass": true,
+      "observed": [
+        {
+          "name": "Design",
+          "tile": false,
+          "mark": "folder"
+        },
+        {
+          "name": "Exports",
+          "tile": false,
+          "mark": "folder"
+        },
+        {
+          "name": "Notes",
+          "tile": false,
+          "mark": "folder"
+        },
+        {
+          "name": "Research",
+          "tile": false,
+          "mark": "folder"
+        }
+      ]
+    },
+    {
+      "name": "rows: each line is the h-md rung tall",
+      "pass": true,
+      "observed": {
+        "rung": 32,
+        "heights": [
+          32,
+          32,
+          32,
+          32
+        ]
+      }
+    },
+    {
+      "name": "rows: no fill at rest",
+      "pass": true,
+      "observed": [
+        "rgba(0, 0, 0, 0)",
+        "rgba(0, 0, 0, 0)",
+        "rgba(0, 0, 0, 0)",
+        "rgba(0, 0, 0, 0)"
+      ]
+    },
+    {
+      "name": "rows: the count is the folder's file count",
+      "pass": true,
+      "observed": [
+        [
+          "Design",
+          "12"
+        ],
+        [
+          "Exports",
+          "31"
+        ],
+        [
+          "Notes",
+          "7"
+        ],
+        [
+          "Research",
+          "24"
+        ]
+      ]
+    },
+    {
+      "name": "hover shows the chevron, which is hidden at rest",
+      "pass": true,
+      "observed": {
+        "rest": "hidden",
+        "hover": "visible"
+      }
+    },
+    {
+      "name": "hover moves nothing: the name and count keep their boxes",
+      "pass": true,
+      "observed": {
+        "rest": [
+          [
+            1380,
+            247,
+            15,
+            16
+          ],
+          [
+            936,
+            245,
+            434,
+            20
+          ]
+        ],
+        "hover": [
+          [
+            1380,
+            247,
+            15,
+            16
+          ],
+          [
+            936,
+            245,
+            434,
+            20
+          ]
+        ]
+      }
+    },
+    {
+      "name": "hover lightens the line with a tint",
+      "pass": true,
+      "observed": "color(srgb 0.87859 0.87089 0.95733 / 0.08)"
+    },
+    {
+      "name": "cards: every folder is a line with the folder mark and no tile",
+      "pass": true,
+      "observed": [
+        {
+          "name": "Design",
+          "tile": false,
+          "mark": "folder"
+        },
+        {
+          "name": "Exports",
+          "tile": false,
+          "mark": "folder"
+        },
+        {
+          "name": "Notes",
+          "tile": false,
+          "mark": "folder"
+        },
+        {
+          "name": "Research",
+          "tile": false,
+          "mark": "folder"
+        }
+      ]
+    },
+    {
+      "name": "cards: each line is the h-md rung tall, never the 56-tall card",
+      "pass": true,
+      "observed": [
+        32,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "name": "cards: two to a row",
+      "pass": true,
+      "observed": {
+        "tops": [
+          207,
+          239
+        ],
+        "lefts": [
+          894,
+          1167
+        ]
+      }
+    },
+    {
+      "name": "cards at the side panel's 420px: still two to a row",
+      "pass": true,
+      "observed": [
+        [
+          894,
+          225,
+          198,
+          32
+        ],
+        [
+          1100,
+          225,
+          198,
+          32
+        ],
+        [
+          894,
+          257,
+          198,
+          32
+        ],
+        [
+          1100,
+          257,
+          198,
+          32
+        ]
+      ]
+    },
+    {
+      "name": "Library page: the folder row wears the folder mark with no tile",
+      "pass": true,
+      "observed": {
+        "kind": "folder",
+        "mark": "folder",
+        "glyph": false,
+        "bg": "rgba(0, 0, 0, 0)"
+      }
+    }
+  ],
+  "shots": [
+    "after-light-one-rows-wide.png",
+    "after-light-one-rows-420.png",
+    "after-dark-rosepine-rows-wide.png",
+    "after-dark-rosepine-rows-420.png",
+    "after-light-one-cards-wide.png",
+    "after-light-one-cards-420.png",
+    "after-dark-rosepine-cards-wide.png",
+    "after-dark-rosepine-cards-420.png",
+    "after-light-one-library-page-wide.png",
+    "after-dark-rosepine-library-page-wide.png"
+  ]
+}
