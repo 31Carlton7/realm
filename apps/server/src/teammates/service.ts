@@ -146,19 +146,19 @@ export class TeammatesService {
     if (!this.d.spaces.get(spaceId)) throw new NotFoundError("space", spaceId);
     const rows = this.d.store.list(spaceId, archived);
     if (rows.length === 0) return [];
-    const sessions = this.d.store.sessions(spaceId);
+    const sessions = this.tell(spaceId);
     return rows.map((r) => this.view(r, sessions));
   }
 
   get(id: string): Teammate {
     const row = this.row(id);
-    return this.view(row, this.d.store.sessions(row.spaceId));
+    return this.view(row, this.tell(row.spaceId));
   }
 
   /** Every session it started, and the ones handed on from them, newest first. */
   sessions(id: string): TeammateTaskSession[] {
     const row = this.row(id);
-    const all = this.d.store.sessions(row.spaceId);
+    const all = this.tell(row.spaceId);
     const list = this.tasks(row, all);
     const status = new Map(all.map((s) => [s.id, s.status]));
     const outcomes = this.d.store.outcomes(list.filter((s) => s.state === "idle").map((s) => ({ id: s.id, status: status.get(s.id)! })));
@@ -582,9 +582,21 @@ export class TeammatesService {
     this.changed(session.spaceId);
   }
 
-  /** A teammate session was read further: its row's unread mark is the read mark's. */
+  /** Teammate sessions some client was last told are unread (`tell`). */
+  private readonly toldUnread = new Set<string>();
+
+  /** A teammate session was read further: its row's unread mark is the read mark's. The chat on screen
+   *  is read on every event it takes, so this is announced only where a client was told it is unread;
+   *  announced each time, every event of a teammate's turn had every window read the whole team again. */
   seen(session: Session): void {
-    if (session.teammateId) this.changed(session.spaceId);
+    if (session.teammateId && this.toldUnread.delete(session.id)) this.changed(session.spaceId);
+  }
+
+  /** The space's teammate sessions as a client is about to be told them. */
+  private tell(spaceId: string): TeammateSessionRow[] {
+    const all = this.d.store.sessions(spaceId);
+    for (const s of all) if (s.unread) this.toldUnread.add(s.id);
+    return all;
   }
 
   /**

@@ -4,7 +4,7 @@ import DOMPurify from "dompurify";
 import { Transcript, WINDOW_BLOCKS, EARLIER_BLOCKS, FIRST_BLOCKS, FILL_BLOCKS, windowStart } from "./Transcript";
 import { Markdown } from "./Markdown";
 import { createEnterTracker } from "./transcript-enter";
-import type { Block, Transcript as TranscriptModel } from "./transcript-model";
+import { blockKey, type Block, type Transcript as TranscriptModel } from "./transcript-model";
 
 afterEach(cleanup);
 
@@ -56,6 +56,35 @@ describe("a long transcript draws its newest part", () => {
     expect(screen.getByText("prompt 199").closest(".msg-user-row")).toBe(newest);
   });
 
+  it("draws a step at a time as the reader scrolls up, never the button's whole stretch in one frame", () => {
+    let reach = () => {};
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(cb: (entries: { isIntersecting: boolean }[]) => void) { reach = () => cb([{ isIntersecting: true }]); }
+      observe() {} unobserve() {} disconnect() {}
+    });
+    try {
+      render(<Transcript transcript={model(session(200, 10))} sessionStatus="idle" onDecide={() => {}} />);
+      const el = document.querySelector<HTMLElement>(".transcript")!;
+      Object.defineProperties(el, { scrollHeight: { value: 9000 }, clientHeight: { value: 600 } });
+      el.scrollTop = 300;
+      fireEvent.scroll(el);
+      const rows = () => document.querySelectorAll(".msg-user-row").length;
+      act(() => reach());
+      expect(rows()).toBe((WINDOW_BLOCKS + FILL_BLOCKS) / 10);
+      act(() => reach());
+      expect(rows()).toBe((WINDOW_BLOCKS + 2 * FILL_BLOCKS) / 10);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("marks an answer's row exactly when it holds the hover actions", () => {
+    // Two prompts in a row with no run line between: the first turn's closing answer wears the hover row.
+    render(<Transcript transcript={model(session(3, 3))} sessionStatus="idle" onDecide={() => {}} onQuote={() => {}} />);
+    const rows = [...document.querySelectorAll(".msg-assistant-row")];
+    const marked = rows.filter((r) => r.hasAttribute("data-hover-actions"));
+    expect(marked).toEqual(rows.filter((r) => r.querySelector(":scope > .msg-actions[data-hover]")));
+    expect(marked.length).toBe(2);
+  });
+
   it("offers no Show earlier once the whole session is drawn", () => {
     render(<Transcript transcript={model(session(5, 4))} sessionStatus="idle" onDecide={() => {}} />);
     expect(screen.queryByRole("button", { name: "Show earlier messages" })).toBeNull();
@@ -83,6 +112,29 @@ describe("a long transcript draws its newest part", () => {
     act(() => { rerender(<Transcript transcript={model([...blocks, ...session(1, 50).map((b) => ({ ...b, ts: b.ts + 1e9 }))])} sessionStatus="idle" onDecide={() => {}} />); });
     // The first drawn row is the same one: the window did not slide out from under the reader.
     expect(document.querySelector(".msg-user-row")!.textContent).toBe(first);
+  });
+
+  it("lets go of what the reader had scrolled back through once they send", () => {
+    const blocks = session(200, 10), props = { sessionStatus: "idle" as const, onDecide: () => {} };
+    const { rerender } = render(<Transcript transcript={model(blocks)} {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show earlier messages" }));
+    const rows = () => document.querySelectorAll(".msg-user-row").length;
+    expect(rows()).toBe((WINDOW_BLOCKS + EARLIER_BLOCKS) / 10);
+    const prompt = { kind: "user" as const, text: "sent from up here", ts: 1e9, seq: 5000 };
+    const sent = [...blocks, prompt];
+    act(() => { rerender(<Transcript transcript={model(sent)} {...props} landing={{ prompt, key: blockKey(prompt, blocks.length) }} />); });
+    expect(rows()).toBe(sent.slice(windowStart(sent)).filter((b) => b.kind === "user").length);
+    expect(screen.getByText("sent from up here")).toBeTruthy();
+  });
+
+  it("goes back to the newest window when the reader is sent to the bottom", () => {
+    const blocks = session(200, 10), props = { sessionStatus: "idle" as const, onDecide: () => {} };
+    const { rerender } = render(<Transcript transcript={model(blocks)} {...props} sends={0} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show earlier messages" }));
+    const rows = () => document.querySelectorAll(".msg-user-row").length;
+    expect(rows()).toBe((WINDOW_BLOCKS + EARLIER_BLOCKS) / 10);
+    act(() => { rerender(<Transcript transcript={model(blocks)} {...props} sends={1} />); });
+    expect(rows()).toBe(WINDOW_BLOCKS / 10);
   });
 
   /* A long run that arrives while the window is held: the reader scrolled up once, or sent a prompt.

@@ -2,7 +2,7 @@ import { Icon, type IconName } from "@realm/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { AGENT_META, PERMISSION_MODES, SESSION_MODES, documentKindFor, planLabel, sessionModeOf, tightestWindow, currentAlert, windowHasReset, type AgentKind, type Environment, type GitInfo, type Item, type McpServer, type MemorySources, type PlanLimits, type Session } from "@realm/contracts";
-import { sessionModelLabel } from "@realm/view";
+import { isChild, sessionModelLabel } from "@realm/view";
 import { useApp } from "../../state/store";
 import { ScrollFades } from "../../components/ScrollFades";
 import { Sheet } from "../../components/Sheet";
@@ -533,6 +533,7 @@ export function SessionPlanSheet({ sessionId, planId }: { sessionId: string; pla
   const blocks = useApp((s) => s.transcripts[sessionId]?.t.blocks ?? NO_BLOCKS);
   const pending = useApp((s) => s.transcripts[sessionId]?.t.pendingPermissions ?? NO_PERMISSIONS);
   const status = useApp((s) => s.sessions[sessionId]?.status);
+  const delegated = useApp((s) => isChild(s.sessions[sessionId] ?? s.allSessions[sessionId]));
   const closeSheet = useApp((s) => s.closeSheet);
   const respondPermission = useApp((s) => s.respondPermission);
   const sendMessage = useApp((s) => s.sendMessage);
@@ -552,9 +553,12 @@ export function SessionPlanSheet({ sessionId, planId }: { sessionId: string; pla
     else run(() => sendMessage(sessionId, `Implement this plan: ${planTitle(plan)}`));
     closeSheet();
   };
+  /* A delegated child's plan goes to its lead, which decides what happens to it. With no request
+     waiting there is nothing to approve, and a message would resume a finished child around its lead. */
+  const readOnly = delegated && !awaiting;
   return (
     <Sheet title={planTitle(plan)} onClose={closeSheet} width={560}
-      footer={<button type="button" className="btn primary" onClick={implement}>Implement this plan</button>}>
+      footer={readOnly ? undefined : <button type="button" className="btn primary" onClick={implement}>Implement this plan</button>}>
       {body && <Markdown className="summary-plan-prose" text={body} />}
       {plan.steps.length > 0 && (
         <ol className="summary-plan-steps">

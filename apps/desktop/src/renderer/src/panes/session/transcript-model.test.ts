@@ -597,3 +597,22 @@ describe("a call Full access ran without asking", () => {
     expect(marked(reduceAll([call("t1", 1), clicked, allowed(undefined, 3)]))).toEqual([]);
   });
 });
+
+describe("an ACP agent's permission request", () => {
+  const CMD = "ls -la && find . -maxdepth 3";
+  it("carries the kind of the call it asks about, and keeps the name and title the agent sent", () => {
+    // THE MUTANTS: the kind left off (the card cannot tell a command), or taken from a call with
+    // another input.
+    let t = emptyTranscript();
+    t = reduceTranscript(t, sessionEvent("tool_call", { toolUseId: "b", name: CMD, input: {}, parentToolUseId: null, kind: "execute" }));
+    t = reduceTranscript(t, sessionEvent("tool_call", { toolUseId: "a", name: CMD, input: { cwd: "/other" }, parentToolUseId: null, kind: "read" }));
+    t = reduceTranscript(t, sessionEvent("permission_request", { requestId: "7", toolName: CMD, input: {}, title: CMD, suggestions: [] }));
+    expect(t.pendingPermissions).toEqual([{ requestId: "7", toolName: CMD, input: {}, title: CMD, toolKind: "execute" }]);
+  });
+
+  it("carries no kind where no open call matches", () => {
+    let t = emptyTranscript();
+    t = reduceTranscript(t, sessionEvent("permission_request", { requestId: "r1", toolName: "Bash", input: { command: "ls" }, title: "Run ls?", suggestions: [] }));
+    expect(t.pendingPermissions[0]).not.toHaveProperty("toolKind");
+  });
+});

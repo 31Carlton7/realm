@@ -983,7 +983,7 @@
   font-weight: var(--t-weight-regular);
   color: var(--ink-2);
 }
-.composer-understrip .ghost-chip > svg { color: var(--ink-3); }
+.composer-understrip .ghost-chip > svg { color: var(--understrip-icon, var(--ink-3)); }
 /* The chip centres the Apple's 12px box, but the mark stands on its foot: lift it onto This Mac's baseline. */
 .composer-understrip .strip-machine svg[data-brand="apple"] { translate: 0 -1px; }
 .composer-understrip .understrip-end { min-width: 0; flex-shrink: 1; }
@@ -1026,10 +1026,8 @@
 .session-pane[data-composer="hero"] .hero-greeting[data-ink-flip] { color: rgb(from var(--canvas) r g b); }
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
 .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip {
+  --understrip-icon: var(--ink-2);
   border-radius: var(--r-pill);
-}
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip > svg {
-  color: var(--ink-2);
 }
 /* The placeholder's ink is handed to the input, never picked out by a :has() rule that ends in
    ::placeholder: Chrome answers one of those by restyling the whole window after every change to the

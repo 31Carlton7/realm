@@ -58,6 +58,7 @@ export function AskPrompter({ pr, detail, place, places, onPlace }: {
   const respondPermission = useApp((s) => s.respondPermission);
   const revealSession = useApp((s) => s.revealSession);
   const closePageOverlay = useApp((s) => s.closePageOverlay);
+  const openSheet = useApp((s) => s.openSheet);
   const run = useApp((s) => s.run);
   const [thread, setThread] = useState<{ sessionId: string; spaceId: string; kept: boolean } | null>(null);
   /** Saved from this page, so the card says Saved rather than nothing. */
@@ -150,6 +151,7 @@ export function AskPrompter({ pr, detail, place, places, onPlace }: {
             <div className="cr-ask-thread">
               <Transcript transcript={exchange} sessionStatus={status} visible focused={false} cwd={continuing?.cwd || null}
                 mode={sessionModeOf(session.permissionMode)} sends={sends}
+                onExpandPlan={continuing ? (planId) => openSheet({ kind: "session-plan", sessionId: continuing.id, planId }) : undefined}
                 onDecide={(requestId, d, answers) => { if (continuing) run(() => respondPermission(continuing.id, requestId, d, answers)); }} />
             </div>
           )}

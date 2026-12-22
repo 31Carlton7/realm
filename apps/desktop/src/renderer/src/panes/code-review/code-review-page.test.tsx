@@ -597,6 +597,19 @@ describe("Ask about this pull request — the answer stays on the page", () => {
     expect(within(band).getByRole("button", { name: /Open in new session/ })).toBeInTheDocument();
   });
 
+  it("opens a plan in the answer on the sheet, for the Ask session itself", async () => {
+    // THE MUTANT: no onExpandPlan on the exchange's transcript, so the plan card has no Expand to press.
+    const { store, region } = await askAndAnswer();
+    act(() => {
+      store.getState().applySessionEvent({ seq: 3, sessionId: ASK, ephemeral: false,
+        event: sessionEvent("plan", { planId: "p1", text: "# Review the spec\n\nThe verdict, then the findings." }) });
+      // The exchange draws the transcript itself only for a request waiting on the person.
+      store.setState((st) => ({ sessionStatus: { ...st.sessionStatus, [ASK]: "waiting_permission" } }));
+    });
+    fireEvent.click(await within(region).findByRole("button", { name: "Expand plan" }));
+    expect(store.getState().sheet).toEqual({ kind: "session-plan", sessionId: ASK, planId: "p1" });
+  });
+
   it("Save keeps the session in its space and stays on the request", async () => {
     // THE MUTANT: save without keeping, which says Saved over a session no list will ever show.
     const { band, region, closePageOverlay, revealSession } = await askAndAnswer();

@@ -327,9 +327,12 @@ Rules:
   are opaque, under every look and both faces, Glass included (the owner, 12-05: "I don't want any
   more transparent elements in the app for now", and maybe later). They stand on the grounds the
   translucency controls come to at their solid end: the column on `--page`, the browser and the
-  side panel's edge on `--canvas`, the frame's rim on `--page`. The controls and their tokens are
-  kept, and still move the rail, the title row and the other panes, so translucency here can come
-  back by pointing these surfaces at their old grounds. Under the same ask, every menu and popover
+  side panel's edge on `--canvas`, the frame's rim on `--page`. The chrome round the panes (the rail,
+  the title row and the side panel's tabs) joined them on `--page` (the owner, 12-21): a row that is
+  see-through in one pane's bar and solid in the next reads as two colours at the seam, so the row is
+  one solid ground or none of it is. The controls and their tokens are kept, and the pane slider
+  still moves the panes, so translucency here can come back by pointing these surfaces at their old
+  grounds. Under the same ask, every menu and popover
   (the model picker included, which was glass in dark), first run's setup panel over its artwork, and
   the Documents pane's page are opaque too: the menus and the panel on `--canvas`, and the page under
   the Documents strips on `--canvas` whatever the pane slider says. The slider is kept and still moves
@@ -535,9 +538,10 @@ Rules:
   is usually the only boundary the layout has. Losing a hairline of page content at the edge is
   invisible; losing a divider is not.
 - A native view follows its box's LAYOUT, and a transform is not layout: a box moved by an entrance
-  tween fires no resize, so a view placed mid-tween stays where the tween began. A browser tab coming
-  back on screen replays its slot's 4px rise, and its page sat 4px under its pane until the next
-  resize. Show the view once the box has settled, as a pane does when it mounts.
+  tween fires no resize, so a view placed mid-tween stays where the tween began. So a browser tab's
+  slot has no entrance: with nothing moving it, its box is at its final rect the moment it is
+  shown, and its view shows on the next frame at that rect. Never hold the view back to wait for a
+  tween to settle; take the tween away instead.
 - What stands in for a page — a new tab, a page on its way, a page that did not load — is the pane's
   own DOM with the view hidden, never a document loaded into the view. The view is opaque, because
   pages assume a white canvas, so anything drawn inside it is a slab of another colour under the
@@ -701,10 +705,11 @@ Rules:
 The light theme is an equal mode, not an inverted dark screenshot. Use its authored token values.
 
 A theme is seen first in the window's chrome — the title row, the rail and a side pane's tab strip —
-so that ring keeps the theme's hue at any translucency (`--chrome-ground`). It carries glyphs, not
-reading, and does not need the column's see-through range; a hue mixed thin over the system's
-material reads as grey. A strip that paints `transparent` is not neutral: over see-through panes it
-is the bare material, which is grey under every theme.
+so that ring keeps the theme's hue at any translucency (`--chrome-ground`, the theme's page, solid
+for now). It carries glyphs, not reading, and does not need the column's see-through range; a hue
+mixed thin over the system's material reads as grey. A strip that paints `transparent` is not
+neutral: over see-through panes it is the bare material, which is grey under every theme. The row is
+one ground from end to end: no pane's bar in it paints a ground of its own, whatever the pane shows.
 
 The window's NATIVE appearance follows Realm's theme setting, not the Mac's. The material behind the
 window, and every menu and panel macOS draws for it, take the app's appearance — and Light on a Mac set

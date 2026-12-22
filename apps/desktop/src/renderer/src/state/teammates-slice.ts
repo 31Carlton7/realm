@@ -51,7 +51,11 @@ export type TeammatesSlice = {
   undoTeammateAccess(id: string, from: TeammatePermissionMode, to: TeammatePermissionMode): Promise<void>;
 };
 
-type Host = TeammatesSlice & { spaces: readonly { id: string }[] };
+type Host = TeammatesSlice & {
+  spaces: readonly { id: string }[];
+  /** Sends the read marks still waiting on the chats being watched (the store's `queueRead`). */
+  sendReadMarks(): void;
+};
 
 /** Where a teammate sits in its space's list: the Lead first, then the person's order. */
 const ordered = (list: Teammate[]): Teammate[] =>
@@ -71,7 +75,15 @@ export function teammatesSlice<S extends Host>(
 
     async refreshTeammates(spaceId) {
       const ids = spaceId ? [spaceId] : get().spaces.map((s) => s.id);
-      await Promise.all(ids.map(async (id) => putSpace(id, await api.teammates(id))));
+      /* The server works out unread from the read marks it holds, so a mark still waiting would show the
+         chat on screen as unread. Sent before the read, and again after it for the events that came in
+         while it was out: the list may have counted them. */
+      await Promise.all(ids.map(async (id) => {
+        get().sendReadMarks();
+        const list = await api.teammates(id);
+        get().sendReadMarks();
+        putSpace(id, list);
+      }));
       const held = Object.keys(get().teammateSessions)
         .filter((tid) => ids.some((id) => get().teammates[id]?.some((t) => t.id === tid)));
       await Promise.all(held.map((tid) => get().loadTeammateSessions(tid).catch(() => undefined)));

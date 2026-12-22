@@ -17,7 +17,7 @@ function harness(initial: TeamAccess) {
     getSetting: async () => undefined,
     setSetting: async () => undefined,
   } as unknown as TeammatesApi & { getSetting(key: string): Promise<unknown>; setSetting(key: string, value: unknown): Promise<void> };
-  let state = { spaces: [{ id: "sp1" }] } as unknown as TeammatesSlice & { spaces: { id: string }[] };
+  let state = { spaces: [{ id: "sp1" }], sendReadMarks: () => {} } as unknown as TeammatesSlice & { spaces: { id: string }[]; sendReadMarks(): void };
   const slice = teammatesSlice(api, () => state, (p) => { state = { ...state, ...p }; });
   state = { ...state, ...slice };
   return { get: () => state, calls, server: (next: TeamAccess) => { access = next; } };

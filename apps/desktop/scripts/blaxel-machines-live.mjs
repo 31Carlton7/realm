@@ -8,7 +8,7 @@
  *
  *   section  the Blaxel row names the workspace and offers Add a sandbox, with no bl call made.
  *   sheet    Add a sandbox opens the options sheet with the workspace and price; Cancel makes nothing.
- *   row      a Blaxel host, written straight into the scratch DB, reads 8 GB · us-pdx-1 · Asleep.
+ *   row      a Blaxel host, written straight into the scratch DB, draws 8 GB · us-pdx-1 as its caption detail and Asleep as its state.
  *   remove   its Remove asks first and names the volume; Cancel deletes nothing.
  *
  * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
@@ -177,8 +177,12 @@ async function main() {
   execFileSync("sqlite3", [path.join(app.home, "realm.db"),
     `INSERT INTO cloud_hosts (id, provider, name, region, spec_json, provider_ref, last_state, created_at, updated_at) VALUES ('01J0000000000000000000000C', 'blaxel', 'realm-blaxel-host', 'us-pdx-1', '${spec}', 'realm-blaxel-host', 'paused', 1, 1);`]);
   await shots("row", { after: () => until(() => evalIn(`document.querySelector('[aria-label="Cloud machines"]').textContent.includes("realm-blaxel-host")`), 10_000, "the Blaxel host") });
-  const machine = await evalIn(`document.querySelector('[aria-label="Cloud machines"]').textContent`);
-  check("the host reads 8 GB, its region and Asleep", machine.includes("8 GB · us-pdx-1 · Asleep"), machine);
+  const caption = await evalIn(`(() => {
+    const name = [...document.querySelectorAll('[aria-label="Cloud machines"] .settings-row-name')].find((e) => e.textContent === "realm-blaxel-host");
+    const row = name?.closest("li");
+    return { detail: row?.querySelector(".account-cap-detail")?.textContent ?? null, state: row?.querySelector(".account-state")?.textContent ?? null };
+  })()`);
+  check("the host reads 8 GB, its region and Asleep", caption.detail === "8 GB · us-pdx-1" && caption.state === "Asleep", caption);
 
   await press(button("Remove realm-blaxel-host"));
   await until(() => evalIn(`!!${button("Remove machine")}`), 5_000, "the remove confirm");

@@ -19,6 +19,18 @@ describe("FakeAdapter", () => {
     expect(got.indexOf("permission_request")).toBeLessThan(got.indexOf("tool_result"));
     await h.dispose();
   });
+  it("raises a request under the step's own title, and states the call's kind, as an ACP agent does", async () => {
+    // THE MUTANT: the title or the kind ignored, so a script cannot stand in for an ACP agent.
+    const a = new FakeAdapter({ script: [{ on: "x", emit: [{ kind: "tool", name: "Run step 1", title: "Run step 1", toolKind: "execute", input: { command: "echo 1" }, needsPermission: true, result: "1" }] }] });
+    const h = a.start({ cwd: "/tmp", mcpServers: [] });
+    const got: SessionEvent[] = [];
+    const collect = (async () => { for await (const e of h.events) { got.push(e); if (e.type === "permission_request") h.respondPermission(e.payload.requestId, "allow"); if (e.type === "tool_result") break; } })();
+    h.send({ text: "x", attachments: [] });
+    await collect;
+    expect(got.find((e) => e.type === "permission_request")?.payload).toMatchObject({ toolName: "Run step 1", title: "Run step 1" });
+    expect(got.find((e) => e.type === "tool_call")?.payload).toMatchObject({ kind: "execute" });
+    await h.dispose();
+  });
   it("runs a scripted permission without a card under Full access, set at start or later, and still asks a question", async () => {
     // THE MUTANT: needsPermission ignores the mode — a Full access child would hold on a card the
     // real agents never raise, and a live check could not prove a child inherited Full access.
