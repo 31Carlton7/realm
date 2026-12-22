@@ -54,6 +54,7 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
   const contents = icon ? <>
     {pictured
       ? <span className="sq" style={{ backgroundImage: `url(${shown})` }} aria-hidden="true">
+        {/* off-ladder: the play mark fits inside its 18px badge, as the Library list's does. */}
         {k === "vid" && <span className="play"><Icon name="play" size={10} /></span>}</span>
       : <span className="sq" aria-hidden="true">{state === "ready" ? <FileMark path={path} size={48} /> : mark}</span>}
     <span className="nm" title={path}>{name}</span>
