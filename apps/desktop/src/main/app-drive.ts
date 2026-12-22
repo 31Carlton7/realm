@@ -1,4 +1,4 @@
-import { ActTurns, BrowserActorSchema, NO_AGENT_ATTR, untilDeadline, type BrowserAction, type BrowserActResult, type BrowserSnapshotResult, type BrowserSnapshotScope } from "@realm/contracts";
+import { ActTurns, APP_DRIVE_GLOBAL, BrowserActorSchema, NO_AGENT_ATTR, untilDeadline, type BrowserAction, type BrowserActor, type BrowserActResult, type BrowserSnapshotResult, type BrowserSnapshotScope } from "@realm/contracts";
 import { CursorSlots, cursorIdentity } from "./agent-cursor";
 import { DEFAULT_AGENT_ACCENT, buildSnapshot, markAct, performAct, type CdpSend, type SnapshotIndex } from "./browser-agent";
 
@@ -55,6 +55,27 @@ export type AppDriveDeps = {
  *  it is over in a moment, and trying again afterwards is exactly right. */
 export const PICKING_REFUSAL = "the user is pointing at a part of Realm's window for their prompt, and nothing in it can be pressed until they have — try again in a moment.";
 
+/** What an act is told when the window could not be marked as driven by it — a window still loading,
+ *  most likely. Nothing was pressed, and trying again in a moment is right. */
+export const UNMARKED_REFUSAL = "Realm's window could not be marked as driven by this session (it may still be loading), so nothing was pressed — try again in a moment.";
+
+/** Mark the window as driven by `sessionId` for one act. True only when the renderer says it took it. */
+async function beginDrive(send: CdpSend, sessionId: string): Promise<boolean> {
+  const expression = `(function () { var d = window[${JSON.stringify(APP_DRIVE_GLOBAL)}]; return !!(d && d.begin(${JSON.stringify(sessionId)})); })()`;
+  try {
+    const res = (await send("Runtime.evaluate", { expression, returnByValue: true })) as { result?: { value?: unknown } };
+    return res.result?.value === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The act is over: the window's next real input is the person's again. */
+async function endDrive(send: CdpSend): Promise<void> {
+  const expression = `(function () { var d = window[${JSON.stringify(APP_DRIVE_GLOBAL)}]; if (d) d.end(); })()`;
+  await send("Runtime.evaluate", { expression }).catch(() => {});
+}
+
 /** One window, so one queue of turns. */
 const WINDOW = "window";
 const TURN_EXPIRED = "another act on Realm's window has not finished, and this act's time ran out while it waited its turn, so nothing was done";
@@ -85,31 +106,49 @@ export class AppDriveHost {
   setAccent(accent: string): void { if (accent) this.accent = accent; }
 
   /** `actor` is the session acting, as the server sent it; one it could not name is drawn unnamed.
-   *  `deadline` is when the server stops waiting, which bounds this act's turn and every send in it. */
-  async act(action: BrowserAction, actor?: unknown, deadline?: number): Promise<BrowserActResult> {
+   *  `driver` is the session the window's sends are attributed to while this act runs (see
+   *  `APP_DRIVE_GLOBAL`). `deadline` is when the server stops waiting, which bounds this act's turn
+   *  and every send in it. */
+  async act(action: BrowserAction, actor?: unknown, deadline?: number, driver?: unknown): Promise<BrowserActResult> {
     const parsed = BrowserActorSchema.safeParse(actor);
     const who = parsed.success ? parsed.data : null;
     return this.turns.take(WINDOW, deadline, async () => {
       if (this.d.picking?.()) return { ok: false, error: PICKING_REFUSAL };
-      const send = untilDeadline(this.require().send, deadline);
-      const ref = refOf(action);
-      // A key with no ref lands on whatever has focus — so Tab, Tab, Return would press a protected
-      // button without ever naming it. Asked of the focused element instead.
-      const forbidden = ref !== null ? await forbiddenAncestor(send, ref) : action.kind === "key" ? await forbiddenFocus(send) : null;
-      if (forbidden) {
-        return {
-          ok: false,
-          refused: "realm_protected",
-          error:
-            `that element is inside Realm's ${forbidden}, which no agent may act in. `
-            + "Realm never lets an agent answer its own permission request. Say what you need in your reply and let the user click it.",
-        };
+      const raw = this.require().send;
+      const send = untilDeadline(raw, deadline);
+      /* The window is told who is driving BEFORE any input goes in, over the same CDP session the input
+         takes, so the renderer has it by the time a dispatched Enter reaches a prompter. An act the
+         renderer did not acknowledge does not happen: unmarked, the Enter would be the person's. */
+      const sessionId = typeof driver === "string" && driver ? driver : who?.sessionId ?? "";
+      if (!(await beginDrive(send, sessionId))) return { ok: false, error: UNMARKED_REFUSAL };
+      try {
+        return await this.drive(send, action, who);
+      } finally {
+        // Not bound by the deadline: a window left marked as mid-act would take the person's own
+        // keys for the agent's until the renderer's own limit ran out.
+        await endDrive(raw);
       }
-      // The mark first, then the act, exactly as the browser path orders them: the press flash is what
-      // marks the moment, so drawing after would depict the act late.
-      await markAct(send, action, this.accent, cursorIdentity(who, this.cursorSlots.take(who?.sessionId ?? "", who?.agentKind), this.accent));
-      return performAct(send, action);
     });
+  }
+
+  private async drive(send: CdpSend, action: BrowserAction, who: BrowserActor | null): Promise<BrowserActResult> {
+    const ref = refOf(action);
+    // A key with no ref lands on whatever has focus — so Tab, Tab, Return would press a protected
+    // button without ever naming it. Asked of the focused element instead.
+    const forbidden = ref !== null ? await forbiddenAncestor(send, ref) : action.kind === "key" ? await forbiddenFocus(send) : null;
+    if (forbidden) {
+      return {
+        ok: false,
+        refused: "realm_protected",
+        error:
+          `that element is inside Realm's ${forbidden}, which no agent may act in. `
+          + "Realm never lets an agent answer its own permission request. Say what you need in your reply and let the user click it.",
+      };
+    }
+    // The mark first, then the act, exactly as the browser path orders them: the press flash is what
+    // marks the moment, so drawing after would depict the act late.
+    await markAct(send, action, this.accent, cursorIdentity(who, this.cursorSlots.take(who?.sessionId ?? "", who?.agentKind), this.accent));
+    return performAct(send, action);
   }
 
   /** The window went away (closed, or never opened). The next snapshot starts fresh. */

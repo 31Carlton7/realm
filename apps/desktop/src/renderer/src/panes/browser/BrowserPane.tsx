@@ -486,7 +486,9 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       return;
     }
     designSaid.current = ask.prompt;
-    void rpc().call("browsers.designAsk", { browserId, sessionId: selection.sessionId, element: selection.element, prompt: ask.prompt })
+    // `drivenBy` is main's, set when an agent's act in the page submitted the box: then the edit is
+    // that agent's ask, not the person's.
+    void rpc().call("browsers.designAsk", { browserId, sessionId: selection.sessionId, element: selection.element, prompt: ask.prompt, ...(ask.drivenBy !== undefined ? { drivenBy: ask.drivenBy } : {}) })
       .then(() => designRefresh.current()).catch(sayError);
   }, [store, browserId, toast, sayError]);
   const designMode = useDesignMode(browserId, store, toast.say, onDesignAsk);

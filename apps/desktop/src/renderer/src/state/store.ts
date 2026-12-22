@@ -69,6 +69,7 @@ import type { SettingsTab } from "../panes/settings/settings-index";
 import { DEFAULT_VOICE_PREFS, VOICE_PREFS_KEY, readVoicePrefs, type VoicePrefs } from "../voice/voice-prefs";
 import type { AskAnswers } from "@realm/contracts";
 import { NOTIFICATIONS_IPHONE_KEY, type PairRequest, type PairingWindow, type RemoteStatus } from "@realm/contracts";
+import { appDriver } from "../app-drive-lease";
 
 export type CreateSpaceInput = { name: string; icon: string; profileId: string; color?: string };
 /** What the New space sheet hands over: the row, and what is made WITH it — the folder its sessions
@@ -433,7 +434,9 @@ export type Api = TeammatesApi & {
   memorySources(sessionId: string): Promise<MemorySources>;
   /** `mentions` are the skill ids the draft's `@`-tokens were recognised as; the server re-validates
    *  and resolves them so a raw `@name` never reaches an agent (contracts/mentions.ts). */
-  sendMessage(id: string, text: string, attachments: Attachment[], mentions: string[], elements?: ElementChip[], delivery?: "auto" | "queue" | "steer", sessionRefs?: SessionRef[], mentionRefs?: MentionRef[], tabs?: TabRef[], afterGroupId?: string): Promise<void>;
+  /** `drivenBy` is the agent driving the window when the send began (`appDriver`), read by a caller
+   *  that awaits something first; a caller that does not leaves it to be read at the call. */
+  sendMessage(id: string, text: string, attachments: Attachment[], mentions: string[], elements?: ElementChip[], delivery?: "auto" | "queue" | "steer", sessionRefs?: SessionRef[], mentionRefs?: MentionRef[], tabs?: TabRef[], afterGroupId?: string, drivenBy?: string): Promise<void>;
   /** The session's space's panes the `@` list can hand over (`tabs.list`). */
   listTabs(sessionId: string): Promise<{ tabs: TabEntry[] }>;
   /** One pane read as a send would read it, for its card's size (`tabs.preview`). */
@@ -7487,6 +7490,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * pane, and a dispatch that leaves the draft behind to be sent again.
        */
       async dispatchDraft(sessionId) {
+        // Read before the await below: the person may press a key while the session is made, and that
+        // ends the lease, but this send was still the agent's (see `app-drive-lease.ts`).
+        const drivenBy = appDriver();
         const source = get().sessions[sessionId]; if (!source) return;
         const text = (get().drafts[sessionId] ?? "").trim(); if (!text) return;
         const pending = get().pendingAttachments[sessionId] ?? [];
@@ -7506,7 +7512,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         { const moved = movedAt(session.id, Date.now()); if (moved) set(moved); }
         // Send FIRST, clear after: a rejected send must leave the draft in the composer (run
         // surfaces the reason), exactly as a failed normal send would.
-        await api.sendMessage(session.id, text, pending.map(({ path, mime }) => ({ path, mime })), mentions, elements, undefined, get().draftSessionRefs[sessionId] ?? [], named);
+        await api.sendMessage(session.id, text, pending.map(({ path, mime }) => ({ path, mime })), mentions, elements, undefined, get().draftSessionRefs[sessionId] ?? [], named, undefined, undefined, drivenBy);
         rememberSentOn(session.id);
         const sent = new Set(pending.map((a) => a.path));
         const left = (get().pendingAttachments[sessionId] ?? []).filter((a) => !sent.has(a.path));

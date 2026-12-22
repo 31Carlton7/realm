@@ -1,5 +1,6 @@
 import { play } from "cuelume";
 import { rpc } from "../rpc/client";
+import { appDriver } from "../app-drive-lease";
 import { getTerminalHub } from "../panes/terminal-hub";
 import type { Api } from "./store";
 
@@ -157,8 +158,8 @@ export const liveApi = (): Api => ({
   memorySources: (sessionId) => rpc().call("memory.sources", { sessionId }),
   // `elements` is omitted rather than sent empty: a message with no element chips must put exactly
   // the bytes on this wire that it did before chips existed.
-  sendMessage: async (id, text, attachments, mentions, elements, delivery, sessionRefs, mentionRefs, tabs, afterGroupId) => {
-    await rpc().call("sessions.send", { id, text, attachments, mentions, ...(elements?.length ? { elements } : {}), ...(sessionRefs?.length ? { sessionRefs } : {}), ...(mentionRefs?.length ? { mentionRefs } : {}), ...(tabs?.length ? { tabs } : {}), ...(delivery && delivery !== "auto" ? { delivery } : {}), ...(afterGroupId ? { afterGroupId } : {}) });
+  sendMessage: async (id, text, attachments, mentions, elements, delivery, sessionRefs, mentionRefs, tabs, afterGroupId, drivenBy = appDriver()) => {
+    await rpc().call("sessions.send", { id, text, attachments, mentions, ...(drivenBy !== undefined ? { drivenBy } : {}), ...(elements?.length ? { elements } : {}), ...(sessionRefs?.length ? { sessionRefs } : {}), ...(mentionRefs?.length ? { mentionRefs } : {}), ...(tabs?.length ? { tabs } : {}), ...(delivery && delivery !== "auto" ? { delivery } : {}), ...(afterGroupId ? { afterGroupId } : {}) });
   },
   listTabs: (sessionId) => rpc().call("tabs.list", { sessionId }),
   previewTab: (sessionId, tab) => rpc().call("tabs.preview", { sessionId, tab }),
@@ -167,7 +168,10 @@ export const liveApi = (): Api => ({
   dequeuePrompt: async (id, queuedId) => { await rpc().call("sessions.dequeue", { id, queuedId }); },
   releaseQueuedPrompt: async (id, queuedId) => { await rpc().call("sessions.releaseQueued", { id, queuedId }); },
   holdQueuedPrompt: async (id, queuedId, held) => (await rpc().call("sessions.holdQueued", { id, queuedId, held })).held,
-  editQueuedPrompt: async (id, queuedId, text) => (await rpc().call("sessions.editQueued", { id, queuedId, text })).edited,
+  editQueuedPrompt: async (id, queuedId, text) => {
+    const drivenBy = appDriver();
+    return (await rpc().call("sessions.editQueued", { id, queuedId, text, ...(drivenBy !== undefined ? { drivenBy } : {}) })).edited;
+  },
   moveQueuedPrompt: async (id, queuedId, before) => { await rpc().call("sessions.moveQueued", { id, queuedId, before }); },
   sessionQueue: async (id) => {
     const { queued, move, turn } = await rpc().call("sessions.queued", { id });
