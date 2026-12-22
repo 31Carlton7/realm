@@ -293,6 +293,8 @@ try {
       const dots = await ev(`(() => { const b = document.querySelectorAll('.sb-teammate')[1].querySelector('.item-act'); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       await hoverRow("Nova");
       if (!HTML_MENUS) {
+        const under = await ev(`(() => { const e = document.elementFromPoint(${dots.x}, ${dots.y}); return { cls: e?.className?.toString?.() ?? null, tag: e?.tagName ?? null, hovered: !!document.querySelectorAll('.sb-teammate')[1].matches(':hover') }; })()`);
+        console.log("UNDER", JSON.stringify({ dots, under }));
         await clickAt(dots);
         await until(async () => (await popups()).length >= 1, 5_000, "the row's menu asked of main");
         const [asked] = await popups();
