@@ -3152,6 +3152,35 @@ const SCROLLERS = (css.match(/:where\(([^)]*)\)\s*\{\s*scrollbar-width: thin/)?.
  *  .fd-file` is `.fd-file` doing the scrolling, in a place that gives it a height to overflow. */
 const leaf = (sel: string): string => sel.split(" ").pop()!;
 
+describe("the permission card holds what it is asked about", () => {
+  /* The owner, 12-21: Antigravity's command ran straight out of the card's right edge, on a tool line
+     whose name could not shrink (`.tool-name` is `flex: none; white-space: nowrap`). jsdom has no
+     layout, so what is held here is the wiring; approval-card-overflow-live.mjs measures the boxes. */
+  it("lets every part of the card shrink to its width, and breaks a word longer than the card", () => {
+    // THE MUTANTS: the card's parts or the title left at their content's width, or a long word kept whole.
+    expect(bodiesFor(".permission-card > *").join(" ")).toContain("min-width: 0");
+    expect(bodiesFor(".permission-head > span").join(" ")).toContain("min-width: 0");
+    expect(bodiesFor(".permission-head > span").join(" ")).toContain("overflow-wrap: anywhere");
+  });
+
+  it("wraps a tool's name rather than holding it on one line", () => {
+    const name = bodiesFor(".permission-tool > .tool-name").join(" ");
+    expect(name).toContain("min-width: 0");
+    expect(name).toContain("white-space: normal");
+    expect(name).toContain("overflow-wrap: anywhere");
+  });
+
+  it("wraps a command, and scrolls a long one inside the card at the preview's own height", () => {
+    // THE MUTANT: the command cut to one line, or a 30-line script as tall as it is.
+    const code = bodiesFor(".cmd-line code").join(" ");
+    expect(code).toContain("white-space: pre-wrap");
+    expect(code).toContain("overflow-wrap: anywhere");
+    const box = bodiesFor(".permission-preview .cmd").join(" ");
+    expect(box).toContain("max-height: 300px");
+    expect(box).toMatch(/overflow: auto/);
+  });
+});
+
 describe("the sidebar and Settings carry one signal", () => {
   it("draw no green state: Ready, Granted and a lit row are words, and amber is the one dot", () => {
     /* design.md: amber is only for needs you and failed, with no green or blue dots. Engines' Ready

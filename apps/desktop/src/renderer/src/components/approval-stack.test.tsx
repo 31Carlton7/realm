@@ -34,7 +34,7 @@ const grant = (sessionId: string, requestId: string) =>
   ({ seq: 1, sessionId, event: sessionEvent("permission_request", { requestId, toolName: COMPUTER_ACCESSIBILITY_CARD, input: {}, title: COMPUTER_ACCESSIBILITY_TITLE, suggestions: [] }) });
 
 /** Versed's "Build" waits on a command (the newer wait); Homework's "Schema" on a question. */
-async function mount(over: { popups?: boolean; events?: Record<string, ReturnType<typeof permit>[]>; kid?: boolean } = {}) {
+async function mount(over: { popups?: boolean; events?: Record<string, { seq: number; sessionId: string; event: ReturnType<typeof sessionEvent> }[]>; kid?: boolean } = {}) {
   // "Polish", a sub-agent Lead started (a teammate's task session), with a row of its own in Versed.
   const kid = over.kid ? { item: [item("i-polish", "s1", { kind: "session", refId: "polish", title: "Polish" })],
     session: [session("polish", "s1", { title: "Polish", status: "waiting_permission", updatedAt: 20, agentKind: "claude", dispatchedBy: { kind: "agent_run", sessionId: "lead" } })] }
@@ -144,6 +144,23 @@ describe("Approval popups", () => {
     await waitFor(() => expect(store.getState().approvalFront?.requestId).toBe("r1"));
     appCommands(store)["approvals.allowFront"]!();
     await waitFor(() => expect(api.calls).toContain("respondPermission:build:r1:allow"));
+  });
+
+  it("says an ACP agent's command once, in the well, and answers its Allow always with no scope", async () => {
+    // The owner, 12-21: Antigravity's command was the card's title and its well. THE MUTANTS: the
+    // command left as the title, or a scope line offering "Any command" for an agent Realm keeps no
+    // scoped rules for.
+    const CMD = "ls -la && find . -maxdepth 3";
+    const { api } = await mount({ events: { build: [
+      { seq: 1, sessionId: "build", event: sessionEvent("tool_call", { toolUseId: "c1", name: CMD, input: {}, parentToolUseId: null, kind: "execute" }) },
+      { seq: 2, sessionId: "build", event: sessionEvent("permission_request", { requestId: "r1", toolName: CMD, input: {}, title: CMD, suggestions: [] }) },
+    ] } });
+    const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Run a command/ });
+    expect(front.querySelector(".ap-what")).toHaveTextContent(/^Run a command$/);
+    expect(front.querySelector(".ap-well")).toHaveTextContent(CMD);
+    fireEvent.click(within(front).getByRole("button", { name: "Allow always" }));
+    expect(within(front).queryAllByRole("radio")).toEqual([]);
+    await waitFor(() => expect(api.calls).toContain("respondPermission:build:r1:allow_always"));
   });
 
   it("opens Allow always's scope line on the narrowest scope, and sends the one picked", async () => {

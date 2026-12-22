@@ -1698,7 +1698,7 @@ button.edit-file:hover { background: var(--fill-2); }
 /* The permission card's preview of what it is about to approve. Given the card's own width and no
    inner card of its own — it is the subject of the question, not an attachment to it. */
 .permission-preview { margin: 2px 0 2px; }
-.permission-preview .fd-file, .permission-preview .code-block { max-height: 300px; overflow: auto; --fade-h: 24px; --fade-top-h: 16px; }
+.permission-preview .fd-file, .permission-preview .code-block, .permission-preview .cmd { max-height: 300px; overflow: auto; --fade-h: 24px; --fade-top-h: 16px; }
 
 /* ── Markdown: callouts, task lists, tables, math ─────────────────────────── */
 /* GitHub admonitions (`> [!WARNING]`). Left rail in the state's own colour, header in the same —
@@ -1800,8 +1800,16 @@ button.edit-file:hover { background: var(--fill-2); }
 .permission-card { border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); padding: 14px; background: var(--fill-1); box-shadow: var(--card-lift); display: flex; flex-direction: column; gap: 8px; }
 .permission-from { flex: none; }
 .permission-head { display: flex; align-items: center; gap: 8px; font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink); }
+/* Nothing an agent names may leave the card: every part of it can shrink to the card's width, and a
+   word longer than the card (a path, a command with no spaces) breaks rather than running past it. */
+.permission-card > *, .permission-head > span { min-width: 0; }
+.permission-head > span { overflow-wrap: anywhere; }
 .permission-dot { width: 6px; height: 6px; border-radius: var(--r-pill); corner-shape: round; background: var(--orange); flex: none; animation: rl-pulse 0.9s var(--ease-fade) infinite; }
 .permission-tool { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.permission-tool > svg { flex: none; }
+/* The transcript row keeps a tool's name on one line; here the name is all the card says about the
+   tool, so it wraps instead of being cut. */
+.permission-tool > .tool-name { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .permission-tool code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .permission-details summary { font-size: var(--t-micro); color: var(--ink-2); }
 .permission-details pre { margin-top: 6px; }
