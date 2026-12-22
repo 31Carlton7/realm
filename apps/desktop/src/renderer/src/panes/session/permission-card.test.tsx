@@ -325,6 +325,12 @@ describe("a command an ACP agent asks to run", () => {
     expect(meta).toHaveTextContent("in /w");
   });
 
+  it("fades the command's scroller, which a transcript command row does not", () => {
+    // THE MUTANT: the dissolve left off the card's preview.
+    render(<PermissionCard permission={acp()} onDecide={() => {}} />);
+    expect(document.querySelector(".permission-preview .cmd")).toHaveAttribute("data-dissolve");
+  });
+
   it("runs the input's own command where the agent sent one", () => {
     render(<PermissionCard permission={acp({ input: { command: "cargo test" } })} onDecide={() => {}} />);
     expect(document.querySelector(".permission-preview .cmd-line code")).toHaveTextContent(/^cargo test$/);

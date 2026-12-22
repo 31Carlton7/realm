@@ -3367,6 +3367,7 @@ describe("every scroller dissolves", () => {
     ".math-display": "a typeset formula's line, scrolling sideways",
     ".nb-text": "a notebook's captured output — a stream, a value, a traceback — scrolling sideways",
     ".nb-raw": "a notebook's raw cell, its lines scrolling sideways",
+    ".permission-preview .cmd": "a command scrolls only in the approval card's preview, which wires it in PermissionCard (permission-card.test.tsx holds that); a transcript command row wears no mask",
     // Surfaces that own something a mask would take.
     ".md-scroll": "a table whose column heads pin to its top, where a top band would dissolve the heads",
     ".settings-tabs": "a segmented control lying down in a narrow pane: a mask would fade the track it sits in",
