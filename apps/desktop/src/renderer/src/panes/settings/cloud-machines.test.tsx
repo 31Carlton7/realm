@@ -145,6 +145,12 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
     expect(sheet.getByRole("combobox", { name: "Region" })).toHaveValue("us-pdx-1");
     expect(sheet.getByRole("combobox", { name: "Memory" })).toHaveValue("8192");
+    const sizes = sheet.getAllByRole("option").map((o) => o.textContent);
+    expect(sizes).toContain("8 GB, 4 CPUs");
+    expect(sizes).toContain("16 GB, 6 CPUs");
+    expect(sizes).toContain("2 GB");
+    expect(sizes).toContain("4 GB");
+    expect(sizes).toContain("32 GB");
     expect(sheet.getByRole("spinbutton", { name: "Volume size, GB" })).toHaveValue(50);
     expect(sheet.getByText("In your-team. It stays until you remove it in Settings ▸ Devices.")).toBeInTheDocument();
     expect(sheet.getByText(/About \$0\.33 an hour while busy/)).toBeInTheDocument();

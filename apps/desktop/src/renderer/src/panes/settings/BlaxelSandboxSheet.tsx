@@ -8,7 +8,13 @@ import { Sheet } from "../../components/Sheet";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
-const memoryWord = (mb: number) => `${mb / 1024} GB, ${Math.max(1, mb / 2048)} CPU${mb / 2048 > 1 ? "s" : ""}`;
+/** CPU counts Blaxel's docs give for a memory size (docs.blaxel.ai/Sandboxes/Overview). The other sizes are shown by memory alone. */
+const DOCUMENTED_CPUS: Record<number, number> = { 8192: 4, 16384: 6 };
+
+const memoryWord = (mb: number) => {
+  const cpus = DOCUMENTED_CPUS[mb];
+  return `${mb / 1024} GB${cpus ? `, ${cpus} CPUs` : ""}`;
+};
 
 const MAX_AGE = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"]] as const;
 const IDLE = [["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"]] as const;
