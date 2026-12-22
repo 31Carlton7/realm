@@ -224,7 +224,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
         const facts = await factsOf([...session?.entries ?? [], ...library.entries]);
         if (generation.current !== gen) return;
         setLists({
-          forQuery: q, forSession: sessionId ?? null, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders,
+          forQuery: q, forSession: sessionId, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders,
           sessionTotal: session?.total ?? 0, libraryTotal: library.total,
         });
       }).catch(() => { /* the lists keep what they last showed; the next beat asks again */ });
