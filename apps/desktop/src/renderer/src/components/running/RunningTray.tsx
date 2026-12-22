@@ -378,7 +378,7 @@ function Tray({ rows, prefs, update, spaces }: {
   const longest = Math.max(...rows.map((r) => now - r.since));
   const title = `Running ${plural(rows.length, "session")}`;
   const spacesWord = `${plural(shownIds.length, "space")} · `;
-  const longestWord = `longest ${runningFor(longest)}`;
+
   // The head's name in minutes, so it does not change under a screen reader every second.
   const spoken = `${title}, ${plural(shownIds.length, "space")}, longest ${longest < 60_000 ? "under a minute" : runningFor(longest)}`;
 
@@ -497,8 +497,8 @@ function Tray({ rows, prefs, update, spaces }: {
           onClick={() => { if (dragged.current) { dragged.current = false; return; } setOpen(!open); }}>
           <Spinner size={12} />
           <strong>{title}</strong>
-          {/* Docked in the narrow column, the head keeps the clock and lets the spaces go. */}
-          <span className="running-tray-meta"><span className="running-tray-meta-spaces">{spacesWord}</span>{longestWord}</span>
+          {/* Docked in the narrow column, the head keeps the clock alone. */}
+          <span className="running-tray-meta"><span className="running-tray-meta-words">{spacesWord}longest </span>{runningFor(longest)}</span>
           <span className="running-tray-chevron"><Icon name={chevron} size={16} /></span>
         </button>
         <span id="running-tray-hint" hidden>Arrow keys move the tray to a corner or the foot of the sidebar.</span>
