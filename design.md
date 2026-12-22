@@ -137,7 +137,7 @@ Treat a Realm screen as a field of work, not a stack of cards.
   lesser mark: a hairline ring and a shorter, quieter pill in the same place. The profile takes the
   full mark on its own pages, where the column is not a space's.
 - The prompter is three things stacked, and only the middle one is a card. The card holds the
-  message and nothing else: the attached chips, the words and one row of controls, with no rule
+  message and nothing else: the attached files, the words and one row of controls, with no rule
   inside it. What the session is doing floats over the card as a pill, and where it works (the
   checkout and its usage) sits under it as a quiet line, which never repeats the session's name
   (the owner, 12-05, on "Sending to"). Both are about the send rather than part of it, and as rows inside
@@ -150,6 +150,8 @@ Treat a Realm screen as a field of work, not a stack of cards.
   open in a sheet, and the row never scrolls sideways. Squares lost once because they were mixed with
   wide file cards, three of which filled the row; one size for every file is what keeps the row's
   count honest.
+  A file is that square wherever it travels with a message: in a queued message, in the quick chat and
+  the review's prompter, and in the message once sent. A terminal view prints it as a terminal would.
 - An empty page or pane is one shape (`EmptyState.tsx`): a glyph, a title, one line and at most one
   primary action, centred in whatever it fills. The glyph stands alone in the quiet ink. A dashed
   tile at rest says "drop something here" where nothing can be dropped.

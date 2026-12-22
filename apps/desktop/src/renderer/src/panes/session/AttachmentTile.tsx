@@ -1,12 +1,11 @@
 import { Icon } from "@realm/ui";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { basenameOf, isDirectoryMime, isImageMime, isOpenablePath, isPlayablePath, isVideoMime } from "@realm/contracts";
 import { FileMark } from "../../components/file-icon";
 import { textViewFor } from "../../components/viewer/ViewerText";
 import { useThumbnail } from "../../components/use-thumbnail";
 import { useOpenViewer } from "../../components/viewer/open";
 import { squirclePath } from "../machine/squircle-path";
-import { ChangedFilesGlyph, ComposerCloseGlyph } from "./PrompterGlyphs";
 import { useMediaFiles } from "./media/use-media";
 
 /** The extension, as the badge shows it: "pdf", "png". Empty for a file that has none. */
@@ -60,14 +59,11 @@ function useSquircleWell(): { ref: React.RefObject<HTMLSpanElement | null>; clip
 const SQUARE_NAME_MAX = 18;
 
 /**
- * The prompter's square and the sent message's square open the same file viewer, and the queue's chip
- * does too. A thumbnail that never arrives leaves the file's mark and name in place, and viewer
+ * The prompter's square, the queued message's and the sent message's open the same file viewer. A thumbnail that never arrives leaves the file's mark and name in place, and viewer
  * navigation uses the same attachment row.
  */
-export function AttachmentTile({ path, mime, name, detail, disposition, onRemove, siblings, layout = "square", preview = true }: {
+export function AttachmentTile({ path, mime, name, detail, disposition, onRemove, siblings, preview = true }: {
   path: string; mime: string;
-  /** The queue's rows still draw chips; every other place draws the square. */
-  layout?: "square" | "chip";
   /** The picker's own name when there is one; otherwise the path's basename. */
   name?: string;
   /** Second line of the tip: size, and this agent's fate for the file. Absent in the transcript,
@@ -87,15 +83,14 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
   // named `photos.png` must not be drawn as the picture it is not.
   const directory = isDirectoryMime(mime);
   const picture = isImageMime(mime) || isVideoMime(mime);
-  const chip = layout === "chip";
-  /* No picture of a folder, of a text file, or of anything behind a chip: QuickLook's render of a page
-     of source at this size is a dark smudge, where the file's own mark says what it is, and each of
-     those renders is a child process. */
+  /* No picture of a folder or of a text file: QuickLook's render of a page of source at this size is a
+     dark smudge, where the file's own mark says what it is, and each of those renders is a child
+     process. */
   const source = directory ? null : textViewFor(path);
   // The shared cache, not a private one: this same file is a tile in the composer, a tile in the
   // message it was sent with, and a tile in the Library, and three copies of the cache would send
   // main after the same picture three times.
-  const thumb = useThumbnail(directory || (chip && !picture) || source !== null ? null : path, "tile", preview);
+  const thumb = useThumbnail(directory || source !== null ? null : path, "tile", preview);
   /* A picture already in the cache is drawn on the first frame; one that arrives later fades in over
      the mark that held its place. */
   const arrived = useRef(thumb);
@@ -129,32 +124,6 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
     const row = shown.some((a) => a.path === path) ? shown : [{ path, mime, name }];
     openViewer({ files: row.map((a) => ({ path: a.path, mime: a.mime, name: a.name })), index: row.findIndex((a) => a.path === path), opener: opener.current });
   };
-
-  if (chip) {
-    const face = (
-      <>
-        {thumb
-          ? <span className="attachment-chip-thumb"><img src={thumb} alt="" draggable={false} /></span>
-          : <span className="attachment-chip-glyph" data-kind={source ? "code" : mime === "application/pdf" ? "pdf" : undefined}>
-            {source ? <ChangedFilesGlyph size={16} />
-              : <Icon name={directory ? "folder" : picture ? "image" : mime === "application/pdf" ? "filePdf" : "file"} size={16} />}
-          </span>}
-        <span className="attachment-chip-name">{label}</span>
-      </>
-    );
-    return (
-      <span className="attachment-chip" data-image={thumb ? "" : undefined} data-media={file ? "" : undefined} data-disposition={disposition}>
-        {canOpen
-          ? <button ref={opener} type="button" className="attachment-chip-file" aria-label={`Open ${label}`} title={title} onClick={open}>{face}</button>
-          : <span className="attachment-chip-file" title={title}>{face}</span>}
-        {onRemove && (
-          <button type="button" className="attachment-chip-remove" aria-label={`Remove ${label}`} onClick={onRemove}>
-            <ComposerCloseGlyph />
-          </button>
-        )}
-      </span>
-    );
-  }
 
   /* The picture fills the square. A page of a document wears its type, which the picture alone does
      not say; a file with no picture is its mark and its name, cut in the middle so the extension
@@ -191,5 +160,62 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
         </button>
       )}
     </span>
+  );
+}
+
+/**
+ * How many of a row's squares its one line holds, the last place going to "+N" when they do not all
+ * fit. Null until the row is measured, and while it is, no square asks for its picture: the first
+ * layout pass decides which squares are behind "+N", and one of those must not send main after a
+ * thumbnail nobody can see. The prompter and a queued message measure their rows the same way.
+ */
+export function useOneRow(row: RefObject<HTMLUListElement | null>, more: RefObject<HTMLLIElement | null>,
+  files: readonly unknown[], expanded: boolean): { visible: number; hidden: number } {
+  const [shown, setShown] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const list = row.current;
+    const disclosure = more.current;
+    if (!list || !disclosure || typeof ResizeObserver === "undefined") return;
+    const items = [...list.children].filter((item) => item !== disclosure);
+    const measure = () => {
+      const { columnGap, paddingLeft, paddingRight } = getComputedStyle(list);
+      const gap = parseFloat(columnGap) || 0;
+      const available = list.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
+      if (available <= 0) return;
+      const widths = items.map((item) => item.getBoundingClientRect().width);
+      if (widths.reduce((sum, width) => sum + width, 0) + gap * (items.length - 1) <= available) {
+        setShown(items.length);
+        return;
+      }
+      let used = disclosure.getBoundingClientRect().width;
+      const firstHidden = widths.findIndex((width) => {
+        used += width + gap;
+        return used > available;
+      });
+      setShown(firstHidden === -1 ? items.length : firstHidden);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    observer.observe(disclosure);
+    for (const item of items) observer.observe(item);
+    measure();
+    return () => observer.disconnect();
+  }, [row, more, files]);
+  const measured = shown ?? (typeof ResizeObserver === "undefined" ? files.length : 0);
+  return { visible: expanded ? files.length : measured, hidden: Math.max(0, files.length - measured) };
+}
+
+/** "+N", one more square at the row's end, so the row ends on the shape it is made of; opened, it
+ *  reads Show less. */
+export function MoreSquare({ more, hidden, expanded, onToggle }: {
+  more: RefObject<HTMLLIElement | null>; hidden: number; expanded: boolean; onToggle: () => void;
+}) {
+  return (
+    <li ref={more} className="attachment-disclosure" data-overflow={hidden === 0 || undefined}>
+      <button type="button" className="attachment-more" aria-expanded={expanded}
+        aria-label={expanded ? "Show fewer attachments" : `Show ${hidden} more attachments`} onClick={onToggle}>
+        {expanded ? "Show less" : `+${hidden}`}
+      </button>
+    </li>
   );
 }

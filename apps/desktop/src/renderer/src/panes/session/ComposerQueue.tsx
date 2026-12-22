@@ -3,7 +3,7 @@ import { Icon } from "@realm/ui";
 import { formatEffort } from "@realm/view";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import type { SubmitKey } from "../../state/store";
-import { AttachmentTile } from "./AttachmentTile";
+import { AttachmentTile, MoreSquare, useOneRow } from "./AttachmentTile";
 import { prefersReducedMotion } from "../../reduced-motion";
 
 /** What a queued row can do with its message. Edit holds it on the server while the field is open
@@ -94,6 +94,25 @@ function useLeaving(queued: QueuedPrompt[]): { q: QueuedPrompt; leaving: boolean
   return rows;
 }
 
+/** The files going with a queued message: the prompter's squares, on one row that ends in "+N" when
+ *  they do not fit. They go as they are, so none of them has a remove here. */
+function QueuedFiles({ files }: { files: QueuedPrompt["attachments"] }) {
+  const row = useRef<HTMLUListElement>(null);
+  const more = useRef<HTMLLIElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const { visible, hidden } = useOneRow(row, more, files, expanded);
+  return (
+    <ul ref={row} className="queue-files" data-expanded={expanded || undefined} aria-label="Attachments">
+      {files.map((a, index) => (
+        <li key={a.path} className="queue-file" data-overflow={index >= visible || undefined}>
+          <AttachmentTile path={a.path} mime={a.mime} siblings={files} preview={index < visible} />
+        </li>
+      ))}
+      <MoreSquare more={more} hidden={hidden} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
+    </ul>
+  );
+}
+
 /**
  * The messages waiting for this turn to end, oldest first — a card above the prompter. One message
  * says when it goes on its own last line; two or more get a head that says how many and in what order.
@@ -102,7 +121,7 @@ function useLeaving(queued: QueuedPrompt[]): { q: QueuedPrompt; leaving: boolean
  * asked yet, and a bubble for a message no agent has seen would make the log claim otherwise.
  *
  * Each message shows two lines of itself (a click shows the rest), the files going with it as the
- * prompter's own chips, and under them a line with its state and its three actions, which stay on
+ * prompter's own squares, and under them a line with its state and its three actions, which stay on
  * screen: Edit, Remove, Send now. Order is the queue's order, so two or more can be dragged by the
  * handle, or moved with ⌥↑ / ⌥↓ from anywhere in the row; from three the card folds to one line
  * until it is opened.
@@ -319,15 +338,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
                     )}
                     {/* Its words in a tooltip only once a narrow row has cut them short. */}
                     {runsOn && <span className="queue-runs" data-tip="clipped"><span data-tip-text>{runsOn}</span></span>}
-                    {q.attachments.length > 0 && (
-                      <ul className="queue-files" aria-label="Attachments">
-                        {q.attachments.map((a) => (
-                          <li key={a.path} className="queue-file">
-                            <AttachmentTile layout="chip" path={a.path} mime={a.mime} siblings={q.attachments} />
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                    {q.attachments.length > 0 && <QueuedFiles files={q.attachments} />}
                     <div className="queue-foot">
                       {mine || elsewhere ? (
                         <span className="queue-status queue-held" role="status">
