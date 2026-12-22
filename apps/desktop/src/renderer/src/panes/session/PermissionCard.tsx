@@ -119,9 +119,9 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
   ownsEscape?: boolean;
 }) {
   const command = askedCommand(permission);
-  const cwd = typeof permission.input.cwd === "string" ? permission.input.cwd : null;
-  /* The title an ACP agent gives a command is the command, which the preview already draws. */
-  const title = command && permission.title === permission.toolName ? COMMAND_TITLE : permission.title;
+  /* The title an ACP agent gives a command is usually the command itself, which the preview already
+     draws. A title in prose ("Run step 1") is the agent's own words and stays. */
+  const title = command && permission.title.trim() === command.trim() ? COMMAND_TITLE : permission.title;
   const line = clip(toolSummary(permission.toolName, permission.input), 200);
   /* A summary the title already says is the thing asked about said twice: a password fill's title
      names its site, a launch's names its app, and either again beside the tool's name is a third
@@ -133,7 +133,7 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
      The raw payload stays under the details below it: the drawing is what the reader decides on,
      the JSON is what they check when the drawing surprises them. */
   const preview: ToolInputView | null = toolInputView(permission.toolName, permission.input)
-    ?? (command ? { kind: "command", command, cwd, description: null } : null);
+    ?? (command ? toolInputView("Bash", { ...permission.input, command }) : null);
   const options = optionsFor(permission.toolName, permission.input);
   /** What ⇧↵ answers: Allow always, or Turn on sign-ins where it stands in that place. */
   const second = options.find((o) => o.decision === "allow_always" || o.turnsOnSignins);
