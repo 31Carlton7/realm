@@ -161,6 +161,25 @@ describe("a sub-agent's plan in the viewer", () => {
     render(wrap("se1"));
     expect(await screen.findByRole("button", { name: "Implement this plan" })).toBeInTheDocument();
   });
+
+  it("offers Implement this plan on a delegated child that is waiting on that plan's request", async () => {
+    // THE MUTANT: `readOnly = delegated`, dropping the waiting exception; the request then has no way to be approved.
+    const ask = sessionEvent("permission_request", { requestId: "exit", toolName: "ExitPlanMode", input: {}, title: "Ready to code?", suggestions: [] });
+    const { store } = await mount({ shown: "se3", transcripts: { se3: [plan, ask] }, status: { se3: "waiting_permission" } });
+    act(() => store.setState((s) => ({ sessions: { ...s.sessions, se3: { ...s.sessions["se3"]!, status: "waiting_permission" } } })));
+    render(<StoreContext.Provider value={store}><SessionPlanSheet sessionId="se3" planId="p1" /></StoreContext.Provider>);
+    const sheet = await screen.findByRole("dialog", { name: "Review the spec" });
+    expect(within(sheet).getByRole("button", { name: "Implement this plan" })).toBeInTheDocument();
+  });
+
+  it("opens a review child's plan read only", async () => {
+    // THE MUTANT: `review` dropped from CHILD_ORIGINS, so a reviewer's sheet offers to implement its plan.
+    const { store } = await mount({ shown: "se3", transcripts: { se3: [plan] } });
+    act(() => store.setState((s) => ({ sessions: { ...s.sessions, se3: { ...s.sessions["se3"]!, dispatchedBy: { sessionId: "se1", kind: "review" } } } })));
+    render(<StoreContext.Provider value={store}><SessionPlanSheet sessionId="se3" planId="p1" /></StoreContext.Provider>);
+    const sheet = await screen.findByRole("dialog", { name: "Review the spec" });
+    expect(within(sheet).queryByRole("button", { name: "Implement this plan" })).toBeNull();
+  });
 });
 
 describe("a delegated sub-agent's foot (#993)", () => {

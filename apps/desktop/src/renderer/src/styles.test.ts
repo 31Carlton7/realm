@@ -4067,14 +4067,22 @@ describe("one card", () => {
     expect(RULES.some(({ selectors }) => selectors.includes(":root[data-squircle] .delegation-group"))).toBe(false);
   });
 
-  it("keeps result summary code inside the line below the title", () => {
-    expect(bodiesFor(".delegation-group-report").join(" ")).toContain("margin-top: var(--sp-1)");
-    const chip = bodiesFor(".delegation-group-report code").join(" ");
-    expect(chip).toContain("display: inline-block");
-    expect(chip).toContain("max-width: 100%");
-    expect(chip).toContain("font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-mono)");
-    expect(chip).toContain("line-height: 1;");
-    expect(chip).toContain("padding: 2px 5px");
+  it("pulls Show full plan back by the quiet button's own padding, so its text meets the plan's edge", () => {
+    // THE MUTANTS: the offset removed (the text 7px in from the plan's), or left a literal that the
+    // page's larger quiet button no longer matches.
+    expect(bodiesFor(".plan-more").join(" ")).toContain("margin-left: calc(-1 * var(--btn-pad-x))");
+    expect(bodiesFor(".btn-quiet").join(" ")).toContain("padding: 0 var(--btn-pad-x)");
+    expect(bodiesFor(".page .btn-quiet").join(" ")).toContain("--btn-pad-x: 10px");
+  });
+
+  it("reveals a result row's actions without moving anything, and keeps them in the tab order", () => {
+    // THE MUTANTS: the actions hidden with display or visibility (out of the keyboard's reach), or set
+    // in the row's flow, where showing them pushes the time and the takeaway.
+    const acts = bodiesFor(".delegation-group-acts").join(" ");
+    expect(acts).toContain("position: absolute");
+    expect(acts).toContain("opacity: 0");
+    expect(acts).not.toMatch(/display: none|visibility: hidden/);
+    expect(bodiesFor(".delegation-group-member:is(:hover, :focus-within) > .delegation-group-acts").join(" ")).toContain("opacity: 1");
   });
 
   it("keeps the sub-agent list flat and draws the curve only on interaction", () => {
@@ -4721,6 +4729,15 @@ describe("row and control layout", () => {
     expect(blockAfter("@container style(--item-focus: 1) {")).toMatch(/\.sb-card\[data-actions="1"\] \.sb-card-head \{[^}]*padding-right: 24px/);
     // The action sits on the first line, not centred across both.
     expect(bodiesFor(".sb-card > .item-actions").join(" ")).toContain("translate: none");
+  });
+
+  it("a teammate that needs you keeps its amber dot under the pointer, while its ··· shows beside it", () => {
+    /* The Team's rows have a ··· now (data-actions="1"), so W1's rule would hide the dot on hover as it
+       does for a plain session; the Sessions and Needs you lists keep a waiting row's dot, and the Team
+       is one of them. THE MUTANT is dropping `.sb-team` from either pair: the dot vanishes on hover. */
+    expect(css).toMatch(/:is\([^)]*\.sb-team[^)]*\) \.item:hover \.item-trail:has\(\.item-status\[data-status="waiting_permission"\]\) \{[^}]*display: flex/);
+    const held = blockAfter("@container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1)");
+    expect(held).toMatch(/:is\([^)]*\.sb-team[^)]*\) \.item \.item-trail:has\(\.item-status\[data-status="waiting_permission"\]\) \{[^}]*display: flex/);
   });
 
   it("the sidebar's list is headed by a caption and a switch, not a segmented control across the column", () => {

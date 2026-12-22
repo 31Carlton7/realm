@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 import { useDissolve } from "./ScrollFades";
 import { ListRow } from "./ListRow";
 import { Popover, usePopover } from "./Popover";
-import { acceleratorFor, menuLabelText, rasteriseIcon } from "./native-menu";
+import { currentZoom } from "../theme/zoom";
+import { acceleratorFor, menuLabelText, nativeMenuPoint, rasteriseIcon } from "./native-menu";
 
 export type MenuItem =
   | { kind?: "item"; label: ReactNode; onSelect: () => void; disabled?: boolean; title?: string; checked?: boolean; checkIcon?: IconName; danger?: boolean;
@@ -101,7 +102,7 @@ export function Menu(props: MenuProps) {
  * cannot change under the pointer, so the pick closes it, the caller rebuilds, and it opens again at
  * the same anchor — `round` is what says "again".
  */
-function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef }: MenuProps) {
+function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left" }: MenuProps) {
   const rowsRef = useRef<HTMLDivElement>(null);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -145,7 +146,7 @@ function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef }: MenuProps
       const spec = await describe(current, "");
       if (!live) return;
       const anchor = anchorRef?.current?.getBoundingClientRect();
-      const point = at ?? (anchor ? { x: anchor.left, y: anchor.bottom + 4 } : { x: 0, y: 0 });
+      const point = at ?? (anchor ? nativeMenuPoint(anchor, align, spec, currentZoom()) : { x: 0, y: 0 });
       showing = true;
       const picked = await window.realm.popupMenu!(spec, point);
       showing = false;

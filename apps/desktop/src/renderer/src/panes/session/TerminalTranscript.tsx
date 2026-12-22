@@ -5,6 +5,7 @@ import { useApp } from "../../state/store";
 import { OUTCOME_STATE, STATE_LABEL } from "../agents-tab/subagent-state";
 import { delegatedChildIds } from "./DelegatedRuns";
 import { LeadSessionContext } from "./DelegationLine";
+import { memberTakeaway, withoutLabel } from "./delegation-takeaway";
 import { Markdown } from "./Markdown";
 import { askerLine } from "./QuestionCard";
 import { ToolCard } from "./ToolCard";
@@ -491,7 +492,8 @@ function GroupLines({ group, onOpen, onRetry }: { group: DelegationGroup; onOpen
         {group.members.map((m, i) => {
           const state = m.outcome ? OUTCOME_STATE[m.outcome] : "working";
           const label = m.outcome === "gone" ? "Unavailable" : STATE_LABEL[state];
-          const line = <>{i === 0 && <span className="elbow" aria-hidden="true">⎿</span>}{m.title} <span className="q">· {label}</span></>;
+          const takeaway = m.takeaway || m.summary ? withoutLabel(memberTakeaway(m), label) : "";
+          const line = <>{i === 0 && <span className="elbow" aria-hidden="true">⎿</span>}{m.title} <span className="q">· {label}{takeaway && ` · ${takeaway}`}</span></>;
           return onOpen && m.outcome !== "gone"
             ? <button key={m.sessionId} type="button" className="l expander t-member" onClick={() => onOpen(m.sessionId)}>{line}</button>
             : <div key={m.sessionId} className="l">{line}</div>;
