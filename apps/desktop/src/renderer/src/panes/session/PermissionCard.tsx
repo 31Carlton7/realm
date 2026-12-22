@@ -122,9 +122,9 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
   ownsEscape?: boolean;
 }) {
   const command = askedCommand(permission);
-  /* The title an ACP agent gives a command is usually the command itself, which the preview already
-     draws. A title in prose ("Run step 1") is the agent's own words and stays. */
-  const title = command && permission.title.trim() === command.trim() ? COMMAND_TITLE : permission.title;
+  /* The title an ACP agent gives a command is usually the command itself, sometimes in backticks,
+     which the preview already draws. A title in prose ("Run step 1") is the agent's own words and stays. */
+  const title = command && permission.title.trim().replace(/^`(.+)`$/s, "$1").trim() === command.trim() ? COMMAND_TITLE : permission.title;
   const line = clip(toolSummary(permission.toolName, permission.input), 200);
   /* A summary the title already says is the thing asked about said twice: a password fill's title
      names its site, a launch's names its app, and either again beside the tool's name is a third

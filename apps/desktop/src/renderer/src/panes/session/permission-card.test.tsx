@@ -310,6 +310,27 @@ describe("a command an ACP agent asks to run", () => {
     expect(within(root).getAllByText(ACP_COMMAND)).toHaveLength(1);
   });
 
+  it("reads a title padded round the command as the command, and prints the command once", () => {
+    // THE MUTANT: the title compared to the command untrimmed, so a stray space or newline the agent
+    // left round either one prints the command twice.
+    for (const over of [{ title: `\n  ${ACP_COMMAND}  \n` }, { title: "ls -la", input: { command: " ls -la\n" } }]) {
+      cleanup();
+      render(<PermissionCard permission={acp(over)} onDecide={() => {}} />);
+      const root = document.querySelector(".permission-card") as HTMLElement;
+      expect(root.querySelector(".permission-head")).toHaveTextContent(/^Run this command\?$/);
+      expect(root.querySelector(".permission-preview .cmd-line code")).toBeInTheDocument();
+      expect(root.querySelector(".permission-head")!.textContent).not.toContain("ls -la");
+    }
+  });
+
+  it("reads a title that wraps the command in backticks as the command too", () => {
+    // THE MUTANT: the backticks kept, so the head prints `ls -la` over the preview's ls -la.
+    render(<PermissionCard permission={acp({ title: "`ls -la`", input: { command: "ls -la" } })} onDecide={() => {}} />);
+    const root = document.querySelector(".permission-card") as HTMLElement;
+    expect(root.querySelector(".permission-head")).toHaveTextContent(/^Run this command\?$/);
+    expect(within(root).getAllByText("ls -la")).toHaveLength(1);
+  });
+
   it("keeps a title in prose, and the command once", () => {
     // THE MUTANT: the title replaced whenever it is the tool's name, which an ACP adapter always sends.
     render(<PermissionCard permission={acp({ toolName: "Run step 1", title: "Run step 1", input: { command: "echo 1" } })} onDecide={() => {}} />);
