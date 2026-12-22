@@ -48,6 +48,13 @@ describe("the attachment square", () => {
     expect(thumbnail).not.toHaveBeenCalled();
   });
 
+  it("breaks a name after a hyphen, an underscore or a dot before it breaks between letters", () => {
+    const tile = square("/w/sales-q4_v2.ts", "text/plain");
+    const name = tile.querySelector(".attach-name")!;
+    expect(name.textContent).toBe("sales-q4_v2.ts");
+    expect(name.innerHTML).toBe("sales-<wbr>q4_<wbr>v2.<wbr>ts");
+  });
+
   it("draws a folder as a folder, with its name", () => {
     const tile = square("/w/assets", "inode/directory");
     expect(tile.querySelector(".file-mark")!.getAttribute("data-mark")).toBe("folder");

@@ -59,6 +59,12 @@ function useSquircleWell(): { ref: React.RefObject<HTMLSpanElement | null>; clip
   return { ref, clip };
 }
 
+/** A name that breaks after a hyphen, an underscore or a dot before it breaks between two letters:
+ *  "server-" over "co…ation.ts" rather than "server-c" over "o…ation.ts". */
+function breakable(name: string): React.ReactNode[] {
+  return name.split(/(?<=[-_.])/).flatMap((part, i) => (i === 0 ? [part] : [<wbr key={i} />, part]));
+}
+
 /** The most of a name a square shows: two lines of the micro rung across its width. */
 const SQUARE_NAME_MAX = 18;
 
@@ -174,7 +180,7 @@ export function AttachmentTile({ path, mime, name, detail, disposition, onRemove
       ) : (
         <span className="attach-face">
           <FileMark path={path} folder={directory} type={isImageMime(mime) ? "image" : undefined} size={24} className="attach-glyph" />
-          <span className="attach-name" aria-hidden="true">{middleClip(label, SQUARE_NAME_MAX)}</span>
+          <span className="attach-name" aria-hidden="true">{breakable(middleClip(label, SQUARE_NAME_MAX))}</span>
         </span>
       )}
     </span>
