@@ -199,6 +199,22 @@ describe("controls seated in the prompter's corners", () => {
     expect(side + margin).toBe(foot + (row - size) / 2);
   });
 
+  it("seats the first-run prompter's attach button as far in from its side as from its foot", () => {
+    // THE mutant: the first-run button back on its bar's 8px side inset, 8/10 again.
+    const token = (v: string) => {
+      const name = /^var\((--[\w-]+)\)$/.exec(v.trim())?.[1];
+      return px(name ? new RegExp(`${name}:\\s*([^;]+);`).exec(tokensCss)![1]! : v);
+    };
+    const READY = ".session-pane[data-onboarding-ready]";
+    const bar = /padding:\s*([^;]+);/.exec(bodiesFor(`${READY} .composer-bar`).join(" "))![1]!.split(/\s+/).map(token);
+    const size = token(/(?:^|[\s;])width:\s*([^;]+);/.exec(bodiesFor(".icon-btn").join(" "))![1]!);
+    const row = token(/height:\s*([^;]+);/.exec(bodiesFor(`${READY} .composer-send`).join(" "))![1]!);
+    const margin = token(/margin-inline-start:\s*([^;]+);/.exec(bodiesFor(`${READY} .composer-opts .composer-attach`).join(" "))?.[1] ?? "0px");
+    const [, side, foot] = bar as [number, number, number];
+    expect(size).toBe(28);
+    expect(side + margin).toBe(foot + (row - size) / 2);
+  });
+
   it("seats the strip's chips over a picture as capsules, one gap in from its ends", () => {
     // THE mutants: the strip's 10px ends back, or a chip on the squircle inside the capsule strip.
     const STRIP = '.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip';
