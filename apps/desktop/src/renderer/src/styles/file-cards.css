@@ -86,7 +86,7 @@
 .fc.icon[data-picture] .sq { background-color: var(--file-thumb-ground); }
 .fc.icon .sq .play {
   width: 18px; height: 18px; border-radius: var(--r-pill); display: grid; place-items: center;
-  color: var(--file-media-ink); background: var(--file-video-badge-ground); backdrop-filter: blur(8px);
+  color: var(--file-media-ink); background: var(--file-video-badge-ground);
 }
 .fc.icon .sq .play svg path { fill: currentColor; }
 .fc.icon .nm {
