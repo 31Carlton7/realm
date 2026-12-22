@@ -148,8 +148,11 @@ export type Block =
       derived?: boolean };
 
 export type Rating = "up" | "down";
-/** `ask` is set when the request is a question — the card Realm wrote for it (`permission_request.ask`). */
-export type PendingPermission = { requestId: string; toolName: string; input: Record<string, unknown>; title: string; ask?: AskCard };
+/** `ask` is set when the request is a question — the card Realm wrote for it (`permission_request.ask`).
+ *  `toolKind` is the ACP kind of the call the request is about, taken from that call's block: an ACP
+ *  agent names its request by the call's title, so the kind is the only thing that says it runs a
+ *  command. Absent for every other agent, and where no call matches. */
+export type PendingPermission = { requestId: string; toolName: string; input: Record<string, unknown>; title: string; ask?: AskCard; toolKind?: string };
 export type Usage = { costUsd: number; inputTokens: number; outputTokens: number; numTurns: number;
   /** How much of the window the conversation occupies, as the harness measured it — see the `usage`
    *  event's own note for why this is never derived from the numbers beside it. Undefined for every
@@ -255,19 +258,22 @@ const sameInput = (a: unknown, b: unknown): boolean => stable(a) === stable(b);
 const stable = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) =>
   x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : x);
 
+/** Whether a call is the one a request asks about: the same tool, by its bare name as well, because a
+ *  permission can name a tool without the `mcp__server__` prefix its call carries, and the same input. */
+const asksAbout = (b: ToolBlock, p: Pick<PendingPermission, "toolName" | "input">): boolean =>
+  (b.name === p.toolName || bareToolName(b.name) === bareToolName(p.toolName)) && sameInput(b.input, p.input);
+
 /** The calls the agent is blocked on, by id: for each open permission, the last call still without a
  *  result that names the same tool with the same input. The decision itself stays in the request
  *  card at the column's foot; this only lets the call's own row say it is waiting rather than spin
- *  as if it were running. A request no visible call matches is left to the foot card alone. Names are
- *  compared bare as well, because a permission can name a tool without the `mcp__server__` prefix
- *  its call carries. */
+ *  as if it were running. A request no visible call matches is left to the foot card alone. */
 export function waitingToolIds(blocks: readonly Block[], pending: readonly PendingPermission[]): string[] {
   const out: string[] = [];
   for (const p of pending) {
     for (let i = blocks.length - 1; i >= 0; i--) {
       const b = blocks[i]!;
       if (b.kind !== "tool" || b.result !== null || out.includes(b.toolUseId)) continue;
-      if ((b.name === p.toolName || bareToolName(b.name) === bareToolName(p.toolName)) && sameInput(b.input, p.input)) { out.push(b.toolUseId); break; }
+      if (asksAbout(b, p)) { out.push(b.toolUseId); break; }
     }
   }
   return out;
@@ -449,7 +455,9 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return { ...t, blocks };
     }
     case "permission_request": {
-      const p: PendingPermission = { requestId: e.payload.requestId, toolName: e.payload.toolName, input: e.payload.input, title: e.payload.title, ...(e.payload.ask ? { ask: e.payload.ask } : {}) };
+      const asked = blocks.findLast((b): b is ToolBlock => b.kind === "tool" && b.result === null && asksAbout(b, e.payload));
+      const toolKind = asked?.toolKind;
+      const p: PendingPermission = { requestId: e.payload.requestId, toolName: e.payload.toolName, input: e.payload.input, title: e.payload.title, ...(e.payload.ask ? { ask: e.payload.ask } : {}), ...(toolKind ? { toolKind } : {}) };
       const card = questionOf(e.payload);
       if (card && !blocks.some((b) => b.kind === "question" && b.requestId === p.requestId)) {
         const question: Block = { kind: "question", requestId: p.requestId, card, input: e.payload.input, ts: e.ts };

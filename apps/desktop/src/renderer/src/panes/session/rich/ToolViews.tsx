@@ -68,8 +68,10 @@ export function CodeBlock({ text, lang, firstLine = null, clamp = LINE_CLAMP }: 
  *  prompt glyph outside the selectable text, so copying the row copies the command and not a shell
  *  prompt the reader would then have to delete. */
 export function CommandView({ command, cwd, description }: { command: string; cwd: string | null; description: string | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  useDissolve(box);
   return (
-    <div className="cmd">
+    <div className="cmd" ref={box}>
       <div className="cmd-line">
         <span className="cmd-prompt" aria-hidden="true">$</span>
         <code>{command}</code>
