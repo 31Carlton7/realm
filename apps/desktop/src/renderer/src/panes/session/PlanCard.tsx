@@ -56,8 +56,8 @@ export function PlanCard({ text, steps, onExpand, onImplementWith, enter = false
 }) {
   const [copied, setCopied] = useState(false);
   /* Whether the preview is actually cutting anything off. CSS cannot answer that — `max-height`
-     clips without telling anyone — so the fade band would otherwise be drawn over the blank half of
-     every short plan. Re-measured on every render because a streaming plan grows into the cap. */
+     clips without telling anyone — so the fade would otherwise dissolve the last lines of every short
+     plan, and "Show full plan" would offer a rest that is not there. Re-measured on every render because a streaming plan grows into the cap. */
   const preview = useRef<HTMLDivElement>(null);
   const [clipped, setClipped] = useState(false);
   useEffect(() => {
@@ -96,10 +96,17 @@ export function PlanCard({ text, steps, onExpand, onImplementWith, enter = false
           )}
         </div>
       </div>
-      <div className="plan-preview" ref={preview} data-clipped={clipped || undefined}>
+      {/* The cut fades by the dissolve's mask (`data-dissolve`), so the text itself runs out over the
+          card's own face, whatever that face is. */}
+      <div className="plan-preview" ref={preview} data-clipped={clipped || undefined} data-dissolve={clipped ? "end" : undefined}>
         {steps && steps.length > 0 && <TodoList todos={steps.map((s) => ({ content: s.text, status: s.status, activeForm: null }))} />}
         {text && <Markdown text={text} className="plan-body" />}
       </div>
+      {/* The head's actions wait for the pointer; a plan that is cut off says so at rest, because the
+          rest of it is the part a reader has not seen yet. */}
+      {clipped && onExpand && (
+        <button type="button" className="btn-quiet plan-more" onClick={onExpand}>Show full plan</button>
+      )}
     </div>
   );
 }
