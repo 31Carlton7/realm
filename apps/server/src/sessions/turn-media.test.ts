@@ -142,7 +142,7 @@ describe("turnsReach", () => {
     expect(turn!.files.sort()).toEqual([join(home, "shots/1.png"), "/w/realm/out/2.png"]);
     // And the same for the call that named them, alongside the folders it named.
     expect(turn!.writes.map((s) => [s.files.sort(), s.dirs.sort()])).toEqual([[[join(home, "shots/1.png"), "/w/realm/out/2.png"], [join(home, "shots"), "/w/realm/out"]]]);
-    expect(turn!.said).toEqual(["/w"]);
+    expect(turn!.said).toEqual([{ dir: "/w", at: expect.any(Number) }]);
   });
 
   it("covers another turn's folders named in its commands, printed by its tools and in its cwd, but not the disk or the home", async () => {
