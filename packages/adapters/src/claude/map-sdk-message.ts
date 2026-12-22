@@ -67,6 +67,22 @@ function editPatch(result: unknown): string | null {
     ...hunks.flatMap((h) => [`@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`, ...h.lines])].join("\n");
 }
 
+/** How far before its arrival an assistant message's own `timestamp` is still taken as when its tools began. */
+export const TOOL_START_WINDOW_MS = 1_000;
+
+/**
+ * When a tool call began. The CLI starts the tool as soon as it has sent the call, and Realm only gets
+ * the event once its own event loop is free, so the arrival can come well after a file the tool saved
+ * (#1307). The CLI's `timestamp` on the message is when the block finished, before the tool ran: it is
+ * the start when it is a valid time no later than the arrival and less than TOOL_START_WINDOW_MS before
+ * it. A clock on another host that runs behind can only stretch the call's span, which makes a tie (a
+ * picture on no card) rather than a wrong owner.
+ */
+function toolStart(timestamp: string | undefined, now = Date.now()): number {
+  const sent = timestamp === undefined ? NaN : Date.parse(timestamp);
+  return sent <= now && now - sent < TOOL_START_WINDOW_MS ? sent : now;
+}
+
 /** Whether a top-level `user` frame is the turn's PROMPT rather than a tool-result carrier.
  *
  *  A tool_result carrier is a user-role chain entry too, and confusing one for the prompt would declare
@@ -170,13 +186,14 @@ export function createSdkMapper(opts: { resumed?: boolean } = {}) {
           const parent = msg.parent_tool_use_id;
           const m = msg.message as unknown as { id: string; content: Block[] };
           const messageId = streamMsgIds.get(parent) ?? m.id;
+          const startedAt = toolStart(msg.timestamp);
           for (const b of m.content) {
             if (b.type === "tool_use") {
               const toolUseId = String(b.id), name = String(b.name), input = (b.input as Record<string, unknown>) ?? {};
               const plan = exitPlanText(name, input);
               out.push(plan
                 ? sessionEvent("plan", { planId: toolUseId, text: plan })
-                : sessionEvent("tool_call", { toolUseId, name, input, parentToolUseId: parent }));
+                : sessionEvent("tool_call", { toolUseId, name, input, parentToolUseId: parent }, startedAt));
             } else if (parent !== null) {
               continue; // subagent prose dropped in v1 (see header comment)
             } else if (b.type === "text") {
