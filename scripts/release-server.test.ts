@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
@@ -65,7 +65,7 @@ describe("planUpload", () => {
 
   it("refuses another version's artifact, a missing arch, and a claude.json without both", () => {
     expect(() => planUpload(artifact("3.1.9"), "3.2.0", "https://x.invalid")).toThrow(/not a 3\.2\.0 tarball/);
-    const noArm = artifact("3.2.0", (d) => writeFileSync(join(d, "SHA256SUMS"), "0".repeat(64) + "  realm-server-3.2.0-linux-x64.tar.gz\n"));
+    const noArm = artifact("3.2.0", (d) => writeFileSync(join(d, "SHA256SUMS"), `${readFileSync(join(d, "SHA256SUMS"), "utf8").split("\n")[0]}\n`));
     expect(() => planUpload(noArm, "3.2.0", "https://x.invalid")).toThrow(/no line for realm-server-3\.2\.0-linux-arm64/);
     const halfClaude = artifact("3.2.0", (d) => writeFileSync(join(d, "claude.json"), JSON.stringify({ "linux-x64": claude["linux-x64"] })));
     expect(() => planUpload(halfClaude, "3.2.0", "https://x.invalid")).toThrow(/no linux-arm64/);

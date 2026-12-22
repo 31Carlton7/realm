@@ -14,7 +14,7 @@ const dir = process.env.REALM_INSTALL_FILE_LIVE;
 const dest = "/root/server.tar.gz";
 
 describe.skipIf(!dir)("installing Realm on a bare container", { timeout: 180_000 }, () => {
-  const version = dir ? /realm-server-(.+)-linux-x64\.tar\.gz/.exec(readdirSync(dir).join(" "))![1]! : "";
+  const version = dir ? readdirSync(dir).map((f) => /^realm-server-(.+)-linux-x64\.tar\.gz$/.exec(f)?.[1]).find(Boolean)! : "";
   const name = installFileName(version, "x64");
   let server: Server;
   let base = "";
