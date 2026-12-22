@@ -5,7 +5,7 @@ import type { PaneProps } from "../registry";
 import { useApp, useAppStore, type PickedAttachment } from "../../state/store";
 import { deliver, groundRgb, painted } from "../../app-pick/AppPicker";
 import { rpc } from "../../rpc/client";
-import { fitFramebuffer, PICTURE_RADIUS } from "../machine/fit";
+import { fitFramebuffer } from "../machine/fit";
 import { squirclePath } from "../machine/squircle-path";
 import { SimulatorInput, normalizedPoint } from "./sim-input";
 import { fitFramed, frameMetrics } from "./device-frame";
@@ -403,7 +403,8 @@ function Screen({ state, visible, simulatorId, itemId, platform }: {
   const fit = laid.fit;
   const width = onArt ? onArt.pictureWidth : fit.cssWidth;
   const height = onArt ? onArt.pictureHeight : fit.cssHeight;
-  const radius = onArt ? onArt.radius : drawn ? laid.frame.screenRadius : PICTURE_RADIUS;
+  // A bare screen stands in no well, so nothing round it sets its corner: the field rung, `--r-md`.
+  const radius = onArt ? onArt.radius : drawn ? laid.frame.screenRadius : 14;
   const clip = useMemo(() => (shows3d ? null : squirclePath(width, height, radius)), [shows3d, width, height, radius]);
   // The Duo alone is picked up and spun (sim-spin.ts). iPhones and iPads are flat pictures.
   const spin = useSpin(chassis, shows3d);

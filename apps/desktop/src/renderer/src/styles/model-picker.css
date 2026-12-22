@@ -88,7 +88,7 @@ html[data-mode="dark"] .model-picker { --charge: #3d9aff; }
 .mp-account-head .mp-account-name { font: inherit; font-weight: var(--t-weight-regular); color: inherit; max-width: 160px; }
 .mp-account-list { display: flex; flex-direction: column; gap: 2px; }
 .mp-account-row { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: var(--h-md); padding: 0 10px; border: 0; background: none;
-  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-align: left; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+  font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); text-align: left; border-radius: var(--r-md); corner-shape: var(--corner-md); }
 .mp-account-row:hover { background: var(--fill-2); }
 .mp-account-row:focus-visible { outline-offset: -2px; }
 .mp-account-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); }

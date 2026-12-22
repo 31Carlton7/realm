@@ -778,11 +778,17 @@ per-component ratio or exponent: a curve near full smoothing read square on a sm
 is what a ratio was there to correct, and 60 % does not. Where the curve cannot fit a short side the
 smoothing tapers, the way Figma and iOS taper it.
 
-Nested radii must be concentric: outer radius equals inner radius plus the padding between them. Do
-not put a child inside a parent on the same rung with a narrow gap. The pairs fall out of the
+Nested radii must be concentric. On the rungs, the outer radius is the inner one plus the gap
+between them. A box that declares the squircle's own radius (an `--sq-*` value, which a
+`corner-shape` box set on the signature curve states) declares 1.6 times its rung, so there the
+outer radius is the inner one plus 1.6 times the gap. Adding the bare gap to those leaves the
+corner about 14 % tighter than the edges, which is the pinch the owner circled (12-21). Do not put
+a child inside a parent on the same rung with a narrow gap. The pairs fall out of the
 ladder, so nobody does arithmetic: a menu on `--r-lg` holds rows on `--r-md`, a sheet on `--r-xl`
 holds fields on `--r-md`, and a card on `--r-lg` holds a well on `--r-md` or, with more padding, a
-row on `--r-sm`.
+row on `--r-sm`. A declared squircle radius holds only where the box's short side takes it twice: a
+32px menu row on `--sq-md` clamped to the button rung and pinched the gap at the menu's corner
+(12-21), so a short box states its rung's fit (`--r-md` with `--corner-md`) instead.
 
 A segmented control stands on that ladder twice: its track on `--r-md` and its chosen segment on
 `--r-sm`, the track's corner less the gap between them. There is one segmented control, whatever
